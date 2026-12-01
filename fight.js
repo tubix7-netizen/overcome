@@ -132,7 +132,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   function arcStrike(a, radius, t, color, options={}){
     effect('slash',a.x,a.z,radius,t,color,{
       angle:a.angle,combo:a.combo||1,charge:a.strikeCharge||0,weight:.6,
-      direction:a.combo===2||a.combo===4?-1:1,dash:!!a.strikeDash,mounted:a.mounted,weapon:a.weapon,skill:a.skillPose||0,side:a===hero?'hero':'enemy',...options
+      modelScale:a.modelScale||1,direction:a.combo===2||a.combo===4?-1:1,dash:!!a.strikeDash,mounted:a.mounted,weapon:a.weapon,skill:a.skillPose||0,side:a===hero?'hero':'enemy',...options
     });
   }
   function breakNear(x,z,r,angle=0,arc=Math.PI){
@@ -591,8 +591,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
 
   function makeEnemy(role,p) {
     const [base,speed,damage,reach,wind,recovery]=stats[role];
-    const maxHp=Math.round(base*(1+.115*rank)*challenge);
     const boss=leaders.has(role)||((kind==='mid'||(kind==='boss'&&trialNames[area]))&&role==='warden');
+    // Multi-enemy encounters distribute the endurance budget across the wave.
+    const endurance=boss?(role==='ten_kings'||role==='fallen_angel'?2.05:2.85):1;
+    const maxHp=Math.round(base*(1+.115*rank)*challenge*endurance);
     const body={id:nextId++,role,x:p.x,z:p.z,angle:facing(p,hero),move:0,phase:Math.random(),attack:0,
       hit:0,dash:0,charge:0,windup:0,hp:maxHp,maxHp,speed:speed*frenzy*(1.24+.13*challenge),damage:damage*challenge*(1+.075*rank),reach:role==='old_self'&&['bow','scales'].includes(hero.weapon)?7:reach,weapon:role==='old_self'?hero.weapon:undefined,
       wind:wind/frenzy,recovery:recovery/(frenzy*(1.12+.14*challenge)),boss,enraged:false,actions:0,windLeft:0,windDuration:1,recover:.40+(nextId%5)*.13+Math.random()*.15,

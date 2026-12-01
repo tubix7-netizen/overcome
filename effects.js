@@ -104,7 +104,7 @@ function slash(g,f,light=false){
   const section=(q.head-q.tail),origin=(f.angle||0)-q.direction*q.sweep*.5;
   const across=u=>f.blade?q.reach:q.reach*(.93+.085*Math.sin(u*Math.PI));
   const rise=u=>q.height+.76*u+.36*Math.sin(u*Math.PI)*(q.charge?1:.42)+(f.combo===3?.92*u*u:0);
-  const blade=(u,r,dy=0)=>point(f.x,rise(u)+dy,f.z,r,origin+q.direction*q.sweep*u);
+  const blade=(u,r,dy=0)=>point(f.x,(rise(u)+dy)*(q.hero?(f.modelScale||1):1),f.z,r,origin+q.direction*q.sweep*u);
   const width=u=>{
     const f=(u-q.tail)/section;
     return Math.pow(Math.max(0,Math.sin(f*Math.PI)),.53)*(.38+q.weight*.78+q.charge*.14)*(1-q.p*.86)+.028;
@@ -473,35 +473,37 @@ function spell(g,f,light=false){
     }
   }
 }
-function danger(g,f,light=false){
-  const {x,z,radius:r}=f,p=clamp(f.progress);
-  const core=p>.80?'#ffde8c':'#ff9169',ink='#542e48';
-  if(f.type==='dangerZone'){
-    if(light){
-      halo(g,x,.141,z,r,'#ff8056',.24+p*.24);
-      return;
+export function drawWarningFill(g,effects){
+  for(const f of effects){
+    if(f.type==='dangerZone'){
+      const center=[f.x,.13,f.z];
+      for(let i=0;i<32;i++)tri(g,center,point(f.x,.13,f.z,f.radius,TAU*i/32),point(f.x,.13,f.z,f.radius,TAU*(i+1)/32),'#ea424d');
+    }else if(f.type==='dangerLane'){
+      flatLine(g,f.x,f.z,f.x+Math.sin(f.angle)*f.range,f.z+Math.cos(f.angle)*f.range,.13,2*f.radius,'#ea424d');
     }
+  }
+}
+function danger(g,f){
+  const {x,z,radius:r}=f,p=clamp(f.progress);
+  const core=p>.80?'#f39a97':'#cd676a',ink='#703747';
+  if(f.type==='dangerZone'){
     for(let i=0;i<4;i++){
       const a=i*TAU/4;
       arc(g,x,.135,z,r*.87,.036,a-.15,a+.15,'#be959a',3);
     }
     arc(g,x,.137,z,r,.17,0,TAU,ink,32);
     arc(g,x,.139,z,r,.085,0,TAU,core,32);
-    arc(g,x,.143,z,r-.105,.055,-Math.PI/2,-Math.PI/2+TAU*p,'#fff0b4',Math.ceil(24*p)||1);
+    arc(g,x,.143,z,r-.105,.055,-Math.PI/2,-Math.PI/2+TAU*p,'#ef9293',Math.ceil(24*p)||1);
     return;
   }
   const sx=Math.sin(f.angle),sz=Math.cos(f.angle),tx=x+sx*f.range,tz=z+sz*f.range;
   const px=sz*r,pz=-sx*r;
-  if(light){
-    softRibbon(g,[x+px,.141,z+pz],[tx+px,.141,tz+pz],[x-px,.141,z-pz],[tx-px,.141,tz-pz],'#ff8056',.22+p*.25);
-    return;
-  }
   for(const sign of [-1,1])flatLine(g,x+sign*px,z+sign*pz,tx+sign*px,tz+sign*pz,.138,.17,ink);
   flatLine(g,tx-px,tz-pz,tx+px,tz+pz,.143,.038,core);
   flatLine(g,x+px,z+pz,tx+px,tz+pz,.143,.078,core);
   flatLine(g,x-px,z-pz,tx-px,tz-pz,.143,.078,core);
   const leadX=x+(tx-x)*p,leadZ=z+(tz-z)*p;
-  flatLine(g,leadX-px,leadZ-pz,leadX+px,leadZ+pz,.145,.10,'#ffe2a0');
+  flatLine(g,leadX-px,leadZ-pz,leadX+px,leadZ+pz,.145,.10,'#ef9293');
 }
 function hoofDust(g,f){
   const p=clamp(f.progress),r=f.radius*(.46+p*.85),a=f.angle||0;
@@ -651,7 +653,7 @@ export function drawLightFx(g,fx,t=0,hero){
       softRibbon(g,a,b,c,d,pal[3],intensity*.71);
     }
   }
-  for(const f of visible.filter(isDanger).slice(0,36))danger(g,f,true);
+
 }
 const itemColors={echo:'#c3a5eb',prism:'#abeee1',cinder:'#ffa46b',white_stone:'#f6efda',wings:'#daeede',fruit:'#e9ab75',manna:'#f3da9e',treasure:GOLD};
 export function drawLoot(g,x,z,id,t=0){

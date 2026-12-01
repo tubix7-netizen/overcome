@@ -205,6 +205,7 @@ uniform float lampPower[8];
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 void main(){
+  if(material>4.5){gl_FragColor=vec4(color,.23);return;}
   if(material>3.5){
     gl_FragColor=vec4(vec3(.041,.057,.106)+color*vec3(.035,.031,.038),1.);
     return;
@@ -360,7 +361,7 @@ void main(){
     draw(shadowBuf,buffer(shadowBuf,shadowBuild,gl.DYNAMIC_DRAW));
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
-  function render(cam,key,staticScene,actors,lightScene){
+  function render(cam,key,staticScene,actors,lightScene,warningScene){
     const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight),dpr=Math.min(1.35,window.devicePixelRatio||1,1360/w);
     const cw=Math.round(w*dpr),ch=Math.round(h*dpr);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
     gl.viewport(0,0,cw,ch);gl.clearColor(.043,.058,.079,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -392,6 +393,15 @@ void main(){
         Math.abs(dx*up[0]+dy*up[1]+dz*up[2])<=1/sy+radius;
     };
     if(bakedId!==key){b.reset();staticScene(b);bakedCount=buffer(staticBuf,b,gl.STATIC_DRAW);bakedId=key}gl.uniform1f(setting,cam.setting??0);gl.uniform1f(seconds,now%512);gl.uniform1f(material,1);draw(staticBuf,bakedCount);
+    if(warningScene){
+      b.reset();warningScene(b);
+      if(b.n){
+        gl.uniform1f(material,5);
+        gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+        draw(lightBuf,buffer(lightBuf,b,gl.DYNAMIC_DRAW));
+        gl.depthMask(true);gl.disable(gl.BLEND);
+      }
+    }
     b.reset();actors(b);
     drawShadows(b.shadows);
     gl.uniform1f(material,0);

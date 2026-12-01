@@ -6,7 +6,7 @@ import {drawModel} from './models.js';
 import {makeWorld} from './world.js';
 import {drawScenery} from './scenery.js';
 import {createFight} from './fight.js';
-import {drawFx,drawLightFx,combatLights,shadow,drawLoot,paintMap} from './effects.js';
+import {drawFx,drawLightFx,drawWarningFill,combatLights,shadow,drawLoot,paintMap} from './effects.js';
 import {introLength,renderIntro} from './cinema.js';
 import {endingLength,renderEnding} from './ending.js';
 import {confrontations,drawGateMark,drawHealth} from './direction.js';
@@ -17,7 +17,7 @@ import {sound,enableSound,enableMusic,unlockSound,scoreScene,audioStep,setHaptic
 import {arts,artNames,trainingRank,artPaths,weaponDeck} from './arts.js';
 import {CAMPAIGN,weaponLabels,EVOLUTION} from './campaign.js';
 import {requestLandscape,scenePoint,stickMotion} from './landscape.js';
-import {loadSlot,saveSlot,deleteSlot,newGame,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,selectDifficulty,PROMISES,bossSealStatus,resolveEvent} from './journey.js';
+import {loadSlot,saveSlot,deleteSlot,newGame,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,selectDifficulty,PROMISES,bossSealStatus,resolveEvent} from './journey.js';
 
 const $=id=>document.getElementById(id);
 const screenShape=matchMedia('(orientation: portrait)');
@@ -172,7 +172,7 @@ function resumeSlot(){
   goVillage()
 }
 function heroStats(){const gear=gearStats(s);return {...growthHero(s),...gear,attackBonus:r().attackBonus+gear.attackBonus,maxHp:r().maxHp}}
-function makeHero(pos){return {role:'hero',...pos,...heroStats(),angle:Math.PI,phase:0,hp:r().hp,weapon:r().weapon,mounted:r().weapon!=='sword'&&r().mounted===true,wings:r().wings,evolved:r().evolved,items:r().items||[],skillTier:1+(s.promises.length>=3)+(s.promises.length>=6)}}
+function makeHero(pos){return {role:'hero',modelScale:.52,...pos,...heroStats(),angle:Math.PI,phase:0,hp:r().hp,weapon:r().weapon,mounted:r().weapon!=='sword'&&r().mounted===true,wings:r().wings,evolved:r().evolved,items:r().items||[],skillTier:1+(s.promises.length>=3)+(s.promises.length>=6)}}
 function safePoint(w,base,angle=0,distance=0){
   for(const d of [distance,distance*.64,0,1.4,2.4])for(const off of [0,.75,-.75,1.6,-1.6,3.14]){
     const x=base.x+Math.sin(angle+off)*d,z=base.z+Math.cos(angle+off)*d;if(w.canWalk(x,z,.40))return{x,z}
@@ -231,7 +231,7 @@ function through(d){
     if(!target){toast('일곱 교회의 약속을 모으면 마지막 문이 열립니다.');return}
     confirmTravel(target,returnWorld);
   }else if(d.target==='village'){
-    fade(()=>{r().visitingVillage=true;save();goVillage()});
+    confirmAbandon(returnWorld);
   }else{
     if(d.sealed){toast('봉인의 수호자를 먼저 이겨야 합니다. 지도를 펼쳐 표식을 확인하세요.',4);return}
     const old=here().id;recordBroken();
@@ -263,7 +263,7 @@ function openTravel(){
 function confirmTravel(target,backTo){
   const name=churchNames[target],resuming=r().map&&r().church===target;
   if(r().map&&!resuming){toast(churchNames[r().church]+' 순례가 진행 중입니다.');return}
-  panel(resuming?'순례 계속':'순례 출발',name+'에 입장할까요?',resuming?'마지막으로 머문 방에서 이어갑니다.':'',backTo);
+  panel(resuming?'순례 계속':'순례 출발',name+'에 입장할까요?',resuming?'마지막으로 머문 방에서 이어갑니다.':'중도에 포기하면 이번 입장에서 얻은 보상을 잃습니다.',backTo);
   action('입장하기',()=>fade(()=>{
     if(!r().map&&!startChurch(s,target)){returnWorld();return}
     r().visitingVillage=false;save();
@@ -467,6 +467,12 @@ function graces(){
 function defeat(){sim=null;panel('RETURN','다시, 쉼터의 불빛','이번 여정에서 '+(r().earnedTalents||0)+' 달란트를 얻었습니다. 간직한 약속은 다음 여정에 남습니다.',null,'danger');action('쉼터로 돌아가기',restart)}
 function returnWorld(){display('world');visible('caption',false);lastHud=0;prev=performance.now()}
 function pause(){if(mode==='world')pauseScreen()}
+function confirmAbandon(backTo){
+  const name=churchNames[r().church];
+  panel('순례 포기',name+'에서 철수할까요?','이번 입장에서 얻은 장비·골드·카드와 방 진행을 잃습니다. 입장 전 상태로 쉼터에 돌아가며, 다음 입장에는 새 길이 열립니다.',backTo,'danger');
+  action('순례 계속하기',returnWorld,'primary');
+  action('포기하고 귀환',()=>{if(abandonChurch(s)){save();goVillage()}},'danger');
+}
 function pauseScreen(){
   panel('PAUSE','잠시 멈춤',place==='village'?'순례자의 쉼터':churchNames[r().church]||'수련장',returnWorld);action('계속하기',returnWorld);action('설정',()=>settings(pauseScreen),'secondary');action('게임 방법',()=>guide(pauseScreen),'secondary');
   action('고유기 수련 기록',()=>{
@@ -478,6 +484,7 @@ function pauseScreen(){
     panel(stage+' · '+names[run.weapon],'이번 여정의 고유기',rows.join('\n'),pauseScreen,'grace');
     action('돌아가기',pauseScreen,'secondary');
   },'secondary');
+  if(place==='church'&&!practice)action('이번 순례 포기',()=>confirmAbandon(pauseScreen),'secondary');
   if(practice)action('수련 마치기',goVillage,'secondary');
   action('타이틀로',()=>{if(!practice){recordBroken();save()}startTitle()},'secondary')
 }
@@ -508,7 +515,7 @@ function setupSigns(){
   for(const p of [...world.doors,...world.objects.filter(visibleObject),...ctxObj]){
     const n=document.createElement('span');n.className='landmark-label';
     const gate=p.target!==undefined,cleared=place==='village'&&r().clearedChurches.includes(p.target);
-    n.textContent=p.target==='village'?'쉼터':p.target==='finale'?(churchNames[finalTarget()]||'봉인된 마지막 문'):p.sealed?'봉인된 성소':seal.locked&&gate&&p.target===seal.roomId?'봉인의 수호자':p.label+(cleared?' · 정화':'');
+    n.textContent=p.target==='village'?'철수 · 순례 포기':p.target==='finale'?(churchNames[finalTarget()]||'봉인된 마지막 문'):p.sealed?'봉인된 성소':seal.locked&&gate&&p.target===seal.roomId?'봉인의 수호자':p.label+(cleared?' · 정화':'');
     if(ctxObj.includes(p))n.classList.add('relic-label');
     const destination=place==='church'&&gate&&r().map?.rooms.find(room=>room.id===p.target);
     let preview;
@@ -688,7 +695,7 @@ function redraw(dt){
       shadow(g,a);drawModel(g,a,clock);if(a!==hero&&!a.ally)drawHealth(g,a)}
     drawCoins(g,coins);drawCollect(g,collectBursts);
     drawFx(g,effects,clock)
-  },g=>{drawLightFx(g,effects,clock,hero);drawCollectLight(g,coins,collectBursts)});updateSigns()
+  },g=>{drawLightFx(g,effects,clock,hero);drawCollectLight(g,coins,collectBursts)},g=>drawWarningFill(g,effects));updateSigns()
 }
 function loop(ts){
   const dt=Math.min(.055,Math.max(0,(ts-(prev||ts))/1000));prev=ts;

@@ -286,6 +286,50 @@ function cityMonument(g,church,p) {
   }
   g.pop();
 }
+// Furnished wall bays frame the playable aisles. The low floor work stays traversable.
+function furnishBay(g,x,z,kind,p){
+  g.push();g.translate(x,0,z);
+  g.box(0,.09,0,2.45,.18,1.18,p.edge);
+  if(kind==='archive'){
+    for(const u of [-1.05,1.05])g.box(u,.88,-.16,.13,1.6,.66,p.roof);
+    for(const y of [.28,.93,1.57]){
+      g.box(0,y,-.16,2.25,.11,.78,p.metal);
+      if(y>1.5)continue;
+      for(let n=0;n<6;n++){
+        const a=-.82+n*.31;
+        g.beam(a,y+.19,-.37,a+.05,y+.20,.16,.105,n%2?p.stone:'#b4916c');
+      }
+    }
+  }else if(kind==='cistern'){
+    g.taper(0,.42,0,.46,.62,.62,p.stone,10);
+    g.taper(0,.91,0,.69,1.04,.42,p.tile,12);
+    g.taper(0,1.13,0,.91,.91,.025,'#4a9499',12);
+    g.beam(-.85,.22,-.25,-.85,1.60,-.25,.10,p.metal);
+    g.beam(-.85,1.60,-.25,-.36,1.60,-.25,.10,p.metal);
+    g.beam(-.36,1.56,-.25,-.36,1.13,-.25,.035,'#9fc8c4');
+  }else if(kind==='armory'){
+    for(const u of [-.92,.92])g.box(u,.83,0,.14,1.47,.26,p.roof);
+    for(const y of [.52,1.24])g.box(0,y,0,2.17,.16,.23,p.metal);
+    for(const u of [-.65,0,.65]){
+      g.beam(u-.14,.18,.30,u+.13,1.84,.18,.046,p.stone);
+      g.taper(u+.13,1.96,.18,.12,0,.32,p.metal,4);
+    }
+  }else if(kind==='throne'){
+    g.box(0,.39,0,1.76,.43,1.08,p.stone);g.box(0,.65,0,1.57,.13,.9,p.accent);
+    g.box(0,1.44,-.42,1.67,1.72,.22,p.stone);
+    g.box(0,1.48,-.28,1.27,1.36,.10,p.accent);
+    for(const u of [-.84,.84]){g.box(u,.85,0,.19,.54,1.02,p.metal);g.taper(u,2.32,-.42,.17,0,.48,p.metal,4)}
+  }else{
+    g.box(0,.48,0,1.76,.63,.78,p.roof);
+    g.box(0,.86,0,1.97,.14,.92,p.tile);
+    for(const [u,h] of [[-.53,.42],[.04,.68],[.59,.33]]){
+      g.taper(u,.95+h*.26,0,.14,.25,h*.52,p.accent,9);
+      g.taper(u,.95+h*.72,0,.25,.10,h*.4,p.accent,9);
+      g.taper(u,.95+h,0,.12,.14,.10,p.metal,9);
+    }
+  }
+  g.pop();
+}
 export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,event}={}) {
   const village=kind==='village', p=PALETTES[village?'village':church]||PALETTES.ephesus;
   const g=recorder(), random=seedRandom(church+'-'+id+'-'+kind+(layoutSeed===undefined?'':'-'+layoutSeed));
@@ -548,7 +592,36 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         if(Math.abs(x)>halfX*.64||Math.abs(z)>halfZ*.64)g.box(x,.005,z,width,.012,.035,p.shade);
       }
     }
-    seal(g,0,0,p,kind==='boss'?2.55:1.38);
+    if(kind==='boss'||kind==='elite'||kind==='mid'){
+      seal(g,0,0,p,kind==='boss'?2.55:1.38);
+    }else if(kind==='shop'||kind==='event'||kind==='treasure'){
+      // Split-diamond woven carpet leading up to the counter or offering.
+      g.box(0,.034,.85,2.46,.022,3.65,p.accent);
+      for(const u of [-1.08,1.08])g.box(u,.052,.85,.055,.014,3.51,p.metal);
+      for(let i=0;i<4;i++){
+        const z=-.42+i*.84;
+        pavementPatch(g,0,z,.54,.37,.062,p.metal,4);
+        pavementPatch(g,0,z,.38,.25,.066,p.roof,4);
+      }
+    }else if(kind==='rest'){
+      // Low planting beds around the existing tree leave the approach open.
+      for(const side of [-1,1])for(let n=0;n<5;n++){
+        const x=side*(1.49+.22*Math.sin(n)),z=-3.45+n*.58;
+        pavementPatch(g,x,z,.52,.43,.045,'#58694e',8);
+        for(let j=0;j<3;j++)g.tri([x-.16,.053,z+j*.09,x+.12,.06,z+.08+j*.09,x+(j-1)*.17,.36+j*.03,z+.16],'#819770');
+      }
+    }else if(kind==='workshop'){
+      for(const x of [-1.68,1.68]){
+        g.box(x,.041,.12,.69,.038,3.15,p.edge);
+        for(let i=0;i<9;i++)g.box(x,.072,-1.25+i*.34,.63,.026,.085,p.metal);
+      }
+    }else if(kind==='entry'){
+      for(let i=0;i<7;i++){
+        const x=(i-3)*.59,z=.31*Math.abs(i-3);
+        pavementPatch(g,x,z,.23,.34,.049,p.metal,4);
+        pavementPatch(g,x,z,.12,.21,.054,p.accent,4);
+      }
+    }
     // Monumental far wall. Front rail is low to preserve sight of actors.
     for(const [dx,dz] of [[0,-1],[-1,0],[1,0],[0,1]]){
       const alongX=dx===0, length=alongX?halfX:halfZ;
@@ -568,12 +641,33 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         wall(wx,wz,alongX?3.35:.38,alongX?.38:3.35,h);
       }
     }
-    const roomLamps=[
-      [-halfX*.48,-halfZ*.63],[halfX*.46,halfZ*.55],
-      [-halfX*.41,halfZ*.28],[halfX*.55,-halfZ*.43],
-      [-2.40,-1.3],[2.55,2.35]
-    ];
-    for(const [x,z] of roomLamps)lamp(x,z);
+    const furnishing={entry:'archive',elite:'armory',mid:'armory',boss:'throne',rest:'cistern',
+      shop:'pottery',workshop:'armory',treasure:'archive',event:'pottery'}[kind]||
+      ['cistern','archive','armory','cistern','pottery','archive'][shape];
+    for(const side of [-1,1]){
+      const x=side*halfX*.53,z=-halfZ+1.15;
+      if(canWalk(x,z,1.28)){
+        furnishBay(g,x,z,furnishing,p);rect(x,z,2.45,1.18);
+      }
+    }
+    if(kind==='boss'){
+      // A processional pavement and a broken double ring mark the duelling floor.
+      for(let i=0;i<40;i++){
+        const a=i*PI/20,x=4.5*Math.sin(a),z=4.5*Math.cos(a);
+        if(!canWalk(x,z,.45))continue;
+        g.push();g.translate(x,.043,z);g.rotateY(a);
+        g.box(0,0,0,.58,.028,.13,p.metal);g.box(0,0,.29,.45,.028,.10,p.tile);g.pop();
+      }
+    }else{
+      for(const d of doors){
+        for(let i=0;i<5;i++){
+          const x=d.x-d.dx*(1.9+i*.72),z=d.z-d.dz*(1.9+i*.72);
+          if(canWalk(x,z,.78))g.box(x,.041,z,d.dx?.15:1.22,.023,d.dx?1.22:.15,i%2?p.tile:p.metal);
+        }
+      }
+    }
+    // Light the furnished bays and leave the centre clear for movement.
+    for(const side of [-1,1])lamp(side*halfX*.53,-halfZ+2.43,7.4);
     // Far-wall monuments orient the player without obstructing a doorway.
     g.push();g.translate(0,0,8.5-halfZ);
     if(church==='ephesus'){

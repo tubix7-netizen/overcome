@@ -121,9 +121,18 @@ export function availableAreas(state) {
 export function startChurch(state, church, random = Math.random) {
   const run = state.run;
   if (!availableAreas(state).includes(church)) return false;
-  run.church = church;
-  run.map = makeMap(run.clearedChurches.length, Math.floor(random()*0x100000000)>>>0);
+  const seed=Math.floor(random()*0x100000000)>>>0;
+  run.entryLoadout=JSON.parse(JSON.stringify(run));
+  run.church=church;
+  run.map=makeMap(run.clearedChurches.length,seed===run.lastChurchSeed?(seed+1)>>>0:seed);
   run.phase = 'map';
+  return true;
+}
+
+export function abandonChurch(state){
+  const run=state.run;
+  if(!run.map||!run.entryLoadout)return false;
+  state.run={...run.entryLoadout,lastChurchSeed:run.map.seed,church:null,map:null,phase:'hub',visitingVillage:false};
   return true;
 }
 
@@ -211,6 +220,7 @@ export function claimPromise(state, id) {
     run.attackBonus += powerGifts[id] || 0;
     run.evolved = state.promises.includes(EVOLUTION[run.weapon]);
   }
+  delete run.entryLoadout;
   const area = run.church;
   const isChurch = CHURCH_IDS.includes(area);
   (isChurch ? run.clearedChurches : run.clearedFinals).push(area);
@@ -359,7 +369,12 @@ export function normalizeState(raw) {
     if (!run.map.rooms.some(q=>q.id===run.map.sealRoomId&&q.kind==='elite')) delete run.map.sealRoomId;
     if (run.phase==='combat') {run.map.current=run.map.checkpoint;run.phase='map';}
     if (run.phase==='reward' && !run.map.rooms.some(q=>q.id===run.map.current&&q.kind==='boss'&&q.cleared)) return null;
-  } else {run.church=null;run.map=null;}
+    run.visitingVillage=false;
+    // Old saves have no entry inventory. Protect what was already saved on migration.
+    if(!record(run.entryLoadout)){
+      run.entryLoadout=JSON.parse(JSON.stringify({...run,entryLoadout:undefined,map:null,church:null,phase:'hub'}));
+    }
+  } else {run.church=null;run.map=null;delete run.entryLoadout;}
   return state;
 }
 
