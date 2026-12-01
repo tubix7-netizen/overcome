@@ -1,4 +1,4 @@
-import {trainingRank,artPaths,maxSaddleRank,inscriptionPower} from './arts.js';
+import {trainingRank,artPaths,maxSaddleRank,inscriptionPower,hasPair,bladeFront} from './arts.js';
 import {initializeBody, impulse, integrateBody, resolveContacts, slide} from './physics.js';
 import {createReactions} from './reactions.js';
 
@@ -10,6 +10,15 @@ const dist = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 const facing = (a,b) => Math.atan2(b.x-a.x,b.z-a.z);
 const delta = (a,b) => Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const strikeScale=[.48,1.12,1.96,3.10];
+// Distance from a circular body to the nearest point of the swept sector.
+export function bladeTouches(swing,enemy){
+  const radius=enemy.hurtRadius??enemy.radius;
+  const distance=dist(swing,enemy),offset=Math.abs(delta(facing(swing,enemy),swing.angle));
+  if(offset<=swing.halfAngle)return distance<=swing.radius+radius;
+  const edge=offset-swing.halfAngle;
+  const along=clamp(distance*Math.cos(edge),0,swing.radius);
+  return Math.hypot(distance*Math.cos(edge)-along,distance*Math.sin(edge))<=radius;
+}
 const tier = age => age >= 1.12 ? 3 : age >= 0.72 ? 2 : age >= 0.32 ? 1 : 0;
 const names = { nicolas:'니골라', balak:'발락', balaam:'발람', warden:'파수꾼' };
 Object.assign(names, {congregation:'참소의 그림자', jezebel:'여자 이세벨', old_self:'옛 사람', harlot:'큰 음녀',ten_kings:'열 뿔의 왕',eighth_king:'여덟째 왕',fallen_angel:'범죄한 천사',dragon:'큰 붉은 용',serpent:'옛 뱀',sin:'죄의 근원'});
@@ -76,6 +85,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   let accumulator=0;
   let velocityX=0, velocityZ=0;
   let dx=0,dz=0,time=0,wave=-1,spawnIn=.34,finishIn=null,locked=waves.length>0,dead=false;
+  let activeBlade=null;
   let combo=0,comboExpiry=0,attackMotion=null,buffer=null,chargeStart=null,chargeTier=0;
   let heldRun=null,dashLeft=0,dashAngle=0,dashStrike=0,guard=.68,hitLeft=0,cinderAt=0;
   let bossName='',bossMax=0,nextId=1,hazardReady=0;
@@ -201,6 +211,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(e.ward){
       e.ward=false;ring(e,1.15,TEAL,.33);cue('block',.64,e,angle);return;
     }
+    if(kind==='weapon'&&e.chill>0&&hasPair(hero,'shatter')){
+      e.chill=0;
+      effect('frost',e.x,e.z,1.4,.36,TEAL);
+      zone(e,1.65,points*.85,.12,TEAL);
+    }
     const critical=allowEcho && hero.critChance>0 && Math.random()<hero.critChance;
     const multiplier=(critical?1.5+(hero.critDamage||0):1)*(e.trait==='plated'?.77:1);
     const damage=Math.max(1,Math.round(points*multiplier));
@@ -310,16 +325,32 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const sweep=level?2.52:combo===3?1.75:dashAttack?1.40:.88;
       if(!foe||dist(hero,foe)>.98)impulse(hero,angle,1.18+weight*2.26);
       breakNear(hero.x,hero.z,reach,angle,sweep);
-      arcStrike(hero,reach,.22+weight*.09,hero.evolved?TEAL:GOLD,{weight});
-      for(const e of enemies){
-        const d=dist(hero,e);
-        if(d<=reach && (d<.7||Math.abs(delta(facing(hero,e),angle))<sweep) && freeLine(hero,e))
-          damageEnemy(e,amount*(1.2-Math.min(.22,d*.06)),facing(hero,e),
-            e.boss ? .17+level*.058 : level||dashAttack ? .245+weight*.51 : .10+weight*.22,true);
-      }
+      const duration=.22+weight*.09;
+      arcStrike(hero,reach,duration,hero.evolved?TEAL:GOLD,{weight,sweep:sweep*2,blade:true});
+      activeBlade={x:hero.x,z:hero.z,radius:reach,angle,halfAngle:sweep,start:time,duration,direction:combo===2?-1:1,previous:0,
+        amount,level,dashAttack,weight,hit:new Set()};
+      strikeContacts();
     }
+    if(level===3&&foe&&hasPair(hero,'comet'))stars(foe,3,2,amount);
     if(level&&item('prism'))for(const off of [-.23,.23])
       shoot(hero,angle+off,'hero',10+level,amount*.46,10+level,TEAL,'bolt',.33);
+  }
+  function strikeContacts(){
+    const swing=activeBlade;
+    if(!swing)return;
+    const head=bladeFront((time-swing.start)/swing.duration);
+    const contact={x:swing.x,z:swing.z,radius:swing.radius,
+      angle:swing.angle+swing.direction*swing.halfAngle*(head+swing.previous-1),
+      halfAngle:swing.halfAngle*(head-swing.previous)};
+    swing.previous=head;
+    if(head>=1)activeBlade=null;
+    for(const e of enemies){
+      if(e.hp<=0||swing.hit.has(e.id)||!bladeTouches(contact,e)||!freeLine(swing,e))continue;
+      swing.hit.add(e.id);
+      const strong=swing.level>0||swing.dashAttack;
+      const push=e.boss ? .17+swing.level*.058 : strong ? .245+swing.weight*.51 : .10+swing.weight*.22;
+      damageEnemy(e,swing.amount*(1.2-Math.min(.22,dist(swing,e)*.06)),facing(swing,e),push,true);
+    }
   }
   function stepAttack(){
     if(attackMotion){
@@ -400,7 +431,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     breakNear(origin.x,origin.z,radius);
     if(element)mechanics.expose(element,origin,radius,'hero',1+amount*.009);
     for(const e of enemies){
-      if(e.hp>0 && dist(e,origin)<=radius && freeLine(origin,e))
+      if(e.hp>0 && dist(e,origin)<=radius+(e.hurtRadius??e.radius) && freeLine(origin,e))
         damageEnemy(e,amount,facing(origin,e),e.boss?push*.26:push,true,'skill');
     }
   }
@@ -449,7 +480,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   function frost(at,radius,rank){
     flourish('frost',at,radius,TEAL,.65);
     mechanics.expose('frost',at,radius,'hero');
-    for(const e of enemies)if(dist(e,at)<=radius&&freeLine(at,e))e.chill=Math.max(e.chill||0,1+.35*rank);
+    for(const e of enemies)if(dist(e,at)<=radius+(e.hurtRadius??e.radius)&&freeLine(at,e))e.chill=Math.max(e.chill||0,1+.35*rank);
   }
   function aftershock(at,radius,rank,amount,color){
     flourish('summonSeal',at,radius,color,.48);
@@ -475,6 +506,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const evolved=hero.evolved, center=target?.hp>0?target:hero;
     const color={sword:GOLD,bow:TEAL,greatsword:FIRE,scales:VIOLET,wand:TEAL}[w]||GOLD;
     effect('invocation',hero.x,hero.z,evolved?1.85:1.18,.44,color,{angle:a,evolved,pattern,weapon:w,skill:i+1,mounted:hero.mounted});
+    if(!i&&hasPair(hero,'crossfire')){
+      for(const offset of [-.48,0,.48]){
+        const ember=shoot(hero,a+offset,'hero',13,amount*.50,10,FIRE,'bolt',.30);
+        ember.burstOnHit=true;
+      }
+    }
     if(rune(4)&&((w==='bow'||w==='scales')?i===1:i===0))
       stars(center,w==='bow'||w==='scales'?3:1,rune(4),amount);
     if(rune(3)&&i&&w!=='wand')frost(w==='bow'||w==='scales'?center:hero,w==='bow'?2.8+pattern*.35:w==='scales'?3.45+pattern*.33:w==='greatsword'?3.4:3.75+pattern*.37,rune(3));
@@ -560,7 +597,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       hit:0,dash:0,charge:0,windup:0,hp:maxHp,maxHp,speed:speed*frenzy*(1.24+.13*challenge),damage:damage*challenge*(1+.075*rank),reach:role==='old_self'&&['bow','scales'].includes(hero.weapon)?7:reach,weapon:role==='old_self'?hero.weapon:undefined,
       wind:wind/frenzy,recovery:recovery/(frenzy*(1.12+.14*challenge)),boss,enraged:false,actions:0,windLeft:0,windDuration:1,recover:.40+(nextId%5)*.13+Math.random()*.15,
       hitTime:0,swingTime:0,rushTime:0,aim:0,pattern:'',path:[],repath:0,turn:0};
-    return initializeBody(body,boss?2.58:role==='warden'?1.44:.89,boss ? .49 :.40);
+    body.modelScale=boss?1.38:1;
+    body.hurtRadius=boss ? .49*body.modelScale : .40;
+    return initializeBody(body,boss?2.58:role==='warden'?1.44:.89,kind==='mid'&&boss ? .49 : body.hurtRadius);
   }
   function spawnWave(){
     wave++;
@@ -578,9 +617,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const selected=[];
     bossMax=0;bossName='';
     for(const role of waves[wave]){
-      let p=points.find(v=>dist(hero,v)>2&&selected.every(prev=>dist(v,prev)>1.5));
+      const largeBody=kind==='boss'&&(leaders.has(role)||role==='warden');
+      const clearance=largeBody ? .68 : .40;
+      const options=points.filter(v=>walkable(v.x,v.z,clearance));
+      let p=options.find(v=>dist(hero,v)>2&&selected.every(prev=>dist(v,prev)>1.5));
       if((role==='serpent'||role==='sin')&&wave>0 && walkable(lastDeath.x,lastDeath.z,.5))p=lastDeath;
-      p??=points.find(v=>selected.every(prev=>dist(v,prev)>.85))??points[0]??hero;
+      p??=options.find(v=>selected.every(prev=>dist(v,prev)>.85))??options[0]??hero;
       selected.push(p);
       const e=makeEnemy(role,p);
       if(kind==='elite'&&role==='warden'){
@@ -734,7 +776,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }
       if(p.travel>=p.range){shots.splice(i,1);continue}
       if(p.side==='hero'){
-        const e=enemies.find(e=>e.hp>0&&!p.hitIds?.has(e.id)&&dist(e,p)<e.radius+p.radius&&freeLine(p,e));
+        const e=enemies.find(e=>e.hp>0&&!p.hitIds?.has(e.id)&&dist(e,p)<(e.hurtRadius??e.radius)+p.radius&&freeLine(p,e));
         if(!e)continue;
         const damage=p.damage*clamp(1.2-p.travel*.041,.68,1.2);
         if(p.water){mechanics.expose('water',e,1.45,'hero');effect('water',e.x,e.z,1.45,.46,TEAL)}
@@ -745,6 +787,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
           for(const off of [-.49,.49])branches.push({x:e.x,z:e.z,angle:p.angle+off,damage:damage*(.43+.09*rune(1)),id:e.id});
           flourish('burst',e,1.1,VIOLET,.20);
         }
+        if(p.burstOnHit)zone(e,1.6,damage*.80,.18,FIRE,'fire');
         if(rune(2)&&(arrow||p.type==='crescent'||p.familiar)){
           flourish('eruption',e,.92,FIRE,.28);
           zone(e,1.1,damage*(.27+.08*rune(2)),.16,FIRE,'fire');
@@ -804,6 +847,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const actors=[hero,...enemies.filter(e=>e.hp>0)];
     for(const actor of actors)integrateBody(actor,dt,room,bodies);
     resolveContacts(actors.filter(a=>a.hp>0),dt,room,bodySlam);
+    strikeContacts();
     stepShots(dt);
     if(dead)return;
     stepTerrain();

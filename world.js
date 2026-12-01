@@ -291,7 +291,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   const g=recorder(), random=seedRandom(church+'-'+id+'-'+kind+(layoutSeed===undefined?'':'-'+layoutSeed));
   const combat=['normal','elite','mid','boss'].includes(kind);
   const shape=village?0:Math.floor(random()*chambers.length);
-  const [halfX,halfZ]=village?[23.7,18.4]:kind==='boss'?[12.6,10.2]:combat?chambers[shape]:kind==='entry'?[7.4,8.6]:[7.6,6.6];
+  const [halfX,halfZ]=village?[23.7,18.4]:kind==='boss'?[15.5,12.5]:combat?chambers[shape]:kind==='entry'?[7.4,8.6]:[7.6,6.6];
   const canal=village?{west:14.8,east:17.6,bridgeZ:-4.15,bridgeHalf:1.7}:null;
   const obstacles=[], pits=[], doors=[], objects=[], hazards=[], surfaces=[], folk=[];
   const rect=(x,z,w,d)=>obstacles.push({x,z,w,d});
@@ -753,7 +753,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   const step=.65,cols=Math.floor(halfX*2/step),rows=Math.floor(halfZ*2/step);
   const grid=new Uint8Array(cols*rows);
   const pos=i=>({x:-halfX+(i%cols+.5)*step,z:-halfZ+(Math.floor(i/cols)+.5)*step});
-  for(let i=0;i<grid.length;i++){const v=pos(i);grid[i]=canWalk(v.x,v.z,.45)?1:0;}
+  for(let i=0;i<grid.length;i++){const v=pos(i);grid[i]=canWalk(v.x,v.z,kind==='boss' ? .68 : .45)?1:0;}
   function nearest(x,z) {
     const cx=between(Math.round((x+halfX)/step-.5),0,cols-1);
     const cz=between(Math.round((z+halfZ)/step-.5),0,rows-1);

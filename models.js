@@ -341,6 +341,7 @@ function humanoid(g,a,t){
 function drawActor(g,a,t){
   const yaw=Number.isFinite(a.angle)?a.angle:0;
   node(g,a.x||0,a.y||0,a.z||0,()=>{
+    if(a.modelScale&&a.modelScale!==1)g.scale(a.modelScale,a.modelScale,a.modelScale);
     if(a.role==='shade')drawSpectralHound(g,a,t);
     else if(a.role==='warden')drawStoneGuard(g,a,t);
     else if(a.role==='hero'&&a.mounted)drawMountedAdventurer(g,a,t);

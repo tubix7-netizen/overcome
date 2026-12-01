@@ -1,3 +1,4 @@
+import {bladeFront} from './arts.js';
 // World-space combat cues share the movement plane and the actual hit radii.
 const TAU = Math.PI * 2;
 const GOLD='#f4ca7e', CREAM='#fff4da', CYAN='#a9f1df', RED='#ec917c';
@@ -37,7 +38,7 @@ function flatLine(g,x,z,tx,tz,y,thick,col){
 }
 const shadowSizes={dragon:1.28,serpent:1.07,sin:.80,congregation:.83,fallen_angel:.65,eighth_king:.63,ten_kings:.72,familiar:.19,harlot:.53,jezebel:.52,warden:.63,balak:.55,nicolas:.55,balaam:.55,shade:.46};
 export function shadow(g,a){
-  const r=a.mounted?.53:shadowSizes[a.role]||.38;
+  const r=(a.mounted?.53:shadowSizes[a.role]||.38)*(a.modelScale||1);
   const depth=r*(a.mounted?2.6:a.role==='shade'?1.48:.86);
   if(g.contactShadow)g.contactShadow(a.x||0,a.z||0,r*1.46,depth*1.22,a.angle||0,.52);
   else{
@@ -92,7 +93,7 @@ function strokeShape(f){
   const charge=sat(f.charge??0,0,3),reach=sat(f.radius||.5,.5,7);
   const sweep=f.sweep??((hero?1.04:0)+(f.combo===3?2.82:2.51)+charge*.22+(f.dash?.44:0));
   const direction=f.direction===-1||f.direction===undefined&&f.combo===2?-1:1;
-  const head=clamp(.18+p*2.52),tail=clamp((p-.32)*1.34);
+  const head=bladeFront(p),tail=clamp((p-.32)*1.34);
   const mounted=f.mounted?1.04:0;
   const height=mounted+(f.combo===3||charge?.54:.74);
   return {p,hero,weight,charge,reach,sweep,direction,head,tail,height};
@@ -101,7 +102,7 @@ function slash(g,f,light=false){
   const q=strokeShape(f),pal=colors(f);
   if(q.head<=q.tail)return;
   const section=(q.head-q.tail),origin=(f.angle||0)-q.direction*q.sweep*.5;
-  const across=u=>q.reach*(.93+.085*Math.sin(u*Math.PI));
+  const across=u=>f.blade?q.reach:q.reach*(.93+.085*Math.sin(u*Math.PI));
   const rise=u=>q.height+.76*u+.36*Math.sin(u*Math.PI)*(q.charge?1:.42)+(f.combo===3?.92*u*u:0);
   const blade=(u,r,dy=0)=>point(f.x,rise(u)+dy,f.z,r,origin+q.direction*q.sweep*u);
   const width=u=>{
@@ -447,7 +448,7 @@ function spell(g,f,light=false){
   if(type==='arrowfall'){fallingArrows(g,f,p,pal,light);return}
   if(type==='eruption'||type==='judgment'){risingFire(g,f,p,pal,light);return}
   if(type==='crescent'){
-    const heading=f.angle||0,reach=r*(1.17+.16*Math.min(1,p*3));
+    const heading=f.angle||0,reach=r;
     const head=Math.min(1,.14+p*2.4),tail=Math.max(0,(p-.46)/.54);
     if(head<=tail)return;
     const start=heading-1.44+tail*2.88,step=(head-tail)*2.88/14;
@@ -474,31 +475,33 @@ function spell(g,f,light=false){
 }
 function danger(g,f,light=false){
   const {x,z,radius:r}=f,p=clamp(f.progress);
-  const core=p>.80?'#e3a593':'#bb838d';
+  const core=p>.80?'#ffde8c':'#ff9169',ink='#542e48';
   if(f.type==='dangerZone'){
     if(light){
-      halo(g,x,.141,z,r,'#df889c',.10+p*.12);
+      halo(g,x,.141,z,r,'#ff8056',.24+p*.24);
       return;
     }
     for(let i=0;i<4;i++){
       const a=i*TAU/4;
       arc(g,x,.135,z,r*.87,.036,a-.15,a+.15,'#be959a',3);
     }
-    arc(g,x,.139,z,r,.045,0,TAU,core,32);
-    arc(g,x,.143,z,r*.97,.045,-Math.PI/2,-Math.PI/2+TAU*p,'#f5ccb2',Math.ceil(24*p)||1);
+    arc(g,x,.137,z,r,.17,0,TAU,ink,32);
+    arc(g,x,.139,z,r,.085,0,TAU,core,32);
+    arc(g,x,.143,z,r-.105,.055,-Math.PI/2,-Math.PI/2+TAU*p,'#fff0b4',Math.ceil(24*p)||1);
     return;
   }
   const sx=Math.sin(f.angle),sz=Math.cos(f.angle),tx=x+sx*f.range,tz=z+sz*f.range;
   const px=sz*r,pz=-sx*r;
   if(light){
-    softRibbon(g,[x+px,.141,z+pz],[tx+px,.141,tz+pz],[x-px,.141,z-pz],[tx-px,.141,tz-pz],'#d9899d',.12+p*.12);
+    softRibbon(g,[x+px,.141,z+pz],[tx+px,.141,tz+pz],[x-px,.141,z-pz],[tx-px,.141,tz-pz],'#ff8056',.22+p*.25);
     return;
   }
+  for(const sign of [-1,1])flatLine(g,x+sign*px,z+sign*pz,tx+sign*px,tz+sign*pz,.138,.17,ink);
   flatLine(g,tx-px,tz-pz,tx+px,tz+pz,.143,.038,core);
-  flatLine(g,x+px,z+pz,tx+px,tz+pz,.143,.042,core);
-  flatLine(g,x-px,z-pz,tx-px,tz-pz,.143,.042,core);
+  flatLine(g,x+px,z+pz,tx+px,tz+pz,.143,.078,core);
+  flatLine(g,x-px,z-pz,tx-px,tz-pz,.143,.078,core);
   const leadX=x+(tx-x)*p,leadZ=z+(tz-z)*p;
-  flatLine(g,leadX-px,leadZ-pz,leadX+px,leadZ+pz,.145,.050,'#efd1ae');
+  flatLine(g,leadX-px,leadZ-pz,leadX+px,leadZ+pz,.145,.10,'#ffe2a0');
 }
 function hoofDust(g,f){
   const p=clamp(f.progress),r=f.radius*(.46+p*.85),a=f.angle||0;

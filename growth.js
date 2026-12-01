@@ -118,7 +118,13 @@ export function graceOptions(state){
     picks.push(deck.splice(i,1)[0]);
   }
   const pool=weaponDeck(run).filter(card=>card.path!=='saddle'||card.rank<=maxSaddleRank);
-  return picks.map(gift=>({...gift,art:pool.splice(Math.floor(random()*pool.length),1)[0]}));
+  return picks.map((gift,index)=>{
+    const partners=index===0?pool.filter(card=>card.completesPair):[];
+    const candidates=partners.length&&random()<.65?partners:pool;
+    const art=candidates[Math.floor(random()*candidates.length)];
+    pool.splice(pool.indexOf(art),1);
+    return {...gift,art};
+  });
 }
 export function rerollGrace(state){
   const run=state.run;

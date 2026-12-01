@@ -41,6 +41,6 @@ export function drawGateMark(g,d,kind,t){
 export function drawHealth(g,a){
   if(a.hp>=a.maxHp||a.hp<=0||!a.maxHp)return;
   const fill=Math.max(0,Math.min(1,a.hp/a.maxHp)),w=a.boss?1.05:.62;
-  g.push();g.translate(a.x,a.boss?3.47:a.role==='shade'?1.26:2.53,a.z);g.rotateY(.525);
+  g.push();g.translate(a.x,a.boss?3.47*(a.modelScale||1):a.role==='shade'?1.26:2.53,a.z);g.rotateY(.525);
   g.box(0,0,0,w+.06,.07,.03,'#262734');g.box((fill-1)*w/2,0,.018,w*fill,.043,.026,a.boss?'#ff9b70':'#e68072');g.pop();
 }

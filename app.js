@@ -447,6 +447,7 @@ function graces(){
       save();Object.assign(hero,heroStats(),{hp:r().hp});sound('gift');returnWorld();
       toast(card.name+' · 수련 '+card.rank+'단계');
     },'art-card',card.description);
+    if(card.synergy){const note=document.createElement('small');note.className=card.completesPair?'art-synergy ready':'art-synergy';note.textContent=card.synergy;b.append(note)}
     b.dataset.path=card.path;
     const rank=document.createElement('span');rank.className='art-rank';rank.textContent='수련 '+card.rank+'단계';b.prepend(rank);
     const boon=document.createElement('small');boon.className='art-boon';boon.textContent=u.name+' · '+u.description;b.append(boon);
@@ -461,7 +462,7 @@ function pauseScreen(){
   action('고유기 수련 기록',()=>{
     const run=r(),stage=run.evolved?'진화':run.weapon==='sword'?'기본':'전직';
     const labels=[...artNames(run.weapon,run.evolved),'두 기술 · 속행'];
-    const rows=weaponDeck(run).filter(c=>c.rank>1).map(c=>c.name+'　'+(c.rank-1)+'단계');
+    const rows=weaponDeck(run).filter(c=>c.rank>1).map(c=>c.name+'　'+(c.rank-1)+'단계'+(c.synergy?' · '+c.synergy:''));
     for(const [i,path] of artPaths.entries())if(trainingRank(run,path))rows.push(labels[i]+'　'+trainingRank(run,path)+'단계');
     if(!rows.length)rows.push('아직 새긴 각인이 없습니다.');
     panel(stage+' · '+names[run.weapon],'이번 여정의 고유기',rows.join('\n'),pauseScreen,'grace');
@@ -594,9 +595,9 @@ function logic(dt){
   doorGrace=Math.max(0,doorGrace-dt);
   updateActionHints();
 }
-function npc(g,role,x,z,dir,t,move=0){
+function npc(g,role,x,z,dir,t,move=0,modelScale=1){
   if(g.inView&&!g.inView(x,z,3))return;
-  const a={role,x,z,angle:dir,phase:(t*(move?1.45:.27))%1,move,attack:0,dash:0,windup:0,hit:0,weapon:'sword'};shadow(g,a);drawModel(g,a,t)
+  const a={role,x,z,modelScale,angle:dir,phase:(t*(move?1.45:.27))%1,move,attack:0,dash:0,windup:0,hit:0,weapon:'sword'};shadow(g,a);drawModel(g,a,t)
 }
 function redraw(dt){
   if(!world||!sim||!hero)return;
@@ -612,7 +613,7 @@ function redraw(dt){
   }
   const k=1-Math.exp(-dt*(bossShot>0?2.3:6.8));
   cam.x+=(target.x-cam.x)*k;cam.z+=(target.z-cam.z)*k;
-  const aspect=game.clientWidth/Math.max(1,game.clientHeight),desired=(place==='village'?10.45:closeThreat<4.1?9.42:9.95)*Math.max(1,1.55/aspect);
+  const aspect=game.clientWidth/Math.max(1,game.clientHeight),desired=(place==='village'?10.45:here()?.kind==='boss'?11.25:closeThreat<4.1?9.42:9.95)*Math.max(1,1.55/aspect);
   const shotSize=bossShot>0?(bossShot>2.6?7.2:6.6):desired;
   cam.size+=(shotSize-cam.size)*(1-Math.exp(-dt*(bossShot>0?3:2.6)));
   const motion=reducedMotion.matches?0:1;
@@ -629,7 +630,7 @@ function redraw(dt){
       npc(g,person.role,person.x,person.z,person.angle,clock);
     }
     if(bossShot>0)confrontations[r().church][3].forEach((role,i)=>{
-      const e=world.enemySpawns[i]||{x:i*2,z:-2};npc(g,role,e.x,e.z,i?-.75:.2,clock)
+      const e=world.enemySpawns[i]||{x:i*2,z:-2};npc(g,role,e.x,e.z,i?-.75:.2,clock,0,role==='seer'?1:1.38)
     });
     if(place==='church'&&!sim.locked)for(const d of world.doors){
       const n=r().map?.rooms.find(q=>q.id===d.target),seal=bossSealStatus(s);

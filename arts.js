@@ -74,6 +74,14 @@ export function inscriptionPower(run,slot){
     if(inscriptionSlot(run.weapon,seat)===slot)ranks+=trainingRank(run,'rune'+seat);
   return 1+.10*ranks;
 }
+const pairs={
+  crossfire:{paths:['rune0','rune2'],name:'교차 포화',effect:'첫 번째 고유기에 폭발하는 불씨탄 3발이 추가됩니다.'},
+  shatter:{paths:['rune1','rune3'],name:'쇄빙',effect:'냉각된 적을 무기로 맞히면 냉각을 소모해 주변에 추가 피해를 줍니다.'},
+  comet:{paths:['focus','rune4'],name:'유성우',effect:'풀차지를 놓으면 조준한 적 주위에 별 3개가 떨어집니다.'}
+};
+export function hasPair(run,id){
+  return pairs[id].paths.every(path=>trainingRank(run,path)>0);
+}
 export function weaponDeck(run){
   const cards=(decks[run.weapon]||decks.sword).map(([name,description],seat)=>{
     const path='rune'+seat,rank=trainingRank(run,path)+1;
@@ -88,5 +96,15 @@ export function weaponDeck(run){
       description:'기마 이동 속도 +5%p · 기마 공격 피해 감소량 7%p 완화'
     });
   }
+  for(const pair of Object.values(pairs)){
+    const [left,right]=pair.paths.map(path=>cards.find(card=>card.path===path));
+    for(const [card,partner] of [[left,right],[right,left]]){
+      const state=trainingRank(run,partner.path)?(trainingRank(run,card.path)?'발동 중':'선택 시 완성'):partner.name+' 필요';
+      card.completesPair=!trainingRank(run,card.path)&&trainingRank(run,partner.path)>0;
+      card.synergy=pair.name+' · '+state+' — '+pair.effect;
+    }
+  }
   return cards;
 }
+
+export const bladeFront=progress=>Math.min(1,.18+progress*2.52);
