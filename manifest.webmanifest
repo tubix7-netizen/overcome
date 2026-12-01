@@ -1,0 +1,13 @@
+{
+  "name": "We Are Overcome · 이기는 자",
+  "short_name": "이기는 자",
+  "lang": "ko",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0b1313",
+  "theme_color": "#0c1212",
+  "icons": [{ "src": "assets/emblem.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

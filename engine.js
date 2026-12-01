@@ -1,4 +1,4 @@
-import { affinities, classes, resonance } from './content.js';
+import { affinities, classes, hasEarnedArmor, resonance } from './content.js';
 
 const W = 1000, H = 570;
 const TAU = Math.PI * 2;
@@ -11,7 +11,11 @@ const pos = (x, y) => ({x,y});
 const colors = {crimson:'#ef7d81', purple:'#be8edb', gold:'#e3bc72', teal:'#69d9bd'};
 
 export const layouts = [
-  {name:'쌍기둥 뜰', walls:[[338,284,43,38,77],[667,315,43,38,68]], traps:[]},
+  {name:'부서진 문에서 중정으로',
+    floor:[[212,496],[173,416],[229,352],[329,352],[369,292],[433,268],[487,218],[795,218],[871,294],[855,407],[768,454],[563,448],[516,413],[412,413],[380,496]],
+    walls:[[476,348,82,28,39],[659,317,44,44,77],[785,388,40,38,58]], traps:[],
+    start:[312,462], exits:[[601,267],[763,264]],
+    waypoints:[[300,395],[379,372],[420,350],[454,386],[535,379],[550,315],[622,267]]},
   {name:'ㄱ자 회랑', walls:[[398,253,38,110,43],[484,300,132,28,40],[747,428,32,37,64]], traps:[[585,368]]},
   {name:'갈라진 중정', walls:[[503,267,34,105,54],[503,471,34,85,48],[299,351,38,44,72],[734,370,34,44,67]], traps:[[500,349]]},
   {name:'엇갈린 통로', walls:[[357,267,37,129,47],[625,420,40,126,44],[777,258,44,37,65]], traps:[[470,271],[544,448]]},
@@ -27,16 +31,26 @@ function image(source) {
 
 export function makeEngine(canvas, callbacks) {
   const ctx = canvas.getContext('2d');
-  const sheets = [image('assets/characters.png'), image('assets/bosses.png'), image('assets/poses.png')];
+  const sheets = [image('assets/characters-cartoon.png'), image('assets/bosses.png'), image('assets/poses-cartoon.png'), image('assets/starter-pilgrim-chibi.png'), image('assets/armored-pilgrim-chibi.png')];
   const ruinSheet=image('assets/ruins.png');
   const ruins=[[26,11,424,551],[507,163,733,303],[94,588,421,653],[720,574,435,658]];
   const sprites = [
-    [0,0,.011,.026,.289,.937], [0,0,.32,.027,.30,.936], [0,0,.654,.029,.332,.937],
+    [0,0,.008,.024,.274,.952], [0,0,.308,.025,.306,.954], [0,0,.651,.029,.333,.946],
     [1,0,0,0,.293,1], [1,0,.297,0,.379,1], [1,0,.699,0,.301,1],
-    [2,0,0,0,.5,.5], [2,0,.5,0,.5,.5], [2,0,0,.5,.5,.5], [2,0,.5,.5,.5,.5]
+    [2,0,0,0,.5,.5], [2,0,.5,0,.5,.5], [2,0,0,.5,.5,.5], [2,0,.5,.5,.5,.5],
+    [3,0,0,0,1/3,.5], [3,0,1/3,0,1/3,.5], [3,0,2/3,0,1/3,.5],
+    [3,0,0,.5,1/3,.5], [3,0,.328,.5,.38,.5],
+    [4,0,0,0,1/3,.5], [4,0,1/3,0,1/3,.5], [4,0,2/3,0,1/3,.5],
+    [4,0,0,.5,1/3,.5], [4,0,.328,.5,.38,.5]
   ];
   const keys = new Set();
-  const pointer = {x:630,y:320};
+  const pointer = {x:.63,y:.56};
+  const scenery=new Map();
+  let scene;
+  const camera={x:W/2,y:H/2,zoom:1};
+  let viewportWidth=W,viewportHeight=H;
+  const targetPost={x:588,y:396};
+  let postHit=0;
   const touch = {x:0,y:0};
   const motes = Array.from({length:76}, (_, i) => ({
     x:(Math.sin(i * 71.7) * 40000 % 1 + 1) % 1 * W,
@@ -49,50 +63,98 @@ export function makeEngine(canvas, callbacks) {
     {x:692,y:416,kind:'caster',hp:49,max:50,seed:3}
   ];
   const previewHero = {x:490,y:391,facing:1,hit:0,dx:0,dy:0};
-  let scaleX=1, scaleY=1, dpr=1, last=0, age=0, gamepadButtons=[];
+  let dpr=1, last=0, age=0, gamepadButtons=[];
   let state='demo', paused=false, run, hero, config, obstacles=[], traps=[], wave=0;
   let foes=[], effects=[], shots=[], exits=[], closestExit=null, time=0, shake=0, flash=0, waveDelay=0, attackAt=null, attackSource=null;
-  let chargeFired=false, queuedAttack=false, hitStop=0, dashHits=new Set(), sound=true, aim=true, reduced=false, audio, moved=false;
+  let chargeFired=false, queuedAttack=false, hitStop=0, dashHits=new Set(), sound=true, aim=true, reduced=false, audio;
   let dashAt=-20, dashFor=0, dashAngle=0, invincible=0, attackCooldown=0, combo=0, comboAt=-20, summonAt=0, hudAt=0;
 
   function resize() {
     const box=canvas.getBoundingClientRect();
     if (!box.width || !box.height) return;
     dpr=Math.min(window.devicePixelRatio || 1,2);
-    scaleX=box.width/W; scaleY=box.height/H;
+    viewportWidth=box.width; viewportHeight=box.height;
     canvas.width=Math.round(box.width*dpr);
     canvas.height=Math.round(box.height*dpr);
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
 
+  function setScene(name) {
+    if(!scenery.has(name))scenery.set(name,image('assets/'+name+'.jpg'));
+    scene=scenery.get(name);
+  }
+  function cameraScale() {
+    return Math.max(viewportWidth/W,viewportHeight/H)*camera.zoom;
+  }
+  function updateCamera(dt, snap=false) {
+    const focus=hero && state!=='demo';
+    const baseScale=Math.max(viewportWidth/W,viewportHeight/H);
+    const desiredZoom=focus&&!reduced?Math.min(1.32,Math.max(1,viewportHeight/baseScale/360)):1;
+    const ease=snap?1:1-Math.exp(-dt*10);
+    camera.zoom+=(desiredZoom-camera.zoom)*ease;
+    const scale=cameraScale();
+    const halfWidth=viewportWidth/(2*scale), halfHeight=viewportHeight/(2*scale);
+    const lead=focus&&!reduced?1:0;
+    const x=focus?hero.x+hero.dx*58*lead:W/2;
+    const y=focus?hero.y+hero.dy*42*lead-36:H/2;
+    const targetX=clamp(x,halfWidth,W-halfWidth), targetY=clamp(y,halfHeight,H-halfHeight);
+    camera.x=clamp(camera.x+(targetX-camera.x)*ease,halfWidth,W-halfWidth);
+    camera.y=clamp(camera.y+(targetY-camera.y)*ease,halfHeight,H-halfHeight);
+  }
+  function screenPoint() {
+    const scale=cameraScale();
+    return pos(camera.x+(pointer.x-.5)*viewportWidth/scale,camera.y+(pointer.y-.5)*viewportHeight/scale);
+  }
+
+  function spawnHero(point) {
+    return {...point,facing:1,heading:0,hit:0,dx:0,dy:0};
+  }
   function start(room, currentRun) {
     run=currentRun; config=room; wave=0; time=0; hudAt=0;
     const layout=layouts[room.layout];
     obstacles=room.waves.length ? layout.walls.map(([x,y,w,h,z], i) => ({x,y,w,h,z,seed:i+room.layout})) : [];
     traps=room.waves.length ? layout.traps.map(([x,y]) => ({x,y})) : [];
-    const spawn=[pos(500,465),pos(430,470),pos(578,474),pos(460,489)].find(p=>!blocked(p,18));
-    hero={...spawn,facing:1,hit:0,dx:0,dy:0};
+    const spawn=layout.start?pos(...layout.start):[pos(500,465),pos(430,470),pos(578,474),pos(460,489)].find(p=>!blocked(p,18));
+    hero=spawnHero(spawn);
     foes=[]; effects=[]; shots=[]; shake=0; flash=0; waveDelay=0;
     dashAt=-20; dashFor=0; invincible=.5; attackCooldown=0; combo=0; comboAt=-20; summonAt=1; hitStop=0; queuedAttack=false; dashHits.clear();
     state=room.waves.length ? 'fight' : 'empty';
-    paused=false; moved=false; releaseControls();
+    paused=false; releaseControls();
+    updateCamera(0,true);
     if (state==='fight') spawnWave();
     updateHUD();
   }
   function explore(room,currentRun,choices) {
-    start({...room,waves:[]},currentRun);
-    obstacles=layouts[room.layout].walls.map(([x,y,w,h,z],i)=>({x,y,w,h,z,seed:i+room.layout}));
-    const spawn=[pos(500,482),pos(432,478),pos(566,477)].find(point=>!blocked(point,16));
-    hero={...spawn,facing:1,hit:0,dx:0,dy:0};
-    const gates=[[pos(237,263),pos(283,248),pos(239,340)], [pos(750,258),pos(683,250),pos(771,330)]];
-    if(choices.length===1)gates[0].unshift(pos(500,242),pos(538,240));
+    const keepPosition=(state==='won'||state==='explore')&&run===currentRun&&config.layout===room.layout;
+    if(!keepPosition)start({...room,waves:[]},currentRun);
+    const layout=layouts[room.layout];
+    obstacles=layout.walls.map(([x,y,w,h,z],i)=>({x,y,w,h,z,seed:i+room.layout}));
+    if(!keepPosition&&!layout.start){
+      const spawn=[pos(500,482),pos(432,478),pos(566,477)].find(point=>!blocked(point,16));
+      hero=spawnHero(spawn);
+    }
+    const gates=layout.exits?.map(([x,y])=>[pos(x,y)])??
+      [[pos(237,263),pos(283,248),pos(239,340)], [pos(750,258),pos(683,250),pos(771,330)]];
+    if(choices.length===1&&!layout.exits)gates[0].unshift(pos(500,242),pos(538,240));
     exits=choices.map((choice,i)=>({...choice,...gates[i].find(point=>!blocked(point,22))}));
     closestExit=null;
-    state='explore';
+    foes=[]; shots=[]; traps=[];
+    state='explore'; paused=false;
+    if(!keepPosition)updateCamera(0,true);
+  }
+  function prepare(currentRun,gate) {
+    start({layout:1,waves:[],difficulty:0},currentRun);
+    obstacles=[{x:362,y:316,w:40,h:43,z:64,seed:1},{x:731,y:406,w:42,h:39,z:53,seed:2}];
+    hero=spawnHero(pos(478,445));
+    exits=[{...gate,x:690,y:296}];
+    closestExit=null;
+    postHit=0;
+    state='prep';
+    updateCamera(0,true);
   }
   function demo() {
-    state='demo'; paused=false; releaseControls();
+    state='demo'; paused=false; releaseControls();updateCamera(0,true);
   }
   function releaseControls() {
     keys.clear(); touch.x=0; touch.y=0; attackAt=null; attackSource=null; queuedAttack=false;
@@ -107,27 +169,28 @@ export function makeEngine(canvas, callbacks) {
     reduced=settings.reduced;
   }
   function isFighting() { return state==='fight' && !paused; }
+  function canAttack() {return !paused&&(state==='fight'||state==='prep');}
   function attackPress(source) {
-    if (isFighting() && attackAt===null) {
-      attackAt=time; attackSource=source; chargeFired=false;
-    }
+    if(!canAttack()||attackAt!==null)return;
+    attackAt=time;attackSource=source;chargeFired=false;
+    performAttack(false,source);
   }
-  function attackRelease(source, canceled=false) {
-    if (attackAt===null || attackSource!==source) return;
-    if (!canceled && !chargeFired && isFighting()) performAttack(time-attackAt >= chargeTime());
-    attackAt=null; attackSource=null;
+  function attackRelease(source) {
+    if(attackSource!==source)return;
+    attackAt=null;attackSource=null;
   }
   function dash() {
-    if (!isFighting() || time < dashAt + dashCooldown()) return;
+    if (!canAttack() || time < dashAt + dashCooldown()) return;
     const vector = motion();
-    dashAngle = vector.x || vector.y ? angleTo({x:0,y:0}, vector) : hero.facing > 0 ? 0 : Math.PI;
+    dashAngle = vector.x || vector.y ? Math.atan2(vector.y,vector.x) : hero.heading;
+    hero.heading=dashAngle;
     hero.facing=Math.cos(dashAngle)>=0?1:-1;
-    dashFor=.17; dashAt=time; dashHits.clear(); invincible=owns('veil')?.40:.22;
+    dashFor=.15; dashAt=time; dashHits.clear(); invincible=owns('veil')?.40:.22;
     burst(hero.x,hero.y,colors.teal,12,120);
     playTone(150,.17,'triangle',.047);
   }
   function dashCooldown() {
-    return 1.04 * (owns('renewal')?.70:1) * (owns('wing')?.84:1) * (resonance(run,'dash')>=2?.80:1);
+    return .76 * (owns('renewal')?.70:1) * (owns('wing')?.84:1) * (resonance(run,'dash')>=2?.80:1);
   }
   function unlockAudio() {
     if (!sound) return;
@@ -135,6 +198,11 @@ export function makeEngine(canvas, callbacks) {
     if (!Context) return;
     audio ??= new Context();
     if (audio.state==='suspended') audio.resume().catch(()=>{});
+  }
+  function cue(shot) {
+    const root=[110,146.83,130.81,164.81][shot];
+    playTone(root,1.6,'sine',.09);
+    playTone(root*1.5,1.15,'triangle',.04);
   }
   function playTone(hz,len,type='sine',volume=.06) {
     if (!sound || audio?.state!=='running') return;
@@ -160,17 +228,27 @@ export function makeEngine(canvas, callbacks) {
         [614,287],[337,336],[729,405],[230,413],[808,250],[458,236],
         [254,270],[687,230],[779,360],[363,447]
       ][i % 10];
-      let point=pos(...starting);
-      if (blocked(point,18) || distance(hero,point)<118) {
+      let point=pos(...(data.spawn??starting));
+      if (blocked(point,18) || (!data.spawn&&distance(hero,point)<118)) {
         point=nearest(point,[[260,253],[415,236],[590,247],[751,260],[806,322],[239,344],[701,415],[289,449],[762,464],[227,402]].map(([x,y])=>pos(x,y)).filter(p=>!blocked(p,24)&&distance(p,hero)>145)) ?? pos(750,355);
       }
       const health=data.hp*(1+difficulty()*.25);
       return {...point,...data, hp:health,max:health,seed:i,attack:.55+i*.24,wind:0,hit:0,
         face:point.x>hero.x?-1:1,hurt:0,action:'idle',variety:i%3};
     });
-    if (config.waves.length>1) callbacks.notice(config.transform && wave>0 ? '새로운 형상 · '+members[0].name : `공세 ${wave+1} / ${config.waves.length}`);
+    if (config.waves.length>1 && (!config.opening||wave>0)) callbacks.notice(config.transform && wave>0 ? '새로운 형상 · '+members[0].name : `공세 ${wave+1} / ${config.waves.length}`);
+  }
+  function insideFloor(x,y,vertices) {
+    let inside=false;
+    for(let i=0,j=vertices.length-1;i<vertices.length;j=i++){
+      const [a,b]=vertices[i], [c,d]=vertices[j];
+      if((b>y)!==(d>y) && x<(c-a)*(y-b)/(d-b)+a)inside=!inside;
+    }
+    return inside;
   }
   function blocked(p, margin=12) {
+    const floor=layouts[config.layout].floor;
+    if(floor && ![[margin,0],[-margin,0],[0,margin*.65],[0,-margin*.65]].every(([x,y])=>insideFloor(p.x+x,p.y+y,floor)))return true;
     const edge=80 + Math.max(0, 320-p.y)*.58 + Math.max(0,p.y-433)*.57;
     if (p.x<edge+margin || p.x>W-edge-margin || p.y<218+margin*.5 || p.y>500-margin*.5) return true;
     return obstacles.some(b=>Math.abs(p.x-b.x)<b.w/2+margin && Math.abs(p.y-b.y)<b.h/2+margin*.6);
@@ -214,8 +292,15 @@ export function makeEngine(canvas, callbacks) {
     time+=dt;
     const m=motion();
     hero.dx=m.x;hero.dy=m.y;
-    if(Math.abs(m.x)>.08)hero.facing=m.x>0?1:-1;
-    relocate(hero,m.x*238*dt,m.y*186*dt);
+    faceMovement(m);
+    relocate(hero,m.x*284*dt,m.y*228*dt);
+    updateExit();
+  }
+  function faceMovement(vector) {
+    if(Math.abs(vector.x)>.08)hero.facing=vector.x>0?1:-1;
+    if(Math.hypot(vector.x,vector.y)>.12)hero.heading=Math.atan2(vector.y,vector.x);
+  }
+  function updateExit() {
     const next=exits.find(point=>distance(hero,point)<68 && clearLine(hero,point,5));
     if((next?.id??null)!==closestExit){
       closestExit=next?.id??null;
@@ -224,18 +309,19 @@ export function makeEngine(canvas, callbacks) {
   }
   function step(dt) {
     if(state==='explore'&&!paused){exploreStep(dt);return;}
-    if(!isFighting()) return;
+    if(!canAttack()) return;
     time+=dt; invincible-=dt; attackCooldown-=dt; hero.hit=Math.max(0,hero.hit-dt);
+    postHit=Math.max(0,postHit-dt);
     shake=Math.max(0,shake-dt*42); flash=Math.max(0,flash-dt*4);
     const m=motion();
     hero.dx=m.x; hero.dy=m.y;
-    if (Math.abs(m.x)>.08) hero.facing=m.x>0?1:-1;
+    if(dashFor<=0)faceMovement(m);
     if (dashFor>0) {
       dashFor-=dt;
       const speed=owns('horizon')?1.2:1;
-      relocate(hero,Math.cos(dashAngle)*730*dt*speed,Math.sin(dashAngle)*598*dt*speed);
+      relocate(hero,Math.cos(dashAngle)*890*dt*speed,Math.sin(dashAngle)*720*dt*speed);
       if (!reduced&&Math.random()<.7) effects.push({kind:'echo',x:hero.x,y:hero.y,facing:hero.facing,life:.18,max:.18,color:colors.teal});
-      if(owns('thorns') || hasResonance('dash',3)){
+      if(state==='fight' && (owns('thorns') || hasResonance('dash',3))){
         for (const f of foes.filter(f=>distance(hero,f)<53 && !dashHits.has(f) && clearLine(hero,f))) {
           dashHits.add(f);strike(f,Math.round(currentClass().damage*damageBoost()*(hasResonance('dash',3)?.84:.42)),hero);
         }
@@ -243,17 +329,22 @@ export function makeEngine(canvas, callbacks) {
         if(!isFighting())return;
       }
     } else {
-      const speed=237*(owns('wing')?1.13:1);
-      moved ||= (Math.abs(m.x)+Math.abs(m.y)>.1);
+      const speed=284*(owns('wing')?1.13:1);
       relocate(hero,m.x*speed*dt,m.y*speed*.79*dt);
     }
     if(queuedAttack && attackCooldown<=0){
-      queuedAttack=false;performAttack(false);
-      if(!isFighting())return;
+      const source=queuedAttack;
+      queuedAttack=false;performAttack(false,source);
+      if(!canAttack())return;
     }
     if (attackAt!==null && !chargeFired && time-attackAt >= chargeTime() && attackCooldown<=0) {
-      chargeFired=true; performAttack(true);
-      if(!isFighting())return;
+      chargeFired=true; performAttack(true,attackSource);
+      if(!canAttack())return;
+    }
+    if(state==='prep'){
+      updateExit();
+      if(time>=hudAt){hudAt=time+.12;updateHUD();}
+      return;
     }
     if (run.job==='summoner' && time>=summonAt) {
       summonAt=time+1.18;
@@ -283,6 +374,7 @@ export function makeEngine(canvas, callbacks) {
   function route(foe, dest) {
     if (clearLine(foe,dest,12)) return dest;
     const waypoints=obstacles.flatMap(w=>[-1,1].flatMap(x=>[-1,1].map(y=>pos(w.x+x*(w.w/2+26),w.y+y*(w.h/2+20)))));
+    for(const point of layouts[config.layout].waypoints??[])waypoints.push(pos(...point));
     const candidates=waypoints.filter(p=>!blocked(p,16)&&distance(foe,p)>10&&clearLine(foe,p,12));
     let best, score=Infinity;
     for(const p of candidates) {
@@ -366,10 +458,10 @@ export function makeEngine(canvas, callbacks) {
     return (1 + run.forge * .13 + (owns('bronze')?.12:0) + (owns('stone')?.08:0) + (owns('rod')?.10:0)
       +(owns('throne')?.15:0)+(owns('vigilant')&&run.hp<run.maxHp*.5?.20:0)) * (1+Math.min(run.level-1,20)*.021);
   }
-  function performAttack(charged) {
-    if(!isFighting())return;
+  function performAttack(charged,source) {
+    if(!canAttack())return;
     if(attackCooldown>0){
-      if(!charged && attackCooldown<.18)queuedAttack=true;
+      if(!charged && attackCooldown<.19)queuedAttack=source;
       return;
     }
     const character=currentClass();
@@ -380,13 +472,23 @@ export function makeEngine(canvas, callbacks) {
     const range=character.range*W*(charged?1.23:peak?1.14:1);
     const damage=Math.round(character.damage*damageBoost()*(charged?2.18+(owns('morning')?.25:0)+(owns('warmth')?.18:0)+(hasResonance('charge',2)?.14:0):peak?1.32+(owns('ember')?.35:0):1));
     const target=aim ? nearest(hero,foes.filter(f=>distance(hero,f)<range+112&&clearLine(hero,f))) : null;
-    const dir=target ? angleTo(hero,target) : moved && (hero.dx || hero.dy) && pointer.mode!=='mouse' ?
-      angleTo(pos(0,0),pos(hero.dx,hero.dy)) : angleTo(hero,pointer);
+    const aimPoint=target??(state==='prep'&&aim&&distance(hero,targetPost)<range?targetPost:null);
+    const dir=aimPoint?angleTo(hero,aimPoint):source==='mouse'?angleTo(hero,screenPoint()):hero.heading;
     hero.facing=Math.cos(dir)>=0?1:-1;
     attackCooldown=character.cooldown*(charged?1.27:hasResonance('combo',2)?.85:1);
     hero.hit=charged?.29:peak?.23:.19;
     hero.swing=hero.hit;hero.swingDir=dir;
     const color=character.color;
+    if(state==='prep'){
+      const difference=angleTo(hero,targetPost)-dir;
+      const facingPost=Math.cos(difference)>.4 || distance(hero,targetPost)<55;
+      if(facingPost&&distance(hero,targetPost)<range&&clearLine(hero,targetPost)){
+        postHit=.22;
+        burst(targetPost.x,targetPost.y-36,colors.gold,charged?23:12,155);
+        playTone(charged?105:164,.15,'triangle',.075);
+        if(!reduced){shake=charged?5:2;hitStop=charged?.047:.022;}
+      }
+    }
     if(run.job==='ranger'||run.job==='mage'){
       const ranger=run.job==='ranger';
       const fans=ranger&&peak ? [-.13,0,.13] : [0];
@@ -448,7 +550,7 @@ export function makeEngine(canvas, callbacks) {
     foes=foes.filter(foe=>foe.hp>0);
     if(foes.length) return;
     shots=[];
-    if(wave+1<config.waves.length){waveDelay=time+1.02;return;}
+    if(wave+1<config.waves.length){waveDelay=time+(config.opening?.66:.9);return;}
     state='won'; releaseControls();
     if(owns('manna')) heal(5);
     playTone(540,.38,'sine',.10);
@@ -589,7 +691,7 @@ export function makeEngine(canvas, callbacks) {
     const sheet=sheets[sheetIndex];
     ctx.save();
     ctx.globalAlpha=alpha;ctx.translate(x,y);ctx.scale(flip,1);ctx.rotate(tilt);
-    ctx.filter=hit>0?`brightness(${1+hit*.65}) saturate(${.91+hit*.38})`:'saturate(.91) contrast(.96)';
+    ctx.filter=hit>0?`brightness(${1+hit*.65}) saturate(${.91+hit*.38})`:'brightness(1.06) saturate(1.11) contrast(.96)';
     if (sheet.complete && sheet.naturalWidth) {
       const sx=nx*sheet.naturalWidth, sy=ny*sheet.naturalHeight;
       const sw=nw*sheet.naturalWidth, sh=nh*sheet.naturalHeight, width=height*sw/sh;
@@ -600,13 +702,20 @@ export function makeEngine(canvas, callbacks) {
     }
     ctx.restore();
   }
+  function pilgrimSprite(index) {
+    const armored=hasEarnedArmor(run);
+    const atlas=sheets[armored?4:3];
+    if(!atlas.naturalWidth)return index;
+    const offset=armored?15:10;
+    return offset+(index===0?0:index-5);
+  }
   function actor(entity,isHero=false,preview=false) {
     const {x,y}=entity;
     const boss=entity.boss;
     const creature=entity.kind==='dragon'||entity.kind==='serpent';
     const activeMotion=isHero&&!preview&&(Math.abs(entity.dx)+Math.abs(entity.dy)>.1 || dashFor>0);
     const bob=reduced?0:Math.sin(age*(activeMotion?19:4)+(entity.seed??0)*1.7)*(activeMotion?2.5:1.6);
-    const height=isHero?104:creature?158:boss?124:entity.kind==='caster'?86:91;
+    const height=isHero?79:creature?145:boss?113:entity.kind==='caster'?75:79;
     const w=creature?58:boss?29:22;
     ellipse(x+2,y+1,w+3,w*.37,'#050808aa');
     ellipse(x+6,y+3,w+7,w*.27,'#110e1195');
@@ -646,7 +755,7 @@ export function makeEngine(canvas, callbacks) {
     const facing=(isHero||sprite===3 ? entity.facing??entity.face??1 : -(entity.face??-1));
     const alpha=isHero&&!preview&&invincible>0&&flash>0&&!reduced ? .68+Math.abs(Math.sin(age*31))*.32 : 1;
         const lunge=isHero&&entity.hit>0?moveBy(entity,entity.swingDir||0,Math.sin(entity.hit/(entity.swing||1)*Math.PI)*16):entity;
-    renderSprite(sprite,lunge.x,lunge.y-1+bob,sprite===9?height*.88:sprite>5?height*1.02:height,facing,alpha,isHero?Math.min(.27,entity.hit*1.1):entity.hit??0,isHero?entity.dx*.045:0);
+    renderSprite(isHero?pilgrimSprite(sprite):sprite,lunge.x,lunge.y-1+bob,sprite===9?height*.88:sprite>5?height*1.02:height,facing,alpha,isHero?Math.min(.27,entity.hit*1.1):entity.hit??0,isHero?entity.dx*.045:0);
     if(isHero&&!preview&&run.job!=='pilgrim'){
       const c=currentClass();
       const fx=lunge.x+facing*(18+(entity.hit>0?14:0)),fy=lunge.y-36;
@@ -688,7 +797,7 @@ export function makeEngine(canvas, callbacks) {
         ctx.shadowColor=fx.color;ctx.shadowBlur=reduced?0:9;ellipse(fx.x,fx.y,fx.r,fx.r*.7,fx.color);
       }else if(fx.kind==='swipe'){swipe(fx);}
       else if(fx.kind==='echo'){
-        renderSprite(sheets[2].complete&&sheets[2].naturalWidth?6:0,fx.x,fx.y,100,fx.facing,p*.24,0);
+        renderSprite(pilgrimSprite(sheets[2].complete&&sheets[2].naturalWidth?6:0),fx.x,fx.y,79,fx.facing,p*.24,0);
         ring(fx.x,fx.y,19,8,fx.color,1);
       }
       else if(fx.kind==='ring'){
@@ -734,14 +843,26 @@ export function makeEngine(canvas, callbacks) {
     }
   }
   function draw() {
-    ctx.setTransform(dpr*scaleX,0,0,dpr*scaleY,0,0);
-    ctx.clearRect(0,0,W,H);
+    const scale=cameraScale();
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,viewportWidth,viewportHeight);
     ctx.save();
+    ctx.translate(viewportWidth*.5,viewportHeight*.5);
+    ctx.scale(scale,scale);
+    ctx.translate(-camera.x,-camera.y);
     if(!reduced&&shake>0)ctx.translate(Math.sin(age*140)*shake,Math.cos(age*103)*shake*.6);
+    if(scene?.complete&&scene.naturalWidth){
+      const sourceHeight=Math.min(scene.naturalHeight,scene.naturalWidth*H/W);
+      const sourceWidth=sourceHeight*W/H;
+      ctx.drawImage(scene,(scene.naturalWidth-sourceWidth)/2,(scene.naturalHeight-sourceHeight)*.52,sourceWidth,sourceHeight,0,0,W,H);
+      ctx.fillStyle='#09120c12';ctx.fillRect(0,0,W,H);
+    }
     if(state==='demo')demoFrame();
     else if(hero){
+      const floor=layouts[config.layout].floor;
+      if(floor)paintFloorEdge(floor);
       for(const trap of traps)paintTrap(trap);
-      if(state==='explore')for(const exit of exits){
+      if(state==='explore'||state==='prep')for(const exit of exits){
         const active=exit.id===closestExit;
         ellipse(exit.x,exit.y,37,17,active?'#d3ae6e4b':'#121c1b8f');
         ring(exit.x,exit.y,37,17,active?'#ffdb8d':'#9ac2ad',active?2.6:1.5);
@@ -750,16 +871,44 @@ export function makeEngine(canvas, callbacks) {
         ctx.textAlign='center';ctx.font='700 13px system-ui';ctx.strokeStyle='#0a1614';ctx.lineWidth=5;
         ctx.strokeText(exit.name,exit.x,exit.y-54);ctx.fillStyle='#ece3c7';ctx.fillText(exit.name,exit.x,exit.y-54);
       }
-      const layers=[...obstacles.map(w=>({y:w.y+10,kind:'wall',w})),...foes,hero].sort((a,b)=>a.y-b.y);
+      const props=obstacles.map(w=>({y:w.y+10,kind:'wall',w}));
+      if(state==='prep')props.push({...targetPost,kind:'target'});
+      const layers=[...props,...foes,hero].sort((a,b)=>a.y-b.y);
       for(const layer of layers) {
         if(layer.kind==='wall')paintWall(layer.w);
+        else if(layer.kind==='target')paintPracticePost();
         else actor(layer,layer===hero);
       }
       paintEffects();
     }
     atmosphere();
     ctx.restore();
-    if(flash>0&&!reduced){ctx.fillStyle=`rgba(147,39,46,${flash*.31})`;ctx.fillRect(0,0,W,H);}
+    if(flash>0&&!reduced){ctx.fillStyle=`rgba(147,39,46,${flash*.31})`;ctx.fillRect(0,0,viewportWidth,viewportHeight);}
+  }
+  function paintFloorEdge(floor) {
+    const path=new Path2D();
+    floor.forEach(([x,y],i)=>i?path.lineTo(x,y):path.moveTo(x,y));
+    path.closePath();
+    const shadows=new Path2D(path);
+    shadows.rect(0,0,W,H);
+    ctx.fillStyle='#09252197';ctx.fill(shadows,'evenodd');
+    ctx.lineWidth=6;ctx.strokeStyle='#131e19d9';ctx.stroke(path);
+    ctx.lineWidth=1.6;ctx.strokeStyle='#a6b39570';ctx.stroke(path);
+  }
+  function paintPracticePost() {
+    const {x,y}=targetPost;
+    ctx.textAlign='center';ctx.font='700 13px system-ui';
+    ctx.lineWidth=4;ctx.strokeStyle='#0a1614';ctx.strokeText('연습 표적',x,y-73);
+    ctx.fillStyle='#f5e8c9';ctx.fillText('연습 표적',x,y-73);
+    ellipse(x,y,24,10,'#10120d99');
+    ctx.save();ctx.translate(x,y);
+    ctx.rotate(postHit ? Math.sin(postHit*40)*.14 : 0);
+    ctx.fillStyle='#9d7750';ctx.fillRect(-5,-49,10,49);
+    ctx.fillStyle='#583c27';ctx.fillRect(1,-48,4,47);
+    ring(0,-43,15,16,'#272719',4);
+    ellipse(0,-43,14,15,postHit?'#fff1bb':'#c99d60');
+    ring(0,-43,8,8,'#614b33',2);
+    ctx.restore();
   }
   function frame(now) {
     const dt=Math.min(.036,(now-last)/1000||0);
@@ -767,10 +916,10 @@ export function makeEngine(canvas, callbacks) {
     readPad();
     if(hitStop>0&&!paused)hitStop-=dt;
     else step(dt);
-    if(!paused)updateEffects(dt);
+    if(!paused){updateEffects(dt);updateCamera(dt);}
     draw();
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  return {start,explore,demo,setPause,setSettings,unlockAudio,attackPress,attackRelease,dash,isFighting,releaseControls,keys,touch,pointer};
+  return {start,explore,prepare,demo,setScene,setPause,setSettings,unlockAudio,cue,attackPress,attackRelease,dash,isFighting,canAttack,releaseControls,keys,touch,pointer};
 }

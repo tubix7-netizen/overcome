@@ -48,6 +48,13 @@ export function branches(run) {
   const second=table[1+Math.floor(d()*(table.length-1))];
   return d()<.5?[first,second]:[second,first];
 }
+export function stageAvailable(run,index) {
+  if(index===0)return true;
+  if(!run || index<0 || index>=chapters.length)return false;
+  if(index<7)return run.clears.includes(index-1);
+  const churchesCleared=chapters.slice(0,7).every((_,i)=>run.clears.includes(i));
+  return churchesCleared && (index===7 || run.clears.includes(7) && (index===8 || run.clears.includes(8)));
+}
 export function roomTitle(type) { return roomTypes[type][0]; }
 
 const mobNames={guard:'폐허의 파수병',caster:'장막의 주술사',raider:'흩어진 추격자'};
@@ -73,7 +80,8 @@ export function makeRoom(run,difficulty) {
   const type=run.room;
   const dice=roll(run,9);
   const chapter=chapters[run.chapter];
-  const layout=type==='entry'&&run.chapter===0?0:Math.floor(dice()*layouts.length);
+  const opening=type==='entry'&&run.chapter===0;
+  const layout=opening?0:1+Math.floor(dice()*(layouts.length-1));
   let waves=[];
   if(type==='boss'){
     const sequence=chapter.waves?.map(wave=>[...wave])??[chapter.boss];
@@ -82,6 +90,11 @@ export function makeRoom(run,difficulty) {
   }else if(type==='mini'){
     const guardians=['금 촛대의 수문장','환난의 망령','둘로 갈린 파수꾼','황동의 간수'];
     waves=[[boss(guardians[run.chapter%guardians.length],run,0,1),mob('caster',run)]];
+  }else if(opening){
+    waves=[
+      [{...mob('guard',run),hp:44,damage:5,spawn:[398,394]}],
+      [{...mob('raider',run),hp:39,damage:6,spawn:[602,356]},{...mob('caster',run),spawn:[744,268]}]
+    ];
   }else if(['entry','battle','elite','trial'].includes(type)||run.challenge){
     const strong=['elite','trial'].includes(type)||run.challenge;
     const count=type==='entry' ? (run.chapter===0 ? 3:4) : strong?5:4;
@@ -89,7 +102,7 @@ export function makeRoom(run,difficulty) {
     waves=[Array.from({length:count},(_,i)=>mob(i===0?'guard':i===1?'caster':kinds[Math.floor(dice()*3)],run,strong?1:0))];
     if(type==='trial')waves.push([mob('guard',run,2),mob('raider',run,1),mob('caster',run,1)]);
   }
-  return {type,layout,waves,difficulty,transform:run.chapter===9&&type==='boss'};
+  return {type,layout,waves,difficulty,opening,transform:run.chapter===9&&type==='boss'};
 }
 export function encounterIndex(run) {return Math.floor(roll(run,21)()*4);}
 export function applyRelic(run,id) {

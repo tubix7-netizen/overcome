@@ -53,6 +53,10 @@ export const chapters = [
   {name:'영계', subtitle:'별들이 떨어진 자리', ref:'20–21장', vref:'21:1', scene:'heaven', symbol:'star', verse:'처음 하늘과 처음 땅이 지나가고 새 하늘과 새 땅을 보았다.', waves:[['범죄한 천사 Ⅰ','범죄한 천사 Ⅱ','범죄한 천사 Ⅲ','범죄한 천사 Ⅳ'],['큰 붉은 용'],['옛 뱀']], reward:[], line:'네가 지키려 한 이름은 처음부터 없었다.'}
 ];
 
+export function hasEarnedArmor(run) {
+  return (run?.clears.filter(stage=>stage>=0&&stage<7).length??0)>=2;
+}
+
 export const classes = {
   pilgrim:{name:'성도', icon:'swords', weapon:'검', damage:26, range:.153, cooldown:.27, color:'#ffd88c', detail:'균형 잡힌 연격. 세 번째 공격의 범위가 넓어집니다.'},
   warrior:{name:'전사', icon:'hammer', weapon:'큰 칼', damage:34, range:.178, cooldown:.42, color:'#ffa974', evolution:'rod', detail:'느린 광역 베기. 모아 치면 적을 크게 밀어냅니다.'},

@@ -6,12 +6,41 @@
   <meta name="theme-color" content="#0c1212">
   <meta name="description" content="이름 없는 성도가 일곱 교회를 순례하는 요한계시록 2.5D 액션 로그라이크.">
   <title>We Are Overcome · 이기는 자</title>
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/emblem.svg" type="image/svg+xml">
-  <link rel="preload" href="assets/ephesus.jpg" as="image">
+  <link rel="preload" href="assets/opening-chibi.jpg" as="image">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
-<body>
+<body class="title-mode">
+  <section id="opening" class="opening" aria-label="게임 타이틀">
+    <div class="opening-art" aria-hidden="true"></div>
+    <div class="opening-panel">
+      <img class="opening-emblem" src="assets/emblem.svg" alt="" width="50" height="58">
+      <p class="opening-korean">이기는 자</p>
+      <h1>WE ARE<br>OVERCOME</h1>
+      <button type="button" id="opening-start" class="opening-start" data-action="quick">순례 시작</button>
+      <div class="opening-links">
+        <button type="button" data-action="slots">기록</button>
+        <button type="button" data-action="settings">설정</button>
+        <button type="button" data-action="introReplay">인트로 보기</button>
+      </div>
+    </div>
+    <div class="opening-credit">일곱 교회의 순례</div>
+  </section>
+  <section id="cinematic" class="cinematic" aria-label="인트로" hidden>
+    <div id="cinematic-art" class="cinematic-art" aria-hidden="true"></div>
+    <div class="cinematic-letterbox" aria-hidden="true"></div>
+    <div class="cinematic-caption" id="cinematic-caption" aria-live="polite">
+      <p id="cinematic-ref"></p>
+      <h2 id="cinematic-title"></h2>
+      <p id="cinematic-copy"></p>
+    </div>
+    <div class="cinematic-controls">
+      <button type="button" data-action="nextIntro" id="cinematic-next">다음 장면</button>
+      <button type="button" data-action="finishIntro">건너뛰기</button>
+    </div>
+  </section>
   <header class="masthead">
     <div class="shell header-inner">
       <button class="brand" data-action="home" aria-label="We Are Overcome 타이틀">
@@ -60,6 +89,8 @@
             <button class="icon-button" data-action="full" data-icon="expand" aria-label="전체 화면" title="전체 화면"></button>
           </div>
         </div>
+        <div id="field-guide" class="field-guide" hidden></div>
+        <button type="button" id="field-map" data-action="fieldMap" class="field-map" hidden>순례 지도</button>
         <div id="room-notice" class="room-notice" role="status"></div>
         <div class="boss-vitality" id="boss-vitality" hidden><strong id="boss-name"></strong><div class="bar"><i id="boss-fill"></i></div></div>
         <div class="arena-bottom">
@@ -105,7 +136,7 @@
     <span><img src="assets/emblem.svg" alt="" width="15" height="16"> WE ARE OVERCOME <i></i> 2.5D 액션 로그라이크</span>
     <button data-action="settings" data-icon="settings">설정</button>
   </footer>
-  <div class="orientation"><span data-icon="rotate"></span><h2>화면을 돌려 주세요</h2><p>가로 화면에서 순례를 이어갈 수 있습니다.</p></div>
+  <div class="orientation" id="orientation-guide" role="status" hidden><span data-icon="rotate"></span><h2>휴대폰을 가로로 돌려 주세요</h2><p>가로 화면에서 이어집니다.</p><button type="button" class="secondary" data-action="lockLandscape">가로 고정 다시 시도</button></div>
   <dialog id="dialog" aria-labelledby="dialog-title">
     <div class="dialog-inner">
       <button class="icon-button dialog-close" data-action="close" data-icon="close" aria-label="닫기"></button>

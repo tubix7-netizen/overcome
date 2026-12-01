@@ -1,6 +1,6 @@
-import { affinities, affinityFor, resonance, chapters, classes, relics, roomTypes, prologue, encounters, difficultyNames, icon } from './content.js';
+import { affinities, affinityFor, resonance, chapters, classes, relics, roomTypes, prologue, encounters, difficultyNames, hasEarnedArmor, icon } from './content.js';
 import { makeEngine, layouts } from './engine.js';
-import { newSlot, newRun, clamp, branches, draft, roomTitle, makeRoom, encounterIndex, applyRelic } from './campaign.js';
+import { newSlot, newRun, clamp, branches, draft, roomTitle, makeRoom, encounterIndex, applyRelic, stageAvailable } from './campaign.js';
 
 const $ = (id) => document.getElementById(id);
 const arena=$('arena'), modal=$('dialog'), content=$('dialog-content');
@@ -15,7 +15,24 @@ const getSlot=()=>records.slots[records.active];
 const getRun=()=>getSlot().run;
 const restorePopovers=new Set(['fight','event','route','bossTalk','promise','class','ending','fallen']);
 let visibleChapter=getRun()?.chapter??0, introPage=0, dialogType='', codexTab='letters', saveWarned=false;
-let toastTimer, noticeTimer, overlayExpanded=false, pendingRoom=false, roomLayout=0, walking=false, selectedExit=null;
+let toastTimer, noticeTimer, introTimer;
+let orientationBlocked=false, resumeAfterRotation=false;
+const mobileScreen=matchMedia('(pointer: coarse) and (hover: none)');
+const portraitScreen=matchMedia('(orientation: portrait)');
+let overlayExpanded=false, pendingRoom=false, roomLayout=0, walking=false, preparing=false, selectedExit=null;
+const introArt=['opening-patmos','opening-lamps','opening-letter','ephesus-cartoon'];
+const introDuration=[4500,5200,5600,4200];
+const introCaptions=[
+  '밧모섬에서 요한은 등 뒤로 나팔 같은 음성을 들었다.',
+  '일곱 금 촛대 사이에서, 본 것을 기록해 일곱 교회에 보내라는 음성이 울렸다.',
+  '에베소의 작은 모임에 편지가 닿았다. 이름 없는 한 성도는 이기는 자의 약속을 들었다.',
+  '성도는 등불을 들어 길을 나섰다.'
+];
+const introImages=introArt.map(name=>{
+  const artwork=new Image();
+  artwork.src='assets/'+name+'.jpg';
+  return artwork;
+});
 
 function storage(key, state) {
   try { localStorage.setItem(key,JSON.stringify(state)); }
@@ -63,6 +80,7 @@ function dialog(type,kicker,title,description='',body='',actions='') {
 }
 function updatePlayer() {
   const run=getRun();
+  document.body.classList.toggle('starter-gear',!hasEarnedArmor(run));
   const display=run?classes[run.job]:null;
   $('player-name').textContent=!display||display===classes.pilgrim?'이름 없는 성도':display.name+' · '+display.weapon+(run.relics.includes(display.evolution)?' ✦':'');
   $('level').textContent='LV. '+(run?.level??1);
@@ -85,17 +103,16 @@ function updateCombatHUD(info) {
   $('touch-attack').style.setProperty('--charge',info.charge);
 }
 function isAvailable(index) {
-  const run=getRun();
-  return index===0 || Boolean(run?.clears.includes(index-1));
+  return stageAvailable(getRun(),index);
 }
 function mapList(inside=false) {
-  const run=getRun(), route=inside&&run?.clears.includes(6)?chapters:chapters.slice(0,7);
+  const run=getRun(), route=inside?chapters.filter((_,i)=>i<7||isAvailable(i)):chapters.slice(0,7);
   return route.map((chapter,index)=>{
     const done=run?.clears.includes(index)??false, available=isAvailable(index), sel=index===visibleChapter;
     const state=done?'정화 완료':available?'입장 가능':'';
     return `<button type="button" class="church ${sel?'current':''} ${done?'done':''}" data-action="chooseChurch" data-value="${index}" ${sel?'aria-current="true"':''} aria-label="${chapter.name} · ${done?'정화 완료':available?'입장 가능':'잠김'}">
       <span class="church-mark">${icon(chapter.symbol)}</span>
-      <span class="church-text"><strong>${chapter.name}</strong><small>${chapter.subtitle}</small></span>
+      <span class="church-text"><strong>${inside?`<span class="stage-index">${index+1}</span>`:''}${index===7?'내면':chapter.name}</strong><small>${index===9?'최종 스테이지 · ':''}${chapter.subtitle}</small></span>
       <span class="church-state">${state}${icon(done?'check':available?'arrow':'lock')}</span>
     </button>`;
   }).join('');
@@ -112,6 +129,7 @@ function refresh() {
   $('chapter-subtitle').textContent=chapter.subtitle;
   $('chapter-reference').textContent=fmtRef(chapter.ref);
   $('arena-art').style.setProperty('--scene',`url('assets/${chapter.scene}.jpg')`);
+  engine.setScene(chapter.scene==='ephesus'?'ephesus-cartoon':chapter.scene);
   $('arena-art').style.filter=visibleChapter===4?'brightness(.71) saturate(.72) hue-rotate(10deg)':visibleChapter===5?'brightness(.91) saturate(.81) hue-rotate(19deg)':visibleChapter===6?'brightness(.83) saturate(.72) hue-rotate(-22deg)':'';
   $('verse').textContent=chapter.verse;
   $('verse-ref').innerHTML=(fmtRef(chapter.vref)||'순례 기록')+icon('arrow');
@@ -134,38 +152,115 @@ function closeDialog(resume=true) {
   if(resume)engine.setPause(false);
 }
 function showDemo() {
-  engine.demo();pendingRoom=false;walking=false;selectedExit=null;arena.classList.remove('playing','walking');
+  engine.demo();pendingRoom=false;walking=false;preparing=false;selectedExit=null;arena.classList.remove('playing','walking','preparing');
+  hideFieldActions();
   $('play').hidden=false;$('boss-vitality').hidden=true;$('room-notice').textContent='';
 }
+function setScreen(screen) {
+  for (const mode of ['title','cinematic','play']) {
+    document.body.classList.toggle(mode+'-mode',mode===screen);
+  }
+  $('opening').hidden=screen!=='title';
+  $('cinematic').hidden=screen!=='cinematic';
+  arena.inert=screen!=='play';
+  syncOrientation();
+}
 function showTitle() {
-  dialog('title','이기는 자','We Are Overcome','이름 없는 성도는 들은 말씀을 지키기 위해 일곱 교회로 나섭니다.',
-    cards([
-      card('바로 하기',getRun()?'마지막 순례 기록에서 이어 갑니다.':'에베소에서 첫 여정을 시작합니다.','flame','quick'),
-      card('기록 고르기','세 개의 순례 기록을 관리합니다.','archive','slots'),
-      card('게임 방법','조작과 전투, 갈림길의 규칙을 확인합니다.','gamepad','help'),
-      card('설정','난이도, 소리, 화면 효과를 조정합니다.','settings','settings')
-    ],true));
+  clearTimeout(introTimer);
+  closeDialog(false);
+  engine.setPause(true);
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  if(overlayExpanded){overlayExpanded=false;arena.classList.remove('expanded');}
+  setScreen('title');
+  $('opening-start').textContent=getRun()?'이어 하기':'순례 시작';
+  $('opening-start').focus({preventScroll:true});
 }
 function quick() {
   engine.unlockAudio();
-  const slot=getSlot();
-  if(!slot.intro){
-    introPage=0;showIntro();return;
-  }
-  if(!slot.run){slot.run=newRun();save();}
-  resumeRun();
+  if(!getSlot().intro){beginIntro();return;}
+  finishIntro();
+}
+function beginIntro() {
+  engine.unlockAudio();
+  closeDialog(false);
+  engine.setPause(true);
+  setScreen('cinematic');
+  introPage=0;
+  showIntro();
+  $('cinematic-next').focus({preventScroll:true});
 }
 function showIntro() {
-  const [title,text,ref]=prologue[introPage];
-  dialog('intro',`프롤로그 · ${introPage+1} / ${prologue.length}`,title,text,ref?reading('말씀',ref):'',
-    button('건너뛰기','finishIntro')+button(introPage===prologue.length-1?'순례자의 쉼터':'다음','nextIntro',true));
+  clearTimeout(introTimer);
+  const [title,,reference]=prologue[introPage];
+  const art=$('cinematic-art');
+  art.style.backgroundImage='url("'+introImages[introPage].src+'"), url("assets/ephesus.jpg")';
+  art.style.setProperty('--shot-time',introDuration[introPage]+'ms');
+  for (const element of [art,$('cinematic-caption')]) {
+    element.classList.remove('shot-in');
+    void element.offsetWidth;
+    element.classList.add('shot-in');
+  }
+  $('cinematic-title').textContent=title;
+  $('cinematic-copy').textContent=introCaptions[introPage];
+  $('cinematic-ref').textContent=reference;
+  $('cinematic-next').textContent=introPage===prologue.length-1?'준비 마당으로':'다음 장면';
+  engine.cue(introPage);
+  scheduleIntro();
+}
+function scheduleIntro() {
+  clearTimeout(introTimer);
+  if(!orientationBlocked)introTimer=setTimeout(nextIntro,introDuration[introPage]);
+}
+function nextIntro() {
+  if(orientationBlocked||$('cinematic').hidden)return;
+  introPage++;
+  if(introPage===prologue.length)finishIntro();
+  else showIntro();
 }
 function finishIntro() {
+  clearTimeout(introTimer);
   const slot=getSlot();
-  slot.intro=true;slot.run??=newRun();save();resumeRun();
+  slot.intro=true;
+  slot.run??=newRun();
+  save();
+  setScreen('play');
+  if(walking&&arena.classList.contains('walking')&&!pendingRoom){
+    closeDialog();
+    syncOrientation();
+    return;
+  }
+  resumeRun();
+  syncOrientation();
+}
+function hideFieldActions() {
+  $('field-guide').hidden=true;
+  $('field-map').hidden=true;
+  $('play').hidden=true;
+}
+function startPreparation() {
+  const run=getRun();
+  visibleChapter=0;
+  refresh();
+  preparing=true;
+  walking=false;
+  closeDialog(false);
+  engine.prepare(run,{id:'depart',name:'순례 지도'});
+  arena.classList.remove('walking');
+  arena.classList.add('playing','preparing');
+  hideFieldActions();
+  $('field-map').textContent='순례 지도';
+  $('field-map').hidden=false;
+  $('room-title').textContent='준비 마당';
+  $('room-step').textContent='에베소 외곽';
+  $('objective').textContent='연습을 마치면 순례 지도를 여세요';
+  const touchDevice=matchMedia('(pointer:coarse)').matches;
+  $('field-guide').textContent=touchDevice?'왼쪽 스틱으로 이동 · 검 버튼으로 공격 · 바람 버튼으로 대시':'WASD 이동 · J 또는 클릭으로 공격 · Space 대시';
+  $('field-guide').hidden=false;
+  arena.focus({preventScroll:true});
 }
 function showShelter() {
   const r=getRun();
+  if(r.history.length===0){startPreparation();return;}
   visibleChapter=r.chapter;showDemo();refresh();
   dialog('shelter','순례자의 쉼터','등불 아래에서','다음 길을 정하기 전에 숨을 고르세요. 여정은 방의 입구와 갈림길에서 기록됩니다.',
     cards([
@@ -176,12 +271,13 @@ function showShelter() {
     ]));
 }
 function showMap() {
-  dialog('map','일곱 교회의 여정','순례 지도','교회를 선택해 편지와 약속을 확인합니다.',
+  dialog('map','순례','순례 지도',preparing?'에베소를 선택해 첫 순례를 시작하세요.':'입장 가능한 스테이지를 선택하세요.',
     `<div class="church-list modal-map">${mapList(true)}</div>`, getRun()?button('가방','bag'):'');
 }
 function chooseChurch(index) {
   if(!chapters[index])return;
   const run=getRun();
+  if(preparing&&isAvailable(index)){enterChurch(index);return;}
   const fighting=run&&restorePopovers.has(run.phase);
   if(fighting && index===run.chapter){showLetter(index,false);return;}
   if(fighting || !isAvailable(index)) {showLetter(index,false);return;}
@@ -214,7 +310,9 @@ function enterChurch(index) {
 }
 function loadRoom() {
   const r=getRun();
-  walking=false;selectedExit=null;
+  walking=false;preparing=false;selectedExit=null;
+  arena.classList.remove('walking','preparing');
+  hideFieldActions();
   visibleChapter=r.chapter;refresh();
   const config=makeRoom(r,getSlot().difficulty);
   roomLayout=config.layout;
@@ -228,6 +326,10 @@ function loadRoom() {
     closeDialog(false);
     engine.start(config,r);
     $('objective').textContent=layouts[config.layout].name+' · 적을 쓰러뜨리세요';
+    if(config.opening){
+      $('field-guide').textContent='파수병이 붉게 빛날 때 옆으로 대시하세요';
+      $('field-guide').hidden=false;
+    }
     arena.focus({preventScroll:true});
     pendingRoom=false;
     notice(layouts[config.layout].name);
@@ -309,7 +411,7 @@ function eventChoice(key){
       case 'wing':if(r.hp<=10)return;r.hp-=10;addRelic('wing');break;
     }
   }
-  r.phase='route';save();refresh();showRoute();
+  r.phase='route';save();refresh();walkToNextRoom();
 }
 function roomClear() {
   const run=getRun();
@@ -327,7 +429,9 @@ function roomClear() {
     run.rerolls=0;
     if(run.challenge==='ambush')addRelic('ash');
     run.draft=(run.challenge==='ambush')?[]:(run.depth===0||['elite','mini','trial'].includes(run.room)||run.challenge)?options:[];
-    run.challenge=false;save();refresh();showRoute();
+    run.challenge=false;save();refresh();
+    if(run.draft.length)showRoute();
+    else walkToNextRoom();
   }
 }
 function routeDiagram(r){
@@ -351,7 +455,6 @@ function relicCard(id, r) {
   return card(title,detail,relic[1],'draft',id);
 }
 function showRoute() {
-  walking=false;selectedExit=null;arena.classList.remove('walking');
   const r=getRun(), options=branches(r);
   const reward=r.draft??[];
   const next=options.map(id=>card(roomTitle(id),roomTypes[id][2],roomTypes[id][1],'nextRoom',id));
@@ -368,6 +471,7 @@ function walkToNextRoom(){
   const r=getRun();
   if(r.phase!=='route'||r.draft?.length)return;
   walking=true;selectedExit=null;
+  hideFieldActions();
   const options=branches(r).map(id=>({id,name:roomTitle(id)}));
   const config=makeRoom(r,getSlot().difficulty);
   closeDialog(false);
@@ -375,8 +479,14 @@ function walkToNextRoom(){
   arena.classList.add('playing','walking');arena.focus({preventScroll:true});
   $('play').hidden=true;$('boss-vitality').hidden=true;
   $('objective').textContent='빛나는 출구에 다가가세요';
+  $('field-map').textContent='갈림길 목록';
+  $('field-map').hidden=false;
 }
 function exitApproach(exit){
+  if(preparing){
+    $('objective').textContent=exit?'E 키 또는 순례 지도 버튼을 누르세요':'연습을 마치면 순례 지도를 여세요';
+    return;
+  }
   if(!walking)return;
   selectedExit=exit?.id??null;
   $('objective').textContent=exit?exit.name+' · E 키 또는 화면 버튼':'빛나는 출구에 다가가세요';
@@ -386,7 +496,7 @@ function exitApproach(exit){
 function takeExit(){
   if(!selectedExit)return;
   const next=selectedExit;
-  walking=false;selectedExit=null;arena.classList.remove('walking');$('play').hidden=true;
+  walking=false;selectedExit=null;arena.classList.remove('walking');hideFieldActions();
   prepareRoom(next);
 }
 function showFocus(source='bag') {
@@ -468,13 +578,19 @@ function resumeRun() {
   switch(run.phase){
     case 'fight':if(pendingRoom||!arena.classList.contains('playing'))loadRoom();else closeDialog();break;
     case 'event':showEvent();break;
-    case 'route':showRoute();break;
+    case 'route':
+      if(run.draft?.length)showRoute();
+      else if(walking)closeDialog();
+      else walkToNextRoom();
+      break;
     case 'bossTalk':showBossTalk();break;
     case 'promise':showPromise();break;
     case 'class':showClass();break;
     case 'ending':showEnding();break;
     case 'fallen':showFallen();break;
-    default:showShelter();
+    default:
+      if(preparing){closeDialog();return;}
+      showShelter();
   }
 }
 function showSlots() {
@@ -544,16 +660,56 @@ function toggleAim(){
   toast(settings.aim?'자동 조준 켜짐':'자동 조준 꺼짐');
 }
 function pauseMenu(){
+  if(!$('opening').hidden||!$('cinematic').hidden)return;
   if(!getRun()){showTitle();return;}
   if(dialogType==='pause'){closeDialog();return;}
   dialog('pause','순례 정지','잠시 멈춤','기록을 다시 열면 마지막으로 들어간 방에서 이어집니다.',
     cards([card('이어서 하기','지금 자리에서 순례를 계속합니다.','arrow','resume'),
       card('가방','무기 강화와 획득한 유물을 확인합니다.','archive','bag'),
       card('설정','소리, 난이도 및 화면 효과를 조정합니다.','settings','settings'),
+      card('순례 지도','스테이지와 정화 기록을 확인합니다.','map','map'),
+      card('도감','일곱 교회의 편지와 유물 조합을 읽습니다.','book','codex'),
       card('타이틀','타이틀 메뉴를 엽니다.','flame','home')]));
+}
+async function lockLandscape() {
+  if(!mobileScreen.matches)return;
+  const orientation=window.screen.orientation;
+  if(typeof orientation?.lock!=='function')return;
+  if(!document.fullscreenElement&&document.fullscreenEnabled){
+    try {
+      await document.documentElement.requestFullscreen({navigationUI:'hide'});
+    } catch {
+      // Installed web apps can sometimes lock without entering fullscreen.
+    }
+  }
+  if($('opening').hidden){
+    try {await orientation.lock('landscape');}
+    catch {syncOrientation();}
+  }
+}
+function syncOrientation() {
+  const previous=orientationBlocked;
+  orientationBlocked=$('opening').hidden&&mobileScreen.matches&&portraitScreen.matches;
+  const guide=$('orientation-guide');
+  guide.hidden=!orientationBlocked;
+  guide.querySelector('button').hidden=modal.open||typeof window.screen.orientation?.lock!=='function';
+  document.body.classList.toggle('portrait-blocked',orientationBlocked);
+  if(orientationBlocked){
+    if(!$('cinematic').hidden)clearTimeout(introTimer);
+    engine.setPause(true);
+  }else if(previous||resumeAfterRotation){
+    resumeAfterRotation=document.hidden;
+    if(resumeAfterRotation)return;
+    if(!$('cinematic').hidden)scheduleIntro();
+    else if($('opening').hidden&&!modal.open)engine.setPause(false);
+  }
 }
 function toggleFullscreen(){
   if(document.fullscreenElement){document.exitFullscreen().catch(()=>{});return;}
+  if(mobileScreen.matches&&typeof window.screen.orientation?.lock==='function'){
+    void lockLandscape();
+    return;
+  }
   if(overlayExpanded){overlayExpanded=false;arena.classList.remove('expanded');return;}
   const fallback=()=>{overlayExpanded=true;arena.classList.add('expanded');};
   if(arena.requestFullscreen)arena.requestFullscreen().catch(fallback);
@@ -561,7 +717,8 @@ function toggleFullscreen(){
 }
 function closeMenu(){
   const type=dialogType;
-  if(type==='intro' || type==='title'){closeDialog();return;}
+  if(!$('opening').hidden){closeDialog(false);return;}
+  if(preparing||walking){closeDialog();arena.focus({preventScroll:true});return;}
   const phase=getRun()?.phase;
   if(['event','route','bossTalk','promise','class','ending','fallen','shelter'].includes(phase)){
     if(type===phase){
@@ -573,16 +730,16 @@ function closeMenu(){
 
 const actions={
   home:showTitle,battle:closeMenu,map:showMap,codex:showCodex,slots:showSlots,settings:showSettings,help:showHelp,
-  quick:()=>walking?takeExit():quick(),walk:walkToNextRoom,finishIntro,reroll,focus:showFocus,focusChoice:chooseFocus,close:closeMenu,pause:pauseMenu,full:toggleFullscreen,aim:toggleAim,bag:showBag,
+  quick:()=>walking?takeExit():quick(),walk:walkToNextRoom,finishIntro,introReplay:beginIntro,fieldMap:()=>preparing?showMap():showRoute(),reroll,focus:showFocus,focusChoice:chooseFocus,close:closeMenu,pause:pauseMenu,full:toggleFullscreen,aim:toggleAim,bag:showBag,
   resume:()=>getRun()?resumeRun():quick(),shelterMap:()=>{getRun().phase='map';save();showMap();},
   shelterRest:()=>{const r=getRun();if(r.rested!==r.clears.length){r.rested=r.clears.length;heal(Math.round(r.maxHp*.58));save();toast('생명력이 회복되었습니다.');}showShelter();},
-  nextIntro:()=>{introPage++;if(introPage>=prologue.length)finishIntro();else showIntro();},
+  nextIntro,lockLandscape,
   chooseChurch:(v)=>chooseChurch(Number(v)),enterChurch:(v)=>enterChurch(Number(v)),readOnly:(v)=>showLetter(Number(v)),letter:()=>showLetter(visibleChapter),
   loadRoom,eventChoice,nextRoom:(v)=>{if(getRun().phase==='route'&&branches(getRun()).includes(v))prepareRoom(v);},
   draft:(v)=>{const r=getRun();if(!r.draft?.includes(v))return;addRelic(v);r.draft=[];save();refresh();
     const style=affinityFor(v), tier=style?resonance(r,style):0;
     if(tier===2||tier===3)toast(affinities[style].name+' · '+affinities[style].bonuses[tier-2]);
-    showRoute();},
+    walkToNextRoom();},
   promiseChoice,selectClass:(v)=>{const r=getRun();if(r.phase==='class'&&classes[v]){r.job=v;r.changedJob=true;r.phase='shelter';save();showShelter();}},
   slot:(v)=>chooseSlot(Number(v)),codexTab:(v)=>{codexTab=v;showCodex();},
   raise:()=>{const s=getSlot();if(s.difficulty<s.unlocked)s.difficulty++;actions.restart();},
@@ -604,39 +761,50 @@ document.addEventListener('click',event=>{
   if(target.classList.contains('nav-item')) {
     for(const nav of document.querySelectorAll('.nav-item'))nav.classList.toggle('active',nav===target);
   }
+  const starting=$('opening').hidden===false&&['quick','introReplay','slot'].includes(action);
   actions[action]?.(target.dataset.value);
+  if(starting)void lockLandscape();
 });
 modal.addEventListener('cancel',e=>{e.preventDefault();closeMenu();});
 window.addEventListener('keydown',event=>{
+  if(orientationBlocked)return;
+  if(!$('cinematic').hidden && event.code==='Escape'){event.preventDefault();finishIntro();return;}
+  if(!$('opening').hidden && !modal.open)return;
   if(event.code==='Escape'&&!modal.open){
     if(overlayExpanded){toggleFullscreen();return;}
     if(getRun())pauseMenu();return;
   }
   if(modal.open)return;
   const c=event.code;
-  if(['KeyW','KeyA','KeyS','KeyD','KeyJ','Space','KeyT','KeyE','ArrowLeft','ArrowUp','ArrowRight','ArrowDown'].includes(c)&&(engine.isFighting()||walking))event.preventDefault();
+  if(['KeyW','KeyA','KeyS','KeyD','KeyJ','Space','KeyT','KeyE','ArrowLeft','ArrowUp','ArrowRight','ArrowDown'].includes(c)&&(engine.canAttack()||walking))event.preventDefault();
   engine.keys.add(c);
   if(event.repeat)return;
   if(c==='KeyJ'){engine.unlockAudio();engine.attackPress('keyboard');}
-  else if(c==='Space'&&engine.isFighting()){engine.unlockAudio();engine.dash();}
+  else if(c==='Space'&&engine.canAttack()){engine.unlockAudio();engine.dash();}
   else if(c==='KeyT'&&engine.isFighting())toggleAim();
+  else if(c==='KeyE'&&preparing)showMap();
   else if(c==='KeyE'&&walking)takeExit();
 });
 window.addEventListener('keyup',e=>{engine.keys.delete(e.code);if(e.code==='KeyJ')engine.attackRelease('keyboard');});
-const portrait=matchMedia('(orientation: portrait) and (max-width:840px) and (pointer:coarse)');
-portrait.addEventListener('change',({matches})=>{
-  if(matches||!modal.open)engine.setPause(matches);
-});
+portraitScreen.addEventListener('change',syncOrientation);
+mobileScreen.addEventListener('change',syncOrientation);
+document.addEventListener('fullscreenchange',syncOrientation);
 window.addEventListener('blur',()=>{engine.releaseControls();$('joystick').firstElementChild.style.transform='';});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&engine.isFighting()&&!modal.open)pauseMenu();});
-arena.addEventListener('pointerdown',e=>{
-  if(e.pointerType!=='mouse'||e.button!==0||e.target.closest('button')||!engine.isFighting())return;
-  e.preventDefault();engine.unlockAudio();engine.attackPress('mouse');arena.setPointerCapture(e.pointerId);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&(engine.canAttack()||walking)&&!orientationBlocked&&!modal.open)pauseMenu();
+  else if(!document.hidden&&resumeAfterRotation)syncOrientation();
 });
-arena.addEventListener('pointermove',e=>{
-  if(e.pointerType!=='mouse')return;
-  const b=arena.getBoundingClientRect();
-  engine.pointer.x=(e.clientX-b.left)/b.width*1000;engine.pointer.y=(e.clientY-b.top)/b.height*570;engine.pointer.mode='mouse';
+arena.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='mouse'||e.button!==0||e.target.closest('button')||!engine.canAttack())return;
+  e.preventDefault();aimPointer(e);engine.unlockAudio();engine.attackPress('mouse');arena.setPointerCapture(e.pointerId);
+});
+function aimPointer(event){
+  const bounds=arena.getBoundingClientRect();
+  engine.pointer.x=(event.clientX-bounds.left)/bounds.width;
+  engine.pointer.y=(event.clientY-bounds.top)/bounds.height;
+}
+arena.addEventListener('pointermove',event=>{
+  if(event.pointerType==='mouse')aimPointer(event);
 });
 arena.addEventListener('pointerup',()=>engine.attackRelease('mouse'));
 arena.addEventListener('pointercancel',()=>engine.attackRelease('mouse',true));
@@ -663,3 +831,4 @@ atk.addEventListener('pointerup',()=>engine.attackRelease('touch'));
 atk.addEventListener('pointercancel',()=>engine.attackRelease('touch',true));
 $('touch-dash').addEventListener('pointerdown',event=>{event.preventDefault();engine.unlockAudio();engine.dash();});
 refresh();
+showTitle();
