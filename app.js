@@ -138,7 +138,7 @@ function manageRecords(ret){
     action('취소',()=>manageRecords(ret),'secondary');
   },'choice',slotDescription(st));
 }
-function guide(ret){panel('FIELD GUIDE','순례자의 조작법','화면 왼쪽 아래를 누르면 손가락 밑에 조이스틱이 생깁니다. 누른 채 밀어 걷고, 오른손으로 공격과 이동기를 조작합니다. 공격을 짧게 누르면 기본 공격, 길게 눌렀다 놓으면 3단계까지 모아칩니다. 검의 평타는 앞쪽을 빠르게 베고, 모아치기는 넓게 베어 무리를 밀어냅니다. 이동기를 길게 누르면 달리고 날개를 얻은 뒤 짧게 누르면 대시합니다. 마을 동쪽 다리를 건너면 순례 지도가 펼쳐집니다. 교회 안에서는 열린 문에 다가가 다음 방의 보상을 살펴보세요. 문과 오브젝트는 가까이에 가서 공격 버튼으로 열거나 사용합니다. 떨어진 아이템은 ‘줍기’ 버튼으로 획득합니다. 전직 뒤에는 ‘말 타기’로 승하차할 수 있습니다.\n\n검은 멀리 검기를 날리거나 가까운 적을 원형으로 벱니다. 큰 칼은 불길로 전방을 가르고 보루로 주변을 밀어내며 몸을 지킵니다. 활은 적중한 자리를 적신 뒤 낙뢰를 내려 감전시킵니다. 저울은 무리를 건너는 번개와 한 자리에 떨어지는 별을 다룹니다. 완드는 영을 부른 뒤 자신과 소환수 주변을 함께 점화합니다.\n\n키보드　이동 WASD · 공격 J · 이동기 Shift · 기술 U / L · 물약 Q · 줍기 E · 승하차 B · 가방 I · 지도 M',ret);action('돌아가기',ret)}
+function guide(ret){panel('FIELD GUIDE','순례자의 조작법','화면 왼쪽 아래를 누르면 손가락 밑에 조이스틱이 생깁니다. 누른 채 밀어 걷고, 오른손으로 공격과 이동기를 조작합니다. 공격을 짧게 누르면 기본 공격, 길게 눌렀다 놓으면 3단계까지 모아칩니다. 검의 평타는 앞쪽을 빠르게 베고, 모아치기는 넓게 베어 무리를 밀어냅니다. 이동기를 길게 누르면 달리고 날개를 얻은 뒤 짧게 누르면 대시합니다. 마을 동쪽 다리를 건너면 순례 지도가 펼쳐집니다. 교회 안에서는 열린 문에 다가가 다음 방의 보상을 살펴보세요. 열린 문 안으로 걸어가면 다음 방으로 넘어갑니다. 상자나 주민 가까이에서는 공격 버튼을 눌러 상호작용합니다. 떨어진 아이템은 ‘줍기’ 버튼으로 획득합니다. 전직 뒤에는 ‘말 타기’로 승하차할 수 있습니다.\n\n검은 멀리 검기를 날리거나 가까운 적을 원형으로 벱니다. 큰 칼은 불길로 전방을 가르고 보루로 주변을 밀어내며 몸을 지킵니다. 활은 적중한 자리를 적신 뒤 낙뢰를 내려 감전시킵니다. 저울은 무리를 건너는 번개와 한 자리에 떨어지는 별을 다룹니다. 완드는 영을 부른 뒤 자신과 소환수 주변을 함께 점화합니다.\n\n키보드　이동 WASD · 공격 J · 이동기 Shift · 기술 U / L · 물약 Q · 줍기 E · 승하차 B · 가방 I · 지도 M',ret);action('돌아가기',ret)}
 function settings(ret=startTitle){
   panel('설정','소리와 진동','',ret);
   action('효과음 · '+(enabled?'켜짐':'꺼짐'),()=>{
@@ -571,8 +571,18 @@ function contextualAction(){
     (o.type==='event-trigger'&&room?.event?.status==='ready'));
   const nearby=nearestWithin(objects,o=>o.type.startsWith('event')?1.60:1.40);
   if(nearby||r().phase==='reward')return nearby;
-  const doors=place==='village'?world.doors.filter(d=>d.target!=='journey'):world.doors;
-  return nearestWithin(doors,()=>1.58);
+  if(place!=='village')return null;
+  return nearestWithin(world.doors.filter(d=>d.target==='finale'),()=>1.58);
+}
+function walkThroughDoor([vx,vz]){
+  if(place!=='church'||doorGrace>0||transition>0||!controlsAvailable()||r().phase==='reward')return;
+  for(const door of world.doors){
+    if(door.sealed||vx*door.dx+vz*door.dz<=.15)continue;
+    const x=hero.x-door.x,z=hero.z-door.z;
+    const forward=x*door.dx+z*door.dz,across=x*door.dz-z*door.dx;
+    if(forward<-.48||forward>1.1||Math.abs(across)>.85)continue;
+    collectGold();through(door);return;
+  }
 }
 function contextualPickup(){
   if(!controlsAvailable())return null;
@@ -623,6 +633,7 @@ function logic(dt){
   sim.move(...v);sim.update(dt);if(!sim||mode!=='world'||transitionAction)return;
   if(hero.move>.6&&(clock-lastFoot)>(hero.mounted?.24:.36)){lastFoot=clock;sound(hero.mounted?'hoof':'step')}
   doorGrace=Math.max(0,doorGrace-dt);
+  walkThroughDoor(v);
   approachBridge();
   if(mode==='world')updateActionHints();
 }
@@ -728,7 +739,9 @@ function largeMap(){
   if(bossSealStatus(s).locked){const legend=document.createElement('p');legend.className='map-legend';legend.textContent='금빛 마름모 · 봉인의 수호자';$('panelBody').append(legend)}
   action('지도 덮기',returnWorld,'secondary')
 }
-$('mapMini').onclick=largeMap;$('bag').onclick=inventory;$('skill1').onclick=()=>cast(0);$('skill2').onclick=()=>cast(1);$('potion').onclick=potion;$('pickup').onclick=pickupNearby;
+$('mapMini').onclick=largeMap;$('bag').onclick=inventory;$('skill1').onclick=()=>cast(0);$('skill2').onclick=()=>cast(1);$('potion').onclick=potion;
+$('pickup').onpointerdown=event=>{if(event.button===0){event.preventDefault();pickupNearby()}};
+$('pickup').onclick=event=>{if(event.detail===0)pickupNearby()};
 function inputPoint(event){return scenePoint(game.getBoundingClientRect(),event.clientX,event.clientY,screenShape.matches)}
 function beginStick(event){
   joyAnchor=inputPoint(event);
@@ -750,7 +763,8 @@ function press(which){
   sim.move(...inputVector());
   if(which==='attack'){
     interactionPress=contextualAction();
-    if(!interactionPress)sim.attackDown();
+    if(interactionPress)performInteraction(interactionPress);
+    else sim.attackDown();
   }else if(which==='mobility')sim.mobilityDown();
 }
 function release(which){
@@ -760,7 +774,6 @@ function release(which){
     const object=interactionPress;
     interactionPress=null;
     if(!object)sim.attackUp();
-    else if(contextualAction()===object)performInteraction(object);
   }else if(which==='mobility')sim.mobilityUp();
 }
 $('attack').onclick=event=>{if(event.detail===0){press('attack');release('attack')}};

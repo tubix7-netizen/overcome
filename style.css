@@ -271,6 +271,12 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
 .control-button.pressed{filter:brightness(1.24);box-shadow:inset 0 0 0 3px #dfc69dd9,0 0 15px #e3cd9a5e}
 #caption{position:absolute;inset:auto 0 0;z-index:4;padding:6cqh max(8cqw,var(--edge-x)) max(4cqh,var(--safe-bottom));background:linear-gradient(0deg,#08131efc,#0c1924df 66%,#0a182000);pointer-events:none}
 .dialogue-wrap{max-width:820px;margin:auto}
+#game.cinematic #caption{
+  padding:4cqh max(7cqw,calc(var(--safe-right) + 20px)) max(5cqh,calc(var(--safe-bottom) + 10px)) max(7cqw,calc(var(--safe-left) + 20px));
+  text-align:center;
+}
+#game.cinematic .dialogue-wrap{max-width:58ch;overflow-wrap:anywhere;text-wrap:pretty}
+
 #captionSpeaker{color:#e1bd7e;font-size:clamp(12px,2cqh,17px);font-weight:700;letter-spacing:.07em}
 #captionText{color:#f9ecce;font:500 clamp(17px,3cqh,28px)/1.56 var(--serif);margin-top:4px;word-break:keep-all;text-shadow:0 1px 4px #06121c}
 #skip{position:absolute;z-index:5;right:var(--edge-x);top:var(--edge-y);width:auto;height:auto;min-height:38px;padding:6px 14px;border-radius:3px;font-size:13px}
