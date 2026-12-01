@@ -138,6 +138,7 @@ function makeMap(rank, seed) {
   for(const room of rooms){
     const adjacent=room.neighbors.map(id=>byId.get(id));
     const forms=[0,1,2,3,4,5].filter(shape=>adjacent.every(q=>q.shapeIndex!==shape));
+    room.decorVariant=room.layoutSeed%4;
     room.shapeIndex=forms[Math.floor(random()*forms.length)];
     if(room.kind==='normal'){
       const siblings=adjacent.flatMap(q=>q.neighbors.map(id=>byId.get(id).doorReward));

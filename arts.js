@@ -26,6 +26,26 @@ export function artNames(weapon,evolved){
 }
 export const artPaths=['first','second','tempo'];
 export const maxSaddleRank=3;
+const aspects={
+  sword:['순례검','쌍월검','호위검'],
+  greatsword:['붉은 대검','갈라진 칼등','철장의 수비'],
+  scales:['검은 저울','쌍접시','성문의 저울'],
+  wand:['청황 지팡이','갈림가지','목자의 울타리'],
+  bow:['흰 활','쌍현궁','성벽의 활']
+};
+export function weaponAspects(state){
+  const names=aspects[state.run.weapon]||aspects.sword;
+  return [
+    {id:'origin',name:names[0],need:0,description:'무기 고유의 위력과 재사용 시간'},
+    {id:'split',name:names[1],need:2,description:'첫 고유기에 부채꼴 투사체 2발 추가 · 해당 기술의 재사용 시간 +20%'},
+    {id:'bastion',name:names[2],need:4,description:'둘째 고유기에 0.8초 보호막 추가 · 해당 기술의 피해 −10%'}
+  ].map(a=>({...a,unlocked:state.promises.length>=a.need}));
+}
+export function chooseAspect(state,id){
+  const run=state.run,option=weaponAspects(state).find(a=>a.id===id);
+  if(!option?.unlocked||run.phase!=='hub'||run.map)return false;
+  run.aspects={...run.aspects,[run.weapon]:id};return true;
+}
 export function trainingRank(run,path){
   const value=run.artTraining?.[path];
   return Number.isSafeInteger(value)&&value>0?value:0;

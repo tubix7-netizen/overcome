@@ -330,7 +330,7 @@ function furnishBay(g,x,z,kind,p){
   }
   g.pop();
 }
-export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,event}={}) {
+export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,decorVariant,event}={}) {
   const village=kind==='village', p=PALETTES[village?'village':church]||PALETTES.ephesus;
   const g=recorder(), random=seedRandom(church+'-'+id+'-'+kind+(layoutSeed===undefined?'':'-'+layoutSeed));
   const combat=['normal','elite','mid','boss'].includes(kind);
@@ -896,8 +896,9 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   if(!village){
     const cluster=[[-7.7,3.7],[-7.05,4.16],[-7.33,4.87],[6.72,-3.39],[7.42,-3.04],[6.79,5.59],[-2.1,4.96],[-2.67,5.32]];
     let i=0;
-    for(const [x,z] of cluster){
+    for(const [baseX,baseZ] of cluster){
       const index=i++;
+      const x=baseX*(decorVariant&1?-1:1),z=baseZ*(decorVariant&2?-1:1);
       if(!canWalk(x,z,.42)||doors.some(d=>Math.hypot(d.x-x,d.z-z)<2.0))continue;
       const crate=index===2||index===5,material=crate?'wood':index%4===0?'oil':'ceramic';
       props.push({id:index,x,z,crate,material,tint:material==='oil'?'#80604b':['#87675a','#9c7663','#71675d','#745958'][index%4]});

@@ -14,7 +14,7 @@ import {migrateLegacySlots} from './legacy.js';
 import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumePotion,OMENS} from './growth.js';
 import {ensureGear,gearStats,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear} from './equipment.js';
 import {sound,enableSound,enableMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
-import {arts,artNames,trainingRank,artPaths,weaponDeck} from './arts.js';
+import {arts,artNames,trainingRank,artPaths,weaponDeck,weaponAspects,chooseAspect} from './arts.js';
 import {CAMPAIGN,weaponLabels,EVOLUTION} from './campaign.js';
 import {requestLandscape,scenePoint,stickMotion} from './landscape.js';
 import {loadSlot,saveSlot,deleteSlot,newGame,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,selectDifficulty,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,clearedTravel} from './journey.js';
@@ -177,7 +177,7 @@ function resumeSlot(){
 function heroStats(){
   const gear=gearStats(s),fruit=r().fruitPower||{};
   return {...growthHero(s),...gear,fruit,items:r().items||[],weapon:r().weapon,
-    modifications:r().modifications||[],vows:r().vows||{},tribulation:r().tribulation||0,
+    aspect:r().aspects?.[r().weapon]||'origin',modifications:r().modifications||[],vows:r().vows||{},tribulation:r().tribulation||0,
     attackBonus:r().attackBonus+gear.attackBonus,maxHp:r().maxHp,
     speedBonus:gear.speedBonus+.06*(fruit.goodness||0),cooldownReduction:gear.cooldownReduction+.05*(fruit.love||0),
     critChance:Math.min(.8,gear.critChance+.05*(fruit.gentle||0))};
@@ -235,7 +235,7 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   const seal=bossSealStatus(s);
   const ns=q.neighbors.map(id=>{const n=m.rooms.find(v=>v.id===id);return{id,dx:n.x-q.x,dz:q.y-n.y,kind:n.kind,sealed:n.kind==='boss'&&seal.locked}});
   if(q.kind==='entry')ns.push({id:'village',dx:0,dz:1,kind:'village'});
-  const w=makeWorld({kind:q.kind,id:q.id,church,neighbors:ns,cleared:q.cleared,omen:q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,shapeIndex:q.shapeIndex,event:q.event});
+  const w=makeWorld({kind:q.kind,id:q.id,church,neighbors:ns,cleared:q.cleared,omen:q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,shapeIndex:q.shapeIndex,decorVariant:q.decorVariant,event:q.event});
   const d=w.doors.find(p=>p.target===(fromGate?'village':previous));
   const a=d?Math.atan2(-d.dx,-d.dz):face;
   const combatKind=q.event?.status==='active'?'normal':q.cleared||q.kind==='event'?'safe':q.kind;
@@ -606,6 +606,7 @@ function journal(){
     action('만난 적 '+creatures.length+'종',()=>panel('순례 일지','만난 적',creatures.join(' · ')||'길에서 만난 적을 기록합니다.',journal),'choice');
     action('선택한 은사 '+cards.length+'종',()=>panel('순례 일지','선택한 은사',cards.join(' · ')||'첫 은사를 기다립니다.',journal),'choice');
   },'secondary');
+  if(r().phase==='hub')action('무기의 측면',aspectPanel,'choice',names[r().weapon]+' · 누적 약속으로 해금');
   if(canSetVows(r()))action('서원의 돌판',vowPanel,'choice','선택한 서원마다 정산 달란트 +25%');
   if(r().phase==='complete'||(r().phase==='hub'&&!r().battleWins&&!r().clearedChurches.length)){
   const open=Object.keys(difficulties).indexOf(s.unlockedDifficulty);
@@ -616,6 +617,16 @@ function journal(){
     })
   }
   action('기록 덮기',returnWorld,'secondary')
+}
+function aspectPanel(){
+  panel('순례자의 기록',names[r().weapon]+'의 측면','한 가지를 골라 다음 전투에 적용합니다.',journal,'arts');
+  for(const form of weaponAspects(s)){
+    const current=(r().aspects?.[r().weapon]||'origin')===form.id;
+    const b=action(form.name+(current?' · 사용 중':''),()=>{
+      if(chooseAspect(s,form.id)){Object.assign(hero,heroStats());save();aspectPanel()}
+    },'choice',form.unlocked?form.description:'약속 '+form.need+'개 획득 시 해금 · '+form.description);
+    b.disabled=current||!form.unlocked;
+  }
 }
 function vowPanel(){
   panel('마을 기록대','서원의 돌판','이번 여정에 적용할 서원을 고르세요. 첫 교회 출발 전에 바꿀 수 있습니다.',journal);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {newGame,startChurch,abandonChurch,saveSlot,loadSlot,clearRoom,setVow,setTribulation,die} from '../journey.js';
 import {createFight} from '../fight.js';
 import {grantShards,graceOptions,chooseGrace,consumePotion} from '../growth.js';
-import {weaponDeck} from '../arts.js';
+import {weaponDeck,weaponAspects,chooseAspect} from '../arts.js';
 import {earnLoot,claimLoot,compareGear,equipItem,salvageGear,reforgeGear} from '../equipment.js';
 import {relics,legends} from '../treasures.js';
 const arena={canWalk:()=>true,hazards:[],enemySpawns:[{x:0,z:4},{x:3,z:4}]};
@@ -93,3 +93,21 @@ assert(!setTribulation(vow,1));vow.promises.push('last_victory');assert(setTribu
 startChurch(vow,'sardis',()=>.1);assert(!setVow(vow,'fasting'));vow.run.battleWins=4;die(vow);assert.equal(vow.talents,5);
 assert.equal(Object.keys(relics).length,20);assert.equal(Object.keys(legends).length,12);
 console.log({normalRoomKills:drops.length,peakEnemies:cap,meanFirstChurchLevelUps:average,min:Math.min(...levels),max:Math.max(...levels),testedSeeds:levels.length});
+
+const forms=newGame();
+assert.equal(weaponAspects(forms).filter(form=>form.unlocked).length,1);
+assert(!chooseAspect(forms,'split'));
+forms.promises=['fruit','crown','manna','white_stone'];
+for(const weapon of ['sword','wand','bow','greatsword','scales']){
+  forms.run.weapon=weapon;
+  assert.equal(weaponAspects(forms).filter(form=>form.unlocked).length,3);
+  assert(chooseAspect(forms,'split'));
+  const pilgrimWithForm=pilgrim({weapon,aspect:'split'});
+  const f=createFight({hero:pilgrimWithForm,room:arena});
+  assert(f.useSkill(0));tick(f,8);
+  assert(f.hud().skillCooldowns[0]>4);
+  assert(chooseAspect(forms,'bastion'));
+  const guarded=pilgrim({weapon,aspect:'bastion'}),g=createFight({hero:guarded,room:arena});
+  assert(g.useSkill(1));tick(g,9);assert(guarded.aegisUntil>g.elapsed);
+}
+startChurch(forms,'ephesus',()=>.2);assert(!chooseAspect(forms,'origin'));
