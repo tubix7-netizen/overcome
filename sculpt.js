@@ -589,7 +589,8 @@ function feathers(g,t,dash){
 }
 
 export function drawAdventurer(g,a,t){
-  const p=bossColors[a.role]||colors[a.role==='old_self'?'shadow':a.role==='seer'?'oracle':'hero'];
+  const base=bossColors[a.role]||colors[a.role==='old_self'?'shadow':a.role==='seer'?'oracle':'hero'];
+  const p=a.tint?{...base,cloth:a.tint,iris:a.tint}:base;
   const caster=a.role==='seer';
   if(bossColors[a.role]){const bulk=a.role==='balak'?1.24:1.14;g.scale(bulk,bulk,bulk)}
   const phase=a.phase||0, m=clamp(a.move), dash=clamp(a.dash), hit=clamp(a.hit);

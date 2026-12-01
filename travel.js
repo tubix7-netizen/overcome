@@ -11,7 +11,6 @@ export function travelMap(names, status, select){
   canvas.width=960;canvas.height=400;canvas.setAttribute('aria-hidden','true');
   map.append(canvas);
   const ink=canvas.getContext('2d');
-  const points=route.map(id=>cities[id].map((v,i)=>v*[9.6,4][i]));
   const px=9.6, py=4;
   const coast=[[33,0],[34,10],[28,17],[30,25],[24,31],[26,37],[29,41],[21,43],[23,48],[28,50],[26,58],[32,63],[30,67],[34,72],[29,76],[32,82],[26,87],[23,100]];
   const paper=ink.createLinearGradient(0,0,960,400);paper.addColorStop(0,'#1c3743');paper.addColorStop(1,'#172935');
@@ -28,8 +27,6 @@ export function travelMap(names, status, select){
     ink.beginPath();ink.moveTo(hx-16,hy+12);ink.lineTo(hx,hy-10);ink.lineTo(hx+6,hy-4);ink.lineTo(hx+12,hy-13);ink.lineTo(hx+28,hy+12);
     ink.strokeStyle='#d2bc8960';ink.stroke();
   }
-  ink.beginPath();ink.moveTo(...points[0]);for(const point of points.slice(1))ink.lineTo(...point);
-  ink.strokeStyle='#f0c786';ink.lineWidth=2;ink.setLineDash([5,7]);ink.stroke();ink.setLineDash([]);
   ink.fillStyle='#b5c7bb';ink.font='19px serif';ink.fillText('에게해',49,90);
   for(const id of route){
     const [x,y]=cities[id],state=status(id);

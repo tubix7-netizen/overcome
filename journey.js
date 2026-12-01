@@ -16,12 +16,40 @@ const combatKinds = new Set(['normal', 'elite', 'mid', 'boss']);
 const slotKeys = new Map([1, 2, 3].map(n => [n, 'wao.pilgrimage.slot.' + n]));
 const sessionSlots = new Map();
 
+export const vows={
+  endurance:['인내의 서원','적 최대 생명 +20%'],fasting:['금식의 서원','이번 순례에서 물약 사용 제한']
+};
+export function canSetVows(run){return run.phase==='hub'&&!run.map&&!run.battleWins&&!run.clearedChurches.length}
+export function setVow(state,id){
+  const run=state.run;
+  if(!canSetVows(run)||!Object.hasOwn(vows,id))return false;
+  run.vows??={};run.vows[id]=!run.vows[id];return true;
+}
+export function setTribulation(state,tier){
+  if(!canSetVows(state.run)||!state.promises.includes('last_victory')||!Number.isInteger(tier)||tier<0||tier>10)return false;
+  state.run.tribulation=tier;return true;
+}
+function bankJourney(state,base){
+  const run=state.run,count=Object.keys(vows).filter(id=>run.vows?.[id]).length;
+  run.earnedTalents=Math.max(1,Math.ceil(base*(1+.25*count))+(run.talentCache||0));
+  state.talents+=run.earnedTalents;
+  state.extracted=[...new Set([...(state.extracted||[]),...(run.extracted||[])])];
+  rememberFinds(state);
+  state.totalKills=(state.totalKills||0)+(run.kills||0);
+}
+function rememberFinds(state){
+  const run=state.run;
+  for(const [book,values] of [['bestiary',run.encountered],['collectedCards',run.cardNames]]){
+    state[book]=[...new Set([...(state[book]||[]),...(values||[])])];
+  }
+}
 function freshRun(state) {
   const maxHp = 100 + 12 * state.upgradeLevel + sumGifts(state.promises,hpGifts);
   return {
     hp: maxHp, maxHp, attackBonus: 2 * state.upgradeLevel + sumGifts(state.promises,powerGifts),
     wings: false, weapon: 'sword', evolved: false, mounted: false,
     clearedChurches: [], clearedFinals: [], ending: null, church: null, map: null, phase: 'hub',
+    extracted:[...(state.extracted||[])],artTraining:state.totalKills>=1000?{focus:1}:{},
     battleWins: 0, earnedTalents: 0
   };
 }
@@ -106,6 +134,17 @@ function makeMap(rank, seed) {
       cleared:id===0,neighbors:[...graph.get(id)]
     };
   });
+  const byId=new Map(rooms.map(q=>[q.id,q]));
+  for(const room of rooms){
+    const adjacent=room.neighbors.map(id=>byId.get(id));
+    const forms=[0,1,2,3,4,5].filter(shape=>adjacent.every(q=>q.shapeIndex!==shape));
+    room.shapeIndex=forms[Math.floor(random()*forms.length)];
+    if(room.kind==='normal'){
+      const siblings=adjacent.flatMap(q=>q.neighbors.map(id=>byId.get(id).doorReward));
+      const rewards=shuffle(['card','gold','potion','gear','oil','talent'],random);
+      room.doorReward=rewards.find(r=>!siblings.includes(r))||rewards[0];
+    }
+  }
   return {seed,rooms,sealRoomId,current:0,checkpoint:0};
 }
 
@@ -154,6 +193,18 @@ export function availableRooms(state) {
   return run.map.rooms.filter(room => current.neighbors.includes(room.id)&&(!locked||room.kind!=='boss'));
 }
 
+export function clearedTravel(state,id){
+  const run=state.run,m=run.map;
+  if(run.phase!=='map'||!m||m.current===id)return false;
+  const byId=new Map(m.rooms.filter(q=>q.cleared&&q.event?.status!=='active').map(q=>[q.id,q]));
+  if(!byId.has(id)||!byId.has(m.current))return false;
+  const seen=new Set([m.current]);
+  for(const at of seen){
+    if(at===id){m.current=m.checkpoint=id;return true}
+    for(const next of byId.get(at).neighbors)if(byId.has(next))seen.add(next);
+  }
+  return false;
+}
 export function eventOptions(state) {
   const run=state.run;
   return run.phase==='map' ? encounterOptions(run,currentRoom(run)?.event) : null;
@@ -197,6 +248,15 @@ export function clearRoom(state, remainingHp) {
       room.growthClaimed=true;
     }
   } else grantRoomGrowth(state,room);
+  if(room.doorReward==='oil'){
+    const paths=Object.keys(run.artTraining||{}).filter(id=>(id.startsWith('rune')||id==='focus')&&run.artTraining[id]<5);
+    const path=paths.length?paths[(room.layoutSeed||0)%paths.length]:null;
+    if(path){run.artTraining[path]++;room.oiledPath=path}else run.gracePending++;
+  }
+  if(room.doorReward==='talent')run.talentCache=(run.talentCache||0)+2;
+  if(room.doorReward==='card')run.gracePending++;
+  if(room.doorReward==='potion')run.potions++;
+  if(room.doorReward==='gold')room.goldDrop=(room.goldDrop||0)+32;
   if (['elite', 'mid', 'boss'].includes(room.kind)) run.wings = true;
   run.phase = room.kind === 'boss' ? 'reward' : 'map';
   return true;
@@ -220,9 +280,12 @@ export function claimPromise(state, id) {
     run.attackBonus += powerGifts[id] || 0;
     run.evolved = state.promises.includes(EVOLUTION[run.weapon]);
   }
+  state.extracted=[...new Set([...(state.extracted||[]),...(run.extracted||[])])];
   delete run.entryLoadout;
+  rememberFinds(state);
   const area = run.church;
   const isChurch = CHURCH_IDS.includes(area);
+  if(isChurch)state.letters=(state.letters||0)+1;
   (isChurch ? run.clearedChurches : run.clearedFinals).push(area);
   run.church = null;
   run.map = null;
@@ -231,8 +294,7 @@ export function claimPromise(state, id) {
     run.phase = 'complete';
     run.ending = state.difficulty === 'truth' ? 'true' : 'standard';
     run.endingSeen = false;
-    run.earnedTalents = Math.max(1,run.battleWins + 10);
-    state.talents += run.earnedTalents;
+    bankJourney(state,run.battleWins+10);
     const unlocked = Math.min(DIFFICULTIES.indexOf(state.difficulty)+1,2);
     state.unlockedDifficulty = DIFFICULTIES[Math.max(unlocked,DIFFICULTIES.indexOf(state.unlockedDifficulty))];
   } else {
@@ -271,9 +333,9 @@ export function nextDifficulty(state) {
 export function die(state) {
   const run = state.run;
   if (!['combat','map','reward'].includes(run.phase)) return 0;
+  state.deaths=(state.deaths||0)+1;
   run.hp = 0;
-  run.earnedTalents = Math.max(1, run.battleWins + 2 * run.clearedChurches.length);
-  state.talents += run.earnedTalents;
+  bankJourney(state,run.battleWins+2*run.clearedChurches.length);
   run.phase = 'defeat';
   return run.earnedTalents;
 }

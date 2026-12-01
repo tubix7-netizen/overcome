@@ -56,7 +56,11 @@ class Builder{
   }
   reset(){
     this.n=0;this.m=identity();this.stack.length=0;this.shadows.length=0;
-    this.inkRanges.length=0;this.inkStart=null;
+    this.inkRanges.length=0;this.inkStart=null;this.pilgrimRange=null;
+  }
+  pilgrim(draw){
+    const start=this.n/stride;draw();
+    this.pilgrimRange={start,n:this.n/stride-start};
   }
   finishInkRange(){
     const n=(this.n-this.inkStart)/stride;
@@ -205,6 +209,7 @@ uniform float lampPower[8];
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 void main(){
+  if(material>5.5){gl_FragColor=vec4(.48,.80,.86,.26);return;}
   if(material>4.5){gl_FragColor=vec4(color,.23);return;}
   if(material>3.5){
     gl_FragColor=vec4(vec3(.041,.057,.106)+color*vec3(.035,.031,.038),1.);
@@ -374,7 +379,7 @@ void main(){
     lightData.fill(0);
     lightPower.fill(0);
     if(cam.lights?.length){
-      const near=cam.lights.map(p=>({p,d:(p.x-center[0])**2+(p.z-center[2])**2})).sort((a,b)=>a.d-b.d).slice(0,8);
+      const near=cam.lights.filter(l=>!l.extinguished).map(p=>({p,d:(p.x-center[0])**2+(p.z-center[2])**2})).sort((a,b)=>a.d-b.d).slice(0,8);
       near.forEach(({p},i)=>{
         lightData[i*4]=p.x;
         lightData[i*4+1]=p.y??.95;
@@ -404,8 +409,15 @@ void main(){
     }
     b.reset();actors(b);
     drawShadows(b.shadows);
-    gl.uniform1f(material,0);
-    draw(liveBuf,buffer(liveBuf,b,gl.DYNAMIC_DRAW));
+    const count=buffer(liveBuf,b,gl.DYNAMIC_DRAW);
+    if(b.pilgrimRange?.n){
+      bind(liveBuf);gl.uniform1f(material,6);gl.depthFunc(gl.GREATER);gl.depthMask(false);
+      gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+      gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
+      gl.drawArrays(gl.TRIANGLES,b.pilgrimRange.start,b.pilgrimRange.n);
+      gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
+    }
+    gl.uniform1f(material,0);draw(liveBuf,count);
     drawInk(b.inkRanges,Math.min(.035,1.23*(cam.size||13)/h));
     if(lightScene){
       b.reset();lightScene(b);

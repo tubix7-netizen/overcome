@@ -12,13 +12,25 @@ export const confrontations={
   spirit:['범죄한 네 천사','마지막 인을 풀고 이곳까지 왔느냐?','끝까지 이기는 자가 되어라.',['fallen_angel','fallen_angel']]
 };
 export function drawGateMark(g,d,kind,t){
-  const special=['boss','elite','mid','rest','treasure','shop','workshop','forge','seal','event'].includes(kind);
+  const special=['boss','elite','mid','rest','treasure','shop','workshop','forge','seal','event','potion','gold','card','gear','oil','talent'].includes(kind);
   if(!special)return;
   const danger=['boss','elite','mid'].includes(kind),rest=kind==='rest',shop=kind==='shop'||kind==='workshop'||kind==='forge';
   const paint=danger?'#ff9a7d':rest?'#b0e2a5':shop?'#d8c1f8':'#ffd98a';
   g.push();g.translate(d.x-d.dx*.50,2.32+.04*Math.sin(t*2.0),d.z-d.dz*.50);
   g.rotateY(.52);g.scale(.9,.9,.9);
-  if(kind==='seal'){
+  if(kind==='oil'){
+    g.taper(0,0,0,.21,.09,.29,'#dbbd72',8);g.taper(0,.21,0,.08,.01,.21,'#ffe5af',5);
+  }else if(kind==='talent'){
+    g.taper(0,-.04,0,.24,.20,.16,'#dcb978',5);g.box(0,.06,0,.15,.025,.08,'#ffe9bc');
+  }else if(kind==='potion'){
+    g.ball(0,-.035,0,.18,.20,.13,'#abdbbb');g.box(0,.16,0,.13,.12,.13,'#ebcc96');
+  }else if(kind==='gold'){
+    for(const x of [-.12,.10])g.taper(x,-.08,0,.16,.16,.13,'#e7ba67',8);
+  }else if(kind==='card'){
+    g.box(0,0,0,.31,.45,.06,'#c6b2df');g.beam(-.08,-.07,.045,.08,.07,.045,.02,'#685778');
+  }else if(kind==='gear'){
+    g.beam(-.14,-.20,0,.17,.22,0,.044,'#b0dde5');g.beam(-.19,-.05,0,-.015,-.17,0,.038,'#e4ba87');
+  }else if(kind==='seal'){
     g.taper(0,-.095,0,.014,.31,.20,'#d9a94e',4);
     g.taper(0,.125,0,.31,.022,.24,'#ffe9a6',4);
     g.ball(0,.015,.22,.054,.067,.028,'#fff4c0');
@@ -41,6 +53,6 @@ export function drawGateMark(g,d,kind,t){
 export function drawHealth(g,a){
   if(a.hp>=a.maxHp||a.hp<=0||!a.maxHp)return;
   const fill=Math.max(0,Math.min(1,a.hp/a.maxHp)),w=a.boss?1.05:.62;
-  g.push();g.translate(a.x,a.boss?3.47*(a.modelScale||1):a.role==='shade'?1.26:2.53,a.z);g.rotateY(.525);
+  g.push();g.translate(a.x,a.boss?3.47*(a.modelScale||1):a.role==='wisp'?.86:a.role==='shade'?1.26:2.53,a.z);g.rotateY(.525);
   g.box(0,0,0,w+.06,.07,.03,'#262734');g.box((fill-1)*w/2,0,.018,w*fill,.043,.026,a.boss?'#ff9b70':'#e68072');g.pop();
 }

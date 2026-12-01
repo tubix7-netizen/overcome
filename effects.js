@@ -69,7 +69,7 @@ function billboardStroke(g,x1,y1,x2,y2,w,col){
 }
 function digits(g,fx){
   const text=String(fx.text||''),p=clamp(fx.progress);
-  g.push();g.translate(fx.x,2.16+.65*p,fx.z);g.rotateY(.525);g.rotateX(-.40);
+  g.push();g.translate(fx.x,1.76+(fx.lift||0)+.88*p,fx.z);g.rotateY(.525);g.rotateX(-.40);
   const scale=.35+(fx.critical?.10:0)+Math.sin(Math.min(1,p*4)*Math.PI)*.115;g.scale(scale,scale,scale);
   if(/^[0-9]+$/.test(text)){
     g.translate(-(text.length*.78-.22)/2,0,0);
@@ -77,7 +77,7 @@ function digits(g,fx){
       const path=glyphs[Number(digit)];
       for(let i=1;i<path.length;i++)billboardStroke(g,...path[i-1],...path[i],.095,'#201b31');
       g.translate(0,0,.027);
-      for(let i=1;i<path.length;i++)billboardStroke(g,...path[i-1],...path[i],.056,fx.critical?'#ffe4a7':'#fff2da');
+      for(let i=1;i<path.length;i++)billboardStroke(g,...path[i-1],...path[i],.056,fx.critical?'#ffac4f':'#fff2da');
       g.translate(.76,0,-.027);
     }
   }else{
@@ -476,8 +476,8 @@ function spell(g,f,light=false){
 export function drawWarningFill(g,effects){
   for(const f of effects){
     if(f.type==='dangerZone'){
-      const center=[f.x,.13,f.z];
-      for(let i=0;i<32;i++)tri(g,center,point(f.x,.13,f.z,f.radius,TAU*i/32),point(f.x,.13,f.z,f.radius,TAU*(i+1)/32),'#ea424d');
+      const center=[f.x,.13,f.z],half=f.halfAngle??Math.PI,start=(f.angle||0)-half;
+      for(let i=0;i<32;i++)tri(g,center,point(f.x,.13,f.z,f.radius,start+2*half*i/32),point(f.x,.13,f.z,f.radius,start+2*half*(i+1)/32),'#ea424d');
     }else if(f.type==='dangerLane'){
       flatLine(g,f.x,f.z,f.x+Math.sin(f.angle)*f.range,f.z+Math.cos(f.angle)*f.range,.13,2*f.radius,'#ea424d');
     }
@@ -487,6 +487,13 @@ function danger(g,f){
   const {x,z,radius:r}=f,p=clamp(f.progress);
   const core=p>.80?'#f39a97':'#cd676a',ink='#703747';
   if(f.type==='dangerZone'){
+    if(f.halfAngle<Math.PI){
+      const a=f.angle-f.halfAngle,b=f.angle+f.halfAngle;
+      for(const edge of [a,b])flatLine(g,x,z,x+r*Math.sin(edge),z+r*Math.cos(edge),.14,.065,core);
+      arc(g,x,.14,z,r,.09,a,b,core,20);
+      arc(g,x,.145,z,r-.10,.048,a,a+(b-a)*p,'#ef9293',18);
+      return;
+    }
     for(let i=0;i<4;i++){
       const a=i*TAU/4;
       arc(g,x,.135,z,r*.87,.036,a-.15,a+.15,'#be959a',3);
@@ -565,6 +572,13 @@ function oneFx(g,f,t){
         }
       }g.pop();break;
     }
+    case 'sanctuary':
+      arc(g,f.x,.145,f.z,f.radius,.095,0,TAU,'#d6ad74',48);
+      arc(g,f.x,.15,f.z,f.radius-.16,.074,0,TAU*f.progress,'#fff0ad',36);
+      for(let i=0;i<6;i++){
+        const a=i*TAU/6;g.taper(f.x+Math.sin(a)*f.radius,.26,f.z+Math.cos(a)*f.radius,.09,0,.39,'#ffcf8c',5);
+      }
+      break;
     case 'impact':
     case 'burst':impact(g,f);break;
     case 'trail':dashTrail(g,f);break;
@@ -770,8 +784,22 @@ function floorMap(c,world,run,hero,left,top,w,h,project){
     heroArrow(c,at,pt(hero.x+Math.sin(f),hero.z+Math.cos(f)),r*1.06);
   }
 }
+function graphPoint(room,left,top,w,h){
+  return [left+w*.50+(room.x-room.y)*w*.135,top+h*.89-(room.x+room.y)*h*.13];
+}
+export function mapDestination(canvas,map,x,y){
+  const w=canvas.clientWidth,h=canvas.clientHeight,graph=Math.round(w*.39);
+  if(x<w-graph)return null;
+  let nearest=null,best=Math.min(14,graph*.12);
+  for(const room of map.rooms){
+    const [nx,ny]=graphPoint(room,w-graph+1,1,graph-2,h-2);
+    const d=Math.hypot(x-nx,y-ny);
+    if(d<best){best=d;nearest=room}
+  }
+  return nearest;
+}
 function graphMap(c,map,left,top,w,h){
-  const node=(room)=>[left+w*.50+(room.x-room.y)*w*.135,top+h*.89-(room.x+room.y)*h*.13];
+  const node=room=>graphPoint(room,left,top,w,h);
   const byId=new Map(map.rooms.map(r=>[r.id,r])), current=byId.get(map.current);
   const seal=byId.get(map.sealRoomId),sealed=seal&&!seal.cleared;
   const dotR=Math.max(1.5,Math.min(4.0,Math.min(w/9.7,h/11)));

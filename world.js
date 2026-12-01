@@ -330,11 +330,12 @@ function furnishBay(g,x,z,kind,p){
   }
   g.pop();
 }
-export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,event}={}) {
+export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,event}={}) {
   const village=kind==='village', p=PALETTES[village?'village':church]||PALETTES.ephesus;
   const g=recorder(), random=seedRandom(church+'-'+id+'-'+kind+(layoutSeed===undefined?'':'-'+layoutSeed));
   const combat=['normal','elite','mid','boss'].includes(kind);
-  const shape=village?0:Math.floor(random()*chambers.length);
+  const rolledShape=village?0:Math.floor(random()*chambers.length);
+  const shape=village?0:Number.isInteger(shapeIndex)&&shapeIndex>=0&&shapeIndex<chambers.length?shapeIndex:rolledShape;
   const [halfX,halfZ]=village?[23.7,18.4]:kind==='boss'?[15.5,12.5]:combat?chambers[shape]:kind==='entry'?[7.4,8.6]:[7.6,6.6];
   const canal=village?{west:14.8,east:17.6,bridgeZ:-4.15,bridgeHalf:1.7}:null;
   const obstacles=[], pits=[], doors=[], objects=[], hazards=[], surfaces=[], folk=[];
@@ -375,7 +376,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   };
   const lightSpots=[];
   function lamp(x,z,reach=6.2){
-    if(!canWalk(x,z,.40))return;
+    if(!canWalk(x,z,.40)||doors.some(d=>Math.hypot(d.x-x,d.z-z)<2.0))return;
     brazier(g,x,z,p);lightSpots.push({x,z,y:.95,radius:reach});disk(x,z,.34);
   }
   function gate(x,z,dx,dz,target,label,theme=p,sealed=false){
@@ -897,7 +898,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     let i=0;
     for(const [x,z] of cluster){
       const index=i++;
-      if(!canWalk(x,z,.42)||doors.some(d=>Math.hypot(d.x-x,d.z-z)<1.25))continue;
+      if(!canWalk(x,z,.42)||doors.some(d=>Math.hypot(d.x-x,d.z-z)<2.0))continue;
       const crate=index===2||index===5,material=crate?'wood':index%4===0?'oil':'ceramic';
       props.push({id:index,x,z,crate,material,tint:material==='oil'?'#80604b':['#87675a','#9c7663','#71675d','#745958'][index%4]});
     }
@@ -1003,7 +1004,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       }
     }
     for(const l of lightSpots){
-      if(renderer.inView&&!renderer.inView(l.x,l.z,1.5))continue;
+      if(l.extinguished||renderer.inView&&!renderer.inView(l.x,l.z,1.5))continue;
       const flicker=.09*Math.sin(t*8+l.x)+.035*Math.sin(t*17+l.z);
       const lean=.046*Math.sin(t*5.2+l.z);
       renderer.taper(l.x+lean,.91+flicker*.5,l.z,.195,.007,.39+flicker,'#e0814b',8);

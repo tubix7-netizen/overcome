@@ -517,6 +517,10 @@ export function sound(type){
   const flourish=(pitches,kind='bell',level=.20,spacing=.082)=>
     pitches.forEach((p,i)=>hit(kind,p,.7,level*(1-i*.075),i*spacing,3));
   switch(type){
+    case 'dropRare':clip('pickup',.42,{rate:1.14});flourish([69,76],'bell',.10);break;
+    case 'dropEpic':clip('gift',.44,{rate:1.07});flourish([64,71,78],'bell',.14);break;
+    case 'dropSet':clip('gift',.43,{rate:.94});flourish([62,65,69,74],'bell',.16);break;
+    case 'dropLegend':clip('gift',.50,{rate:.82});flourish([55,62,67,71,79],'bell',.20,.095);break;
     case 'hit':combatFeedback({kind:'impact',strength:.45});break;
     case 'swing':
     case 'dash':combatFeedback({kind:type,strength:.47});break;

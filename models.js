@@ -342,7 +342,14 @@ function drawActor(g,a,t){
   const yaw=Number.isFinite(a.angle)?a.angle:0;
   node(g,a.x||0,a.y||0,a.z||0,()=>{
     if(a.modelScale&&a.modelScale!==1)g.scale(a.modelScale,a.modelScale,a.modelScale);
-    if(a.role==='shade')drawSpectralHound(g,a,t);
+    if(a.role==='wisp'){
+      const bob=.39+.095*Math.sin(t*7+a.id);
+      const flare=.12*Math.sin(t*8+a.id);
+      g.taper(0,bob,0,.22,.08,.39,a.hit?'#fff2b5':a.tint||'#637997',6);
+      g.taper(0,bob+.24,0,.13,.013,.26,'#9ab6bc',5);
+      for(const side of [-1,1])g.tri([side*.10,bob,0,side*.54,bob+.26+flare,-.16,side*.28,bob-.08,-.12],'#787bac');
+      g.box(0,bob+.055,.132,.14,.06,.03,a.windup?'#ffac7c':'#c2edf4');
+    }else if(a.role==='shade')drawSpectralHound(g,a,t);
     else if(a.role==='warden')drawStoneGuard(g,a,t);
     else if(a.role==='hero'&&a.mounted)drawMountedAdventurer(g,a,t);
     else if(['hero','seer','old_self'].includes(a.role))drawAdventurer(g,a,t);
@@ -361,6 +368,7 @@ function drawActor(g,a,t){
 }
 
 export function drawModel(g,a,t=0){
+  if(a.role==='wisp')return drawActor(g,a,t);
   if(g.ink)return g.ink(()=>drawActor(g,a,t));
   drawActor(g,a,t);
 }

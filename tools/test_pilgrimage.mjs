@@ -1,0 +1,95 @@
+// Run with node tools/test_pilgrimage.mjs. Encounters use the same fixed-step combat as the game.
+import assert from 'node:assert/strict';
+import {newGame,startChurch,abandonChurch,saveSlot,loadSlot,clearRoom,setVow,setTribulation,die} from '../journey.js';
+import {createFight} from '../fight.js';
+import {grantShards,graceOptions,chooseGrace,consumePotion} from '../growth.js';
+import {weaponDeck} from '../arts.js';
+import {earnLoot,claimLoot,compareGear,equipItem,salvageGear,reforgeGear} from '../equipment.js';
+import {relics,legends} from '../treasures.js';
+const arena={canWalk:()=>true,hazards:[],enemySpawns:[{x:0,z:4},{x:3,z:4}]};
+const tick=(sim,frames)=>{for(let i=0;i<frames;i++)sim.update(1/60)};
+const pilgrim=(extra={})=>({x:0,z:0,weapon:'sword',...extra});
+for(const [wings,maxDashes,total] of [[false,1,1],[true,1,2],[true,2,3]]){
+  const hero=pilgrim({wings,maxDashes}),sim=createFight({hero,room:arena});
+  assert.equal(sim.hud().dashCharges,total);
+  for(let i=0;i<total;i++){sim.mobilityDown();tick(sim,8);sim.mobilityUp()}
+  assert.equal(sim.hud().dashCharges,0);tick(sim,48);assert(sim.hud().dashCharges>0);
+}
+const s=newGame();
+startChurch(s,'ephesus',()=>.3);
+const room=s.run.map.rooms.find(q=>q.kind==='normal');
+s.run.map.current=room.id;s.run.phase='combat';
+const hero=pilgrim({hp:10000,maxHp:10000,attackBonus:120,weapon:'scales'});
+const drops=[],hit=[],sim=createFight({hero,room:arena,kind:'normal',onKill:e=>drops.push({key:e.rewardKey,value:e.role==='wisp'?1:3}),onHit:e=>hit.push(e)});
+let cap=0;
+for(let i=0;i<60*110&&sim.locked;i++){
+  const targets=sim.actors.filter(a=>a!==hero&&a.hp>0);cap=Math.max(cap,targets.length);
+  if(targets.length){
+    if(i%15===0){sim.attackDown();sim.attackUp()}
+    sim.useSkill(0);sim.useSkill(1);
+  }
+  tick(sim,1);
+}
+assert(!sim.locked);assert.equal(sim.hud().waves,3);assert(cap<=18);
+assert.equal(drops.length,30);assert.equal(new Set(drops.map(d=>d.key)).size,30);
+grantShards(s,room,drops);const level=s.run.level,xp=s.run.xp;
+grantShards(s,room,drops);assert.equal(s.run.level,level);assert.equal(s.run.xp,xp);
+saveSlot(1,s);const resumed=loadSlot(1);
+grantShards(resumed,resumed.run.map.rooms.find(q=>q.id===room.id),drops);
+assert.equal(resumed.run.kills,30);
+assert(abandonChurch(resumed));assert.equal(resumed.run.kills||0,0);
+assert(startChurch(resumed,'ephesus',()=>.3));assert.notEqual(resumed.run.map.seed,s.run.map.seed);
+assert(hit.some(h=>h.who==='enemy'));
+const included=new Set();
+for(let i=0;i<150;i++){
+  const draft=newGame();draft.run.gracePending=1;draft.run.graceRoll=i;
+  const options=graceOptions(draft);
+  assert.equal(new Set(options.map(c=>c.id)).size,3);
+  assert(options.some(o=>o.fruit));assert(options.some(o=>o.art));
+  const skill=options.find(o=>['first','second','tempo'].includes(o.art?.path));
+  if(skill){assert(chooseGrace(draft,skill.id));assert.equal(draft.run.artTraining[skill.art.path],1);included.add(skill.art.path)}
+}
+assert.equal(included.size,3);
+assert(!weaponDeck({weapon:'sword',artTraining:{first:4,rune0:5}}).some(c=>['first','rune0'].includes(c.path)));
+let levels=[];
+for(let i=1;i<=250;i++){
+  const game=newGame();startChurch(game,'ephesus',()=>i/251);
+  const r=game.run,m=r.map,by=new Map(m.rooms.map(q=>[q.id,q]));
+  const path=(start,goal)=>{
+    const queue=[[start]],seen=new Set([start]);
+    for(const trail of queue){
+      if(trail.at(-1)===goal)return trail;
+      for(const id of by.get(trail.at(-1)).neighbors)if(!seen.has(id)){seen.add(id);queue.push([...trail,id])}
+    }
+  };
+  for(const q of m.rooms)assert(q.neighbors.every(id=>by.get(id).shapeIndex!==q.shapeIndex));
+  const route=new Set([...path(0,m.sealRoomId),...path(m.sealRoomId,15)]);
+  for(const id of route){
+    const q=by.get(id);if(!['normal','elite','boss'].includes(q.kind))continue;
+    r.phase='combat';m.current=id;
+    grantShards(game,q,q.kind==='boss'?[{key:'0/1',value:9},{key:'0/2',value:3}]:drops);
+    clearRoom(game,80);
+  }
+  levels.push(r.level-1);
+}
+const average=levels.reduce((n,v)=>n+v,0)/levels.length;
+assert(average>=6&&average<=8,'shortest-route mean levels '+average);
+const qualityState=newGame(),bag=qualityState.run;
+let serial=0;
+for(const kind of ['elite','boss']){
+  if(kind==='boss')bag.clearedChurches=['sardis'];
+  const q={kind},loot=earnLoot(qualityState,q,{deferItem:true,random:()=>.99});
+  assert(['epic','set','legend'].includes(loot.item.rar));if(kind==='boss')assert(legends[loot.item.legend]);
+  const item=claimLoot(qualityState,q);assert.equal(claimLoot(qualityState,q),null);
+  assert(compareGear(qualityState,item).length);assert(equipItem(qualityState,item.id));serial++;
+}
+assert.equal(bag.inventory.length,serial);
+bag.phase='map';const spare=bag.inventory.find(i=>!Object.values(bag.equipment).includes(i.id));
+assert(salvageGear(qualityState,spare.id));assert(bag.goldDust>=2);
+const equipped=bag.inventory[0],oldKey=equipped.aff[0].k;
+assert(reforgeGear(qualityState,equipped.id,0,()=>.31));assert.notEqual(equipped.aff[0].k,oldKey);
+const vow=newGame();assert(setVow(vow,'fasting'));vow.run.potions=2;assert.equal(consumePotion(vow,21),0);
+assert(!setTribulation(vow,1));vow.promises.push('last_victory');assert(setTribulation(vow,10));
+startChurch(vow,'sardis',()=>.1);assert(!setVow(vow,'fasting'));vow.run.battleWins=4;die(vow);assert.equal(vow.talents,5);
+assert.equal(Object.keys(relics).length,20);assert.equal(Object.keys(legends).length,12);
+console.log({normalRoomKills:drops.length,peakEnemies:cap,meanFirstChurchLevelUps:average,min:Math.min(...levels),max:Math.max(...levels),testedSeeds:levels.length});

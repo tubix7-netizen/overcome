@@ -71,7 +71,14 @@ export function drawGear(g,drop,t){
   const y=.68+Math.sin(t*2.5)*.12;
   const color={legend:'#ffbe6a',epic:'#d6b3f2',rare:'#a7e9fa',set:'#b6e7a6'}[drop.rar]||'#e4dfc2';
   g.taper(drop.x,.052,drop.z,.41,.38,.069,'#463c42',8);
-  g.beam(drop.x,.12,drop.z,drop.x,y+.37,drop.z,.026,color);
+  const height={rare:1.2,epic:2.5,set:3.8,legend:6}[drop.rar]||0;
+  if(height){
+    g.beam(drop.x,.12,drop.z,drop.x,height,drop.z,.027+height*.008,color);
+    if(height>2)for(let i=0;i<12;i++){
+      const a=i*Math.PI/6,b=(i+1)*Math.PI/6,r=.40+(drop.rar==='legend'?(t%1.2)*.31:.12);
+      g.beam(drop.x+r*Math.sin(a),.11,drop.z+r*Math.cos(a),drop.x+r*Math.sin(b),.11,drop.z+r*Math.cos(b),.025,color);
+    }
+  }
   g.push();g.translate(drop.x,y,drop.z);g.rotateY(t*1.4);
   g.box(0,0,0,.36,.27,.26,color);g.box(0,.11,0,.39,.072,.29,'#ffe5b4');
   for(const side of [-1,1])g.box(side*.10,0,0,.021,.292,.275,'#82605b');

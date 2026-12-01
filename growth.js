@@ -8,7 +8,7 @@ export const UPGRADES = [
   ['reroll','두루마리 지혜','여정마다 은혜 다시 뽑기 +1',[5,9,14]],
   ['luck','은혜 위에 은혜','희귀·전설 은혜를 만날 확률 증가',[8,14,20]],
   ['wisdom','지혜를 얻으라','획득 경험치 +15%',[5,9,13]],
-  ['dash','두 번째 숨','독수리 날개 획득 후 대시 2회 연속',[22]],
+  ['dash','두 번째 숨','대시 충전 +1 · 독수리 날개와 중첩',[22]],
   ['hope','부활의 소망','여정마다 한 번, 최대 생명 60%로 부활',[35]]
 ].map(([id,name,description,cost])=>({id,name,description,cost,max:cost.length}));
 
@@ -23,10 +23,18 @@ const GRACES=[
   {id:'radiance',name:'새벽의 은혜',description:'최대 생명 +12, 무기 피해 +9%',tier:'전설',health:12,attack:.09},
   {id:'river',name:'생명수의 강',description:'생명 전부 회복, 이후 전투방마다 생명 6 회복',tier:'전설',heal:6,fullHeal:true}
 ];
+const FRUITS=[
+  ['love','사랑','기술 재사용 시간 5% 감소'],['joy','희락','범위 기술 반경 +8%'],
+  ['peace','화평','첫 기술에 빛의 탄환 추가'],['patience','오래 참음','냉각·소환 지속시간 +15%'],
+  ['kindness','자비','빛 조각 흡수 반경 +1.5'],['goodness','양선','이동 속도 +6%'],
+  ['faith','충성','전투방 완료 시 생명 3 회복'],['gentle','온유','치명타 확률 +5%'],
+  ['restraint','절제','다음 열매 카드의 상위 등급 확률 증가']
+].map(([id,name,description])=>({id,name,description,fruit:true}));
+const fruitRank=(run,id)=>(run.graces||[]).filter(value=>value===id).length;
 const gifts=new Map(GRACES.map(g=>[g.id,g]));
 const nonnegative=n=>Math.max(0,Math.floor(Number(n)||0));
 const rank=(state,id)=>Math.min(UPGRADES.find(u=>u.id===id)?.max||0,nonnegative(state.upgrades?.[id]));
-const xpGoal=level=>level===1?9:18+8*(level-1);
+const xpGoal=level=>level===1?9:Math.min(54,18+8*(level-1));
 export const OMENS={
   fire_rain:{name:'불비',description:'타오르는 바닥이 나타납니다.'},
   frenzy:{name:'광란',description:'적의 움직임과 공격이 빨라집니다.'},
@@ -88,19 +96,38 @@ export function roomExperience(state,room){
   const base={normal:9,elite:15,mid:19,boss:27}[room.kind]||0;
   return Math.round(base*(1+.15*rank(state,'wisdom')));
 }
+export function grantExperience(state,amount){
+  const run=state.run;
+  if(!(amount>0))return;
+  run.graceSeed??=Math.random().toString(36).slice(2);
+  run.xp+=amount;
+  while(run.xp>=run.nextXp){
+    run.xp-=run.nextXp;run.level++;run.nextXp=xpGoal(run.level);run.gracePending++;
+  }
+}
+export function grantShards(state,room,shards){
+  const claimed=new Set(room.shardClaims||[]);
+  let value=0;
+  for(const shard of shards)if(!claimed.has(shard.key)){
+    value+=shard.value;claimed.add(shard.key);
+    state.run.kills=(state.run.kills||0)+1;
+  }
+  if(value){
+    room.shardClaims=[...claimed];
+    const scaled=value*(1+.15*rank(state,'wisdom'))+(state.run.xpRemainder||0);
+    grantExperience(state,Math.floor(scaled));
+    state.run.xpRemainder=scaled%1;
+  }
+}
 export function grantRoomGrowth(state,room){
   const total=roomExperience(state,room);
   if(!total)return 0;
   const run=applyStartingGrowth(state);
   room.growthClaimed=true;
-  run.graceSeed??=Math.random().toString(36).slice(2);
-  run.xp+=total;
-  while(run.xp>=run.nextXp){
-    run.xp-=run.nextXp;run.level++;run.nextXp=xpGoal(run.level);run.gracePending++;
-  }
+  grantExperience(state,total);
   const graceHeal=run.graces.reduce((v,id)=>v+(gifts.get(id)?.heal||0),0);
   const rain=room.omen==='rain'?Math.ceil(run.maxHp*.12):0;
-  run.hp=Math.min(run.maxHp,run.hp+graceHeal+rain);
+  run.hp=Math.min(run.maxHp,run.hp+graceHeal+rain+(run.items?.includes('mannaJar')?5:0)+Math.round(3*(run.fruitPower?.faith||0)));
   return total;
 }
 function chooser(seed){
@@ -113,21 +140,27 @@ export function graceOptions(state){
   if(!run.gracePending)return [];
   const random=chooser([run.graceSeed||'journey',run.graceRoll||0,run.graces?.length||0].join('/'));
   const luck=rank(state,'luck');
-  const deck=GRACES.slice(),picks=[];
-  while(picks.length<3){
-    const weights=deck.map(g=>g.tier==='전설'?.13+.095*luck:g.tier==='희귀'?.52+.15*luck:1);
-    let roll=random()*weights.reduce((a,b)=>a+b,0),i=0;
-    for(;i<weights.length-1;i++)if((roll-=weights[i])<0)break;
-    picks.push(deck.splice(i,1)[0]);
-  }
-  const pool=weaponDeck(run).filter(card=>card.path!=='saddle'||card.rank<=maxSaddleRank);
-  return picks.map((gift,index)=>{
-    const partners=index===0?pool.filter(card=>card.completesPair):[];
-    const candidates=partners.length&&random()<.65?partners:pool;
+  const pool=weaponDeck(run),choices=[];
+  for(let index=0;index<2&&pool.length;index++){
+    const partners=pool.filter(card=>card.completesPair);
+    const candidates=index===0&&partners.length&&random()<.65?partners:pool;
     const art=candidates[Math.floor(random()*candidates.length)];
     pool.splice(pool.indexOf(art),1);
-    return {...gift,art};
-  });
+    choices.push({id:'art-'+art.path,art});
+  }
+  const fruits=FRUITS.filter(f=>fruitRank(run,f.id)<3);
+  while(choices.length<3){
+    const deck=fruits.length?fruits:GRACES.filter(g=>!choices.some(c=>c.id===g.id));
+    const i=Math.floor(random()*deck.length),gift=deck[i];
+    if(fruits.length){
+      fruits.splice(i,1);
+      const roll=random()+luck*.035+(run.fruitPower?.restraint||0)*.025;
+      const quality=roll>.97?3:roll>.84?2:roll>.54?1:0;
+      choices.push({...gift,quality,tier:['일반','희귀','영웅','전설'][quality]});
+    }else choices.push(gift);
+  }
+  return choices;
+
 }
 export function rerollGrace(state){
   const run=state.run;
@@ -138,7 +171,12 @@ export function chooseGrace(state,id){
   const g=graceOptions(state).find(o=>o.id===id);
   if(!g)return false;
   const run=applyStartingGrowth(state);
-  run.artTraining={...run.artTraining,[g.art.path]:trainingRank(run,g.art.path)+1};
+  if(g.art)run.artTraining={...run.artTraining,[g.art.path]:g.art.rank};
+  if(g.fruit){
+    run.fruitPower??={};
+    run.fruitPower[id]=(run.fruitPower[id]||0)+[1,1.3,1.6,2][g.quality];
+  }
+  run.cardNames??=[];const name=g.art?.name||g.name;if(!run.cardNames.includes(name))run.cardNames.push(name);
   run.gracePending--;run.graces.push(id);
   run.maxHp+=g.health||0;
   run.hp=g.fullHeal?run.maxHp:Math.min(run.maxHp,run.hp+(g.health||0)+(g.instantHeal||0));
@@ -161,7 +199,7 @@ export function useRevive(state){
 }
 export function consumePotion(state,currentHp=state.run.hp){
   const run=state.run;
-  if(!run.potions||currentHp<=0||currentHp>=run.maxHp)return 0;
-  const heal=Math.min(run.maxHp-currentHp,Math.ceil(run.maxHp*.35));
+  if(run.vows?.fasting||!run.potions||currentHp<=0||currentHp>=run.maxHp)return 0;
+  const heal=Math.min(run.maxHp-currentHp,Math.ceil(run.maxHp*(run.items?.includes('pitcher')?.45:.35)));
   run.potions--;run.hp=currentHp+heal;return heal;
 }

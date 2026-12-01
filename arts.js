@@ -63,7 +63,7 @@ const decks={
     ['한기 장막','점화할 때 성도와 영 주변의 적을 냉각합니다.'],
     ['별의 인도','영을 부르면 조준한 자리에 별이 떨어집니다.']]
 };
-function inscriptionSlot(weapon,seat){
+export function inscriptionSlot(weapon,seat){
   if(seat===3)return 1;
   if(seat===4)return weapon==='bow'||weapon==='scales'?1:0;
   return seat===1&&weapon!=='bow'?1:0;
@@ -82,11 +82,21 @@ const pairs={
 export function hasPair(run,id){
   return pairs[id].paths.every(path=>trainingRank(run,path)>0);
 }
-export function weaponDeck(run){
+const unions=[
+  ['aurora','rune0','peace','새벽 합창','첫 고유기의 추가 탄환이 적을 관통합니다.'],
+  ['haven','rune1','faith','피난처','둘째 고유기 사용 시 짧은 보호막을 얻습니다.'],
+  ['brand','rune2','joy','살아 있는 불씨','치명타를 맞은 자리에 불씨가 남습니다.'],
+  ['still','rune3','patience','고요한 물가','대시가 끝난 뒤 주변 적을 냉각합니다.'],
+  ['crown','rune4','love','빛의 관','두 번째 고유기를 쓸 때 목표 주위에 별 두 개가 떨어집니다.']
+];
+export const awakeningFruits=['peace','love','joy','patience','faith'];
+const fruitNames=['화평','사랑','희락','오래 참음','충성'];
+const awakeningEffects=['부채꼴 빛살 여섯 발','추가 지연 충격파','세 갈래 폭발탄','넓은 냉각 고리','세 지점에 별 낙하'];
+export function weaponDeck(run,includeMastered=false){
   const cards=(decks[run.weapon]||decks.sword).map(([name,description],seat)=>{
     const path='rune'+seat,rank=trainingRank(run,path)+1;
     const skill=artNames(run.weapon,run.evolved)[inscriptionSlot(run.weapon,seat)];
-    return {path,name,rank,description:description+' '+skill+' 위력 +10%p.'};
+    return {path,name,rank,description:description+' '+skill+' 위력 +10%p. 5단계 + '+fruitNames[seat]+' → '+awakeningEffects[seat]+'.'};
   });
   cards.push({path:'focus',name:'깊은 호흡',rank:trainingRank(run,'focus')+1,
     description:'2·3단계 모아치기의 직접 피해가 수련 한 단계마다 20%p 증가합니다.'});
@@ -96,6 +106,22 @@ export function weaponDeck(run){
       description:'기마 이동 속도 +5%p · 기마 공격 피해 감소량 7%p 완화'
     });
   }
+  for(const [index,path] of artPaths.entries()){
+    const rank=trainingRank(run,path)+1;
+    cards.push({path,rank,name:index===2?'속행':artNames(run.weapon,run.evolved)[index]+' 수련',
+      description:index===2?'두 고유기의 재사용 시간이 줄어듭니다.':'이 고유기의 기본 위력 +13%p · 무기별 범위 또는 공격 패턴 확장'});
+  }
+  for(const [slot,path] of artPaths.slice(0,2).entries()){
+    const forms=[['light','빛','조준한 방향에 관통 빛살 추가'],['frost','서리','목표 범위에 냉각 고리 추가'],['fire','불','목표 지점에 지연 화염 폭발 추가']];
+    const chosen=forms.find(([key])=>trainingRank(run,path+'-'+key)>0);
+    if(!trainingRank(run,path)||chosen&&!includeMastered)continue;
+    for(const [key,name,description] of forms){
+      if(chosen&&chosen[0]!==key)continue;
+      const id=path+'-'+key;
+      cards.push({path:id,rank:trainingRank(run,id)+1,name:artNames(run.weapon,run.evolved)[slot]+' · '+name,
+        description:description+'. 이 기술의 세 속성 중 하나만 새길 수 있습니다.'});
+    }
+  }
   for(const pair of Object.values(pairs)){
     const [left,right]=pair.paths.map(path=>cards.find(card=>card.path===path));
     for(const [card,partner] of [[left,right],[right,left]]){
@@ -104,7 +130,12 @@ export function weaponDeck(run){
       card.synergy=pair.name+' · '+state+' — '+pair.effect;
     }
   }
-  return cards;
+  for(const [path,rune,fruit,name,description] of unions){
+    if(trainingRank(run,rune)>0&&run.fruitPower?.[fruit]>0&&(includeMastered||!trainingRank(run,path)))
+      cards.push({path,rank:trainingRank(run,path)+1,name,description,completesPair:true,synergy:'두 계열 조합'});
+  }
+  if(includeMastered)return cards;
+  return cards.filter(c=>c.rank<=(c.path==='saddle'?maxSaddleRank:artPaths.includes(c.path)?4:5));
 }
 
 export const bladeFront=progress=>Math.min(1,.18+progress*2.52);
