@@ -1,4 +1,4 @@
-import {artCard,artPaths,trainingRank} from './arts.js';
+import {weaponDeck,trainingRank} from './arts.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
   ['hp','강건한 몸','최대 생명 +10',[4,7,10,14,18]],
@@ -90,7 +90,7 @@ export function grantRoomGrowth(state,room){
   const run=applyStartingGrowth(state);
   room.growthClaimed=true;
   const total=Math.round(amount*(1+.15*rank(state,'wisdom')));
-  run.graceSeed??=[run.church,room.id,room.kind,state.talents].join('/');
+  run.graceSeed??=Math.random().toString(36).slice(2);
   run.xp+=total;
   while(run.xp>=run.nextXp){
     run.xp-=run.nextXp;run.level++;run.nextXp=xpGoal(run.level);run.gracePending++;
@@ -117,7 +117,8 @@ export function graceOptions(state){
     for(;i<weights.length-1;i++)if((roll-=weights[i])<0)break;
     picks.push(deck.splice(i,1)[0]);
   }
-  return picks.map((gift,i)=>({...gift,art:artCard(run,artPaths[i])}));
+  const pool=weaponDeck(run);
+  return picks.map(gift=>({...gift,art:pool.splice(Math.floor(random()*pool.length),1)[0]}));
 }
 export function rerollGrace(state){
   const run=state.run;

@@ -2,27 +2,22 @@
 export const arts={
   sword:{
     names:['빛살 참격','원광 베기'],
-    training:['검기가 더 먼 적까지 날아갑니다.','회전베기의 반경이 넓어집니다.']
   },
   greatsword:{
     names:['열화 단층','화염 보루'], evolved:['철장의 균열','용광 보루'],
     evolution:'균열이 양옆으로 갈라지고 보루가 두 번째 폭발을 일으킵니다.',
-    training:['불기둥의 폭이 넓어집니다.','보루의 보호 시간이 길어집니다.']
   },
   bow:{
     names:['소나기 화살','낙뢰 화살비'], evolved:['백석의 부채살','백광 폭우'],
     evolution:'양 날개의 화살이 늘고 화살비가 두 차례 더 쏟아집니다.',
-    training:['부채꼴 사격 양끝에 화살이 추가됩니다.','화살비의 착탄 범위가 넓어집니다.']
   },
   scales:{
     names:['심판의 사슬','판결 낙하'], evolved:['새벽별의 사슬','쌍성 판결'],
     evolution:'번개가 더 많은 적을 건너고 두 번째 별이 뒤따라 떨어집니다.',
-    training:['번개가 한 표적 더 건너갑니다.','판결이 떨어지는 범위가 넓어집니다.']
   },
   wand:{
     names:['영의 부름','공명 점화'], evolved:['생명책의 호위','불꽃 행진'],
     evolution:'호위령 셋을 부르고 점화 뒤 영의 자리에 불꽃이 다시 솟습니다.',
-    training:['부른 영의 공격 간격이 짧아집니다.','성도와 영의 점화 반경이 넓어집니다.']
   }
 };
 export function artNames(weapon,evolved){
@@ -34,11 +29,42 @@ export function trainingRank(run,path){
   const value=run.artTraining?.[path];
   return Number.isSafeInteger(value)&&value>0?value:0;
 }
-export function artCard(run,path){
-  const rank=trainingRank(run,path),slot=artPaths.indexOf(path);
-  const name=slot===2?'두 기술 · 속행':artNames(run.weapon,run.evolved)[slot];
-  const pattern=(arts[run.weapon]||arts.sword).training[slot];
-  const description=slot===2?'두 기술의 재사용 시간이 짧아집니다.':
-    (rank<4?pattern+' ':'')+'이 기술의 피해가 증가합니다.';
-  return {path,name,rank:rank+1,description};
+// Matching seats carry a sword inscription into the chosen class on promotion.
+const decks={
+  sword:[
+    ['쌍월','검기 양옆으로 작은 초승달 두 개가 날아갑니다.'],
+    ['메아리 칼날','원광 베기 자리에 잠시 뒤 두 번째 참격이 터집니다.'],
+    ['잿빛 칼끝','검기가 적중한 자리에 불꽃이 솟습니다.'],
+    ['서리 고리','회전베기에 맞은 적을 얼려 이동을 늦춥니다.'],
+    ['별의 칼집','검기를 날리면 조준한 자리에 별이 떨어집니다.']],
+  bow:[
+    ['실바늘 관통','기본 화살과 소나기 화살이 적을 꿰뚫고 다음 적에게 날아갑니다.'],
+    ['갈래깃','화살이 처음 적중하면 그 자리에서 두 갈래로 갈라집니다.'],
+    ['불씨촉','화살이 꽂힌 곳에 작은 불기둥이 솟습니다.'],
+    ['겨울 소나기','화살비가 떨어지는 범위의 적을 냉각합니다.'],
+    ['별자리 사격','화살비 주위 세 지점에 별이 추가로 떨어집니다.']],
+  greatsword:[
+    ['측면 균열','단층 양옆에 짧은 균열이 벌어집니다.'],
+    ['잔진','보루의 자리에 지연 충격파가 남습니다.'],
+    ['불티 파편','단층을 열면 부채꼴로 불티 세 개가 튑니다.'],
+    ['겨울 성벽','보루를 펼칠 때 주변 적을 냉각합니다.'],
+    ['낙성 망치','단층을 열면 조준한 자리에 별이 떨어집니다.']],
+  scales:[
+    ['양극','사슬을 펼칠 때 양쪽으로 전격탄이 뻗습니다.'],
+    ['두 번째 심판','첫 판결 뒤에 작은 별이 한 번 더 떨어집니다.'],
+    ['잔류 전하','사슬의 마지막 표적에 지연 폭발이 남습니다.'],
+    ['서리 저울추','판결의 착탄 범위에 있는 적을 냉각합니다.'],
+    ['삼중 천칭','판결 주위 세 지점에 별이 추가로 떨어집니다.']],
+  wand:[
+    ['쌍등불','영을 부를 때 좌우로 영혼불을 발사합니다.'],
+    ['메아리 불꽃','점화 후 각 영의 위치에 한 번 더 불꽃이 솟습니다.'],
+    ['영의 불씨','영의 탄환이 적중한 자리에 불씨가 터집니다.'],
+    ['한기 장막','점화할 때 성도와 영 주변의 적을 냉각합니다.'],
+    ['별의 인도','영을 부르면 조준한 자리에 별이 떨어집니다.']]
+};
+export function weaponDeck(run){
+  return (decks[run.weapon]||decks.sword).map(([name,description],seat)=>{
+    const path='rune'+seat,rank=trainingRank(run,path)+1;
+    return {path,name,rank,description:rank>1?description+' 각인 위력이 증가합니다.':description};
+  });
 }

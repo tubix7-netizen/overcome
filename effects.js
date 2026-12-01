@@ -390,7 +390,11 @@ function oneFx(g,f,t){
     case 'arrow':{
       g.push();g.translate(x,.96,z);g.rotateY(ang);
       if(f.type==='arrow'){
-        g.beam(0,0,-.49,0,0,.28,.026,'#f1d59e');
+        g.beam(0,0,f.needle?-1.3:-.49,0,0,.28,f.needle?.042:.026,f.needle||f.fragment?col:'#f1d59e');
+        if(f.needle||f.fragment)for(const side of [-1,1]){
+          const wing=f.fragment?.24:.09;
+          tri(g,[0,0,.34],[side*wing,.015,-.34],[0,.025,f.needle?-1.46:-.70],col);
+        }
         for(const s of [-1,1]){
           tri(g,[0,.02,.44],[s*.086,0,.231],[0,-.035,.258],CREAM);
           tri(g,[0,0,-.38],[s*.081,.009,-.52],[0,.011,-.47],col);

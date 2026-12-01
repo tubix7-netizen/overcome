@@ -203,10 +203,11 @@ export function setHaptics(value){
   vibrationEnabled=!!value;
   if(!vibrationEnabled&&hapticsSupported())try{navigator.vibrate(0)}catch{}
 }
+export function tapPulse(){vibrate('press',.12)}
 function vibrate(kind,strength){
   if(!vibrationEnabled||hidden()||!hapticsSupported()||globalThis.navigator.userActivation?.hasBeenActive===false)return;
   const now=performance.now(),last=now-lastVibration;
-  const pulse=kind==='impact'&&strength>.75?[21,23,14]:kind==='fall'?[14,19,10]:
+  const pulse=kind==='press'?6:kind==='impact'&&strength>.75?[21,23,14]:kind==='fall'?[14,19,10]:
     kind==='shock'?[13,13,9]:kind==='block'?[7,11,6]:kind==='impact'||kind==='dash'?Math.round(9+strength*16):null;
   if(!pulse)return;
   const override=kind==='impact'&&strength>.78&&strength-lastVibrationStrength>.25;

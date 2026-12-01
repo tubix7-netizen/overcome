@@ -503,3 +503,10 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
 .art-card{--ink:#e9b979;position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:.4em;padding:clamp(8px,2.8cqh,17px);border:1px solid color-mix(in srgb,var(--ink) 68%,#413648);border-radius:7px;text-align:left;color:#fff3d9;font:inherit;font-weight:700;background:radial-gradient(ellipse at 12% 0%,color-mix(in srgb,var(--ink) 34%,transparent),transparent 68%),linear-gradient(145deg,#3c3245,#171e2a);box-shadow:inset 0 0 0 3px #ffffff08;word-break:keep-all}
 .art-card[data-path="second"]{--ink:#bca0ed}.art-card[data-path="tempo"]{--ink:#7fd9cc}
 .art-rank{font-size:.72em;color:var(--ink)}#panelActions .art-boon{margin-top:auto;padding-top:.5em;border-top:1px solid #ebd7aa40;font-size:.72em}
+
+html,body{touch-action:manipulation}
+#game,#game *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#game img,#game svg{-webkit-user-drag:none}
+#game button{transition:scale 120ms cubic-bezier(.18,.9,.24,1.4),filter 80ms}
+#game button:active:not(:disabled),#game button.pressed:not(:disabled){scale:.93;filter:brightness(1.24)}
+.art-card[data-path="rune1"]{--ink:#baa2fa}.art-card[data-path="rune2"]{--ink:#ff9878}.art-card[data-path="rune3"]{--ink:#81dbe8}.art-card[data-path="rune4"]{--ink:#e8aada}

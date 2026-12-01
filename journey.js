@@ -27,7 +27,7 @@ function freshRun(state) {
 }
 
 export function newGame() {
-  const state = {version: 2, difficulty:'normal', unlockedDifficulty:'normal', talents: 0, upgradeLevel: 0, promises: []};
+  const state = {version: 2, difficulty:'normal', unlockedDifficulty:'hard', talents: 0, upgradeLevel: 0, promises: []};
   state.run = freshRun(state);
   applyStartingGrowth(state);
   return state;
@@ -323,7 +323,7 @@ export function normalizeState(raw) {
   state.upgradeLevel=clampInt(state.upgradeLevel,0,1000);
   state.promises=[...new Set(raw.promises.filter(id=>allGifts.has(id)))];
   state.difficulty=DIFFICULTIES.includes(raw.difficulty) ? raw.difficulty : 'normal';
-  state.unlockedDifficulty=DIFFICULTIES[Math.max(DIFFICULTIES.indexOf(state.difficulty),DIFFICULTIES.indexOf(raw.unlockedDifficulty))];
+  state.unlockedDifficulty=DIFFICULTIES[Math.max(1,DIFFICULTIES.indexOf(state.difficulty),DIFFICULTIES.indexOf(raw.unlockedDifficulty))];
   const old=raw.run, run=state.run={...freshRun(state),...old};
   run.clearedChurches=[...new Set(old.clearedChurches.filter(id=>CHURCH_IDS.includes(id)))];
   const late=new Set([...(Array.isArray(old.clearedFinals)?old.clearedFinals:[]),...old.clearedChurches]);

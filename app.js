@@ -10,8 +10,8 @@ import {confrontations,drawGateMark,drawHealth} from './direction.js';
 import {migrateLegacySlots} from './legacy.js';
 import {upgradeOptions,buyUpgrade,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumePotion,OMENS} from './growth.js';
 import {ensureGear,gearStats,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem} from './equipment.js';
-import {sound,enableSound,enableMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback} from './sound.js';
-import {arts,artNames,trainingRank,artPaths} from './arts.js';
+import {sound,enableSound,enableMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
+import {arts,artNames,trainingRank,artPaths,weaponDeck} from './arts.js';
 import {CAMPAIGN,weaponLabels,EVOLUTION} from './campaign.js';
 import {requestLandscape,scenePoint,stickMotion} from './landscape.js';
 import {loadSlot,saveSlot,deleteSlot,newGame,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,selectDifficulty,PROMISES,bossSealStatus,eventOptions,resolveEvent} from './journey.js';
@@ -82,9 +82,9 @@ function setAudio(){
   setHaptics(hapticsEnabled);
   unlockSound();
 }
-function start(n,fresh=false){
+function start(n,fresh=false,difficulty='normal'){
   setAudio();requestLandscape(true);if(!initRender())return;slot=n;write('wao-active',String(n));s=fresh?newGame():loadSlot(n);if(!s){startTitle();return}
-  if(fresh)save();
+  if(fresh){if(trueUnlocked())s.unlockedDifficulty='truth';selectDifficulty(s,difficulty);save()}
   applyStartingGrowth(s);ensureGear(s);village=makeWorld({kind:'village'});if(!s.prologueRead){film();return}resumeSlot()
 }
 function refreshTitle(){
@@ -96,13 +96,24 @@ function slotDescription(st){
   const destination=st.run.church?churchNames[st.run.church]:'순례자의 쉼터';
   return destination+' · 정화 '+st.run.clearedChurches.length+'/7 · '+(difficulties[st.difficulty]||'기본');
 }
+function trueUnlocked(){
+  return read('wao-true-unlocked')==='yes'||[1,2,3].some(n=>loadSlot(n)?.unlockedDifficulty==='truth');
+}
+function chooseStartDifficulty(n){
+  const unlocked=trueUnlocked();
+  panel('새로 하기','난이도 선택','기록 '+n+'에서 시작할 여정입니다.',()=>selectSlot(true));
+  for(const [id,label] of Object.entries(difficulties)){
+    const button=action(label,()=>start(n,true,id),'choice',id==='truth'&&!unlocked?'하드 최종 클리어로 해금':'');
+    button.disabled=id==='truth'&&!unlocked;
+  }
+}
 function selectSlot(fresh){
   panel('순례 기록',fresh?'새로 하기':'이어하기',fresh?'새 여정을 담을 빈 기록을 고르세요.':'이어서 걸을 여정을 고르세요.',startTitle,'journal');
   for(let n=1;n<=3;n++){
     const st=loadSlot(n),selected=n===slot;
     if(!fresh&&!st)continue;
     const label='기록 '+n+(selected&&st?' · 마지막 기록':'');
-    const choice=action(label,()=>start(n,fresh),'choice',st?slotDescription(st):'밧모섬에서 새로운 여정을 시작합니다.');
+    const choice=action(label,()=>fresh?chooseStartDifficulty(n):start(n),'choice',st?slotDescription(st):'밧모섬에서 새로운 여정을 시작합니다.');
     if(fresh&&st)choice.disabled=true;
   }
   if([1,2,3].some(n=>loadSlot(n)))action('기록 삭제',()=>manageRecords(()=>selectSlot(fresh)),'secondary');
@@ -141,7 +152,7 @@ function settings(ret=startTitle){
 function film(){elapsed=0;lastShot=-1;display('film');sound('shore')}
 function endFilm(){if(!s.prologueRead){s.prologueRead=true;save()}resumeSlot()}
 function epilogue(){elapsed=0;display('ending');$('caption').classList.remove('in-world');sound('vision')}
-const difficulties={normal:'기본',hard:'하드',truth:'진리'};
+const difficulties={normal:'기본',hard:'하드',truth:'트루모드'};
 function endEpilogue(){
   r().endingSeen=true;save();panel('계시록 · 순례의 기록',s.difficulty==='truth'?'새 하늘과 새 땅':'무저갱에 결박된 옛 뱀',
     '일곱 교회의 약속을 간직한 성도가 순례를 마쳤습니다.　'+difficulties[s.difficulty||'normal']+' · 약속 '+s.promises.length+'개');
@@ -265,7 +276,9 @@ function nearbyAction(o){
   if(o.type==='wing'){r().wings=hero.wings=true;q.wingDrop=false;toast('독수리 날개 · 이동기를 눌러 무적 대시를 사용하세요.',4)}
   if(o.type==='promise'){
     const wasEvolved=r().evolved;
-    if(!claimPromise(s,o.id))return;sound('gift');save();
+    if(!claimPromise(s,o.id))return;
+    if(s.unlockedDifficulty==='truth')write('wao-true-unlocked','yes');
+    sound('gift');save();
     fade(()=>{if(r().phase==='class')classes();else if(r().phase==='complete')epilogue();else{goVillage();toast(!wasEvolved&&r().evolved?'고유기 진화 · '+artNames(r().weapon,true).join(' · '):finalTarget()?'마지막 문이 열렸습니다. 남쪽 길을 따라가세요.':'약속을 간직한 채 쉼터로 돌아왔습니다.')}});return
   }
   sound('gift');save();ctxObj=ensureDrops();setupSigns();updateHUD()
@@ -361,7 +374,7 @@ function journal(){
 }
 function graces(){
   const choices=graceOptions(s);if(!choices.length)return;
-  panel('순례 레벨 '+r().level,'고유기 수련','한 장을 고르세요. 수련 단계는 전직과 진화 뒤에도 같은 기술 칸에 이어집니다.',null,'arts');
+  panel('순례 레벨 '+r().level,'고유기 수련','한 장을 고르세요. 무기 전용 각인 중 한 장을 새깁니다. 전직하면 같은 자리의 새 무기 각인으로 계승됩니다.',null,'arts');
   for(const u of choices){
     const card=u.art;
     const b=action(card.name,()=>{
@@ -383,7 +396,9 @@ function pauseScreen(){
   action('고유기 수련 기록',()=>{
     const run=r(),stage=run.evolved?'진화':run.weapon==='sword'?'기본':'전직';
     const labels=[...artNames(run.weapon,run.evolved),'두 기술 · 속행'];
-    const rows=artPaths.map((path,i)=>labels[i]+'　'+trainingRank(run,path)+'단계');
+    const rows=weaponDeck(run).filter(c=>c.rank>1).map(c=>c.name+'　'+(c.rank-1)+'단계');
+    for(const [i,path] of artPaths.entries())if(trainingRank(run,path))rows.push(labels[i]+'　'+trainingRank(run,path)+'단계');
+    if(!rows.length)rows.push('아직 새긴 각인이 없습니다.');
     panel(stage+' · '+names[run.weapon],'이번 여정의 고유기',rows.join('\n'),pauseScreen,'grace');
     action('돌아가기',pauseScreen,'secondary');
   },'secondary');
@@ -608,7 +623,8 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('keyup',e=>{if(!keys.delete(e.code))return;if(e.code==='Space'||e.code==='KeyJ')release('attack');if(e.code==='ShiftLeft'||e.code==='KeyK')release('mobility')});
 window.addEventListener('blur',()=>{if(mode==='world')pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='world')pause()});
-document.addEventListener('contextmenu',e=>{if(mode==='world')e.preventDefault()});
+game.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&e.target.closest('button:enabled'))tapPulse()},{capture:true,passive:true});
+for(const type of ['gesturestart','gesturechange','dblclick','selectstart','dragstart','contextmenu'])game.addEventListener(type,e=>e.preventDefault(),{passive:false});
 screenShape.addEventListener('change',resetInput);
 $('gameCanvas').addEventListener('webglcontextlost',e=>{e.preventDefault();if(s)save();panel('WEBGL','그래픽 연결이 끊겼습니다','마지막 완료한 방에 기록이 남아 있습니다.');action('다시 열기',()=>location.reload())});
 enableSound(enabled);enableMusic(musicEnabled);setHaptics(hapticsEnabled);
