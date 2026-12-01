@@ -447,12 +447,15 @@ function spell(g,f,light=false){
   if(type==='arrowfall'){fallingArrows(g,f,p,pal,light);return}
   if(type==='eruption'||type==='judgment'){risingFire(g,f,p,pal,light);return}
   if(type==='crescent'){
-    const heading=f.angle||0,reach=r*1.33;
+    const heading=f.angle||0,reach=r*(1.17+.16*Math.min(1,p*3));
+    const head=Math.min(1,.14+p*2.4),tail=Math.max(0,(p-.46)/.54);
+    if(head<=tail)return;
+    const start=heading-1.44+tail*2.88,step=(head-tail)*2.88/14;
     for(let j=0;j<14;j++){
-      const a=heading-1.44+j*.204,b=a+.204,thick=.32+.36*Math.sin((j+.5)*Math.PI/14);
+      const a=start+j*step,b=a+step,thick=.14+.52*Math.sin((j+.5)*Math.PI/14);
       const tip=point(x,1.01,z,reach,a),edge=point(x,1.02,z,reach,b);
       const exit=point(x,.96,z,reach*(1-thick),b),base=point(x,.95,z,reach*(1-thick),a);
-      if(light)softRibbon(g,tip,edge,base,exit,pal[2],.80);
+      if(light)softRibbon(g,tip,edge,base,exit,pal[2],.80*(1-p));
       else{quad(g,tip,edge,exit,base,pal[j%4?3:4]);tri(g,tip,base,point(x,.78,z,reach*(.36-thick*.27),a+.22),pal[2]);}
     }
     return;
@@ -471,28 +474,31 @@ function spell(g,f,light=false){
 }
 function danger(g,f,light=false){
   const {x,z,radius:r}=f,p=clamp(f.progress);
-  const core=p>.80?'#f56555':'#d9504b';
+  const core=p>.80?'#e3a593':'#bb838d';
   if(f.type==='dangerZone'){
     if(light){
-      halo(g,x,.141,z,r,'#ff4f45',.24+p*.21);
+      halo(g,x,.141,z,r,'#df889c',.10+p*.12);
       return;
     }
-    arc(g,x,.126,z,r,r,0,TAU,p>.83?'#a53d37':'#653036',24);
-    arc(g,x,.139,z,r,.065,0,TAU,core,24);
-    arc(g,x,.143,z,r*.97,.062,-Math.PI/2,-Math.PI/2+TAU*p,'#ffb28c',Math.ceil(24*p)||1);
+    for(let i=0;i<4;i++){
+      const a=i*TAU/4;
+      arc(g,x,.135,z,r*.87,.036,a-.15,a+.15,'#be959a',3);
+    }
+    arc(g,x,.139,z,r,.045,0,TAU,core,32);
+    arc(g,x,.143,z,r*.97,.045,-Math.PI/2,-Math.PI/2+TAU*p,'#f5ccb2',Math.ceil(24*p)||1);
     return;
   }
   const sx=Math.sin(f.angle),sz=Math.cos(f.angle),tx=x+sx*f.range,tz=z+sz*f.range;
   const px=sz*r,pz=-sx*r;
   if(light){
-    softRibbon(g,[x+px,.141,z+pz],[tx+px,.141,tz+pz],[x-px,.141,z-pz],[tx-px,.141,tz-pz],'#ff3c37',.33+p*.24);
+    softRibbon(g,[x+px,.141,z+pz],[tx+px,.141,tz+pz],[x-px,.141,z-pz],[tx-px,.141,tz-pz],'#d9899d',.12+p*.12);
     return;
   }
-  flatLine(g,x,z,tx,tz,.126,r*2,p>.83?'#963534':'#622c33');
-  flatLine(g,x+px,z+pz,tx+px,tz+pz,.143,.056,core);
-  flatLine(g,x-px,z-pz,tx-px,tz-pz,.143,.056,core);
+  flatLine(g,tx-px,tz-pz,tx+px,tz+pz,.143,.038,core);
+  flatLine(g,x+px,z+pz,tx+px,tz+pz,.143,.042,core);
+  flatLine(g,x-px,z-pz,tx-px,tz-pz,.143,.042,core);
   const leadX=x+(tx-x)*p,leadZ=z+(tz-z)*p;
-  flatLine(g,leadX-px,leadZ-pz,leadX+px,leadZ+pz,.145,.075,'#ffa58a');
+  flatLine(g,leadX-px,leadZ-pz,leadX+px,leadZ+pz,.145,.050,'#efd1ae');
 }
 function hoofDust(g,f){
   const p=clamp(f.progress),r=f.radius*(.46+p*.85),a=f.angle||0;

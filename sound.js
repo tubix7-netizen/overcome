@@ -83,11 +83,11 @@ function makeContext(){
     const limiter=ctx.createDynamicsCompressor();
     limiter.threshold.value=-16;limiter.knee.value=12;limiter.ratio.value=4;limiter.attack.value=.004;limiter.release.value=.13;
     master.connect(limiter);limiter.connect(ctx.destination);
-    if(ctx.createConvolver){
+    if(ctx.createConvolver)try{
       const room=ctx.createConvolver(),returnGain=ctx.createGain();
-      room.buffer=renderBuffer(.74,random=>t=>random()*Math.sin(Math.min(1,t*56)*Math.PI/2)*Math.exp(-t*9));
+      room.buffer=renderBuffer(.74,random=>t=>random()*Math.sin(Math.min(1,t*56)*Math.PI/2)*Math.exp(-t*9),ctx.sampleRate);
       returnGain.gain.value=.19;musicBus.connect(room);room.connect(returnGain);returnGain.connect(master);
-    }
+    }catch{/* The dry mix can play without room reverberation. */}
     const imag=new Float32Array([0,1,.22,.15,.058,.026,.012]);
     bowed=ctx.createPeriodicWave(new Float32Array(imag.length),imag);
     wind=renderBuffer(1.6,random=>()=>random());
@@ -208,8 +208,8 @@ function texture(duration,volume,from,to,options={}){
     return {source,filter,offset:Math.abs(Math.sin(start*37.85))*.32};
   },duration,volume,options);
 }
-function renderBuffer(seconds,build){
-  const rate=24000,length=Math.ceil(seconds*rate),buffer=ctx.createBuffer(1,length,rate);
+function renderBuffer(seconds,build,rate=24000){
+  const length=Math.ceil(seconds*rate),buffer=ctx.createBuffer(1,length,rate);
   const data=buffer.getChannelData(0);let seed=92348;
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2147483648-1};
   const render=build(random,rate);

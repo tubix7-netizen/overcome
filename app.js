@@ -595,6 +595,7 @@ function logic(dt){
   updateActionHints();
 }
 function npc(g,role,x,z,dir,t,move=0){
+  if(g.inView&&!g.inView(x,z,3))return;
   const a={role,x,z,angle:dir,phase:(t*(move?1.45:.27))%1,move,attack:0,dash:0,windup:0,hit:0,weapon:'sword'};shadow(g,a);drawModel(g,a,t)
 }
 function redraw(dt){
@@ -638,7 +639,9 @@ function redraw(dt){
       if(o.type==='promise'){g.taper(o.x,.145,o.z,.52,.45,.27,'#886e55',8);g.taper(o.x,.30,o.z,.47,.44,.06,'#d4b579',8)}
       if(o.type==='gear')drawGear(g,o,clock);else drawLoot(g,o.x,o.z,o.id,clock);
     }
-    for(const a of actors){shadow(g,a);drawModel(g,a,clock);if(a!==hero&&!a.ally)drawHealth(g,a)}
+    for(const a of actors){
+      if(a!==hero&&!g.inView(a.x,a.z,a.boss?7:3.5))continue;
+      shadow(g,a);drawModel(g,a,clock);if(a!==hero&&!a.ally)drawHealth(g,a)}
     drawCoins(g,coins);drawCollect(g,collectBursts);
     drawFx(g,effects,clock)
   },g=>{drawLightFx(g,effects,clock,hero);drawCollectLight(g,coins,collectBursts)});updateSigns()

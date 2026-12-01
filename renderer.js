@@ -361,7 +361,7 @@ void main(){
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
   function render(cam,key,staticScene,actors,lightScene){
-    const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight),dpr=Math.min(1.7,window.devicePixelRatio||1,1600/w);
+    const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight),dpr=Math.min(1.35,window.devicePixelRatio||1,1360/w);
     const cw=Math.round(w*dpr),ch=Math.round(h*dpr);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
     gl.viewport(0,0,cw,ch);gl.clearColor(.043,.058,.079,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const eye=cam.direction||[.58,1.06,1],forward=norm(...eye),right=norm(...cross([0,1,0],forward)),up=cross(forward,right);
@@ -385,6 +385,12 @@ void main(){
     gl.uniform4fv(lamps,lightData);
     gl.uniform1fv(lampPower,lightPower);
     mat.set([right[0]*sx,up[0]*sy,-forward[0]/90,0, right[1]*sx,up[1]*sy,-forward[1]/90,0, right[2]*sx,up[2]*sy,-forward[2]/90,0, -dot(right,center)*sx,-dot(up,center)*sy,dot(forward,center)/90,1]);gl.uniformMatrix4fv(view,false,mat);
+    // Test conservative world-space spheres before building animated geometry.
+    b.inView=(x,z,radius=2,y=1)=>{
+      const dx=x-center[0],dy=y-center[1],dz=z-center[2];
+      return Math.abs(dx*right[0]+dz*right[2])<=1/sx+radius &&
+        Math.abs(dx*up[0]+dy*up[1]+dz*up[2])<=1/sy+radius;
+    };
     if(bakedId!==key){b.reset();staticScene(b);bakedCount=buffer(staticBuf,b,gl.STATIC_DRAW);bakedId=key}gl.uniform1f(setting,cam.setting??0);gl.uniform1f(seconds,now%512);gl.uniform1f(material,1);draw(staticBuf,bakedCount);
     b.reset();actors(b);
     drawShadows(b.shadows);

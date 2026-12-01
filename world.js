@@ -855,6 +855,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   function drawProps(r){
     for(const obj of props){
       const {x,z,tint,crate}=obj;
+      if(r.inView&&!r.inView(x,z,1))continue;
       if(broken.has(obj.id)){
         r.tri([x-.21,.063,z-.08,x+.045,.067,z-.11,x-.11,.088,z+.09],tint);
         r.tri([x+.21,.067,z+.12,x+.1,.13,z+.23,x+.32,.061,z+.19],tint);
@@ -908,6 +909,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       }
     }
     for(const l of lightSpots){
+      if(renderer.inView&&!renderer.inView(l.x,l.z,1.5))continue;
       const flicker=.09*Math.sin(t*8+l.x)+.035*Math.sin(t*17+l.z);
       const lean=.046*Math.sin(t*5.2+l.z);
       renderer.taper(l.x+lean,.91+flicker*.5,l.z,.195,.007,.39+flicker,'#e0814b',8);
