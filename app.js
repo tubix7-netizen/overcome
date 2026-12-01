@@ -3,21 +3,24 @@ import {drawModel} from './models.js';
 import {makeWorld} from './world.js';
 import {drawScenery} from './scenery.js';
 import {createFight} from './fight.js';
-import {drawFx,shadow,drawLoot,paintMap} from './effects.js';
+import {drawFx,drawLightFx,shadow,drawLoot,paintMap} from './effects.js';
 import {introLength,renderIntro} from './cinema.js';
 import {endingLength,renderEnding} from './ending.js';
 import {confrontations,drawGateMark,drawHealth} from './direction.js';
-import {migrateLegacySlots,exportBackup,importBackup} from './legacy.js';
+import {migrateLegacySlots} from './legacy.js';
 import {upgradeOptions,buyUpgrade,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumePotion,OMENS} from './growth.js';
 import {ensureGear,gearStats,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem} from './equipment.js';
-import {sound,enableSound,unlockSound,scoreScene,audioStep} from './sound.js';
+import {sound,enableSound,enableMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback} from './sound.js';
 import {CAMPAIGN,weaponLabels} from './campaign.js';
-import {loadSlot,saveSlot,newGame,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,selectDifficulty,PROMISES} from './journey.js';
+import {requestLandscape,scenePoint,stickMotion} from './landscape.js';
+import {loadSlot,saveSlot,deleteSlot,newGame,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,selectDifficulty,PROMISES,bossSealStatus,eventOptions,resolveEvent} from './journey.js';
 
 const $=id=>document.getElementById(id);
+const screenShape=matchMedia('(orientation: portrait)');
+const game=$('game');
 migrateLegacySlots();
 const churchNames=Object.fromEntries(Object.entries(CAMPAIGN).map(([id,area])=>[id,area.name]));
-const rooms={entry:'순례길 입구',normal:'순례길',elite:'정예의 방',mid:'파수꾼의 방',rest:'로뎀나무',treasure:'보물 창고',shop:'상인',workshop:'브살렐의 공방',boss:'보스의 성소'};
+const rooms={entry:'순례길 입구',normal:'순례길',elite:'정예의 방',mid:'파수꾼의 방',rest:'로뎀나무',treasure:'보물 창고',shop:'상인',workshop:'브살렐의 공방',boss:'보스의 성소',event:'길 위의 사건'};
 const relics={echo:['메아리의 인장','적중한 자리에 두 번째 충격파가 일어납니다.'],cinder:['잿불 깃털','대시가 지나간 자리에 불씨가 남습니다.'],prism:['프리즘 조각','모은 공격에서 빛의 탄환이 갈라집니다.']};
 const names=weaponLabels;
 const finaleIds=['inner','babylon','spirit'];
@@ -26,15 +29,31 @@ const read=k=>{try{return localStorage.getItem(k)}catch{return null}};
 const write=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
 let slot=Math.max(1,Math.min(3,Number(read('wao-active'))||1)),s,gl,hero,world,sim,village;
 let mode='title',place='village',practice=false,epoch=0,clock=0,prev=0,elapsed=0,lastShot=-1,back=null,focus=null,doorGrace=0,spawnDoor=null;
-let enabled=read('wao-sound')!=='off',timeToast=0,shake=0,impactPause=0,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=[];
+let enabled=read('wao-sound')!=='off',musicEnabled=read('wao-music')!=='off',hapticsEnabled=read('wao-haptics')!=='off';
+let timeToast=0,shake=0,shakeAngle=0,impactPause=0,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=[];
 let transition=0,transitionAction=null,captionEnd=0;
-const keys=new Set(),held=new Map();let joy=[0,0];
+const keys=new Set(),held=new Map();let joy=[0,0],joyAnchor=null,joyWidth=0;
 const r=()=>s.run, here=()=>r().map?.rooms.find(q=>q.id===r().map.current);
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const visible=(id,yes)=>{$(id).hidden=!yes};
 function save(){if(!saveSlot(slot,s))toast('저장 공간을 사용할 수 없습니다. 현재 탭의 기록으로 계속합니다.')}
 function toast(t,sec=3){$('toast').textContent=t;visible('toast',true);timeToast=sec}
-function resetInput(){keys.clear();held.clear();joy=[0,0];$('stick').style.transform='translate(-50%,-50%)';for(const id of ['attack','mobility'])$(id).classList.remove('pressed');sim?.move(0,0);sim?.mobilityUp();sim?.cancelInput?.()}
+function resetStick(){
+  joy=[0,0];joyAnchor=null;
+  $('joystick').hidden=true;
+  $('joystickZone').classList.remove('dragging');
+  $('stick').style.transform='translate(-50%,-50%)';
+}
+function resetInput(){
+  keys.clear();resetStick();
+  const captures=[...held];held.clear();
+  for(const [id,pointer] of captures){
+    const element=$(id);
+    if(element.hasPointerCapture?.(pointer))element.releasePointerCapture(pointer);
+    element.classList.remove('pressed');
+  }
+  sim?.move(0,0);sim?.mobilityUp();sim?.cancelInput?.()
+}
 function display(next){
   if(next!==mode)resetInput();mode=next;
   const cinema=mode==='film'||mode==='ending';
@@ -45,45 +64,79 @@ function display(next){
 function action(txt,fn,cls='primary',desc=''){
   const b=document.createElement('button');b.className=cls;b.type='button';b.textContent=txt;
   if(desc){const sub=document.createElement('small');sub.textContent=desc;b.append(sub)}
-  b.onclick=()=>{unlockSound();fn()};$('panelActions').append(b);return b
+  b.onclick=()=>{unlockSound();sound('interact');fn()};$('panelActions').append(b);return b
 }
-function panel(kicker,title,text,goBack){
-  display('panel');back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
+function panel(kicker,title,text,goBack,tone='default'){
+  display('panel');$('panel').dataset.tone=tone;back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
   $('panelBody').textContent=text;$('panelActions').replaceChildren();document.querySelector('.panel-card').scrollTop=0;
 }
-function startTitle(){transition=0;transitionAction=null;$('sceneFade').style.opacity=0;display('title');visible('toast',false);sim=null;world=null;back=null}
+function startTitle(){transition=0;transitionAction=null;$('sceneFade').style.opacity=0;display('title');visible('toast',false);sim=null;world=null;back=null;refreshTitle()}
 function initRender(){
   if(gl)return true;
   try{gl=createRenderer($('gameCanvas'));return true}catch(e){panel('WEBGL','3D 화면을 열 수 없습니다',e.message,startTitle);action('타이틀로',startTitle);return false}
 }
-function setAudio(){enableSound(enabled);unlockSound()}
-async function landscape(full){
-  try{if(full&&!document.fullscreenElement&&document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen({navigationUI:'hide'});await screen.orientation?.lock?.('landscape')}catch{}
+function setAudio(){
+  enableSound(enabled);
+  enableMusic(musicEnabled);
+  setHaptics(hapticsEnabled);
+  unlockSound();
 }
-function start(n){
-  setAudio();landscape(true);if(!initRender())return;slot=n;write('wao-active',String(n));s=loadSlot(n)||newGame();
+function start(n,fresh=false){
+  setAudio();requestLandscape(true);if(!initRender())return;slot=n;write('wao-active',String(n));s=fresh?newGame():loadSlot(n);if(!s){startTitle();return}
+  if(fresh)save();
   applyStartingGrowth(s);ensureGear(s);village=makeWorld({kind:'village'});if(!s.prologueRead){film();return}resumeSlot()
 }
-function slots(){panel('JOURNAL','여정의 기록','이어갈 기록을 고르세요.',startTitle);for(let i=1;i<=3;i++){const st=loadSlot(i);
-  action('기록 0'+i+'　'+(st?'이름 없는 성도':'새 여정'),()=>start(i),'choice',st?'정화 '+st.run.clearedChurches.length+' / 7 · 약속 '+st.promises.length:'밧모섬에서 시작합니다.')}
-  backupActions()}
-function backupActions(){
-  action('기록 백업 내보내기',()=>{
-    const url=URL.createObjectURL(new Blob([exportBackup()],{type:'application/json'}));
-    const link=document.createElement('a');link.href=url;link.download='이기는자-순례기록.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-  },'secondary');
-  action('기록 백업 불러오기',()=>{
-    const file=document.createElement('input');file.type='file';file.accept='application/json,.json';
-    file.onchange=async()=>{try{
-      if(!file.files.length)return;const raw=await file.files[0].text();
-      panel('JOURNAL','백업을 복원할까요?','백업에 있는 슬롯은 이 기기의 같은 번호 기록을 덮어씁니다.',slots);
-      action('복원하기',()=>{try{const n=importBackup(raw);slots();toast(n+'개 기록을 복원했습니다.')}catch(e){slots();toast(e.message)}});
-      action('취소',slots,'secondary');
-    }catch{toast('선택한 파일을 읽을 수 없습니다.')}};file.click()
-  },'secondary')
+function refreshTitle(){
+  const records=[1,2,3].filter(n=>loadSlot(n));
+  $('continueGame').disabled=!records.length;
+  $('continueGame').title=records.length?'마지막 여정에서 다시 시작':'이어갈 기록이 없습니다';
 }
-function guide(ret){panel('FIELD GUIDE','순례자의 조작법','왼손 조이스틱으로 걷고, 오른손으로 공격과 이동기를 조작합니다. 공격을 짧게 누르면 기본 공격, 길게 눌렀다 놓으면 모은 공격입니다. 이동기를 길게 누르면 달리고 날개를 얻은 뒤 짧게 누르면 대시합니다. 열린 문을 향해 걸으세요.\n\n키보드　이동 WASD · 공격 J · 이동기 Shift · 기술 U / L · 물약 Q · 상호작용 E · 가방 I · 지도 M',ret);action('돌아가기',ret)}
-function settings(){panel('PREFERENCES','설정','',startTitle);action('효과음 '+(enabled?'켜짐':'꺼짐'),()=>{enabled=!enabled;write('wao-sound',enabled?'on':'off');setAudio();settings()},'secondary');action('전체 화면',()=>landscape(true),'secondary');action('타이틀로',startTitle)}
+function slotDescription(st){
+  const destination=st.run.church?churchNames[st.run.church]:'순례자의 쉼터';
+  return destination+' · 정화 '+st.run.clearedChurches.length+'/7 · '+(difficulties[st.difficulty]||'기본');
+}
+function selectSlot(fresh){
+  panel('순례 기록',fresh?'새로 하기':'이어하기',fresh?'새 여정을 담을 빈 기록을 고르세요.':'이어서 걸을 여정을 고르세요.',startTitle,'journal');
+  for(let n=1;n<=3;n++){
+    const st=loadSlot(n),selected=n===slot;
+    if(!fresh&&!st)continue;
+    const label='기록 '+n+(selected&&st?' · 마지막 기록':'');
+    const choice=action(label,()=>start(n,fresh),'choice',st?slotDescription(st):'밧모섬에서 새로운 여정을 시작합니다.');
+    if(fresh&&st)choice.disabled=true;
+  }
+  if([1,2,3].some(n=>loadSlot(n)))action('기록 삭제',()=>manageRecords(()=>selectSlot(fresh)),'secondary');
+}
+function manageRecords(ret){
+  panel('순례 기록','기록 삭제','지울 기록을 고르세요.',ret,'journal');
+  const records=[1,2,3].map(n=>[n,loadSlot(n)]).filter(([,st])=>st);
+  if(!records.length)$('panelBody').textContent='아직 저장된 기록이 없습니다.';
+  for(const [n,st] of records)action('기록 '+n,()=>{
+    panel('순례 기록','기록 '+n+'을 지울까요?','이 기록에 담긴 순례와 성전 강화를 영구 삭제합니다.',()=>manageRecords(ret),'danger');
+    action('기록 '+n+' 삭제',()=>{
+      if(!deleteSlot(n)){toast('이 브라우저에서 기록을 지울 수 없습니다.');return}
+      if(n===slot){slot=[1,2,3].find(k=>loadSlot(k))||1;write('wao-active',String(slot))}
+      manageRecords(ret);toast('기록 '+n+'을 삭제했습니다.');
+    },'danger');
+    action('취소',()=>manageRecords(ret),'secondary');
+  },'choice',slotDescription(st));
+}
+function guide(ret){panel('FIELD GUIDE','순례자의 조작법','화면 왼쪽 아래를 누르면 손가락 밑에 조이스틱이 생깁니다. 누른 채 밀어 걷고, 오른손으로 공격과 이동기를 조작합니다. 공격을 짧게 누르면 기본 공격, 길게 눌렀다 놓으면 모은 공격입니다. 이동기를 길게 누르면 달리고 날개를 얻은 뒤 짧게 누르면 대시합니다. 열린 문을 향해 걸으세요.\n\n키보드　이동 WASD · 공격 J · 이동기 Shift · 기술 U / L · 물약 Q · 상호작용 E · 가방 I · 지도 M',ret);action('돌아가기',ret)}
+function settings(ret=startTitle){
+  panel('설정','소리와 진동','',ret);
+  action('효과음 · '+(enabled?'켜짐':'꺼짐'),()=>{
+    enabled=!enabled;write('wao-sound',enabled?'on':'off');setAudio();settings(ret)
+  },'choice','공격, 충돌과 상호작용 소리');
+  action('배경음 · '+(musicEnabled?'켜짐':'꺼짐'),()=>{
+    musicEnabled=!musicEnabled;write('wao-music',musicEnabled?'on':'off');setAudio();settings(ret)
+  },'choice','장면에 따라 바뀌는 음악');
+  const vibration=action('진동 · '+(hapticsSupported()?(hapticsEnabled?'켜짐':'꺼짐'):'지원되지 않음'),()=>{
+    hapticsEnabled=!hapticsEnabled;write('wao-haptics',hapticsEnabled?'on':'off');setHaptics(hapticsEnabled);
+    if(hapticsEnabled)combatFeedback({kind:'impact',strength:.4});settings(ret)
+  },'choice','대시와 강한 적중에서 짧게 진동');
+  vibration.disabled=!hapticsSupported();
+  action('게임 방법',()=>guide(()=>settings(ret)),'secondary');
+  if(ret===startTitle)action('기록 삭제',()=>manageRecords(()=>settings(ret)),'secondary');
+}
 function film(){elapsed=0;lastShot=-1;display('film');sound('shore')}
 function endFilm(){if(!s.prologueRead){s.prologueRead=true;save()}resumeSlot()}
 function epilogue(){elapsed=0;display('ending');$('caption').classList.remove('in-world');sound('vision')}
@@ -111,26 +164,35 @@ function scene(w,where,kind,pos,face=0,training=false){
   world=w;place=where;practice=training;bossShot=0;epoch++;doorGrace=.7;spawnDoor=null;focus=null;hero=makeHero(pos||world.spawn);hero.angle=face;
   if(training)hero.hp=hero.maxHp;
   sim=createFight({hero,room:world,rank:r().clearedChurches.length,kind,church:r().church||'ephesus',region:r().church,difficulty:s.difficulty||'normal',training,
-    onHit(hit){if(hit.who==='hero')shake=.13;else shake=Math.max(shake,.055);if(hit.who==='enemy'&&hit.damage>=30)impactPause=.045;sound('hit')},
+    onCue(cue){
+      combatFeedback(cue);
+      if(cue.kind!=='impact')return;
+      const force=cue.strength||0;
+      shake=Math.max(shake,.06+force*.18);
+      if(Number.isFinite(cue.x)&&Number.isFinite(cue.z))shakeAngle=Math.atan2(cue.x-hero.x,cue.z-hero.z);
+      if(force>=.75)impactPause=Math.max(impactPause,.032+force*.025);
+    },
     onRevive(){if(!practice){useRevive(s);save();sound('gift');toast('부활의 소망 · 다시 일어섰습니다.')}},
     onWin(result){if(practice){trainingEnd('수련을 마쳤습니다.');return}wonRoom(result?.at)},
     onLose(){if(practice){trainingEnd('다시 준비할 시간이 필요합니다.');return}die(s);save();defeat()}
   });
-  cam={x:hero.x,y:.95,z:hero.z,size:where==='village'?11.2:10.9};lastHud=0;impactPause=0;captionEnd=0;
+  cam={x:hero.x,y:.95,z:hero.z,size:where==='village'?10.45:9.95};lastHud=0;impactPause=0;captionEnd=0;
   display('world');visible('caption',false);visible('interact',false);updateHUD();setupSigns();
 }
 function goVillage(){
   scene(village||(village=makeWorld({kind:'village'})),'village','safe',village.spawn,Math.PI);
   if(r().phase==='complete')toast('순례를 마쳤습니다. 기록대에서 다음 여정을 준비하세요.',4)
 }
-function loadRoom(previous=null,fromGate=false){
+function loadRoom(previous=null,fromGate=false,position=null,face=0){
   const m=r().map,q=here(),church=r().church;
-  const ns=q.neighbors.map(id=>{const n=m.rooms.find(v=>v.id===id);return{id,dx:n.x-q.x,dz:q.y-n.y,kind:n.kind}});
+  const seal=bossSealStatus(s);
+  const ns=q.neighbors.map(id=>{const n=m.rooms.find(v=>v.id===id);return{id,dx:n.x-q.x,dz:q.y-n.y,kind:n.kind,sealed:n.kind==='boss'&&seal.locked}});
   if(q.kind==='entry')ns.push({id:'village',dx:0,dz:1,kind:'village'});
-  const w=makeWorld({kind:q.kind,id:q.id,church,neighbors:ns,cleared:q.cleared,omen:q.omen,brokenProps:q.brokenProps||[]});
+  const w=makeWorld({kind:q.kind,id:q.id,church,neighbors:ns,cleared:q.cleared,omen:q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,event:q.event});
   const d=w.doors.find(p=>p.target===(fromGate?'village':previous));
-  const a=d?Math.atan2(-d.dx,-d.dz):0;
-  scene(w,'church',q.cleared?'safe':q.kind,d?safePoint(w,d,a,1.6):w.spawn,a);spawnDoor=d;
+  const a=d?Math.atan2(-d.dx,-d.dz):face;
+  const combatKind=q.event?.status==='active'?'normal':q.cleared||q.kind==='event'?'safe':q.kind;
+  scene(w,'church',combatKind,d?safePoint(w,d,a,1.6):position?safePoint(w,position):w.spawn,a);spawnDoor=d;
   if(fromGate){const area=CAMPAIGN[church];announce(area.entry,area.letter,8)}
   else if(q.omen&&!q.cleared){const omen=OMENS[q.omen];if(omen)toast(omen.name+' · '+omen.description,3)}
   if(q.kind==='boss'&&!q.cleared){const [speaker,line]=confrontations[church];bossShot=4.8;sound('horn');announce(speaker,line,2.2)}
@@ -149,6 +211,7 @@ function through(d){
   }else if(d.target==='village'){
     fade(()=>{r().visitingVillage=true;save();goVillage()});
   }else{
+    if(d.sealed){toast('봉인의 수호자를 먼저 이겨야 합니다. 지도를 펼쳐 표식을 확인하세요.',4);return}
     const old=here().id;recordBroken();
     if(!visitRoom(s,d.target))return;save();
     fade(()=>{loadRoom(old);sound('open')})
@@ -167,13 +230,15 @@ function ensureDrops(){
 }
 function nextRelic(){const ids=Object.keys(relics).filter(id=>!r().items?.includes(id));return ids.length?ids[Math.floor(Math.random()*ids.length)]:null}
 function wonRoom(at){
-  const q=here(),had=r().wings;clearRoom(s,hero.hp);hero.hp=r().hp;
+  const q=here(),had=r().wings,seal=bossSealStatus(s);clearRoom(s,hero.hp);hero.hp=r().hp;
   recordBroken();
   q.dropAnchor=safePoint(world,at||hero);
   if(!had&&r().wings){r().wings=false;q.wingDrop=true}
   if(q.kind==='elite'||q.kind==='mid')q.relicDrop=nextRelic();
   const loot=earnLoot(s,q,{deferItem:true});
-  save();setupSigns();sound('gift');toast((q.kind==='boss'?'제단에서 약속을 받으세요.':q.wingDrop?'독수리 날개가 내려왔습니다.':'문이 열렸습니다.')+(loot.gold?'　+'+loot.gold+' 골드':'')+(loot.item?'　'+loot.item.name+' 발견':''),3.7)
+  save();setupSigns();sound('gift');
+  const notice=q.eventResult||(q.id===seal.roomId?'봉인이 풀렸습니다. 이제 보스의 성소로 갈 수 있습니다.':q.kind==='boss'?'제단에서 약속을 받으세요.':q.wingDrop?'독수리 날개가 내려왔습니다.':'문이 열렸습니다.');
+  toast(notice+(loot.gold?'　+'+loot.gold+' 골드':'')+(loot.item?'　'+loot.item.name+' 발견':''),3.7)
 }
 function recordBroken(){
   if(practice||place!=='church'||!here()||!world.brokenProps)return;
@@ -185,9 +250,11 @@ function pickup(id){
 }
 function nearbyAction(o){
   if(!o)return;sound('interact');
+  if(o.type==='lore'){toast(o.message,4);return}
   if(o.type==='forge'){forge();return}
   if(o.type==='journal'){journal();return}
   if(o.type==='shop'||o.type==='workshop'){trade(o.type);return}
+  if(o.type==='event'){eventPanel();return}
   if(o.type==='training'){trainingStart();return}
   const q=here();
   if(o.type==='rest'){resting(q);return}
@@ -201,12 +268,35 @@ function nearbyAction(o){
   }
   sound('gift');save();ctxObj=ensureDrops();setupSigns();updateHUD()
 }
+function eventPanel(){
+  const event=eventOptions(s);
+  if(!event)return;
+  panel('길 위의 사건',event.title,event.description,returnWorld,'grace');
+  for(const option of event.choices){
+    const b=action(option.label,()=>eventChoice(option.id),'choice',option.description);
+    b.disabled=option.available===false;
+  }
+}
+function eventChoice(id){
+  const result=resolveEvent(s,id);
+  if(!result)return;
+  recordBroken();
+  save();
+  if(result.battle){
+    const last={x:hero.x,z:hero.z},face=hero.angle;
+    loadRoom(null,false,last,face);
+    sound('horn');
+  }else{
+    Object.assign(hero,heroStats(),{hp:r().hp});returnWorld();setupSigns();sound('gift');
+  }
+  toast(result.message,4);
+}
 function trainingStart(){
   const w=makeWorld({kind:'normal',id:4,church:'ephesus',neighbors:[]});scene(w,'training','elite',w.spawn,Math.PI,true);toast('수련 전투 · 여정의 생명과 기록은 보존됩니다.')
 }
 function trainingEnd(msg){sim=null;fade(()=>{goVillage();toast(msg)})}
 function classes(){
-  panel('계 6장 · 전직','다음 싸움에 들 무기','두 교회의 약속을 간직한 성도가 네 말에 관한 말씀을 묵상합니다.');
+  panel('계 6장 · 전직','다음 싸움에 들 무기','두 교회의 약속을 간직한 성도가 네 말에 관한 말씀을 묵상합니다.',null,'grace');
   for(const [w,t,d] of [['greatsword','붉은 말 · 큰 칼','넓은 베기와 무거운 3연격'],['wand','청황색 말 · 완드','근거리에서 적을 치고 동료를 소환합니다.'],['scales','검은 말 · 저울','네 번의 마법 공격을 잇습니다.'],['bow','흰말 · 활',s.promises.includes('white_stone')?'흰 돌 보유 · 선택 즉시 진화':'단발과 모은 사격']])action(t,()=>{if(chooseClass(s,w)){save();goVillage();sound('gift');toast((r().evolved?'진화한 ':'')+names[w]+'을 들었습니다. 다음 교회로 향하세요.',5)}},'choice',d)
 }
 function resting(q){
@@ -216,7 +306,7 @@ function resting(q){
   },'choice');
 }
 function trade(type){
-  const store=type==='shop';panel('순례길',store?'길 위의 상인':'브살렐의 공방','보유 골드　'+r().gold,returnWorld);
+  const store=type==='shop';panel('순례길',store?'길 위의 상인':'브살렐의 공방','보유 골드　'+r().gold,returnWorld,'trade');
   const list=store?shopOffers(s):workshopOffers(s);
   for(const o of list){
     const b=action(o.name+'　'+o.cost+' 골드',()=>{
@@ -239,7 +329,7 @@ function inventory(){
   }action('가방 닫기',returnWorld,'secondary')
 }
 function forge(){
-  panel('성전 · 대장간','영구 강화','보유한 달란트　'+s.talents,returnWorld);
+  panel('성전 · 대장간','영구 강화','보유한 달란트　'+s.talents,returnWorld,'trade');
   for(const u of upgradeOptions(s)){
     const b=action(u.name+'　'+(u.level>=u.max?'최대':u.price+' 달란트'),()=>{
       if(buyUpgrade(s,u.id)){save();Object.assign(hero,heroStats(),{hp:r().hp});sound('gift');forge()}
@@ -262,28 +352,33 @@ function journal(){
 }
 function graces(){
   const choices=graceOptions(s);if(!choices.length)return;
-  panel('성장 · 은혜','새 은혜를 받으세요','순례 레벨 '+r().level);
+  panel('성장 · 은혜','새 은혜를 받으세요','순례 레벨 '+r().level,null,'grace');
   for(const u of choices)action(u.name,()=>{if(chooseGrace(s,u.id)){save();Object.assign(hero,heroStats(),{hp:r().hp});sound('gift');returnWorld()}},'choice',u.description);
   if(r().rerolls>0)action('다시 묵상하기',()=>{if(rerollGrace(s)){save();graces()}},'secondary');
 }
-function defeat(){sim=null;panel('RETURN','다시, 쉼터의 불빛','이번 여정에서 '+(r().earnedTalents||0)+' 달란트를 얻었습니다. 간직한 약속은 다음 여정에 남습니다.');action('쉼터로 돌아가기',restart)}
+function defeat(){sim=null;panel('RETURN','다시, 쉼터의 불빛','이번 여정에서 '+(r().earnedTalents||0)+' 달란트를 얻었습니다. 간직한 약속은 다음 여정에 남습니다.',null,'danger');action('쉼터로 돌아가기',restart)}
 function returnWorld(){display('world');visible('interact',false);visible('caption',false);lastHud=0;prev=performance.now()}
-function pause(){
-  if(mode!=='world')return;
-  panel('PAUSE','잠시 멈춤',place==='village'?'순례자의 쉼터':churchNames[r().church]||'수련장',returnWorld);action('계속하기',returnWorld);action('게임 방법',()=>guide(returnWorld),'secondary');
+function pause(){if(mode==='world')pauseScreen()}
+function pauseScreen(){
+  panel('PAUSE','잠시 멈춤',place==='village'?'순례자의 쉼터':churchNames[r().church]||'수련장',returnWorld);action('계속하기',returnWorld);action('설정',()=>settings(pauseScreen),'secondary');action('게임 방법',()=>guide(pauseScreen),'secondary');
   if(practice)action('수련 마치기',goVillage,'secondary');
   action('타이틀로',()=>{if(!practice){recordBroken();save()}startTitle()},'secondary')
 }
 const stage=document.createElement('div');stage.className='world-signs';$('game').append(stage);
 const veil=document.createElement('div');veil.id='sceneFade';$('game').append(veil);
 function hideSigns(){stage.hidden=true}
+function visibleObject(o){
+  if(o.type==='event-trigger')return false;
+  if(o.type==='event')return here()?.event?.status==='ready';
+  return !['rest','treasure'].includes(o.type)||!!here()?.offeringAvailable;
+}
 function setupSigns(){
   ctxObj=ensureDrops();labels=[];stage.replaceChildren();
-  const used=o=>['treasure','rest'].includes(o.type)&&!here()?.offeringAvailable;
-  for(const p of [...world.doors,...world.objects.filter(o=>!used(o)),...ctxObj]){
+  const seal=bossSealStatus(s);
+  for(const p of [...world.doors,...world.objects.filter(visibleObject),...ctxObj]){
     const n=document.createElement('span');n.className='landmark-label';
     const gate=p.target!==undefined,cleared=place==='village'&&r().clearedChurches.includes(p.target);
-    n.textContent=p.target==='village'?'쉼터':p.target==='finale'?(churchNames[finalTarget()]||'봉인된 마지막 문'):p.label+(cleared?' · 정화':'');
+    n.textContent=p.target==='village'?'쉼터':p.target==='finale'?(churchNames[finalTarget()]||'봉인된 마지막 문'):p.sealed?'봉인된 성소':seal.locked&&gate&&p.target===seal.roomId?'봉인의 수호자':p.label+(cleared?' · 정화':'');
     if(ctxObj.includes(p))n.classList.add('relic-label');
     stage.append(n);labels.push({node:n,p,gate})
   }stage.hidden=false
@@ -292,7 +387,7 @@ function updateSigns(){
   if(!gl)return;stage.hidden=mode!=='world'||bossShot>0;
   for(const {node,p,gate} of labels){
     const d=dist(p,hero),pt=gl.project(p.x,gate?2.85:1.9,p.z);
-    node.hidden=(gate&&sim?.locked)||d>(place==='village'?16:8)||pt.x<36||pt.x>window.innerWidth-36||pt.y<44||pt.y>window.innerHeight-45;
+    node.hidden=(gate&&sim?.locked)||d>(place==='village'?16:8)||pt.x<36||pt.x>game.clientWidth-36||pt.y<44||pt.y>game.clientHeight-45;
     if(!node.hidden){node.style.left=pt.x+'px';node.style.top=pt.y+'px'}
   }
 }
@@ -310,7 +405,7 @@ function updateHUD(){
     b.setAttribute('aria-label',skills[i]);b.title=skills[i];
   }
   $('potion').disabled=practice||!r().potions||hero.hp>=hero.maxHp;$('potion').dataset.count=String(r().potions||0);
-  $('objective').textContent=h.charge?'모으기　'+h.charge+'단계':place==='village'?(r().phase==='complete'?'기록대에서 다음 여정 준비':finalTarget()?'남쪽 마지막 문 · '+churchNames[finalTarget()]:'교회로 이어진 문 · '+r().clearedChurches.length+' / 7'):sim.locked?'적의 예고 동작을 살피세요':r().phase==='reward'?'제단에서 약속을 받으세요':'열린 문으로 이동하세요';
+  $('objective').textContent=h.charge?'모으기　'+h.charge+'단계':place==='village'?(r().phase==='complete'?'기록대에서 다음 여정 준비':finalTarget()?'남쪽 마지막 문 · '+churchNames[finalTarget()]:'교회로 이어진 문 · '+r().clearedChurches.length+' / 7'):sim.locked?'적의 예고 동작을 살피세요':r().phase==='reward'?'제단에서 약속을 받으세요':bossSealStatus(s).locked?'지도에서 봉인의 수호자를 찾으세요':'성소로 이어지는 문을 찾으세요';
   paintMap($('mapMini'),r(),world,hero);
 }
 function inputVector(){
@@ -334,10 +429,13 @@ function logic(dt){
   if(spawnDoor&&dist(hero,spawnDoor)>1.48)spawnDoor=null;
   focus=null;
   if(!sim.locked){
+    if(place==='church'&&here()?.event?.status==='ready'&&world.objects.some(o=>o.type==='event-trigger'&&dist(hero,o)<o.radius)){
+      eventChoice('step');return
+    }
     const interactables=[...world.objects,...ctxObj];
     let best=1.65;
     for(const o of interactables){
-      if((o.type==='rest'||o.type==='treasure')&&!here()?.offeringAvailable)continue;
+      if(!visibleObject(o))continue;
       const d=dist(hero,o);if(d<best){focus=o;best=d}
     }
     if(!doorGrace&&!practice&&!bossShot&&Math.hypot(...v)>.14){
@@ -355,33 +453,40 @@ function redraw(dt){
   const target=bossShot>0?{x:world.enemySpawns[0]?.x||0,z:world.enemySpawns[0]?.z||0}:hero;
   const k=1-Math.exp(-dt*(bossShot>0?2.3:6.8));
   cam.x+=(target.x-cam.x)*k;cam.z+=(target.z-cam.z)*k;
-  const aspect=window.innerWidth/window.innerHeight,desired=(place==='village'?11.2:10.6)*Math.max(1,1.55/aspect);
+  const aspect=game.clientWidth/Math.max(1,game.clientHeight),desired=(place==='village'?10.45:9.95)*Math.max(1,1.55/aspect);
   cam.size+=((bossShot>0?6.8:desired)-cam.size)*k;
-  const j=shake>0?Math.sin(clock*135)*shake*.44:0;
-  gl.render({...cam,x:cam.x+j,setting:place==='village'?1:2},epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);drawScenery(g,world)},g=>{
+  const j=shake>0?Math.sin(clock*109)*shake*1.02:0;
+  const effects=sim.fx;
+  gl.render({...cam,x:cam.x+j*Math.sin(shakeAngle+.38),z:cam.z+j*Math.cos(shakeAngle+.38),setting:place==='village'?1:2,lights:world.lights},
+    epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);drawScenery(g,world)},g=>{
     world.drawDynamic?.(g,clock,sim.locked);
     if(place==='village'){
       npc(g,'elder',.85,3.75,-.5,clock);
       const z=.5+2.0*Math.sin(clock*.35);npc(g,'villager',3.85,z,Math.cos(clock*.35)>0?0:Math.PI,clock,.52);
     }
+    for(const person of world.folk||[])if(!person.event||here()?.event?.status!=='spent'){
+      npc(g,person.role,person.x,person.z,person.angle,clock);
+    }
     if(bossShot>0)confrontations[r().church][3].forEach((role,i)=>{
       const e=world.enemySpawns[i]||{x:i*2,z:-2};npc(g,role,e.x,e.z,i?-.75:.2,clock)
     });
-    if(place==='church'&&!sim.locked)for(const d of world.doors){const n=r().map?.rooms.find(q=>q.id===d.target);if(n)drawGateMark(g,d,n.kind,clock)}
+    if(place==='church'&&!sim.locked)for(const d of world.doors){
+      const n=r().map?.rooms.find(q=>q.id===d.target),seal=bossSealStatus(s);
+      if(n)drawGateMark(g,d,seal.locked&&n.id===seal.roomId?'seal':n.kind,clock);
+    }
     for(const o of ctxObj){
       if(o.type==='promise'){g.taper(o.x,.145,o.z,.52,.45,.27,'#886e55',8);g.taper(o.x,.30,o.z,.47,.44,.06,'#d4b579',8)}
       drawLoot(g,o.x,o.z,o.id,clock);
     }
     for(const a of sim.actors){shadow(g,a);drawModel(g,a,clock);if(a!==hero&&!a.ally)drawHealth(g,a)}
-    drawFx(g,sim.fx,clock)
-  });updateSigns()
+    drawFx(g,effects,clock)
+  },g=>drawLightFx(g,effects,clock,hero));updateSigns()
 }
 function loop(ts){
   const dt=Math.min(.055,Math.max(0,(ts-(prev||ts))/1000));prev=ts;
-  const portrait=matchMedia('(orientation: portrait)').matches;
   const track=mode==='film'?['shore','vision','writing','letter'][Math.max(0,lastShot)]:mode==='ending'?'ending':mode!=='world'?'menu':place==='village'?'village':sim?.locked?(here()?.kind==='boss'?'boss':'battle'):'shrine';
-  scoreScene(portrait||document.hidden?'menu':track);audioStep();
-  if(!portrait&&!document.hidden){
+  scoreScene(document.hidden?'menu':track);audioStep();
+  if(!document.hidden){
     clock+=dt;
     if(timeToast>0){timeToast-=dt;if(timeToast<=0)visible('toast',false)}
     if(transition>0){
@@ -407,34 +512,63 @@ function loop(ts){
   }
   requestAnimationFrame(loop)
 }
-$('play').onclick=()=>start(slot);$('slots').onclick=slots;$('guide').onclick=()=>guide(startTitle);$('settings').onclick=settings;
-$('fullscreen').onclick=()=>landscape(true);$('skip').onclick=()=>mode==='ending'?endEpilogue():endFilm();$('panelBack').onclick=()=>back?.();
+$('newGame').onclick=()=>selectSlot(true);$('continueGame').onclick=()=>selectSlot(false);
+$('guide').onclick=()=>guide(startTitle);$('settings').onclick=()=>settings();
+$('fullscreen').onclick=()=>requestLandscape(true);$('skip').onclick=()=>mode==='ending'?endEpilogue():endFilm();$('panelBack').onclick=()=>back?.();
 $('pause').onclick=pause;$('interact').onclick=()=>{if(mode==='world'&&!transitionAction)nearbyAction(focus)};
 const skillNames={sword:['보좌의 번개','회오리바람'],greatsword:['불기둥','반석'],bow:['생수','여리고의 나팔'],scales:['보좌의 번개','다메섹의 빛'],wand:['회오리바람','불기둥']};
-function cast(i){if(mode==='world'&&!bossShot&&!transitionAction&&sim?.useSkill(i)){sound('vision');updateHUD()}}
+function cast(i){if(mode==='world'&&!bossShot&&!transitionAction&&sim?.useSkill(i))updateHUD()}
 function potion(){if(mode!=='world'||practice||!sim||bossShot||transitionAction)return;if(consumePotion(s,hero.hp)){hero.hp=r().hp;save();updateHUD();sound('gift')}}
 function largeMap(){
   if(mode!=='world'||!sim||transitionAction)return;
   panel('지도',place==='village'?'마을의 길':churchNames[r().church]||'수련장','',returnWorld);
   const map=document.createElement('canvas');map.width=420;map.height=225;
-  map.style.cssText='max-width:100%;max-height:42dvh;object-fit:contain';$('panelBody').append(map);paintMap(map,r(),world,hero);
+  map.style.cssText='max-width:100%;max-height:42cqh;object-fit:contain';$('panelBody').append(map);paintMap(map,r(),world,hero);
+  if(bossSealStatus(s).locked){const legend=document.createElement('p');legend.className='map-legend';legend.textContent='금빛 마름모 · 봉인의 수호자';$('panelBody').append(legend)}
   action('지도 덮기',returnWorld,'secondary')
 }
 $('mapMini').onclick=largeMap;$('bag').onclick=inventory;$('skill1').onclick=()=>cast(0);$('skill2').onclick=()=>cast(1);$('potion').onclick=potion;
-function setJoy(e){
-  const b=$('joystick').getBoundingClientRect(),x=(e.clientX-b.left-b.width/2)/(b.width*.39),y=(e.clientY-b.top-b.height/2)/(b.height*.39),d=Math.max(1,Math.hypot(x,y));joy=[x/d,y/d];$('stick').style.transform='translate(calc(-50% + '+joy[0]*b.width*.29+'px),calc(-50% + '+joy[1]*b.height*.29+'px))'
+function inputPoint(event){return scenePoint(game.getBoundingClientRect(),event.clientX,event.clientY,screenShape.matches)}
+function beginStick(event){
+  joyAnchor=inputPoint(event);
+  const base=$('joystick');
+  base.style.setProperty('--stick-x',joyAnchor.x+'px');
+  base.style.setProperty('--stick-y',joyAnchor.y+'px');
+  base.hidden=false;
+  joyWidth=base.offsetWidth;
+  $('joystickZone').classList.add('dragging');
+}
+function moveStick(event){
+  if(!joyAnchor)return;
+  joy=stickMotion(joyAnchor,inputPoint(event),joyWidth*.39);
+  const [x,y]=joy.map(component=>component*joyWidth*.29);
+  $('stick').style.transform=`translate(calc(-50% + ${x}px),calc(-50% + ${y}px))`;
 }
 function press(which){
   if(mode!=='world'||!sim||bossShot>0||transitionAction)return;
   if(which==='attack')sim.attackDown();
-  if(which==='mobility'){sim.mobilityDown();if(hero.wings)sound('dash')}
+  if(which==='mobility')sim.mobilityDown()
 }
-function release(which){if(!sim||mode!=='world')return;if(which==='attack'){sim.attackUp();sound('swing')}if(which==='mobility')sim.mobilityUp()}
-for(const id of ['joystick','attack','mobility']){
-  const b=$(id);b.onpointerdown=e=>{if(held.has(id)||mode!=='world')return;e.preventDefault();unlockSound();b.setPointerCapture(e.pointerId);held.set(id,e.pointerId);b.classList.add('pressed');if(id==='joystick')setJoy(e);else press(id)};
-  b.onpointermove=e=>{if(id==='joystick'&&held.get(id)===e.pointerId)setJoy(e)};
-  b.onpointercancel=e=>{if(held.get(id)!==e.pointerId)return;resetInput()};
-  b.onlostpointercapture=e=>{if(held.get(id)!==e.pointerId)return;held.delete(id);b.classList.remove('pressed');if(id==='joystick'){joy=[0,0];$('stick').style.transform='translate(-50%,-50%)'}else release(id)}
+function release(which){if(!sim||mode!=='world')return;if(which==='attack')sim.attackUp();if(which==='mobility')sim.mobilityUp()}
+for(const id of ['joystickZone','attack','mobility']){
+  const button=$(id),isStick=id==='joystickZone';
+  button.onpointerdown=event=>{
+    if(held.has(id)||mode!=='world'||transitionAction||bossShot>0||event.button!==0)return;
+    event.preventDefault();unlockSound();button.setPointerCapture(event.pointerId);
+    held.set(id,event.pointerId);
+    if(isStick)beginStick(event);
+    else{button.classList.add('pressed');press(id)}
+  };
+  if(isStick)button.onpointermove=event=>{if(held.get(id)===event.pointerId)moveStick(event)};
+  const finish=(event,completed)=>{
+    if(held.get(id)!==event.pointerId)return;
+    held.delete(id);button.classList.remove('pressed');
+    if(isStick)resetStick();
+    else if(completed||id==='mobility')release(id);
+    else resetInput();
+  };
+  button.onpointerup=event=>finish(event,true);
+  button.onpointercancel=button.onlostpointercapture=event=>finish(event,false);
 }
 document.addEventListener('keydown',e=>{
   if((mode==='film'||mode==='ending')&&e.code==='Escape'){mode==='ending'?endEpilogue():endFilm();return}
@@ -450,6 +584,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>{if(!keys.delete(e.code))return;if(e.code==='Space'||e.code==='KeyJ')release('attack');if(e.code==='ShiftLeft'||e.code==='KeyK')release('mobility')});
 window.addEventListener('blur',()=>{if(mode==='world')pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='world')pause()});
 document.addEventListener('contextmenu',e=>{if(mode==='world')e.preventDefault()});
-matchMedia('(orientation: portrait)').addEventListener('change',()=>resetInput());
+screenShape.addEventListener('change',resetInput);
 $('gameCanvas').addEventListener('webglcontextlost',e=>{e.preventDefault();if(s)save();panel('WEBGL','그래픽 연결이 끊겼습니다','마지막 완료한 방에 기록이 남아 있습니다.');action('다시 열기',()=>location.reload())});
+enableSound(enabled);enableMusic(musicEnabled);setHaptics(hapticsEnabled);
 startTitle();requestAnimationFrame(loop);

@@ -108,7 +108,7 @@ export function migrateLegacySlots() {
   let migrated=0;
   for(const n of slots) {
     try {
-      if(localStorage.getItem(key(n))!==null)continue;
+      if(localStorage.getItem(key(n))!==null||localStorage.getItem(key(n)+'.deleted')==='1')continue;
       const old = JSON.parse(localStorage.getItem('wao_slot'+n) || 'null');
       if (!old) continue;
       writeBatch([[key(n),JSON.stringify(convertLegacySlot(old))]]);

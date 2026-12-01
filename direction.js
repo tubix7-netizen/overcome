@@ -12,13 +12,20 @@ export const confrontations={
   spirit:['범죄한 네 천사','마지막 인을 풀고 이곳까지 왔느냐?','끝까지 이기는 자가 되어라.',['fallen_angel','fallen_angel']]
 };
 export function drawGateMark(g,d,kind,t){
-  const special=['boss','elite','mid','rest','treasure','shop','workshop','forge'].includes(kind);
+  const special=['boss','elite','mid','rest','treasure','shop','workshop','forge','seal','event'].includes(kind);
   if(!special)return;
   const danger=['boss','elite','mid'].includes(kind),rest=kind==='rest',shop=kind==='shop'||kind==='workshop'||kind==='forge';
   const paint=danger?'#ff9a7d':rest?'#b0e2a5':shop?'#d8c1f8':'#ffd98a';
   g.push();g.translate(d.x-d.dx*.50,2.32+.04*Math.sin(t*2.0),d.z-d.dz*.50);
   g.rotateY(.52);g.scale(.9,.9,.9);
-  if(danger){
+  if(kind==='seal'){
+    g.taper(0,-.095,0,.014,.31,.20,'#d9a94e',4);
+    g.taper(0,.125,0,.31,.022,.24,'#ffe9a6',4);
+    g.ball(0,.015,.22,.054,.067,.028,'#fff4c0');
+  }else if(kind==='event'){
+    g.taper(0,-.135,0,.18,.24,.14,'#bea4e5',5);
+    g.taper(0,.075,0,.17,.007,.36,'#ede1fb',5);
+  }else if(danger){
     g.ball(0,0,0,.23,.20,.13,paint);g.box(0,-.14,.035,.25,.15,.13,paint);
     for(const s of [-1,1]){g.box(s*.089,.015,.12,.08,.055,.025,'#533441');g.beam(s*.16,.10,0,s*.28,.27,-.06,.050,paint);}
   }else if(rest){

@@ -25,6 +25,21 @@ function frustum(bottom,top,sides){
 class Builder{
   constructor(){this.m=identity();this.stack=[];this.a=new Float32Array(16384);this.n=0}
   reset(){this.n=0;this.m=identity();this.stack.length=0}
+  // The light pass interpolates intensity, so an edge at zero blends back into the scene.
+  glowMesh(points,intensities,color){
+    const need=this.n+points.length*6;
+    if(need>this.a.length){const next=new Float32Array(Math.max(this.a.length*2,need));next.set(this.a);this.a=next}
+    const m=this.m,c=rgb(color),out=this.a;
+    let k=this.n;
+    for(let i=0;i<points.length;i++){
+      const [x,y,z]=points[i],light=intensities[i];
+      out[k++]=m[0]*x+m[3]*y+m[6]*z+m[9];
+      out[k++]=m[1]*x+m[4]*y+m[7]*z+m[10];
+      out[k++]=m[2]*x+m[5]*y+m[8]*z+m[11];
+      out[k++]=c[0]*light;out[k++]=c[1]*light;out[k++]=c[2]*light;
+    }
+    this.n=k;
+  }
   push(){this.stack.push(this.m.slice())} pop(){this.m=this.stack.pop()||identity()}
   translate(x,y,z){const m=this.m;for(let i=0;i<3;i++)m[9+i]+=m[i]*x+m[i+3]*y+m[i+6]*z}
   scale(x,y,z){for(let i=0;i<3;i++){this.m[i]*=x;this.m[i+3]*=y;this.m[i+6]*=z}}
@@ -44,6 +59,44 @@ class Builder{
       for(let j=first;j<k;j+=6){a[j+3]=col[0]*shade;a[j+4]=col[1]*(shade*.94+.06);a[j+5]=col[2]*(shade*.84+.16)}
     }this.n=k
   }
+  mesh(positions,normals,indices,color){
+    const m=this.m,col=rgb(color),size=this.n+indices.length*6;
+    if(size>this.a.length){
+      const next=new Float32Array(Math.max(this.a.length*2,size));
+      next.set(this.a);
+      this.a=next;
+    }
+    const axisX=1/(m[0]**2+m[1]**2+m[2]**2||1);
+    const axisY=1/(m[3]**2+m[4]**2+m[5]**2||1);
+    const axisZ=1/(m[6]**2+m[7]**2+m[8]**2||1);
+    const lightX=(-.48*m[0]+.82*m[1]+.29*m[2])*axisX;
+    const lightY=(-.48*m[3]+.82*m[4]+.29*m[5])*axisY;
+    const lightZ=(-.48*m[6]+.82*m[7]+.29*m[8])*axisZ;
+    const scratchSize=positions.length*2;
+    if(!this.meshScratch||this.meshScratch.length<scratchSize)this.meshScratch=new Float32Array(scratchSize);
+    const vertices=this.meshScratch;
+    let offset=0;
+    for(let i=0;i<positions.length;i+=3){
+      const x=positions[i],y=positions[i+1],z=positions[i+2];
+      const nx=normals[i],ny=normals[i+1],nz=normals[i+2];
+      const n=Math.sqrt(nx*nx*axisX+ny*ny*axisY+nz*nz*axisZ)||1;
+      const light=(lightX*nx+lightY*ny+lightZ*nz)/n;
+      const key=Math.max(0,light),rim=Math.max(0,-light-.22);
+      const shade=.64+.54*key-.07*rim;
+      vertices[offset++]=m[0]*x+m[3]*y+m[6]*z+m[9];
+      vertices[offset++]=m[1]*x+m[4]*y+m[7]*z+m[10];
+      vertices[offset++]=m[2]*x+m[5]*y+m[8]*z+m[11];
+      vertices[offset++]=col[0]*shade+.022*rim;
+      vertices[offset++]=col[1]*(shade*.92+.08)+.037*rim;
+      vertices[offset++]=col[2]*(shade*.81+.19)+.067*rim;
+    }
+    let cursor=this.n;
+    for(const vertex of indices) {
+      const start=vertex*6;
+      for(let field=0;field<6;field++)this.a[cursor++]=vertices[start+field];
+    }
+    this.n=cursor;
+  }
   box(x,y,z,w,h,d,c){this.emit(cube,x,y,z,w,h,d,c)}
   ball(x,y,z,rx,ry,rz,c){this.emit(globe,x,y,z,rx,ry,rz,c)}
   taper(x,y,z,b,t,h,c,n=8){this.emit(frustum(b,t,n),x,y,z,1,h,1,c)}
@@ -55,35 +108,45 @@ export function createRenderer(canvas){
   const program=gl.createProgram();
   for(const [type,source] of [[gl.VERTEX_SHADER,'attribute vec3 aPos,aColor; uniform mat4 view; varying vec3 color,world; varying vec2 ndc; void main(){gl_Position=view*vec4(aPos,1.0);ndc=gl_Position.xy;color=aColor;world=aPos;}'],[gl.FRAGMENT_SHADER,`precision highp float;
 varying vec3 color,world; varying vec2 ndc;
-uniform float material,setting,seconds; uniform vec2 follow;
+uniform float material,setting,seconds;
+uniform vec2 follow;
+uniform vec3 lamps[4];
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 void main(){
+  if(material>1.5){gl_FragColor=vec4(color,1.);return;}
   vec3 c=color;
-  float grain=noise(world.xz*3.+world.y*1.5), cloud=noise(world.xz*.39);
   if(material>.5){
-    // Hand-painted colour variation in stone, mortar and islands of lantern light.
-    c*=.93+.11*cloud+.055*grain;
+    float grain=noise(world.xz*4.7+world.y*1.5), cloud=noise(world.xz*.39);
+    c*=.925+.13*cloud+.06*grain;
     if(setting>.5 && world.y>-.15 && world.y<.115){
       float row=floor(world.z/1.16);vec2 uv=vec2(world.x/1.84+mod(row,2.)*.5,world.z/1.16);
       uv+=.018*vec2(noise(world.xz*2.3),noise(world.zx*2.1));
       vec2 f=fract(uv);float edge=min(min(f.x,1.-f.x),min(f.y,1.-f.y));
       float grout=smoothstep(.008,.032,edge),lit=smoothstep(.01,.03,f.y)*(1.-smoothstep(.03,.055,f.y));
-      c*=.76+.17*grout+.12*hash(floor(uv))+.07*lit;
+      float erosion=smoothstep(.32,.70,noise(world.xz*1.38));
+      c*=.74+.19*grout+.135*hash(floor(uv))+.09*lit-.04*erosion;
     }
     if(setting<.5 && world.y< -1.4){
       float wave=sin(world.x*1.9+world.z*.6+seconds*.86+noise(world.xz*.46)*3.);
       c=mix(c,vec3(.27,.54,.64),.34*pow(max(0.,wave),8.));
     }
-    if(setting>.5){
-      float lightA=exp(-.12*dot(world.xz-vec2(-3.,4.9),world.xz-vec2(-3.,4.9)));
-      float lightB=exp(-.13*dot(world.xz-vec2(3.,4.9),world.xz-vec2(3.,4.9)));
-      float pool=lightA+lightB;
-      vec3 env=setting>1.5?vec3(.70,.79,.91):vec3(.78,.86,.96);
-      c=c*env + vec3(.115,.057,.007)*pool;
-      c*=.91+.11*cloud;
+  } else {c*=1.065;}
+  if(setting>.5){
+    float warmth=0.;
+    for(int i=0;i<4;i++){
+      vec2 offset=world.xz-lamps[i].xy;
+      float fall=max(0.,1.-.084*dot(offset,offset)-.038*abs(world.y-.8));
+      warmth+=fall*fall*lamps[i].z;
     }
-  } else {c*=1.045;}
+    vec2 relative=world.xz-follow;
+    float haze=min(.35,.0024*dot(relative,relative))*(1.-smoothstep(-2.,3.3,world.y));
+    vec3 env=setting>1.5?vec3(.73,.80,.955):vec3(.87,.91,1.01);
+    float tint=material>.5?1.:.48;
+    c=mix(c,c*env,tint);
+    c=mix(c,vec3(.065,.093,.143),haze*tint);
+    c+=vec3(.132,.064,.021)*min(1.4,warmth)*tint;
+  }
   float falloff=dot(ndc*vec2(.77,.9),ndc*vec2(.77,.9));
   c*=1.-.19*min(1.3,falloff);
   c+=vec3(.011,.013,.021);
@@ -95,18 +158,40 @@ void main(){
   const pos=gl.getAttribLocation(program,'aPos'),col=gl.getAttribLocation(program,'aColor'),view=gl.getUniformLocation(program,'view');
   gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(col);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   const material=gl.getUniformLocation(program,'material'),setting=gl.getUniformLocation(program,'setting'),seconds=gl.getUniformLocation(program,'seconds');
-  const b=new Builder(),staticBuf=gl.createBuffer(),liveBuf=gl.createBuffer();let bakedId=null,bakedCount=0,mat=new Float32Array(16);
+  const follow=gl.getUniformLocation(program,'follow'),lamps=gl.getUniformLocation(program,'lamps[0]');
+  const lightData=new Float32Array(12);
+  const b=new Builder(),staticBuf=gl.createBuffer(),liveBuf=gl.createBuffer(),lightBuf=gl.createBuffer();let bakedId=null,bakedCount=0,mat=new Float32Array(16);
   function buffer(buf,build,usage){gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,build.a.subarray(0,build.n),usage);return build.n/6}
   function draw(buf,n){if(!n)return;gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(col,3,gl.FLOAT,false,24,12);gl.drawArrays(gl.TRIANGLES,0,n)}
-  function render(cam,key,staticScene,actors){
+  function render(cam,key,staticScene,actors,lightScene){
     const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight),dpr=Math.min(1.7,window.devicePixelRatio||1,1600/w);
     const cw=Math.round(w*dpr),ch=Math.round(h*dpr);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
     gl.viewport(0,0,cw,ch);gl.clearColor(.043,.058,.079,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const eye=cam.direction||[.58,1.06,1],forward=norm(...eye),right=norm(...cross([0,1,0],forward)),up=cross(forward,right);
     const center=[cam.x||0,cam.y||0,cam.z||0],sy=2/(cam.size||13),sx=sy*h/w;
+    gl.uniform2f(follow,center[0],center[2]);
+    lightData.fill(0);
+    if(cam.lights?.length){
+      const near=cam.lights.map(p=>({p,d:(p.x-center[0])**2+(p.z-center[2])**2})).sort((a,b)=>a.d-b.d).slice(0,4);
+      near.forEach(({p},i)=>{
+        lightData[i*3]=p.x;
+        lightData[i*3+1]=p.z;
+        lightData[i*3+2]=.87+.13*Math.sin(performance.now()*.008+p.x);
+      });
+    }
+    gl.uniform3fv(lamps,lightData);
     mat.set([right[0]*sx,up[0]*sy,-forward[0]/90,0, right[1]*sx,up[1]*sy,-forward[1]/90,0, right[2]*sx,up[2]*sy,-forward[2]/90,0, -dot(right,center)*sx,-dot(up,center)*sy,dot(forward,center)/90,1]);gl.uniformMatrix4fv(view,false,mat);
     if(bakedId!==key){b.reset();staticScene(b);bakedCount=buffer(staticBuf,b,gl.STATIC_DRAW);bakedId=key}gl.uniform1f(setting,cam.setting??0);gl.uniform1f(seconds,(performance.now()/1000)%512);gl.uniform1f(material,1);draw(staticBuf,bakedCount);gl.uniform1f(material,0);
-    b.reset();actors(b);draw(liveBuf,buffer(liveBuf,b,gl.DYNAMIC_DRAW))
+    b.reset();actors(b);draw(liveBuf,buffer(liveBuf,b,gl.DYNAMIC_DRAW));
+    if(lightScene){
+      b.reset();lightScene(b);
+      if(b.n){
+        gl.uniform1f(material,2);
+        gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
+        draw(lightBuf,buffer(lightBuf,b,gl.DYNAMIC_DRAW));
+        gl.depthMask(true);gl.disable(gl.BLEND);
+      }
+    }
   }
   return {render,project(x,y,z){return {x:(1+mat[0]*x+mat[4]*y+mat[8]*z+mat[12])*canvas.clientWidth/2,y:(1-mat[1]*x-mat[5]*y-mat[9]*z-mat[13])*canvas.clientHeight/2}}}
 }

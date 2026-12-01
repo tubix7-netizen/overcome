@@ -124,9 +124,9 @@
 <svg class="title-sigil" viewBox="0 0 110 38" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1"><path d="M3 22h24l7-4 9 3m24 0 9-3 7 4h24M18 26h10l6-3m42 0 6 3h10M55 2l6 12-6 21-6-21Z"/><path d="M55 8v20m-11-8 11 4 11-4"/><circle cx="55" cy="17" r="11" stroke-dasharray="2 3"/></g></svg>
 <div class="title-first"><i></i>We Are<i></i></div><h1>Overcomers</h1><div class="ko-title">이기는 자</div></div>
 <nav class="title-nav" aria-label="메인 메뉴">
-<button id="play" class="play primary"><svg class="icon"><use href="#ico-sword"/></svg><span>바로 하기</span><span class="play-diamond" aria-hidden="true"></span></button>
-<button id="slots" class="slot-button"><svg class="icon"><use href="#ico-slots"/></svg>기록 고르기</button>
-<div class="title-tools"><button id="guide"><svg class="icon"><use href="#ico-book"/></svg>게임 방법</button><i aria-hidden="true"></i><button id="settings"><svg class="icon"><use href="#ico-settings"/></svg>설정</button></div>
+<button id="newGame" class="play primary"><svg class="icon" aria-hidden="true"><use href="#ico-sword"/></svg><span>새로 하기</span></button>
+<button id="continueGame" class="play secondary"><svg class="icon" aria-hidden="true"><use href="#ico-slots"/></svg><span>이어하기</span></button>
+<div class="title-tools"><button id="settings"><svg class="icon" aria-hidden="true"><use href="#ico-settings"/></svg>설정</button><i aria-hidden="true"></i><button id="guide"><svg class="icon" aria-hidden="true"><use href="#ico-book"/></svg>게임 방법</button></div>
 </nav></div>
 <button id="fullscreen" class="screen-action" aria-label="전체 화면" title="전체 화면"><svg class="icon"><use href="#ico-full"/></svg></button>
 </section>
@@ -139,7 +139,8 @@
 <button id="pause" class="screen-action" aria-label="일시 정지"><svg class="icon"><use href="#ico-pause"/></svg></button></div>
 </section>
 <section id="controls" hidden aria-label="조작">
-<div id="joystick" aria-label="이동 조이스틱"><div class="stick-ring"></div><i id="stick"></i></div>
+<div id="joystickZone" role="group" aria-label="이동 조이스틱 영역"></div>
+<div id="joystick" aria-hidden="true" hidden><div class="stick-ring"></div><i id="stick"></i></div>
 <div class="action-pad"><button id="mobility" class="control-button" aria-label="이동기"><svg class="icon"><use href="#ico-boot"/></svg><span id="mobilityLabel">달리기</span></button><button id="attack" class="control-button" aria-label="공격"><svg class="icon"><use href="#ico-sword"/></svg><span>공격</span></button></div>
 <div class="skill-pad"><button id="skill1" class="skill-button" aria-label="첫 번째 기술">기술 Ⅰ</button><button id="skill2" class="skill-button" aria-label="두 번째 기술">기술 Ⅱ</button></div>
 <button id="potion" class="potion-button" aria-label="회복 물약">물약</button>
@@ -148,14 +149,10 @@
 <section id="caption" hidden aria-live="polite" aria-label="대사"><div class="dialogue-wrap"><div id="captionSpeaker"></div><div id="captionText"></div></div></section>
 <button id="skip" hidden class="screen-action">건너뛰기</button>
 <div id="toast" role="status" hidden></div>
-<section id="panel" hidden aria-labelledby="panelTitle"><div class="panel-card">
+<section id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="panelTitle"><div class="panel-frame"><div class="panel-card">
 <div class="panel-top"><span id="panelKicker"></span><button id="panelBack" class="screen-action" aria-label="뒤로"><svg class="icon"><use href="#ico-back"/></svg></button></div>
 <h2 id="panelTitle"></h2><div id="panelBody"></div><div id="panelActions"></div>
-</div></section>
-<div id="rotation" role="status" aria-live="polite"><div class="rotation-inner">
-<svg viewBox="0 0 92 80" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="25" y="8" width="28" height="46" rx="4" transform="rotate(-26 39 31)" opacity=".38"/><rect x="31" y="42" width="48" height="27" rx="4"/><path d="M71 52v7m-8-26c4-8 1-16-6-21m1 9-2-10 10 1"/></g></svg>
-<strong>휴대폰을 가로로 돌려주세요</strong><p>가로 화면으로 순례를 시작합니다.</p>
-</div></div>
+</div></div></section>
 </main>
 <script>
 (() => {

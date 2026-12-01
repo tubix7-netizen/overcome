@@ -1,4 +1,5 @@
-// Hand-authored low-poly characters. Y is up; every skeleton faces +Z at rest.
+// Y is up and each character faces +Z at rest.
+import {drawAdventurer,drawSpectralHound,drawStoneGuard} from './sculpt.js';
 const TAU = Math.PI * 2;
 const INK = '#252834';
 const GOLD = '#e7bc69';
@@ -337,85 +338,12 @@ function humanoid(g,a,t){
     arms(g,p,a,-1,gait,t);arms(g,p,a,1,-gait,t);
   },m*.080+dash*.35+clamp(a.hit)*-.06,Math.sin(atk*Math.PI)*-.34, sway*(1-m)+gait*.033+wind*.047);
 }
-function shade(g,a,t){
-  // Low-slung spectral jackal, serrated mane and trailing sickle tail.
-  const m=clamp(a.move), step=Math.sin((a.phase||0)*TAU)*m;
-  const rush=Math.sin(clamp(a.attack)*Math.PI), wind=clamp(a.windup);
-  const night='#3a3449',mid='#63506a',hi='#85748a',ember='#f1a675';
-  g.translate(0,Math.abs(step)*.05,0);
-  g.ball(0,.71,0,.26,.27,.51,mid);
-  for(const s of [-1,1])for(const f of [-1,1]){
-    const z=f*.31;
-    node(g,s*(f>0?.18:.16),.69,z,()=>{
-      g.beam(0,0,0,s*.031,-.278,-f*.067,.082,night);
-      node(g,s*.031,-.278,-f*.067,()=>{
-        g.beam(0,0,0,0,-.287,f*.095,.048,mid);
-        g.ball(0,-.305,.092,.078,.051,.12,night);
-        g.taper(s*.038,-.32,.155,.024,.008,.052,ember,4);
-      },Math.max(0,step*s*f)*.43);
-    },step*s*f*.62);
-  }
-  node(g,0,.73,.29,()=>{
-    g.ball(0,.147,.04,.243,.244,.258,mid);
-    g.ball(0,.206,.264,.192,.154,.217,night);
-    g.ball(0,.16,.451,.108,.09,.153,mid);
-    g.box(0,.167,.584,.125,.085,.047,night);
-    for(const s of [-1,1]){
-      g.tri([s*.076,.32,.231,s*.219,.269,.16,s*.215,.56,.094],mid);
-      g.tri([s*.100,.319,.242,s*.200,.302,.174,s*.201,.49,.128],hi);
-      g.beam(s*.063,.251,.426,s*.151,.279,.371,.019,ember);
-      g.taper(s*.07,.080,.456,.002,.022,.093,'#dac8b5',4);
-      g.tri([s*.12,.25,-.03,s*.25,.16,.02,s*.34,-.08,-.16],hi);
-    }
-  },wind*.28-rush*.38);
-  for(let i=0;i<4;i++){
-    const z=.22-i*.139;g.tri([-.050,.875,z+.10,0,1.12-i*.029,z-.124,.052,.90,z+.03],hi);
-  }
-  const x=Math.sin(t*3)*.16;
-  g.beam(0,.73,-.385,x,.86,-.66,.072,mid);
-  g.beam(x,.86,-.66,x*1.22,1.015,-.78,.048,night);
-  g.tri([x*1.22-.033,1.01,-.76,x*1.22+.044,1.005,-.79,x*1.4,1.18,-.825],hi);
-}
-function warden(g,a,t){
-  // Basalt sentinel, top-heavy with inset gold eye and a hollow segmented core.
-  const move=clamp(a.move),step=Math.sin((a.phase||0)*TAU)*move;
-  const atm=Math.sin(clamp(a.attack)*Math.PI), wind=clamp(a.windup);
-  const rock='#524e56',light='#80756d',dark='#343442',gold='#d4a970',seam='#f3b06e';
-  g.translate(0,Math.abs(step)*.033,0);
-  for(const s of [-1,1]){
-    node(g,s*.22,.83,0,()=>{
-      g.taper(0,-.15,0,.123,.160,.31,dark,5);
-      g.taper(0,-.48,0,.157,.138,.32,light,6);
-      g.box(0,-.45,.133,.09,.22,.04,rock);
-      g.ball(0,-.706,.069,.18,.114,.244,rock);
-    },step*s*.47);
-  }
-  g.taper(0,.86,0,.236,.262,.29,dark,6);
-  g.taper(0,1.04,0,.261,.304,.195,gold,6);
-  ringMesh(g,[[1.06,.31,.22],[1.40,.50,.32],[1.67,.47,.29],[1.73,.32,.19]],rock,6);
-  g.tri([-.40,1.58,.231,-.13,1.34,.315,0,1.55,.335],light);
-  g.tri([0,1.55,.335,.13,1.34,.315,.40,1.58,.231],light);
-  kite(g,0,1.447,.336,.069,.094,seam);
-  for(const s of [-1,1]){
-    node(g,s*.44,1.52,0,()=>{
-      g.ball(s*.026,.048,0,.225,.205,.246,light);
-      g.taper(0,-.17,0,.132,.154,.244,dark,6);
-      g.taper(0,-.40,0,.189,.157,.31,rock,5);
-      g.taper(0,-.29,0,.18,.161,.063,gold,5);
-      g.box(0,-.62,.022,.258,.197,.245,light);
-    },step*s*.31-(s>0?wind*.77+atm*1.18:.03),0,s*(.10+atm*.12));
-  }
-  g.ball(0,1.843,0,.217,.216,.201,dark);
-  g.taper(0,1.976,-.003,.237,.141,.139,light,5);
-  g.box(0,1.866,.178,.225,.046,.046,seam);
-  g.box(0,1.826,.183,.071,.123,.061,rock);
-  for(const s of [-1,1])g.taper(s*.123,2.085,-.04,.052,.008,.202,gold,5);
-}
 export function drawModel(g,a,t=0){
   const yaw=Number.isFinite(a.angle)?a.angle:0;
   node(g,a.x||0,a.y||0,a.z||0,()=>{
-    if(a.role==='shade')shade(g,a,t);
-    else if(a.role==='warden')warden(g,a,t);
+    if(a.role==='shade')drawSpectralHound(g,a,t);
+    else if(a.role==='warden')drawStoneGuard(g,a,t);
+    else if(['hero','seer','old_self'].includes(a.role))drawAdventurer(g,a,t);
     else if(a.role==='dragon')dragon(g,a,t);
     else if(a.role==='serpent')serpent(g,a,t);
     else if(a.role==='sin')sinCore(g,a,t);
@@ -530,16 +458,12 @@ function diadem(g,p){
 const regal={
   jezebel:{...styles.balaam,tunic:'#79376c',light:'#b46f9b',dark:'#482e52',cloak:'#ccc6ad',shaded:'#938b7b',hair:'#32272f',trim:'#efc780'},
   harlot:{...styles.balak,tunic:'#ad3e50',light:'#d26a70',dark:'#652e46',cloak:'#8f5176',shaded:'#62435c',hair:'#4b3139',trim:'#efc878'},
-  old_self:{...styles.hero,tunic:'#414354',dark:'#2a2b39',light:'#757384',cloak:'#807684',shaded:'#504a61',trim:'#b999ab',skin:{base:'#927c82',light:'#af979b',shadow:'#705b69'}},
   eighth_king:{...styles.balak,tunic:'#4d445f',light:'#786584',dark:'#322d40',cloak:'#a35b55',shaded:'#794749',trim:'#e3bd83'},
   fallen_angel:{...styles.nicolas,tunic:'#677089',light:'#99a3a9',dark:'#424154',cloak:'#828398',shaded:'#5a566b',hair:'#d8cdb6',trim:'#ceb283'},
   ten_kings:{...styles.balak,tunic:'#6c5146',light:'#a88b67',dark:'#493c3d',cloak:'#71515a',trim:'#edc684'}
 };
 function courtModel(g,a,t){
   const R=a.role;
-  if(R==='old_self'){
-    humanoid(g,{...a,role:'hero',palette:regal.old_self},t);return;
-  }
   if(R==='fallen_angel'){
     for(const s of [-1,1])talonWing(g,s,1.44,Math.sin(t*1.6)*.075,true);
     humanoid(g,{...a,role:'balak',palette:regal.fallen_angel},t);

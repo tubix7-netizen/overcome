@@ -82,12 +82,12 @@ function outsideHeight(x,z,wx,wz,village){
   return -.36-Math.min(off*.27,2.2)+shore*clamp(off*.2,0,1)+highlands*(5.5+1.6*Math.sin(x*.27));
 }
 function foundation(g,w,r,village){
-  const wx=village?17.3:10.55,wz=village?13.65:8.55;
+  const wx=w.bounds.halfX+(village?.20:.05),wz=w.bounds.halfZ+(village?.20:.05);
   const altitude=(x,z)=>outsideHeight(x,z,wx,wz,village);
   const land=['#4a6261','#58716a','#4f6b65','#62786b','#4d6568','#5b7070'];
   const deep=['#314858','#405866','#3d5363','#364d57'];
   const continent=(x,z)=> {
-    if(village && x>22+Math.sin(z*.23)*1.9 && z>3)return choose(deep,r);
+    if(village && x>wx+2+Math.sin(z*.23)*1.9 && z>3)return choose(deep,r);
     if(!village)return choose(w.church==='pergamum'?['#424556','#4c495a','#3d4856','#444e55']:deep,r);
     const h=clamp(Math.floor(2.6+1.3*Math.sin(.18*x)-1.1*Math.cos(.31*z)),0,5);
     return land[h];
@@ -111,8 +111,8 @@ function foundation(g,w,r,village){
   }
   // Clustered silhouette with different height bands. Foreground stays below knee height.
   const clusters=village?[
-    [-20,-11,4],[-16,-17,6],[-8,-17,5],[2,-18,4],[11,-17,6],[20,-11,4],
-    [-20,-1,6],[-20,7,4],[19,2,4],[-15,16,2],[-2,17,1],[15,16,1],[-29,-24,4],[25,-24,5]
+    [-28,-18,5],[-22,-23,6],[-12,-24,5],[-2,-24,4],[10,-24,6],[25,-23,4],
+    [-29,-10,6],[-29,6,4],[28,-2,4],[-23,23,3],[-6,23,3],[15,23,1],[-32,-29,4],[28,-26,5]
   ]:[[-14,-10,3],[-6,-13,2],[5,-14,2],[14,-11,3],[-14,3,2],[14,3,1]];
   for(const [cx,cz,n] of clusters){
     for(let i=0;i<n;i++){
@@ -136,22 +136,26 @@ function oldStoneRoad(g,x,z,w,d,r){
     patch(g,xx+offset,.056,zz,.44*unit,.41*depth,tints,r,6,.13);
   }
 }
-function villageLand(g,r,altitude) {
+function villageLand(g,r,altitude,bounds) {
   // Ochre paving survives on raised roads; the ground between them is cool earth.
   const dirt=['#58695f','#617265','#62766a','#718173','#777f6d','#7e8171'];
   const tint=(x,z)=>{
     const v=Math.sin(x*.28+z*.17)+.7*Math.sin(z*.51-x*.10);
     return dirt[clamp(Math.round((v+1.70)*1.42),0,5)];
   };
-  gridSurface(g,range(-17.25,17.25,2.15),range(-13.55,13.55,2.05),()=>.010,tint,r,.49);
-  oldStoneRoad(g,0,.5,3.40,24.5,r);oldStoneRoad(g,0,-4.15,28.2,3.03,r);
+  const {halfX,halfZ}=bounds;
+  gridSurface(g,range(-halfX,halfX,2.15),range(-halfZ,halfZ,2.05),()=>.010,tint,r,.49);
+  oldStoneRoad(g,0,.1,3.40,39.4,r);oldStoneRoad(g,0,-4.15,48.1,3.03,r);
+  oldStoneRoad(g,-17.6,4.8,2.38,15.2,r);oldStoneRoad(g,19.6,5.1,2.33,18.7,r);
+  oldStoneRoad(g,-8.2,-15.4,2.12,4.2,r);oldStoneRoad(g,8.6,-14.0,2.28,5.4,r);
+  oldStoneRoad(g,-9.6,13.3,1.98,4.4,r);oldStoneRoad(g,13.3,12.87,8.8,2.1,r);
   // Crescent of herringbone inlay at the central plaza, defining a place to gather.
   for(let i=0;i<48;i++){
     const angle=i*TAU/48,rr=2.60+(i%2)*.19;
     const x=Math.sin(angle)*rr,z=1+Math.cos(angle)*rr;
     patch(g,x,.068,z,.15,.12,i%5===0?'#c39d62':'#84938a',r,4,.05);
   }
-  for(const [x,z,rx,rz] of [[-4.2,-.3,2.3,1.36],[-11,6.5,3.1,2.6],[7.5,9,2.8,1.95],[12.5,4.3,2.7,2.45],[-10,-9.5,3.7,1.7],[-14,9,1.84,1.03],[13,-10,2.8,1.92],[-7,-8.6,1.52,1.16]]){
+  for(const [x,z,rx,rz] of [[-4.2,-.3,2.3,1.36],[-11,6.5,3.1,2.6],[7.5,9,2.8,1.95],[12.5,4.3,2.7,2.45],[-10,-9.5,3.7,1.7],[-14,9,1.84,1.03],[13,-10,2.8,1.92],[-7,-8.6,1.52,1.16],[-21.7,-14.4,2.85,2.8],[-21.3,14.6,2.5,2.3],[7.2,16.2,3.4,2.05],[20.2,-10.0,4.0,2.6],[15.7,-17,2.38,1.7]]){
     patch(g,x,.02,z,rx,rz,'#51665b',r,13,.35);
     for(let j=0;j<6;j++){
       const a=r()*TAU,u=x+Math.sin(a)*rx*.90,v=z+Math.cos(a)*rz*.85;
@@ -169,7 +173,7 @@ function villageLand(g,r,altitude) {
   }
   // Terraced rows of vines mark the agricultural land beyond the chapel.
   for(let row=0;row<3;row++){
-    const z=-19.3-row*1.70;
+    const z=-23.3-row*1.70;
     for(let i=-5;i<=4;i++){
       const x=i*1.18+2,y=altitude(x,z);
       g.beam(x,y,z,x,y+.94,z,.07,'#76654d');
@@ -183,7 +187,7 @@ function villageLand(g,r,altitude) {
   // Quay and sunlit wakes on the part of the coast visible from the eastern gate.
   const waves=['#527579','#628088','#7a9393','#4b6d77'];
   for(let i=0;i<46;i++){
-    const x=22+r()*18,z=3+r()*29,y=altitude(x,z)+.12;
+    const x=halfX+3+r()*18,z=3+r()*29,y=altitude(x,z)+.12;
     g.tri([x,y,z,x+1.2+r()*1.1,y,z+.09,x+.35,y,z+.14],choose(waves,r));
   }
 }
@@ -222,8 +226,8 @@ function dungeonRuins(g,w,r,altitude){
 }
 export function drawScenery(g,world){
   if(!world)return;
-  const village=world.kind==='village',r=rng((village?'harbour':world.church)+'/'+world.id+'/'+world.kind);
+  const village=world.kind==='village',r=rng((village?'harbour':world.church)+'/'+world.id+'/'+world.kind+'/'+(world.layoutSeed??'classic'));
   const altitude=foundation(g,world,r,village);
-  if(village)villageLand(g,r,altitude);
+  if(village)villageLand(g,r,altitude,world.bounds);
   else dungeonRuins(g,world,r,altitude);
 }

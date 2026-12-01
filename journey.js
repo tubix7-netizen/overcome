@@ -1,5 +1,6 @@
 import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, EVOLUTION, PROMISES, weaponLabels } from './campaign.js';
 import { applyStartingGrowth, grantRoomGrowth, rollOmen } from './growth.js';
+import { awardAmbush, chooseEncounter, encounterDetails, encounterIds, encounterOptions } from './encounters.js';
 export { PROMISES };
 
 const hpGifts = {fruit:10,crown:15,white_robe:12,pillar:18,new_person:15};
@@ -7,7 +8,7 @@ const powerGifts = {seal:3,throne:5};
 const allGifts = new Set(Object.values(PROMISES).flat().map(g => g.id));
 const sumGifts = (promises, values) => promises.reduce((n,id) => n+(values[id] || 0),0);
 const validPhases = new Set(['hub','map','combat','reward','class','complete','defeat']);
-const validKinds = new Set(['entry','normal','elite','mid','rest','treasure','shop','workshop','boss']);
+const validKinds = new Set(['entry','normal','elite','mid','rest','treasure','shop','workshop','event','boss']);
 const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const clampInt = (n, min, max, fallback=min) => Number.isFinite(n) ? Math.max(min,Math.min(max,Math.floor(n))) : fallback;
 
@@ -51,50 +52,62 @@ function adjacent(id) {
   return result;
 }
 
-function connected(cells) {
-  const seen = new Set([0]);
-  const queue = [0];
-  for (let i = 0; i < queue.length; i++) {
-    for (const id of adjacent(queue[i])) {
-      if (cells.has(id) && !seen.has(id)) {
-        seen.add(id);
-        queue.push(id);
-      }
-    }
-  }
-  return seen.size === cells.size;
+function seeded(seed) {
+  let value=seed;
+  return () => ((value=(Math.imul(value,1664525)+1013904223)>>>0)/4294967296);
 }
 
-// x+y gives distance along the bottom-to-top diagonal of the pilgrimage map.
-function makeMap(rank, random) {
-  const cells = new Set(Array.from({length: 16}, (_, id) => id));
-  const candidates = shuffle([...cells].filter(id => ![0, 1, 4, 15].includes(id)), random);
-  const size = 11 + Math.floor(random() * 6);
-  for (const id of candidates) {
-    if (cells.size <= size) break;
-    cells.delete(id);
-    if (!connected(cells)) cells.add(id);
+// A north/east trail always connects the two corners. Side paths hold the optional rewards.
+function makeMap(rank, seed) {
+  const random=seeded(seed),spine=[0];
+  for (const step of shuffle([1,1,1,4,4,4],random)) spine.push(spine[spine.length-1]+step);
+  const graph=new Map(spine.map(id=>[id,new Set()]));
+  const connect=(a,b)=>{graph.get(a).add(b);graph.get(b).add(a);};
+  for (let i=1; i<spine.length; i++) connect(spine[i-1],spine[i]);
+  const size=12+Math.floor(random()*5);
+  while (graph.size<size) {
+    const edges=[];
+    for (const source of graph.keys()) {
+      if (source===15) continue;
+      for (const target of adjacent(source)) if (!graph.has(target)) edges.push([source,target]);
+    }
+    const [source,target]=edges[Math.floor(random()*edges.length)];
+    graph.set(target,new Set());
+    connect(source,target);
   }
-  const pool = shuffle([...cells].filter(id => id !== 0 && id !== 15), random);
+  // At most one alternate loop, away from the exit. The final door still takes the warder's seal.
+  const alternate=shuffle([...graph.keys()].flatMap(a=>adjacent(a).filter(b=>a<b&&b!==15&&graph.has(b)&&!graph.get(a).has(b)).map(b=>[a,b])),random)[0];
+  if (alternate && random()<.62) connect(...alternate);
   const kinds = new Map([[0, 'entry'], [15, 'boss']]);
+  const sealRoomId=spine[2+Math.floor(random()*2)];
+  kinds.set(sealRoomId,'elite');
+  const mainEvent=spine[4+Math.floor(random()*2)];
+  kinds.set(mainEvent,'event');
+  if(rank>0)kinds.set(spine[5]===mainEvent?spine[4]:spine[5],'mid');
+  const pool=shuffle([...graph.keys()].filter(id=>!kinds.has(id)&&!spine.includes(id)),random);
   function place(kind, condition) {
+    if (!pool.length) return;
     const index = pool.findIndex(condition);
     const id = pool.splice(index < 0 ? 0 : index, 1)[0];
     kinds.set(id, kind);
   }
   const depth = id => id % 4 + Math.floor(id / 4);
-  place('elite', id => depth(id) === 2);
-  if (rank > 0) place('mid', id => depth(id) >= 3 && depth(id) <= 5);
+  place('event', id => depth(id) >= 2);
   place('rest', id => depth(id) >= 3);
   place('treasure', id => depth(id) >= 2);
   place('shop', id => depth(id) >= 2);
   place('workshop', id => depth(id) >= 2);
-  const rooms = [...cells].sort((a,b) => a-b).map(id => ({
-    id, x: id % 4, y: Math.floor(id / 4), kind: kinds.get(id) || 'normal',
-    omen: rollOmen(kinds.get(id) || 'normal',random),
-    cleared: id === 0, neighbors: adjacent(id).filter(n => cells.has(n))
-  }));
-  return {rooms, current: 0, checkpoint: 0};
+  const eventDeck=shuffle(encounterIds.slice(),random);
+  const rooms=[...graph.keys()].sort((a,b)=>a-b).map(id=>{
+    const kind=kinds.get(id)||'normal';
+    return {
+      id,x:id%4,y:Math.floor(id/4),kind,omen:rollOmen(kind,random),
+      layoutSeed:Math.floor(random()*0x100000000),
+      ...(kind==='event'?{event:{id:eventDeck.pop(),status:'ready'}}:{}),
+      cleared:id===0,neighbors:[...graph.get(id)]
+    };
+  });
+  return {seed,rooms,sealRoomId,current:0,checkpoint:0};
 }
 
 export function availableAreas(state) {
@@ -110,7 +123,7 @@ export function startChurch(state, church, random = Math.random) {
   const run = state.run;
   if (!availableAreas(state).includes(church)) return false;
   run.church = church;
-  run.map = makeMap(run.clearedChurches.length, random);
+  run.map = makeMap(run.clearedChurches.length, Math.floor(random()*0x100000000)>>>0);
   run.phase = 'map';
   return true;
 }
@@ -119,11 +132,28 @@ function currentRoom(run) {
   return run.map?.rooms.find(room => room.id === run.map.current);
 }
 
+export function bossSealStatus(state) {
+  const map=state.run.map;
+  const room=map?.rooms.find(item=>item.id===map.sealRoomId);
+  return {roomId:room?.id,locked:!!room&&!room.cleared,left:room&&!room.cleared?1:0};
+}
+
 export function availableRooms(state) {
   const run = state.run;
   const current = currentRoom(run);
   if (!current || run.phase !== 'map') return [];
-  return run.map.rooms.filter(room => current.neighbors.includes(room.id));
+  const {locked}=bossSealStatus(state);
+  return run.map.rooms.filter(room => current.neighbors.includes(room.id)&&(!locked||room.kind!=='boss'));
+}
+
+export function eventOptions(state) {
+  const run=state.run;
+  return run.phase==='map' ? encounterOptions(run,currentRoom(run)?.event) : null;
+}
+
+export function resolveEvent(state,choice) {
+  const run=state.run;
+  return run.phase==='map' ? chooseEncounter(run,currentRoom(run)?.event,choice) : null;
 }
 
 export function visitRoom(state, id) {
@@ -152,7 +182,13 @@ export function clearRoom(state, remainingHp) {
   room.cleared = true;
   run.map.checkpoint = room.id;
   run.battleWins++;
-  grantRoomGrowth(state,room);
+  if (room.event?.status==='active') {
+    room.eventResult=awardAmbush(run,room.event);
+    if (!room.growthClaimed) {
+      grantRoomGrowth(state,{...room,kind:'normal'});
+      room.growthClaimed=true;
+    }
+  } else grantRoomGrowth(state,room);
   if (['elite', 'mid', 'boss'].includes(room.kind)) run.wings = true;
   run.phase = room.kind === 'boss' ? 'reward' : 'map';
   return true;
@@ -311,7 +347,16 @@ export function normalizeState(raw) {
   }
   if (['map','reward','combat'].includes(run.phase)) {
     if (!Object.hasOwn(CAMPAIGN,run.church) || !validMap(run.map)) return null;
-    run.map={...run.map,checkpoint:run.map.checkpoint??0,rooms:run.map.rooms.map(q=>({...q,x:q.id%4,y:Math.floor(q.id/4)}))};
+    run.map={...run.map,checkpoint:run.map.checkpoint??0,rooms:run.map.rooms.map(q=>{
+      const room={...q,x:q.id%4,y:Math.floor(q.id/4)};
+      if (!Number.isSafeInteger(room.layoutSeed) || room.layoutSeed<0 || room.layoutSeed>0xffffffff) delete room.layoutSeed;
+      if (room.kind==='event') {
+        const id=encounterDetails(q.event?.id)?q.event.id:'lamp';
+        room.event={id,status:q.event?.status==='spent'?'spent':'ready'};
+      } else delete room.event;
+      return room;
+    })};
+    if (!run.map.rooms.some(q=>q.id===run.map.sealRoomId&&q.kind==='elite')) delete run.map.sealRoomId;
     if (run.phase==='combat') {run.map.current=run.map.checkpoint;run.phase='map';}
     if (run.phase==='reward' && !run.map.rooms.some(q=>q.id===run.map.current&&q.kind==='boss'&&q.cleared)) return null;
   } else {run.church=null;run.map=null;}
@@ -324,6 +369,8 @@ export function saveSlot(slot, state) {
   // Serialize a checkpoint, never a fight without its actors and timers.
   const saved = JSON.parse(JSON.stringify(state));
   if (saved.run.phase === 'combat') {
+    const room=currentRoom(saved.run);
+    if (room.event?.status==='active') room.event.status='ready';
     saved.run.map.current = saved.run.map.checkpoint;
     saved.run.phase = 'map';
   }
@@ -352,5 +399,21 @@ export function loadSlot(slot) {
     return normalizeState(state);
   } catch {
     return null;
+  }
+}
+
+export function deleteSlot(slot) {
+  const key = slotKeys.get(slot);
+  if (!key) return false;
+  try {
+    const store = globalThis.localStorage;
+    // Remember this deletion so a save from an older release cannot return.
+    store.setItem(key + '.deleted', '1');
+    store.removeItem('wao_slot' + slot);
+    store.removeItem(key);
+    sessionSlots.delete(key);
+    return true;
+  } catch {
+    return false;
   }
 }
