@@ -6,7 +6,7 @@ import {drawModel} from './models.js';
 import {makeWorld} from './world.js';
 import {drawScenery} from './scenery.js';
 import {createFight} from './fight.js';
-import {drawFx,drawLightFx,shadow,drawLoot,paintMap} from './effects.js';
+import {drawFx,drawLightFx,combatLights,shadow,drawLoot,paintMap} from './effects.js';
 import {introLength,renderIntro} from './cinema.js';
 import {endingLength,renderEnding} from './ending.js';
 import {confrontations,drawGateMark,drawHealth} from './direction.js';
@@ -22,6 +22,7 @@ import {loadSlot,saveSlot,deleteSlot,newGame,startChurch,visitRoom,clearRoom,cla
 const $=id=>document.getElementById(id);
 const screenShape=matchMedia('(orientation: portrait)');
 const game=$('game');
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 migrateLegacySlots();
 const churchNames=Object.fromEntries(Object.entries(CAMPAIGN).map(([id,area])=>[id,area.name]));
 const rooms={entry:'순례길 입구',normal:'순례길',elite:'정예의 방',mid:'파수꾼의 방',rest:'로뎀나무',treasure:'보물 창고',shop:'상인',workshop:'브살렐의 공방',boss:'보스의 성소',event:'길 위의 사건'};
@@ -34,7 +35,7 @@ const write=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
 let slot=Math.max(1,Math.min(3,Number(read('wao-active'))||1)),s,gl,hero,world,sim,village;
 let mode='title',place='village',practice=false,epoch=0,clock=0,prev=0,elapsed=0,lastShot=-1,back=null,doorGrace=0,spawnDoor=null;
 let enabled=read('wao-sound')!=='off',musicEnabled=read('wao-music')!=='off',hapticsEnabled=read('wao-haptics')!=='off';
-let timeToast=0,shake=0,shakeAngle=0,impactPause=0,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=[];
+let timeToast=0,shake=0,shakeAngle=0,impactPause=0,kick=0,lastHitStop=-1,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=[];
 let transition=0,transitionAction=null,captionEnd=0;
 let coins=[],collectBursts=[],pendingPickup=null;
 const approached=new Set();
@@ -183,17 +184,21 @@ function scene(w,where,kind,pos,face=0,training=false){
   sim=createFight({hero,room:world,rank:r().clearedChurches.length,kind,church:r().church||'ephesus',region:r().church,difficulty:s.difficulty||'normal',training,
     onCue(cue){
       combatFeedback(cue);
-      if(cue.kind!=='impact')return;
       const force=cue.strength||0;
-      shake=Math.max(shake,.06+force*.18);
-      if(Number.isFinite(cue.x)&&Number.isFinite(cue.z))shakeAngle=Math.atan2(cue.x-hero.x,cue.z-hero.z);
-      if(force>=.75)impactPause=Math.max(impactPause,.032+force*.025);
+      if(cue.kind==='skill')kick=Math.max(kick,.11+force*.16);
+      if(cue.kind!=='impact')return;
+      shake=Math.max(shake,.045+force*.15);
+      if(Number.isFinite(cue.angle))shakeAngle=cue.angle;
+      if(force>=.83&&clock-lastHitStop>.14){
+        lastHitStop=clock;impactPause=Math.max(impactPause,.026+force*.019);
+        kick=Math.max(kick,.13+force*.20);
+      }
     },
     onRevive(){if(!practice){useRevive(s);save();sound('gift');toast('부활의 소망 · 다시 일어섰습니다.')}},
     onWin(result){if(practice){trainingEnd('수련을 마쳤습니다.');return}wonRoom(result?.at)},
     onLose(){if(practice){trainingEnd('다시 준비할 시간이 필요합니다.');return}die(s);save();defeat()}
   });
-  cam={x:hero.x,y:.95,z:hero.z,size:where==='village'?10.45:9.95};lastHud=0;impactPause=0;captionEnd=0;
+  cam={x:hero.x,y:.95,z:hero.z,size:where==='village'?10.45:9.95};lastHud=0;impactPause=0;kick=0;shake=0;lastHitStop=-1;captionEnd=0;
   startCoins();
   display('world');visible('caption',false);updateHUD();setupSigns();
 }
@@ -554,14 +559,25 @@ function npc(g,role,x,z,dir,t,move=0){
 }
 function redraw(dt){
   if(!world||!sim||!hero)return;
-  const target=bossShot>0?{x:world.enemySpawns[0]?.x||0,z:world.enemySpawns[0]?.z||0}:hero;
+  const speaker=bossShot>0&&world.enemySpawns[0];
+  const target=speaker&&bossShot>2.6?speaker:{
+    x:hero.x+Math.sin(hero.angle)*hero.move*.52,
+    z:hero.z+Math.cos(hero.angle)*hero.move*.52
+  };
+  const actors=sim.actors;
+  let closeThreat=Infinity;
+  if(sim.locked&&!bossShot){
+    for(const actor of actors)if(actor!==hero&&!actor.ally&&actor.hp>0)closeThreat=Math.min(closeThreat,dist(hero,actor));
+  }
   const k=1-Math.exp(-dt*(bossShot>0?2.3:6.8));
   cam.x+=(target.x-cam.x)*k;cam.z+=(target.z-cam.z)*k;
-  const aspect=game.clientWidth/Math.max(1,game.clientHeight),desired=(place==='village'?10.45:9.95)*Math.max(1,1.55/aspect);
-  cam.size+=((bossShot>0?6.8:desired)-cam.size)*k;
-  const j=shake>0?Math.sin(clock*109)*shake*1.02:0;
+  const aspect=game.clientWidth/Math.max(1,game.clientHeight),desired=(place==='village'?10.45:closeThreat<4.1?9.42:9.95)*Math.max(1,1.55/aspect);
+  const shotSize=bossShot>0?(bossShot>2.6?7.2:6.6):desired;
+  cam.size+=(shotSize-cam.size)*(1-Math.exp(-dt*(bossShot>0?3:2.6)));
+  const motion=reducedMotion.matches?0:1;
+  const j=motion*Math.sin(clock*104)*shake;
   const effects=sim.fx;
-  gl.render({...cam,x:cam.x+j*Math.sin(shakeAngle+.38),z:cam.z+j*Math.cos(shakeAngle+.38),setting:place==='village'?1:2,lights:world.lights},
+  gl.render({...cam,x:cam.x+j*Math.sin(shakeAngle+.38),z:cam.z+j*Math.cos(shakeAngle+.38),size:cam.size-kick*motion,setting:place==='village'?1:2,lights:world.lights,effectLights:combatLights(effects,hero)},
     epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);drawScenery(g,world)},g=>{
     world.drawDynamic?.(g,clock,sim.locked,sim.elapsed);
     if(place==='village'){
@@ -582,7 +598,7 @@ function redraw(dt){
       if(o.type==='promise'){g.taper(o.x,.145,o.z,.52,.45,.27,'#886e55',8);g.taper(o.x,.30,o.z,.47,.44,.06,'#d4b579',8)}
       if(o.type==='gear')drawGear(g,o,clock);else drawLoot(g,o.x,o.z,o.id,clock);
     }
-    for(const a of sim.actors){shadow(g,a);drawModel(g,a,clock);if(a!==hero&&!a.ally)drawHealth(g,a)}
+    for(const a of actors){shadow(g,a);drawModel(g,a,clock);if(a!==hero&&!a.ally)drawHealth(g,a)}
     drawCoins(g,coins);drawCollect(g,collectBursts);
     drawFx(g,effects,clock)
   },g=>{drawLightFx(g,effects,clock,hero);drawCollectLight(g,coins,collectBursts)});updateSigns()
@@ -612,7 +628,7 @@ function loop(ts){
     }else if(mode==='world'){
       if(captionEnd>0){captionEnd-=dt;if(captionEnd<=0)visible('caption',false)}
       logic(dt);if(mode==='world'){redraw(dt);lastHud-=dt;if(lastHud<=0){updateHUD();lastHud=.13}}
-      shake=Math.max(0,shake-dt)
+      shake=Math.max(0,shake-dt);kick*=Math.exp(-11*dt)
     }
   }
   requestAnimationFrame(loop)
@@ -656,10 +672,11 @@ function moveStick(event){
 }
 function press(which){
   if(mode!=='world'||!sim||bossShot>0||transitionAction||pendingPickup)return;
+  sim.move(...inputVector());
   if(which==='attack')sim.attackDown();
   if(which==='mobility')sim.mobilityDown()
 }
-function release(which){if(!sim||mode!=='world')return;if(which==='attack')sim.attackUp();if(which==='mobility')sim.mobilityUp()}
+function release(which){if(!sim||mode!=='world')return;sim.move(...inputVector());if(which==='attack')sim.attackUp();if(which==='mobility')sim.mobilityUp()}
 for(const id of ['joystickZone','attack','mobility']){
   const button=$(id),isStick=id==='joystickZone';
   button.onpointerdown=event=>{
@@ -675,7 +692,7 @@ for(const id of ['joystickZone','attack','mobility']){
     held.delete(id);button.classList.remove('pressed');
     if(isStick)resetStick();
     else if(completed||id==='mobility')release(id);
-    else resetInput();
+    else sim?.cancelAttack();
   };
   button.onpointerup=event=>finish(event,true);
   button.onpointercancel=button.onlostpointercapture=event=>finish(event,false);

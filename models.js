@@ -345,6 +345,10 @@ export function drawModel(g,a,t=0){
     else if(a.role==='warden')drawStoneGuard(g,a,t);
     else if(a.role==='hero'&&a.mounted)drawMountedAdventurer(g,a,t);
     else if(['hero','seer','old_self'].includes(a.role))drawAdventurer(g,a,t);
+    else if(a.role==='nicolas'||a.role==='balak'||a.role==='balaam'){
+      const weapon={nicolas:'sword',balak:'greatsword',balaam:'scales'}[a.role];
+      drawAdventurer(g,{...a,weapon},t);
+    }
     else if(a.role==='dragon')dragon(g,a,t);
     else if(a.role==='serpent')serpent(g,a,t);
     else if(a.role==='sin')sinCore(g,a,t);

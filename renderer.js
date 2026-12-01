@@ -12,9 +12,19 @@ function cuboid(){
   return [[0,3,2,1],[4,5,6,7],[0,4,7,3],[1,2,6,5],[3,7,6,2],[0,1,5,4]].flatMap(([a,b,c,d])=>[p[a],p[b],p[c],p[a],p[c],p[d]])
 }
 const cube=cuboid();
-function sphere(){
-  const p=(j,k)=>{const a=j*Math.PI/4-Math.PI/2,b=k*Math.PI/4;return [Math.cos(a)*Math.sin(b),Math.sin(a),Math.cos(a)*Math.cos(b)]};
-  const v=[];for(let j=0;j<4;j++)for(let k=0;k<8;k++){const a=p(j,k),b=p(j,k+1),c=p(j+1,k+1),d=p(j+1,k);if(j>0)v.push(a,b,c);if(j<3)v.push(a,c,d)}return v
+function sphere() {
+  const vertices=[],indices=[];
+  const rings=6,sides=10;
+  for(let j=0;j<=rings;j++)for(let k=0;k<sides;k++){
+    const latitude=j*Math.PI/rings-Math.PI/2,longitude=k*2*Math.PI/sides;
+    vertices.push(Math.cos(latitude)*Math.sin(longitude),Math.sin(latitude),Math.cos(latitude)*Math.cos(longitude));
+  }
+  for(let j=0;j<rings;j++)for(let k=0;k<sides;k++){
+    const a=j*sides+k,b=j*sides+(k+1)%sides;
+    if(j>0)indices.push(a,b,b+sides);
+    if(j<rings-1)indices.push(a,b+sides,a+sides);
+  }
+  return {vertices,indices};
 }
 const globe=sphere();
 function frustum(bottom,top,sides){
@@ -22,13 +32,34 @@ function frustum(bottom,top,sides){
   let v=[];for(let i=0;i<sides;i++){const a=i*2*Math.PI/sides,b=(i+1)*2*Math.PI/sides,p=[Math.sin(a)*bottom,-.5,Math.cos(a)*bottom],q=[Math.sin(b)*bottom,-.5,Math.cos(b)*bottom],r=[Math.sin(b)*top,.5,Math.cos(b)*top],s=[Math.sin(a)*top,.5,Math.cos(a)*top];v.push(p,q,r,p,r,s,[0,.5,0],s,r,[0,-.5,0],q,p)}
   if(primitives.size<512)primitives.set(key,v);return v
 }
+// The signed bytes hold a unit normal and a material ID. A packed normal keeps
+// the lighting upgrade at four extra bytes per vertex for mobile buffer uploads.
+const stride=7;
+const surfaces={cloth:1,metal:2,leather:3,skin:4};
+function packedNormal(x,y,z,surface){
+  const scale=127/(Math.sqrt(x*x+y*y+z*z)||1);
+  return (Math.round(x*scale)&255) | (Math.round(y*scale)&255)<<8 |
+    (Math.round(z*scale)&255)<<16 | surface<<24;
+}
 class Builder{
-  constructor(){this.m=identity();this.stack=[];this.a=new Float32Array(16384);this.n=0}
-  reset(){this.n=0;this.m=identity();this.stack.length=0}
-  // The light pass interpolates intensity, so an edge at zero blends back into the scene.
+  constructor(){
+    this.m=identity();this.stack=[];this.n=0;
+    this.a=new Float32Array(16384);this.bytes=new Uint32Array(this.a.buffer);
+    this.shadows=[];
+  }
+  reserve(need){
+    if(need<=this.a.length)return;
+    const next=new Float32Array(Math.max(this.a.length*2,need));
+    // Copy the packed bytes without decoding them as floats.
+    const bytes=new Uint32Array(next.buffer);bytes.set(this.bytes);
+    this.a=next;this.bytes=bytes;
+  }
+  reset(){this.n=0;this.m=identity();this.stack.length=0;this.shadows.length=0}
+  contactShadow(x,z,rx,rz,angle=0,strength=.48){
+    this.shadows.push({x,z,rx,rz,angle,strength});
+  }
   glowMesh(points,intensities,color){
-    const need=this.n+points.length*6;
-    if(need>this.a.length){const next=new Float32Array(Math.max(this.a.length*2,need));next.set(this.a);this.a=next}
+    this.reserve(this.n+points.length*stride);
     const m=this.m,c=rgb(color),out=this.a;
     let k=this.n;
     for(let i=0;i<points.length;i++){
@@ -37,6 +68,7 @@ class Builder{
       out[k++]=m[1]*x+m[4]*y+m[7]*z+m[10];
       out[k++]=m[2]*x+m[5]*y+m[8]*z+m[11];
       out[k++]=c[0]*light;out[k++]=c[1]*light;out[k++]=c[2]*light;
+      this.bytes[k++]=0;
     }
     this.n=k;
   }
@@ -46,77 +78,122 @@ class Builder{
   rotate(a,b,t){const m=this.m,c=Math.cos(t),s=Math.sin(t);for(let j=0;j<3;j++){const x=m[a+j],y=m[b+j];m[a+j]=x*c+y*s;m[b+j]=y*c-x*s}}
   rotateX(t){this.rotate(3,6,t)}rotateY(t){this.rotate(6,0,t)}rotateZ(t){this.rotate(0,3,t)}
   emit(p,x,y,z,sx,sy,sz,color){
-    const m=this.m,col=rgb(color),need=this.n+p.length*6;
-    if(need>this.a.length){const n=new Float32Array(Math.max(this.a.length*2,need));n.set(this.a);this.a=n}
-    const a=this.a;let k=this.n;
+    this.reserve(this.n+p.length*stride);
+    const m=this.m,col=rgb(color),a=this.a;
+    let k=this.n;
     for(let i=0;i<p.length;i+=3){
       const first=k;
-      for(let j=0;j<3;j++){const v=p[i+j],u=x+v[0]*sx,w=y+v[1]*sy,t=z+v[2]*sz;a[k]=m[0]*u+m[3]*w+m[6]*t+m[9];a[k+1]=m[1]*u+m[4]*w+m[7]*t+m[10];a[k+2]=m[2]*u+m[5]*w+m[8]*t+m[11];k+=6}
-      const ux=a[first+6]-a[first],uy=a[first+7]-a[first+1],uz=a[first+8]-a[first+2],vx=a[first+12]-a[first],vy=a[first+13]-a[first+1],vz=a[first+14]-a[first+2];
-      const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,l=Math.sqrt(nx*nx+ny*ny+nz*nz)||1;
-      const light=(-.48*nx+.82*ny+.29*nz)/l;
-      const shade=light>.73?1.14:light>.28?1.00:light>-.08?.84:light>-.48?.69:.54;
-      for(let j=first;j<k;j+=6){a[j+3]=col[0]*shade;a[j+4]=col[1]*(shade*.94+.06);a[j+5]=col[2]*(shade*.84+.16)}
-    }this.n=k
-  }
-  mesh(positions,normals,indices,color){
-    const m=this.m,col=rgb(color),size=this.n+indices.length*6;
-    if(size>this.a.length){
-      const next=new Float32Array(Math.max(this.a.length*2,size));
-      next.set(this.a);
-      this.a=next;
+      for(let j=0;j<3;j++){
+        const v=p[i+j],u=x+v[0]*sx,w=y+v[1]*sy,t=z+v[2]*sz;
+        a[k]=m[0]*u+m[3]*w+m[6]*t+m[9];
+        a[k+1]=m[1]*u+m[4]*w+m[7]*t+m[10];
+        a[k+2]=m[2]*u+m[5]*w+m[8]*t+m[11];
+        a[k+3]=col[0];a[k+4]=col[1];a[k+5]=col[2];
+        k+=stride;
+      }
+      const u=first+stride,v=u+stride;
+      const ux=a[u]-a[first],uy=a[u+1]-a[first+1],uz=a[u+2]-a[first+2];
+      const vx=a[v]-a[first],vy=a[v+1]-a[first+1],vz=a[v+2]-a[first+2];
+      const normal=packedNormal(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx,0);
+      this.bytes[first+6]=normal;this.bytes[u+6]=normal;this.bytes[v+6]=normal;
     }
-    const axisX=1/(m[0]**2+m[1]**2+m[2]**2||1);
-    const axisY=1/(m[3]**2+m[4]**2+m[5]**2||1);
-    const axisZ=1/(m[6]**2+m[7]**2+m[8]**2||1);
-    const lightX=(-.48*m[0]+.82*m[1]+.29*m[2])*axisX;
-    const lightY=(-.48*m[3]+.82*m[4]+.29*m[5])*axisY;
-    const lightZ=(-.48*m[6]+.82*m[7]+.29*m[8])*axisZ;
-    const scratchSize=positions.length*2;
-    if(!this.meshScratch||this.meshScratch.length<scratchSize)this.meshScratch=new Float32Array(scratchSize);
-    const vertices=this.meshScratch;
-    let offset=0;
-    for(let i=0;i<positions.length;i+=3){
-      const x=positions[i],y=positions[i+1],z=positions[i+2];
-      const nx=normals[i],ny=normals[i+1],nz=normals[i+2];
-      const n=Math.sqrt(nx*nx*axisX+ny*ny*axisY+nz*nz*axisZ)||1;
-      const light=(lightX*nx+lightY*ny+lightZ*nz)/n;
-      const key=Math.max(0,light),rim=Math.max(0,-light-.22);
-      const shade=.64+.54*key-.07*rim;
-      vertices[offset++]=m[0]*x+m[3]*y+m[6]*z+m[9];
-      vertices[offset++]=m[1]*x+m[4]*y+m[7]*z+m[10];
-      vertices[offset++]=m[2]*x+m[5]*y+m[8]*z+m[11];
-      vertices[offset++]=col[0]*shade+.022*rim;
-      vertices[offset++]=col[1]*(shade*.92+.08)+.037*rim;
-      vertices[offset++]=col[2]*(shade*.81+.19)+.067*rim;
+    this.n=k;
+  }
+  mesh(positions,normals,indices,color,material='cloth'){
+    this.reserve(this.n+indices.length*stride);
+    const m=this.m,col=rgb(color),surface=surfaces[material]||1;
+    // Cofactor columns transform perpendiculars correctly through nested
+    // rotations and nonuniform scales, including the articulated limbs.
+    const cx=cross([m[3],m[4],m[5]],[m[6],m[7],m[8]]);
+    const cy=cross([m[6],m[7],m[8]],[m[0],m[1],m[2]]);
+    const cz=cross([m[0],m[1],m[2]],[m[3],m[4],m[5]]);
+    const sign=m[0]*cx[0]+m[1]*cx[1]+m[2]*cx[2]<0?-1:1;
+    const count=positions.length/3,need=count*stride;
+    if(!this.meshScratch||this.meshScratch.length<need){
+      this.meshScratch=new Float32Array(need);
+      this.meshBytes=new Uint32Array(this.meshScratch.buffer);
+    }
+    const vertices=this.meshScratch,bytes=this.meshBytes;
+    for(let j=0;j<count;j++){
+      const i=j*3,start=j*stride;
+      const x=positions[i],y=positions[i+1],z=positions[i+2],nx=normals[i],ny=normals[i+1],nz=normals[i+2];
+      vertices[start]=m[0]*x+m[3]*y+m[6]*z+m[9];
+      vertices[start+1]=m[1]*x+m[4]*y+m[7]*z+m[10];
+      vertices[start+2]=m[2]*x+m[5]*y+m[8]*z+m[11];
+      vertices[start+3]=col[0];vertices[start+4]=col[1];vertices[start+5]=col[2];
+      bytes[start+6]=packedNormal(sign*(cx[0]*nx+cy[0]*ny+cz[0]*nz),sign*(cx[1]*nx+cy[1]*ny+cz[1]*nz),
+        sign*(cx[2]*nx+cy[2]*ny+cz[2]*nz),surface);
     }
     let cursor=this.n;
-    for(const vertex of indices) {
-      const start=vertex*6;
-      for(let field=0;field<6;field++)this.a[cursor++]=vertices[start+field];
+    for(const vertex of indices){
+      const start=vertex*stride;
+      for(let field=0;field<stride;field++)this.bytes[cursor++]=bytes[start+field];
     }
     this.n=cursor;
   }
   box(x,y,z,w,h,d,c){this.emit(cube,x,y,z,w,h,d,c)}
-  ball(x,y,z,rx,ry,rz,c){this.emit(globe,x,y,z,rx,ry,rz,c)}
+  ball(x,y,z,rx,ry,rz,c){
+    this.push();this.translate(x,y,z);this.scale(rx,ry,rz);
+    this.mesh(globe.vertices,globe.vertices,globe.indices,c);
+    this.pop();
+  }
   taper(x,y,z,b,t,h,c,n=8){this.emit(frustum(b,t,n),x,y,z,1,h,1,c)}
   tri(p,c){const v=Array.isArray(p[0])?p:[[p[0],p[1],p[2]],[p[3],p[4],p[5]],[p[6],p[7],p[8]]];this.emit(v,0,0,0,1,1,1,c)}
   beam(x,y,z,a,b,c,r,col){const dx=a-x,dy=b-y,dz=c-z,l=Math.hypot(dx,dy,dz);if(!l)return;this.push();this.translate((x+a)/2,(y+b)/2,(z+c)/2);this.rotateY(Math.atan2(dx,dz));this.rotateX(Math.atan2(Math.hypot(dx,dz),dy));this.taper(0,0,0,r,r,l,col,6);this.pop()}
 }
+const shockLightLimit=4;
+function projectShadows(builder,blobs){
+  for(const {x,z,rx,rz,angle,strength} of blobs){
+    const points=[],intensities=[];
+    const turn=Math.cos(angle),twist=Math.sin(angle),y=.104;
+    const at=(t,r)=>{
+      const u=Math.sin(t)*rx*r,v=Math.cos(t)*rz*r;
+      return [x+u*turn+v*twist,y,z+v*turn-u*twist];
+    };
+    for(let i=0;i<14;i++){
+      const a=i*Math.PI/7,b=(i+1)*Math.PI/7;
+      const aa=at(a,.48),ab=at(b,.48),ba=at(a,1),bb=at(b,1);
+      points.push([x,y,z],aa,ab,aa,ba,bb,aa,bb,ab);
+      intensities.push(strength,strength*.59,strength*.59,strength*.59,0,0,strength*.59,0,strength*.59);
+    }
+    builder.glowMesh(points,intensities,'#ffffff');
+  }
+}
 export function createRenderer(canvas){
   const gl=canvas.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'});if(!gl)throw Error('3D 그래픽을 시작하지 못했습니다. WebGL을 지원하는 브라우저에서 열어 주세요.');
   const program=gl.createProgram();
-  for(const [type,source] of [[gl.VERTEX_SHADER,'attribute vec3 aPos,aColor; uniform mat4 view; varying vec3 color,world; varying vec2 ndc; void main(){gl_Position=view*vec4(aPos,1.0);ndc=gl_Position.xy;color=aColor;world=aPos;}'],[gl.FRAGMENT_SHADER,`precision highp float;
-varying vec3 color,world; varying vec2 ndc;
+  for(const [type,source] of [[gl.VERTEX_SHADER,'attribute vec3 aPos,aColor; attribute vec4 aNormal; uniform mat4 view; varying vec3 color,world; varying vec4 surface; varying vec2 ndc; void main(){gl_Position=view*vec4(aPos,1.0);ndc=gl_Position.xy;color=aColor;world=aPos;surface=aNormal;}'],[gl.FRAGMENT_SHADER,`precision highp float;
+varying vec3 color,world; varying vec4 surface; varying vec2 ndc;
 uniform float material,setting,seconds;
 uniform vec2 follow;
+uniform vec3 eye,specDirection;
+uniform vec4 effectLamp[${shockLightLimit}];
+uniform vec4 effectColor[${shockLightLimit}];
+uniform float hasEffects;
 uniform vec4 lamps[8];
 uniform float lampPower[8];
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 void main(){
+  if(material>2.5){gl_FragColor=vec4(0.,0.,0.,color.r);return;}
   if(material>1.5){gl_FragColor=vec4(color,1.);return;}
-  vec3 c=color;
+  vec3 n=surface.xyz*inversesqrt(max(.0001,dot(surface.xyz,surface.xyz)));
+  float finish=floor(surface.w*127.+.5);
+  float facing=dot(n,vec3(-.48,.82,.29));
+  float diffuse=.63+.42*smoothstep(-.62,.79,facing)+.11*smoothstep(.55,.96,facing);
+  vec3 c=color*vec3(diffuse,diffuse*.94+.06,diffuse*.84+.16);
+  if(finish>.5){
+    float edge=1.-clamp(dot(n,eye),0.,1.);
+    float rim=edge*edge*smoothstep(-.85,.49,dot(n,vec3(.68,.42,-.60)));
+    float highlight=max(0.,dot(n,specDirection));
+    float metal=step(1.5,finish)*(1.-step(2.5,finish));
+    float leather=step(2.5,finish)*(1.-step(3.5,finish)),skin=step(3.5,finish);
+    float broad=highlight*highlight*highlight*highlight;
+    float glint=broad*broad;
+    c+=rim*mix(vec3(.058,.100,.148)+skin*vec3(.055,.009,-.04),vec3(.129,.206,.243),metal);
+    c+=vec3(.94,.85,.67)*mix(.06*broad+leather*.11*glint,.36*glint*glint,metal);
+    c+=skin*vec3(.042,.012,.005)*smoothstep(-.37,.24,1.-abs(facing)*2.);
+  }
   if(material>.5){
     float grain=noise(world.xz*4.7+world.y*1.5), cloud=noise(world.xz*.39);
     c*=.925+.13*cloud+.06*grain;
@@ -156,23 +233,80 @@ void main(){
     c=mix(c,vec3(.027,.049,.087),haze*(material>.5?.74:.32)*(1.-min(.85,warmth)));
     c+=incandescent*vec3(.31,.19,.075);
   }
+  if(hasEffects>.5){
+    vec3 impact=vec3(0.);
+    for(int i=0;i<${shockLightLimit};i++){
+      vec3 delta=effectLamp[i].xyz-world;
+      float distanceSq=dot(delta,delta);
+      float fall=1.-smoothstep(.025,1.,distanceSq*effectLamp[i].w);
+      float front=.37+.63*max(0.,dot(n,delta)*inversesqrt(distanceSq+.03));
+      impact+=effectColor[i].rgb*effectColor[i].a*fall*fall*front;
+    }
+    // Multiple hits can coincide. Limit their combined energy before adding
+    // it to the shaded surface so face and costume colors remain legible.
+    impact/=1.+.38*max(impact.r,max(impact.g,impact.b));
+    c+=impact*(.25+.68*color);
+  }
   float falloff=dot(ndc*vec2(.77,.9),ndc*vec2(.77,.9));
   c*=1.-.19*min(1.3,falloff);
   c+=vec3(.011,.013,.021);
+  // Retain color in the brightest areas instead of clipping whole channels.
+  vec3 excess=max(vec3(0.),c-.86);
+  c=min(c,.86)+.14*excess/(.14+excess);
   gl_FragColor=vec4(c,1.);
 }`]]){
     const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s)
   }
   gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
-  const pos=gl.getAttribLocation(program,'aPos'),col=gl.getAttribLocation(program,'aColor'),view=gl.getUniformLocation(program,'view');
-  gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(col);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+  const pos=gl.getAttribLocation(program,'aPos'),col=gl.getAttribLocation(program,'aColor'),normal=gl.getAttribLocation(program,'aNormal'),view=gl.getUniformLocation(program,'view');
+  gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(col);gl.enableVertexAttribArray(normal);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   const material=gl.getUniformLocation(program,'material'),setting=gl.getUniformLocation(program,'setting'),seconds=gl.getUniformLocation(program,'seconds');
   const follow=gl.getUniformLocation(program,'follow'),lamps=gl.getUniformLocation(program,'lamps[0]');
-  const lampPower=gl.getUniformLocation(program,'lampPower[0]');
+  const lampPower=gl.getUniformLocation(program,'lampPower[0]'),eyeUniform=gl.getUniformLocation(program,'eye');
+  const specUniform=gl.getUniformLocation(program,'specDirection');
+  const effectLamp=gl.getUniformLocation(program,'effectLamp[0]'),effectColor=gl.getUniformLocation(program,'effectColor[0]');
+  const hasEffects=gl.getUniformLocation(program,'hasEffects');
+  const effectData=new Float32Array(shockLightLimit*4),effectTints=new Float32Array(shockLightLimit*4);
+  function uploadEffects(input,center){
+    if(!input?.length){gl.uniform1f(hasEffects,0);return}
+    effectData.fill(0);effectTints.fill(0);
+    const near=input.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.z)&&p.intensity>0&&p.radius>0)
+      .map(p=>({p,weight:p.intensity/(1+((p.x-center[0])**2+(p.z-center[2])**2)*.035)}))
+      .sort((a,b)=>b.weight-a.weight).slice(0,shockLightLimit);
+    near.forEach(({p},i)=>{
+      const k=i*4,tint=rgb(p.color);
+      effectData[k]=p.x;effectData[k+1]=p.y??.9;effectData[k+2]=p.z;effectData[k+3]=1/p.radius**2;
+      effectTints[k]=tint[0];effectTints[k+1]=tint[1];effectTints[k+2]=tint[2];
+      effectTints[k+3]=Math.min(2,p.intensity);
+    });
+    gl.uniform4fv(effectLamp,effectData);gl.uniform4fv(effectColor,effectTints);gl.uniform1f(hasEffects,near.length?1:0);
+  }
   const lightData=new Float32Array(32),lightPower=new Float32Array(8);
-  const b=new Builder(),staticBuf=gl.createBuffer(),liveBuf=gl.createBuffer(),lightBuf=gl.createBuffer();let bakedId=null,bakedCount=0,mat=new Float32Array(16);
-  function buffer(buf,build,usage){gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,build.a.subarray(0,build.n),usage);return build.n/6}
-  function draw(buf,n){if(!n)return;gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(col,3,gl.FLOAT,false,24,12);gl.drawArrays(gl.TRIANGLES,0,n)}
+  const b=new Builder(),shadowBuild=new Builder();
+  const staticBuf=gl.createBuffer(),liveBuf=gl.createBuffer(),lightBuf=gl.createBuffer(),shadowBuf=gl.createBuffer();
+  let bakedId=null,bakedCount=0;
+  const mat=new Float32Array(16);
+  function buffer(buf,build,usage){
+    gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,build.bytes.subarray(0,build.n),usage);
+    return build.n/stride;
+  }
+  function draw(buf,n){
+    if(!n)return;
+    const bytes=stride*4;
+    gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+    gl.vertexAttribPointer(pos,3,gl.FLOAT,false,bytes,0);
+    gl.vertexAttribPointer(col,3,gl.FLOAT,false,bytes,12);
+    gl.vertexAttribPointer(normal,4,gl.BYTE,true,bytes,24);
+    gl.drawArrays(gl.TRIANGLES,0,n);
+  }
+  function drawShadows(blobs){
+    if(!blobs.length)return;
+    shadowBuild.reset();projectShadows(shadowBuild,blobs);
+    gl.uniform1f(material,3);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ZERO,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+    draw(shadowBuf,buffer(shadowBuf,shadowBuild,gl.DYNAMIC_DRAW));
+    gl.depthMask(true);gl.disable(gl.BLEND);
+  }
   function render(cam,key,staticScene,actors,lightScene){
     const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight),dpr=Math.min(1.7,window.devicePixelRatio||1,1600/w);
     const cw=Math.round(w*dpr),ch=Math.round(h*dpr);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
@@ -180,7 +314,9 @@ void main(){
     const eye=cam.direction||[.58,1.06,1],forward=norm(...eye),right=norm(...cross([0,1,0],forward)),up=cross(forward,right);
     const center=[cam.x||0,cam.y||0,cam.z||0],sy=2/(cam.size||13),sx=sy*h/w;
     const now=performance.now()/1000;
-    gl.uniform2f(follow,center[0],center[2]);
+    gl.uniform2f(follow,center[0],center[2]);gl.uniform3f(eyeUniform,...forward);
+    gl.uniform3f(specUniform,...norm(forward[0]-.52,forward[1]+.83,forward[2]+.25));
+    uploadEffects(cam.effectLights,center);
     lightData.fill(0);
     lightPower.fill(0);
     if(cam.lights?.length){
@@ -196,8 +332,11 @@ void main(){
     gl.uniform4fv(lamps,lightData);
     gl.uniform1fv(lampPower,lightPower);
     mat.set([right[0]*sx,up[0]*sy,-forward[0]/90,0, right[1]*sx,up[1]*sy,-forward[1]/90,0, right[2]*sx,up[2]*sy,-forward[2]/90,0, -dot(right,center)*sx,-dot(up,center)*sy,dot(forward,center)/90,1]);gl.uniformMatrix4fv(view,false,mat);
-    if(bakedId!==key){b.reset();staticScene(b);bakedCount=buffer(staticBuf,b,gl.STATIC_DRAW);bakedId=key}gl.uniform1f(setting,cam.setting??0);gl.uniform1f(seconds,now%512);gl.uniform1f(material,1);draw(staticBuf,bakedCount);gl.uniform1f(material,0);
-    b.reset();actors(b);draw(liveBuf,buffer(liveBuf,b,gl.DYNAMIC_DRAW));
+    if(bakedId!==key){b.reset();staticScene(b);bakedCount=buffer(staticBuf,b,gl.STATIC_DRAW);bakedId=key}gl.uniform1f(setting,cam.setting??0);gl.uniform1f(seconds,now%512);gl.uniform1f(material,1);draw(staticBuf,bakedCount);
+    b.reset();actors(b);
+    drawShadows(b.shadows);
+    gl.uniform1f(material,0);
+    draw(liveBuf,buffer(liveBuf,b,gl.DYNAMIC_DRAW));
     if(lightScene){
       b.reset();lightScene(b);
       if(b.n){
