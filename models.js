@@ -1,5 +1,5 @@
 // Y is up and each character faces +Z at rest.
-import {drawAdventurer,drawSpectralHound,drawStoneGuard} from './sculpt.js';
+import {drawAdventurer,drawMountedAdventurer,drawSpectralHound,drawStoneGuard} from './sculpt.js';
 const TAU = Math.PI * 2;
 const INK = '#252834';
 const GOLD = '#e7bc69';
@@ -343,6 +343,7 @@ export function drawModel(g,a,t=0){
   node(g,a.x||0,a.y||0,a.z||0,()=>{
     if(a.role==='shade')drawSpectralHound(g,a,t);
     else if(a.role==='warden')drawStoneGuard(g,a,t);
+    else if(a.role==='hero'&&a.mounted)drawMountedAdventurer(g,a,t);
     else if(['hero','seer','old_self'].includes(a.role))drawAdventurer(g,a,t);
     else if(a.role==='dragon')dragon(g,a,t);
     else if(a.role==='serpent')serpent(g,a,t);

@@ -130,18 +130,20 @@ function footMotion(phase, m, side) {
   return {lift:Math.sin(swing*Math.PI)*.31*m,z:mix(-.50,.52,ease(swing))*m,rock:Math.sin(swing*Math.PI)*-.29*m};
 }
 
-function leg(g,p,s,hip,phase,m,dash,recoil,pose) {
-  const foot=footMotion(phase,m,s);
-  const x=s*(.161+.045*m);
-  const y=.112+foot.lift+.13*dash;
-  const z=foot.z+(s<0?.18:-.14)*(1-m)+s*(.18+pose.follow*.2)*pose.power-s*.32*dash;
+function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted) {
+  const foot=mounted?{z:.17,lift:0,rock:.13}:footMotion(phase,m,s);
+  const hipX=s*(.161+.045*m);
+  const footX=mounted?s*.49:hipX;
+  const y=mounted?hip-.66:.112+foot.lift+.13*dash;
+  const z=mounted?-.16:foot.z+(s<0?.18:-.14)*(1-m)+s*(.18+pose.follow*.2)*pose.power-s*.32*dash;
   const hY=hip-.01;
   const dy=y-hY,dz=z,span=Math.hypot(dy,dz)||1;
   const bend=Math.sqrt(Math.max(.008,.459*.459-span*span/4));
-  const knee=[x+s*.015,hY+.5*dy+dz/span*bend,dz*.5-dy/span*bend];
+  const knee=[mounted?s*.49:hipX+s*.015,hY+.5*dy+dz/span*bend,dz*.5-dy/span*bend];
   const upper=Math.atan2(-knee[2],hY-knee[1]);
   const lower=Math.atan2(knee[2]-z,knee[1]-y);
-  node(g,[x,hY,0],()=>draw(g,topSleeve,p.pants,0,0,0,.111,Math.hypot(knee[1]-hY,knee[2]),.114),upper,0,s*.025);
+  const thighRoll=mounted?Math.atan2(knee[0]-hipX,Math.hypot(knee[1]-hY,knee[2])):s*.025;
+  node(g,[hipX,hY,0],()=>draw(g,topSleeve,p.pants,0,0,0,.111,Math.hypot(knee[0]-hipX,knee[1]-hY,knee[2]),.114),upper,0,thighRoll);
   node(g,knee,()=>{
     const length=Math.hypot(knee[1]-y,z-knee[2]);
     draw(g,lowerSleeve,p.pants,0,0,0,.102,length,.110);
@@ -149,7 +151,7 @@ function leg(g,p,s,hip,phase,m,dash,recoil,pose) {
     draw(g,bevel,p.wrapping,0,-length+.19,0,.093,.21,.095);
     draw(g,bevel,p.gold,0,-length+.213,0,.097,.096,.103);
   },lower,0,0);
-  node(g,[x,y,z],()=>{
+  node(g,[footX,y,z],()=>{
     draw(g,footShape,p.hide);
     draw(g,footShape,p.dark,0,-.021,.013,1.035,.54,1.025);
   },foot.rock-pose.follow*s*.11-dash*.31+recoil*.12,.12*s+pose.sweep*.23);
@@ -230,6 +232,17 @@ function arm(g,p,a,s,m,cycle,pose,dash){
       elbow-=c*.63;
       spread+=c*.32;
     }
+  }
+  if(a.mounted&&!equipped&&!pose.power&&!bow){
+    up=-.95;
+    elbow=-.54;
+    spread=s*.035;
+  }
+  const pickup=clamp(a.pickupPose)*(1-pose.power);
+  if(s>0&&pickup){
+    up=mix(up,.46,pickup);
+    elbow=mix(elbow,-.10,pickup);
+    spread=mix(spread,.21,pickup);
   }
   if(a.peaceful){
     const receive=clamp(a.receive);
@@ -316,6 +329,7 @@ function drawHead(g,p,a,caster,t,pose,m) {
   const gaze=clamp(a.turn,-1,1)*.20;
   const breathing=.036*Math.sin(t*2.3)*(1-m);
   node(g,[0,.665,.006],()=>{
+    if(a.role==='hero')g.scale(1.10,1.065,1.085);
     draw(g,neck,p.skin);
     draw(g,face,p.skinLight);
     if(caster){
@@ -403,29 +417,157 @@ export function drawAdventurer(g,a,t){
   const recoil=Math.max(hit,clamp(a.recoil),clamp(a.stagger)*.68);
   const turn=clamp(a.turn,-1,1), cycles=Math.sin(phase*tau);
   const fall=clamp(a.fall);
-  const crouch=.088*charge+.11*wind+.062*pose.power+.115*dash+.1*fall;
-  const hip=.98+Math.cos(phase*tau*2+.36)*m*.033+.009*Math.sin(t*2.8)*(1-m)-crouch;
+  const mounted=!!a.mounted, pickup=clamp(a.pickupPose)*(1-pose.power);
+  const footfall=Math.cos(phase*tau*2+.36)*m;
+  const crouch=.114*charge+.145*wind+.062*pose.power+.115*dash+.1*fall+(mounted?.10:.33)*pickup;
+  const hip=.98+footfall*.065+.010*Math.sin(t*2.8)*(1-m)-crouch;
   const lowerYaw=pose.sweep*.23+turn*.097;
-  const root=(m*.19+dash*.55)*(.78-.47*pose.power)-hit*.14+wind*.15+pose.follow*.15;
+  const root=(m*.24+dash*.62)*(.78-.47*pose.power)-hit*.19+wind*.18+pose.follow*.19+pickup*.61;
   const offset=.080*pose.follow-.064*charge;
   const recoilYaw=(a.recoilAngle||0)-(a.angle||0);
   const sway=m*cycles*.025-pose.sweep*.062+.075*recoil*Math.sin(recoilYaw);
   const raising=caster?.12+Math.sin(t*2.3)*.087:0;
+  const torsoSquash=clamp(.041+wind*.105+charge*.077+hit*.082-footfall*.051-pose.follow*.046,0,.19);
   node(g,[sway,raising,offset],()=>{
     node(g,[0,hip,0],()=>{
       node(g,[0,-hip,0],()=>{
-        leg(g,p,-1,hip,phase,m*(1-.65*pose.power),dash,recoil,pose);
-        leg(g,p,1,hip,phase,m*(1-.65*pose.power),dash,recoil,pose);
+        leg(g,p,-1,hip,phase,m*(1-.65*pose.power),dash,recoil,pose,mounted);
+        leg(g,p,1,hip,phase,m*(1-.65*pose.power),dash,recoil,pose,mounted);
       },0,lowerYaw,0);
       node(g,[0,0,0],()=>{
+        g.scale(1+torsoSquash*.56,1-torsoSquash,1+torsoSquash*.42);
         clothingDetails(g,p,caster);
         mantleCloth(g,p,a,t,m,dash,pose);
         if(a.wings&&(dash>.035||a.showWings))feathers(g,t,dash);
         drawHead(g,p,a,caster,t,pose,m);
         for(const s of [-1,1])arm(g,p,a,s,m,s*cycles*m*(1-pose.power),pose,dash);
-      },root,pose.sweep*.55-turn*.24,.084*cycles*m-.15*turn+.16*recoil);
+      },root,pose.sweep*.60-turn*.24,.10*cycles*m-.19*turn+.20*recoil-.21*pickup);
     },fall*.86,0,fall*.89);
   });
+}
+
+const horseBody=loft([
+  [-.84,.052,.090,.06],[-.78,.254,.235,.012],[-.63,.368,.344,.034],
+  [-.42,.392,.389,.057],[-.10,.324,.371,.068],[.24,.356,.393,.046],
+  [.53,.380,.392,-.017],[.69,.263,.271,-.086],[.77,.065,.142,-.05]
+],12);
+const horseNeck=loft([
+  [-.25,.280,.256,.00],[-.09,.276,.277,.022],[.13,.244,.269,.023],
+  [.33,.195,.227,.035],[.51,.158,.207,.033],[.64,.121,.143,.045]
+],10);
+const horseFace=loft([
+  [-.33,.116,.134,.033],[-.27,.152,.146,.018],[-.14,.134,.132,.017],
+  [.02,.147,.165,.015],[.19,.194,.197,.006],[.33,.158,.156,-.004],
+  [.39,.096,.096,-.016]
+],12);
+const horseSock=loft([
+  [-1.06,.074,.082,.026],[-.92,.078,.078,.009],[-.44,.057,.061,.010],
+  [-.09,.088,.094,.004],[.045,.093,.096,0]
+],8);
+const horseHoof=loft([
+  [-.063,.089,.112,.022],[-.038,.104,.115,.023],[.042,.090,.100,.013],
+  [.078,.071,.085,.007]
+],8);
+const horseEar=loft([
+  [-.025,.066,.042,0],[.038,.064,.042,.017],[.127,.045,.026,.005],[.223,.010,.013,-.016]
+],7);
+const horseHair=loft([
+  [-.05,.059,.067],[.065,.112,.066,.025],[.22,.105,.057,.023],
+  [.39,.079,.050,-.015],[.57,.047,.038,-.064],[.75,.002,.003,-.143]
+],8);
+const horsePad=loft([
+  [-.37,.240,.027,-.017],[-.26,.285,.082,-.004],[-.05,.320,.091,.003],
+  [.161,.290,.077,.012],[.292,.211,.051,-.019]
+],10);
+const tack={
+  greatsword:{hide:'#9a533c',light:'#bb774d',mane:'#392936',blanket:'#b4443d',trim:'#ffc083'},
+  wand:{hide:'#a3966c',light:'#b8ae81',mane:'#515047',blanket:'#487e65',trim:'#afe1aa'},
+  scales:{hide:'#343748',light:'#54546f',mane:'#202333',blanket:'#755ba0',trim:'#caa9f4'},
+  bow:{hide:'#c6c9b6',light:'#ece7cb',mane:'#c2a77b',blanket:'#397d8a',trim:'#f8e4ad'}
+};
+
+function horseLeg(g,p,side,front,m,gait,dash,bob){
+  const hoofPhase=(gait+(side>0?.22:0)+(front?.55:0))%1;
+  const swing=clamp((hoofPhase-.48)/.52);
+  const airborne=Math.sin(Math.PI*swing)*m;
+  const stride=hoofPhase<.48?mix(.45,-.43,hoofPhase/.48):mix(-.43,.45,ease(swing));
+  const x=side*(front?.241:.259),z=front?.49:-.55;
+  const y=.99, ankleY=.087+airborne*(front?.34:.42)-bob;
+  const ankleZ=z+stride*m*(.76+dash*.26);
+  const kneeY=mix(y,ankleY,.46)+airborne*.08;
+  const kneeZ=mix(z,ankleZ,.42)+(front?.07:-.24)+airborne*(front?-.22:.14);
+  const thighLength=Math.hypot(y-kneeY,z-kneeZ), shinLength=Math.hypot(kneeY-ankleY,kneeZ-ankleZ);
+  node(g,[x,y,z],()=>{
+    draw(g,topSleeve,p.hide,0,0,0,front?.13:.171,thighLength,.163);
+    draw(g,sphere,p.light,0,-.103,.005,front?.115:.152,.23,.160);
+  },Math.atan2(z-kneeZ,y-kneeY));
+  node(g,[x,kneeY,kneeZ],()=>{
+    draw(g,sphere,p.hide,0,0,0,.092,.116,.100);
+    draw(g,horseSock,p.light,0,0,0,1,shinLength,1);
+  },Math.atan2(kneeZ-ankleZ,kneeY-ankleY));
+  node(g,[x,ankleY,ankleZ],()=>draw(g,horseHoof,p.mane),airborne*.44);
+}
+
+export function drawMountedAdventurer(g,a,t){
+  const p=tack[a.weapon]||tack.bow;
+  const motion=clamp(a.move), dash=clamp(a.dash), turn=clamp(a.turn,-1,1);
+  const gait=((a.phase||0)+dash*.4)%1;
+  const wave=Math.sin(gait*tau), weight=clamp(.78*motion+.35*dash);
+  const bob=weight*(.045+wave*.105), sway=weight*.043*Math.sin(gait*tau+.4);
+  g.push();
+  g.translate(sway,bob,0);
+  for(const s of [-1,1])for(const f of [true,false])horseLeg(g,p,s,f,weight,gait,dash,bob);
+  node(g,[0,1.11,0],()=>{
+    node(g,[0,0,0],()=>draw(g,horseBody,p.hide),Math.PI*.5);
+    node(g,[0,.18,.49],()=>{
+      draw(g,horseNeck,p.light);
+      for(let j=0;j<4;j++){
+        node(g,[(j%2?.058:-.074),.13+j*.145,-.20],()=>draw(g,horseHair,p.mane,0,0,0,.88,.54,.83),
+          -1.95-wave*.12,-.35-Math.sin(t*5+j)*.17,.26);
+      }
+      node(g,[0,.597,.132],()=>{
+        draw(g,horseFace,p.hide);
+        draw(g,sphere,p.light,0,-.243,.066,.149,.108,.149);
+        node(g,[.021,.258,.137],()=>draw(g,horseHair,p.mane,0,0,0,.72,.41,.67),1.92,0,.42);
+        for(const s of [-1,1]){
+          node(g,[s*.109,.334,-.062],()=>{
+            draw(g,horseEar,p.hide);
+            draw(g,horseEar,p.blanket,0,.021,.029,.63,.81,.54);
+          },-.18+Math.sin(t*2.6+s)*.15+.20*weight,0,-s*.21);
+          draw(g,sphere,'#232032',s*.157,.168,.092,.043,.049,.047);
+          draw(g,sphere,p.trim,s*.175,.179,.108,.019,.018,.015);
+          draw(g,sphere,p.mane,s*.109,-.214,.175,.031,.023,.021);
+          g.beam(s*.151,-.143,.070,s*.145,.19,-.030,.029,p.blanket);
+          draw(g,sphere,p.trim,s*.152,-.145,.075,.035,.035,.035);
+        }
+        g.beam(-.154,-.113,.114,.154,-.113,.114,.029,p.blanket);
+      },-1.18+wave*weight*.16,-turn*.18);
+    },.44-wave*weight*.11,-turn*.13);
+    node(g,[0,.10,-.745],()=>{
+      draw(g,horseHair,p.mane,0,0,0,1.42,1.37,1.07);
+      draw(g,horseHair,p.light,.022,.094,-.045,.51,.92,.58);
+    },-2.34+weight*.83,Math.sin(t*4)*.28+turn*.29,-.067);
+    const raised=a.mountTier>0;
+    draw(g,sphere,'#473746',0,.392,-.078,.309,.126,.407);
+    draw(g,sphere,p.trim,0,.464,-.112,.266,.078,.346);
+    for(const s of [-1,1]){
+      node(g,[s*.338,.114,-.088],()=>{
+        draw(g,horsePad,p.blanket);
+        g.beam(-.228,-.30,.035,.228,-.30,.035,.028,p.trim);
+        if(raised){
+          g.tri([-.087,-.091,.098,0,.066,.112,.087,-.091,.098],p.trim);
+          g.tri([-.087,-.091,.098,.087,-.091,.098,0,-.222,.082],'#ffdeb1');
+        }
+      },s*.08,s*Math.PI*.5,s*.079);
+      g.beam(s*.32,.295,-.18,s*.48,-.182,-.253,.036,'#54434b');
+      g.beam(s*.48,-.184,-.226,s*.48,-.198,-.092,.023,p.trim);
+      g.beam(s*.16,.82,1.012,s*.26,.49,.30,.020,p.trim);
+    }
+    node(g,[0,-.46,-.06],()=>{
+      drawAdventurer(g,{...a,move:motion*.27,dash:dash*.26},t);
+    },-.058+wave*weight*.077,0,-turn*.141);
+  },weight*wave*.116+dash*.025,0,-turn*.14);
+  g.pop();
 }
 
 const muzzle=loft([[-.09,.057,.047,.017],[-.065,.083,.056,.011],[-.016,.115,.064],

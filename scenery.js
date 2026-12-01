@@ -136,7 +136,7 @@ function oldStoneRoad(g,x,z,w,d,r){
     patch(g,xx+offset,.056,zz,.44*unit,.41*depth,tints,r,6,.13);
   }
 }
-function villageLand(g,r,altitude,bounds) {
+function villageLand(g,r,altitude,{bounds,canal}) {
   // Ochre paving survives on raised roads; the ground between them is cool earth.
   const dirt=['#58695f','#617265','#62766a','#718173','#777f6d','#7e8171'];
   const tint=(x,z)=>{
@@ -144,7 +144,10 @@ function villageLand(g,r,altitude,bounds) {
     return dirt[clamp(Math.round((v+1.70)*1.42),0,5)];
   };
   const {halfX,halfZ}=bounds;
-  gridSurface(g,range(-halfX,halfX,2.15),range(-halfZ,halfZ,2.05),()=>.010,tint,r,.49);
+  const banks=canal?[[-halfX,canal.west],[canal.east,halfX]]:[[-halfX,halfX]];
+  for(const [from,to] of banks){
+    gridSurface(g,range(from,to,2.15),range(-halfZ,halfZ,2.05),()=>.010,tint,r,.49);
+  }
   oldStoneRoad(g,0,.1,3.40,39.4,r);oldStoneRoad(g,0,-4.15,48.1,3.03,r);
   oldStoneRoad(g,-17.6,4.8,2.38,15.2,r);oldStoneRoad(g,19.6,5.1,2.33,18.7,r);
   oldStoneRoad(g,-8.2,-15.4,2.12,4.2,r);oldStoneRoad(g,8.6,-14.0,2.28,5.4,r);
@@ -228,6 +231,6 @@ export function drawScenery(g,world){
   if(!world)return;
   const village=world.kind==='village',r=rng((village?'harbour':world.church)+'/'+world.id+'/'+world.kind+'/'+(world.layoutSeed??'classic'));
   const altitude=foundation(g,world,r,village);
-  if(village)villageLand(g,r,altitude,world.bounds);
+  if(village)villageLand(g,r,altitude,world);
   else dungeonRuins(g,world,r,altitude);
 }

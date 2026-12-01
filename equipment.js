@@ -101,7 +101,9 @@ export function earnLoot(state,roomOrKind,options={}){
   const run=ensureGear(state),room=typeof roomOrKind==='object'?roomOrKind:null,kind=room?.kind||roomOrKind;
   const base={normal:9,elite:20,mid:28,boss:42,treasure:20}[kind];
   if(!base||room?.gearClaimed)return {gold:0,item:null};
-  const gold=Math.round(base*(1+random()*.4)*(1+statSum(run).goldBonus));run.gold+=gold;
+  const gold=Math.round(base*(1+random()*.4)*(1+statSum(run).goldBonus));
+  if(room&&options.deferGold)room.goldDrop=(room.goldDrop||0)+gold;
+  else run.gold+=gold;
   let item=null;
   if(kind!=='normal'||random()<.30){
     const odds=random(),strong=['elite','mid','boss'].includes(kind);

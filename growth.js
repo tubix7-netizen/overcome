@@ -1,4 +1,4 @@
-import {weaponDeck,trainingRank} from './arts.js';
+import {weaponDeck,trainingRank,maxSaddleRank} from './arts.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
   ['hp','강건한 몸','최대 생명 +10',[4,7,10,14,18]],
@@ -117,7 +117,7 @@ export function graceOptions(state){
     for(;i<weights.length-1;i++)if((roll-=weights[i])<0)break;
     picks.push(deck.splice(i,1)[0]);
   }
-  const pool=weaponDeck(run);
+  const pool=weaponDeck(run).filter(card=>card.path!=='saddle'||card.rank<=maxSaddleRank);
   return picks.map(gift=>({...gift,art:pool.splice(Math.floor(random()*pool.length),1)[0]}));
 }
 export function rerollGrace(state){
@@ -140,6 +140,7 @@ export function growthHero(state){
   const run=state.run;
   return {
     artTraining:run.artTraining||{},
+    mountTier:Math.min(maxSaddleRank,trainingRank(run,'saddle')),
     damageMultiplier:1+.05*rank(state,'atk')+(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.attack||0),0),
     maxDashes:rank(state,'dash')?2:1,
     reviveAvailable:rank(state,'hope')>0&&!run.reviveUsed

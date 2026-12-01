@@ -37,13 +37,13 @@ function flatLine(g,x,z,tx,tz,y,thick,col){
 }
 const shadowSizes={dragon:1.28,serpent:1.07,sin:.80,congregation:.83,fallen_angel:.65,eighth_king:.63,ten_kings:.72,familiar:.19,harlot:.53,jezebel:.52,warden:.63,balak:.55,nicolas:.55,balaam:.55,shade:.46};
 export function shadow(g,a){
-  const r=shadowSizes[a.role]||.38;
+  const r=a.mounted?.53:shadowSizes[a.role]||.38;
   g.push();g.translate(a.x||0,.082,a.z||0);g.rotateY(a.angle||0);
-  g.scale(r,.018,r*(a.role==='shade'?1.48:.86));g.taper(0,0,0,1,1,.12,'#363b3f',12);
+  g.scale(r,.018,r*(a.mounted?2.6:a.role==='shade'?1.48:.86));g.taper(0,0,0,1,1,.12,'#363b3f',12);
   g.pop();
   if(a.role==='hero'){
     // The head of the foot-ring gives the player an unobtrusive facing indicator.
-    arc(g,a.x,.101,a.z,.445,.032,a.angle-.71,a.angle+.71,CYAN,8);
+    arc(g,a.x,.101,a.z,a.mounted?1.16:.445,.032,a.angle-.71,a.angle+.71,a.mounted?GOLD:CYAN,8);
     if(a.charge>.025)arc(g,a.x,.107,a.z,.517,.052,Math.PI,Math.PI+TAU*clamp(a.charge),GOLD,20);
   }
 }
@@ -362,26 +362,52 @@ function spell(g,f,light=false){
   }
   arc(g,x,.145,z,r*(.36+p*.64),.11*(1-p)+.02,0,TAU,pal[2],24);
 }
+function danger(g,f,light=false){
+  const {x,z,radius:r}=f,p=clamp(f.progress);
+  const core=p>.80?'#f56555':'#d9504b';
+  if(f.type==='dangerZone'){
+    if(light){
+      halo(g,x,.141,z,r,'#ff4f45',.24+p*.21);
+      return;
+    }
+    arc(g,x,.126,z,r,r,0,TAU,p>.83?'#a53d37':'#653036',24);
+    arc(g,x,.139,z,r,.065,0,TAU,core,24);
+    arc(g,x,.143,z,r*.97,.062,-Math.PI/2,-Math.PI/2+TAU*p,'#ffb28c',Math.ceil(24*p)||1);
+    return;
+  }
+  const sx=Math.sin(f.angle),sz=Math.cos(f.angle),tx=x+sx*f.range,tz=z+sz*f.range;
+  const px=sz*r,pz=-sx*r;
+  if(light){
+    softRibbon(g,[x+px,.141,z+pz],[tx+px,.141,tz+pz],[x-px,.141,z-pz],[tx-px,.141,tz-pz],'#ff3c37',.33+p*.24);
+    return;
+  }
+  flatLine(g,x,z,tx,tz,.126,r*2,p>.83?'#963534':'#622c33');
+  flatLine(g,x+px,z+pz,tx+px,tz+pz,.143,.056,core);
+  flatLine(g,x-px,z-pz,tx-px,tz-pz,.143,.056,core);
+  const leadX=x+(tx-x)*p,leadZ=z+(tz-z)*p;
+  flatLine(g,leadX-px,leadZ-pz,leadX+px,leadZ+pz,.145,.075,'#ffa58a');
+}
+function hoofDust(g,f){
+  const p=clamp(f.progress),r=f.radius*(.46+p*.85),a=f.angle||0;
+  for(let i=0;i<6;i++){
+    const angle=a+Math.PI+1.23*(i/2.5-1);
+    const lift=Math.sin(Math.PI*p)*(.13+i%3*.08);
+    const base=point(f.x,.14+lift,f.z,r*(.52+splitmix(i+f.x)*.61),angle);
+    const left=[base[0]-.045,base[1],base[2]-.045],right=[base[0]+.063,base[1]+.038*(1-p),base[2]+.012];
+    tri(g,left,right,point(f.x,.15+lift+.10*(1-p),f.z,r*1.24,angle+.11),f.color);
+  }
+}
+const isDanger=f=>f.type==='dangerLane'||f.type==='dangerZone';
 function oneFx(g,f,t){
   const x=f.x,z=f.z,ang=f.angle||0,r=f.radius||.5,p=clamp(f.progress),col=f.color||GOLD;
   if(!Number.isFinite(x)||!Number.isFinite(z))return;
   switch(f.type){
+    case 'dangerLane':case 'dangerZone':danger(g,f);break;
+    case 'hooves':hoofDust(g,f);break;
     case 'ring':{
       // Outer line holds the exact hazard boundary through the entire warning.
       arc(g,x,.104,z,r,Math.min(.081,r*.12),0,TAU,col,26);
       arc(g,x,.110,z,r-.015,.074,-Math.PI/2,-Math.PI/2+TAU*p,'#ffe3ab',Math.max(1,Math.ceil(24*p)));
-      break;
-    }
-    case 'line':{
-      const dx=f.toX-x,dz=f.toZ-z,n=Math.min(32,Math.max(1,Math.ceil(Math.hypot(dx,dz)/.52)));
-      if(!Number.isFinite(n))break;
-      for(let i=0;i<n;i++){
-        const a=i/n,b=Math.min(1,(i+.70)/n);
-        flatLine(g,x+dx*a,z+dz*a,x+dx*b,z+dz*b,.113,.068+p*.045,i/n<p?'#ffd69d':col);
-      }
-      // Arrowhead points to the announced endpoint.
-      const h=Math.hypot(dx,dz)||1,fx=dx/h,fz=dz/h;
-      tri(g,[f.toX,.115,f.toZ],[f.toX-fx*.40+fz*.19,.115,f.toZ-fz*.40-fx*.19],[f.toX-fx*.40-fz*.19,.115,f.toZ-fz*.40+fx*.19],col);
       break;
     }
     case 'crescent': case 'invocation': case 'starfall': case 'aegis': case 'sigil': case 'summonSeal': case 'eruption': case 'arrowfall': case 'judgment':spell(g,f);break;
@@ -426,8 +452,9 @@ function oneFx(g,f,t){
 function visibleEffects(fx){
   if(!Array.isArray(fx))return fx?[fx]:[];
   if(fx.length<=86)return fx;
-  const warning=fx.filter(f=>['ring','line','fire','oil','water','frost'].includes(f.type)).slice(-30);
-  const detail=fx.filter(f=>!warning.includes(f)).slice(-(86-warning.length));
+  const warning=fx.filter(isDanger);
+  const detailLimit=Math.max(1,86-warning.length);
+  const detail=fx.filter(f=>!isDanger(f)).slice(-detailLimit);
   return [...warning,...detail];
 }
 export function drawFx(g,fx,t=0){for(const f of visibleEffects(fx))oneFx(g,f,t);}
@@ -437,7 +464,9 @@ export function drawLightFx(g,fx,t=0,hero){
     const charge=clamp(hero.charge),r=.46+charge*.63;
     halo(g,hero.x,.142,hero.z,r,'#ffbc5f',.12+charge*(.17+.048*Math.sin(t*18)));
   }
-  const list=visibleEffects(fx).filter(f=>['slash','impact','burst','fire','shock','steam','frost','bolt','arrow','aegis','summonSeal','eruption','arrowfall','judgment','crescent','invocation','starfall'].includes(f.type)).slice(-25);
+  const visible=visibleEffects(fx);
+  for(const f of visible.filter(isDanger).slice(0,36))danger(g,f,true);
+  const list=visible.filter(f=>['slash','impact','burst','fire','shock','steam','frost','bolt','arrow','aegis','summonSeal','eruption','arrowfall','judgment','crescent','invocation','starfall'].includes(f.type)).slice(-25);
   for(const f of list){
     const p=clamp(f.progress),r=sat(f.radius||.55,.20,4.2),pal=colors(f);
     if(!Number.isFinite(f.x)||!Number.isFinite(f.z))continue;

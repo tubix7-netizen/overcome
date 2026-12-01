@@ -25,6 +25,7 @@ export function artNames(weapon,evolved){
   return evolved&&art.evolved?art.evolved:art.names;
 }
 export const artPaths=['first','second','tempo'];
+export const maxSaddleRank=3;
 export function trainingRank(run,path){
   const value=run.artTraining?.[path];
   return Number.isSafeInteger(value)&&value>0?value:0;
@@ -63,8 +64,15 @@ const decks={
     ['별의 인도','영을 부르면 조준한 자리에 별이 떨어집니다.']]
 };
 export function weaponDeck(run){
-  return (decks[run.weapon]||decks.sword).map(([name,description],seat)=>{
+  const cards=(decks[run.weapon]||decks.sword).map(([name,description],seat)=>{
     const path='rune'+seat,rank=trainingRank(run,path)+1;
     return {path,name,rank,description:rank>1?description+' 각인 위력이 증가합니다.':description};
   });
+  if(run.weapon&&run.weapon!=='sword'){
+    cards.push({
+      path:'saddle',name:'하늘의 안장',rank:trainingRank(run,'saddle')+1,
+      description:'기마 이동 속도 +5%p · 기마 공격 피해 감소량 7%p 완화'
+    });
+  }
+  return cards;
 }

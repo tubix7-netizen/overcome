@@ -120,7 +120,7 @@ export function renderIntro(renderer,time,village){
     shot===1?{x:.25,y:1.35,z:-.4,size:8-local*.25,direction:[-.75+local*.11,.53,1]}:
     shot===2?{x:.4,y:1.04,z:.55,size:3.3-local*.13,direction:[.85,.73,1]}:
     {x:lerp(-.55,.44,ease(local/8)),y:1.05,z:lerp(4.38,5.1,ease((local-5)/5)),
-      size:5.4-.78*ease((local-2)/3)+2.22*ease((local-7)/3),direction:[.65+local*.018,.55+local*.016,1],setting:1};
+      size:5.4-.78*ease((local-2)/3)+2.22*ease((local-7)/3),direction:[.65+local*.018,.55+local*.016,1],setting:1,lights:village.lights};
   renderer.render(cam,'film-'+shot,shot===0?coast:shot===1?sanctuary:shot===2?g=>{coast(g);g.box(.4,.72,.55,2.4,.19,1.32,'#76563f');g.box(.4,.32,.55,.82,.7,.64,'#483f39')}:g=>{village.draw(g,0,false);drawScenery(g,village)},g=>{
     if(shot===0){
       const arrive=ease(local/3.85),turn=ease((local-3.95)/2.15);

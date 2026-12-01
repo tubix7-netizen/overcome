@@ -20,7 +20,7 @@ function freshRun(state) {
   const maxHp = 100 + 12 * state.upgradeLevel + sumGifts(state.promises,hpGifts);
   return {
     hp: maxHp, maxHp, attackBonus: 2 * state.upgradeLevel + sumGifts(state.promises,powerGifts),
-    wings: false, weapon: 'sword', evolved: false,
+    wings: false, weapon: 'sword', evolved: false, mounted: false,
     clearedChurches: [], clearedFinals: [], ending: null, church: null, map: null, phase: 'hub',
     battleWins: 0, earnedTalents: 0
   };
@@ -81,9 +81,8 @@ function makeMap(rank, seed) {
   const kinds = new Map([[0, 'entry'], [15, 'boss']]);
   const sealRoomId=spine[2+Math.floor(random()*2)];
   kinds.set(sealRoomId,'elite');
-  const mainEvent=spine[4+Math.floor(random()*2)];
-  kinds.set(mainEvent,'event');
-  if(rank>0)kinds.set(spine[5]===mainEvent?spine[4]:spine[5],'mid');
+  if(rank>0)kinds.set(spine[5],'mid');
+  if(random()<.32)kinds.set(spine[4],'event');
   const pool=shuffle([...graph.keys()].filter(id=>!kinds.has(id)&&!spine.includes(id)),random);
   function place(kind, condition) {
     if (!pool.length) return;
@@ -92,7 +91,7 @@ function makeMap(rank, seed) {
     kinds.set(id, kind);
   }
   const depth = id => id % 4 + Math.floor(id / 4);
-  place('event', id => depth(id) >= 2);
+  if(random()<.54)place('event', id => depth(id) >= 2);
   place('rest', id => depth(id) >= 3);
   place('treasure', id => depth(id) >= 2);
   place('shop', id => depth(id) >= 2);
@@ -183,9 +182,9 @@ export function clearRoom(state, remainingHp) {
   run.map.checkpoint = room.id;
   run.battleWins++;
   if (room.event?.status==='active') {
-    room.eventResult=awardAmbush(run,room.event);
+    room.eventResult=awardAmbush(run,room);
     if (!room.growthClaimed) {
-      grantRoomGrowth(state,{...room,kind:'normal'});
+      grantRoomGrowth(state,{...room,kind:'elite'});
       room.growthClaimed=true;
     }
   } else grantRoomGrowth(state,room);
@@ -261,7 +260,7 @@ export function nextDifficulty(state) {
 
 export function die(state) {
   const run = state.run;
-  if (run.phase !== 'combat') return 0;
+  if (!['combat','map','reward'].includes(run.phase)) return 0;
   run.hp = 0;
   run.earnedTalents = Math.max(1, run.battleWins + 2 * run.clearedChurches.length);
   state.talents += run.earnedTalents;
@@ -336,6 +335,7 @@ export function normalizeState(raw) {
   }
   run.weapon=Object.hasOwn(weaponLabels,old.weapon)?old.weapon:'sword';
   run.evolved=state.promises.includes(EVOLUTION[run.weapon]);
+  run.mounted=run.weapon!=='sword'&&run.mounted===true;
   run.maxHp=clampInt(old.maxHp,1,1e6);
   run.hp=clampInt(old.hp,run.phase==='defeat'?0:1,run.maxHp);
   run.attackBonus=clampInt(run.attackBonus,0,1e6);

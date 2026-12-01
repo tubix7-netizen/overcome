@@ -110,7 +110,8 @@ export function createRenderer(canvas){
 varying vec3 color,world; varying vec2 ndc;
 uniform float material,setting,seconds;
 uniform vec2 follow;
-uniform vec3 lamps[4];
+uniform vec4 lamps[8];
+uniform float lampPower[8];
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 void main(){
@@ -133,19 +134,27 @@ void main(){
     }
   } else {c*=1.065;}
   if(setting>.5){
-    float warmth=0.;
-    for(int i=0;i<4;i++){
-      vec2 offset=world.xz-lamps[i].xy;
-      float fall=max(0.,1.-.084*dot(offset,offset)-.038*abs(world.y-.8));
-      warmth+=fall*fall*lamps[i].z;
+    float warmth=0.,incandescent=0.;
+    for(int i=0;i<8;i++){
+      vec4 lamp=lamps[i];
+      vec3 offset=world-lamp.xyz;
+      float reach=(dot(offset.xz,offset.xz)+offset.y*offset.y*.69)*lamp.w;
+      float fall=1.-smoothstep(.006,1.,reach);
+      warmth+=fall*fall*lampPower[i];
+      float hot=1.-smoothstep(.0081,.0529,dot(offset.xz,offset.xz));
+      incandescent=max(incandescent,hot*(1.-smoothstep(.055,.33,abs(offset.y)))*lampPower[i]);
     }
     vec2 relative=world.xz-follow;
-    float haze=min(.35,.0024*dot(relative,relative))*(1.-smoothstep(-2.,3.3,world.y));
-    vec3 env=setting>1.5?vec3(.73,.80,.955):vec3(.87,.91,1.01);
-    float tint=material>.5?1.:.48;
-    c=mix(c,c*env,tint);
-    c=mix(c,vec3(.065,.093,.143),haze*tint);
-    c+=vec3(.132,.064,.021)*min(1.4,warmth)*tint;
+    float haze=min(.37,.0027*dot(relative,relative))*(1.-smoothstep(-2.,3.3,world.y));
+    float dungeon=step(1.5,setting);
+    vec3 ambient=mix(vec3(.57,.64,.78),vec3(.34,.42,.59),dungeon);
+    // Figures and momentary cues retain a cool fill to remain legible between lamps.
+    if(material<.5)ambient+=mix(vec3(.14),vec3(.30),dungeon);
+    float localLight=min(mix(.82,1.04,dungeon),warmth);
+    c*=ambient+localLight*vec3(1.04,.76,.49);
+    c+=localLight*vec3(.13,.064,.024);
+    c=mix(c,vec3(.027,.049,.087),haze*(material>.5?.74:.32)*(1.-min(.85,warmth)));
+    c+=incandescent*vec3(.31,.19,.075);
   }
   float falloff=dot(ndc*vec2(.77,.9),ndc*vec2(.77,.9));
   c*=1.-.19*min(1.3,falloff);
@@ -159,7 +168,8 @@ void main(){
   gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(col);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   const material=gl.getUniformLocation(program,'material'),setting=gl.getUniformLocation(program,'setting'),seconds=gl.getUniformLocation(program,'seconds');
   const follow=gl.getUniformLocation(program,'follow'),lamps=gl.getUniformLocation(program,'lamps[0]');
-  const lightData=new Float32Array(12);
+  const lampPower=gl.getUniformLocation(program,'lampPower[0]');
+  const lightData=new Float32Array(32),lightPower=new Float32Array(8);
   const b=new Builder(),staticBuf=gl.createBuffer(),liveBuf=gl.createBuffer(),lightBuf=gl.createBuffer();let bakedId=null,bakedCount=0,mat=new Float32Array(16);
   function buffer(buf,build,usage){gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,build.a.subarray(0,build.n),usage);return build.n/6}
   function draw(buf,n){if(!n)return;gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(col,3,gl.FLOAT,false,24,12);gl.drawArrays(gl.TRIANGLES,0,n)}
@@ -169,19 +179,24 @@ void main(){
     gl.viewport(0,0,cw,ch);gl.clearColor(.043,.058,.079,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const eye=cam.direction||[.58,1.06,1],forward=norm(...eye),right=norm(...cross([0,1,0],forward)),up=cross(forward,right);
     const center=[cam.x||0,cam.y||0,cam.z||0],sy=2/(cam.size||13),sx=sy*h/w;
+    const now=performance.now()/1000;
     gl.uniform2f(follow,center[0],center[2]);
     lightData.fill(0);
+    lightPower.fill(0);
     if(cam.lights?.length){
-      const near=cam.lights.map(p=>({p,d:(p.x-center[0])**2+(p.z-center[2])**2})).sort((a,b)=>a.d-b.d).slice(0,4);
+      const near=cam.lights.map(p=>({p,d:(p.x-center[0])**2+(p.z-center[2])**2})).sort((a,b)=>a.d-b.d).slice(0,8);
       near.forEach(({p},i)=>{
-        lightData[i*3]=p.x;
-        lightData[i*3+1]=p.z;
-        lightData[i*3+2]=.87+.13*Math.sin(performance.now()*.008+p.x);
+        lightData[i*4]=p.x;
+        lightData[i*4+1]=p.y??.95;
+        lightData[i*4+2]=p.z;
+        lightData[i*4+3]=1/(p.radius??6.2)**2;
+        lightPower[i]=.72+.055*Math.sin(now*13+p.x*3)+.032*Math.sin(now*29+p.z);
       });
     }
-    gl.uniform3fv(lamps,lightData);
+    gl.uniform4fv(lamps,lightData);
+    gl.uniform1fv(lampPower,lightPower);
     mat.set([right[0]*sx,up[0]*sy,-forward[0]/90,0, right[1]*sx,up[1]*sy,-forward[1]/90,0, right[2]*sx,up[2]*sy,-forward[2]/90,0, -dot(right,center)*sx,-dot(up,center)*sy,dot(forward,center)/90,1]);gl.uniformMatrix4fv(view,false,mat);
-    if(bakedId!==key){b.reset();staticScene(b);bakedCount=buffer(staticBuf,b,gl.STATIC_DRAW);bakedId=key}gl.uniform1f(setting,cam.setting??0);gl.uniform1f(seconds,(performance.now()/1000)%512);gl.uniform1f(material,1);draw(staticBuf,bakedCount);gl.uniform1f(material,0);
+    if(bakedId!==key){b.reset();staticScene(b);bakedCount=buffer(staticBuf,b,gl.STATIC_DRAW);bakedId=key}gl.uniform1f(setting,cam.setting??0);gl.uniform1f(seconds,now%512);gl.uniform1f(material,1);draw(staticBuf,bakedCount);gl.uniform1f(material,0);
     b.reset();actors(b);draw(liveBuf,buffer(liveBuf,b,gl.DYNAMIC_DRAW));
     if(lightScene){
       b.reset();lightScene(b);

@@ -510,3 +510,11 @@ html,body{touch-action:manipulation}
 #game button{transition:scale 120ms cubic-bezier(.18,.9,.24,1.4),filter 80ms}
 #game button:active:not(:disabled),#game button.pressed:not(:disabled){scale:.93;filter:brightness(1.24)}
 .art-card[data-path="rune1"]{--ink:#baa2fa}.art-card[data-path="rune2"]{--ink:#ff9878}.art-card[data-path="rune3"]{--ink:#81dbe8}.art-card[data-path="rune4"]{--ink:#e8aada}
+
+#mount{pointer-events:auto;touch-action:none;font-size:clamp(10px,1.95cqh,13px);color:#ffedbd;border-color:#a5895c;background:linear-gradient(145deg,#584632,#272a2f)}
+#mount::before{content:none}
+#mount[aria-pressed=true]{border-color:#f3ce86;color:#fff4d9;box-shadow:inset 0 0 12px #d59d4f50}
+.travel-map{position:relative;isolation:isolate;width:100%;height:clamp(164px,54cqh,270px);border:1px solid #b797655c;border-radius:4px;overflow:hidden}
+.travel-map canvas{position:absolute;inset:0;width:100%;height:100%}
+.travel-pin{position:absolute;transform:translate(-50%,-50%);min-height:26px;max-width:25%;padding:3px 6px;border:1px solid #ba9963;border-radius:5px;background:#231e18e8;color:#f8dfab;font-size:clamp(10px,2.85cqh,15px);white-space:nowrap;box-shadow:0 2px 6px #121719a0}
+.travel-pin[data-status=cleared]{color:#c5f0c6;border-color:#72856a;background:#283629}

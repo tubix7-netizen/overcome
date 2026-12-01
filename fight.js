@@ -1,4 +1,4 @@
-import {trainingRank,artPaths} from './arts.js';
+import {trainingRank,artPaths,maxSaddleRank} from './arts.js';
 import {initializeBody, impulse, integrateBody, resolveContacts, slide} from './physics.js';
 import {createReactions} from './reactions.js';
 
@@ -50,23 +50,22 @@ Object.assign(stats,{
 function wavesFor(kind, church, rank,difficulty) {
   if(kind==='safe') return [];
   if(kind==='boss'){const plan=bossRooms[church]||bossRooms.ephesus; return church==='spirit'&&difficulty==='truth' ? [...plan,['sin']] : plan}
-  if(kind==='mid') return [['shade','seer'],['warden','seer']];
-  if(kind==='elite') return [['shade','shade'],rank ? ['warden','seer'] : ['warden']];
-  return [church==='pergamum' ? ['seer','shade'] : ['shade','shade'],rank ? ['seer','shade','shade'] : ['seer','shade']];
+  const opening=church==='pergamum'?['seer','shade','seer']:['shade','seer','shade'];
+  const closing=kind==='mid'||kind==='elite'?['warden','shade','seer','shade']:['shade','seer','shade','seer'];
+  if(difficulty!=='normal')opening.push('shade');
+  if(rank>=2||difficulty!=='normal')closing.push('shade');
+  if(difficulty==='truth')closing.push('warden');
+  return [opening,closing];
 }
 
 export function createFight({hero,room,rank=0,church='ephesus',kind='safe',training=false,region,difficulty='normal',onWin,onLose,onHit,onRevive,onCue}) {
   const area=region||church;
   const waves=wavesFor(kind,area,rank,difficulty);
-  if(kind!=='safe'&&kind!=='boss')for(const [i,wave] of waves.entries()){
-    if(i>0||difficulty!=='normal')wave.push(i%2?'seer':'shade');
-    if(difficulty==='truth'&&i>0)wave.push('warden');
-  }
-  const challenge=difficulty==='truth'?1.72:difficulty==='hard'?1.39:1.12;
+  const challenge=difficulty==='truth'?2.00:difficulty==='hard'?1.63:1.28;
   const frenzy=room.omen==='frenzy'?1.22:1;
   const allies=[], delayed=[],skillReady=[0,0],skillMarks=new Set();
   let lastDeath={x:hero.x,z:hero.z}, dashCharges=Math.max(1,hero.maxDashes||1),dashRecharge=0;
-  let summonCount=0,shieldReady=0,healingCredit=0;
+  let summonCount=0,shieldReady=0,healingCredit=0,hoofReady=0,mountReady=0;
 
   const enemies=[], effects=[], shots=[], echoes=[], fallen=[];
   const mechanics=createReactions(room,{effect,cue,hurt:reactionDamage});
@@ -84,10 +83,17 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     attackBonus:0, items:[] };
   for(const [key,value] of Object.entries(initial)) if(hero[key]==null)hero[key]=value;
   hero.hp ??= hero.maxHp;
+  hero.mounted=hero.weapon!=='sword'&&Boolean(hero.mounted);
   hero.attack=hero.hit=hero.charge=hero.dash=hero.windup=hero.move=0;
   hero.aegisUntil=0;hero.combo=0;hero.strikeCharge=0;hero.strikeDash=false;hero.skillPose=0;hero.turn=0;
   initializeBody(hero,1.16,.35);
 
+  function saddleRank(){
+    return Math.min(maxSaddleRank,trainingRank(hero,'saddle'));
+  }
+  function ridingDamage(){
+    return hero.mounted?.72+saddleRank()*.07:1;
+  }
   function item(id) {
     return Array.isArray(hero.items) && hero.items.some(v=>v===id || v?.id===id);
   }
@@ -257,7 +263,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     swingDuration=(heavy?.30:bow?.23:.235)+level*.026; swing=swingDuration;
     attackDelay=(heavy ? .30 :bow ? .225 :.20)/(1+Math.max(0,hero.attackSpeed||0));
     const weaponDamage=heavy?24:bow?12:summoner?15:mage?14:16;
-    const amount=(weaponDamage+(+hero.attackBonus||0))*(hero.damageMultiplier||1)*(hero.evolved?1.38:1)*
+    const amount=(weaponDamage+(+hero.attackBonus||0))*(hero.damageMultiplier||1)*(hero.evolved?1.38:1)*ridingDamage()*
       (1+level*.48)*(combo===(mage?4:3)?1.46:1)*(dashAttack?1.44:1);
     hero.combo=combo;hero.strikeCharge=level;hero.strikeDash=dashAttack;hero.skillPose=0;
     hero.attack=1;dashStrike=0;
@@ -299,18 +305,20 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     guard=Math.max(0,guard-dt);hitLeft=Math.max(0,hitLeft-dt);
     hero.chill=Math.max(0,(hero.chill||0)-dt);
     const magnitude=Math.hypot(dx,dz), running=heldRun!==null&&time-heldRun>.13;
+    const ridingSpeed=hero.mounted?1.30+saddleRank()*.05:1;
     if(dashLeft>0){
       const step=Math.min(dt,dashLeft);
-      shift(hero,Math.sin(dashAngle)*15.3*step,Math.cos(dashAngle)*15.3*step,.35);
+      const speed=15.3*(hero.mounted?1.12+saddleRank()*.03:1);
+      shift(hero,Math.sin(dashAngle)*speed*step,Math.cos(dashAngle)*speed*step,.35);
       dashLeft-=step;
       if(time>=cinderAt){
-        const back=.8;effect('trail',hero.x-Math.sin(dashAngle)*back,hero.z-Math.cos(dashAngle)*back,.35,.26,TEAL,
+        const back=.8;effect('trail',hero.x-Math.sin(dashAngle)*back,hero.z-Math.cos(dashAngle)*back,.35,.26,hero.mounted?GOLD:TEAL,
           {angle:dashAngle,toX:hero.x,toZ:hero.z});
         if(item('cinder'))mechanics.expose('fire',hero,.7,'hero',1.15+hero.attackBonus*.037);
         cinderAt=time+.068;
       }
     }else{
-      const speed = (running ? 8.9 : 6.20) * (1+Math.max(0,hero.speedBonus||0)) *
+      const speed = (running ? 8.9 : 6.20) * ridingSpeed * (1+Math.max(0,hero.speedBonus||0)) *
         (chargeStart !== null ? .70 : 1) * (hero.chill>0?.81:1) * (1-hero.stagger*.19);
       const traction=hero.chill>0?.40:1;
       const response = 1 - Math.exp(-(magnitude > .015 ? 45 : 48) * dt * traction);
@@ -318,11 +326,17 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       velocityZ += (dz * speed - velocityZ) * response;
       const walkSpeed = Math.hypot(velocityX, velocityZ);
       if(walkSpeed > .035) {
-        shift(hero,velocityX*dt,velocityZ*dt,.35);
+        const moved=shift(hero,velocityX*dt,velocityZ*dt,.35);
         const turn=delta(Math.atan2(velocityX,velocityZ),hero.angle);
         hero.turn+=(clamp(turn*.68,-1,1)-hero.turn)*(1-Math.exp(-13*dt));
         if(swing < .09) hero.angle += turn * (1 - Math.exp(-22*dt));
-        hero.phase = (hero.phase + dt * walkSpeed * .475) % 1;
+        hero.phase = (hero.phase + dt * walkSpeed * (hero.mounted?.29:.475)) % 1;
+        if(moved&&hero.mounted&&time>=hoofReady){
+          const behind={x:hero.x-Math.sin(hero.angle)*.55,z:hero.z-Math.cos(hero.angle)*.55};
+          effect('hooves',behind.x,behind.z,.53,.32,saddleRank()?GOLD:'#caa28a',{angle:hero.angle});
+          cue('hoof',running?.39:.26,hero);
+          hoofReady=time+(running?.20:.28);
+        }
       }
     }
     if(chargeStart!==null&&magnitude<.025){
@@ -372,7 +386,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(a.move){shift(a,Math.sin(a.angle)*dt*5.75,Math.cos(a.angle)*dt*5.75,.19);a.phase=(a.phase+dt*2.1)%1}
       if(foe&&d<6.2&&a.ready<=0){
         a.attack=1;a.ready=1.16/(1+a.haste*.16);
-        shoot(a,a.angle,'hero',10,(7+(hero.attackBonus||0)*.25)*(hero.damageMultiplier||1)*(hero.evolved?1.35:1)*a.power,7,TEAL,'bolt',.32);
+        shoot(a,a.angle,'hero',10,(7+(hero.attackBonus||0)*.25)*(hero.damageMultiplier||1)*(hero.evolved?1.35:1)*a.power*ridingDamage(),7,TEAL,'bolt',.32);
       }
     }
   }
@@ -402,7 +416,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(dead || (i!==0 && i!==1) || time<skillReady[i])return false;
     const rank=trainingRank(hero,artPaths[i]), pattern=Math.min(4,rank);
     const w=hero.weapon, target=nearestFoe(), level=clamp(hero.skillTier||1,1,3);
-    const amount=(23+(hero.attackBonus||0))*(hero.damageMultiplier||1)*(hero.evolved?1.32:1)*(1+.16*(level-1))*(1+.13*rank)*(w==='sword'?1:1.12)*(1+Math.max(0,hero.skillDamage||0));
+    const power=(23+(hero.attackBonus||0))*(hero.damageMultiplier||1)*(hero.evolved?1.32:1)*(1+.16*(level-1))*(1+.13*rank)*(w==='sword'?1:1.12)*(1+Math.max(0,hero.skillDamage||0));
+    const amount=power*ridingDamage();
     const a=target?facing(hero,target):hero.angle;hero.angle=a;swingDuration=.32;swing=swingDuration;
     hero.skillPose=i+1;hero.strikeCharge=0;hero.strikeDash=false;hero.attack=1;
     cue('skill',i?.83:.68,hero,a);
@@ -455,7 +470,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       flourish('arrowfall',center,radius,evolved?GOLD:TEAL,.24*count);
       for(let n=0;n<count;n++)zone(center,radius,amount*.66,.18+.24*n,TEAL,'shock');
     }else if(w==='wand'&&!i){
-      summon(evolved?3:2,amount/23,pattern);
+      summon(evolved?3:2,power/23,pattern);
       flourish('summonSeal',hero,2.25,TEAL);
     }else if(w==='wand'){
       for(const source of [hero,...allies]){
@@ -493,7 +508,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const boss=leaders.has(role)||((kind==='mid'||(kind==='boss'&&trialNames[area]))&&role==='warden');
     const body={id:nextId++,role,x:p.x,z:p.z,angle:facing(p,hero),move:0,phase:Math.random(),attack:0,
       hit:0,dash:0,charge:0,windup:0,hp:maxHp,maxHp,speed:speed*frenzy*(1.24+.13*challenge),damage:damage*challenge*(1+.075*rank),reach:role==='old_self'&&['bow','scales'].includes(hero.weapon)?7:reach,weapon:role==='old_self'?hero.weapon:undefined,
-      wind:wind/frenzy,recovery:recovery/(frenzy*(1.08+.12*challenge)),boss,enraged:false,actions:0,windLeft:0,windDuration:1,recover:.45+Math.random()*.3,
+      wind:wind/frenzy,recovery:recovery/(frenzy*(1.12+.14*challenge)),boss,enraged:false,actions:0,windLeft:0,windDuration:1,recover:.40+(nextId%5)*.13+Math.random()*.15,
       hitTime:0,swingTime:0,rushTime:0,aim:0,pattern:'',path:[],repath:0,turn:0};
     return initializeBody(body,boss?2.58:role==='warden'?1.44:.89,boss ? .49 :.40);
   }
@@ -501,7 +516,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     wave++;
     const supplied=room.enemySpawns?.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.z)&&walkable(p.x,p.z,.50))||[];
     const fallback=[];
-    if(supplied.length<3){
+    if(supplied.length<waves[wave].length || room.bounds){
       for(const radius of [5,3,1.6])for(let j=0;j<12;j++){
         const a=j*TAU/12,p={x:hero.x+Math.sin(a)*radius,z:hero.z+Math.cos(a)*radius};
         if(walkable(p.x,p.z,.5))fallback.push(p);
@@ -538,44 +553,73 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const cycle=(e.role==='old_self'?mirror[hero.weapon]:patterns[e.role])||['swing'];
     e.pattern=cycle[(e.actions-1)%cycle.length];
     e.aim=facing(e,hero); e.angle=e.aim;
-    e.windDuration=e.wind*(e.enraged ? .72 :1);e.windLeft=e.windDuration;
+    e.windDuration=Math.max(.46,e.wind*(e.enraged ? .72 :1));e.windLeft=e.windDuration;
     e.combo=(e.actions-1)%3+1;
-    cue('windup',e.boss?.57:.30,e,e.aim);
     e.impact={x:hero.x,z:hero.z};
-    if(e.pattern==='rain')ring(e.impact,1.9,RED,e.windDuration);
-    else if(e.pattern==='circle'||e.pattern==='summon')ring(e,2,RED,e.windDuration);
-    else if(e.pattern==='swing')ring(e,e.reach,RED,e.windDuration);
-    else {
-      const range=e.pattern==='rush'?3.85:dist(e,hero);
-      effect('line',e.x,e.z,.18,e.windDuration,RED,{angle:e.aim,toX:e.x+Math.sin(e.aim)*range,toZ:e.z+Math.cos(e.aim)*range});
+    e.projectiles=enemyProjectiles(e);
+    e.warning=null;
+    cue(e.projectiles.length?'warning':'windup',e.boss?.57:.30,e,e.aim);
+  }
+  function enemyProjectiles(e){
+    if(e.pattern==='circle'||e.pattern==='fan'){
+      const count=e.pattern==='circle'?(e.enraged?12:9):(e.enraged?5:3);
+      return Array.from({length:count},(_,i)=>{
+        const spread=e.pattern==='circle'?TAU*i/count:(i-(count-1)/2)*.20;
+        return {angle:e.aim+spread,speed:5.6,damage:e.damage,range:15,radius:.23};
+      });
     }
+    if(e.pattern==='summon')return [{angle:e.aim,speed:5.8,damage:e.damage*.64,range:10,radius:.23}];
+    if(e.pattern!=='bolt')return [];
+    const main={angle:e.aim,speed:e.role==='seer'?5.3:6.15,damage:e.damage,range:19,radius:.24};
+    if(e.role==='balaam'&&(e.actions%2===0||e.enraged))
+      return [main,...[-.25,.25].map(offset=>({...main,angle:e.aim+offset,speed:5.8,range:18}))];
+    return [main];
+  }
+  function dangerLane(e,angle,range,radius,collisionRadius){
+    let end=0;
+    for(let length=.24;length<=range+.24;length+=.24){
+      const edge=Math.min(range,length);
+      if(!walkable(e.x+Math.sin(angle)*edge,e.z+Math.cos(angle)*edge,collisionRadius))break;
+      end=edge;
+    }
+    return {angle,radius,range:end};
+  }
+  function warnings(){
+    const cues=[];
+    for(const e of enemies){
+      if(e.hp<=0||e.windLeft<=0)continue;
+      const progress=1-e.windLeft/e.windDuration;
+      if(e.pattern==='rain'||e.pattern==='swing'){
+        const target=e.pattern==='rain'?e.impact:e;
+        cues.push({type:'dangerZone',x:target.x,z:target.z,radius:e.pattern==='rain'?1.9:e.reach,progress});
+        continue;
+      }
+      if(!e.warning||dist(e,e.warning)>.12){
+        const lanes=e.pattern==='rush'?[dangerLane(e,e.aim,11.5*.32,1.07,e.radius)]:
+          e.projectiles.map(p=>dangerLane(e,p.angle,p.range,p.radius+hero.radius,.085));
+        e.warning={x:e.x,z:e.z,lanes};
+      }
+      for(const lane of e.warning.lanes)
+        if(lane.range>.22)cues.push({type:'dangerLane',x:e.warning.x,z:e.warning.z,...lane,progress});
+    }
+    return cues;
   }
   function release(e) {
     e.swingTime=.26;
-    if(e.pattern==='circle'||e.pattern==='fan'){
-      const count=e.pattern==='circle'?(e.enraged?12:9):(e.enraged?5:3);
-      for(let i=0;i<count;i++){
-        const spread=e.pattern==='circle'?TAU*i/count:(i-(count-1)/2)*.20;
-        shoot(e,e.aim+spread,'enemy',4.8,e.damage,15,e.role==='sin'?VIOLET:RED);
-      }
-    }else if(e.pattern==='rain'){
+    for(const p of e.projectiles)shoot(e,p.angle,'enemy',p.speed,p.damage,p.range,e.role==='sin'?VIOLET:RED,'bolt',p.radius);
+    if(e.pattern==='rain'){
       effect('burst',e.impact.x,e.impact.z,2,.42,FIRE);
       mechanics.expose('fire',e.impact,1.9,'enemy',1.2);
       if(dist(e.impact,hero)<1.9)damageHero(e.damage,false,facing(e.impact,hero),3.5);
     }else if(e.pattern==='summon'){
-      if(enemies.length<5){
+      if(enemies.length<8){
         const point=room.enemySpawns?.find(p=>dist(hero,p)>2.4&&walkable(p.x,p.z,.45));
         if(point){const add=makeEnemy('shade',point);enemies.push(add);ring(add,1.2,RED,.5)}
       }
-      shoot(e,e.aim,'enemy',5,e.damage*.64,10,RED);
-    }else if(e.pattern==='bolt'){
-      shoot(e,e.aim,'enemy',e.role==='seer'?4.4:5.25,e.damage,19,RED,'bolt',.24);
-      if(e.role==='balaam'&&(e.actions%2===0||e.enraged))
-        for(const off of [-.25,.25])shoot(e,e.aim+off,'enemy',4.95,e.damage,18,RED,'bolt',.24);
     }else if(e.pattern==='rush'){
       e.rushTime=.32; e.rushHit=false;
       cue('dash',e.boss?.76:.55,e,e.aim);
-    }else{
+    }else if(e.pattern==='swing'){
       arcStrike(e,e.reach,.35,RED,{weight:e.boss?.82:.58,angle:e.aim});
       if(dist(e,hero)<=e.reach && freeLine(e,hero))
         damageHero(e.damage,false,facing(e,hero),e.boss?4.5:2.65);
@@ -676,10 +720,14 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       echoes.splice(i,1);ring(v,1.48,VIOLET,.28);
       for(const e of enemies)if(dist(v,e)<1.48&&freeLine(v,e))damageEnemy(e,v.damage,facing(v,e),.05,false);
     }
-    if(locked&&time>=hazardReady){
+    if(time>=hazardReady){
       for(const h of room.hazards||[])if(dist(hero,h)<h.r){
+        if(h.period){
+          const phase=((time+(h.offset||0))%h.period+h.period)%h.period;
+          if(phase<h.period*.64)continue;
+        }else if(!locked)continue;
         if(h.type==='embers')mechanics.expose('fire',h,h.r,'enemy');
-        if(hero.dash<=0)damageHero(h.type==='embers'?5:4,false,facing(h,hero),1.15);
+        if(hero.dash<=0)damageHero(h.period?9:h.type==='embers'?5:4,false,facing(h,hero),1.15);
         hazardReady=time+.72;break;
       }
     }
@@ -766,11 +814,24 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         impulse(e,dashAngle,3.8);
     },
     mobilityUp(){heldRun=null},
+    toggleMount(){
+      if(dead||hero.weapon==='sword'||dashLeft>0||time<mountReady)return false;
+      hero.mounted=!hero.mounted;
+      mountReady=time+.38;
+      hoofReady=time;
+      chargeStart=buffer=null;
+      hero.charge=0;
+      const color=hero.mounted?GOLD:TEAL;
+      effect('hooves',hero.x,hero.z,1.06,.50,color,{angle:hero.angle});
+      cue('mount',hero.mounted?.72:.41,hero);
+      return true;
+    },
     cancelInput(){dx=dz=velocityX=velocityZ=0;heldRun=chargeStart=buffer=null;hero.move=hero.charge=0},
     useSkill(index){return useSkill(index)},
+    get elapsed(){return time},
     get actors(){return [hero,...enemies,...fallen.filter(e=>e.hp<=0&&!enemies.includes(e)),...allies]},
     get fx(){
-      return [...mechanics.fx,...effects,...shots.map(p=>({type:p.type,x:p.x,z:p.z,toX:p.x,toZ:p.z,angle:p.angle,
+      return [...warnings(),...mechanics.fx,...effects,...shots.map(p=>({type:p.type,x:p.x,z:p.z,toX:p.x,toZ:p.z,angle:p.angle,
         needle:p.needle,fragment:p.fragment,radius:p.radius,progress:.5,color:p.color,weight:p.weight,side:p.side}))];
     },
     hud(){return {hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,
