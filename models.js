@@ -338,7 +338,7 @@ function humanoid(g,a,t){
     arms(g,p,a,-1,gait,t);arms(g,p,a,1,-gait,t);
   },m*.080+dash*.35+clamp(a.hit)*-.06,Math.sin(atk*Math.PI)*-.34, sway*(1-m)+gait*.033+wind*.047);
 }
-export function drawModel(g,a,t=0){
+function drawActor(g,a,t){
   const yaw=Number.isFinite(a.angle)?a.angle:0;
   node(g,a.x||0,a.y||0,a.z||0,()=>{
     if(a.role==='shade')drawSpectralHound(g,a,t);
@@ -357,6 +357,11 @@ export function drawModel(g,a,t=0){
     else if(Object.hasOwn(regal,a.role))courtModel(g,a,t);
     else humanoid(g,a,t);
   },0,yaw);
+}
+
+export function drawModel(g,a,t=0){
+  if(g.ink)return g.ink(()=>drawActor(g,a,t));
+  drawActor(g,a,t);
 }
 
 function talonWing(g,s,y,angle,fallen=false){

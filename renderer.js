@@ -45,7 +45,7 @@ class Builder{
   constructor(){
     this.m=identity();this.stack=[];this.n=0;
     this.a=new Float32Array(16384);this.bytes=new Uint32Array(this.a.buffer);
-    this.shadows=[];
+    this.shadows=[];this.inkRanges=[];this.inkStart=null;
   }
   reserve(need){
     if(need<=this.a.length)return;
@@ -54,7 +54,27 @@ class Builder{
     const bytes=new Uint32Array(next.buffer);bytes.set(this.bytes);
     this.a=next;this.bytes=bytes;
   }
-  reset(){this.n=0;this.m=identity();this.stack.length=0;this.shadows.length=0}
+  reset(){
+    this.n=0;this.m=identity();this.stack.length=0;this.shadows.length=0;
+    this.inkRanges.length=0;this.inkStart=null;
+  }
+  finishInkRange(){
+    const n=(this.n-this.inkStart)/stride;
+    if(n>0)this.inkRanges.push({start:this.inkStart/stride,n});
+  }
+  ink(draw){
+    if(this.inkStart!==null)return draw();
+    this.inkStart=this.n;
+    try{return draw()}finally{
+      this.finishInkRange();
+      this.inkStart=null;
+    }
+  }
+  unink(draw){
+    if(this.inkStart===null)return draw();
+    this.finishInkRange();this.inkStart=null;
+    try{return draw()}finally{this.inkStart=this.n}
+  }
   contactShadow(x,z,rx,rz,angle=0,strength=.48){
     this.shadows.push({x,z,rx,rz,angle,strength});
   }
@@ -162,7 +182,17 @@ function projectShadows(builder,blobs){
 export function createRenderer(canvas){
   const gl=canvas.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'});if(!gl)throw Error('3D 그래픽을 시작하지 못했습니다. WebGL을 지원하는 브라우저에서 열어 주세요.');
   const program=gl.createProgram();
-  for(const [type,source] of [[gl.VERTEX_SHADER,'attribute vec3 aPos,aColor; attribute vec4 aNormal; uniform mat4 view; varying vec3 color,world; varying vec4 surface; varying vec2 ndc; void main(){gl_Position=view*vec4(aPos,1.0);ndc=gl_Position.xy;color=aColor;world=aPos;surface=aNormal;}'],[gl.FRAGMENT_SHADER,`precision highp float;
+  for(const [type,source] of [[gl.VERTEX_SHADER,`attribute vec3 aPos,aColor;
+attribute vec4 aNormal;
+uniform mat4 view;
+uniform float inkWidth;
+varying vec3 color,world;
+varying vec4 surface;
+varying vec2 ndc;
+void main(){
+  gl_Position=view*vec4(aPos+aNormal.xyz*inkWidth,1.);
+  ndc=gl_Position.xy;color=aColor;world=aPos;surface=aNormal;
+}`],[gl.FRAGMENT_SHADER,`precision highp float;
 varying vec3 color,world; varying vec4 surface; varying vec2 ndc;
 uniform float material,setting,seconds;
 uniform vec2 follow;
@@ -175,13 +205,22 @@ uniform float lampPower[8];
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 void main(){
+  if(material>3.5){
+    gl_FragColor=vec4(vec3(.041,.057,.106)+color*vec3(.035,.031,.038),1.);
+    return;
+  }
   if(material>2.5){gl_FragColor=vec4(0.,0.,0.,color.r);return;}
   if(material>1.5){gl_FragColor=vec4(color,1.);return;}
   vec3 n=surface.xyz*inversesqrt(max(.0001,dot(surface.xyz,surface.xyz)));
   float finish=floor(surface.w*127.+.5);
   float facing=dot(n,vec3(-.48,.82,.29));
-  float diffuse=.63+.42*smoothstep(-.62,.79,facing)+.11*smoothstep(.55,.96,facing);
-  vec3 c=color*vec3(diffuse,diffuse*.94+.06,diffuse*.84+.16);
+  // Two broad tone boundaries retain a shaded side and an ivory lit side,
+  // with smooth transitions across the curved character meshes.
+  float middle=smoothstep(-.37,-.05,facing);
+  float bright=smoothstep(.30,.70,facing);
+  float diffuse=.54+.23*middle+.29*bright;
+  vec3 ink=mix(vec3(.72,.81,1.02),vec3(1.03,1.,.96),middle*.55+bright*.45);
+  vec3 c=color*diffuse*ink;
   if(finish>.5){
     float edge=1.-clamp(dot(n,eye),0.,1.);
     float rim=edge*edge*smoothstep(-.85,.49,dot(n,vec3(.68,.42,-.60)));
@@ -190,20 +229,23 @@ void main(){
     float leather=step(2.5,finish)*(1.-step(3.5,finish)),skin=step(3.5,finish);
     float broad=highlight*highlight*highlight*highlight;
     float glint=broad*broad;
-    c+=rim*mix(vec3(.058,.100,.148)+skin*vec3(.055,.009,-.04),vec3(.129,.206,.243),metal);
-    c+=vec3(.94,.85,.67)*mix(.06*broad+leather*.11*glint,.36*glint*glint,metal);
+    c+=rim*mix(vec3(.047,.100,.151)+skin*vec3(.046,.009,-.035),vec3(.097,.153,.223),metal);
+    c=mix(c,vec3(.050,.070,.118)+color*.19,.22*smoothstep(.84,1.,edge));
+    c+=vec3(.94,.85,.67)*mix(.046*broad+leather*.08*glint,.26*glint*glint,metal);
     c+=skin*vec3(.042,.012,.005)*smoothstep(-.37,.24,1.-abs(facing)*2.);
   }
   if(material>.5){
     float grain=noise(world.xz*4.7+world.y*1.5), cloud=noise(world.xz*.39);
-    c*=.925+.13*cloud+.06*grain;
+    float fibre=hash(floor(vec2(world.x*34.+world.y*12.,world.z*21.+world.y*38.)));
+    c*=.922+.112*cloud+.06*grain+.025*fibre;
     if(setting>.5 && world.y>-.15 && world.y<.115){
       float row=floor(world.z/1.16);vec2 uv=vec2(world.x/1.84+mod(row,2.)*.5,world.z/1.16);
       uv+=.018*vec2(noise(world.xz*2.3),noise(world.zx*2.1));
       vec2 f=fract(uv);float edge=min(min(f.x,1.-f.x),min(f.y,1.-f.y));
       float grout=smoothstep(.008,.032,edge),lit=smoothstep(.01,.03,f.y)*(1.-smoothstep(.03,.055,f.y));
       float erosion=smoothstep(.32,.70,noise(world.xz*1.38));
-      c*=.74+.19*grout+.135*hash(floor(uv))+.09*lit-.04*erosion;
+      c*=.84+.136*grout+.071*hash(floor(uv))+.042*lit-.032*erosion;
+      c=mix(c,vec3(.029,.048,.082)+c*.55,(1.-grout)*.36);
     }
     if(setting<.5 && world.y< -1.4){
       float wave=sin(world.x*1.9+world.z*.6+seconds*.86+noise(world.xz*.46)*3.);
@@ -224,14 +266,14 @@ void main(){
     vec2 relative=world.xz-follow;
     float haze=min(.37,.0027*dot(relative,relative))*(1.-smoothstep(-2.,3.3,world.y));
     float dungeon=step(1.5,setting);
-    vec3 ambient=mix(vec3(.57,.64,.78),vec3(.34,.42,.59),dungeon);
+    vec3 ambient=mix(vec3(.63,.68,.78),vec3(.41,.47,.60),dungeon);
     // Figures and momentary cues retain a cool fill to remain legible between lamps.
-    if(material<.5)ambient+=mix(vec3(.14),vec3(.30),dungeon);
-    float localLight=min(mix(.82,1.04,dungeon),warmth);
-    c*=ambient+localLight*vec3(1.04,.76,.49);
-    c+=localLight*vec3(.13,.064,.024);
+    if(material<.5)ambient+=mix(vec3(.13),vec3(.31),dungeon);
+    float localLight=warmth/(1.+warmth*.48);
+    c*=ambient+localLight*vec3(.76,.55,.42);
+    c+=localLight*vec3(.082,.046,.024);
     c=mix(c,vec3(.027,.049,.087),haze*(material>.5?.74:.32)*(1.-min(.85,warmth)));
-    c+=incandescent*vec3(.31,.19,.075);
+    c+=incandescent*vec3(.24,.148,.073);
   }
   if(hasEffects>.5){
     vec3 impact=vec3(0.);
@@ -248,7 +290,7 @@ void main(){
     c+=impact*(.25+.68*color);
   }
   float falloff=dot(ndc*vec2(.77,.9),ndc*vec2(.77,.9));
-  c*=1.-.19*min(1.3,falloff);
+  c*=1.-.19*smoothstep(.19,1.14,falloff);
   c+=vec3(.011,.013,.021);
   // Retain color in the brightest areas instead of clipping whole channels.
   vec3 excess=max(vec3(0.),c-.86);
@@ -263,7 +305,7 @@ void main(){
   const material=gl.getUniformLocation(program,'material'),setting=gl.getUniformLocation(program,'setting'),seconds=gl.getUniformLocation(program,'seconds');
   const follow=gl.getUniformLocation(program,'follow'),lamps=gl.getUniformLocation(program,'lamps[0]');
   const lampPower=gl.getUniformLocation(program,'lampPower[0]'),eyeUniform=gl.getUniformLocation(program,'eye');
-  const specUniform=gl.getUniformLocation(program,'specDirection');
+  const specUniform=gl.getUniformLocation(program,'specDirection'),inkWidth=gl.getUniformLocation(program,'inkWidth');
   const effectLamp=gl.getUniformLocation(program,'effectLamp[0]'),effectColor=gl.getUniformLocation(program,'effectColor[0]');
   const hasEffects=gl.getUniformLocation(program,'hasEffects');
   const effectData=new Float32Array(shockLightLimit*4),effectTints=new Float32Array(shockLightLimit*4);
@@ -290,14 +332,25 @@ void main(){
     gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,build.bytes.subarray(0,build.n),usage);
     return build.n/stride;
   }
-  function draw(buf,n){
-    if(!n)return;
+  function bind(buf){
     const bytes=stride*4;
     gl.bindBuffer(gl.ARRAY_BUFFER,buf);
     gl.vertexAttribPointer(pos,3,gl.FLOAT,false,bytes,0);
     gl.vertexAttribPointer(col,3,gl.FLOAT,false,bytes,12);
     gl.vertexAttribPointer(normal,4,gl.BYTE,true,bytes,24);
-    gl.drawArrays(gl.TRIANGLES,0,n);
+  }
+  function draw(buf,n){
+    if(!n)return;
+    bind(buf);gl.drawArrays(gl.TRIANGLES,0,n);
+  }
+  function drawInk(ranges,width){
+    if(!ranges.length)return;
+    gl.uniform1f(inkWidth,width);gl.uniform1f(material,4);
+    gl.enable(gl.CULL_FACE);gl.cullFace(gl.FRONT);gl.depthMask(false);
+    // The live vertex buffer remains bound after the ordinary actor pass.
+    for(const range of ranges)gl.drawArrays(gl.TRIANGLES,range.start,range.n);
+    gl.depthMask(true);gl.disable(gl.CULL_FACE);
+    gl.uniform1f(inkWidth,0);
   }
   function drawShadows(blobs){
     if(!blobs.length)return;
@@ -337,6 +390,7 @@ void main(){
     drawShadows(b.shadows);
     gl.uniform1f(material,0);
     draw(liveBuf,buffer(liveBuf,b,gl.DYNAMIC_DRAW));
+    drawInk(b.inkRanges,Math.min(.035,1.23*(cam.size||13)/h));
     if(lightScene){
       b.reset();lightScene(b);
       if(b.n){

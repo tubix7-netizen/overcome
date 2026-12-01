@@ -33,12 +33,12 @@ const finalTarget=()=>finaleIds.includes(r().church)?r().church:availableAreas(s
 const read=k=>{try{return localStorage.getItem(k)}catch{return null}};
 const write=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
 let slot=Math.max(1,Math.min(3,Number(read('wao-active'))||1)),s,gl,hero,world,sim,village;
-let mode='title',place='village',practice=false,epoch=0,clock=0,prev=0,elapsed=0,lastShot=-1,back=null,doorGrace=0,spawnDoor=null;
+let mode='title',place='village',practice=false,epoch=0,clock=0,prev=0,elapsed=0,lastShot=-1,back=null,doorGrace=0;
 let enabled=read('wao-sound')!=='off',musicEnabled=read('wao-music')!=='off',hapticsEnabled=read('wao-haptics')!=='off';
 let timeToast=0,shake=0,shakeAngle=0,impactPause=0,kick=0,lastHitStop=-1,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=[];
 let transition=0,transitionAction=null,captionEnd=0;
 let coins=[],collectBursts=[],pendingPickup=null;
-const approached=new Set();
+let interactionPress=null;
 const keys=new Set(),held=new Map();let joy=[0,0],joyAnchor=null,joyWidth=0;
 const r=()=>s.run, here=()=>r().map?.rooms.find(q=>q.id===r().map.current);
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -52,7 +52,7 @@ function resetStick(){
   $('stick').style.transform='translate(-50%,-50%)';
 }
 function resetInput(){
-  keys.clear();resetStick();
+  keys.clear();resetStick();interactionPress=null;
   const captures=[...held];held.clear();
   for(const [id,pointer] of captures){
     const element=$(id);
@@ -138,7 +138,7 @@ function manageRecords(ret){
     action('취소',()=>manageRecords(ret),'secondary');
   },'choice',slotDescription(st));
 }
-function guide(ret){panel('FIELD GUIDE','순례자의 조작법','화면 왼쪽 아래를 누르면 손가락 밑에 조이스틱이 생깁니다. 누른 채 밀어 걷고, 오른손으로 공격과 이동기를 조작합니다. 공격을 짧게 누르면 기본 공격, 길게 눌렀다 놓으면 모은 공격입니다. 이동기를 길게 누르면 달리고 날개를 얻은 뒤 짧게 누르면 대시합니다. 열린 문을 향해 걸으세요. 오브젝트와 떨어진 아이템에 가까이 가면 자동으로 상호작용합니다. 전직 뒤에는 ‘말 타기’로 승하차할 수 있습니다.\n\n검은 멀리 검기를 날리거나 가까운 적을 원형으로 벱니다. 큰 칼은 불길로 전방을 가르고 보루로 주변을 밀어내며 몸을 지킵니다. 활은 적중한 자리를 적신 뒤 낙뢰를 내려 감전시킵니다. 저울은 무리를 건너는 번개와 한 자리에 떨어지는 별을 다룹니다. 완드는 영을 부른 뒤 자신과 소환수 주변을 함께 점화합니다.\n\n키보드　이동 WASD · 공격 J · 이동기 Shift · 기술 U / L · 물약 Q · 승하차 B · 가방 I · 지도 M',ret);action('돌아가기',ret)}
+function guide(ret){panel('FIELD GUIDE','순례자의 조작법','화면 왼쪽 아래를 누르면 손가락 밑에 조이스틱이 생깁니다. 누른 채 밀어 걷고, 오른손으로 공격과 이동기를 조작합니다. 공격을 짧게 누르면 기본 공격, 길게 눌렀다 놓으면 모은 공격입니다. 이동기를 길게 누르면 달리고 날개를 얻은 뒤 짧게 누르면 대시합니다. 열린 문을 향해 걸으세요. 문과 오브젝트는 가까이에 가서 공격 버튼으로 열거나 사용합니다. 떨어진 아이템은 ‘줍기’ 버튼으로 획득합니다. 전직 뒤에는 ‘말 타기’로 승하차할 수 있습니다.\n\n검은 멀리 검기를 날리거나 가까운 적을 원형으로 벱니다. 큰 칼은 불길로 전방을 가르고 보루로 주변을 밀어내며 몸을 지킵니다. 활은 적중한 자리를 적신 뒤 낙뢰를 내려 감전시킵니다. 저울은 무리를 건너는 번개와 한 자리에 떨어지는 별을 다룹니다. 완드는 영을 부른 뒤 자신과 소환수 주변을 함께 점화합니다.\n\n키보드　이동 WASD · 공격 J · 이동기 Shift · 기술 U / L · 물약 Q · 줍기 E · 승하차 B · 가방 I · 지도 M',ret);action('돌아가기',ret)}
 function settings(ret=startTitle){
   panel('설정','소리와 진동','',ret);
   action('효과음 · '+(enabled?'켜짐':'꺼짐'),()=>{
@@ -179,7 +179,7 @@ function safePoint(w,base,angle=0,distance=0){
   }return w.spawn
 }
 function scene(w,where,kind,pos,face=0,training=false){
-  world=w;place=where;practice=training;bossShot=0;epoch++;doorGrace=.7;spawnDoor=null;approached.clear();pendingPickup=null;collectBursts=[];coins=[];hero=makeHero(pos||world.spawn);hero.angle=face;
+  world=w;place=where;practice=training;bossShot=0;epoch++;doorGrace=.36;pendingPickup=null;collectBursts=[];coins=[];hero=makeHero(pos||world.spawn);hero.angle=face;
   if(training)hero.hp=hero.maxHp;
   sim=createFight({hero,room:world,rank:r().clearedChurches.length,kind,church:r().church||'ephesus',region:r().church,difficulty:s.difficulty||'normal',training,
     onCue(cue){
@@ -215,7 +215,7 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   const d=w.doors.find(p=>p.target===(fromGate?'village':previous));
   const a=d?Math.atan2(-d.dx,-d.dz):face;
   const combatKind=q.event?.status==='active'?'normal':q.cleared||q.kind==='event'?'safe':q.kind;
-  scene(w,'church',combatKind,d?safePoint(w,d,a,1.6):position?safePoint(w,position):w.spawn,a);spawnDoor=d;
+  scene(w,'church',combatKind,d?safePoint(w,d,a,1.6):position?safePoint(w,position):w.spawn,a);
   if(fromGate){const area=CAMPAIGN[church];announce(area.entry,area.letter,8)}
   else if(q.omen&&!q.cleared){const omen=OMENS[q.omen];if(omen)toast(omen.name+' · '+omen.description,3)}
   if(q.kind==='boss'&&!q.cleared){const [speaker,line]=confrontations[church];bossShot=4.8;sound('horn');announce(speaker,line,2.2)}
@@ -336,6 +336,11 @@ function nearbyAction(o){
   if(o.type==='journal'){journal();return}
   if(o.type==='shop'||o.type==='workshop'){trade(o.type);return}
   if(o.type==='training'){trainingStart();return}
+  if(o.type==='event'||o.type==='event-trigger'){
+    const id=approachChoice[here()?.event?.id];
+    if(id)eventChoice(id,o);
+    return;
+  }
   const q=here();
   if(o.type==='rest'){resting(q);return}
   if(o.type==='treasure'){q.offeringAvailable=false;q.dropAnchor={x:o.x,z:o.z};const loot=earnLoot(s,q,{deferItem:true,deferGold:true});startCoins();const id=nextRelic();q.relicDrop=id;collectBurst(o,'event');sound('event');toast((loot.item?.name||'보물')+' 발견')}
@@ -510,12 +515,68 @@ function updateHUD(){
   $('potion').disabled=practice||!r().potions||hero.hp>=hero.maxHp;$('potion').dataset.count=String(r().potions||0);
   $('objective').textContent=h.charge?'모으기　'+h.charge+'단계':place==='village'?(r().phase==='complete'?'기록대에서 다음 여정 준비':finalTarget()?'남쪽 마지막 문 · '+churchNames[finalTarget()]:'동쪽 다리 · 순례 출발 · '+r().clearedChurches.length+' / 7'):sim.locked?'적의 예고 동작을 살피세요':r().phase==='reward'?'제단에서 약속을 받으세요':bossSealStatus(s).locked?'지도에서 봉인의 수호자를 찾으세요':'성소로 이어지는 문을 찾으세요';
   paintMap($('mapMini'),r(),world,hero);
+  updateActionHints();
 }
 function inputVector(){
   const x=joy[0]+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),
     y=joy[1]+Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'));
   // Screen-right / screen-down projected onto the level plane.
   return [.865*x+.502*y,-.502*x+.865*y]
+}
+function nearestWithin(candidates,reach){
+  let nearest=null,best=Infinity;
+  for(const candidate of candidates){
+    const distance=dist(hero,candidate);
+    if(distance<=reach(candidate)&&distance<best){nearest=candidate;best=distance}
+  }
+  return nearest;
+}
+function controlsAvailable(){
+  return mode==='world'&&sim&&!sim.locked&&!bossShot&&!transitionAction&&!practice&&!pendingPickup;
+}
+function contextualAction(){
+  if(!controlsAvailable()||doorGrace>0)return null;
+  const room=here(),objects=world.objects.filter(o=>visibleObject(o)||
+    (o.type==='event-trigger'&&room?.event?.status==='ready'));
+  const nearby=nearestWithin(objects,o=>o.type.startsWith('event')?1.60:1.40);
+  if(nearby||r().phase==='reward')return nearby;
+  return nearestWithin(world.doors,()=>1.58);
+}
+function contextualPickup(){
+  if(!controlsAvailable())return null;
+  return nearestWithin(ctxObj,o=>o.type==='promise'?1.05:1.40);
+}
+function actionName(object){
+  if(object.target!==undefined){
+    if(object.target==='journey')return '순례 지도';
+    if(object.target==='village')return '쉼터로';
+    return object.sealed?'봉인 확인':'문 열기';
+  }
+  return {lore:'살피기',forge:'강화',journal:'기록 보기',shop:'거래',workshop:'강화',
+    training:'수련',rest:'쉬기',treasure:'상자 열기',event:'살피기','event-trigger':'창고 열기'}[object.type]||'상호작용';
+}
+function updateActionHints(){
+  const action=contextualAction(),loot=contextualPickup();
+  const name=action?actionName(action):'공격';
+  const attack=$('attack'),pickupButton=$('pickup'),hint=$('actionHint');
+  attack.toggleAttribute('data-interaction',!!action);
+  if($('attackLabel').textContent!==name){$('attackLabel').textContent=name;attack.setAttribute('aria-label',name)}
+  pickupButton.hidden=!loot;hint.hidden=!action&&!loot;
+  if(loot){
+    const label=loot.type==='promise'?'받기':'줍기';
+    if(pickupButton.textContent!==label)pickupButton.textContent=label;
+    if(pickupButton.getAttribute('aria-label')!==loot.label)pickupButton.setAttribute('aria-label',loot.label);
+  }
+  const description=loot?.label||action?.label||'';
+  if(hint.textContent!==description)hint.textContent=description;
+}
+function performInteraction(object){
+  if(object.target!==undefined){collectGold();through(object)}
+  else nearbyAction(object);
+}
+function pickupNearby(){
+  const drop=contextualPickup();
+  if(drop){startPickup(drop);updateActionHints()}
 }
 function logic(dt){
   if(!sim||transitionAction)return;
@@ -531,28 +592,7 @@ function logic(dt){
   sim.move(...v);sim.update(dt);if(!sim||mode!=='world'||transitionAction)return;
   if(hero.move>.6&&(clock-lastFoot)>(hero.mounted?.24:.36)){lastFoot=clock;sound(hero.mounted?'hoof':'step')}
   doorGrace=Math.max(0,doorGrace-dt);
-  if(spawnDoor&&dist(hero,spawnDoor)>1.48)spawnDoor=null;
-  if(!sim.locked){
-    for(const landmark of approached)if(dist(hero,landmark)>1.95)approached.delete(landmark);
-    const event=here()?.event;
-    if(place==='church'&&event?.status==='ready'){
-      const type=event.id==='snare'?'event-trigger':'event';
-      const trigger=world.objects.find(o=>o.type===type&&dist(hero,o)<(o.radius||1.48));
-      if(trigger&&approachChoice[event.id]){eventChoice(approachChoice[event.id],trigger);return}
-    }
-    if(!pendingPickup){
-      const drop=ctxObj.filter(o=>physicalDrop(o)&&dist(hero,o)<(o.type==='promise'?.80:1.04))
-        .sort((a,b)=>dist(hero,a)-dist(hero,b))[0];
-      if(drop){startPickup(drop);return}
-    }
-    if(!practice&&!doorGrace&&!pendingPickup){
-      const landmark=world.objects.find(o=>!approached.has(o)&&visibleObject(o)&&o.type!=='event'&&dist(hero,o)<1.24);
-      if(landmark){approached.add(landmark);nearbyAction(landmark);return}
-    }
-    if(!doorGrace&&!practice&&!bossShot&&Math.hypot(...v)>.14){
-      for(const d of world.doors)if(d!==spawnDoor&&dist(hero,d)<1.04&&v[0]*d.dx+v[1]*d.dz>0.05){collectGold();doorGrace=1.2;through(d);break}
-    }
-  }
+  updateActionHints();
 }
 function npc(g,role,x,z,dir,t,move=0){
   const a={role,x,z,angle:dir,phase:(t*(move?1.45:.27))%1,move,attack:0,dash:0,windup:0,hit:0,weapon:'sword'};shadow(g,a);drawModel(g,a,t)
@@ -653,7 +693,7 @@ function largeMap(){
   if(bossSealStatus(s).locked){const legend=document.createElement('p');legend.className='map-legend';legend.textContent='금빛 마름모 · 봉인의 수호자';$('panelBody').append(legend)}
   action('지도 덮기',returnWorld,'secondary')
 }
-$('mapMini').onclick=largeMap;$('bag').onclick=inventory;$('skill1').onclick=()=>cast(0);$('skill2').onclick=()=>cast(1);$('potion').onclick=potion;
+$('mapMini').onclick=largeMap;$('bag').onclick=inventory;$('skill1').onclick=()=>cast(0);$('skill2').onclick=()=>cast(1);$('potion').onclick=potion;$('pickup').onclick=pickupNearby;
 function inputPoint(event){return scenePoint(game.getBoundingClientRect(),event.clientX,event.clientY,screenShape.matches)}
 function beginStick(event){
   joyAnchor=inputPoint(event);
@@ -673,10 +713,22 @@ function moveStick(event){
 function press(which){
   if(mode!=='world'||!sim||bossShot>0||transitionAction||pendingPickup)return;
   sim.move(...inputVector());
-  if(which==='attack')sim.attackDown();
-  if(which==='mobility')sim.mobilityDown()
+  if(which==='attack'){
+    interactionPress=contextualAction();
+    if(!interactionPress)sim.attackDown();
+  }else if(which==='mobility')sim.mobilityDown();
 }
-function release(which){if(!sim||mode!=='world')return;sim.move(...inputVector());if(which==='attack')sim.attackUp();if(which==='mobility')sim.mobilityUp()}
+function release(which){
+  if(!sim||mode!=='world')return;
+  sim.move(...inputVector());
+  if(which==='attack'){
+    const object=interactionPress;
+    interactionPress=null;
+    if(!object)sim.attackUp();
+    else if(contextualAction()===object)performInteraction(object);
+  }else if(which==='mobility')sim.mobilityUp();
+}
+$('attack').onclick=event=>{if(event.detail===0){press('attack');release('attack')}};
 for(const id of ['joystickZone','attack','mobility']){
   const button=$(id),isStick=id==='joystickZone';
   button.onpointerdown=event=>{
@@ -692,7 +744,7 @@ for(const id of ['joystickZone','attack','mobility']){
     held.delete(id);button.classList.remove('pressed');
     if(isStick)resetStick();
     else if(completed||id==='mobility')release(id);
-    else sim?.cancelAttack();
+    else{interactionPress=null;sim?.cancelAttack()}
   };
   button.onpointerup=event=>finish(event,true);
   button.onpointercancel=button.onlostpointercapture=event=>finish(event,false);
@@ -700,11 +752,11 @@ for(const id of ['joystickZone','attack','mobility']){
 document.addEventListener('keydown',e=>{
   if((mode==='film'||mode==='ending')&&e.code==='Escape'){mode==='ending'?endEpilogue():endFilm();return}
   if(mode!=='world')return;
-  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyJ','KeyK','KeyB','Escape','ShiftLeft'].includes(e.code))e.preventDefault();
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyJ','KeyK','KeyB','KeyE','Escape','ShiftLeft'].includes(e.code))e.preventDefault();
   if(keys.has(e.code))return;keys.add(e.code);
   if(e.code==='Space'||e.code==='KeyJ')press('attack');
   if(e.code==='ShiftLeft'||e.code==='KeyK')press('mobility');
-  if(e.code==='KeyU')cast(0);if(e.code==='KeyL')cast(1);if(e.code==='KeyQ')potion();
+  if(e.code==='KeyE')pickupNearby();if(e.code==='KeyU')cast(0);if(e.code==='KeyL')cast(1);if(e.code==='KeyQ')potion();
   if(e.code==='KeyB')mountToggle();if(e.code==='KeyI')inventory();if(e.code==='KeyM')largeMap();
   if(e.code==='Escape')pause()
 });

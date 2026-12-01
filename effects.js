@@ -5,8 +5,8 @@ const clamp=v=>Math.max(0,Math.min(1,v||0));
 const sat=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const splitmix=n=>{n=Math.sin(n*17.81+.67)*7153.179;return n-Math.floor(n)};
 const palettes={
-  gold:['#513245','#a73f2a','#f59e45','#ffe4a0','#fffbea'],
-  cyan:['#23394e','#246b88','#5bc9d9','#afeff4','#f2ffff'],
+  gold:['#362635','#8f4b36','#eea65c','#ffe1a5','#fff7df'],
+  cyan:['#1b3247','#32677a','#63c5c9','#bce9e5','#effbf6'],
   red:['#4f233c','#91374a','#fc5b49','#ffc090','#fff0c2'],
   violet:['#34264b','#693c8f','#a67afa','#efd6ff','#fff1ff']
 };
@@ -50,11 +50,18 @@ export function shadow(g,a){
     if(a.charge>.025)arc(g,a.x,.107,a.z,.517,.052,Math.PI,Math.PI+TAU*clamp(a.charge),GOLD,20);
   }
 }
-const bars={
-  '0':'abcdef','1':'bc','2':'abged','3':'abgcd','4':'fgbc',
-  '5':'afgcd','6':'afgecd','7':'abc','8':'abcdefg','9':'abfgcd'
-};
-const segments={a:[0,1,.54,1],b:[.54,1,.54,.53],c:[.54,.47,.54,0],d:[0,0,.54,0],e:[0,0,0,.47],f:[0,.53,0,1],g:[0,.50,.54,.50]};
+const glyphs=[
+  [[.14,.95],[.42,.95],[.55,.8],[.55,.21],[.42,.06],[.14,.06],[.03,.21],[.03,.8],[.14,.95]],
+  [[.08,.76],[.31,.96],[.31,.06]],
+  [[.03,.78],[.14,.95],[.43,.95],[.56,.79],[.52,.61],[.03,.09],[.57,.09]],
+  [[.04,.93],[.48,.93],[.52,.81],[.31,.54],[.46,.49],[.56,.36],[.52,.17],[.37,.06],[.13,.07],[.02,.18]],
+  [[.41,.06],[.41,.95],[.02,.32],[.58,.32]],
+  [[.55,.94],[.11,.94],[.07,.54],[.38,.57],[.55,.44],[.55,.23],[.42,.07],[.15,.07],[.02,.17]],
+  [[.48,.92],[.26,.94],[.09,.79],[.04,.52],[.04,.21],[.16,.07],[.43,.07],[.55,.22],[.55,.39],[.42,.53],[.17,.53],[.04,.40]],
+  [[.02,.93],[.56,.93],[.44,.67],[.25,.41],[.17,.07]],
+  [[.28,.52],[.09,.63],[.06,.81],[.17,.94],[.42,.94],[.53,.81],[.50,.65],[.28,.52],[.07,.39],[.03,.23],[.15,.07],[.43,.07],[.56,.22],[.53,.39],[.28,.52]],
+  [[.09,.09],[.32,.07],[.48,.24],[.54,.50],[.54,.79],[.43,.94],[.16,.94],[.03,.79],[.03,.61],[.16,.49],[.41,.49],[.54,.59]]
+];
 function billboardStroke(g,x1,y1,x2,y2,w,col){
   const dx=x2-x1,dy=y2-y1,h=Math.hypot(dx,dy)||1,px=-dy*w/h,py=dx*w/h;
   quad(g,[x1+px,y1+py,0],[x1-px,y1-py,0],[x2-px,y2-py,0],[x2+px,y2+py,0],col);
@@ -66,8 +73,11 @@ function digits(g,fx){
   if(/^[0-9]+$/.test(text)){
     g.translate(-(text.length*.78-.22)/2,0,0);
     for(const digit of text){
-      for(const k of bars[digit])billboardStroke(g,...segments[k],.067,fx.color||GOLD);
-      g.translate(.78,0,0);
+      const path=glyphs[Number(digit)];
+      for(let i=1;i<path.length;i++)billboardStroke(g,...path[i-1],...path[i],.095,'#201b31');
+      g.translate(0,0,.027);
+      for(let i=1;i<path.length;i++)billboardStroke(g,...path[i-1],...path[i],.056,fx.critical?'#ffe4a7':'#fff2da');
+      g.translate(.76,0,-.027);
     }
   }else{
     // A sharply flared crown marks boss enrage above the weapon silhouette.
@@ -116,6 +126,9 @@ function slash(g,f,light=false){
     quad(g,blade(a,ra),blade(b,rb),spineB,spineA,pal[q.p>.78?2:tone]);
     quad(g,spineA,spineB,lipB,lipA,pal[q.p>.68?1:3]);
     quad(g,lipA,lipB,blade(b,rb-wb,-wb*.30),blade(a,ra-wa,-wa*.30),pal[q.p>.64?0:2]);
+    if(q.hero&&q.p<.55&&i>1&&i<steps-1)
+      quad(g,blade(a,ra-wa*1.04,-wa*.33),blade(b,rb-wb*1.04,-wb*.33),
+        blade(b,rb-wb*1.13,-wb*.38),blade(a,ra-wa*1.13,-wa*.38),pal[0]);
     if(q.hero&&q.p<.81&&i>2&&i<steps-2){
       const offset=1.10+.24*Math.sin(i*Math.PI/steps);
       quad(g,blade(a,ra-wa*offset,wa*.16),blade(b,rb-wb*offset,wb*.16),

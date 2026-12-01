@@ -30,93 +30,8 @@
 <canvas id="gameCanvas" aria-label="3D 순례 세계"></canvas>
 <section id="title" aria-label="타이틀">
 <div class="cover" aria-hidden="true">
-<svg viewBox="0 0 480 510" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-<defs>
- <linearGradient id="sky" x2=".18" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#111e32"/><stop offset=".61" stop-color="#2d4153"/><stop offset="1" stop-color="#596260"/></linearGradient>
- <radialGradient id="aura"><stop stop-color="#ffe5a1" stop-opacity=".64"/><stop offset=".36" stop-color="#ecbd76" stop-opacity=".2"/><stop offset="1" stop-color="#fccf84" stop-opacity="0"/></radialGradient>
- <linearGradient id="rock" x2=".65" y2="1"><stop stop-color="#455766"/><stop offset=".5" stop-color="#293c4d"/><stop offset="1" stop-color="#182637"/></linearGradient>
- <linearGradient id="pave" x2="0" y2="1"><stop stop-color="#62737a"/><stop offset="1" stop-color="#283d4b"/></linearGradient>
- <linearGradient id="robes" x2="1" y2=".7"><stop stop-color="#e3cb95"/><stop offset=".35" stop-color="#c9b386"/><stop offset=".72" stop-color="#8e846f"/><stop offset="1" stop-color="#4a5151"/></linearGradient>
- <linearGradient id="ember" x2="1" y2=".6"><stop stop-color="#e8b079"/><stop offset=".3" stop-color="#b76548"/><stop offset="1" stop-color="#632f37"/></linearGradient>
- <linearGradient id="golden" x2=".8" y2="1"><stop stop-color="#f5d99d"/><stop offset=".45" stop-color="#bea168"/><stop offset="1" stop-color="#806d4c"/></linearGradient>
- <linearGradient id="light-shaft" x2=".4" y2="1"><stop stop-color="#fbd9a3" stop-opacity=".46"/><stop offset="1" stop-color="#eac79a" stop-opacity="0"/></linearGradient>
- <pattern id="engrave" width="5" height="5" patternUnits="userSpaceOnUse"><path d="m-1 5 6-6m0 6 1-1" stroke="#111c29" stroke-width=".65" opacity=".6"/></pattern>
- <pattern id="rail" width="13" height="16" patternUnits="userSpaceOnUse"><path d="M0 15V5l6-5 6 5v10m-8 0V7l2-2 2 2v8" fill="none" stroke="#85918e" stroke-width="1"/></pattern>
- <g id="pine"><path d="M-19 0-5-20h-7l9-14h-4l7-15 7 15H4l9 15H6L20 0Z"/></g>
- <g id="fir"><path d="M0 0V-48m0 13-7 9m7-16 5 6m-5 9-12 12m12-19 9 9m-9 5-15 14m15-12 12 11" stroke="currentColor" stroke-width="1.4" fill="none"/></g>
- <g id="spire"><path d="M-11 0v-24h-5v-8l6-3 1-11 5-5 4-15 3 16 5 4 2 11 6 4v7h-5V0Z"/><path d="M-4-5v-15l4-5 4 5v15" fill="#253b49"/></g>
- <g id="column"><path d="M-14 0h28v10H11v4H8v128h3v7h5v8h-32v-8h5v-7h3V14h-3v-4h-3Z" fill="url(#rock)"/><path d="M-14 1h28M-12 9h24m-19 7v122m4-121v125m6-126v124m-15 10h25" stroke="#a5a791" stroke-opacity=".63" fill="none"/><path d="M-5 14v124m10-124v124" stroke="#132637" stroke-width="2"/></g>
-</defs>
-<rect width="480" height="510" fill="url(#sky)"/>
-<ellipse cx="286" cy="144" rx="160" ry="161" fill="url(#aura)"/>
-<g id="stars" fill="#e8d5ac"></g>
-<g fill="none" stroke="#e4c58a">
- <circle cx="282" cy="146" r="56" opacity=".44" stroke-width=".7"/><circle cx="282" cy="146" r="49" opacity=".75" stroke-width="1"/><circle cx="282" cy="146" r="45" opacity=".4" stroke-dasharray="2 4"/>
-</g>
-<circle cx="282" cy="146" r="35" fill="#f0d9a7"/>
-<path d="M236 149q22-4 53-2l50 2-33 1-50 1zm15 13 27-2 43 2-31 2z" fill="#a59b80" opacity=".48"/>
-<g fill="#596870"><path d="m0 238 41-30 28 12 50-41 18 8 28-21 17 14 30-24 63 63 21-16 19 9 26-18 45 32 40-20 54 36v93H0Z"/></g>
-<path d="m64 238 56-58 19 9-17 3-23 27 45-24 20-21 17 12-13-3-25 28 34-14 36-39-10 28-30 36-59 25Zm211-22 22-13 18 10-22-4Z" fill="#84918e" opacity=".5"/>
-<path d="m0 245 57-28 40 10 41-8 55-28 31 12 32-20 44 28 43-12 50 17 39-4 48 25v93H0Z" fill="#3b5260"/>
-<g fill="#536672">
-<use href="#spire" transform="translate(174 235) scale(.54)"/><use href="#spire" transform="translate(189 231) scale(.68)"/><use href="#spire" transform="translate(202 230) scale(.48)"/>
-<path d="M155 235v-12h11v-6l8-8 10 11h11v-7h12v17Z"/>
-</g>
-<path d="m0 263 34-12 34 4 41-12 39 2 44-11 39 4 31-7 30 7 44-13 40 5 51-8 53 12v74H0Z" fill="#344a58"/>
-<g fill="#263b49"><path d="m0 288 81-20 54 6 96-14 59 8 33-14 68 6 89-30v89H0Z"/><g id="treeline"></g></g>
-<path d="m283 167-49 182-147 49 157-221Z" fill="url(#light-shaft)" opacity=".46"/>
-<!-- Fractured cloister and the terrace below it. -->
-<g fill="#293c4b" stroke="#86918c" stroke-width="1">
- <path d="M315 262v-44l8-7v-32l10-12v42l9-4v42Z"/><path d="M340 253v-57l9-7 3 1v47Zm18-9v-48l5-7 5 1v52Z"/>
- <path d="m315 215 8-6q17-25 28-18l-1 5q-10-3-27 15Zm35-21q14-20 20-10l-2 6q-5-5-15 5Z"/>
-</g>
-<path d="m159 281 169-45 109 32-174 54Z" fill="#728084"/><path d="m159 281 104 41v7l-104-37Z" fill="#263b49"/><path d="m263 322 174-54v8l-174 54Z" fill="#465c67"/>
-<path d="m26 335 168-54 107 34-167 61Z" fill="url(#pave)"/>
-<g fill="none" stroke-linecap="square">
- <path d="m29 337 105 38 168-59m-266 28 98 35 167-60m-256 33 89 32 164-61m-254 38 90 29 160-61m-254 37 94 29 159-61" stroke="#839191" stroke-width="2"/>
- <path d="m21 340 113 39 168-60m-276 28 108 37 168-61m-270 31 102 35 167-62m-260 35 93 32 165-61" stroke="#293e4c" stroke-width="4"/>
-</g>
-<path d="m-70 430 197-65 35 11 162-59 215 67-204 126H-70Z" fill="url(#pave)"/>
-<g fill="none" stroke="#a5aaa0" opacity=".4"><path d="m1 445 328-110m-252 145 332-120m-174 150 245-99M0 416l205 65m-146-86 290 92m-224-114 304 89m-243-106 282 79m-213-102 232 67"/><path d="m0 447 328-110m-274 57 290 91" stroke-width=".4"/></g>
-<!-- Monumental broken arch at screen left. -->
-<path d="M-32 68Q39 13 123 0h66Q83 35 62 131v26H-3Z" fill="url(#rock)"/>
-<path d="M-8 114Q44 24 143-2M5 139Q62 29 178-5M21 137Q68 34 171 4" fill="none" stroke="#aaa88d" stroke-width="2"/>
-<path d="m0 68 22 16 20-31-8-12m29-14 8 19 20-13-2-15m29-8 5 12" fill="none" stroke="#172b3a" stroke-width="3"/>
-<path d="M0 150h75v13H0Zm0 15h65v8H0Z" fill="#435663" stroke="#849188"/>
-<use href="#column" transform="translate(25 172) scale(2.4 1.32)"/>
-<path d="M0 165h65v9H0Zm51 19h10v160l-10 4Z" fill="url(#engrave)"/>
-<path d="M480 19q-34 13-54 52l-9-1q11-38 42-63Zm-42 45-11 29 6 2 15-26Z" fill="#334959"/>
-<path d="m414 89 35 9-3 7-37-8Zm-3 12 32 8-2 4-31-8Z" fill="#697578"/>
-<use href="#column" transform="matrix(1.04 .22 0 1.05 426 106)"/>
-<path d="m444 114 36 11v16l-38-12Z" fill="#293c48"/>
-<path d="M451 121q20 51 29 42v-21l-29-34Z" fill="#58353c"/><path d="m453 118 25 27" stroke="#b58a69"/>
-<!-- Cypress silhouettes frame the luminous, distant sanctuary. -->
-<g fill="#172b34"><path d="m454 254 4-35-1-3 4-23-1-5 6-30 4 34-1 8 5 24-1 8 5 24Z"/><path d="m376 251 3-17v-9l4-20 3 18v6l3 17Z"/></g>
-<g fill="#213542"><path d="m69 286 5-21-1-13 6-34 5 32-1 12 6 19Z"/></g>
-<!-- Pilgrim seen from behind, blade lowered. -->
-<g transform="translate(193 352) scale(1.13)">
- <ellipse cx="4" cy="3" rx="31" ry="6" fill="#132331" opacity=".7"/>
- <path d="m-15-27-3 21-5 8 13 1 2-6 5-21Zm13 4 4 21 4 4 12-2-6-6-3-22Z" fill="#293039" stroke="#9f8c70" stroke-width="1"/>
- <path d="m-16-11 6 2m13-3 6-2m-22 7 5 2m11-1 6-1" stroke="#9f8c70" stroke-width="1"/>
- <path d="m-12-65-4 7-4 18 6 8 5-4-3-7 5-15Z" fill="#797969"/>
- <path d="m-21-41 6 6-1 5-4 1-5-7Z" fill="#bfa281"/>
- <path d="m13-57 7 4 5 14-2 9-6 1-3-11-5-9Z" fill="#8e8772"/>
- <path d="m19-33 4-2 4 5-4 5-5-3Z" fill="#c3a783"/>
- <path d="m-11-70 16-1 9 9 1 14 2 11 5 15-9 7-8-2-9 3-7-5-13-1 8-19Z" fill="url(#robes)" stroke="#333c40" stroke-width="1.2"/>
- <path d="m-12-62 10 3-7 32-7 9-6-2 9-22Z" fill="#9c967c"/><path d="m12-59-6 23 2 16-6 2-3-15 8-27Z" fill="#686c61"/>
- <path d="m-3-50-5 23m21-27-3 18 5 10m-13-7v9" fill="none" stroke="#e6d0a3" stroke-width="1.4"/>
- <path d="m-14-65 8-8 11 1 7 4 5 6-9 3-8 6-10-1-8 3Z" fill="url(#ember)" stroke="#bd895f" stroke-width="1"/>
- <path d="m-11-62-8 15-12 9-12-4 8 1 5-8 9-11Z" fill="url(#ember)"/>
- <path d="m-11-75 1-9 7-6 7 1 6 5 1 9-6 6-6-1Z" fill="#b4a588"/>
- <path d="m-11-76 3-9 7-3 5 1 2 4-5-3-4 3-2 9Z" fill="#e4d3ad"/>
- <path d="m6-83 5 5-1 4-5 4-3-2 4-5Z" fill="#584f47"/>
- <path d="m25-27 22 19-2 1-25-18Z" fill="#e1ded1"/><path d="m25-27 21 20-1 2-24-19Z" fill="#899595"/><path d="m17-24 9-8m-5 5-5-5" stroke="#deb77c" stroke-width="2.6"/>
-</g>
-<g fill="#1a2b35"><path d="m0 391 34-11 53 17 8 7-86 30-9-2Zm356 16 80-27 44 4v69l-41-15-18 5Z"/></g>
-<g fill="#6c7879" stroke="#293c46" stroke-width="1"><path d="m14 391 19-5 28 7-20 8Z"/><path d="m23 405 17-6 16 3-15 7Z"/><path d="m391 413 33-12 25 7-36 12Z"/></g>
-<path d="m0 418 22-12 5 1-6 4 16-3-9 5 24-3-18 8 19-2-14 6 18 3-57 13Zm480-35-29 6 16 1-7 6-23 4 20 2-26 8 49-3Z" fill="#11262c"/>
-<g id="motes" fill="#f0cc8c"></g>
-</svg></div>
+<img src="art/pilgrim-gate.webp" alt="" width="1440" height="810" decoding="async" fetchpriority="high">
+</div>
 <div class="title-vignette"></div>
 <div class="title-framing" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div class="title-content">
@@ -141,8 +56,10 @@
 <section id="controls" hidden aria-label="조작">
 <div id="joystickZone" role="group" aria-label="이동 조이스틱 영역"></div>
 <div id="joystick" aria-hidden="true" hidden><div class="stick-ring"></div><i id="stick"></i></div>
-<div class="action-pad"><button id="mobility" class="control-button" aria-label="이동기"><svg class="icon"><use href="#ico-boot"/></svg><span id="mobilityLabel">달리기</span></button><button id="attack" class="control-button" aria-label="공격"><svg class="icon"><use href="#ico-sword"/></svg><span>공격</span></button></div>
+<div class="action-pad"><button id="mobility" class="control-button" aria-label="이동기"><svg class="icon"><use href="#ico-boot"/></svg><span id="mobilityLabel">달리기</span></button><button id="attack" class="control-button" aria-label="공격"><svg class="icon"><use href="#ico-sword"/></svg><span id="attackLabel">공격</span></button></div>
 <div class="skill-pad"><button id="mount" class="skill-button mount-button" type="button" aria-pressed="false" hidden>말 타기</button><button id="skill1" class="skill-button" aria-label="첫 번째 기술">기술 Ⅰ</button><button id="skill2" class="skill-button" aria-label="두 번째 기술">기술 Ⅱ</button></div>
+<div id="actionHint" hidden></div>
+<button id="pickup" type="button" class="pickup-button" hidden>줍기</button>
 <button id="potion" class="potion-button" aria-label="회복 물약">물약</button>
 </section>
 <section id="caption" hidden aria-live="polite" aria-label="대사"><div class="dialogue-wrap"><div id="captionSpeaker"></div><div id="captionText"></div></div></section>
@@ -156,19 +73,6 @@
 <script>
 (() => {
 document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();e.currentTarget.click();}});
-const ns = 'http://www.w3.org/2000/svg';
-let seed=164;
-const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
-for(const [group,count] of [['stars',58],['motes',22],['treeline',60]]){
- const container=document.getElementById(group);
- for(let i=0;i<count;i++){
-  const el=document.createElementNS(ns,group==='treeline'?'use':'circle');
-  const x=rand()*480;
-  if(group==='treeline'){const y=269-12*Math.sin(x/58);el.setAttribute('href','#pine'); el.setAttribute('transform', 'translate('+x+' '+y+') scale('+(0.08+rand()*.19)+')');}
-  else{el.setAttribute('cx',x);el.setAttribute('cy',group==='stars'?rand()*176:195+rand()*200);el.setAttribute('r',rand()*1+.3);el.setAttribute('opacity',rand()*.6+.2);}
-  container.appendChild(el);
- }
-}
 })();
 </script>
 <script type="module" src="./app.js"></script>

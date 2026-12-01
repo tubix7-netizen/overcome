@@ -59,7 +59,8 @@ function pine(g,x,y,z,h,r,colors){
   g.taper(x,y+h*.31,z,.085*h,.025*h,h*.62,'#514e43',6);
   for(let i=0;i<3;i++){
     const b=h*(.18-i*.038),level=.52+i*.15;
-    g.taper(x+sway*i,y+h*level,z-i*.07,b,b*.05,h*(.59-i*.07),colors[i],7);
+    g.ball(x+sway*i,y+h*level,z-i*.07,b,h*(.31-i*.027),b*.86,colors[i]);
+    g.taper(x+sway*i,y+h*(level+.14),z-i*.07,b*.70,b*.09,h*(.31-i*.035),colors[i],9);
   }
 }
 function olive(g,x,y,z,h,r,colors) {
@@ -71,9 +72,9 @@ function olive(g,x,y,z,h,r,colors) {
     g.ball(u,y+h*(.69+r()*.09),v,h*.32,h*.22,h*.29,colors[i%3]);
   }
 }
-const cypress=['#264a48','#345851','#45675a'], olives=['#4b685e','#698174','#54756b'];
-const rocks=['#58676a','#81918a','#667976','#71837e'];
-const herb=['#4c685a','#6e8367','#85916e'];
+const cypress=['#264549','#345751','#46695e'], olives=['#466764','#618377','#53736a'];
+const rocks=['#465761','#7d969a','#647e86','#677c82'];
+const herb=['#4f655f','#727f68','#89946e'];
 function outsideHeight(x,z,wx,wz,village){
   const off=Math.max(Math.abs(x)-wx,Math.abs(z)-wz,0);
   const shore=(Math.sin(x*.19+z*.09)+Math.cos(z*.22-x*.13))*.52;
@@ -84,11 +85,11 @@ function outsideHeight(x,z,wx,wz,village){
 function foundation(g,w,r,village){
   const wx=w.bounds.halfX+(village?.20:.05),wz=w.bounds.halfZ+(village?.20:.05);
   const altitude=(x,z)=>outsideHeight(x,z,wx,wz,village);
-  const land=['#4a6261','#58716a','#4f6b65','#62786b','#4d6568','#5b7070'];
-  const deep=['#314858','#405866','#3d5363','#364d57'];
+  const land=['#435c62','#526c6b','#4a6669','#60776f','#49636a','#567476'];
+  const deep=['#20334b','#2a4157','#253b51','#25354d'];
   const continent=(x,z)=> {
     if(village && x>wx+2+Math.sin(z*.23)*1.9 && z>3)return choose(deep,r);
-    if(!village)return choose(w.church==='pergamum'?['#424556','#4c495a','#3d4856','#444e55']:deep,r);
+    if(!village)return choose(w.church==='pergamum'?['#34364e','#3d3b54','#343c50','#38445a']:deep,r);
     const h=clamp(Math.floor(2.6+1.3*Math.sin(.18*x)-1.1*Math.cos(.31*z)),0,5);
     return land[h];
   };
@@ -128,7 +129,7 @@ function foundation(g,w,r,village){
 }
 function oldStoneRoad(g,x,z,w,d,r){
   const cols=Math.ceil(w/.85),rows=Math.ceil(d/.59),unit=w/cols,depth=d/rows;
-  const tints=['#999d94','#8a948d','#9b9f94','#a6a79a','#8c9995','#a9a697'];
+  const tints=['#909c97','#869891','#a2a99e','#acada0','#8b9e9e','#a6aba0'];
   for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
     const xx=x-w/2+(i+.5)*unit,zz=z-d/2+(j+.5)*depth;
     const offset=j%2?.18:-.18;
@@ -138,7 +139,7 @@ function oldStoneRoad(g,x,z,w,d,r){
 }
 function villageLand(g,r,altitude,{bounds,canal}) {
   // Ochre paving survives on raised roads; the ground between them is cool earth.
-  const dirt=['#58695f','#617265','#62766a','#718173','#777f6d','#7e8171'];
+  const dirt=['#4e6764','#56706a','#5d7370','#677d76','#6c8277','#748779'];
   const tint=(x,z)=>{
     const v=Math.sin(x*.28+z*.17)+.7*Math.sin(z*.51-x*.10);
     return dirt[clamp(Math.round((v+1.70)*1.42),0,5)];
@@ -148,17 +149,19 @@ function villageLand(g,r,altitude,{bounds,canal}) {
   for(const [from,to] of banks){
     gridSurface(g,range(from,to,2.15),range(-halfZ,halfZ,2.05),()=>.010,tint,r,.49);
   }
-  oldStoneRoad(g,0,.1,3.40,39.4,r);oldStoneRoad(g,0,-4.15,48.1,3.03,r);
-  oldStoneRoad(g,-17.6,4.8,2.38,15.2,r);oldStoneRoad(g,19.6,5.1,2.33,18.7,r);
+  oldStoneRoad(g,0,-1.45,3.40,32.6,r);
+  const crossing=canal.east+2.85;
+  oldStoneRoad(g,(crossing-17)/2,-4.15,crossing+17,3.03,r);
+  oldStoneRoad(g,-17,1.6,2.38,13.2,r);oldStoneRoad(g,19.36,-4.15,2.3,6.22,r);
   oldStoneRoad(g,-8.2,-15.4,2.12,4.2,r);oldStoneRoad(g,8.6,-14.0,2.28,5.4,r);
-  oldStoneRoad(g,-9.6,13.3,1.98,4.4,r);oldStoneRoad(g,13.3,12.87,8.8,2.1,r);
+  oldStoneRoad(g,-9.6,13.3,1.98,4.4,r);oldStoneRoad(g,9.9,11.9,7.12,2.1,r);
   // Crescent of herringbone inlay at the central plaza, defining a place to gather.
   for(let i=0;i<48;i++){
     const angle=i*TAU/48,rr=2.60+(i%2)*.19;
     const x=Math.sin(angle)*rr,z=1+Math.cos(angle)*rr;
     patch(g,x,.068,z,.15,.12,i%5===0?'#c39d62':'#84938a',r,4,.05);
   }
-  for(const [x,z,rx,rz] of [[-4.2,-.3,2.3,1.36],[-11,6.5,3.1,2.6],[7.5,9,2.8,1.95],[12.5,4.3,2.7,2.45],[-10,-9.5,3.7,1.7],[-14,9,1.84,1.03],[13,-10,2.8,1.92],[-7,-8.6,1.52,1.16],[-21.7,-14.4,2.85,2.8],[-21.3,14.6,2.5,2.3],[7.2,16.2,3.4,2.05],[20.2,-10.0,4.0,2.6],[15.7,-17,2.38,1.7]]){
+  for(const [x,z,rx,rz] of [[-4.2,-.3,2.3,1.36],[-11,6.5,3.1,2.6],[7.5,9,2.8,1.95],[12.5,4.3,2.7,2.45],[-10,-9.5,3.7,1.7],[-14,9,1.84,1.03],[13,-10,2.8,1.92],[-7,-8.6,1.52,1.16],[-21.7,-14.4,2.85,2.8],[-21.3,14.6,2.5,2.3],[7.2,16.2,3.4,2.05],[20.2,-10.0,2.7,2.05],[15.7,-17,2.38,1.7]]){
     patch(g,x,.02,z,rx,rz,'#51665b',r,13,.35);
     for(let j=0;j<6;j++){
       const a=r()*TAU,u=x+Math.sin(a)*rx*.90,v=z+Math.cos(a)*rz*.85;
@@ -176,7 +179,7 @@ function villageLand(g,r,altitude,{bounds,canal}) {
   }
   // Terraced rows of vines mark the agricultural land beyond the chapel.
   for(let row=0;row<3;row++){
-    const z=-23.3-row*1.70;
+    const z=-19.25-row*1.70;
     for(let i=-5;i<=4;i++){
       const x=i*1.18+2,y=altitude(x,z);
       g.beam(x,y,z,x,y+.94,z,.07,'#76654d');
@@ -195,7 +198,7 @@ function villageLand(g,r,altitude,{bounds,canal}) {
   }
 }
 function dungeonRuins(g,w,r,altitude){
-  const red=w.church==='pergamum',dark=red?'#5d5360':'#475e61',stone=red?'#8b7a79':'#768983';
+  const red=['pergamum','babylon','thyatira'].includes(w.church),dark=red?'#524757':'#3d5266',stone=red?'#897478':'#647f87';
   // A sunken colonnade continues beyond the room. Its broken bays frame the arena.
   for(let i=0;i<8;i++){
     const x=-16.5+i*4.65,z=-w.bounds.halfZ-5.7+Math.sin(i*.65)*.80;
@@ -209,22 +212,29 @@ function dungeonRuins(g,w,r,altitude){
     }
     rock(g,x+.83,y,z+1.1,.71+r()*.65,rocks,r);
   }
-  // Moss between individual worn stones; sample from the playable surface to leave pits open.
-  const patina=red?['#756773','#867171','#695e6b']:['#5d726b','#73827a','#556b67'];
-  for(let i=0;i<91;i++){
-    const x=(r()-.5)*(2*w.bounds.halfX-1.5),z=(r()-.5)*(2*w.bounds.halfZ-1.3),rx=.35+r()*.73,rz=.22+r()*.47;
-    if(Math.hypot(x,z)<1.9||!w.canWalk(x,z,Math.max(rx,rz)+.04))continue;
-    patch(g,x,.013,z,rx,rz,patina,r,7,.37);
-    if(i%4===0)herbs(g,x,.023,z,r,3,herb,.32);
+  // Worn washes collect beside wall footings; the combat floor holds quieter values.
+  const patina=red?['#554b59','#65545e','#594856']:['#425762','#4a6268','#3b5263'];
+  const {halfX,halfZ}=w.bounds;
+  for(let i=0;i<38;i++){
+    const edge=i%4,side=edge%2?1:-1,offset=.70+r()*.23;
+    const x=edge<2?side*halfX*offset:(r()-.5)*halfX*1.90;
+    const z=edge<2?(r()-.5)*halfZ*1.90:side*halfZ*offset;
+    const rx=.36+r()*.83,rz=.20+r()*.47;
+    if(!w.canWalk(x,z,Math.max(rx,rz)+.09))continue;
+    patch(g,x,.014,z,rx,rz,patina,r,10,.38);
+    if(i%3===0)herbs(g,x,.021,z,r,3,herb,.33);
   }
   // Threshold mosaics are flush with the floor; a dark stone socket outlines the brass center.
   for(const door of w.doors){
     const tx=-door.dz,tz=door.dx;
-    for(let side of [-1,1])for(let i=0;i<3;i++){
-      const x=door.x-door.dx*(1.35+i*.39)+tx*side*.86,z=door.z-door.dz*(1.35+i*.39)+tz*side*.86;
-      if(!w.canWalk(x,z,.2))continue;
-      patch(g,x,.029,z,.19,.16,i===0?'#aa956e':stone,r,4,.03);
+    for(let side of [-1,1])for(let i=0;i<4;i++){
+      const d=1.24+i*.38;
+      const x=door.x-door.dx*d+tx*side*.86,z=door.z-door.dz*d+tz*side*.86;
+      if(!w.canWalk(x,z,.20))continue;
+      patch(g,x,.029,z,.126,.126,i===0?'#a58d5c':stone,r,4,.03);
     }
+    const x=door.x-door.dx*2.32,z=door.z-door.dz*2.32;
+    if(w.canWalk(x,z,.40))patch(g,x,.035,z,.30,.30,'#a58d5c',r,4,.02);
   }
 }
 export function drawScenery(g,world){
