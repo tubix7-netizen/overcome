@@ -1,0 +1,727 @@
+// The walkable floor and its model are built from the same room description.
+// Y is vertical. Doors, actors, routes and interaction points use X/Z.
+const PALETTES = {
+  village: {floor:'#8d8976',tile:'#aaa38c',edge:'#535e59',stone:'#c4b394',shade:'#817e70',metal:'#a97c40',accent:'#27847f',roof:'#804e42',glow:'#f6c66b'},
+  ephesus: {floor:'#626f6b',tile:'#84918a',edge:'#3d5152',stone:'#c1b598',shade:'#788782',metal:'#a88342',accent:'#277e75',roof:'#49716b',glow:'#a8dfbf'},
+  pergamum: {floor:'#76646a',tile:'#9a8483',edge:'#493e51',stone:'#baa39a',shade:'#86757c',metal:'#ad8056',accent:'#953f4e',roof:'#6e424f',glow:'#ffbf81'}
+};
+// Per-city stone, patina and awning colours carry through the playable geometry.
+const themes={
+  smyrna:['#627783','#879aa1','#344957','#abbdba','#687f86','#a87952','#406b93','#465f76','#badbe0'],
+  thyatira:['#7b665b','#ac8c77','#4c3a3f','#bda689','#856a63','#bb825c','#934468','#773f55','#ffbc78'],
+  sardis:['#677264','#919e84','#3f4e47','#b5b7a2','#788b79','#978a5a','#62846e','#53685d','#d3dbb5'],
+  philadelphia:['#817761','#afa48a','#4b4d48','#d1b994','#94866b','#cf9956','#957442','#85785d','#ffe2a0'],
+  laodicea:['#766a79','#a995a9','#463f53','#c8b4be','#867887','#b88b69','#824b78','#63485e','#eadaf2'],
+  inner:['#515968','#788499','#343a50','#909caf','#617189','#8f95a7','#546b94','#4e5873','#b6ccff'],
+  babylon:['#7e615a','#ad8376','#503643','#c09b87','#906b67','#c28d55','#963d50','#754553','#ffd394'],
+  spirit:['#536278','#788aa0','#323c58','#a6b8c8','#667c93','#aec1ca','#5875a3','#515f83','#e0efff']
+};
+for(const [city,v] of Object.entries(themes)){
+  const [floor,tile,edge,stone,shade,metal,accent,roof,glow]=v;
+  PALETTES[city]={floor,tile,edge,stone,shade,metal,accent,roof,glow};
+}
+const PI = Math.PI;
+const CHURCHES = {ephesus:'에베소',smyrna:'서머나',pergamum:'버가모',thyatira:'두아디라',sardis:'사데',philadelphia:'빌라델비아',laodicea:'라오디게아',finale:'마지막 문'};
+const ROOMS = {entry:'입구',normal:'순례길',elite:'강한 적',mid:'중간 보스',rest:'로뎀나무',treasure:'보물 창고',boss:'보스전',shop:'상인',workshop:'브살렐의 공방',village:'쉼터'};
+const between = (n,a,b) => Math.max(a,Math.min(b,n));
+
+function seedRandom(seed) {
+  let value = 2166136261;
+  for (const c of String(seed)) value = Math.imul(value ^ c.charCodeAt(0),16777619);
+  return () => ((value = (Math.imul(1664525,value) + 1013904223) >>> 0) / 4294967296);
+}
+
+// Static commands are generated once. The renderer may also batch their meshes.
+function recorder() {
+  const commands=[];
+  const result={play(g){ for (const [method,args] of commands) g[method](...args); }};
+  for (const fn of ['push','pop','translate','rotateY','rotateZ','box','ball','taper','tri','beam']) {
+    result[fn]=(...args)=>commands.push([fn,args]);
+  }
+  return result;
+}
+
+function hardShadow(g,x,z,w,d,height,p) {
+  const c=p===PALETTES.pergamum?'#5e535c':p===PALETTES.ephesus?'#4e605d':'#727568';
+  const dx=height*.46,dz=-height*.30,level=.055;
+  // Silhouette of an extruded footprint in late-afternoon sun.
+  const ring=[
+    [x-w/2,z+d/2],[x+w/2,z+d/2],[x+w/2+dx,z+d/2+dz],
+    [x+w/2+dx,z-d/2+dz],[x-w/2+dx,z-d/2+dz],[x-w/2,z-d/2]
+  ];
+  for(let i=1;i<ring.length-1;i++) {
+    const coords=[ring[0],ring[i],ring[i+1]].flatMap(([u,v])=>[u,level,v]);
+    g.tri(coords,c);
+  }
+}
+function pavementPatch(g,x,z,rx,rz,level,color,n=9) {
+  for(let i=0;i<n;i++) {
+    const a=2*PI*i/n,b=2*PI*(i+1)/n;
+    g.tri([x,level,z,x+Math.sin(a)*rx,level,z+Math.cos(a)*rz,x+Math.sin(b)*rx,level,z+Math.cos(b)*rz],color);
+  }
+}
+function worker(g,x,z,robe,skin,headwrap) {
+  g.taper(x,.39,z,.30,.20,.73,robe,7);
+  g.taper(x,.81,z,.20,.27,.30,robe,7);
+  g.box(x,.69,z,.43,.07,.38,'#685443');
+  g.ball(x,1.12,z,.145,.183,.145,skin);
+  g.taper(x,1.22,z,.158,.14,.12,headwrap,8);
+  g.beam(x-.18,.87,z,x-.30,.65,z+.19,.078,robe);
+}
+
+function arch(g,x,z,dx,dz,p,large=false) {
+  const k=large ? 1.24 : 1, r=1.04*k, outer=r+.30*k, h=1.89*k;
+  g.push();g.translate(x,0,z);g.rotateY(Math.atan2(dx,dz));
+  for (const sign of [-1,1]) {
+    const u=sign*(r+.15*k);
+    g.box(u,.12,0,.68*k,.24,.82*k,p.shade);
+    g.box(u,h/2,0,.38*k,h,.55*k,p.stone);
+    g.box(u,.34,0,.54*k,.21,.72*k,p.tile);
+    g.box(u,h-.09,0,.61*k,.22,.74*k,p.metal);
+    for(let j=1;j<4;j++)g.box(u,.48*k+j*.33*k,0,.39*k,.027,.56*k,p.shade);
+  }
+  // Wedge stones of the vault, complete from both sides.
+  const n=9, front=.29*k;
+  for(let i=0;i<n;i++){
+    const a=PI*i/n+.008, b=PI*(i+1)/n-.008;
+    const radial=(v,t,f)=>[Math.cos(t)*v,h+Math.sin(t)*v,f];
+    const points=(f)=>[radial(r,a,f),radial(outer,a,f),radial(outer,b,f),radial(r,b,f)];
+    const quad=(a,b,c,d,col)=>{g.tri([...a,...b,...c],col);g.tri([...a,...c,...d],col);};
+    const [a1,b1,c1,d1]=points(front),[a2,b2,c2,d2]=points(-front);
+    const color=i===4?p.metal:(i%3===0?p.tile:p.stone);
+    quad(a1,b1,c1,d1,color);quad(d2,c2,b2,a2,color);
+    quad(b1,b2,c2,c1,p.shade);quad(d1,d2,a2,a1,p.shade);
+  }
+  g.box(0,.045,0,2.06*k,.09,.87*k,p.metal);
+  g.pop();
+}
+
+function column(g,x,z,height,p,broken=false) {
+  hardShadow(g,x,z,.68,.68,height,p);
+  pavementPatch(g,x,z,.78,.67,.061,p.edge);
+  g.taper(x,.12,z,.67,.65,.24,p.shade,8);
+  g.taper(x,.34,z,.52,.48,.25,p.stone,8);
+  g.taper(x,height/2+.2,z,.39,.30,height-.30,p.stone,9);
+  if (!broken) {
+    g.taper(x,height+.03,z,.34,.52,.22,p.metal,8);
+    g.box(x,height+.24,z,1.05,.22,1.05,p.stone);
+  } else {
+    g.taper(x,height+.06,z,.32,.30,.13,p.tile,7);
+  }
+}
+
+function cypress(g,x,z,h,p) {
+  hardShadow(g,x,z,.77,.69,h,p);
+  g.taper(x,h*.25,z,.16,.12,h*.5,'#615746',7);
+  g.taper(x,h*.55,z,.62,.31,h*.65,'#284c48',7);
+  g.taper(x-.05,h*.78,z,.44,.02,h*.54,'#39645a',7);
+  g.taper(x+.12,h*.63,z-.08,.31,.01,h*.46,'#457463',6);
+}
+
+function dwelling(g,x,z,w,d,h,p,shade) {
+  hardShadow(g,x,z,w+.20,d+.20,h+.55,p);
+  g.box(x,.062,z,w+.47,.12,d+.47,p.shade);
+  g.box(x,.1,z,w+.3,.2,d+.3,p.edge);
+  g.box(x,h/2+.2,z,w,h,d,shade||p.stone);
+  g.box(x,h+.13,z,w+.22,.17,d+.30,p.metal);
+  const a=[x-w*.55,h+.25,z-d*.56],b=[x+w*.55,h+.25,z-d*.56],
+        c=[x+w*.55,h+.25,z+d*.56],e=[x-w*.55,h+.25,z+d*.56],
+        ridge1=[x-w*.55,h+1.05,z],ridge2=[x+w*.55,h+1.05,z];
+  g.tri([...a,...ridge2,...b],p.roof);g.tri([...a,...ridge1,...ridge2],p.roof);
+  g.tri([...e,...c,...ridge2],'#ae7560');g.tri([...e,...ridge2,...ridge1],'#ae7560');
+  g.tri([...a,...e,...ridge1],p.tile);g.tri([...b,...ridge2,...c],p.tile);
+  for (let i=1;i<=4;i++) {
+    const u=x+w*(i/5-.5);
+    g.beam(u,h+1.06,z,u,h+.23,z+d*.56,.035,'#b37b62');
+  }
+  g.box(x,.84,z+d/2+.018,.78,1.52,.045,p.edge);
+  g.box(x,.83,z+d/2+.05,.57,1.42,.04,'#66503f');
+  g.box(x+w*.30,h*.57,z+d/2+.03,.47,.65,.06,'#435654');
+  g.box(x+w/2+.03,h*.57,z,.05,.60,.47,'#435654');
+  g.box(x+w*.30,h*.57,z+d/2+.067,.34,.43,.035,'#dcab69');
+  g.box(x+w*.30,h*.57,z+d/2+.091,.045,.47,.028,p.shade);
+  // Warm stones and exposed brick below the plaster, placed along existing walls.
+  for(let i=0;i<4;i++){
+    const xx=x-w*.42+(i%2)*.40;
+    g.box(xx,.40+Math.floor(i/2)*.17,z+d/2+.025,.34,.12,.035,p.shade);
+  }
+}
+
+function lowTree(g,x,z,h,p) {
+  hardShadow(g,x,z,1.4,.85,h,p);
+  pavementPatch(g,x+.50,z-.40,1.30,.69,.062,p.shade);
+  g.taper(x,h*.32,z,.25,.14,h*.62,'#655345',7);
+  for(const [dx,dz,s] of [[-.73,.03,.83],[.60,.26,.92],[.03,-.53,1.0],[.02,.04,1.11]]) {
+    g.beam(x,h*.45,z,x+dx,h*.82,z+dz,.09,'#75614b');
+    g.ball(x+dx,h*(.79+s*.10),z+dz,.88*s,.56*s,.78*s,dx>0?'#63835d':'#4c725e');
+  }
+}
+
+function brazier(g,x,z,p) {
+  pavementPatch(g,x,z,1.09,.83,.057,p===PALETTES.pergamum?'#9a7267':p===PALETTES.ephesus?'#8d8769':'#b39e72');
+  pavementPatch(g,x,z,.70,.54,.060,p===PALETTES.pergamum?'#bc896a':'#baa36e');
+  g.taper(x,.22,z,.45,.27,.44,p.shade,7);
+  g.taper(x,.55,z,.24,.43,.24,p.metal,7);
+  g.taper(x,.75,z,.27,.04,.36,p.glow,5);
+}
+
+function seal(g,x,z,p,r=1.5) {
+  g.taper(x,.028,z,r,r,.042,p.edge,8);
+  g.taper(x,.054,z,r*.86,r*.86,.025,p.metal,8);
+  g.taper(x,.072,z,r*.77,r*.77,.023,p.floor,8);
+  for(let i=0;i<8;i++){
+    const a=i*PI/4;
+    g.tri([x+Math.sin(a)*r*.60,.095,z+Math.cos(a)*r*.60,
+      x+Math.sin(a+.36)*r*.19,.095,z+Math.cos(a+.36)*r*.19,
+      x+Math.sin(a-.36)*r*.19,.095,z+Math.cos(a-.36)*r*.19],p.metal);
+  }
+}
+
+// Landmarks live beyond the collision walls; door and combat approach lanes stay clear.
+function cityMonument(g,church,p) {
+  const x=-5.90,z=-9.60;
+  g.push();g.translate(x,0,z);
+  g.box(0,.28,0,5.05,.56,1.95,p.edge);
+  if(church==='smyrna'){
+    // Tidal dock and watch lantern on a square harbour tower.
+    g.box(0,1.84,0,1.85,2.75,1.66,p.stone);g.box(0,3.34,0,2.21,.28,2.02,p.metal);
+    for(const u of [-.69,.69])for(const v of [-.60,.60])g.taper(u,4.02,v,.14,.11,1.12,p.shade,6);
+    g.ball(0,3.94,0,.34,.45,.34,p.glow);g.taper(0,4.92,0,1.49,.3,.74,p.roof,4);
+    for(let i=0;i<4;i++)g.box(1.05+i*.36,.46+i*.16,0,.45,.22,1.74,p.tile);
+  }else if(church==='thyatira'){
+    // Warm copper kilns and hanging strips at the dyers' arcade.
+    for(const u of [-1.48,1.48]){
+      g.taper(u,1.26,0,.86,.63,1.53,p.shade,9);
+      g.taper(u,2.35,0,.57,.27,.76,p.roof,9);g.taper(u,2.85,0,.29,.38,.24,p.metal,9);
+      g.box(u,.97,.71,.39,.51,.07,'#e9a369');
+    }
+    g.beam(-2.3,3.25,0,2.25,3.25,0,.10,p.metal);
+    for(let i=0;i<5;i++){const u=-1.66+i*.78;g.box(u,2.54,.1,.54,1.31,.083,i%2?p.accent:p.stone);}
+  }else if(church==='sardis'){
+    // Uneven remnants of a rampart reclaimed by trees.
+    g.box(-1.05,1.39,0,2.8,1.9,1.48,p.shade);
+    for(let i=0;i<4;i++)g.box(-2.1+i*.65,2.48,0,.41,.35,1.32,p.stone);
+    g.taper(1.40,2.24,0,.92,.67,3.58,p.tile,7);
+    g.taper(1.40,4.15,0,.79,.82,.29,p.shade,7);lowTree(g,-2.00,-.29,2.4,p);
+  }else if(church==='philadelphia'){
+    // Two interlocking freestanding doorways.
+    arch(g,-1.12,0,0,1,p);arch(g,1.14,-.42,0,1,p);
+    g.beam(-2.43,3.17,0,2.40,3.17,-.42,.12,p.metal);
+    g.taper(0,3.66,0,.28,.03,.85,p.metal,5);
+  }else if(church==='laodicea'){
+    // Tiered catch basins below an aqueduct headworks.
+    for(let i=0;i<3;i++){
+      const u=-1.54+i*1.50,h=.9+i*.67;
+      g.taper(u,h*.5+.38,0,.80,.72,h,p.stone,8);
+      g.taper(u,h+.46,0,.67,.83,.22,p.metal,8);
+      g.taper(u,h+.578,0,.66,.66,.015,'#9ab3bc',8);
+    }
+    arch(g,1.46,-.55,0,1,p);g.box(1.45,3.18,-.55,2.64,.29,.83,p.stone);
+  }else if(church==='inner'){
+    // Reflecting surfaces face one another in a chamber of doubles.
+    for(const u of [-1.42,1.42]){
+      g.push();g.translate(u,0,0);g.rotateY(u*.34);
+      g.box(0,2.10,0,1.61,3.36,.31,p.metal);g.box(0,2.10,.18,1.36,3.05,.05,'#839ba8');
+      g.tri([-.52,1.2,.22,-.08,2.96,.22,.31,3.44,.22],'#b4c7ce');g.pop();
+    }
+  }else if(church==='babylon'){
+    // Broad, tiered brick tower punctuated by paired lapis door recesses.
+    for(let i=0;i<4;i++){
+      const w=5.02-i*1.05,h=.82+i*.05,y=.77+i*.87;
+      g.box(0,y,0,w,h,2.23-i*.33,p.shade);g.box(0,y+h*.55,0,w+.19,.15,2.32-i*.33,p.metal);
+      for(const side of [-1,1])g.box(side*w*.22,y,.022+(2.23-i*.33)/2,.33,.55,.047,p.accent);
+    }
+  }else{
+    // Constellation spires, suspended luminous facets and a midnight causeway.
+    for(let i=0;i<5;i++){
+      const u=-2.0+i*.99,h=2.18+2.38*Math.sin(i*Math.PI/4);
+      g.taper(u,h*.49,0,.37,.12,h,p.shade,5);
+      g.taper(u,h+.44,0,.29,0,.83,p.glow,5);g.taper(u,h+.02,0,.07,.29,.23,p.metal,5);
+    }
+  }
+  g.pop();
+}
+export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[]}={}) {
+  const village=kind==='village', p=PALETTES[village?'village':church]||PALETTES.ephesus;
+  const g=recorder(), random=seedRandom(church+'-'+id+'-'+kind);
+  const halfX=village?17:10.5, halfZ=village?13.3:8.5;
+  const obstacles=[], pits=[], doors=[], objects=[], hazards=[];
+  const rect=(x,z,w,d)=>obstacles.push({x,z,w,d});
+  const disk=(x,z,r)=>obstacles.push({x,z,r});
+  const wall=(x,z,w,d,h)=>{
+    g.box(x,h/2,z,w,h,d,p.shade);g.box(x,h+.045,z,w+.08,.09,d+.08,p.stone);
+    rect(x,z,w,d);
+  };
+  const pillar=(x,z,h,broken=false)=>{column(g,x,z,h,p,broken);disk(x,z,.55);};
+  const waterHole=(x,z,w,d)=>{
+    pits.push({x,z,w,d});rect(x,z,w,d);
+    const deepBed=({inner:'#242a43',babylon:'#523339',spirit:'#212b4b',smyrna:'#214457'})[church]||'#193539';
+    g.box(x,-.58,z,w,.06,d,deepBed);
+    for(let i=0;i<3;i++) g.box(x+w*(random()-.5)*.50,-.52,z+d*(random()-.5)*.6,w*.28,.02,.07,'#3c6060');
+    for(const side of [-1,1]){
+      g.box(x+side*w/2,-.27,z,.13,.55,d,p.edge);
+      g.box(x,-.27,z+side*d/2,w,.55,.13,p.edge);
+    }
+  };
+  const lightSpots=[];
+  function lamp(x,z){brazier(g,x,z,p);lightSpots.push({x,z});disk(x,z,.30);}
+  function gate(x,z,dx,dz,target,label,theme=p){
+    doors.push({x,z,dx,dz,target,label,tint:theme.glow});
+    arch(g,x,z,dx,dz,theme,village);
+    // The pedestal footprints correspond to the jambs. The middle stays open.
+    const r=village?1.47:1.19;
+    disk(x+dz*r,z-dx*r,.24);disk(x-dz*r,z+dx*r,.24);
+  }
+
+  if(village){
+    g.box(0,-.38,0,35,.72,27.7,p.edge);
+    g.box(0,-.08,0,34.6,.16,27.3,p.floor);
+    // Long stone roads intersect at the plaza. Their darker joints show motion.
+    g.box(0,.017,0,3.5,.03,26.1,p.tile);g.box(0,.027,-4.2,28.7,.03,3.2,p.tile);
+    for(let i=-12;i<13;i+=1.2)g.box(i%2*.09,.047,i,3.4,.012,.045,p.floor);
+    for(let i=-14;i<15;i+=1.25)g.box(i,.049,-4.2,.045,.012,3.15,p.floor);
+    seal(g,0,1,p,2.45);
+    // Raised northern chapel with alternating shafts and a tiled pediment.
+    dwelling(g,0,-10.3,6.4,3.6,3.25,p,'#d2c2a4');
+    rect(0,-10.3,6.4,3.6);
+    g.box(0,.13,-7.6,6.2,.25,1.65,p.stone);
+    for(const x of [-2.5,-.9,.9,2.5])pillar(x,-7.45,2.8);
+    g.box(0,3.05,-7.45,6.30,.31,.83,p.stone);
+    g.tri([-3.1,3.20,-7.0,3.1,3.20,-7.0,0,4.48,-7.0],p.tile);
+    g.box(0,3.18,-7.0,6.4,.16,.19,p.metal);
+    // The bell loggia sits on the chapel roof, visible above the road to either gate.
+    const bx=-1.93,bz=-10.40;
+    g.box(bx,4.55,bz,1.55,1.13,1.45,p.tile);
+    g.box(bx,5.10,bz,1.76,.16,1.65,p.metal);
+    for(const ox of [-.59,.59])for(const oz of [-.54,.54])
+      g.taper(bx+ox,5.57,bz+oz,.14,.11,.97,p.stone,6);
+    g.taper(bx,5.51,bz,.39,.16,.58,'#98743f',8);
+    g.ball(bx,5.17,bz,.12,.09,.12,'#614c37');
+    g.taper(bx,6.35,bz,1.23,.06,.77,p.roof,4);
+    g.taper(bx,6.83,bz,.10,.01,.40,p.metal,6);
+    // A seated reader under the portico. A smith rolls up a sleeve at the forge.
+    worker(g,1.45,-7.62,'#91909d','#ab7a55','#cfb792');
+    g.box(1.45,.76,-7.40,.42,.06,.27,'#ead5ab');
+    worker(g,-7.13,2.07,'#485c58','#bb815e','#724a3d');
+    for(const [x,z] of [[-6.5,2.0],[-6.9,2.6],[1.08,-8.12]]){
+      g.taper(x,.23,z,.19,.24,.44,'#9d6949',7);
+      g.taper(x,.50,z,.23,.13,.13,'#af7959',7);
+      g.taper(x,.58,z,.13,.16,.08,'#a87354',7);
+    }
+    for(const [x,z,w,d,h] of [[-12,-9.5,4.7,3.2,2.8],[12,-9.9,4.3,3.4,2.5],[-13,.7,4.1,3.0,2.3],[-10,6.7,4.7,3.6,2.35],[12.7,3.8,4.8,3.7,2.4],[6.8,9.5,3.3,2.5,1.8]]) {
+      dwelling(g,x,z,w,d,h,p);rect(x,z,w,d);
+    }
+    for(const [x,z] of [[-14,9.4],[-7,-9.5],[7,-10.5],[15,-6.6],[14,9.0],[-15,-6.0],[-6.45,9]]){
+      cypress(g,x,z,3.4+random()*1.2,p);disk(x,z,.32);
+    }
+    const approaches=[
+      [-12.7,-4.15,-1,0,'ephesus'],[-5.10,-10.9,0,-1,'smyrna'],
+      [12.7,-4.15,1,0,'pergamum'],[6.7,-7.8,0,-1,'thyatira'],
+      [-13.5,4.25,-1,0,'sardis'],[-5.1,11.55,0,1,'philadelphia'],
+      [12.3,9.0,1,0,'laodicea'],[0,11.85,0,1,'finale']
+    ];
+    for(let i=0;i<approaches.length;i++){
+      const [x,z,dx,dz,target]=approaches[i],theme=PALETTES[target==='finale'?'spirit':target];
+      gate(x,z,dx,dz,target,CHURCHES[target],theme);
+      g.push();g.translate(x,0,z);g.rotateY(Math.atan2(dx,dz));
+      // Each shrine has a unique silhouette above the arch and a coloured inlaid path.
+      g.box(0,.061,-1.0,2.72,.045,3.05,theme.shade);
+      g.box(0,.094,-.85,1.8,.025,2.62,theme.accent);
+      for(const side of [-1,1]){
+        g.box(side*.72,.12,-1.0,.07,.035,2.45,theme.metal);
+        if(i%3===1||target==='finale')g.taper(side*1.51,2.85,.10,.24,.05,1.21,theme.metal,5);
+        if(i%3===2)g.box(side*1.51,2.76,.08,.50,.58,.53,theme.stone);
+      }
+      if(i%3===0)g.taper(0,4.07,0,.30,.03,.53,theme.metal,7);
+      if(i%3===1)g.box(0,3.95,0,1.22,.18,.72,theme.stone);
+      if(i%3===2)g.taper(0,4.00,0,.57,.24,.36,theme.accent,5);
+      if(target==='finale'){
+        for(let q=0;q<7;q++){
+          const a=.25+q*(Math.PI-.50)/6;
+          g.ball(Math.cos(a)*1.15,2.33+Math.sin(a)*1.34,.37,.11,.12,.11,theme.glow);
+        }
+      }
+      g.pop();
+    }
+    for(const s of [-1,1])lamp(s*10.4,-6.34);
+    // Forge: bellows, glowing coals, anvil, shade and a rack of tools.
+    g.box(-7.6,.32,2.2,2.6,.64,1.5,p.shade);rect(-7.6,2.2,2.6,1.5);
+    g.taper(-8.05,.72,2.2,.5,.43,.23,'#824732',7);
+    g.taper(-8.05,.89,2.2,.35,.10,.28,'#ffbb56',7);
+    g.box(-7.15,.90,2.15,.76,.23,.40,'#43515a');g.taper(-7.2,.67,2.15,.26,.19,.4,'#4e534e',6);
+    for(const x of [-9.15,-6.05])g.beam(x,0,2.72,x,2.52,2.72,.085,'#6b5240');
+    g.box(-7.58,2.48,2.35,3.45,.14,1.32,'#954e3e');
+    objects.push({x:-7.45,z:3.55,type:'forge',label:'성전 강화'});
+    // Flat reading desk keeps the chronicle visible from the central avenue.
+    g.box(2.1,.44,-5.85,.95,.88,.77,p.shade);g.box(2.1,.94,-5.85,1.20,.12,.88,p.metal);
+    g.box(2.05,1.04,-5.85,.79,.09,.59,'#e0c99f');rect(2.1,-5.85,.9,.75);
+    objects.push({x:2.15,z:-4.88,type:'journal',label:'여정 기록'});
+    const tx=7.15,tz=.45;
+    g.taper(tx,.055,tz,1.58,1.58,.11,p.edge,12);g.taper(tx,.12,tz,1.43,1.43,.07,'#aa8e70',12);
+    g.beam(tx,.14,tz,tx,2.01,tz,.11,'#74593f');g.beam(tx-.63,1.49,tz,tx+.63,1.49,tz,.13,'#8d7252');
+    g.ball(tx,1.96,tz,.25,.30,.25,'#b79360');g.taper(tx,1.22,tz,.33,.4,.80,'#ac8053',8);disk(tx,tz,.30);
+    objects.push({x:tx,z:tz+1.24,type:'training',label:'수련장'});
+    lowTree(g,-4.15,-.4,3.3,p);disk(-4.15,-.4,.44);
+    for(const x of [-3.0,3.0])lamp(x,4.9);
+  } else {
+    const shape=Math.floor(random()*4);
+    if (kind==='normal'||kind==='elite'||kind==='mid'||kind==='boss') {
+      if(church==='inner'){
+        // Mirrored recesses form a double corridor, preserving outward axial routes.
+        for(const side of [-1,1]){
+          waterHole(side*4.2,-2.55,2.2,2.8);waterHole(side*4.2,2.55,2.2,2.8);
+          pillar(side*6.3,0,1.45,true);
+        }
+      }else if(church==='babylon'){
+        // An offset processional street beneath the stepped bastion.
+        for(const side of [-1,1]){
+          wall(side*3.65,side*2.38,4.25,.72,.82);
+          pillar(side*5.68,side*2.38,2.22);waterHole(-side*5.15,side*2.65,2.75,1.75);
+        }
+      }else if(church==='spirit'){
+        // Narrow light paths cross four dark expanses.
+        for(const x of [-4.72,4.72])for(const z of [-3.10,3.10]){
+          waterHole(x,z,4.50,2.54);
+          const outside=x+Math.sign(x)*2.62;
+          g.taper(outside,1.16,z,.31,.08,2.32,p.shade,5);disk(outside,z,.34);
+          g.taper(outside,2.64,z,.22,.01,.56,p.glow,5);
+        }
+      }else if(shape===0){
+        // Flooded aqueduct: the cross-shaped stone bridges are actual walkable floor.
+        for(const x of [-4.0,4.0])for(const z of [-2.8,2.8])waterHole(x,z,3.25,2.25);
+      } else if(shape===1){
+        for(const x of [-4.65,4.65])for(const z of [-3.3,3.3])pillar(x,z,1.45+random()*1.30,random()<.4);
+        wall(-6.12,-3.3,2.35,.65,1.05);wall(6.12,3.3,2.35,.65,1.05);
+      } else if(shape===2){
+        wall(-4.0,-2.45,5.6,.68,1.05);wall(4,2.45,5.6,.68,1.05);
+        pillar(-6.72,-2.45,2.12);pillar(6.72,2.45,1.20,true);
+      } else {
+        waterHole(-5.5,2.35,3.2,2.3);waterHole(5.5,-2.35,3.2,2.3);
+        pillar(-5.5,-2.9,1.45,true);pillar(5.5,2.9,2.35);
+      }
+    }
+    // Partition the floor at the holes' edges. The abyss is open geometry.
+    const xs=[...new Set([-halfX,halfX,...pits.flatMap(q=>[q.x-q.w/2,q.x+q.w/2])])].sort((a,b)=>a-b);
+    const zs=[...new Set([-halfZ,halfZ,...pits.flatMap(q=>[q.z-q.d/2,q.z+q.d/2])])].sort((a,b)=>a-b);
+    const insidePit=(x,z,margin=0)=>pits.some(q=>Math.abs(x-q.x)<q.w/2+margin&&Math.abs(z-q.z)<q.d/2+margin);
+    for(let i=1;i<xs.length;i++)for(let j=1;j<zs.length;j++){
+      const x=(xs[i]+xs[i-1])/2,z=(zs[j]+zs[j-1])/2;
+      if(!insidePit(x,z))g.box(x,-.27,z,xs[i]-xs[i-1],.54,zs[j]-zs[j-1],p.floor);
+    }
+    for(let iz=-3;iz<=3;iz++)for(let ix=-4;ix<=4;ix++){
+      const x=ix*2.05+(iz%2)*.34,z=iz*2.05;
+      if(random()<.36&&!insidePit(x,z,.7))g.box(x,.004,z,.86+random()*.68,.012,.05,p.tile);
+    }
+    seal(g,0,0,p,kind==='boss'?2.55:1.38);
+    // Monumental far wall. Front rail is low to preserve sight of actors.
+    for(const [dx,dz] of [[0,-1],[-1,0],[1,0],[0,1]]){
+      const alongX=dx===0, length=alongX?halfX:halfZ;
+      const neighbor=neighbors.find(n=>n.dx===dx&&n.dz===dz);
+      const far=dx<0||dz<0;
+      const wx=dx*halfX,wz=dz*halfZ,h=far?1.32:.47;
+      for(const sign of [-1,1]){
+        const gap=1.66, span=length-gap, off=sign*(gap+span/2);
+        wall(wx+(alongX?off:0),wz+(alongX?0:off),alongX?span:.38,alongX?.38:span,h);
+      }
+      if(neighbor){
+        gate(dx*(halfX-.67),dz*(halfZ-.67),dx,dz,neighbor.id,ROOMS[neighbor.kind]||'다음 방');
+      } else {
+        wall(wx,wz,alongX?3.35:.38,alongX?.38:3.35,h);
+      }
+    }
+    for(const [x,z] of [[-8.1,-6.4],[8.1,-6.4],[-8.1,6.4],[8.1,6.4]]){
+      if (x+z<0 || kind==='boss')pillar(x,z,x+z<0?2.65:1.1,x+z>0);
+      if(x+z<0)lamp(x+.95,z+.3);
+    }
+    // Far-wall monuments orient the player without obstructing a doorway.
+    if(church==='ephesus'){
+      // The stepped, turquoise half-dome of the archive overlooks the nave.
+      const x=-6.45,z=-9.4;
+      g.box(x,.85,z,4.15,1.7,1.25,p.shade);
+      for(const offset of [-1.57,-.57,.57,1.57])column(g,x+offset,z+.22,2.74,p);
+      g.box(x,3.06,z,4.24,.33,1.62,p.stone);
+      g.taper(x,3.38,z,1.64,1.34,.36,p.roof,10);
+      g.taper(x,3.77,z,1.34,.77,.43,p.accent,10);
+      g.taper(x,4.07,z,.77,.08,.22,p.metal,10);
+    }else if(church==='pergamum'){
+      // High terraced bastion with copper beacons, facing the scarlet causeway.
+      const x=5.9,z=-9.5;
+      g.box(x,.63,z,4.55,1.26,1.65,p.shade);
+      g.box(x,1.56,z,3.73,.64,1.45,p.tile);
+      g.box(x,2.03,z,3.02,.31,1.25,p.metal);
+      for(const offset of [-1.08,1.08]){
+        g.taper(x+offset,2.61,z,.49,.33,.87,p.edge,4);
+        g.taper(x+offset,3.16,z,.31,.56,.25,p.metal,8);
+        g.taper(x+offset,3.54,z,.39,.02,.73,'#eeb47b',5);
+      }
+      g.box(x,2.78,z,1.09,1.18,.85,p.stone);
+      g.box(x,2.82,z+.44,.68,.85,.045,p.accent);
+    }else{
+      cityMonument(g,church,p);
+    }
+    // Cloth is draped low on the far wall, well outside combat space.
+    for(const x of [-6,5.9]){
+      g.box(x,1.63,-8.20,1.28,2.4,.10,p.accent);
+      g.tri([x-.64,.48,-8.13,x+.64,.48,-8.13,x,.03,-8.13],p.accent);
+      g.beam(x-.83,2.92,-8.20,x+.83,2.92,-8.20,.065,p.metal);
+      g.box(x,1.64,-8.12,.12,1.13,.05,p.metal);
+    }
+    if(kind==='elite'||kind==='mid'){
+      const type=['pergamum','thyatira','babylon','laodicea'].includes(church)?'embers':'thorns';
+      for(const [x,z] of [[-2.4,0],[2.4,0]]){
+        hazards.push({x,z,r:.73,type});
+        g.taper(x,.058,z,.78,.78,.08,p.edge,8);
+        g.taper(x,.115,z,.55,.59,.055,type==='embers'?'#9f5139':'#778167',7);
+        for(let i=0;i<5;i++)g.taper(x+.36*Math.cos(i*1.25),.19,z+.36*Math.sin(i*1.25),.09,0,.22,type==='embers'?'#f7aa57':'#c8cfb1',4);
+      }
+    }
+    if(['fire_rain','quake','locust'].includes(omen)){
+      const variants={
+        fire_rain:{type:'embers',stone:'#805845',center:'#c8804d'},
+        quake:{type:'thorns',stone:'#615751',center:'#a59377'},
+        locust:{type:'thorns',stone:'#626441',center:'#919355'}
+      };
+      const hazard=variants[omen],candidates=[[-3.05,.65],[3.15,-.52],[.88,-3.53],[-.79,5.15],[-6.30,-4.36],[5.95,4.26]];
+      for(const [x,z] of candidates){
+        if(!canWalk(x,z,.87)||hazards.some(h=>Math.hypot(h.x-x,h.z-z)<1.55))continue;
+        hazards.push({x,z,r:.75,type:hazard.type,omen});
+        pavementPatch(g,x,z,.94,.68,.072,hazard.stone,8);
+        for(let i=0;i<5;i++){
+          const a=i*2.40;
+          g.tri([x+.25*Math.sin(a),.083,z+.15*Math.cos(a),x+.55*Math.sin(a+.3),.083,z+.46*Math.cos(a+.3),x+.48*Math.sin(a+.42),.083,z+.42*Math.cos(a+.42)],hazard.center);
+        }
+        if(hazards.filter(h=>h.omen===omen).length===3)break;
+      }
+    }
+    if(kind==='rest'){
+      g.taper(0,.13,-2.2,2.18,2.1,.26,p.shade,10);
+      lowTree(g,0,-2.2,3.5,p);disk(0,-2.2,.43);
+      objects.push({x:0,z:-.8,type:'rest',label:'로뎀나무 쉼터'});
+    }else if(kind==='shop'||kind==='workshop'){
+      const shop=kind==='shop',z=-2.75;
+      g.box(0,.52,z,3.20,1.04,1.05,shop?p.shade:p.edge);
+      g.box(0,1.09,z,3.42,.17,1.25,p.stone);rect(0,z,3.2,1.05);
+      for(const x of [-1.42,1.42])g.beam(x,0,z-.4,x,2.89,z-.4,.10,'#765b45');
+      if(shop){
+        g.box(0,2.95,z-.13,3.54,.20,1.70,p.accent);
+        for(let i=0;i<6;i++)g.box(-1.40+i*.54,2.82,z+.64,.25,.24,.22,p.stone);
+        worker(g,0,z-.90,p.roof,'#b78c69','#d2bea2');
+        for(const [x,c] of [[-1.03,'#b77851'],[-.42,'#61929a'],[.71,'#a18657']]){
+          g.taper(x,1.39,z,.22,.25,.39,c,7);g.taper(x,1.66,z,.22,.11,.18,c,7);
+          g.taper(x,1.77,z,.12,.14,.07,p.metal,7);
+        }
+      }else{
+        g.box(0,2.82,z-.40,3.25,.18,.26,p.metal);
+        g.taper(-.74,1.47,z,.41,.26,.55,'#4f555a',6);
+        g.box(-.69,1.76,z,.95,.20,.50,'#68777a');
+        g.taper(.73,1.29,z,.43,.50,.30,p.edge,8);g.taper(.73,1.53,z,.34,.12,.32,'#e69849',6);
+        g.beam(-.03,1.20,z+.28,.42,1.22,z+.43,.053,'#815c44');
+        g.box(.41,1.23,z+.44,.21,.15,.29,'#62666a');
+      }
+      objects.push({x:0,z:-.88,type:kind,label:shop?'상인과 거래':'브살렐의 공방'});
+    }else if(kind==='treasure'){
+      g.taper(0,.13,-2,1.30,1.2,.26,p.stone,8);
+      g.box(0,.58,-2,1.32,.65,.80,'#885e43');g.box(0,.95,-2,1.39,.15,.88,p.metal);
+      g.box(-.37,.64,-2,.13,.72,.85,p.metal);g.box(.37,.64,-2,.13,.72,.85,p.metal);disk(0,-2,.43);
+      objects.push({x:0,z:-.85,type:'treasure',label:'보물 창고'});
+    }
+  }
+
+  function canWalk(x,z,r=.35) {
+    if(!Number.isFinite(x)||!Number.isFinite(z)||Math.abs(x)+r>halfX||Math.abs(z)+r>halfZ)return false;
+    for(const q of obstacles){
+      const ax=Math.abs(x-q.x),az=Math.abs(z-q.z);
+      if(q.r!==undefined){if(ax*ax+az*az<(q.r+r)**2)return false;}
+      else {
+        const dx=Math.max(0,ax-q.w/2),dz=Math.max(0,az-q.d/2);
+        if(dx*dx+dz*dz<=r*r)return false;
+      }
+    }
+    return true;
+  }
+  // Walking, including dashing, is bounded by the ledge; only a forced enemy
+  // displacement tests footprint contact with a pit and can cause a fall.
+  function isPit(x,z,r=0){
+    return pits.some(q=>Math.abs(x-q.x)<q.w/2+r&&Math.abs(z-q.z)<q.d/2+r);
+  }
+  const spawn={x:0,z:village?6.6:3.85};
+  const enemySpawns=[];
+  for(const [x,z] of [[-3.45,-4.6],[3.45,-4.6],[-6.6,.5],[6.6,-.5],[0,-5.6],[-3.1,5.3],[3.1,5.3],[-7,-5.2],[7,5.2]]){
+    if(canWalk(x,z,.56))enemySpawns.push({x,z});
+  }
+
+  // Share a goal-oriented flow field between enemies pursuing the same actor.
+  const step=.65,cols=Math.floor(halfX*2/step),rows=Math.floor(halfZ*2/step);
+  const grid=new Uint8Array(cols*rows);
+  const pos=i=>({x:-halfX+(i%cols+.5)*step,z:-halfZ+(Math.floor(i/cols)+.5)*step});
+  for(let i=0;i<grid.length;i++){const v=pos(i);grid[i]=canWalk(v.x,v.z,.45)?1:0;}
+  function nearest(x,z) {
+    const cx=between(Math.round((x+halfX)/step-.5),0,cols-1);
+    const cz=between(Math.round((z+halfZ)/step-.5),0,rows-1);
+    let found=-1,best=Infinity;
+    for(let iz=Math.max(0,cz-2);iz<=Math.min(rows-1,cz+2);iz++){
+      for(let ix=Math.max(0,cx-2);ix<=Math.min(cols-1,cx+2);ix++){
+        const i=iz*cols+ix;
+        if(!grid[i])continue;
+        const v=pos(i),d=(x-v.x)**2+(z-v.z)**2;
+        if(d<best){best=d;found=i;}
+      }
+    }return found;
+  }
+  const field=new Int16Array(grid.length);
+  let lastGoal=-1;
+  function findPath(ax,az,bx,bz) {
+    if(!canWalk(ax,az,.20)||!canWalk(bx,bz,.20))return [];
+    const start=nearest(ax,az),goal=nearest(bx,bz);
+    if(start<0||goal<0)return [];
+    if(goal!==lastGoal){
+      field.fill(-1);lastGoal=goal;field[goal]=goal;
+      const queue=[goal];
+      for(let i=0;i<queue.length;i++){
+        const q=queue[i],x=q%cols;
+        for(const n of [x>0?q-1:-1,x<cols-1?q+1:-1,q-cols,q+cols]){
+          if(n>=0&&n<grid.length&&grid[n]&&field[n]===-1){field[n]=q;queue.push(n);}
+        }
+      }
+    }
+    if(field[start]===-1)return [];
+    const path=[];let cell=start,prevStep=0;
+    while(cell!==goal){
+      const next=field[cell],dir=next-cell;
+      if(prevStep&&prevStep!==dir)path.push(pos(cell));
+      prevStep=dir;cell=next;
+    }
+    path.push(pos(goal));path.push({x:bx,z:bz});
+    return path;
+  }
+
+  // These shoulder-high props are placed just off the routes and break only once.
+  // Their stable template index survives returning to a cleared room and reloads.
+  const broken=new Set(Array.isArray(brokenProps)?brokenProps:[]), rubble=[];
+  const props=[];
+  if(!village){
+    const cluster=[[-7.7,3.7],[-7.05,4.16],[-7.33,4.87],[6.72,-3.39],[7.42,-3.04],[6.79,5.59],[-2.1,4.96],[-2.67,5.32]];
+    let i=0;
+    for(const [x,z] of cluster){
+      const index=i++;
+      if(!canWalk(x,z,.42)||doors.some(d=>Math.hypot(d.x-x,d.z-z)<1.25))continue;
+      props.push({id:index,x,z,crate:index===2||index===5,tint:['#ac785a','#bc9273','#99816b','#916856'][index%4]});
+    }
+  }
+  function breakProps(x,z,r,angle=0,arc=Math.PI){
+    let count=0;
+    for(const prop of props){
+      if(broken.has(prop.id))continue;
+      const dx=prop.x-x,dz=prop.z-z,dist=Math.hypot(dx,dz);
+      if(dist>r+.25||Math.abs(Math.atan2(Math.sin(Math.atan2(dx,dz)-angle),Math.cos(Math.atan2(dx,dz)-angle)))>arc)continue;
+      let blocked=false;
+      for(let k=.31;k<dist-.11;k+=.31)if(!canWalk(x+dx*k/dist,z+dz*k/dist,.025)){blocked=true;break;}
+      if(blocked)continue;
+      broken.add(prop.id);count++;
+      for(let i=0;i<7;i++){
+        const a=i*2.4+angle+prop.id*.37;
+        rubble.push({x:prop.x,z:prop.z,vx:Math.sin(a)*(.62+i*.12)+Math.sin(angle)*.23,vz:Math.cos(a)*(.62+i*.12)+Math.cos(angle)*.23,
+          vy:1.37+(i%3)*.37,age:0,color:i%3?prop.tint:p.edge,id:i});
+      }
+    }
+    return count;
+  }
+  function updateProps(dt){
+    if(!Number.isFinite(dt)||dt<=0)return;
+    for(let i=rubble.length-1;i>=0;i--){
+      rubble[i].age+=dt;if(rubble[i].age>1.55)rubble.splice(i,1);
+    }
+  }
+  function drawProps(r){
+    for(const obj of props){
+      const {x,z,tint,crate}=obj;
+      if(broken.has(obj.id)){
+        r.tri([x-.21,.063,z-.08,x+.045,.067,z-.11,x-.11,.088,z+.09],tint);
+        r.tri([x+.21,.067,z+.12,x+.1,.13,z+.23,x+.32,.061,z+.19],tint);
+        continue;
+      }
+      if(crate){
+        r.box(x,.29,z,.61,.48,.51,'#75503d');
+        for(const s of [-1,1]){
+          r.box(x+s*.245,.30,z,.065,.52,.54,'#a47c54');
+          r.beam(x-.25,.104,z+s*.26,x+.25,.51,z+s*.26,.026,'#bb966e');
+        }
+      }else{
+        r.taper(x,.17,z,.18,.32,.25,tint,8);r.taper(x,.42,z,.32,.27,.25,tint,8);
+        r.taper(x,.59,z,.27,.146,.10,tint,8);r.taper(x,.67,z,.147,.172,.09,tint,8);
+        r.taper(x,.728,z,.177,.177,.03,'#dfb38d',8);r.taper(x,.746,z,.115,.115,.008,'#473f40',8);
+        r.taper(x,.4,z,.316,.305,.037,'#dfaf83',8);
+      }
+    }
+    for(const q of rubble){
+      const a=q.age,f=Math.min(.77,a),y=Math.max(.075,.43+q.vy*f-4.05*f*f);
+      const x=q.x+q.vx*f,z=q.z+q.vz*f,sz=.087*(1-Math.max(0,a-.9));
+      r.tri([x-sz,y,z-.034,x+sz*.84,y+.052,z+.018,x,y+.032,z+.068],q.color);
+    }
+  }
+  function draw(renderer,t=0,locked=false) {
+    g.play(renderer);
+    for(const door of doors){
+      const alongX=door.dx===0;
+      const paint=locked?'#ae4a49':(door.tint||p.glow);
+      for(const side of [-1,1]) renderer.ball(door.x+(alongX?side:0)*1.17,2.03,door.z+(alongX?0:side)*1.17,.10,.12,.10,paint);
+      if(locked){
+        for(const side of [-1,1]){
+          renderer.beam(door.x+(alongX?side:0)*.84,.38,door.z+(alongX?0:side)*.84,
+            door.x-(alongX?side:0)*.84,1.95,door.z-(alongX?0:side)*.84,.065,paint);
+        }
+      }
+    }
+  }
+  function drawDynamic(renderer,t=0,locked=false) {
+    drawProps(renderer);
+    for(const l of lightSpots){
+      const flicker=.09*Math.sin(t*8+l.x)+.035*Math.sin(t*17+l.z);
+      renderer.taper(l.x,.92+flicker*.5,l.z,.15,.006,.37+flicker,'#ffe1a0',5);
+      const drift=(t*.63+Math.abs(l.x*.23))%1;
+      const x=l.x+.13*Math.sin(t*2.1+l.z)+drift*.11;
+      renderer.taper(x,1.01+drift*.52,l.z,.027*(1-drift)+.008,0,.08,'#ffd38b',4);
+    }
+    for(const pit of pits){
+      const wave=.5+.5*Math.sin(t*1.6+pit.z);
+      renderer.box(pit.x+.21*Math.sin(t*.85+pit.x),-.48,pit.z+.29*wave,
+        .37+.41*wave,.012,.027,'#86a9a2');
+    }
+    for(const h of hazards){
+      if(!h.omen)continue;
+      if(h.omen==='fire_rain'){
+        const drop=(t*.74+h.x*.13)%1,py=(1-(drop+1)%1)*1.75+.05;
+        renderer.beam(h.x,py,h.z,h.x+.08,py+.23,h.z-.04,.045,'#ec9a5e');
+      }else if(h.omen==='quake'){
+        const high=.07+Math.pow(.5+.5*Math.sin(t*3+h.z),3)*.35;
+        renderer.taper(h.x,high*.5+.09,h.z,.18,.015,high,'#c8b9a3',4);
+      }else{
+        for(let k=0;k<2;k++){
+          const a=t*(1.8+k*.24)+h.x+k*2.2,x=h.x+.39*Math.sin(a),z=h.z+.27*Math.cos(a);
+          renderer.tri([x-.12,.40,z-.05,x,.44+.065*Math.sin(t*11+k),z+.095,x+.13,.40,z-.04],'#c5b16c');
+        }
+      }
+    }
+    if(village){
+      const lift=.16+.15*Math.sin(t*2.7);
+      renderer.beam(-7.07,.91,2.19,-7.01,1.09+lift,2.34,.070,'#ad7752');
+      renderer.beam(-7.01,1.09+lift,2.34,-6.91,1.24+lift,2.39,.045,'#73583e');
+      renderer.box(-6.91,1.25+lift,2.39,.25,.12,.15,'#515758');
+      // Linen suspended between upper windows in the southern residential alley.
+      renderer.beam(-12.6,2.18,2.2,-10.9,2.34,5.1,.028,'#75684e');
+      for(const [x,z,col] of [[-12.25,2.85,'#d9c6aa'],[-11.65,3.79,'#9ca99d']]){
+        const sway=.11*Math.sin(t*1.4+z);
+        renderer.tri([x,2.20,z,x+.36,2.23,z+.61,x+.36+sway,1.65,z+.61],col);
+        renderer.tri([x,2.20,z,x+.36+sway,1.65,z+.61,x+sway,1.62,z],col);
+      }
+    }else{
+      // The front of the pennant lifts toward the viewer and reveals its hem.
+      for(const x of [-6,5.9]){
+        const sway=.13*Math.sin(t*1.8+x);
+        renderer.tri([x-.63,.66,-8.105,x+.63,.66,-8.105,x+sway,.16,-7.98+sway],p.accent);
+        renderer.tri([x-.22,.48,-8.045,x+.22,.48,-8.045,x+sway,.19,-7.94+sway],p.metal);
+      }
+    }
+  }
+  return {kind,church,id,cleared,omen,props,breakProps,updateProps,get brokenProps(){return [...broken]},canWalk,isPit,findPath,spawn,enemySpawns,doors,objects,hazards,draw,drawDynamic};
+}

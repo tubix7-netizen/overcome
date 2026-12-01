@@ -1,17 +1,31 @@
 {
-  "name": "We Are Overcome — 계시록",
+  "name": "We Are Overcomers · 이기는 자",
   "short_name": "이기는 자",
-  "description": "요한계시록을 배경으로 한 핵앤슬래시 로그라이크",
+  "description": "일곱 교회의 편지를 듣고 길을 나서는 3D 액션 로그라이크",
   "lang": "ko",
   "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#07040c",
-  "theme_color": "#07040c",
+  "background_color": "#101a23",
+  "theme_color": "#101a23",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-  ]
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "./"
 }

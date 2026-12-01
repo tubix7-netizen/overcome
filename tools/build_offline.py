@@ -1,0 +1,65 @@
+"""Produce the mobile game's single-file edition with Python's standard library."""
+import base64
+import json
+import mimetypes
+import re
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT / "WAO-Play.html"
+MODULE_REFERENCE = re.compile(r"""(\bfrom\s*|\bimport\s*)(['"])(\./[^'"]+\.js)\2""")
+modules = {}
+
+
+def data_url(data, mime):
+    return f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
+
+
+def register_module(path):
+    name = "wao/" + path.relative_to(ROOT).as_posix()
+    if name in modules:
+        return name
+    modules[name] = None
+
+    def rewrite(match):
+        dependency = (path.parent / match[3]).resolve()
+        return match[1] + json.dumps(register_module(dependency))
+
+    code = MODULE_REFERENCE.sub(rewrite, path.read_text(encoding="utf-8"))
+    modules[name] = data_url(code.encode(), "text/javascript;charset=utf-8")
+    return name
+
+
+def resource(path):
+    if path.startswith(("#", "data:")):
+        return path
+    file = (ROOT / path).resolve()
+    if not file.is_relative_to(ROOT):
+        raise ValueError(f"Resource outside game root: {path}")
+    return data_url(file.read_bytes(), mimetypes.guess_type(file)[0] or "application/octet-stream")
+
+
+def build():
+    entry = register_module(ROOT / "app.js")
+    imports = json.dumps({"imports": modules}, separators=(",", ":"))
+    inline = f'<script type="importmap">{imports}</script>\n<script type="module">import "{entry}";</script>'
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    css = (ROOT / "style.css").read_text(encoding="utf-8")
+    css = re.sub(r"""url\((['"]?)([^'")]+)\1\)""", lambda m: f'url("{resource(m[2])}")', css)
+    html, n = re.subn(r'<link rel="stylesheet" href="(?:\./)?style\.css"\s*/?>', lambda m: "<style>"+css+"</style>", html)
+    if n != 1:
+        raise ValueError("Missing game stylesheet")
+    html, n = re.subn(r'<script type="module" src="(?:\./)?app\.js"></script>', lambda m: inline, html)
+    if n != 1:
+        raise ValueError("Missing main module")
+    html = re.sub(r'(<img\b[^>]*?\bsrc=")([^"]+)(")', lambda m: m[1]+resource(m[2])+m[3], html)
+    # A local file has no installable service scope or external assets.
+    html = re.sub(r'<link rel="manifest"[^>]*>\s*', '', html)
+    html = re.sub(r'(<link rel="(?:apple-touch-icon|icon)"[^>]*?href=")([^"]+)(")', lambda m: m[1]+resource(m[2])+m[3], html)
+    OUTPUT.write_text(html, encoding="utf-8")
+    print(f"{OUTPUT.name}: {len(modules)} modules, {OUTPUT.stat().st_size:,} bytes")
+
+
+if __name__ == "__main__":
+    build()
