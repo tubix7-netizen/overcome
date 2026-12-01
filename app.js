@@ -120,7 +120,7 @@ function manageRecords(ret){
     action('취소',()=>manageRecords(ret),'secondary');
   },'choice',slotDescription(st));
 }
-function guide(ret){panel('FIELD GUIDE','순례자의 조작법','화면 왼쪽 아래를 누르면 손가락 밑에 조이스틱이 생깁니다. 누른 채 밀어 걷고, 오른손으로 공격과 이동기를 조작합니다. 공격을 짧게 누르면 기본 공격, 길게 눌렀다 놓으면 모은 공격입니다. 이동기를 길게 누르면 달리고 날개를 얻은 뒤 짧게 누르면 대시합니다. 열린 문을 향해 걸으세요.\n\n키보드　이동 WASD · 공격 J · 이동기 Shift · 기술 U / L · 물약 Q · 상호작용 E · 가방 I · 지도 M',ret);action('돌아가기',ret)}
+function guide(ret){panel('FIELD GUIDE','순례자의 조작법','화면 왼쪽 아래를 누르면 손가락 밑에 조이스틱이 생깁니다. 누른 채 밀어 걷고, 오른손으로 공격과 이동기를 조작합니다. 공격을 짧게 누르면 기본 공격, 길게 눌렀다 놓으면 모은 공격입니다. 이동기를 길게 누르면 달리고 날개를 얻은 뒤 짧게 누르면 대시합니다. 열린 문을 향해 걸으세요.\n\n검은 베기로 새긴 낙인을 회전베기로 터뜨립니다. 큰 칼은 불길로 전방을 가르고 보루로 주변을 밀어내며 몸을 지킵니다. 활은 적중한 자리를 적신 뒤 낙뢰를 내려 감전시킵니다. 저울은 번개 사슬이 닿은 적에게 판결을 내립니다. 완드는 영을 부른 뒤 자신과 소환수 주변을 함께 점화합니다.\n\n키보드　이동 WASD · 공격 J · 이동기 Shift · 기술 U / L · 물약 Q · 상호작용 E · 가방 I · 지도 M',ret);action('돌아가기',ret)}
 function settings(ret=startTitle){
   panel('설정','소리와 진동','',ret);
   action('효과음 · '+(enabled?'켜짐':'꺼짐'),()=>{
@@ -516,7 +516,7 @@ $('newGame').onclick=()=>selectSlot(true);$('continueGame').onclick=()=>selectSl
 $('guide').onclick=()=>guide(startTitle);$('settings').onclick=()=>settings();
 $('fullscreen').onclick=()=>requestLandscape(true);$('skip').onclick=()=>mode==='ending'?endEpilogue():endFilm();$('panelBack').onclick=()=>back?.();
 $('pause').onclick=pause;$('interact').onclick=()=>{if(mode==='world'&&!transitionAction)nearbyAction(focus)};
-const skillNames={sword:['보좌의 번개','회오리바람'],greatsword:['불기둥','반석'],bow:['생수','여리고의 나팔'],scales:['보좌의 번개','다메섹의 빛'],wand:['회오리바람','불기둥']};
+const skillNames={sword:['낙인 베기','봉인 가르기'],greatsword:['열화 단층','화염 보루'],bow:['소나기 화살','낙뢰 화살비'],scales:['심판의 사슬','판결 낙하'],wand:['영의 부름','공명 점화']};
 function cast(i){if(mode==='world'&&!bossShot&&!transitionAction&&sim?.useSkill(i))updateHUD()}
 function potion(){if(mode!=='world'||practice||!sim||bossShot||transitionAction)return;if(consumePotion(s,hero.hp)){hero.hp=r().hp;save();updateHUD();sound('gift')}}
 function largeMap(){

@@ -116,7 +116,7 @@ function foundation(g,w,r,village){
   ]:[[-14,-10,3],[-6,-13,2],[5,-14,2],[14,-11,3],[-14,3,2],[14,3,1]];
   for(const [cx,cz,n] of clusters){
     for(let i=0;i<n;i++){
-      const x=cx+(r()-.5)*4.4,z=cz+(r()-.5)*3.3;
+      const x=cx*1.5+(r()-.5)*4.4,z=cz*1.5+(r()-.5)*3.3;
       if(Math.abs(x)<wx+.8&&Math.abs(z)<wz+.8)continue;
       const y=altitude(x,z),front=clamp((x*.50+z*.86-7)/10,0,1);
       const h=(village?2.5+r()*3.8:2.0+r()*1.9)*(1-front*.83);
@@ -195,7 +195,7 @@ function dungeonRuins(g,w,r,altitude){
   const red=w.church==='pergamum',dark=red?'#5d5360':'#475e61',stone=red?'#8b7a79':'#768983';
   // A sunken colonnade continues beyond the room. Its broken bays frame the arena.
   for(let i=0;i<8;i++){
-    const x=-16.5+i*4.65,z=-14.2+Math.sin(i*.65)*.80;
+    const x=-16.5+i*4.65,z=-w.bounds.halfZ-5.7+Math.sin(i*.65)*.80;
     const y=altitude(x,z),h=(i===3||i===5?1.95:4.5+r()*1.2);
     g.box(x,y+.18,z,1.84,.36,1.73,dark);
     g.taper(x,y+h*.48,z,.63,.45,h,stone,9);
@@ -208,8 +208,8 @@ function dungeonRuins(g,w,r,altitude){
   }
   // Moss between individual worn stones; sample from the playable surface to leave pits open.
   const patina=red?['#756773','#867171','#695e6b']:['#5d726b','#73827a','#556b67'];
-  for(let i=0;i<47;i++){
-    const x=(r()-.5)*19.5,z=(r()-.5)*15.7,rx=.35+r()*.73,rz=.22+r()*.47;
+  for(let i=0;i<91;i++){
+    const x=(r()-.5)*(2*w.bounds.halfX-1.5),z=(r()-.5)*(2*w.bounds.halfZ-1.3),rx=.35+r()*.73,rz=.22+r()*.47;
     if(Math.hypot(x,z)<1.9||!w.canWalk(x,z,Math.max(rx,rz)+.04))continue;
     patch(g,x,.013,z,rx,rz,patina,r,7,.37);
     if(i%4===0)herbs(g,x,.023,z,r,3,herb,.32);

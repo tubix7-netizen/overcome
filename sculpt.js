@@ -201,9 +201,9 @@ function weapon(g,p,a,pose) {
   draw(g,handle,p.hide,0,0,0,w,w,w);
   draw(g,sphere,p.goldLight,0,-.164*w,0,.033*w,.042*w,.034*w);
   node(g,[0,.051,0],()=>draw(g,guard,p.gold,0,0,0,1,heavy?1.62:1,1),0,.12,Math.PI*.55);
-  draw(g,blade,evolved?'#ccae7e':'#87aeb3',0,0,0,w,heavy?1.35:1,1.30);
-  draw(g,bladeEdge,edge,0,0,.004,w*.95,heavy?1.34:1,1.1);
-  draw(g,bladeEdge,edge,0,0,-.005,w*.95,heavy?1.34:1,1.1);
+  draw(g,blade,evolved?'#ccae7e':'#87aeb3',0,0,0,w*1.24,heavy?2.00:1.52,1.45);
+  draw(g,bladeEdge,edge,0,0,.004,w*1.18,heavy?1.99:1.52,1.22);
+  draw(g,bladeEdge,edge,0,0,-.005,w*1.18,heavy?1.99:1.52,1.22);
 }
 
 const shoulder=loft([[-.122,.40,.54],[-.081,.87,.93],[-.016,1,1],[.058,.88,.89],[.112,.49,.58],[.122,.244,.30]],10);
@@ -220,7 +220,7 @@ function arm(g,p,a,s,m,cycle,pose,dash){
   }else if(equipped){
     up=-.32+.26*cycle+pose.lift+c*(caster?-.36:-.93)+dash*.74;
     elbow=-.61-c*.57+.27*pose.follow;
-    yaw=pose.sweep*(caster?.71:1.24)-c*.36;
+    yaw=pose.sweep*(caster?.71:1.65)-c*.36;
     spread=.21+pose.power*(.33+.36*pose.follow)+c*.29;
   }else{
     up-=pose.follow*(caster?1.02:.42)+c*.36-dash*.51;

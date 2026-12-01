@@ -246,7 +246,7 @@ function cityMonument(g,church,p) {
 export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,event}={}) {
   const village=kind==='village', p=PALETTES[village?'village':church]||PALETTES.ephesus;
   const g=recorder(), random=seedRandom(church+'-'+id+'-'+kind+(layoutSeed===undefined?'':'-'+layoutSeed));
-  const halfX=village?26:10.5, halfZ=village?20.5:8.5;
+  const halfX=village?39:15.75, halfZ=village?30.75:12.75;
   const obstacles=[], pits=[], doors=[], objects=[], hazards=[], surfaces=[], folk=[];
   const rect=(x,z,w,d)=>obstacles.push({x,z,w,d});
   const disk=(x,z,r)=>obstacles.push({x,z,r});
@@ -279,9 +279,9 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     g.box(0,-.38,0,halfX*2+.5,.72,halfZ*2+.5,p.edge);
     g.box(0,-.08,0,halfX*2+.15,.16,halfZ*2+.15,p.floor);
     // Long stone roads intersect at the plaza. Their darker joints show motion.
-    g.box(0,.017,0,3.5,.03,39.6,p.tile);g.box(0,.027,-4.2,48.7,.03,3.2,p.tile);
-    for(let i=-19;i<20;i+=1.2)g.box(i%2*.09,.047,i,3.4,.012,.045,p.floor);
-    for(let i=-24;i<25;i+=1.25)g.box(i,.049,-4.2,.045,.012,3.15,p.floor);
+    g.box(0,.017,0,3.5,.03,halfZ*2-1,p.tile);g.box(0,.027,-4.2,halfX*2-1,.03,3.2,p.tile);
+    for(let i=-29;i<30;i+=1.2)g.box(i%2*.09,.047,i,3.4,.012,.045,p.floor);
+    for(let i=-38;i<39;i+=1.25)g.box(i,.049,-4.2,.045,.012,3.15,p.floor);
     seal(g,0,1,p,2.45);
     // Raised northern chapel with alternating shafts and a tiled pediment.
     dwelling(g,0,-10.3,6.4,3.6,3.25,p,'#d2c2a4');
@@ -315,6 +315,15 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     }
     for(const [x,z] of [[-14,9.4],[-7,-9.5],[7,-10.5],[15,-6.6],[14,9.0],[-15,-6.0],[-6.45,9]]){
       cypress(g,x,z,3.4+random()*1.2,p);disk(x,z,.32);
+    }
+    for(const side of [-1,1]){
+      g.box(side*29,.025,0,2.6,.035,48,p.tile);
+      g.box(0,.028,side*22,59,.037,2.6,p.tile);
+      for(const z of [-18,-11,7,17]) {
+        dwelling(g,side*33,z,4.2,3.2,2.8,p);rect(side*33,z,4.2,3.2);
+        cypress(g,side*26,z,3.7,p);disk(side*26,z,.32);
+      }
+      for(const x of [-21,-12,11,22]){lowTree(g,x,side*26,3.3,p);disk(x,side*26,.38);}
     }
     const approaches=[
       [-20.8,-4.15,-1,0,'ephesus'],[-8.10,-17.45,0,-1,'smyrna'],
@@ -454,6 +463,12 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         }
       }
     }
+    // Side aisles give the enlarged rooms cover without blocking the cardinal gates.
+    for(const side of [-1,1]){
+      for(const z of [-7.8,7.8])pillar(side*11.85,z,2.1,side*z>0);
+      if(shape%2===0)wall(side*10.85,side*4.6,2.4,.58,.84);
+      else waterHole(side*11.25,side*3.75,2.4,1.9);
+    }
     // Partition the floor at the holes' edges. The abyss is open geometry.
     const xs=[...new Set([-halfX,halfX,...pits.flatMap(q=>[q.x-q.w/2,q.x+q.w/2])])].sort((a,b)=>a-b);
     const zs=[...new Set([-halfZ,halfZ,...pits.flatMap(q=>[q.z-q.d/2,q.z+q.d/2])])].sort((a,b)=>a-b);
@@ -462,7 +477,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       const x=(xs[i]+xs[i-1])/2,z=(zs[j]+zs[j-1])/2;
       if(!insidePit(x,z))g.box(x,-.27,z,xs[i]-xs[i-1],.54,zs[j]-zs[j-1],p.floor);
     }
-    for(let iz=-3;iz<=3;iz++)for(let ix=-4;ix<=4;ix++){
+    for(let iz=-5;iz<=5;iz++)for(let ix=-7;ix<=7;ix++){
       const x=ix*2.05+(iz%2)*.34,z=iz*2.05;
       if(random()<.36&&!insidePit(x,z,.7))g.box(x,.004,z,.86+random()*.68,.012,.05,p.tile);
     }
@@ -488,6 +503,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       if(x+z<0)lamp(x+.95,z+.3);
     }
     // Far-wall monuments orient the player without obstructing a doorway.
+    g.push();g.translate(0,0,-4.25);
     if(church==='ephesus'){
       // The stepped, turquoise half-dome of the archive overlooks the nave.
       const x=-6.45,z=-9.4;
@@ -520,6 +536,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       g.beam(x-.83,2.92,-8.20,x+.83,2.92,-8.20,.065,p.metal);
       g.box(x,1.64,-8.12,.12,1.13,.05,p.metal);
     }
+    g.pop();
     if(kind==='elite'||kind==='mid'){
       const type=['pergamum','thyatira','babylon','laodicea'].includes(church)?'embers':'thorns';
       for(const [x,z] of [[-2.4,0],[2.4,0]]){
@@ -828,8 +845,8 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       // The front of the pennant lifts toward the viewer and reveals its hem.
       for(const x of [-6,5.9]){
         const sway=.13*Math.sin(t*1.8+x);
-        renderer.tri([x-.63,.66,-8.105,x+.63,.66,-8.105,x+sway,.16,-7.98+sway],p.accent);
-        renderer.tri([x-.22,.48,-8.045,x+.22,.48,-8.045,x+sway,.19,-7.94+sway],p.metal);
+        renderer.tri([x-.63,.66,-12.355,x+.63,.66,-12.355,x+sway,.16,-12.23+sway],p.accent);
+        renderer.tri([x-.22,.48,-12.295,x+.22,.48,-12.295,x+sway,.19,-12.19+sway],p.metal);
       }
     }
   }
