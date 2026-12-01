@@ -118,7 +118,7 @@ function selectSlot(fresh){
     const st=loadSlot(n),selected=n===slot;
     if(!fresh&&!st)continue;
     const label='기록 '+n+(selected&&st?' · 마지막 기록':'');
-    const choice=action(label,()=>fresh?chooseStartDifficulty(n):start(n),'choice',st?slotDescription(st):'밧모섬에서 새로운 여정을 시작합니다.');
+    const choice=action(label,()=>fresh?chooseStartDifficulty(n):start(n),'choice',st?slotDescription(st):'편지를 들은 성도가 마을에서 순례를 시작합니다.');
     if(fresh&&st)choice.disabled=true;
   }
   if([1,2,3].some(n=>loadSlot(n)))action('기록 삭제',()=>manageRecords(()=>selectSlot(fresh)),'secondary');
@@ -492,7 +492,7 @@ function updateHUD(){
   const h=sim.hud(),q=here();
   $('area').textContent=place==='village'?'순례자의 마을':practice?'수련장':churchNames[r().church]+' · '+rooms[q?.kind];
   $('hpText').textContent=Math.ceil(h.hp)+' / '+h.maxHp;$('hpFill').style.width=Math.min(100,100*h.hp/h.maxHp)+'%';
-  $('status').textContent=h.bossName?h.bossName+'　'+Math.ceil(h.bossHp)+' / '+h.bossMax:h.wave?'파도 '+h.wave+' / '+h.waves:((hero.evolved?'진화한 ':'')+names[hero.weapon]+'　·　'+(hero.wings?'독수리 날개':'도보'));
+  $('status').textContent=h.bossName?h.bossName+'　'+Math.ceil(h.bossHp)+' / '+h.bossMax:h.wave?'파도 '+h.wave+' / '+h.waves:((hero.evolved?'진화한 ':'')+names[hero.weapon]+'　·　'+(hero.mounted?'승마':hero.wings?'독수리 날개':'도보'));
   $('mobilityLabel').textContent=hero.wings?'대시':'달리기';
   const mount=$('mount');mount.hidden=hero.weapon==='sword';
   mount.textContent=hero.mounted?'내리기':'말 타기';mount.setAttribute('aria-pressed',String(!!hero.mounted));

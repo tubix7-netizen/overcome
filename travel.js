@@ -31,8 +31,6 @@ export function travelMap(names, status, select){
   ink.beginPath();ink.moveTo(...points[0]);for(const point of points.slice(1))ink.lineTo(...point);
   ink.strokeStyle='#f0c786';ink.lineWidth=2;ink.setLineDash([5,7]);ink.stroke();ink.setLineDash([]);
   ink.fillStyle='#b5c7bb';ink.font='19px serif';ink.fillText('에게해',49,90);
-  ink.fillStyle='#bea575';ink.beginPath();ink.ellipse(137,318,11,5,-.48,0,Math.PI*2);ink.fill();
-  ink.fillStyle='#e1cba0';ink.font='17px serif';ink.fillText('밧모섬',83,348);
   for(const id of route){
     const [x,y]=cities[id],state=status(id);
     const button=document.createElement('button');button.type='button';button.className='travel-pin';
