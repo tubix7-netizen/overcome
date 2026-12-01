@@ -111,13 +111,18 @@ const compareLabels={frostStrike:'냉각 대상 피해',rushSpeed:'대시 후 �
 export function compareGear(state,item){
   const run=ensureGear(state),before=statSum(run);
   const after=statSum({...run,equipment:{...run.equipment,[item.slot]:item.id}});
-  return Object.entries(compareLabels).flatMap(([key,label])=>{
+  const changes=Object.entries(compareLabels).flatMap(([key,label])=>{
     const delta=after[key]-before[key];
     if(!delta)return [];
     const percent=!['attackBonus','maxHpBonus','faithShield','setCount'].includes(key);
     const amount=Number((Math.abs(delta)*(percent?100:1)).toFixed(1));
     return [{up:delta>0,text:(delta>0?'↑ ':'↓ ')+label+(delta>0?' +':' −')+amount+(percent?'%':'')}];
   });
+  for(const [id,[name,effect]] of Object.entries(legends)){
+    const had=before.legendPowers.includes(id),has=after.legendPowers.includes(id);
+    if(had!==has)changes.push({up:has,text:(has?'↑ 획득 · ':'↓ 상실 · ')+name+'　'+effect});
+  }
+  return changes;
 }
 export function inventoryItems(state){const run=ensureGear(state);return run.inventory.map(i=>present(run,i));}
 export function equipItem(state,id){

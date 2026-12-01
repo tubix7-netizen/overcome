@@ -21,6 +21,11 @@ export const relics={
   sandal:['순례자의 신','대시 후 누른 채 달리는 속도가 12% 증가합니다.'],
   lampstand:['작은 등대','두 번째 기술을 쓸 때 성도 발밑에 지연 폭발이 생깁니다.']
 };
+export function drawRelics(owned=[],random=Math.random){
+  const pool=Object.keys(relics).filter(id=>!owned.includes(id)),choices=[];
+  while(choices.length<3&&pool.length)choices.push(pool.splice(Math.floor(random()*pool.length),1)[0]);
+  return choices;
+}
 export const legends={
   mantle:['엘리야의 겉옷','두 번째 고유기를 쓰면 0.4초 뒤 성도 자리에 추가 충격파.'],
   jaw:['사사의 턱뼈','기본 공격 세 번째 콤보에서 전방 충격파.'],

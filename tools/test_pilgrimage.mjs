@@ -55,14 +55,18 @@ let levels=[];
 for(let i=1;i<=250;i++){
   const game=newGame();startChurch(game,'ephesus',()=>i/251);
   const r=game.run,m=r.map,by=new Map(m.rooms.map(q=>[q.id,q]));
-  const path=(start,goal)=>{
-    const queue=[[start]],seen=new Set([start]);
+  const path=(start,goal,blocked=[])=>{
+    const queue=[[start]],seen=new Set([start,...blocked]);
     for(const trail of queue){
       if(trail.at(-1)===goal)return trail;
       for(const id of by.get(trail.at(-1)).neighbors)if(!seen.has(id)){seen.add(id);queue.push([...trail,id])}
     }
   };
   for(const q of m.rooms)assert(q.neighbors.every(id=>by.get(id).shapeIndex!==q.shapeIndex));
+  const opening=by.get(0).neighbors;
+  assert.equal(opening.length,2);
+  assert.notEqual(by.get(opening[0]).doorReward,by.get(opening[1]).doorReward);
+  for(const first of opening)assert(path(first,m.sealRoomId,[0,15]));
   const route=new Set([...path(0,m.sealRoomId),...path(m.sealRoomId,15)]);
   for(const id of route){
     const q=by.get(id);if(!['normal','elite','boss'].includes(q.kind))continue;
@@ -74,6 +78,17 @@ for(let i=1;i<=250;i++){
 }
 const average=levels.reduce((n,v)=>n+v,0)/levels.length;
 assert(average>=6&&average<=8,'shortest-route mean levels '+average);
+const comparison=newGame();
+const mantle={id:'gear-1',name:'엘리야의 겉옷',slot:'helm',aff:[{k:'hp',v:12}],rar:'legend',legend:'mantle',level:0};
+const silver={...mantle,id:'gear-2',name:'은 투구',rar:'rare',legend:undefined};
+comparison.run.inventory=[mantle,silver];
+assert(compareGear(comparison,mantle).some(change=>change.up&&change.text.includes('추가 충격파')));
+equipItem(comparison,mantle.id);
+assert.deepEqual(compareGear(comparison,silver).map(({up})=>up),[false]);
+const duplicate={...mantle,id:'gear-3',slot:'belt'};
+comparison.run.inventory.push(duplicate);
+equipItem(comparison,duplicate.id);
+assert.deepEqual(compareGear(comparison,silver),[]);
 const qualityState=newGame(),bag=qualityState.run;
 let serial=0;
 for(const kind of ['elite','boss']){

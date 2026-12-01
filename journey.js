@@ -85,13 +85,22 @@ function seeded(seed) {
   return () => ((value=(Math.imul(value,1664525)+1013904223)>>>0)/4294967296);
 }
 
-// A north/east trail always connects the two corners. Side paths hold the optional rewards.
+// Two opening routes rejoin before the seal. The remaining branches hold optional rooms.
 function makeMap(rank, seed) {
   const random=seeded(seed),spine=[0];
   for (const step of shuffle([1,1,1,4,4,4],random)) spine.push(spine[spine.length-1]+step);
   const graph=new Map(spine.map(id=>[id,new Set()]));
   const connect=(a,b)=>{graph.get(a).add(b);graph.get(b).add(a);};
   for (let i=1; i<spine.length; i++) connect(spine[i-1],spine[i]);
+  const firstStep=spine[1],otherStep=firstStep===1?4:1;
+  const join=spine.findIndex((id,i)=>i>1&&id-spine[i-1]===otherStep);
+  let previous=0;
+  for(let i=0;i<join;i++){
+    const next=otherStep+i*firstStep;
+    if(!graph.has(next))graph.set(next,new Set());
+    connect(previous,next);
+    previous=next;
+  }
   const size=12+Math.floor(random()*5);
   while (graph.size<size) {
     const edges=[];
@@ -103,14 +112,14 @@ function makeMap(rank, seed) {
     graph.set(target,new Set());
     connect(source,target);
   }
-  // At most one alternate loop, away from the exit. The final door still takes the warder's seal.
+  // Add an occasional later loop while preserving the single boss entrance.
   const alternate=shuffle([...graph.keys()].flatMap(a=>adjacent(a).filter(b=>a<b&&b!==15&&graph.has(b)&&!graph.get(a).has(b)).map(b=>[a,b])),random)[0];
   if (alternate && random()<.62) connect(...alternate);
-  const kinds = new Map([[0, 'entry'], [15, 'boss']]);
-  const sealRoomId=spine[2+Math.floor(random()*2)];
+  const kinds = new Map([[0,'entry'],[15,'boss'],[firstStep,'normal'],[otherStep,'normal']]);
+  const sealRoomId=spine[Math.max(join,2+Math.floor(random()*2))];
   kinds.set(sealRoomId,'elite');
   if(rank>0)kinds.set(spine[5],'mid');
-  if(random()<.32)kinds.set(spine[4],'event');
+  if(random()<.32&&!kinds.has(spine[4]))kinds.set(spine[4],'event');
   const pool=shuffle([...graph.keys()].filter(id=>!kinds.has(id)&&!spine.includes(id)),random);
   function place(kind, condition) {
     if (!pool.length) return;

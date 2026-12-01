@@ -45,7 +45,7 @@ class Builder{
   constructor(){
     this.m=identity();this.stack=[];this.n=0;
     this.a=new Float32Array(16384);this.bytes=new Uint32Array(this.a.buffer);
-    this.shadows=[];this.inkRanges=[];this.inkStart=null;
+    this.shadows=[];this.silhouettes=[];this.inkRanges=[];this.inkStart=null;
   }
   reserve(need){
     if(need<=this.a.length)return;
@@ -56,11 +56,11 @@ class Builder{
   }
   reset(){
     this.n=0;this.m=identity();this.stack.length=0;this.shadows.length=0;
-    this.inkRanges.length=0;this.inkStart=null;this.pilgrimRange=null;
+    this.inkRanges.length=0;this.inkStart=null;this.silhouettes.length=0;
   }
-  pilgrim(draw){
+  silhouette(player,draw){
     const start=this.n/stride;draw();
-    this.pilgrimRange={start,n:this.n/stride-start};
+    this.silhouettes.push({start,n:this.n/stride-start,player});
   }
   finishInkRange(){
     const n=(this.n-this.inkStart)/stride;
@@ -209,6 +209,7 @@ uniform float lampPower[8];
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 void main(){
+  if(material>6.5){gl_FragColor=vec4(.93,.61,.41,.22);return;}
   if(material>5.5){gl_FragColor=vec4(.48,.80,.86,.26);return;}
   if(material>4.5){gl_FragColor=vec4(color,.23);return;}
   if(material>3.5){
@@ -410,11 +411,13 @@ void main(){
     b.reset();actors(b);
     drawShadows(b.shadows);
     const count=buffer(liveBuf,b,gl.DYNAMIC_DRAW);
-    if(b.pilgrimRange?.n){
-      bind(liveBuf);gl.uniform1f(material,6);gl.depthFunc(gl.GREATER);gl.depthMask(false);
+    if(b.silhouettes.length){
+      bind(liveBuf);gl.depthFunc(gl.GREATER);gl.depthMask(false);
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
-      gl.drawArrays(gl.TRIANGLES,b.pilgrimRange.start,b.pilgrimRange.n);
+      for(const range of b.silhouettes){
+        gl.uniform1f(material,range.player?6:7);gl.drawArrays(gl.TRIANGLES,range.start,range.n);
+      }
       gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
     }
     gl.uniform1f(material,0);draw(liveBuf,count);
