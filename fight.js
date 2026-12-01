@@ -401,14 +401,23 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         mechanics.expose('shock',e,1.34,'hero',1+.18*level);e.verdictUntil=time+4;touched.add(e);from=e;
       }mechanics.expose('shock',hero,2.6,'hero');ring(hero,1,VIOLET,.30);
     }else if(w==='scales'){const center=target||hero;flourish('judgment',center,3.45,VIOLET);zone(center,3.45,amount*1.35,.32,VIOLET);for(const e of enemies)if(e.hp>0&&e.verdictUntil>time){e.verdictUntil=0;flourish('judgment',e,1.35,VIOLET);zone(e,1.35,amount*.40,.19,VIOLET)}}
-    else if(i){arcStrike(hero,4.2,.36,GOLD,{sweep:Math.PI*2,weight:1});blast(hero,4.2,amount,GOLD,.65);for(const e of enemies)if(e.hp>0&&e.sealUntil>time&&dist(e,hero)<4.2&&freeLine(hero,e)){e.sealUntil=0;flourish('judgment',e,1.4,GOLD);damageEnemy(e,amount*.91,a,.74,true,'skill')}}
+    else if(i){
+      arcStrike(hero,4.2,.36,GOLD,{sweep:TAU,weight:1});
+      for(const e of enemies){
+        if(e.hp<=0||!(e.sealUntil>time)||dist(e,hero)>4.2||!freeLine(hero,e))continue;
+        e.sealUntil=0;
+        flourish('judgment',e,1.4,GOLD);
+        damageEnemy(e,amount*.91,a,.36,true,'skill');
+      }
+      blast(hero,4.2,amount,GOLD,.65);
+    }
     else if(w==='greatsword'){for(let k=1;k<=3;k++){const at={x:hero.x+Math.sin(a)*k*1.55,z:hero.z+Math.cos(a)*k*1.55};if(!freeLine(hero,at))break;zone(at,1.7,amount*(k===3?1.5:1),k*.12,FIRE,'fire');flourish('eruption',at,1.7,FIRE,.36+k*.12)}}
     else {
       arcStrike(hero,3.8,.51,GOLD,{weight:.91});breakNear(hero.x,hero.z,3.8,a,1.83);
       mechanics.expose('shock',hero,2.25,'hero');
       for(const e of enemies)if(e.hp>0&&dist(e,hero)<3.8&&Math.abs(delta(facing(hero,e),a))<1.83&&freeLine(hero,e)){
         effect('shock',hero.x,hero.z,.55,.30,GOLD,{angle:a,toX:e.x,toZ:e.z});
-        e.sealUntil=time+4;mechanics.expose('shock',e,1.25,'hero');damageEnemy(e,amount*1.34,a,.83,true,'skill');
+        e.sealUntil=time+4;mechanics.expose('shock',e,1.25,'hero');damageEnemy(e,amount*1.34,a,.23,true,'skill');
       }
     }
     return true;
