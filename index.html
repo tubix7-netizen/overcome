@@ -1,151 +1,78 @@
 <!doctype html>
 <html lang="ko">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0c1212">
-  <meta name="description" content="이름 없는 성도가 일곱 교회를 순례하는 요한계시록 2.5D 액션 로그라이크.">
-  <title>We Are Overcome · 이기는 자</title>
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="assets/emblem.svg" type="image/svg+xml">
-  <link rel="preload" href="assets/opening-chibi.jpg" as="image">
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07040c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="이기는 자">
+<meta name="format-detection" content="telephone=no,email=no,address=no">
+<title>We Are Overcome — 계시록</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/style.css?v=2.0">
 </head>
-<body class="title-mode">
-  <div id="game-screen">
-  <section id="opening" class="opening" aria-label="게임 타이틀">
-    <div class="opening-art" aria-hidden="true"></div>
-    <div class="opening-panel">
-      <img class="opening-emblem" src="assets/emblem.svg" alt="" width="50" height="58">
-      <p class="opening-korean">이기는 자</p>
-      <h1>WE ARE<br>OVERCOME</h1>
-      <button type="button" id="opening-start" class="opening-start" data-action="quick">순례 시작</button>
-      <div class="opening-links">
-        <button type="button" data-action="slots">기록</button>
-        <button type="button" data-action="settings">설정</button>
-        <button type="button" data-action="introReplay">인트로 보기</button>
-      </div>
-    </div>
-    <div class="opening-credit">일곱 교회의 순례</div>
-  </section>
-  <section id="cinematic" class="cinematic" aria-label="인트로" hidden>
-    <div id="cinematic-art" class="cinematic-art" aria-hidden="true"></div>
-    <div class="cinematic-letterbox" aria-hidden="true"></div>
-    <div class="cinematic-caption" id="cinematic-caption" aria-live="polite">
-      <p id="cinematic-ref"></p>
-      <h2 id="cinematic-title"></h2>
-      <p id="cinematic-copy"></p>
-    </div>
-    <div class="cinematic-controls">
-      <button type="button" data-action="nextIntro" id="cinematic-next">다음 장면</button>
-      <button type="button" data-action="finishIntro">건너뛰기</button>
-    </div>
-  </section>
-  <header class="masthead">
-    <div class="shell header-inner">
-      <button class="brand" data-action="home" aria-label="We Are Overcome 타이틀">
-        <img src="assets/emblem.svg" alt="" width="43" height="48">
-        <span><strong>WE ARE OVERCOME</strong><small>이기는 자</small></span>
-      </button>
-      <nav aria-label="메인 메뉴" class="main-nav">
-        <button class="nav-item active" data-action="battle" data-icon="swords">전투</button>
-        <button class="nav-item" data-action="map" data-icon="map">순례 지도</button>
-        <button class="nav-item" data-action="codex" data-icon="book">도감</button>
-        <button class="nav-item" data-action="slots" data-icon="archive">기록</button>
-      </nav>
-      <div class="header-right">
-        <span class="difficulty" id="difficulty"><i></i> 기본 난이도</span>
-        <button class="icon-button" data-action="settings" data-icon="settings" aria-label="설정" title="설정"></button>
-      </div>
-    </div>
-  </header>
-  <main class="shell layout">
-    <section class="battle-column" aria-label="전투">
-      <div class="chapter-heading">
-        <div>
-          <div class="eyebrow"><i></i><span id="chapter-index">제 1 교회</span><span class="eyebrow-rule"></span></div>
-          <h1 id="chapter-name">에베소</h1>
-          <p class="chapter-subtitle"><span id="chapter-subtitle">첫 사랑의 폐허</span><span class="small-diamond"></span><span id="chapter-reference">요한계시록 2:1–7</span></p>
-        </div>
-        <button class="help-button" data-action="help" data-icon="help">게임 방법</button>
-      </div>
-      <div class="arena" id="arena" tabindex="0" aria-label="전투 화면">
-        <div class="arena-art" id="arena-art"></div>
-        <canvas id="battlefield" aria-hidden="true"></canvas>
-        <div class="arena-vignette"></div>
-        <span class="corner top-left"></span><span class="corner top-right"></span><span class="corner bottom-left"></span><span class="corner bottom-right"></span>
-        <div class="hud">
-          <div class="vitality">
-            <span class="portrait"><span></span></span>
-            <div class="vitality-detail">
-              <div class="player-name"><strong id="player-name">이름 없는 성도</strong><span id="level">LV. 1</span></div>
-              <div class="bar health-bar" aria-label="생명력"><i id="health-fill"></i></div>
-              <div class="vitality-numbers"><span id="health-number">100 / 100</span><span class="gold-count" id="coins">◆ 0</span></div>
-            </div>
-          </div>
-          <div class="room-plaque"><span class="plaque-wing"></span><div><strong id="room-title">첫 사랑의 폐허</strong><small id="room-step">입구 · 1 / 7</small></div><span class="plaque-wing"></span></div>
-          <div class="arena-tools">
-            <button class="icon-button" data-action="pause" data-icon="pause" aria-label="일시 정지" title="일시 정지"></button>
-            <button class="icon-button" data-action="full" data-icon="expand" aria-label="전체 화면" title="전체 화면"></button>
-          </div>
-        </div>
-        <div id="field-guide" class="field-guide" hidden></div>
-        <button type="button" id="field-map" data-action="fieldMap" class="field-map" hidden>순례 지도</button>
-        <div id="room-notice" class="room-notice" role="status"></div>
-        <div class="boss-vitality" id="boss-vitality" hidden><strong id="boss-name"></strong><div class="bar"><i id="boss-fill"></i></div></div>
-        <div class="arena-bottom">
-          <div class="objective"><span data-icon="flag"></span><div><small>현재 목표</small><strong id="objective">에베소의 순례를 시작하세요</strong></div></div>
-          <button class="primary play-button" id="play" data-action="quick"><span data-icon="flame"></span><span id="play-text">바로 하기</span><span data-icon="arrow"></span></button>
-          <button class="aim on" data-action="aim" aria-pressed="true"><span data-icon="target"></span><span>자동 조준</span><i></i></button>
-        </div>
-        <div class="touch-controls" aria-label="터치 조작">
-          <div class="movement-zone" id="movement-zone" aria-label="이동 조작 영역">
-            <div class="joystick" id="joystick" aria-hidden="true"><i></i></div>
-          </div>
-          <div class="touch-actions">
-            <button class="touch-aim" data-action="aim" data-icon="target" aria-label="자동 조준" aria-pressed="true"></button>
-            <button id="touch-dash" data-icon="wind" aria-label="대시"></button>
-            <button id="touch-attack" data-icon="swords" aria-label="공격"></button>
-          </div>
-        </div>
-      </div>
-      <div class="controls" aria-label="기본 조작">
-        <div class="controls-label" data-icon="gamepad">조작 안내</div>
-        <div class="control-guide"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>이동</span></div>
-        <div class="control-guide"><kbd>J</kbd><span>공격 / 모으기</span></div>
-        <div class="control-guide"><kbd class="space-key">SPACE</kbd><span>대시</span></div>
-        <div class="control-guide"><kbd>T</kbd><span>자동 조준</span></div>
-      </div>
-    </section>
-    <aside class="pilgrimage-column" id="pilgrimage" aria-labelledby="map-heading">
-      <div class="map-panel">
-        <div class="map-title-row">
-          <div class="map-title-icon" data-icon="compass"></div>
-          <div><h2 id="map-heading">순례 지도</h2><p>일곱 교회의 여정</p></div>
-          <div class="map-count"><strong id="cleared">0</strong><span> / 7</span></div>
-        </div>
-        <div class="progress-line" aria-hidden="true"><i id="progress-fill"></i></div>
-        <div id="church-list" class="church-list"></div>
-        <div class="map-footer"><i></i><span id="map-foot-text">일곱 교회의 싸움은 에베소에서 시작됩니다</span><i></i></div>
-      </div>
-      <button class="verse-card" id="verse-card" data-action="letter" aria-label="에베소에 보낸 편지 읽기">
-        <span class="quote-mark" aria-hidden="true">“</span>
-        <span class="verse-body"><strong id="verse">이기는 자에게는 하나님의 낙원에 있는 생명나무의 열매를 주어 먹게 하리라.</strong><small id="verse-ref">요한계시록 2:7 <span data-icon="arrow"></span></small></span>
-      </button>
-    </aside>
-  </main>
-  <footer class="shell page-footer">
-    <span><img src="assets/emblem.svg" alt="" width="15" height="16"> WE ARE OVERCOME <i></i> 2.5D 액션 로그라이크</span>
-    <button data-action="settings" data-icon="settings">설정</button>
-  </footer>
-  <dialog id="dialog" aria-labelledby="dialog-title">
-    <div class="dialog-inner">
-      <button class="icon-button dialog-close" data-action="close" data-icon="close" aria-label="닫기"></button>
-      <div id="dialog-content"></div>
-    </div>
-  </dialog>
-  <div id="toast" class="toast" role="status"></div>
-  </div>
+<body>
+<div id="safe"></div>
+<div id="wrap">
+  <canvas id="game"></canvas>
+  <div id="ui"></div>
+  <div id="toast"></div>
+</div>
+<script src="vendor/three.min.js"></script>
+<script src="js/util.js?v=2.0"></script>
+<script src="js/save.js?v=2.0"></script>
+<script src="js/music.js?v=2.0"></script>
+<script src="js/data.js?v=2.0"></script>
+<script src="js/cards.js?v=2.0"></script>
+<script src="js/items.js?v=2.0"></script>
+<script src="js/gfx.js?v=2.0"></script>
+<script src="js/icons.js?v=2.0"></script>
+<script src="js/fx.js?v=2.0"></script>
+<script src="js/chars.js?v=2.0"></script>
+<script src="js/bosses.js?v=2.0"></script>
+<script src="js/room.js?v=2.0"></script>
+<script src="js/models.js?v=2.0"></script>
+<script src="js/v2/hero3.js?v=2.0"></script>
+<script src="js/scene3d.js?v=2.0"></script>
+<script src="js/player.js?v=2.0"></script>
+<script src="js/enemy.js?v=2.0"></script>
+<script src="js/world.js?v=2.0"></script>
+<script src="js/render.js?v=2.0"></script>
+<script src="js/features.js?v=2.0"></script>
+<script src="js/hud.js?v=2.0"></script>
+<script src="js/touch.js?v=2.0"></script>
+<script src="js/ui.js?v=2.0"></script>
+<script src="js/ui2.js?v=2.0"></script>
+<script src="js/story.js?v=2.0"></script>
+<script src="js/main.js?v=2.0"></script>
+<script src="js/events.js?v=2.0"></script>
+<script src="js/churches.js?v=2.0"></script>
+<script src="js/gauntlet.js?v=2.0"></script>
+<script src="js/extras.js?v=2.0"></script>
+<script src="js/polish.js?v=2.0"></script>
+<script src="js/layout.js?v=2.0"></script>
+<script src="js/depth.js?v=2.0"></script>
+<script src="js/gifts.js?v=2.0"></script>
+<script src="js/menus.js?v=2.0"></script>
+<script src="js/v2/sfx2.js?v=2.0"></script>
+<script src="js/v2/combat.js?v=2.0"></script>
+<script src="js/v2/skills.js?v=2.0"></script>
+<script src="js/v2/companions.js?v=2.0"></script>
+<script src="js/v2/lattice.js?v=2.0"></script>
+<script src="js/v2/compat.js?v=2.0"></script>
+<script src="js/v2/finale.js?v=2.0"></script>
+<script src="js/v2/uitext.js?v=2.0"></script>
+<script src="js/v2/hud2.js?v=2.0"></script>
+<script src="js/v2/touch2.js?v=2.0"></script>
+<script src="js/v2/look.js?v=2.0"></script>
+<script src="js/v2/feel.js?v=2.0"></script>
+<script src="js/v2/motion.js?v=2.0"></script>
+<script src="js/v2/v3.js?v=2.0"></script>
+<script src="art/frames.js"></script>
+<script src="js/illustration.js"></script>
 </body>
 </html>
