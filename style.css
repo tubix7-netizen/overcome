@@ -535,3 +535,5 @@ html,body{touch-action:manipulation}
   text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 @container (max-height:350px){#actionHint{bottom:calc(var(--floor) + 116px)}}
+
+.landmark-label .door-preview:not([hidden]){display:block;text-align:center;color:#bde4d6;font-size:.94em}

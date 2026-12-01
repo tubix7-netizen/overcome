@@ -11,7 +11,7 @@ import {introLength,renderIntro} from './cinema.js';
 import {endingLength,renderEnding} from './ending.js';
 import {confrontations,drawGateMark,drawHealth} from './direction.js';
 import {migrateLegacySlots} from './legacy.js';
-import {upgradeOptions,buyUpgrade,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumePotion,OMENS} from './growth.js';
+import {upgradeOptions,buyUpgrade,roomExperience,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumePotion,OMENS} from './growth.js';
 import {ensureGear,gearStats,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem} from './equipment.js';
 import {sound,enableSound,enableMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
 import {arts,artNames,trainingRank,artPaths,weaponDeck} from './arts.js';
@@ -38,7 +38,7 @@ let enabled=read('wao-sound')!=='off',musicEnabled=read('wao-music')!=='off',hap
 let timeToast=0,shake=0,shakeAngle=0,impactPause=0,kick=0,lastHitStop=-1,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=[];
 let transition=0,transitionAction=null,captionEnd=0;
 let coins=[],collectBursts=[],pendingPickup=null;
-let interactionPress=null;
+let interactionPress=null,bridgeMapOpened=false;
 const keys=new Set(),held=new Map();let joy=[0,0],joyAnchor=null,joyWidth=0;
 const r=()=>s.run, here=()=>r().map?.rooms.find(q=>q.id===r().map.current);
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -138,7 +138,7 @@ function manageRecords(ret){
     action('취소',()=>manageRecords(ret),'secondary');
   },'choice',slotDescription(st));
 }
-function guide(ret){panel('FIELD GUIDE','순례자의 조작법','화면 왼쪽 아래를 누르면 손가락 밑에 조이스틱이 생깁니다. 누른 채 밀어 걷고, 오른손으로 공격과 이동기를 조작합니다. 공격을 짧게 누르면 기본 공격, 길게 눌렀다 놓으면 3단계까지 모아칩니다. 검의 평타는 앞쪽을 빠르게 베고, 모아치기는 넓게 베어 무리를 밀어냅니다. 이동기를 길게 누르면 달리고 날개를 얻은 뒤 짧게 누르면 대시합니다. 열린 문을 향해 걸으세요. 문과 오브젝트는 가까이에 가서 공격 버튼으로 열거나 사용합니다. 떨어진 아이템은 ‘줍기’ 버튼으로 획득합니다. 전직 뒤에는 ‘말 타기’로 승하차할 수 있습니다.\n\n검은 멀리 검기를 날리거나 가까운 적을 원형으로 벱니다. 큰 칼은 불길로 전방을 가르고 보루로 주변을 밀어내며 몸을 지킵니다. 활은 적중한 자리를 적신 뒤 낙뢰를 내려 감전시킵니다. 저울은 무리를 건너는 번개와 한 자리에 떨어지는 별을 다룹니다. 완드는 영을 부른 뒤 자신과 소환수 주변을 함께 점화합니다.\n\n키보드　이동 WASD · 공격 J · 이동기 Shift · 기술 U / L · 물약 Q · 줍기 E · 승하차 B · 가방 I · 지도 M',ret);action('돌아가기',ret)}
+function guide(ret){panel('FIELD GUIDE','순례자의 조작법','화면 왼쪽 아래를 누르면 손가락 밑에 조이스틱이 생깁니다. 누른 채 밀어 걷고, 오른손으로 공격과 이동기를 조작합니다. 공격을 짧게 누르면 기본 공격, 길게 눌렀다 놓으면 3단계까지 모아칩니다. 검의 평타는 앞쪽을 빠르게 베고, 모아치기는 넓게 베어 무리를 밀어냅니다. 이동기를 길게 누르면 달리고 날개를 얻은 뒤 짧게 누르면 대시합니다. 마을 동쪽 다리를 건너면 순례 지도가 펼쳐집니다. 교회 안에서는 열린 문에 다가가 다음 방의 보상을 살펴보세요. 문과 오브젝트는 가까이에 가서 공격 버튼으로 열거나 사용합니다. 떨어진 아이템은 ‘줍기’ 버튼으로 획득합니다. 전직 뒤에는 ‘말 타기’로 승하차할 수 있습니다.\n\n검은 멀리 검기를 날리거나 가까운 적을 원형으로 벱니다. 큰 칼은 불길로 전방을 가르고 보루로 주변을 밀어내며 몸을 지킵니다. 활은 적중한 자리를 적신 뒤 낙뢰를 내려 감전시킵니다. 저울은 무리를 건너는 번개와 한 자리에 떨어지는 별을 다룹니다. 완드는 영을 부른 뒤 자신과 소환수 주변을 함께 점화합니다.\n\n키보드　이동 WASD · 공격 J · 이동기 Shift · 기술 U / L · 물약 Q · 줍기 E · 승하차 B · 가방 I · 지도 M',ret);action('돌아가기',ret)}
 function settings(ret=startTitle){
   panel('설정','소리와 진동','',ret);
   action('효과음 · '+(enabled?'켜짐':'꺼짐'),()=>{
@@ -179,6 +179,7 @@ function safePoint(w,base,angle=0,distance=0){
   }return w.spawn
 }
 function scene(w,where,kind,pos,face=0,training=false){
+  bridgeMapOpened=false;
   world=w;place=where;practice=training;bossShot=0;epoch++;doorGrace=.36;pendingPickup=null;collectBursts=[];coins=[];hero=makeHero(pos||world.spawn);hero.angle=face;
   if(training)hero.hp=hero.maxHp;
   sim=createFight({hero,room:world,rank:r().clearedChurches.length,kind,church:r().church||'ephesus',region:r().church,difficulty:s.difficulty||'normal',training,
@@ -226,7 +227,6 @@ function fade(fn){if(transitionAction)return;resetInput();transition=.32;transit
 function through(d){
   if(practice||sim.locked||r().phase==='reward')return;
   if(place==='village'){
-    if(d.target==='journey'){openTravel();return}
     const target=finalTarget();
     if(!target){toast('일곱 교회의 약속을 모으면 마지막 문이 열립니다.');return}
     confirmTravel(target,returnWorld);
@@ -240,6 +240,16 @@ function through(d){
   }
 }
 
+function approachBridge(){
+  if(place!=='village'||!world.canal)return;
+  const {west,east,bridgeZ,bridgeHalf}=world.canal;
+  const offset=Math.abs(hero.z-bridgeZ);
+  if(hero.x<west+.25||hero.x>east+1.15||offset>bridgeHalf+.45)bridgeMapOpened=false;
+  if(bridgeMapOpened||!controlsAvailable()||r().phase==='reward')return;
+  if(hero.x<(west+east)/2||hero.x>east+.75||offset>bridgeHalf)return;
+  bridgeMapOpened=true;
+  openTravel();
+}
 function openTravel(){
   if(r().phase==='complete'){toast('기록대에서 다음 여정을 시작할 수 있습니다.');return}
   const allowed=availableAreas(s);
@@ -479,6 +489,19 @@ function visibleObject(o){
   if(o.type==='event')return here()?.event?.status==='ready';
   return !['rest','treasure'].includes(o.type)||!!here()?.offeringAvailable;
 }
+function doorPreview(room){
+  if(room.wingDrop||room.relicDrop||room.lootGear)return '남은 전리품';
+  if(room.kind==='shop')return '장비 거래';
+  if(room.kind==='workshop')return '장비 강화';
+  if(room.kind==='rest')return room.cleared&&!room.offeringAvailable?'휴식 완료':'회복 또는 능력 강화';
+  if(room.kind==='treasure')return room.cleared&&!room.offeringAvailable?'빈 보물 창고':'장비와 골드';
+  if(room.kind==='event')return room.event?.status==='spent'?'마친 사건':'길 위의 사건';
+  if(room.cleared)return '지나온 길';
+  const xp=roomExperience(s,room);
+  const reward=room.kind==='boss'?'이기는 자의 약속':room.kind==='mid'||room.kind==='elite'?'장비 확정':'';
+  return [OMENS[room.omen]?.name,reward,xp&&('경험치 +'+xp),
+    xp&&r().xp+xp>=r().nextXp?'클리어 시 카드 선택':''].filter(Boolean).join(' · ');
+}
 function setupSigns(){
   ctxObj=ensureDrops();labels=[];stage.replaceChildren();
   const seal=bossSealStatus(s);
@@ -487,14 +510,21 @@ function setupSigns(){
     const gate=p.target!==undefined,cleared=place==='village'&&r().clearedChurches.includes(p.target);
     n.textContent=p.target==='village'?'쉼터':p.target==='finale'?(churchNames[finalTarget()]||'봉인된 마지막 문'):p.sealed?'봉인된 성소':seal.locked&&gate&&p.target===seal.roomId?'봉인의 수호자':p.label+(cleared?' · 정화':'');
     if(ctxObj.includes(p))n.classList.add('relic-label');
-    stage.append(n);labels.push({node:n,p,gate})
+    const destination=place==='church'&&gate&&r().map?.rooms.find(room=>room.id===p.target);
+    let preview;
+    if(destination&&!p.sealed){
+      preview=document.createElement('small');preview.className='door-preview';
+      preview.textContent=doorPreview(destination);preview.hidden=true;n.append(preview);
+    }
+    stage.append(n);labels.push({node:n,p,gate,preview})
   }stage.hidden=false
 }
 function updateSigns(){
   if(!gl)return;stage.hidden=mode!=='world'||bossShot>0;
-  for(const {node,p,gate} of labels){
+  for(const {node,p,gate,preview} of labels){
     const d=dist(p,hero),pt=gl.project(p.x,gate?2.85:1.9,p.z);
     node.hidden=(gate&&sim?.locked)||d>(place==='village'?16:8)||pt.x<36||pt.x>game.clientWidth-36||pt.y<44||pt.y>game.clientHeight-45;
+    if(preview)preview.hidden=node.hidden||d>3.5||!preview.textContent;
     if(!node.hidden){node.style.left=pt.x+'px';node.style.top=pt.y+'px'}
   }
 }
@@ -541,7 +571,8 @@ function contextualAction(){
     (o.type==='event-trigger'&&room?.event?.status==='ready'));
   const nearby=nearestWithin(objects,o=>o.type.startsWith('event')?1.60:1.40);
   if(nearby||r().phase==='reward')return nearby;
-  return nearestWithin(world.doors,()=>1.58);
+  const doors=place==='village'?world.doors.filter(d=>d.target!=='journey'):world.doors;
+  return nearestWithin(doors,()=>1.58);
 }
 function contextualPickup(){
   if(!controlsAvailable())return null;
@@ -549,7 +580,6 @@ function contextualPickup(){
 }
 function actionName(object){
   if(object.target!==undefined){
-    if(object.target==='journey')return '순례 지도';
     if(object.target==='village')return '쉼터로';
     return object.sealed?'봉인 확인':'문 열기';
   }
@@ -593,7 +623,8 @@ function logic(dt){
   sim.move(...v);sim.update(dt);if(!sim||mode!=='world'||transitionAction)return;
   if(hero.move>.6&&(clock-lastFoot)>(hero.mounted?.24:.36)){lastFoot=clock;sound(hero.mounted?'hoof':'step')}
   doorGrace=Math.max(0,doorGrace-dt);
-  updateActionHints();
+  approachBridge();
+  if(mode==='world')updateActionHints();
 }
 function npc(g,role,x,z,dir,t,move=0,modelScale=1){
   if(g.inView&&!g.inView(x,z,3))return;

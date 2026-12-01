@@ -83,13 +83,16 @@ export function buyUpgrade(state,id){
   if(fresh&&id==='reroll')run.rerolls++;
   return true;
 }
-export function grantRoomGrowth(state,room){
+export function roomExperience(state,room){
   if(!room||room.growthClaimed)return 0;
-  const amount={normal:9,elite:15,mid:19,boss:27}[room.kind];
-  if(!amount)return 0;
+  const base={normal:9,elite:15,mid:19,boss:27}[room.kind]||0;
+  return Math.round(base*(1+.15*rank(state,'wisdom')));
+}
+export function grantRoomGrowth(state,room){
+  const total=roomExperience(state,room);
+  if(!total)return 0;
   const run=applyStartingGrowth(state);
   room.growthClaimed=true;
-  const total=Math.round(amount*(1+.15*rank(state,'wisdom')));
   run.graceSeed??=Math.random().toString(36).slice(2);
   run.xp+=total;
   while(run.xp>=run.nextXp){
