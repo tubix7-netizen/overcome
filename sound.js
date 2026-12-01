@@ -10,10 +10,13 @@ const live=new Set(), effectTime=new Map(), samples=new Map();
 const musicGain=.82;
 // Recorded cues. Variants rotate so repeated swings, hits and steps do not sound identical.
 const clipFiles={
-  swing:['swing1','swing2','swing3'],hit:['hit1','hit2','hit3'],heavy:['heavy'],hurt:['hurt'],charge:['charge'],
+  swing:['swing1','swing2','swing3'],slash:['slash'],hit:['hit1','hit2','hit3'],heavy:['heavy'],hurt:['hurt'],
+  charge:['charge1'],chargeFull:['charge3'],
   warning:['warning'],windup:['windup'],dash:['dash'],skill:['skill'],block:['block'],fire:['fire'],steam:['steam'],
-  shock:['shock'],frost:['frost'],fall:['fall'],mount:['mount'],hoof:['hoof1','hoof2'],step:['step1','step2','step3'],
-  open:['open'],coin:['coin'],pickup:['pickup'],gift:['gift'],event:['event'],travel:['travel'],interact:['interact'],
+  shock:['shock'],frost:['frost'],fall:['fall'],mount:['mount'],
+  // Walking and running share the footstep recordings; running plays them faster and brighter.
+  step:['step1','step2','step3'],run:['step1','step2','step3'],hoof:['hoof1','hoof2','hoof3'],gallop:['gallop1','gallop2'],
+  open:['open'],coin:['coin'],pickup:['pickup'],gift:['gift'],event:['event'],travel:['travel'],interact:['interact1','interact2'],
   horn:['horn'],shore:['shore'],vision:['vision'],scribe:['scribe'],letter:['letter']
 };
 const clips=new Map(), clipLoading=new Set(), lastVariant=new Map();
@@ -397,9 +400,13 @@ function recorded(kind,force,self,priority){
       if(force>.70){clip('heavy',.34+.40*force,{priority:4,delay:.004,jitter:.03});momentaryDuck(force)}
       return true;
     case 'swing':return clip('swing',.32+.30*force,{priority,jitter:.06});
+    case 'slash':return clip('slash',.50+.30*force,{priority:4,rate:force>.85?.94:1,jitter:.03});
     case 'charge':{
+      // Light gathers on the first two stages; the full charge flashes with a ringing blade.
       const stage=Math.max(0,Math.min(2,Math.round(force*3)-1));
-      return clip('charge',.40+.10*stage,{rate:[1,1.122,1.26][stage],jitter:0,priority:3});
+      if(stage<2)return clip('charge',.32+.10*stage,{rate:stage?1.12:1,jitter:0,priority:3});
+      if(!clip('chargeFull',.60,{jitter:0,priority:4}))return false;
+      momentaryDuck(.5);return true;
     }
     case 'warning':return clip('warning',.30,{priority});
     case 'windup':return clip('windup',.25,{priority,jitter:.05});
@@ -432,6 +439,7 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false}={}
       struck('wood',63,.105,.09+force*.10,.008);
       if(force>.71){struck('bell',73,.26,.053,.022);momentaryDuck(force)}
       break;
+    case 'slash':
     case 'swing':
       scrape(.18+force*.075,.27+force*.12,465+force*270,1350+force*680,0,.040);
       if(force>.62)scrape(.09,.13,3160,610,.088);
@@ -490,9 +498,10 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false}={}
 }
 // Mix level and options of the recorded world, menu and film cues.
 const cueLevels={
-  step:[.20,{jitter:.07}],hoof:[.30,{jitter:.05}],open:[.40,{jitter:.02}],coin:[.42,{jitter:.03}],
+  step:[.20,{jitter:.07}],run:[.27,{rate:1.14,jitter:.06}],hoof:[.30,{jitter:.05}],gallop:[.36,{jitter:.04}],
+  open:[.40,{jitter:.02}],coin:[.42,{jitter:.03}],
   pickup:[.46,{priority:3,jitter:.02}],gift:[.48,{priority:3,jitter:0}],event:[.52,{priority:3,jitter:0}],
-  travel:[.42,{jitter:0}],interact:[.34,{jitter:.03}],horn:[.62,{priority:3,jitter:0}],shore:[.50,{priority:3,jitter:0}],
+  travel:[.42,{jitter:0}],interact:[.42,{jitter:.04}],horn:[.62,{priority:3,jitter:0}],shore:[.50,{priority:3,jitter:0}],
   vision:[.50,{priority:3,jitter:0}],scribe:[.40,{jitter:0}],letter:[.44,{jitter:0}]
 };
 export function sound(type){
@@ -501,7 +510,7 @@ export function sound(type){
       pendingCue={type,expires:performance.now()+280};
     return;
   }
-  if(throttle(type,{hit:.07,step:.12,swing:.08,interact:.095,coin:.08,hoof:.095}[type]??.05))return;
+  if(throttle(type,{hit:.07,step:.12,run:.12,swing:.08,interact:.095,coin:.08,hoof:.095,gallop:.095}[type]??.05))return;
   const level=cueLevels[type];
   if(level&&clip(type,level[0],level[1]))return;
   const hit=(instrument,p,d,v,delay=0,priority=1)=>playInstrument(instrument,p,d,v,{delay,priority});
@@ -511,10 +520,12 @@ export function sound(type){
     case 'hit':combatFeedback({kind:'impact',strength:.45});break;
     case 'swing':
     case 'dash':combatFeedback({kind:type,strength:.47});break;
+    case 'run':
     case 'step':
       hit('wood',47,.12,.16);
       texture(.075,.16,930,305);
       break;
+    case 'gallop':
     case 'hoof':
       hit('wood',42,.14,.24);hit('wood',46,.14,.18,.073);
       texture(.13,.12,710,312);

@@ -631,7 +631,8 @@ function logic(dt){
   if(!practice&&r().gracePending>0&&!sim.locked&&!coins.length&&!pendingPickup){graces();return}
   const v=pendingPickup?[0,0]:inputVector();
   sim.move(...v);sim.update(dt);if(!sim||mode!=='world'||transitionAction)return;
-  if(hero.move>.6&&(clock-lastFoot)>(hero.mounted?.24:.36)){lastFoot=clock;sound(hero.mounted?'hoof':'step')}
+  const running=!!hero.sprint,stride=hero.mounted?(running?.30:.26):(running?.26:.36);
+  if(hero.move>.6&&(clock-lastFoot)>stride){lastFoot=clock;sound(hero.mounted?(running?'gallop':'hoof'):(running?'run':'step'))}
   doorGrace=Math.max(0,doorGrace-dt);
   walkThroughDoor(v);
   approachBridge();

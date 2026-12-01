@@ -11,7 +11,9 @@
 | hit3 | 적 타격 | [266311](https://pixabay.com/sound-effects/film-special-effects-hit-flesh-01-266311/) Hit Flesh 01 · u_xjrmmgxfru |
 | heavy | 강한 타격(겹침) | [567196](https://pixabay.com/sound-effects/film-special-effects-punch-impact-hit-567196/) Punch Impact Hit · Universfield |
 | hurt | 주인공 피격 | [372473](https://pixabay.com/sound-effects/film-special-effects-impact-thud-372473/) Impact Thud · DRAGON-STUDIO |
-| charge | 모은 공격 단계 (단계마다 음 높아짐) | [487898](https://pixabay.com/sound-effects/film-special-effects-clear-bell-chime-487898/) Clear Bell Chime · Universfield |
+| charge1 | 모으는 중 (1·2단계, 빛이 모이는 소리) | [344127](https://pixabay.com/sound-effects/film-special-effects-flare-fx-344127/) Flare FX · SoundReality |
+| charge3 | 모으기 완료 (빛이 번쩍 + 칼날 울림) | [344127](https://pixabay.com/sound-effects/film-special-effects-flare-fx-344127/) Flare FX · SoundReality + [540335](https://pixabay.com/sound-effects/film-special-effects-roman-soldier-sword-540335/) Roman Soldier Sword · Jerryblessed |
+| slash | 모아치기 발동 (검·큰 칼) | [185432](https://pixabay.com/sound-effects/film-special-effects-sword-slash-and-swing-185432/) Sword Slash and Swing · DavidDumaisAudio + [450242](https://pixabay.com/sound-effects/heavy-greatsword-slash-in-the-air-1-450242/) Heavy greatsword slash in the air (1) · Yodguard |
 | warning | 원거리 적 공격 예고 | [186628](https://pixabay.com/sound-effects/film-special-effects-magic-charge-mana-2-186628/) Magic charge mana 2 · FxProSound |
 | windup | 근접 적 공격 예고 | [357574](https://pixabay.com/sound-effects/film-special-effects-draw-sword-357574/) Draw sword · KoiRoylers |
 | dash | 대시·돌진 | [382724](https://pixabay.com/sound-effects/film-special-effects-simple-whoosh-382724/) Simple Whoosh · DRAGON-STUDIO |
@@ -23,8 +25,9 @@
 | frost | 얼음 | [499662](https://pixabay.com/sound-effects/film-special-effects-frost-spell-impact-499662/) Frost Spell Impact · DRAGON-STUDIO |
 | fall | 추락·쓰러짐 | [352725](https://pixabay.com/sound-effects/film-special-effects-fast-body-fall-impact-352725/) Fast Body Fall Impact · Universfield |
 | mount | 말 타기 | [123780](https://pixabay.com/sound-effects/nature-horse-neigh-123780/) Horse Neigh · Universfield |
-| hoof1~2 | 말발굽 | [339737](https://pixabay.com/sound-effects/nature-horse-galloping-339737/) Horse Galloping · DRAGON-STUDIO |
-| step1 | 발소리 | [323056](https://pixabay.com/sound-effects/film-special-effects-st3-footstep-sfx-323056/) St3 - Footstep sfx · Yarzur_ofc |
+| hoof1~3 | 말 타고 걷기 | [123782](https://pixabay.com/sound-effects/nature-horse-walking-123782/) Horse Walking · Universfield |
+| gallop1~2 | 말 타고 달리기 | [339737](https://pixabay.com/sound-effects/nature-horse-galloping-339737/) Horse Galloping · DRAGON-STUDIO |
+| step1 | 발소리 (달릴 때는 더 빠르고 높게) | [323056](https://pixabay.com/sound-effects/film-special-effects-st3-footstep-sfx-323056/) St3 - Footstep sfx · Yarzur_ofc |
 | step2 | 발소리 | [323053](https://pixabay.com/sound-effects/film-special-effects-st1-footstep-sfx-323053/) St1 - Footstep sfx · Yarzur_ofc |
 | step3 | 발소리 | [323055](https://pixabay.com/sound-effects/film-special-effects-st2-footstep-sfx-323055/) St2 - Footstep sfx · Yarzur_ofc |
 | open | 방 문 열림 | [102748](https://pixabay.com/sound-effects/film-special-effects-tomb-door-open-stone-scrape-102748/) Tomb Door Open, Stone Scrape · freesound_community |
@@ -33,7 +36,8 @@
 | gift | 축복·구매·물약·강화 | [638343](https://pixabay.com/sound-effects/film-special-effects-heal-restore-638343/) Heal Restore · Chisper |
 | event | 보물·이벤트 | [638338](https://pixabay.com/sound-effects/film-special-effects-treasure-chest-reveal-638338/) Treasure Chest Reveal · Chisper |
 | travel | 순례 출발 | [567191](https://pixabay.com/sound-effects/film-special-effects-slow-swoosh-567191/) Slow Swoosh · Universfield |
-| interact | 메뉴·상호작용 | [147352](https://pixabay.com/sound-effects/film-special-effects-soft-ui-click-147352/) Soft UI Click · Universfield |
+| interact1 | 메뉴 선택·상호작용 (종이 넘김) | [336933](https://pixabay.com/sound-effects/film-special-effects-turn-a-page-336933/) Turn a Page · CreatorsHome |
+| interact2 | 메뉴 선택·상호작용 (종이 넘김) | [102978](https://pixabay.com/sound-effects/film-special-effects-pageturn-102978/) PageTurn · freesound_community |
 | horn | 보스 등장·프롤로그 나팔 | [98247](https://pixabay.com/sound-effects/musical-shofar-blast-medium-length-two-tone-98247/) shofar blast medium length two tone · freesound_community |
 | shore | 프롤로그 밧모섬 파도 | [376898](https://pixabay.com/sound-effects/nature-ocean-waves-376898/) Ocean Waves · DRAGON-STUDIO |
 | vision | 결말 | [322708](https://pixabay.com/sound-effects/musical-heavenly-choir-of-angels-322708/) Heavenly Choir Of Angels · JesusChristIsGod |

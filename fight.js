@@ -305,7 +305,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       strikeScale[level]*(level>=2?1+.20*trainingRank(hero,'focus'):1)*(combo===(mage?4:3)?1.28:1)*(dashAttack?1.36:1);
     const angle=hero.angle;
     const weight=clamp((heavy?.62:.35)+level*.15+(dashAttack?.17:0)+(combo>2?.11:0),0,1);
-    cue('swing',weight,hero,angle);
+    cue(level>=2&&!bow&&!mage&&!summoner?'slash':'swing',weight,hero,angle);
     if(mage){
       const count=(combo===4?3:1)+(level===3||dashAttack?2:0);
       for(let i=0;i<count;i++)shoot(hero,angle+(i-(count-1)/2)*.17,'hero',10+level,amount*(count>1 ? .82 : 1),13,VIOLET,'bolt',.37);
