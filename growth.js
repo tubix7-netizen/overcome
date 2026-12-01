@@ -26,7 +26,7 @@ const GRACES=[
 const gifts=new Map(GRACES.map(g=>[g.id,g]));
 const nonnegative=n=>Math.max(0,Math.floor(Number(n)||0));
 const rank=(state,id)=>Math.min(UPGRADES.find(u=>u.id===id)?.max||0,nonnegative(state.upgrades?.[id]));
-const xpGoal=level=>18+8*(Math.max(1,level)-1);
+const xpGoal=level=>level===1?9:18+8*(level-1);
 export const OMENS={
   fire_rain:{name:'불비',description:'타오르는 바닥이 나타납니다.'},
   frenzy:{name:'광란',description:'적의 움직임과 공격이 빨라집니다.'},

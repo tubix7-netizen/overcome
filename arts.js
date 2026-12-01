@@ -63,11 +63,25 @@ const decks={
     ['한기 장막','점화할 때 성도와 영 주변의 적을 냉각합니다.'],
     ['별의 인도','영을 부르면 조준한 자리에 별이 떨어집니다.']]
 };
+function inscriptionSlot(weapon,seat){
+  if(seat===3)return 1;
+  if(seat===4)return weapon==='bow'||weapon==='scales'?1:0;
+  return seat===1&&weapon!=='bow'?1:0;
+}
+export function inscriptionPower(run,slot){
+  let ranks=0;
+  for(let seat=0;seat<5;seat++)
+    if(inscriptionSlot(run.weapon,seat)===slot)ranks+=trainingRank(run,'rune'+seat);
+  return 1+.10*ranks;
+}
 export function weaponDeck(run){
   const cards=(decks[run.weapon]||decks.sword).map(([name,description],seat)=>{
     const path='rune'+seat,rank=trainingRank(run,path)+1;
-    return {path,name,rank,description:rank>1?description+' 각인 위력이 증가합니다.':description};
+    const skill=artNames(run.weapon,run.evolved)[inscriptionSlot(run.weapon,seat)];
+    return {path,name,rank,description:description+' '+skill+' 위력 +10%p.'};
   });
+  cards.push({path:'focus',name:'깊은 호흡',rank:trainingRank(run,'focus')+1,
+    description:'2·3단계 모아치기의 직접 피해가 수련 한 단계마다 20%p 증가합니다.'});
   if(run.weapon&&run.weapon!=='sword'){
     cards.push({
       path:'saddle',name:'하늘의 안장',rank:trainingRank(run,'saddle')+1,

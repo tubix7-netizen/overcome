@@ -1,4 +1,4 @@
-import {trainingRank,artPaths,maxSaddleRank} from './arts.js';
+import {trainingRank,artPaths,maxSaddleRank,inscriptionPower} from './arts.js';
 import {initializeBody, impulse, integrateBody, resolveContacts, slide} from './physics.js';
 import {createReactions} from './reactions.js';
 
@@ -9,6 +9,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const dist = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 const facing = (a,b) => Math.atan2(b.x-a.x,b.z-a.z);
 const delta = (a,b) => Math.atan2(Math.sin(a-b),Math.cos(a-b));
+const strikeScale=[.48,1.12,1.96,3.10];
 const tier = age => age >= 1.12 ? 3 : age >= 0.72 ? 2 : age >= 0.32 ? 1 : 0;
 const names = { nicolas:'니골라', balak:'발락', balaam:'발람', warden:'파수꾼' };
 Object.assign(names, {congregation:'참소의 그림자', jezebel:'여자 이세벨', old_self:'옛 사람', harlot:'큰 음녀',ten_kings:'열 뿔의 왕',eighth_king:'여덟째 왕',fallen_angel:'범죄한 천사',dragon:'큰 붉은 용',serpent:'옛 뱀',sin:'죄의 근원'});
@@ -286,7 +287,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const mage=hero.weapon==='scales',summoner=hero.weapon==='wand';
     const weaponDamage=heavy?24:bow?12:summoner?15:mage?14:16;
     const amount=(weaponDamage+(+hero.attackBonus||0))*(hero.damageMultiplier||1)*(hero.evolved?1.38:1)*ridingDamage()*
-      (1+level*.48)*(combo===(mage?4:3)?1.46:1)*(dashAttack?1.44:1);
+      strikeScale[level]*(level>=2?1+.20*trainingRank(hero,'focus'):1)*(combo===(mage?4:3)?1.28:1)*(dashAttack?1.36:1);
     const angle=hero.angle;
     const weight=clamp((heavy?.62:.35)+level*.15+(dashAttack?.17:0)+(combo>2?.11:0),0,1);
     cue('swing',weight,hero,angle);
@@ -305,15 +306,16 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       shoot(hero,angle,'hero',16+level,amount,15+level*1.5,GOLD,'arrow',.27+level*.05);
       if(dashAttack)for(const off of [-.16,.16])shoot(hero,angle+off,'hero',15,amount*.60,12,GOLD,'arrow');
     }else{
-      const reach=(heavy?3.65:2.95)+level*.32+(dashAttack ? .48 :0);
+      const reach=(heavy?3.1:2.5)+level*.44+(dashAttack ? .48 :0);
+      const sweep=level?2.52:combo===3?1.75:dashAttack?1.40:.88;
       if(!foe||dist(hero,foe)>.98)impulse(hero,angle,1.18+weight*2.26);
-      breakNear(hero.x,hero.z,reach,angle,level?2.52:combo===3?2.35:1.91);
+      breakNear(hero.x,hero.z,reach,angle,sweep);
       arcStrike(hero,reach,.22+weight*.09,hero.evolved?TEAL:GOLD,{weight});
       for(const e of enemies){
         const d=dist(hero,e);
-        if(d<=reach && (d<.7||Math.abs(delta(facing(hero,e),angle))<(level?2.52:combo===3?2.35:1.91)) && freeLine(hero,e))
+        if(d<=reach && (d<.7||Math.abs(delta(facing(hero,e),angle))<sweep) && freeLine(hero,e))
           damageEnemy(e,amount*(1.2-Math.min(.22,d*.06)),facing(hero,e),
-            e.boss ? .17+level*.058 : .245+weight*.51,true);
+            e.boss ? .17+level*.058 : level||dashAttack ? .245+weight*.51 : .10+weight*.22,true);
       }
     }
     if(level&&item('prism'))for(const off of [-.23,.23])
@@ -465,7 +467,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const rank=trainingRank(hero,artPaths[i]), pattern=Math.min(4,rank);
     const w=hero.weapon, level=clamp(hero.skillTier||1,1,3);
     const power=(23+(hero.attackBonus||0))*(hero.damageMultiplier||1)*(hero.evolved?1.32:1)*(1+.16*(level-1))*(1+.13*rank)*(w==='sword'?1:1.12)*(1+Math.max(0,hero.skillDamage||0));
-    const amount=power*ridingDamage();
+    const trainedPower=power*inscriptionPower(hero,i);
+    const amount=trainedPower*ridingDamage();
     const a=hero.angle;
     cue('skill',i?.83:.68,hero,a);
     skillReady[i]=time+(i?6.5:3.6)*(1-clamp(hero.cooldownReduction||0,0,.65))*(.45+.55/(1+.25*trainingRank(hero,'tempo')));skillMarks.add(w+'-'+(i+1));
@@ -517,7 +520,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       flourish('arrowfall',center,radius,evolved?GOLD:TEAL,.24*count);
       for(let n=0;n<count;n++)zone(center,radius,amount*.66,.18+.24*n,TEAL,'shock');
     }else if(w==='wand'&&!i){
-      summon(evolved?3:2,power/23,pattern);
+      summon(evolved?3:2,trainedPower/23,pattern);
       flourish('summonSeal',hero,2.25,TEAL);
     }else if(w==='wand'){
       for(const source of [hero,...allies]){
