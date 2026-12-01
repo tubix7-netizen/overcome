@@ -126,7 +126,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     effects.push({type,x,z,radius,angle:0,toX:x,toZ:z,progress:0,color,life:duration,duration,...options});
   }
   function cue(kind,strength,p=hero,angle=p.angle||0){
-    onCue?.({kind,strength:clamp(strength,0,1),x:p.x,z:p.z,angle});
+    onCue?.({kind,strength:clamp(strength,0,1),x:p.x,z:p.z,angle,self:p===hero});
   }
   function ring(a,radius,color,seconds){effect('ring',a.x,a.z,radius,seconds,color)}
   function arcStrike(a, radius, t, color, options={}){

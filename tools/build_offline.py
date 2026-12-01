@@ -43,7 +43,10 @@ def resource(path):
 def build():
     entry = register_module(ROOT / "app.js")
     imports = json.dumps({"imports": modules}, separators=(",", ":"))
-    inline = f'<script type="importmap">{imports}</script>\n<script type="module">import "{entry}";</script>'
+    # Recorded sound effects travel inside the page; sound.js reads them from WAO_SFX.
+    clips = {p.stem: data_url(p.read_bytes(), "audio/mp4") for p in sorted((ROOT / "sfx").glob("*.m4a"))}
+    packed = f'<script>globalThis.WAO_SFX={json.dumps(clips, separators=(",", ":"))};</script>\n' if clips else ""
+    inline = packed + f'<script type="importmap">{imports}</script>\n<script type="module">import "{entry}";</script>'
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     css = (ROOT / "style.css").read_text(encoding="utf-8")
     css = re.sub(r"""url\((['"]?)([^'")]+)\1\)""", lambda m: f'url("{resource(m[2])}")', css)

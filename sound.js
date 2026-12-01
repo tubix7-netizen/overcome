@@ -1,4 +1,5 @@
-// The score and Foley are original and rendered locally with Web Audio.
+// The score is original and rendered locally with Web Audio. Sound effects are recorded
+// clips from Pixabay (sfx/CREDITS.md); each cue keeps its synthesized version as a fallback.
 let ctx=null, master=null, effectBus=null, musicBus=null;
 let effectsEnabled=true, musicEnabled=true, vibrationEnabled=true;
 let scene='menu', beat=0, nextBeat=0, lastVibration=-Infinity, lastVibrationStrength=0;
@@ -7,6 +8,51 @@ let pageAway=false, observedState='', retryAt=0, resumePending=null;
 let audioTime=-1, audioTickAt=0, pendingCue=null;
 const live=new Set(), effectTime=new Map(), samples=new Map();
 const musicGain=.82;
+// Recorded cues. Variants rotate so repeated swings, hits and steps do not sound identical.
+const clipFiles={
+  swing:['swing1','swing2','swing3'],hit:['hit1','hit2','hit3'],heavy:['heavy'],hurt:['hurt'],charge:['charge'],
+  warning:['warning'],windup:['windup'],dash:['dash'],skill:['skill'],block:['block'],fire:['fire'],steam:['steam'],
+  shock:['shock'],frost:['frost'],fall:['fall'],mount:['mount'],hoof:['hoof1','hoof2'],step:['step1','step2','step3'],
+  open:['open'],coin:['coin'],pickup:['pickup'],gift:['gift'],event:['event'],travel:['travel'],interact:['interact'],
+  horn:['horn'],shore:['shore'],vision:['vision'],scribe:['scribe'],letter:['letter']
+};
+const clips=new Map(), clipLoading=new Set(), lastVariant=new Map();
+function clipSource(name){
+  // The single-file edition embeds the clips; the hosted game loads them beside this module.
+  const packed=globalThis.WAO_SFX?.[name];
+  if(packed)return packed;
+  try{return new URL('./sfx/'+name+'.m4a',import.meta.url).href}catch{return null}
+}
+function loadClips(){
+  if(!ctx||typeof fetch!=='function')return;
+  const target=ctx;
+  for(const name of Object.values(clipFiles).flat()){
+    if(clips.has(name)||clipLoading.has(name))continue;
+    const url=clipSource(name);if(!url)continue;
+    clipLoading.add(name);
+    fetch(url).then(response=>response.ok?response.arrayBuffer():Promise.reject(response.status))
+      .then(data=>new Promise((resolve,reject)=>{const decoded=target.decodeAudioData(data,resolve,reject);decoded?.then?.(resolve,reject)}))
+      .then(buffer=>{clips.set(name,buffer)})
+      .catch(()=>{/* The synthesized cue stays in use; a later context may retry. */})
+      .finally(()=>clipLoading.delete(name));
+  }
+}
+function clip(cue,volume,{rate=1,jitter=.04,delay=0,pan=0,priority=1}={}){
+  const names=clipFiles[cue];
+  if(!names||!active())return false;
+  const ready=names.filter(name=>clips.has(name));
+  if(!ready.length)return false;
+  let pick=Math.floor(Math.random()*ready.length);
+  if(ready.length>1&&ready[pick]===lastVariant.get(cue))pick=(pick+1)%ready.length;
+  lastVariant.set(cue,ready[pick]);
+  const buffer=clips.get(ready[pick]),speed=rate*(1+(Math.random()*2-1)*jitter);
+  play(start=>{
+    const source=ctx.createBufferSource();source.buffer=buffer;
+    source.playbackRate.setValueAtTime(speed,start);
+    return {source};
+  },buffer.duration/speed,volume,{delay,pan,priority,attack:.003,release:.03});
+  return true;
+}
 const midi=n=>440*Math.pow(2,(n-69)/12);
 const hidden=()=>typeof document!=='undefined'&&document.hidden;
 const foreground=()=>!pageAway&&!hidden();
@@ -93,6 +139,7 @@ function makeContext(){
     wind=renderBuffer(1.6,random=>()=>random());
     ctx.addEventListener?.('statechange',contextChanged);
     contextChanged();
+    loadClips();
   }catch{discardContext()}
 }
 function contextChanged(event){
@@ -339,13 +386,43 @@ function throttle(type,min){
   if(ctx.currentTime-(effectTime.get(type)??-99)<min)return true;
   effectTime.set(type,ctx.currentTime);return false;
 }
-export function combatFeedback({kind,strength=.41,weight=strength}={}){
+function recorded(kind,force,self,priority){
+  switch(kind){
+    case 'impact':
+      if(self){
+        if(!clip('hurt',.62+.30*force,{priority:4,jitter:.03}))return false;
+        momentaryDuck(Math.max(.55,force));return true;
+      }
+      if(!clip('hit',.42+.40*force,{priority}))return false;
+      if(force>.70){clip('heavy',.34+.40*force,{priority:4,delay:.004,jitter:.03});momentaryDuck(force)}
+      return true;
+    case 'swing':return clip('swing',.32+.30*force,{priority,jitter:.06});
+    case 'charge':{
+      const stage=Math.max(0,Math.min(2,Math.round(force*3)-1));
+      return clip('charge',.40+.10*stage,{rate:[1,1.122,1.26][stage],jitter:0,priority:3});
+    }
+    case 'warning':return clip('warning',.30,{priority});
+    case 'windup':return clip('windup',.25,{priority,jitter:.05});
+    case 'dash':return clip('dash',.40+.20*force,{priority});
+    case 'skill':return clip('skill',.52+.25*force,{priority:4,jitter:.02});
+    case 'block':return clip('block',.36+.30*force,{priority});
+    case 'fire':return clip('fire',.44,{priority});
+    case 'steam':return clip('steam',.34,{priority});
+    case 'shock':return clip('shock',.40,{priority});
+    case 'frost':return clip('frost',.40,{priority});
+    case 'fall':return clip('fall',.44+.20*force,{priority});
+    case 'mount':return clip('mount',.34,{priority:3,jitter:.02});
+  }
+  return false;
+}
+export function combatFeedback({kind,strength=.41,weight=strength,self=false}={}){
   if(hidden())return;
   const force=Math.max(0,Math.min(1,Math.max(strength,weight)));
   vibrate(kind,force);
   const minimum=kind==='impact'?.067:kind==='fire'?.17:kind==='warning'?.15:.078;
-  if(!active()||throttle('combat:'+kind,minimum))return;
+  if(!active()||throttle('combat:'+(self&&kind==='impact'?'hurt':kind),minimum))return;
   const priority=force>.72?4:2;
+  if(recorded(kind,force,self,priority))return;
   const struck=(instrument,p,d,v,delay=0)=>playInstrument(instrument,p,d,v,{delay,priority});
   const scrape=(d,v,from,to,delay=0,attack=.013)=>texture(d,v,from,to,{delay,attack,priority});
   switch(kind){
@@ -411,6 +488,13 @@ export function combatFeedback({kind,strength=.41,weight=strength}={}){
       break;
   }
 }
+// Mix level and options of the recorded world, menu and film cues.
+const cueLevels={
+  step:[.20,{jitter:.07}],hoof:[.30,{jitter:.05}],open:[.40,{jitter:.02}],coin:[.42,{jitter:.03}],
+  pickup:[.46,{priority:3,jitter:.02}],gift:[.48,{priority:3,jitter:0}],event:[.52,{priority:3,jitter:0}],
+  travel:[.42,{jitter:0}],interact:[.34,{jitter:.03}],horn:[.62,{priority:3,jitter:0}],shore:[.50,{priority:3,jitter:0}],
+  vision:[.50,{priority:3,jitter:0}],scribe:[.40,{jitter:0}],letter:[.44,{jitter:0}]
+};
 export function sound(type){
   if(!active()){
     if(ctx&&foreground()&&effectsEnabled&&['interact','gift','event','pickup','travel'].includes(type))
@@ -418,6 +502,8 @@ export function sound(type){
     return;
   }
   if(throttle(type,{hit:.07,step:.12,swing:.08,interact:.095,coin:.08,hoof:.095}[type]??.05))return;
+  const level=cueLevels[type];
+  if(level&&clip(type,level[0],level[1]))return;
   const hit=(instrument,p,d,v,delay=0,priority=1)=>playInstrument(instrument,p,d,v,{delay,priority});
   const flourish=(pitches,kind='bell',level=.20,spacing=.082)=>
     pitches.forEach((p,i)=>hit(kind,p,.7,level*(1-i*.075),i*spacing,3));
