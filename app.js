@@ -16,9 +16,7 @@ const getRun=()=>getSlot().run;
 const restorePopovers=new Set(['fight','event','route','bossTalk','promise','class','ending','fallen']);
 let visibleChapter=getRun()?.chapter??0, introPage=0, dialogType='', codexTab='letters', saveWarned=false;
 let toastTimer, noticeTimer, introTimer;
-let orientationBlocked=false, resumeAfterRotation=false;
-const mobileScreen=matchMedia('(pointer: coarse) and (hover: none)');
-const portraitScreen=matchMedia('(orientation: portrait)');
+const rotatedScreen=matchMedia('(orientation: portrait) and (max-width: 600px), (orientation: portrait) and (any-pointer: coarse)');
 let overlayExpanded=false, pendingRoom=false, roomLayout=0, walking=false, preparing=false, selectedExit=null;
 const introArt=['opening-patmos','opening-lamps','opening-letter','ephesus-cartoon'];
 const introDuration=[4500,5200,5600,4200];
@@ -72,7 +70,7 @@ function reading(title,text,reference=''){
   return `<div class="reading"><strong>${title}</strong>${text}${reference?`<cite>${reference}</cite>`:''}</div>`;
 }
 function dialog(type,kicker,title,description='',body='',actions='') {
-  dialogType=type;engine.setPause(true);
+  dialogType=type;engine.setPause(true);resetJoystick();
   content.innerHTML=`<div class="dialog-kicker">${icon(type==='map'||type==='route'?'compass':type==='codex'||type==='letter'?'book':'flame')}<span>${kicker}</span></div>
     <h2 id="dialog-title">${title}</h2>${description?`<p class="dialog-description">${description}</p>`:''}${body}${actions?`<div class="dialog-actions">${actions}</div>`:''}`;
   if(!modal.open)modal.showModal();
@@ -163,7 +161,6 @@ function setScreen(screen) {
   $('opening').hidden=screen!=='title';
   $('cinematic').hidden=screen!=='cinematic';
   arena.inert=screen!=='play';
-  syncOrientation();
 }
 function showTitle() {
   clearTimeout(introTimer);
@@ -209,10 +206,10 @@ function showIntro() {
 }
 function scheduleIntro() {
   clearTimeout(introTimer);
-  if(!orientationBlocked)introTimer=setTimeout(nextIntro,introDuration[introPage]);
+  introTimer=setTimeout(nextIntro,introDuration[introPage]);
 }
 function nextIntro() {
-  if(orientationBlocked||$('cinematic').hidden)return;
+  if($('cinematic').hidden)return;
   introPage++;
   if(introPage===prologue.length)finishIntro();
   else showIntro();
@@ -226,11 +223,9 @@ function finishIntro() {
   setScreen('play');
   if(walking&&arena.classList.contains('walking')&&!pendingRoom){
     closeDialog();
-    syncOrientation();
     return;
   }
   resumeRun();
-  syncOrientation();
 }
 function hideFieldActions() {
   $('field-guide').hidden=true;
@@ -254,7 +249,7 @@ function startPreparation() {
   $('room-step').textContent='에베소 외곽';
   $('objective').textContent='연습을 마치면 순례 지도를 여세요';
   const touchDevice=matchMedia('(pointer:coarse)').matches;
-  $('field-guide').textContent=touchDevice?'왼쪽 스틱으로 이동 · 검 버튼으로 공격 · 바람 버튼으로 대시':'WASD 이동 · J 또는 클릭으로 공격 · Space 대시';
+  $('field-guide').textContent=touchDevice?'왼쪽을 누르고 밀어 이동 · 검 버튼으로 공격 · 바람 버튼으로 대시':'WASD 이동 · J 또는 클릭으로 공격 · Space 대시';
   $('field-guide').hidden=false;
   arena.focus({preventScroll:true});
 }
@@ -671,48 +666,11 @@ function pauseMenu(){
       card('도감','일곱 교회의 편지와 유물 조합을 읽습니다.','book','codex'),
       card('타이틀','타이틀 메뉴를 엽니다.','flame','home')]));
 }
-async function lockLandscape() {
-  if(!mobileScreen.matches)return;
-  const orientation=window.screen.orientation;
-  if(typeof orientation?.lock!=='function')return;
-  if(!document.fullscreenElement&&document.fullscreenEnabled){
-    try {
-      await document.documentElement.requestFullscreen({navigationUI:'hide'});
-    } catch {
-      // Installed web apps can sometimes lock without entering fullscreen.
-    }
-  }
-  if($('opening').hidden){
-    try {await orientation.lock('landscape');}
-    catch {syncOrientation();}
-  }
-}
-function syncOrientation() {
-  const previous=orientationBlocked;
-  orientationBlocked=$('opening').hidden&&mobileScreen.matches&&portraitScreen.matches;
-  const guide=$('orientation-guide');
-  guide.hidden=!orientationBlocked;
-  guide.querySelector('button').hidden=modal.open||typeof window.screen.orientation?.lock!=='function';
-  document.body.classList.toggle('portrait-blocked',orientationBlocked);
-  if(orientationBlocked){
-    if(!$('cinematic').hidden)clearTimeout(introTimer);
-    engine.setPause(true);
-  }else if(previous||resumeAfterRotation){
-    resumeAfterRotation=document.hidden;
-    if(resumeAfterRotation)return;
-    if(!$('cinematic').hidden)scheduleIntro();
-    else if($('opening').hidden&&!modal.open)engine.setPause(false);
-  }
-}
 function toggleFullscreen(){
   if(document.fullscreenElement){document.exitFullscreen().catch(()=>{});return;}
-  if(mobileScreen.matches&&typeof window.screen.orientation?.lock==='function'){
-    void lockLandscape();
-    return;
-  }
   if(overlayExpanded){overlayExpanded=false;arena.classList.remove('expanded');return;}
   const fallback=()=>{overlayExpanded=true;arena.classList.add('expanded');};
-  if(arena.requestFullscreen)arena.requestFullscreen().catch(fallback);
+  if(document.fullscreenEnabled)document.documentElement.requestFullscreen().catch(fallback);
   else fallback();
 }
 function closeMenu(){
@@ -733,7 +691,7 @@ const actions={
   quick:()=>walking?takeExit():quick(),walk:walkToNextRoom,finishIntro,introReplay:beginIntro,fieldMap:()=>preparing?showMap():showRoute(),reroll,focus:showFocus,focusChoice:chooseFocus,close:closeMenu,pause:pauseMenu,full:toggleFullscreen,aim:toggleAim,bag:showBag,
   resume:()=>getRun()?resumeRun():quick(),shelterMap:()=>{getRun().phase='map';save();showMap();},
   shelterRest:()=>{const r=getRun();if(r.rested!==r.clears.length){r.rested=r.clears.length;heal(Math.round(r.maxHp*.58));save();toast('생명력이 회복되었습니다.');}showShelter();},
-  nextIntro,lockLandscape,
+  nextIntro,
   chooseChurch:(v)=>chooseChurch(Number(v)),enterChurch:(v)=>enterChurch(Number(v)),readOnly:(v)=>showLetter(Number(v)),letter:()=>showLetter(visibleChapter),
   loadRoom,eventChoice,nextRoom:(v)=>{if(getRun().phase==='route'&&branches(getRun()).includes(v))prepareRoom(v);},
   draft:(v)=>{const r=getRun();if(!r.draft?.includes(v))return;addRelic(v);r.draft=[];save();refresh();
@@ -761,13 +719,25 @@ document.addEventListener('click',event=>{
   if(target.classList.contains('nav-item')) {
     for(const nav of document.querySelectorAll('.nav-item'))nav.classList.toggle('active',nav===target);
   }
-  const starting=$('opening').hidden===false&&['quick','introReplay','slot'].includes(action);
   actions[action]?.(target.dataset.value);
-  if(starting)void lockLandscape();
 });
 modal.addEventListener('cancel',e=>{e.preventDefault();closeMenu();});
+// On the turned screen, a physical horizontal swipe is vertical menu scrolling.
+let dialogSwipe;
+modal.addEventListener('touchstart',event=>{
+  if(!rotatedScreen.matches||event.touches.length!==1)return;
+  dialogSwipe={x:event.touches[0].clientX,y:event.touches[0].clientY,top:modal.scrollTop,dragging:false};
+},{passive:true});
+modal.addEventListener('touchmove',event=>{
+  if(!dialogSwipe||!rotatedScreen.matches||event.touches.length!==1||modal.scrollHeight<=modal.clientHeight)return;
+  const touch=event.touches[0], delta=touch.clientX-dialogSwipe.x;
+  if(!dialogSwipe.dragging&&Math.abs(delta)<Math.max(8,Math.abs(touch.clientY-dialogSwipe.y)))return;
+  dialogSwipe.dragging=true;
+  if(event.cancelable)event.preventDefault();
+  modal.scrollTop=dialogSwipe.top+delta;
+},{passive:false});
+for(const type of ['touchend','touchcancel'])modal.addEventListener(type,()=>{dialogSwipe=undefined;});
 window.addEventListener('keydown',event=>{
-  if(orientationBlocked)return;
   if(!$('cinematic').hidden && event.code==='Escape'){event.preventDefault();finishIntro();return;}
   if(!$('opening').hidden && !modal.open)return;
   if(event.code==='Escape'&&!modal.open){
@@ -786,22 +756,26 @@ window.addEventListener('keydown',event=>{
   else if(c==='KeyE'&&walking)takeExit();
 });
 window.addEventListener('keyup',e=>{engine.keys.delete(e.code);if(e.code==='KeyJ')engine.attackRelease('keyboard');});
-portraitScreen.addEventListener('change',syncOrientation);
-mobileScreen.addEventListener('change',syncOrientation);
-document.addEventListener('fullscreenchange',syncOrientation);
-window.addEventListener('blur',()=>{engine.releaseControls();$('joystick').firstElementChild.style.transform='';});
+rotatedScreen.addEventListener('change',resetFieldControls);
+window.addEventListener('blur',resetFieldControls);
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden&&(engine.canAttack()||walking)&&!orientationBlocked&&!modal.open)pauseMenu();
-  else if(!document.hidden&&resumeAfterRotation)syncOrientation();
+  if(document.hidden&&(engine.canAttack()||walking)&&!modal.open)pauseMenu();
 });
 arena.addEventListener('pointerdown',e=>{
-  if(e.pointerType!=='mouse'||e.button!==0||e.target.closest('button')||!engine.canAttack())return;
+  if(e.pointerType!=='mouse'||e.button!==0||e.target.closest('button,#movement-zone')||!engine.canAttack())return;
   e.preventDefault();aimPointer(e);engine.unlockAudio();engine.attackPress('mouse');arena.setPointerCapture(e.pointerId);
 });
+function gamePoint(event, element) {
+  const bounds=element.getBoundingClientRect();
+  if(rotatedScreen.matches){
+    return {x:event.clientY-bounds.top,y:bounds.right-event.clientX,width:bounds.height,height:bounds.width};
+  }
+  return {x:event.clientX-bounds.left,y:event.clientY-bounds.top,width:bounds.width,height:bounds.height};
+}
 function aimPointer(event){
-  const bounds=arena.getBoundingClientRect();
-  engine.pointer.x=(event.clientX-bounds.left)/bounds.width;
-  engine.pointer.y=(event.clientY-bounds.top)/bounds.height;
+  const point=gamePoint(event,arena);
+  engine.pointer.x=point.x/point.width;
+  engine.pointer.y=point.y/point.height;
 }
 arena.addEventListener('pointermove',event=>{
   if(event.pointerType==='mouse')aimPointer(event);
@@ -809,22 +783,53 @@ arena.addEventListener('pointermove',event=>{
 arena.addEventListener('pointerup',()=>engine.attackRelease('mouse'));
 arena.addEventListener('pointercancel',()=>engine.attackRelease('mouse',true));
 
-const joystick=$('joystick');
-let joyId=null;
-function joystickMove(event){
-  if(joyId!==event.pointerId)return;
-  const b=joystick.getBoundingClientRect(), radius=b.width*.34;
-  const x=(event.clientX-b.left-b.width/2)/radius,y=(event.clientY-b.top-b.height/2)/radius;
-  const d=Math.max(1,Math.hypot(x,y));
-  engine.touch.x=x/d;engine.touch.y=y/d;engine.pointer.mode='touch';
-  joystick.firstElementChild.style.transform=`translate(calc(-50% + ${engine.touch.x*radius}px),calc(-50% + ${engine.touch.y*radius}px))`;
+const movementZone=$('movement-zone'), joystick=$('joystick');
+const stickRadius=42, stickDeadZone=5, knobTravel=22;
+let stickGesture=null;
+
+function joystickMove(event) {
+  if(stickGesture?.id!==event.pointerId)return;
+  const point=gamePoint(event,movementZone);
+  const dx=point.x-stickGesture.x, dy=point.y-stickGesture.y;
+  const distance=Math.hypot(dx,dy);
+  const response=Math.pow(clamp((distance-stickDeadZone)/(stickRadius-stickDeadZone),0,1),.8);
+  const divisor=Math.max(1,distance);
+  engine.touch.x=dx/divisor*response;
+  engine.touch.y=dy/divisor*response;
+  const knobScale=Math.min(1,distance/stickRadius)*knobTravel/divisor;
+  joystick.style.setProperty('--knob-x',dx*knobScale+'px');
+  joystick.style.setProperty('--knob-y',dy*knobScale+'px');
 }
-joystick.addEventListener('pointerdown',event=>{event.preventDefault();joyId=event.pointerId;joystick.setPointerCapture(joyId);joystickMove(event);});
-joystick.addEventListener('pointermove',joystickMove);
-for(const kind of ['pointerup','pointercancel','lostpointercapture'])joystick.addEventListener(kind,event=>{
-  if(joyId!==event.pointerId)return;
-  joyId=null;engine.touch.x=0;engine.touch.y=0;joystick.firstElementChild.style.transform='';
+movementZone.addEventListener('pointerdown',event=>{
+  if(stickGesture||(event.pointerType==='mouse'&&event.button!==0)||(!engine.canAttack()&&!walking))return;
+  event.preventDefault();
+  engine.unlockAudio();
+  const point=gamePoint(event,movementZone);
+  stickGesture={id:event.pointerId,x:point.x,y:point.y};
+  joystick.style.setProperty('--stick-x',point.x+'px');
+  joystick.style.setProperty('--stick-y',point.y+'px');
+  joystick.classList.add('active');
+  movementZone.setPointerCapture(event.pointerId);
 });
+movementZone.addEventListener('pointermove',joystickMove);
+for(const kind of ['pointerup','pointercancel','lostpointercapture']){
+  movementZone.addEventListener(kind,event=>{
+    if(stickGesture?.id===event.pointerId)resetJoystick();
+  });
+}
+function resetJoystick() {
+  const pointerId=stickGesture?.id;
+  stickGesture=null;
+  engine.touch.x=0;
+  engine.touch.y=0;
+  if(pointerId!==undefined&&movementZone.hasPointerCapture(pointerId))movementZone.releasePointerCapture(pointerId);
+  joystick.classList.remove('active');
+  for(const property of ['--stick-x','--stick-y','--knob-x','--knob-y'])joystick.style.removeProperty(property);
+}
+function resetFieldControls(){
+  engine.releaseControls();
+  resetJoystick();
+}
 const atk=$('touch-attack');
 atk.addEventListener('pointerdown',event=>{event.preventDefault();engine.unlockAudio();atk.setPointerCapture(event.pointerId);engine.attackPress('touch');});
 atk.addEventListener('pointerup',()=>engine.attackRelease('touch'));

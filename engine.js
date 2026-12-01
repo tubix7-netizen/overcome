@@ -68,14 +68,15 @@ export function makeEngine(canvas, callbacks) {
   let foes=[], effects=[], shots=[], exits=[], closestExit=null, time=0, shake=0, flash=0, waveDelay=0, attackAt=null, attackSource=null;
   let chargeFired=false, queuedAttack=false, hitStop=0, dashHits=new Set(), sound=true, aim=true, reduced=false, audio;
   let dashAt=-20, dashFor=0, dashAngle=0, invincible=0, attackCooldown=0, combo=0, comboAt=-20, summonAt=0, hudAt=0;
+  let lastImpactAt=-Infinity;
 
   function resize() {
-    const box=canvas.getBoundingClientRect();
-    if (!box.width || !box.height) return;
+    const width=canvas.clientWidth, height=canvas.clientHeight;
+    if(!width||!height)return;
     dpr=Math.min(window.devicePixelRatio || 1,2);
-    viewportWidth=box.width; viewportHeight=box.height;
-    canvas.width=Math.round(box.width*dpr);
-    canvas.height=Math.round(box.height*dpr);
+    viewportWidth=width;viewportHeight=height;
+    canvas.width=Math.round(width*dpr);
+    canvas.height=Math.round(height*dpr);
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
@@ -117,7 +118,7 @@ export function makeEngine(canvas, callbacks) {
     traps=room.waves.length ? layout.traps.map(([x,y]) => ({x,y})) : [];
     const spawn=layout.start?pos(...layout.start):[pos(500,465),pos(430,470),pos(578,474),pos(460,489)].find(p=>!blocked(p,18));
     hero=spawnHero(spawn);
-    foes=[]; effects=[]; shots=[]; shake=0; flash=0; waveDelay=0;
+    foes=[]; effects=[]; shots=[]; shake=0; flash=0; waveDelay=0; lastImpactAt=-Infinity;
     dashAt=-20; dashFor=0; invincible=.5; attackCooldown=0; combo=0; comboAt=-20; summonAt=1; hitStop=0; queuedAttack=false; dashHits.clear();
     state=room.waves.length ? 'fight' : 'empty';
     paused=false; releaseControls();
@@ -392,6 +393,12 @@ export function makeEngine(canvas, callbacks) {
       finishWave();
       if(!isFighting()||foe.hp<=0)return;
     }
+    if(foe.recoil){
+      const speed=foe.recoil;
+      relocate(foe,Math.cos(speed.angle)*speed.force*dt,Math.sin(speed.angle)*speed.force*dt/1.22,14);
+      speed.force*=Math.exp(-dt*16);
+      if(speed.force<18)foe.recoil=null;
+    }
     const gap=distance(hero,foe);
     foe.hit=Math.max(0,foe.hit-dt*3); foe.hurt=Math.max(0,foe.hurt-dt);
     const isCaster=foe.kind==='caster' || foe.kind==='dragon' || foe.kind==='serpent' || foe.pattern==='ring';
@@ -485,8 +492,7 @@ export function makeEngine(canvas, callbacks) {
       if(facingPost&&distance(hero,targetPost)<range&&clearLine(hero,targetPost)){
         postHit=.22;
         burst(targetPost.x,targetPost.y-36,colors.gold,charged?23:12,155);
-        playTone(charged?105:164,.15,'triangle',.075);
-        if(!reduced){shake=charged?5:2;hitStop=charged?.047:.022;}
+        combatImpact(charged||peak);
       }
     }
     if(run.job==='ranger'||run.job==='mage'){
@@ -500,7 +506,7 @@ export function makeEngine(canvas, callbacks) {
       const hitters=foes.filter(f=>distance(hero,f)<range && clearLine(hero,f) &&
         (distance(hero,f)<55 || Math.abs(Math.atan2(Math.sin(angleTo(hero,f)-dir),Math.cos(angleTo(hero,f)-dir)))<cone));
       for (const f of hitters) {
-        strike(f,damage,hero,charged?(run.job==='warrior'?58:28):8);
+        strike(f,damage,hero,charged?(run.job==='warrior'?48:34):peak?24:13);
         applyAttackRelic(f,damage,charged,peak);
       }
       if (run.job==='warrior' && charged && classFor()) addShot(hero,dir,{friendly:true,color,damage:Math.round(damage*.65),speed:580,pierce:true,range:290});
@@ -525,19 +531,31 @@ export function makeEngine(canvas, callbacks) {
     if(charged && owns('shard'))foe.mark=time+2;
     if(peak && owns('flint'))foe.burn={at:time+.27,damage:Math.max(1,Math.round(damage*.24))};
   }
+  function combatImpact(heavy) {
+    if(!reduced){
+      hitStop=Math.max(hitStop,heavy?.069:.034);
+      shake=Math.max(shake,heavy?6:3);
+    }
+    if(time-lastImpactAt>.045){
+      lastImpactAt=time;
+      playTone(heavy?77:112,heavy?.17:.12,'triangle',heavy?.14:.088);
+    }
+  }
   function strike(foe,amount,origin,knock=5) {
     if(foe.hp<=0 || state!=='fight') return;
     if(foe.mark>=time){amount=Math.round(amount*1.2);foe.mark=0;}
-    foe.hp-=amount; foe.hit=1; foe.hurt=.09;
-    const dir=angleTo(origin,foe);
-    relocate(foe,Math.cos(dir)*knock*(foe.boss?.23:1),Math.sin(dir)*knock*.64*(foe.boss?.23:1),14);
-    const impact=knock>18||foe.hp<=0;
+    foe.hp-=amount;foe.hit=1;
+    const impact=knock>=24||foe.hp<=0;
+    foe.hurt=impact&&!foe.boss?.16:.09;
+    if(knock>0)foe.recoil={angle:angleTo(origin,foe),force:knock*17*(foe.boss?.28:1)};
+    if(impact&&!foe.boss&&foe.wind>0){
+      foe.wind=0;
+      foe.attack=Math.max(foe.attack,.34);
+    }
     burst(foe.x,foe.y-30,foe.boss?'#f6b278':'#f9d286',impact?18:10,impact?205:144);
     if(impact) effects.push({kind:'ring',x:foe.x,y:foe.y,radius:38,life:.24,max:.24,color:'#ffd896'});
-    if(!reduced) hitStop=Math.max(hitStop,impact?.052:.022);
-    if(impact)playTone(88,.105,'triangle',.083);
+    combatImpact(impact);
     effects.push({kind:'text',x:foe.x,y:foe.y-55,text:Math.round(amount),life:.68,max:.68,color:'#ffe5ab'});
-    shake=Math.max(shake,foe.boss?3:2);
     if(foe.hp<=0) {
       burst(foe.x,foe.y-29,foe.kind==='caster'?colors.purple:colors.gold,24,139);
       run.coins+=(foe.boss?8:4)*(owns('token')?2:1);
