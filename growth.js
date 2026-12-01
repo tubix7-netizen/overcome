@@ -1,3 +1,4 @@
+import {artCard,artPaths,trainingRank} from './arts.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
   ['hp','강건한 몸','최대 생명 +10',[4,7,10,14,18]],
@@ -116,7 +117,7 @@ export function graceOptions(state){
     for(;i<weights.length-1;i++)if((roll-=weights[i])<0)break;
     picks.push(deck.splice(i,1)[0]);
   }
-  return picks;
+  return picks.map((gift,i)=>({...gift,art:artCard(run,artPaths[i])}));
 }
 export function rerollGrace(state){
   const run=state.run;
@@ -127,6 +128,7 @@ export function chooseGrace(state,id){
   const g=graceOptions(state).find(o=>o.id===id);
   if(!g)return false;
   const run=applyStartingGrowth(state);
+  run.artTraining={...run.artTraining,[g.art.path]:trainingRank(run,g.art.path)+1};
   run.gracePending--;run.graces.push(id);
   run.maxHp+=g.health||0;
   run.hp=g.fullHeal?run.maxHp:Math.min(run.maxHp,run.hp+(g.health||0)+(g.instantHeal||0));
@@ -136,6 +138,7 @@ export function chooseGrace(state,id){
 export function growthHero(state){
   const run=state.run;
   return {
+    artTraining:run.artTraining||{},
     damageMultiplier:1+.05*rank(state,'atk')+(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.attack||0),0),
     maxDashes:rank(state,'dash')?2:1,
     reviveAvailable:rank(state,'hope')>0&&!run.reviveUsed

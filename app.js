@@ -11,7 +11,8 @@ import {migrateLegacySlots} from './legacy.js';
 import {upgradeOptions,buyUpgrade,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumePotion,OMENS} from './growth.js';
 import {ensureGear,gearStats,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem} from './equipment.js';
 import {sound,enableSound,enableMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback} from './sound.js';
-import {CAMPAIGN,weaponLabels} from './campaign.js';
+import {arts,artNames,trainingRank,artPaths} from './arts.js';
+import {CAMPAIGN,weaponLabels,EVOLUTION} from './campaign.js';
 import {requestLandscape,scenePoint,stickMotion} from './landscape.js';
 import {loadSlot,saveSlot,deleteSlot,newGame,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,selectDifficulty,PROMISES,bossSealStatus,eventOptions,resolveEvent} from './journey.js';
 
@@ -120,7 +121,7 @@ function manageRecords(ret){
     action('취소',()=>manageRecords(ret),'secondary');
   },'choice',slotDescription(st));
 }
-function guide(ret){panel('FIELD GUIDE','순례자의 조작법','화면 왼쪽 아래를 누르면 손가락 밑에 조이스틱이 생깁니다. 누른 채 밀어 걷고, 오른손으로 공격과 이동기를 조작합니다. 공격을 짧게 누르면 기본 공격, 길게 눌렀다 놓으면 모은 공격입니다. 이동기를 길게 누르면 달리고 날개를 얻은 뒤 짧게 누르면 대시합니다. 열린 문을 향해 걸으세요.\n\n검은 베기로 새긴 낙인을 회전베기로 터뜨립니다. 큰 칼은 불길로 전방을 가르고 보루로 주변을 밀어내며 몸을 지킵니다. 활은 적중한 자리를 적신 뒤 낙뢰를 내려 감전시킵니다. 저울은 번개 사슬이 닿은 적에게 판결을 내립니다. 완드는 영을 부른 뒤 자신과 소환수 주변을 함께 점화합니다.\n\n키보드　이동 WASD · 공격 J · 이동기 Shift · 기술 U / L · 물약 Q · 상호작용 E · 가방 I · 지도 M',ret);action('돌아가기',ret)}
+function guide(ret){panel('FIELD GUIDE','순례자의 조작법','화면 왼쪽 아래를 누르면 손가락 밑에 조이스틱이 생깁니다. 누른 채 밀어 걷고, 오른손으로 공격과 이동기를 조작합니다. 공격을 짧게 누르면 기본 공격, 길게 눌렀다 놓으면 모은 공격입니다. 이동기를 길게 누르면 달리고 날개를 얻은 뒤 짧게 누르면 대시합니다. 열린 문을 향해 걸으세요.\n\n검은 멀리 검기를 날리거나 가까운 적을 원형으로 벱니다. 큰 칼은 불길로 전방을 가르고 보루로 주변을 밀어내며 몸을 지킵니다. 활은 적중한 자리를 적신 뒤 낙뢰를 내려 감전시킵니다. 저울은 무리를 건너는 번개와 한 자리에 떨어지는 별을 다룹니다. 완드는 영을 부른 뒤 자신과 소환수 주변을 함께 점화합니다.\n\n키보드　이동 WASD · 공격 J · 이동기 Shift · 기술 U / L · 물약 Q · 상호작용 E · 가방 I · 지도 M',ret);action('돌아가기',ret)}
 function settings(ret=startTitle){
   panel('설정','소리와 진동','',ret);
   action('효과음 · '+(enabled?'켜짐':'꺼짐'),()=>{
@@ -263,8 +264,9 @@ function nearbyAction(o){
   if(o.type==='item'){pickup(q.relicDrop);q.relicDrop=null}
   if(o.type==='wing'){r().wings=hero.wings=true;q.wingDrop=false;toast('독수리 날개 · 이동기를 눌러 무적 대시를 사용하세요.',4)}
   if(o.type==='promise'){
+    const wasEvolved=r().evolved;
     if(!claimPromise(s,o.id))return;sound('gift');save();
-    fade(()=>{if(r().phase==='class')classes();else if(r().phase==='complete')epilogue();else{goVillage();toast(finalTarget()?'마지막 문이 열렸습니다. 남쪽 길을 따라가세요.':'약속을 간직한 채 쉼터로 돌아왔습니다.')}});return
+    fade(()=>{if(r().phase==='class')classes();else if(r().phase==='complete')epilogue();else{goVillage();toast(!wasEvolved&&r().evolved?'고유기 진화 · '+artNames(r().weapon,true).join(' · '):finalTarget()?'마지막 문이 열렸습니다. 남쪽 길을 따라가세요.':'약속을 간직한 채 쉼터로 돌아왔습니다.')}});return
   }
   sound('gift');save();ctxObj=ensureDrops();setupSigns();updateHUD()
 }
@@ -297,7 +299,14 @@ function trainingStart(){
 function trainingEnd(msg){sim=null;fade(()=>{goVillage();toast(msg)})}
 function classes(){
   panel('계 6장 · 전직','다음 싸움에 들 무기','두 교회의 약속을 간직한 성도가 네 말에 관한 말씀을 묵상합니다.',null,'grace');
-  for(const [w,t,d] of [['greatsword','붉은 말 · 큰 칼','넓은 베기와 무거운 3연격'],['wand','청황색 말 · 완드','근거리에서 적을 치고 동료를 소환합니다.'],['scales','검은 말 · 저울','네 번의 마법 공격을 잇습니다.'],['bow','흰말 · 활',s.promises.includes('white_stone')?'흰 돌 보유 · 선택 즉시 진화':'단발과 모은 사격']])action(t,()=>{if(chooseClass(s,w)){save();goVillage();sound('gift');toast((r().evolved?'진화한 ':'')+names[w]+'을 들었습니다. 다음 교회로 향하세요.',5)}},'choice',d)
+  for(const [weapon,title] of [['greatsword','붉은 말 · 큰 칼'],['wand','청황색 말 · 완드'],['scales','검은 말 · 저울'],['bow','흰말 · 활']]){
+    const evolved=s.promises.includes(EVOLUTION[weapon]);
+    const skills=artNames(weapon,evolved).join(' · ');
+    action(title,()=>{
+      if(!chooseClass(s,weapon))return;
+      save();goVillage();sound('gift');toast(skills+' 습득 · 수련 카드는 계승됩니다.',5);
+    },'choice',(evolved?'즉시 진화 · ':'')+skills+' · 진화 효과 — '+arts[weapon].evolution);
+  }
 }
 function resting(q){
   panel('순례길 · 로뎀나무','나무 그늘에 머물다','이번 방문에서 받을 은혜 하나를 고르세요.',returnWorld);
@@ -352,8 +361,18 @@ function journal(){
 }
 function graces(){
   const choices=graceOptions(s);if(!choices.length)return;
-  panel('성장 · 은혜','새 은혜를 받으세요','순례 레벨 '+r().level,null,'grace');
-  for(const u of choices)action(u.name,()=>{if(chooseGrace(s,u.id)){save();Object.assign(hero,heroStats(),{hp:r().hp});sound('gift');returnWorld()}},'choice',u.description);
+  panel('순례 레벨 '+r().level,'고유기 수련','한 장을 고르세요. 수련 단계는 전직과 진화 뒤에도 같은 기술 칸에 이어집니다.',null,'arts');
+  for(const u of choices){
+    const card=u.art;
+    const b=action(card.name,()=>{
+      if(!chooseGrace(s,u.id))return;
+      save();Object.assign(hero,heroStats(),{hp:r().hp});sound('gift');returnWorld();
+      toast(card.name+' · 수련 '+card.rank+'단계');
+    },'art-card',card.description);
+    b.dataset.path=card.path;
+    const rank=document.createElement('span');rank.className='art-rank';rank.textContent='수련 '+card.rank+'단계';b.prepend(rank);
+    const boon=document.createElement('small');boon.className='art-boon';boon.textContent=u.name+' · '+u.description;b.append(boon);
+  }
   if(r().rerolls>0)action('다시 묵상하기',()=>{if(rerollGrace(s)){save();graces()}},'secondary');
 }
 function defeat(){sim=null;panel('RETURN','다시, 쉼터의 불빛','이번 여정에서 '+(r().earnedTalents||0)+' 달란트를 얻었습니다. 간직한 약속은 다음 여정에 남습니다.',null,'danger');action('쉼터로 돌아가기',restart)}
@@ -361,6 +380,13 @@ function returnWorld(){display('world');visible('interact',false);visible('capti
 function pause(){if(mode==='world')pauseScreen()}
 function pauseScreen(){
   panel('PAUSE','잠시 멈춤',place==='village'?'순례자의 쉼터':churchNames[r().church]||'수련장',returnWorld);action('계속하기',returnWorld);action('설정',()=>settings(pauseScreen),'secondary');action('게임 방법',()=>guide(pauseScreen),'secondary');
+  action('고유기 수련 기록',()=>{
+    const run=r(),stage=run.evolved?'진화':run.weapon==='sword'?'기본':'전직';
+    const labels=[...artNames(run.weapon,run.evolved),'두 기술 · 속행'];
+    const rows=artPaths.map((path,i)=>labels[i]+'　'+trainingRank(run,path)+'단계');
+    panel(stage+' · '+names[run.weapon],'이번 여정의 고유기',rows.join('\n'),pauseScreen,'grace');
+    action('돌아가기',pauseScreen,'secondary');
+  },'secondary');
   if(practice)action('수련 마치기',goVillage,'secondary');
   action('타이틀로',()=>{if(!practice){recordBroken();save()}startTitle()},'secondary')
 }
@@ -398,11 +424,11 @@ function updateHUD(){
   $('hpText').textContent=Math.ceil(h.hp)+' / '+h.maxHp;$('hpFill').style.width=Math.min(100,100*h.hp/h.maxHp)+'%';
   $('status').textContent=h.bossName?h.bossName+'　'+Math.ceil(h.bossHp)+' / '+h.bossMax:h.wave?'파도 '+h.wave+' / '+h.waves:((hero.evolved?'진화한 ':'')+names[hero.weapon]+'　·　'+(hero.wings?'독수리 날개':'도보'));
   $('mobilityLabel').textContent=hero.wings?'대시':'달리기';
-  const skills=skillNames[hero.weapon]||skillNames.sword;
+  const skills=artNames(hero.weapon,hero.evolved);
   for(let i=0;i<2;i++){
     const b=$('skill'+(i+1)),cooldown=h.skillCooldowns?.[i]||0;
     b.disabled=cooldown>.01;b.dataset.cooldown=cooldown>0?String(Math.ceil(cooldown)):'';
-    b.setAttribute('aria-label',skills[i]);b.title=skills[i];
+    b.setAttribute('aria-label',skills[i]);b.title=skills[i]+' · 수련 '+trainingRank(hero,artPaths[i])+'단계';
   }
   $('potion').disabled=practice||!r().potions||hero.hp>=hero.maxHp;$('potion').dataset.count=String(r().potions||0);
   $('objective').textContent=h.charge?'모으기　'+h.charge+'단계':place==='village'?(r().phase==='complete'?'기록대에서 다음 여정 준비':finalTarget()?'남쪽 마지막 문 · '+churchNames[finalTarget()]:'교회로 이어진 문 · '+r().clearedChurches.length+' / 7'):sim.locked?'적의 예고 동작을 살피세요':r().phase==='reward'?'제단에서 약속을 받으세요':bossSealStatus(s).locked?'지도에서 봉인의 수호자를 찾으세요':'성소로 이어지는 문을 찾으세요';
@@ -516,7 +542,6 @@ $('newGame').onclick=()=>selectSlot(true);$('continueGame').onclick=()=>selectSl
 $('guide').onclick=()=>guide(startTitle);$('settings').onclick=()=>settings();
 $('fullscreen').onclick=()=>requestLandscape(true);$('skip').onclick=()=>mode==='ending'?endEpilogue():endFilm();$('panelBack').onclick=()=>back?.();
 $('pause').onclick=pause;$('interact').onclick=()=>{if(mode==='world'&&!transitionAction)nearbyAction(focus)};
-const skillNames={sword:['낙인 베기','봉인 가르기'],greatsword:['열화 단층','화염 보루'],bow:['소나기 화살','낙뢰 화살비'],scales:['심판의 사슬','판결 낙하'],wand:['영의 부름','공명 점화']};
 function cast(i){if(mode==='world'&&!bossShot&&!transitionAction&&sim?.useSkill(i))updateHUD()}
 function potion(){if(mode!=='world'||practice||!sim||bossShot||transitionAction)return;if(consumePotion(s,hero.hp)){hero.hp=r().hp;save();updateHUD();sound('gift')}}
 function largeMap(){

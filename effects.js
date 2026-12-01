@@ -273,6 +273,41 @@ function crystal(g,f,fall=false){
 }
 function spell(g,f,light=false){
   const {x,z,radius:r,type}=f,p=clamp(f.progress),pal=colors(f);
+  if(type==='crescent'){
+    const heading=f.angle||0;
+    for(let j=0;j<12;j++){
+      const left=heading-1.44+j*.24,right=left+.24;
+      const a=point(x,.92,z,r,left),b=point(x,.92,z,r,right);
+      const c=point(x,.89,z,r*(.8-.2*Math.sin((j+.5)*Math.PI/12)),right);
+      const d=point(x,.89,z,r*.76,left);
+      if(light)softRibbon(g,a,b,d,c,pal[2],.83);
+      else quad(g,a,b,c,d,j%3?pal[3]:pal[4]);
+    }
+    return;
+  }
+  if(type==='starfall'){
+    const height=Math.max(.12,4.7*(1-p/.78));
+    for(let j=0;j<6;j++){
+      const a=j*TAU/6+p*2.4;
+      const tip=point(x,height,z,r*.33,a);
+      tri(g,[x,height+.48,z],tip,point(x,height,z,r*.11,a+.52),pal[j%2?2:4]);
+      if(light)softRibbon(g,[x-.17,height,z],[x-.04,height+1.4,z], [x+.17,height,z],[x+.04,height+1.4,z],pal[2],.36);
+    }
+    return;
+  }
+  if(type==='invocation'){
+    const count=f.evolved?8:4;
+    for(let j=0;j<count;j++){
+      const a=j*TAU/count+(f.angle||0)+p*1.4;
+      const radius=r*(.48+p*.67),h=.16+Math.sin(p*Math.PI)*(.65+.10*(f.pattern||0));
+      const tail=point(x,.14,z,radius*.69,a-.57),tip=point(x,h,z,radius,a);
+      const inner=point(x,h*.75,z,radius*.82,a-.13),base=point(x,.16,z,radius*.56,a-.46);
+      if(light)softRibbon(g,tail,tip,base,inner,pal[2],.65*(1-p));
+      else quad(g,tail,tip,inner,base,j%2?pal[2]:pal[3]);
+      if(f.evolved)arc(g,x,.18,z,radius*1.14,.05,a,a+.39,pal[3],4);
+    }
+    return;
+  }
   if(light&&type!=='arrowfall'){
     halo(g,x,.16,z,r*(.65+.33*p),pal[2],.34*(1-p));
     return;
@@ -349,7 +384,7 @@ function oneFx(g,f,t){
       tri(g,[f.toX,.115,f.toZ],[f.toX-fx*.40+fz*.19,.115,f.toZ-fz*.40-fx*.19],[f.toX-fx*.40-fz*.19,.115,f.toZ-fz*.40+fx*.19],col);
       break;
     }
-    case 'aegis': case 'sigil': case 'summonSeal': case 'eruption': case 'arrowfall': case 'judgment':spell(g,f);break;
+    case 'crescent': case 'invocation': case 'starfall': case 'aegis': case 'sigil': case 'summonSeal': case 'eruption': case 'arrowfall': case 'judgment':spell(g,f);break;
     case 'slash':slash(g,f);break;
     case 'bolt':
     case 'arrow':{
@@ -398,11 +433,11 @@ export function drawLightFx(g,fx,t=0,hero){
     const charge=clamp(hero.charge),r=.46+charge*.63;
     halo(g,hero.x,.142,hero.z,r,'#ffbc5f',.12+charge*(.17+.048*Math.sin(t*18)));
   }
-  const list=visibleEffects(fx).filter(f=>['slash','impact','burst','fire','shock','steam','frost','bolt','arrow','aegis','summonSeal','eruption','arrowfall','judgment'].includes(f.type)).slice(-25);
+  const list=visibleEffects(fx).filter(f=>['slash','impact','burst','fire','shock','steam','frost','bolt','arrow','aegis','summonSeal','eruption','arrowfall','judgment','crescent','invocation','starfall'].includes(f.type)).slice(-25);
   for(const f of list){
     const p=clamp(f.progress),r=sat(f.radius||.55,.20,4.2),pal=colors(f);
     if(!Number.isFinite(f.x)||!Number.isFinite(f.z))continue;
-    if(['arrowfall','aegis','summonSeal','eruption','judgment'].includes(f.type)){spell(g,f,true);continue}
+    if(['arrowfall','aegis','summonSeal','eruption','judgment','crescent','invocation','starfall'].includes(f.type)){spell(g,f,true);continue}
     if(f.type==='slash'){slash(g,f,true);continue}
     if(f.type==='shock'){shock(g,f,t,true);continue}
     const transient=f.type==='impact'||f.type==='burst';
