@@ -2,21 +2,31 @@
 export const arts={
   sword:{
     names:['빛살 참격','원광 베기'],
+    icons:['M3 18 18 4l3-1-1 4L6 20m-2-7 6 6M3 8l7-5','M20 10a8 8 0 1 0 0 6M16 8l5 3 1-6M8 16l8-8'],
+    effects:['앞을 향해 초승달 모양의 검기를 날립니다. 수련하면 더 멀리 날아갑니다.','몸을 한 바퀴 돌려 가까운 적을 밀어냅니다. 수련하면 베는 반경이 넓어집니다.'],
   },
   greatsword:{
     names:['열화 단층','화염 보루'], evolved:['철장의 균열','용광 보루'],
+    icons:['M3 20h6l3-6-2-2 5-9-1 7 4 1-5 9h8','M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5z M9 14l3-7 3 7-3 3z'],
+    effects:['전방의 땅을 차례로 터뜨립니다. 수련하면 균열의 폭이 넓어집니다.','주변 적을 밀어내고 잠시 피해를 막습니다. 수련하면 보호 시간이 늘어납니다.'],
     evolution:'균열이 양옆으로 갈라지고 보루가 두 번째 폭발을 일으킵니다.',
   },
   bow:{
     names:['소나기 화살','낙뢰 화살비'], evolved:['백석의 부채살','백광 폭우'],
+    icons:['M4 20 20 4m-5 0h5v5M4 17l6-13M6 4h4l1 4M7 20l13-6m-4-1 4 1v4','M7 3 3 12m0-4v4l4-2M20 3l-4 9m0-4v4l4-2M12 8l-4 8h5l-2 6 7-10h-5l2-4'],
+    effects:['물을 머금은 화살을 부채꼴로 쏩니다. 수련하면 양 끝에 화살이 추가됩니다.','표적 주위에 여러 차례 낙뢰를 내립니다. 수련하면 착탄 범위가 넓어집니다.'],
     evolution:'양 날개의 화살이 늘고 화살비가 두 차례 더 쏟아집니다.',
   },
   scales:{
     names:['심판의 사슬','판결 낙하'], evolved:['새벽별의 사슬','쌍성 판결'],
+    icons:['M9 12l-2 2a3 3 0 0 0 4 4l3-3a3 3 0 0 0 0-4M15 12l2-2a3 3 0 0 0-4-4l-3 3a3 3 0 0 0 0 4M4 4l3 3m10 10 3 3','M12 6l2 5 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1z M12 2v2M5 4l2 3m12-3-2 3'],
+    effects:['번개가 가까운 적 사이를 건너며 감전을 일으킵니다. 수련하면 더 많은 표적에 닿습니다.','표적 위에 별을 떨어뜨립니다. 수련하면 별이 타격하는 범위가 넓어집니다.'],
     evolution:'번개가 더 많은 적을 건너고 두 번째 별이 뒤따라 떨어집니다.',
   },
   wand:{
     names:['영의 부름','공명 점화'], evolved:['생명책의 호위','불꽃 행진'],
+    icons:['M4 19c0-4 1-8 5-10-1 4 2 4 2 7 0 3-4 4-7 3z M13 14c0-4 1-9 5-12-1 4 3 5 3 8 0 3-4 5-8 4z','M12 3c1 5 7 7 7 13a7 7 0 0 1-14 0c0-3 1-5 3-7 0 3 1 4 2 4 2-2 3-5 2-10z M12 15c2 2 3 4 1 6'],
+    effects:['가까운 적을 찾아 탄환을 쏘는 영을 부릅니다. 수련하면 영이 더 자주 공격합니다.','자신과 소환한 영의 자리에서 불꽃을 터뜨립니다. 수련하면 폭발 반경이 넓어집니다.'],
     evolution:'호위령 셋을 부르고 점화 뒤 영의 자리에 불꽃이 다시 솟습니다.',
   }
 };
@@ -156,6 +166,32 @@ export function weaponDeck(run,includeMastered=false){
   }
   if(includeMastered)return cards;
   return cards.filter(c=>c.rank<=(c.path==='saddle'?maxSaddleRank:artPaths.includes(c.path)?4:5));
+}
+
+// The reference describes learned ranks; draft cards describe the next rank.
+export function artReference(run){
+  const weapon=run.weapon||'sword',art=arts[weapon]||arts.sword;
+  const learned=weaponDeck(run,true).filter(card=>trainingRank(run,card.path)>0);
+  const skills=artNames(weapon,run.evolved).map((name,index)=>({
+    name,description:art.effects[index],rank:trainingRank(run,artPaths[index]),inscriptionPower:inscriptionPower(run,index),inscriptions:[]
+  }));
+  const shared=[];
+  for(const card of learned){
+    const {path,name,description}=card,rank=trainingRank(run,path);
+    if(path==='first'||path==='second')continue;
+    if(path.startsWith('rune')){
+      const seat=Number(path.slice(4)),slot=inscriptionSlot(weapon,seat);
+      const awakened=rank>=5&&run.fruitPower?.[awakeningFruits[seat]]>0;
+      skills[slot].inscriptions.push({name,rank,description:(decks[weapon]||decks.sword)[seat][1],awakening:awakened?awakeningEffects[seat]:null});
+    }else if(path.startsWith('first-')||path.startsWith('second-')){
+      const slot=path.startsWith('first-')?0:1;
+      skills[slot].inscriptions.push({name,rank,description});
+    }else shared.push({name,rank,description});
+  }
+  for(const [id,pair] of Object.entries(pairs)){
+    if(hasPair(run,id))shared.push({name:pair.name,description:pair.effect});
+  }
+  return {skills,shared,evolution:run.evolved?art.evolution:null};
 }
 
 export const bladeFront=progress=>Math.min(1,.18+progress*2.52);

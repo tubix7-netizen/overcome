@@ -1,6 +1,7 @@
 import {legends} from './treasures.js';
 // Equipment belongs to the current journey. The permanent temple progression lives in growth.js.
 const slots={weapon:['무기','atk'],helm:['투구','hp'],armor:['갑옷','dr'],belt:['허리띠','crit'],boots:['신발','spd'],shield:['방패','dr']};
+export const gearSlotNames=Object.fromEntries(Object.entries(slots).map(([id,[name]])=>[id,name]));
 const attributes={atk:['공격력',.03,.07],hp:['최대 생명',10,24],dr:['피해 감소',.03,.06],crit:['치명타 확률',.02,.05],critDmg:['치명타 피해',.1,.22],aspd:['공격속도',.04,.09],spd:['이동속도',.03,.07],cdr:['기술 재사용 감소',.04,.09],ls:['흡혈',.005,.012],gold:['골드 획득',.08,.18],skill:['기술 피해',.08,.16],faith:['믿음의 방패',1,1]};
 Object.assign(attributes,{
   frostStrike:['냉각 대상 피해',.10,.20],rushSpeed:['대시 후 2초 공격속도',.11,.25],
@@ -99,18 +100,23 @@ export function ensureGear(state){
   return run;
 }
 export function gearStats(state){return statSum(ensureGear(state));}
-function description(i){return i.aff.map(({k,v,tier,low,high})=>{
+function affixLines(i){return i.aff.map(({k,v,tier,low,high})=>{
   const value=v*(k==='faith'?1:1+.2*integer(i.level));
   const fmt=n=>k==='hp'?String(Math.round(n)):Number((100*n).toFixed(1))+'%';
   const level=1+.2*integer(i.level);
-  const range=tier?' 〔'+tier+'등급 '+fmt(low*level)+'–'+fmt(high*level)+'〕':'';
+  const range=tier&&Number.isFinite(low)&&Number.isFinite(high)?' 〔'+tier+'등급 '+fmt(low*level)+'–'+fmt(high*level)+'〕':'';
   return k==='faith'?'탄환 방어':attributes[k][0]+' +'+fmt(value)+range;
-}).join(' · ');}
-function present(run,i){return {...i,slotName:slots[i.slot][0],rarity:rarity[i.rar][0],description:[description(i),legends[i.legend]?.[1]].filter(Boolean).join(' · '),equipped:run.equipment[i.slot]===i.id};}
+});}
+function description(i){return affixLines(i).join(' · ');}
+function present(run,i){
+  const lines=affixLines(i);
+  return {...i,slotName:gearSlotNames[i.slot],rarity:rarity[i.rar][0],affixLines:lines,
+    description:[...lines,legends[i.legend]?.[1]].filter(Boolean).join(' · '),equipped:run.equipment[i.slot]===i.id};
+}
 const compareLabels={frostStrike:'냉각 대상 피해',rushSpeed:'대시 후 공격속도',finisher:'모아치기 피해',nova:'폭발 반경',attackBonus:'공격력',maxHpBonus:'최대 생명',defense:'피해 감소',speedBonus:'이동 속도',critChance:'치명타 확률',critDamage:'치명타 피해',attackSpeed:'공격 속도',cooldownReduction:'기술 재사용 감소',lifeSteal:'흡혈',goldBonus:'골드 획득',skillDamage:'기술 피해',faithShield:'탄환 방어',setCount:'세트 부위'};
-export function compareGear(state,item){
+export function compareGear(state,item,{remove=false}={}){
   const run=ensureGear(state),before=statSum(run);
-  const after=statSum({...run,equipment:{...run.equipment,[item.slot]:item.id}});
+  const after=statSum({...run,equipment:{...run.equipment,[item.slot]:remove?null:item.id}});
   const changes=Object.entries(compareLabels).flatMap(([key,label])=>{
     const delta=after[key]-before[key];
     if(!delta)return [];
@@ -122,6 +128,7 @@ export function compareGear(state,item){
     const had=before.legendPowers.includes(id),has=after.legendPowers.includes(id);
     if(had!==has)changes.push({up:has,text:(has?'↑ 획득 · ':'↓ 상실 · ')+name+'　'+effect});
   }
+  if(before.fullArmor!==after.fullArmor)changes.push({up:after.fullArmor,text:(after.fullArmor?'↑ 획득':'↓ 상실')+' · 전신갑주 완성 효과'});
   return changes;
 }
 export function inventoryItems(state){const run=ensureGear(state);return run.inventory.map(i=>present(run,i));}

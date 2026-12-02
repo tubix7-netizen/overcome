@@ -14,6 +14,30 @@ export function stickMotion(anchor, point, radius) {
   return [dx/distance*strength,dy/distance*strength];
 }
 
+// Each control owns its initiating pointer until release, cancellation or a scene reset.
+export function bindPointerControl(element, held, {enabled, start, move, end}) {
+  const id=element.id;
+  element.onpointerdown=event=>{
+    if(event.button!==0||element.disabled||held.has(id)||!enabled())return;
+    event.preventDefault();
+    element.setPointerCapture(event.pointerId);
+    held.set(id,event.pointerId);
+    element.classList.add('pressed');
+    start?.(event);
+  };
+  if(move)element.onpointermove=event=>{
+    if(held.get(id)===event.pointerId)move(event);
+  };
+  const finish=(event,completed)=>{
+    if(held.get(id)!==event.pointerId)return;
+    held.delete(id);
+    element.classList.remove('pressed');
+    end?.(event,completed);
+  };
+  element.onpointerup=event=>finish(event,true);
+  element.onpointercancel=element.onlostpointercapture=event=>finish(event,false);
+}
+
 export async function requestLandscape(fullscreen) {
   if (fullscreen && !document.fullscreenElement && document.documentElement.requestFullscreen) {
     try {

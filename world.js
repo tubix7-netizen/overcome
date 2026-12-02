@@ -428,7 +428,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     // A seated reader under the portico. A smith rolls up a sleeve at the forge.
     worker(g,1.45,-7.62,'#91909d','#ab7a55','#cfb792');
     g.box(1.45,.76,-7.40,.42,.06,.27,'#ead5ab');
-    worker(g,-7.13,2.07,'#485c58','#bb815e','#724a3d');
+
     for(const [x,z] of [[-6.5,2.0],[-6.9,2.6],[1.08,-8.12]]){
       g.taper(x,.23,z,.19,.24,.44,'#9d6949',7);
       g.taper(x,.50,z,.23,.13,.13,'#af7959',7);
@@ -468,7 +468,13 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     g.box(-7.15,.90,2.15,.76,.23,.40,'#43515a');g.taper(-7.2,.67,2.15,.26,.19,.4,'#4e534e',6);
     for(const x of [-9.15,-6.05])g.beam(x,0,2.72,x,2.52,2.72,.085,'#6b5240');
     g.box(-7.58,2.48,2.35,3.45,.14,1.32,'#954e3e');
-    objects.push({x:-7.45,z:3.55,type:'forge',label:'성전 강화'});
+    function resident(role,x,z,angle,label,service){
+      const person={role,x,z,angle,label,type:'resident',service};
+      folk.push(person);
+      objects.push(person);
+    }
+    resident('elder',.85,3.75,-.45,'길잡이 에스라','guide');
+    resident('smith',-7.45,3.55,.55,'대장장이 우리','forge');
     // Flat reading desk keeps the chronicle visible from the central avenue.
     g.box(2.1,.44,-5.85,.95,.88,.77,p.shade);g.box(2.1,.94,-5.85,1.20,.12,.88,p.metal);
     g.box(2.05,1.04,-5.85,.79,.09,.59,'#e0c99f');rect(2.1,-5.85,.9,.75);
@@ -477,7 +483,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     g.taper(tx,.055,tz,1.58,1.58,.11,p.edge,12);g.taper(tx,.12,tz,1.43,1.43,.07,'#aa8e70',12);
     g.beam(tx,.14,tz,tx,2.01,tz,.11,'#74593f');g.beam(tx-.63,1.49,tz,tx+.63,1.49,tz,.13,'#8d7252');
     g.ball(tx,1.96,tz,.25,.30,.25,'#b79360');g.taper(tx,1.22,tz,.33,.4,.80,'#ac8053',8);disk(tx,tz,.30);
-    objects.push({x:tx,z:tz+1.24,type:'training',label:'수련장'});
+    resident('villager',tx-.90,tz+1.24,-.65,'수련지기 하나냐','training');
     lowTree(g,-4.15,-.4,3.3,p);disk(-4.15,-.4,.44);
     for(const x of [-3.0,3.0])lamp(x,4.9);
     // Spice market branches off the western road. Rounded columns leave passage under the awnings.

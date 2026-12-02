@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {newGame,startChurch,abandonChurch,saveSlot,loadSlot,clearRoom,setVow,setTribulation,die} from '../journey.js';
 import {createFight} from '../fight.js';
+import {makeWorld} from '../world.js';
 import {grantShards,graceOptions,chooseGrace,consumePotion} from '../growth.js';
 import {weaponDeck,weaponAspects,chooseAspect} from '../arts.js';
 import {earnLoot,claimLoot,compareGear,equipItem,salvageGear,reforgeGear} from '../equipment.js';
@@ -126,3 +127,26 @@ for(const weapon of ['sword','wand','bow','greatsword','scales']){
   assert(g.useSkill(1));tick(g,9);assert(guarded.aegisUntil>g.elapsed);
 }
 startChurch(forms,'ephesus',()=>.2);assert(!chooseAspect(forms,'origin'));
+
+
+const village=makeWorld({kind:'village'});
+for(const service of ['guide','forge','training']){
+  const resident=village.objects.find(object=>object.service===service);
+  assert(village.folk.includes(resident),service+' interaction needs a visible resident');
+  assert(village.findPath(village.spawn.x,village.spawn.z,resident.x,resident.z).length,
+    service+' must be reachable from spawn');
+}
+
+// Even an overpowered hit in the opening cannot skip either principal's counterattacks.
+const burstHero=pilgrim({weapon:'scales',hp:10000,maxHp:10000,attackBonus:100000});
+const duel=createFight({hero:burstHero,room:arena,kind:'boss',church:'pergamum'});
+const principals=new Set();
+for(let frame=0;frame<60*45&&duel.locked;frame++){
+  for(const actor of duel.actors)if(actor.boss)principals.add(actor);
+  if(frame%14===0){duel.attackDown();duel.attackUp()}
+  duel.useSkill(0);duel.useSkill(1);
+  tick(duel,1);
+}
+assert(!duel.locked,'all stored damage must settle once the counters complete');
+assert.equal(principals.size,2);
+for(const boss of principals)assert(boss.completedPatterns.size>=2,boss.role+' counterattacks');

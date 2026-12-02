@@ -14,9 +14,10 @@ import {migrateLegacySlots} from './legacy.js';
 import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumePotion,OMENS} from './growth.js';
 import {ensureGear,gearStats,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear} from './equipment.js';
 import {sound,enableSound,enableMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
-import {arts,artNames,trainingRank,artPaths,weaponDeck,weaponAspects,chooseAspect} from './arts.js';
+import {arts,artNames,trainingRank,artPaths,weaponAspects,chooseAspect} from './arts.js';
+import {showInventory,showSkillReference} from './inventory-menu.js';
 import {CAMPAIGN,weaponLabels,EVOLUTION} from './campaign.js';
-import {requestLandscape,scenePoint,stickMotion} from './landscape.js';
+import {bindPointerControl,requestLandscape,scenePoint,stickMotion} from './landscape.js';
 import {loadSlot,saveSlot,deleteSlot,newGame,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,selectDifficulty,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,clearedTravel} from './journey.js';
 
 const $=id=>document.getElementById(id);
@@ -54,7 +55,6 @@ function toast(t,sec=3){
 function resetStick(){
   joy=[0,0];joyAnchor=null;
   $('joystick').hidden=true;
-  $('joystickZone').classList.remove('dragging');
   $('stick').style.transform='translate(-50%,-50%)';
 }
 function resetInput(){
@@ -147,7 +147,7 @@ function manageRecords(ret){
     action('취소',()=>manageRecords(ret),'secondary');
   },'choice',slotDescription(st));
 }
-function guide(ret){panel('FIELD GUIDE','순례자의 조작법','화면 왼쪽 아래를 누르면 손가락 밑에 조이스틱이 생깁니다. 누른 채 밀어 걷고, 오른손으로 공격과 이동기를 조작합니다. 공격을 짧게 누르면 기본 공격, 길게 눌렀다 놓으면 3단계까지 모아칩니다. 검의 평타는 앞쪽을 빠르게 베고, 모아치기는 넓게 베어 무리를 밀어냅니다. 이동기를 누르면 무적 대시, 계속 누르면 달리기입니다. 독수리 날개를 주우면 대시 충전이 하나 늘어납니다. 마을 동쪽 다리를 건너면 순례 지도가 펼쳐집니다. 교회 안에서는 열린 문에 다가가 다음 방의 보상을 살펴보세요. 열린 문 안으로 걸어가면 다음 방으로 넘어갑니다. 상자나 주민 가까이에서는 공격 버튼을 눌러 상호작용합니다. 골드·빛 조각·일반 장비는 자동으로 줍고, 희귀 장비와 유물은 ‘줍기’로 확인합니다. 전직 뒤에는 ‘말 타기’로 승하차할 수 있습니다.\n\n검은 멀리 검기를 날리거나 가까운 적을 원형으로 벱니다. 큰 칼은 불길로 전방을 가르고 보루로 주변을 밀어내며 몸을 지킵니다. 활은 적중한 자리를 적신 뒤 낙뢰를 내려 감전시킵니다. 저울은 무리를 건너는 번개와 한 자리에 떨어지는 별을 다룹니다. 완드는 영을 부른 뒤 자신과 소환수 주변을 함께 점화합니다.\n\n키보드　이동 WASD · 공격 J · 이동기 Shift · 기술 U / L · 물약 Q · 줍기 E · 승하차 B · 가방 I · 지도 M',ret);action('돌아가기',ret)}
+function guide(ret){panel('FIELD GUIDE','순례자의 조작법','화면 왼쪽 절반을 누르면 손가락 밑에 조이스틱이 생깁니다. 누른 채 밀어 걸으면서 다른 손가락으로 오른쪽의 공격, 이동기, 기술을 사용할 수 있습니다. 공격을 짧게 누르면 기본 공격, 길게 눌렀다 놓으면 3단계까지 모아칩니다. 검의 평타는 앞쪽을 빠르게 베고, 모아치기는 넓게 베어 무리를 밀어냅니다. 이동기를 누르면 무적 대시, 계속 누르면 달리기입니다. 독수리 날개를 주우면 대시 충전이 하나 늘어납니다. 마을 동쪽 다리를 건너면 순례 지도가 펼쳐집니다. 교회 안에서는 열린 문에 다가가 다음 방의 보상을 살펴보세요. 열린 문 안으로 걸어가면 다음 방으로 넘어갑니다. 상자나 주민 가까이에서는 공격 버튼을 눌러 상호작용합니다. 골드·빛 조각·일반 장비는 자동으로 줍고, 희귀 장비와 유물은 ‘줍기’로 확인합니다. 전직 뒤에는 ‘말 타기’로 승하차할 수 있습니다.\n\n검은 멀리 검기를 날리거나 가까운 적을 원형으로 벱니다. 큰 칼은 불길로 전방을 가르고 보루로 주변을 밀어내며 몸을 지킵니다. 활은 적중한 자리를 적신 뒤 낙뢰를 내려 감전시킵니다. 저울은 무리를 건너는 번개와 한 자리에 떨어지는 별을 다룹니다. 완드는 영을 부른 뒤 자신과 소환수 주변을 함께 점화합니다.\n\n키보드　이동 WASD · 공격 J · 이동기 Shift · 기술 U / L · 물약 Q · 줍기 E · 승하차 B · 가방 I · 지도 M',ret);action('돌아가기',ret)}
 function settings(ret=startTitle){
   panel('설정','소리와 진동','',ret);
   action('효과음 · '+(enabled?'켜짐':'꺼짐'),()=>{
@@ -400,9 +400,30 @@ function recordBroken(){
 function pickup(id){
   r().items??=[];if(id&&!r().items.includes(id))r().items.push(id);hero.items=r().items;if(id)toast(relics[id][0]+' · '+relics[id][1],4)
 }
+function speakToResident(person){
+  const run=r();
+  person.angle=Math.atan2(hero.x-person.x,hero.z-person.z);
+  if(person.service==='forge'){
+    panel('순례자의 마을 · 대장간',person.label,'“쇠가 식기 전에 망치를 들어야지. 이번에 얻은 달란트로 무엇을 단련하겠나?”',returnWorld,'trade');
+    action('성전 강화',forge,'choice','보유 달란트 '+s.talents);
+  }else if(person.service==='training'){
+    panel('순례자의 마을 · 수련장',person.label,'“자, 나무 인형 옆에 서 보세요. 왼손으로 걸음을 옮기면서 오른손으로 기술을 써 보는 거예요.”',returnWorld);
+    action('수련 시작',trainingStart,'choice','현재 무기 · '+names[run.weapon]);
+  }else{
+    const next=finalTarget();
+    const greeting=run.phase==='complete'?'“돌아왔구나. 자네가 일곱 교회에서 들은 이야기를 이 기록에 남겨 두었네.”':
+      next?'“마지막 문이 열렸네. 광장에서 남쪽 길을 따라가게.”':
+      run.clearedChurches.length?'“다시 편지를 들고 가는군. 동쪽 다리 너머에서 다음 교회를 고르게.”':
+      '“편지를 들고 온 이가 자네로군. 광장에서 동쪽 다리를 건너게. 일곱 교회로 가는 길이 거기서 갈라진다네.”';
+    panel('순례자의 마을 · 광장',person.label,greeting,returnWorld,'journal');
+    action('여정 기록 펼치기',journal,'choice','정화한 교회 '+run.clearedChurches.length+' / 7');
+  }
+  action('인사하고 떠나기',returnWorld,'secondary');
+}
 function nearbyAction(o){
   if(!o)return;
   if(!physicalDrop(o))sound('interact');
+  if(o.type==='resident'){speakToResident(o);return}
   if(o.type==='lore'){
     const memories=['곁에 서 주어서 고맙네. 오늘은 첫 화살이 날아오기 전에 한 걸음 비켜 보게.','지난번 편지를 기억하는가? 등잔의 불꽃처럼 작은 선택도 길을 바꾼다네.','또 돌아왔구나. 이번에는 네가 고른 길 이야기를 듣고 싶네.'];
     const line=s.deaths?memories[(s.deaths-1)%memories.length]:o.message;
@@ -627,19 +648,22 @@ function forgeGear(){
 }
 function inventory(){
   if(mode!=='world'||!sim||bossShot>0||transitionAction||pendingPickup)return;
-  const quality=['legend','set','epic','rare','common'];
-  const list=inventoryItems(s).sort((a,b)=>Number(b.equipped)-Number(a.equipped)||quality.indexOf(a.rar)-quality.indexOf(b.rar)||a.slot.localeCompare(b.slot));panel('소지품','순례자의 가방','골드　'+r().gold+'　·　물약　'+r().potions+(list.length?'':'　·　아직 획득한 장비가 없습니다.'),returnWorld);
-  const slots=document.createElement('div');slots.className='equipped-slots';
-  for(const [id,label] of Object.entries({weapon:'무기',helm:'투구',armor:'갑옷',belt:'허리띠',boots:'신발',shield:'방패'})){
-    const badge=document.createElement('span'),item=list.find(i=>i.slot===id&&i.equipped);
-    badge.textContent=label+' · '+(item?.name||'비어 있음');badge.dataset.rarity=item?.rar||'';slots.append(badge);
-  }
-  $('panelBody').append(slots);
-  for(const o of list){
-    const b=action((o.equipped?'착용 중　':'')+o.name+'　+'+o.level,()=>{
-      if(equipItem(s,o.id)){Object.assign(hero,heroStats());hero.hp=Math.min(hero.maxHp,hero.hp);save();returnWorld();inventory()}
-    },'choice',o.rarity+' · '+o.description);b.dataset.rarity=o.rar;b.disabled=o.equipped||sim.locked
-  }action('가방 닫기',returnWorld,'secondary')
+  const openPanel=()=>panel(names[r().weapon]+' · 소지품','순례자의 가방','',returnWorld,'inventory');
+  openPanel();
+  const reopen=showInventory($('panelBody'),s,{
+    locked:()=>sim.locked,
+    change(id,wear){
+      const item=r().inventory.find(i=>i.id===id);
+      if(sim.locked||!item||(r().equipment[item.slot]===id)===wear||!equipItem(s,id))return false;
+      Object.assign(hero,heroStats());hero.hp=Math.min(hero.hp,hero.maxHp);
+      save();sound('interact');return true;
+    },
+    openSkills:()=>skillReference(()=>{openPanel();reopen()})
+  });
+}
+function skillReference(ret){
+  panel('수련 기록','기술 도감','',ret,'skill-reference');
+  showSkillReference($('panelBody'),s,hero,sim?.hud().skillCooldowns||[]);
 }
 function forge(){
   panel('성전 · 대장간','영구 강화','보유한 달란트　'+s.talents,returnWorld,'trade');
@@ -725,13 +749,7 @@ function confirmAbandon(backTo){
 }
 function pauseScreen(){
   panel('PAUSE','잠시 멈춤',place==='village'?'순례자의 쉼터':churchNames[r().church]||'수련장',returnWorld);action('계속하기',returnWorld);action('설정',()=>settings(pauseScreen),'secondary');action('게임 방법',()=>guide(pauseScreen),'secondary');
-  action('고유기 수련 기록',()=>{
-    const run=r(),stage=run.evolved?'진화':run.weapon==='sword'?'기본':'전직';
-    const rows=weaponDeck(run,true).filter(c=>c.rank>1).map(c=>c.name+'　'+(c.rank-1)+'단계'+(c.synergy?' · '+c.synergy:''));
-    if(!rows.length)rows.push('아직 새긴 각인이 없습니다.');
-    panel(stage+' · '+names[run.weapon],'이번 여정의 고유기',rows.join('\n'),pauseScreen,'grace');
-    action('돌아가기',pauseScreen,'secondary');
-  },'secondary');
+  action('기술 도감',()=>skillReference(pauseScreen),'secondary');
   if(place==='church'&&!practice)action('이번 순례 포기',()=>confirmAbandon(pauseScreen),'secondary');
   if(practice)action('수련 마치기',goVillage,'secondary');
   action('타이틀로',()=>{if(!practice){recordBroken();save()}startTitle()},'secondary')
@@ -786,7 +804,7 @@ function updateSigns(){
   }else eliteTag.hidden=true;
   const lootLabels=[];
   for(const {node,p,gate,preview} of labels){
-    const isLoot=physicalDrop(p),d=dist(p,hero),pt=gl.project(p.x,gate?2.85:isLoot?.92:1.9,p.z);
+    const isLoot=physicalDrop(p),d=dist(p,hero),pt=gl.project(p.x,gate?2.85:p.type==='resident'?2.48:isLoot?.92:1.9,p.z);
     node.hidden=(gate&&sim?.locked)||d>(place==='village'?16:8)||pt.x<36||pt.x>game.clientWidth-36||pt.y<44||pt.y>game.clientHeight-45;
     if(preview)preview.hidden=node.hidden||d>3.5||!preview.textContent;
     if(node.hidden)continue;
@@ -815,13 +833,16 @@ function updateHUD(){
   const mount=$('mount');mount.hidden=hero.weapon==='sword';
   mount.textContent=hero.mounted?'내리기':'말 타기';mount.setAttribute('aria-pressed',String(!!hero.mounted));
   const skills=artNames(hero.weapon,hero.evolved);
+  const icons=(arts[hero.weapon]||arts.sword).icons;
   for(let i=0;i<2;i++){
     const b=$('skill'+(i+1)),cooldown=h.skillCooldowns?.[i]||0;
+    const path=b.querySelector('path');
+    if(path.getAttribute('d')!==icons[i])path.setAttribute('d',icons[i]);
     b.disabled=cooldown>.30;b.dataset.cooldown=cooldown>0?String(Math.ceil(cooldown)):'';
     b.setAttribute('aria-label',skills[i]);b.title=skills[i]+' · 수련 '+trainingRank(hero,artPaths[i])+'단계';
   }
   $('potion').disabled=practice||r().vows?.fasting||!r().potions||hero.hp>=hero.maxHp;$('potion').dataset.count=String(r().potions||0);
-  $('objective').textContent=h.charge?'모으기　'+h.charge+'단계':place==='village'?(r().phase==='complete'?'기록대에서 다음 여정 준비':finalTarget()?'남쪽 마지막 문 · '+churchNames[finalTarget()]:'동쪽 다리 · 순례 출발 · '+r().clearedChurches.length+' / 7'):sim.locked?(h.exposed?'빈틈 · 모아치기 피해 +35%':h.lamp?'촛불이 줄어듭니다 · 금빛 원 안으로':h.bossName?'보스 경직 '+h.poise+' / 100':'적의 예고 동작을 살피세요'):r().phase==='reward'?'제단에서 약속을 받으세요':bossSealStatus(s).locked?'지도에서 봉인의 수호자를 찾으세요':'성소로 이어지는 문을 찾으세요';
+  $('objective').textContent=h.charge?'모으기　'+h.charge+'단계':place==='village'?(r().phase==='complete'?'기록대에서 다음 여정 준비':finalTarget()?'남쪽 마지막 문 · '+churchNames[finalTarget()]:'동쪽 다리 · 순례 출발 · '+r().clearedChurches.length+' / 7'):sim.locked?(h.counterPending?'반격 예고 · 반격 후 누적 피해 적용':h.exposed?'빈틈 · 모아치기 피해 +35%':h.lamp?'촛불이 줄어듭니다 · 금빛 원 안으로':h.bossName?'보스 경직 '+h.poise+' / 100':'적의 예고 동작을 살피세요'):r().phase==='reward'?'제단에서 약속을 받으세요':bossSealStatus(s).locked?'지도에서 봉인의 수호자를 찾으세요':'성소로 이어지는 문을 찾으세요';
   paintMap($('mapMini'),r(),world,hero);
   updateActionHints();
 }
@@ -870,7 +891,7 @@ function actionName(object){
     if(object.target==='village')return '쉼터로';
     return object.sealed?'봉인 확인':'문 열기';
   }
-  return {lore:'살피기',forge:'강화',journal:'기록 보기',shop:'거래',workshop:'강화',
+  return {resident:'대화',lore:'살피기',forge:'강화',journal:'기록 보기',shop:'거래',workshop:'강화',
     training:'수련',rest:'쉬기',treasure:'상자 열기',event:'살피기','event-trigger':'창고 열기'}[object.type]||'상호작용';
 }
 function updateActionHints(){
@@ -948,7 +969,6 @@ function redraw(dt){
     epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);drawScenery(g,world)},g=>{
     world.drawDynamic?.(g,clock,sim.locked,sim.elapsed);
     if(place==='village'){
-      npc(g,'elder',.85,3.75,-.5,clock);
       const z=.5+2.0*Math.sin(clock*.35);npc(g,'villager',3.85,z,Math.cos(clock*.35)>0?0:Math.PI,clock,.52);
     }
     for(const person of world.folk||[])if(!person.event||here()?.event?.status!=='spent'){
@@ -1014,13 +1034,11 @@ function loop(ts){
 $('newGame').onclick=()=>selectSlot(true);$('continueGame').onclick=()=>selectSlot(false);
 $('guide').onclick=()=>guide(startTitle);$('settings').onclick=()=>settings();
 $('fullscreen').onclick=()=>requestLandscape(true);$('skip').onclick=()=>mode==='ending'?endEpilogue():endFilm();$('panelBack').onclick=()=>back?.();
-$('pause').onclick=pause;
 function mountToggle(){
   if(mode!=='world'||transitionAction||bossShot||pendingPickup||!sim?.toggleMount?.())return;
   if(!practice){r().mounted=hero.mounted;save()}
   updateHUD();
 }
-$('mount').onclick=mountToggle;
 function cast(i){if(mode==='world'&&!bossShot&&!transitionAction&&sim?.useSkill(i))updateHUD()}
 function potion(){if(mode!=='world'||practice||!sim||bossShot||transitionAction)return;if(consumePotion(s,hero.hp)){hero.hp=r().hp;sim.onPotion();save();updateHUD();sound('gift')}}
 function largeMap(){
@@ -1040,9 +1058,6 @@ function largeMap(){
   }
   action('지도 덮기',returnWorld,'secondary')
 }
-$('mapMini').onclick=largeMap;$('bag').onclick=inventory;$('skill1').onclick=()=>cast(0);$('skill2').onclick=()=>cast(1);$('potion').onclick=potion;
-$('pickup').onpointerdown=event=>{if(event.button===0){event.preventDefault();pickupNearby()}};
-$('pickup').onclick=event=>{if(event.detail===0)pickupNearby()};
 function inputPoint(event){return scenePoint(game.getBoundingClientRect(),event.clientX,event.clientY,screenShape.matches)}
 function beginStick(event){
   joyAnchor=inputPoint(event);
@@ -1051,7 +1066,6 @@ function beginStick(event){
   base.style.setProperty('--stick-y',joyAnchor.y+'px');
   base.hidden=false;
   joyWidth=base.offsetWidth;
-  $('joystickZone').classList.add('dragging');
 }
 function moveStick(event){
   if(!joyAnchor)return;
@@ -1077,32 +1091,40 @@ function release(which){
     if(!object)sim.attackUp();
   }else if(which==='mobility')sim.mobilityUp();
 }
-$('attack').onclick=event=>{if(event.detail===0){press('attack');release('attack')}};
-for(const id of ['joystickZone','attack','mobility']){
-  const button=$(id),isStick=id==='joystickZone';
-  button.onpointerdown=event=>{
-    if(held.has(id)||mode!=='world'||transitionAction||bossShot>0||event.button!==0)return;
-    event.preventDefault();unlockSound();button.setPointerCapture(event.pointerId);
-    held.set(id,event.pointerId);
-    if(isStick)beginStick(event);
-    else{button.classList.add('pressed');press(id)}
-  };
-  if(isStick)button.onpointermove=event=>{if(held.get(id)===event.pointerId)moveStick(event)};
-  const finish=(event,completed)=>{
-    if(held.get(id)!==event.pointerId)return;
-    held.delete(id);button.classList.remove('pressed');
-    if(isStick)resetStick();
-    else if(completed||id==='mobility')release(id);
-    else{interactionPress=null;sim?.cancelAttack()}
-  };
-  button.onpointerup=event=>finish(event,true);
-  button.onpointercancel=button.onlostpointercapture=event=>finish(event,false);
+const worldInput=()=>mode==='world'&&!bossShot&&!transitionAction&&!pendingPickup;
+bindPointerControl($('joystickZone'),held,{
+  enabled:worldInput,start:event=>{unlockSound();beginStick(event)},move:moveStick,end:resetStick
+});
+for(const id of ['attack','mobility']){
+  bindPointerControl($(id),held,{
+    enabled:worldInput,start:()=>{unlockSound();press(id)},
+    end:(_event,completed)=>{
+      if(completed||id==='mobility')release(id);
+      else{interactionPress=null;sim?.cancelAttack()}
+    }
+  });
+  $(id).onclick=event=>{if(event.detail===0&&!held.has(id)&&worldInput()){press(id);release(id)}};
+}
+const tapActions={skill1:()=>cast(0),skill2:()=>cast(1),mount:mountToggle,potion,pickup:pickupNearby,
+  mapMini:largeMap,bag:inventory,pause};
+for(const [id,activate] of Object.entries(tapActions)){
+  const button=$(id);
+  bindPointerControl(button,held,{
+    enabled:()=>mode==='world',
+    start:()=>{unlockSound();if(id==='pickup')activate()},
+    end:(event,completed)=>{
+      if(completed&&id!=='pickup'&&!button.disabled&&button.contains(document.elementFromPoint(event.clientX,event.clientY)))activate();
+    }
+  });
+  // Keyboard and assistive activation use click. Each touch, including a secondary one, uses its own pointer.
+  button.onclick=event=>{if(event.detail===0&&!held.has(id)&&!button.disabled)activate()};
 }
 document.addEventListener('keydown',e=>{
   if((mode==='film'||mode==='ending')&&e.code==='Escape'){mode==='ending'?endEpilogue():endFilm();return}
   if(e.repeat&&e.code==='Escape')return;
   if(mode==='panel'&&e.code==='Escape'&&back){e.preventDefault();if(!e.repeat)back();return}
   if(mode!=='world')return;
+  if(e.code==='Space'&&e.target.closest?.('button'))return;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyJ','KeyK','KeyB','KeyE','Escape','ShiftLeft'].includes(e.code))e.preventDefault();
   if(keys.has(e.code))return;keys.add(e.code);
   if(e.code==='Space'||e.code==='KeyJ')press('attack');

@@ -1,4 +1,4 @@
-import {bladeFront} from './arts.js';
+import {awakeningFruits,bladeFront,inscriptionSlot,trainingRank} from './arts.js';
 // World-space combat cues share the movement plane and the actual hit radii.
 const TAU = Math.PI * 2;
 const GOLD='#f4ca7e', CREAM='#fff4da', CYAN='#a9f1df', RED='#ec917c';
@@ -22,13 +22,15 @@ function colors(f){
   }
   return palettes.gold;
 }
-function tri(g,a,b,c,col){g.tri([...a,...b,...c],col);}
+function tri(g,a,b,c,col){g.tri([a,b,c],col);}
 function quad(g,a,b,c,d,col){tri(g,a,b,c,col);tri(g,c,d,a,col);}
 function arc(g,x,y,z,r,w,from,to,col,steps=18){
   const point=(rr,aa)=>[x+Math.sin(aa)*rr,y,z+Math.cos(aa)*rr];
+  let outer=point(r,from),inner=point(r-w,from);
   for(let i=0;i<steps;i++){
-    const a=from+(to-from)*i/steps,b=from+(to-from)*(i+1)/steps;
-    quad(g,point(r,a),point(r,b),point(r-w,b),point(r-w,a),col);
+    const b=from+(to-from)*(i+1)/steps,next=point(r,b),inside=point(r-w,b);
+    quad(g,outer,next,inside,inner,col);
+    outer=next;inner=inside;
   }
 }
 function flatLine(g,x,z,tx,tz,y,thick,col){
@@ -48,7 +50,7 @@ export function shadow(g,a){
   if(a.role==='hero'){
     // The head of the foot-ring gives the player an unobtrusive facing indicator.
     arc(g,a.x,.101,a.z,a.mounted?1.16:.445,.032,a.angle-.71,a.angle+.71,a.mounted?GOLD:CYAN,8);
-    if(a.charge>.025)arc(g,a.x,.107,a.z,.517,.052,Math.PI,Math.PI+TAU*clamp(a.charge),GOLD,20);
+    if(a.charge>.025)arc(g,a.x,.147,a.z,a.mounted?1.40:.84,.09,Math.PI,Math.PI+TAU*clamp(a.charge),GOLD,24);
   }
 }
 const glyphs=[
@@ -103,18 +105,20 @@ function slash(g,f,light=false){
   if(q.head<=q.tail)return;
   const section=(q.head-q.tail),origin=(f.angle||0)-q.direction*q.sweep*.5;
   const across=u=>f.blade?q.reach:q.reach*(.93+.085*Math.sin(u*Math.PI));
-  const rise=u=>q.height+.76*u+.36*Math.sin(u*Math.PI)*(q.charge?1:.42)+(f.combo===3?.92*u*u:0);
+  const strong=q.hero&&(f.skill||q.charge||f.dash);
+  const rise=u=>q.height+.76*u+(strong?1.26:.16)*Math.sin(u*Math.PI)+(f.combo===3?.92*u*u:0);
   const blade=(u,r,dy=0)=>point(f.x,(rise(u)+dy)*(q.hero?(f.modelScale||1):1),f.z,r,origin+q.direction*q.sweep*u);
   const width=u=>{
-    const f=(u-q.tail)/section;
-    return Math.pow(Math.max(0,Math.sin(f*Math.PI)),.53)*(.38+q.weight*.78+q.charge*.14)*(1-q.p*.86)+.028;
+    const t=(u-q.tail)/section;
+    const boost=strong?(f.skill===2?2.05:1.60):1;
+    return Math.min(q.reach*.77,Math.pow(Math.max(0,Math.sin(t*Math.PI)),.53)*(.38+q.weight*.78+q.charge*.14)*boost*(1-q.p*.86)+.028);
   };
   const steps=light?18:22;
   for(let i=0;i<steps;i++){
     const a=q.tail+section*i/steps,b=q.tail+section*(i+1)/steps;
     const wa=width(a),wb=width(b),ra=across(a),rb=across(b);
     if(light){
-      const amount=(q.hero?.86:.28)*(1-q.p*.84)*(.24+.76*i/steps);
+      const amount=(q.hero?1.10:.28)*(1-q.p*.84)*(.32+.68*i/steps);
       softRibbon(g,blade(a,ra+wa*.57,.03),blade(b,rb+wb*.57,.03),
         blade(a,ra-wa*1.85,-wa*.18),blade(b,rb-wb*1.85,-wb*.18),pal[2],amount);
       glowStrip(g,blade(a,ra-wa*.14,.035),blade(b,rb-wb*.14,.035),blade(a,ra-wa*.28,.055),blade(b,rb-wb*.28,.055),
@@ -147,21 +151,62 @@ function slash(g,f,light=false){
     }
   }
 }
+const solidLevels=[1,1,1,1,1,1],edgeLevels=[1,1,0,0,0,1];
+const ribbonLevels=[0,0,1,1,1,0,1,1,0,0,0,1];
 function glowStrip(g,a,b,c,d,color,power){
-  g.glowMesh([a,b,d,d,c,a],[power,power,power,power,power,power],color);
+  g.glowMesh([a,b,d,d,c,a],solidLevels,color,power);
 }
 function softRibbon(g,a,b,c,d,col,power){
   const m=[(a[0]+c[0])*.5,(a[1]+c[1])*.5,(a[2]+c[2])*.5];
   const n=[(b[0]+d[0])*.5,(b[1]+d[1])*.5,(b[2]+d[2])*.5];
-  g.glowMesh([a,b,n,n,m,a,m,n,d,d,c,m],[0,0,power,power,power,0,power,power,0,0,0,power],col);
+  g.glowMesh([a,b,n,n,m,a,m,n,d,d,c,m],ribbonLevels,col,power);
 }
-function halo(g,x,y,z,r,col,power){
-  const from=[x,y,z],points=[],levels=[],segments=14;
+// Unit meshes keep radial lights independent of blast size and reusable across frames.
+function radialMesh(inner,segments,core=0){
+  const points=[],levels=[];
   for(let i=0;i<segments;i++){
-    points.push(from,point(x,y,z,r,TAU*i/segments),point(x,y,z,r,TAU*(i+1)/segments));
-    levels.push(power,0,0);
+    const a=TAU*i/segments,b=TAU*(i+1)/segments,outer=point(0,0,0,1,a),next=point(0,0,0,1,b);
+    if(inner){
+      const left=point(0,0,0,inner,a),right=point(0,0,0,inner,b);
+      points.push(outer,next,right,right,left,outer);levels.push(...edgeLevels);
+    }else if(core){
+      const left=point(0,0,0,core,a),right=point(0,0,0,core,b);
+      points.push([0,0,0],left,right,left,right,next,next,outer,left);
+      levels.push(1,.82,.82,.82,.82,0,0,0,.82);
+    }else{
+      points.push([0,0,0],outer,next);levels.push(1,0,0);
+    }
   }
-  g.glowMesh(points,levels,col);
+  return {points,levels};
+}
+const lightDisc=radialMesh(0,14),blastDisc=radialMesh(0,16,.34);
+const waveRim=radialMesh(.76,24),warningRim=radialMesh(.89,32);
+function halo(g,x,y,z,r,col,power,mesh=lightDisc){
+  if(power<=.005||r<=0)return;
+  g.push();g.translate(x,y,z);g.scale(r,1,r);
+  g.glowMesh(mesh.points,mesh.levels,col,power);g.pop();
+}
+function explosion(g,f,pal,light){
+  const p=clamp(f.progress),fade=1-p,r=f.radius||1;
+  const front=r*(.22+.78*(1-fade*fade)),lift=Math.min(3.4,r*.85);
+  if(light){
+    halo(g,f.x,.174,f.z,r*(1.54+.87*(1-fade*fade)),pal[2],.70*fade**.78,blastDisc);
+    halo(g,f.x,.193,f.z,front,pal[3],1.05*fade,waveRim);
+    const h=.52+lift*(.85+.77*Math.sin(Math.PI*p)),w=r*(.49+.36*p);
+    softRibbon(g,[f.x-w,.21,f.z],[f.x-w*.19,h,f.z],
+      [f.x+w,.21,f.z],[f.x+w*.19,h,f.z],pal[3],1.04*fade**1.2);
+    return;
+  }
+  if(p<.39)flare(g,f.x,.36+lift*.18,f.z,lift*(1-p/.39),pal,f.angle||0);
+  arc(g,f.x,.182,f.z,front,front*(.035+.075*fade),0,TAU,pal[p<.5?4:2],24);
+  for(let i=0;i<8;i++){
+    const a=i*TAU/8+f.x*.34+f.z*.19,seed=splitmix(i+f.z);
+    const root=point(f.x,.17,f.z,front*(.48+.22*p),a);
+    const tip=point(f.x,.18+lift*(.32+.68*seed)*Math.sin(Math.PI*(.17+.83*p)),f.z,front*(.77+.21*seed),a+.10);
+    const w=front*(.10+.06*seed)*fade,dx=Math.cos(a)*w,dz=-Math.sin(a)*w;
+    tri(g,root,[root[0]-dx,.17,root[2]-dz],tip,pal[2]);
+    tri(g,root,tip,[root[0]+dx,.17,root[2]+dz],pal[i%3?3:4]);
+  }
 }
 function sparks(g,f,pal,n,height=1){
   const p=clamp(f.progress),x=f.x,z=f.z,weight=clamp(f.weight??.32),r=sat(f.radius||.8,.3,4.3);
@@ -201,18 +246,24 @@ function flare(g,x,y,z,r,pal,angle){
     tri(g,origin,a1,tip,pal[4]);tri(g,origin,tip,b1,pal[3]);
   }
 }
-function dashTrail(g,f){
+function dashTrail(g,f,light=false){
   if(!Number.isFinite(f.toX)||!Number.isFinite(f.toZ))return;
   const p=clamp(f.progress),a=f.angle||0,k=1-p,px=Math.cos(a),pz=-Math.sin(a);
   const dx=f.toX-f.x,dz=f.toZ-f.z,dist=Math.hypot(dx,dz);
   if(dist<.02)return;
   const palette=colors(f);
+  if(light){
+    const w=(.35+.17*k),back=[f.x-dx*.74,.34,f.z-dz*.74];
+    softRibbon(g,[back[0]-px*w,.36,back[2]-pz*w],[f.toX-px*w*.35,.50,f.toZ-pz*w*.35],
+      [back[0]+px*w,.36,back[2]+pz*w],[f.toX+px*w*.35,.50,f.toZ+pz*w*.35],palette[2],.80*k*k);
+    return;
+  }
   for(let i=-2;i<=2;i++){
-    const s=i/2,spread=.31*(Math.abs(s)+p*.4);
+    const s=i/2,spread=.51*(Math.abs(s)+p*.4);
     const x=f.x+px*spread*Math.sign(s),z=f.z+pz*spread*Math.sign(s);
     const head=f.toX+px*.21*s,end=f.toZ+pz*.21*s;
     const step=.12+.12*Math.abs(i);
-    tri(g,[x-dx*p*.5,.22+step,z-dz*p*.5],
+    tri(g,[x-dx*(.55+p*.5),.22+step,z-dz*(.55+p*.5)],
       [head+px*.078*k,.13+step,end+pz*.078*k],
       [head-px*.078*k,.19+step,end-pz*.078*k],i===0?palette[3]:palette[1+(Math.abs(i)%2)]);
   }
@@ -284,15 +335,18 @@ function shock(g,f,t,light=false){
       const k=i/step,jig=(splitmix(seed+i*2.37+arm)-.5)*Math.sin(Math.PI*k)*(.38+r*.15);
       const x=f.x+(endX-f.x)*k+dx*jig,z=f.z+(endZ-f.z)*k+dz*jig;
       const now=[x,.19+splitmix(seed+i*6.17+arm)*.44+Math.sin(k*Math.PI)*.56,z];
-      const w=.036*(1-p*.78);
-      if(light)softRibbon(g,[last[0]-dx*.13,last[1]-.029,last[2]-dz*.13],[now[0]-dx*.13,now[1]-.029,now[2]-dz*.13],
-        [last[0]+dx*.13,last[1]+.029,last[2]+dz*.13],[now[0]+dx*.13,now[1]+.029,now[2]+dz*.13],'#8acbff',.42*(1-p));
+      const w=(len>.16?.105:.068)*(1-p*.75);
+      const offset=(v,k)=>[v[0]+dx*k,v[1]+k*.16,v[2]+dz*k];
+      if(light)softRibbon(g,offset(last,-w*4),offset(now,-w*4),offset(last,w*4),offset(now,w*4),'#a48aff',.93*(1-p));
       else{
-        g.beam(...last,...now,w*1.22,i%2?'#99e6ff':'#dcc1ff');
+        // Two faces give the bolt a hot spine, even when a chain changes direction.
+        quad(g,offset(last,-w),offset(now,-w),now,last,'#9877ec');
+        quad(g,last,now,offset(now,w*.60),offset(last,w*.60),'#effdff');
         if(i===2||i===5){
-          const branch=(i===2?.40:-.48)*(1-p*.72);
+          const branch=(i===2?.65:-.79)*(1-p*.72);
           const edge=[now[0]+dx*branch,now[1]-.22,now[2]+dz*branch],fork=[edge[0]+dx*branch*.69,edge[1]-.06,edge[2]+dz*branch*.69];
-          g.beam(...last,...edge,w*.62,'#ab84fa');g.beam(...edge,...fork,w*.42,'#b5d9ff');
+          tri(g,offset(last,-w*.45),edge,offset(last,w*.45),'#d0acff');
+          tri(g,edge,fork,[edge[0],edge[1]+w*.68,edge[2]],'#c6e8ff');
         }
       }
       last=now;
@@ -305,7 +359,8 @@ function crystal(g,f,fall=false){
   if(p<.90)arc(g,f.x,.14,f.z,r*(.52+p*.52),.038,0,TAU,pal[2],20);
   for(let i=0;i<count;i++){
     const a=i*TAU/count+.31*splitmix(f.x+i+f.z),d=r*(.36+p*.60)*(.20+splitmix(i*7.19));
-    const h=.09+Math.abs(Math.sin(i*2.17))*.2+(fall?.3:.46)*(1-p),w=(.04+.07*splitmix(i+f.x))*(1-p*.58);
+    const size=!fall&&!f.persistent?1.72:1;
+    const h=(.09+Math.abs(Math.sin(i*2.17))*.2+(fall?.3:.46)*(1-p))*size,w=(.04+.07*splitmix(i+f.x))*(1-p*.58)*size;
     const [x,y,z]=point(f.x,h,f.z,d,a);
     g.taper(x,y,z,w,.012,h*.92,i%4===0?pal[2]:pal[fall?1:3],4);
   }
@@ -327,23 +382,34 @@ function runeCircle(g,x,z,r,p,pal,legs){
     }
   }
 }
-function invocation(g,f,p,pal,light){
-  const {x,z,weapon,skill}=f,r=f.radius||1.1;
+function invocation(g,f,p,pal,light,hero){
+  const {x,z,weapon,skill}=f,r=(f.radius||1.1)*(skill===2?1.95:1.74);
   const counts={sword:6,greatsword:4,bow:5,scales:8,wand:7};
   const count=(counts[weapon]||5)+(f.evolved?2:0);
   if(light){
-    halo(g,x,.178,z,r*(1.32+p*.65),pal[2],.66*(1-p));
-    return;
+    halo(g,x,.178,z,r*(1.28+p*.56),pal[2],.65*(1-p));
+    halo(g,x,.187,z,r*(.86+.50*p),pal[3],.71*(1-p),waveRim);
+    const awakened=hero?.fruit&&awakeningFruits.some((fruit,seat)=>
+      hero.fruit[fruit]&&inscriptionSlot(weapon,seat)===skill-1&&trainingRank(hero,'rune'+seat)>=5);
+    if(awakened){
+      const fade=1-p*p;
+      for(let i=0;i<6;i++){
+        const a=(f.angle||0)+i*TAU/6,d=r*(.84+.46*p),y=.75+2.4*Math.sin(p*Math.PI);
+        softRibbon(g,point(x,.22,z,d*.43,a-.30),point(x,y,z,d,a-.035),
+          point(x,.22,z,d*.43,a+.30),point(x,y,z,d,a+.035),pal[3],1.15*fade);
+      }
+    }
   }
-  if(p<.82)runeCircle(g,x,z,r*(.86+.50*p),p,pal,count);
+  if(!light&&p<.82)runeCircle(g,x,z,r*(.86+.50*p),p,pal,count);
   const burst=Math.sin(p*Math.PI);
   for(let j=0;j<count;j++){
     const a=j*TAU/count+(f.angle||0)+p*(skill===1?-1.2:1.6);
-    const radius=r*(.60+p*.87),h=.22+burst*(.84+.13*(f.pattern||0));
+    const radius=r*(.60+p*.87),h=.22+burst*(1.83+.17*(f.pattern||0)+(f.mounted?.65:0));
     const bend=weapon==='bow'?.52:weapon==='greatsword'?.14:.32;
     const tail=point(x,.14,z,radius*.62,a-bend),tip=point(x,h,z,radius,a);
     const outer=point(x,h*.55,z,radius*.96,a-.14),inner=point(x,.18,z,radius*.47,a-bend);
-    tri(g,tail,tip,outer,pal[3]);tri(g,tail,inner,tip,pal[j%2?1:2]);
+    if(light)softRibbon(g,tail,tip,inner,outer,pal[2],.95*(1-p*p));
+    else{tri(g,tail,tip,outer,pal[3]);tri(g,tail,inner,tip,pal[j%2?1:2]);}
   }
 }
 function fallingStar(g,f,p,pal,light){
@@ -351,22 +417,22 @@ function fallingStar(g,f,p,pal,light){
   const remaining=strikePhase(f,.73),after=Math.max(0,-remaining);
   if(remaining>0){
     const y=.24+4.65*clamp(remaining/.72)**1.04,spin=p*4.1;
-    const radius=.27+Math.min(.91,r*.21);
+    const radius=.38+Math.min(1.42,r*.36);
     if(light){
-      softRibbon(g,[x-.64,y,z],[x-.18,y+2.6,z],[x+.64,y,z],[x+.18,y+2.6,z],pal[2],.86);
+      softRibbon(g,[x-radius,y,z],[x-.08,y+3.65,z],[x+radius,y,z],[x+.08,y+3.65,z],pal[2],1.02);
       halo(g,x,.195,z,r,pal[2],.28+p*.47);
       return;
     }
     for(let i=0;i<8;i++){
       const a=spin+i*TAU/8;
       const tip=point(x,y,z,radius,a),inside=point(x,y+.09,z,radius*.42,a+TAU/16);
-      tri(g,[x,y+.44,z],tip,inside,pal[i%2?3:4]);
-      tri(g,[x,y-.33,z],inside,tip,pal[i%3?2:3]);
+      tri(g,[x,y+radius*.90,z],tip,inside,pal[i%2?3:4]);
+      tri(g,[x,y-radius*.68,z],inside,tip,pal[i%3?2:3]);
     }
     runeCircle(g,x,z,r*.87,p,pal,8);
   }else if(light){
     halo(g,x,.186,z,r*(.83+after),pal[3],.76*clamp(1-after*3.55));
-    if(after<.15)softRibbon(g,[x-.58,.17,z],[x-.11,3.9,z],[x+.58,.17,z],[x+.11,3.9,z],pal[4],.66*(1-after*6));
+    if(after<.15)softRibbon(g,[x-r*.42,.17,z],[x-.12,4.9,z],[x+r*.42,.17,z],[x+.12,4.9,z],pal[3],.92*(1-after*6));
   }else{
     const flash=clamp(1-after*3.4);
     for(let n=0;n<8;n++){
@@ -386,26 +452,30 @@ function risingFire(g,f,p,pal,light){
     return;
   }
   const lift=Math.sin(Math.PI*Math.min(1,phase*1.1))**.63;
-  const height=(2.48+Math.min(1.65,r*.62))*lift;
+  const height=(3.32+Math.min(2.35,r*.83))*lift;
   if(light){
     halo(g,x,.170,z,r*(.78+.62*phase),pal[2],.83*(1-phase));
-    softRibbon(g,[x-r*.47,.21,z],[x-.075,height+.45,z],[x+r*.47,.21,z],[x+.075,height+.45,z],pal[2],.61*lift);
+    softRibbon(g,[x-r*.78,.21,z],[x-.09,height+.45,z],[x+r*.78,.21,z],[x+.09,height+.45,z],pal[2],.87*lift);
     return;
   }
   for(let i=0;i<6;i++){
     const a=i*TAU/6+.32,seed=x+z+i;
     const offset=r*(.31+.27*splitmix(seed)),h=height*(.61+.39*splitmix(i+z));
     const twist=(i%2?1:-1)*(.54+.36*splitmix(seed+6));
-    const spiral=(u,spread)=>{
+    const section=u=>{
       const turn=a+twist*u+phase*.82;
-      const width=Math.sin(Math.PI*(.08+.92*u))**.68*(.15+r*.081)*(1-phase*.61);
+      const width=Math.sin(Math.PI*(.08+.92*u))**.68*(.22+r*.14)*(1-phase*.61);
       const start=point(x,.175+h*u,z,offset*(1-u*.56)+.25*u*u,turn);
-      return [start[0]+Math.cos(turn)*width*spread,start[1],start[2]-Math.sin(turn)*width*spread];
+      const dx=Math.cos(turn)*width,dz=-Math.sin(turn)*width;
+      const edge=s=>[start[0]+dx*s,start[1],start[2]+dz*s];
+      return [edge(-1),edge(-.44),edge(.32),edge(1)];
     };
-    for(let k=0;k<6;k++){
-      const a=k/6,b=(k+1)/6;
-      quad(g,spiral(a,-1),spiral(b,-1),spiral(b,.99),spiral(a,.99),pal[k<3?1:2]);
-      quad(g,spiral(a,-.52),spiral(b,-.40),spiral(b,.24),spiral(a,.40),pal[k<5?3:2]);
+    let base=section(0);
+    for(let k=1;k<=5;k++){
+      const next=section(k/5);
+      quad(g,base[0],next[0],next[3],base[3],pal[k<3?1:2]);
+      quad(g,base[1],next[1],next[2],base[2],pal[k<5?3:2]);
+      base=next;
     }
     if(i%2===0){
       const tip=point(x,.16,z,offset+r*.37,a);
@@ -423,11 +493,11 @@ function fallingArrows(g,f,p,pal,light){
     if(light&&j%2)continue;
     const t=(p*(f.evolved?4.4:2.72)+splitmix(j*2.73)*.56)%1,a=j*2.40,d=r*Math.sqrt((j+.5)/count);
     const [tx,,tz]=point(x,0,z,d,a),y=.14+5.1*(1-t);
-    const head=[tx+y*.29,y,tz+y*.12],tail=[tx+(y+1.56)*.29,y+1.56,tz+(y+1.56)*.12];
-    const width=.14+.10*splitmix(j+3);
+    const head=[tx+y*.29,y,tz+y*.12],tail=[tx+(y+2.4)*.29,y+2.4,tz+(y+2.4)*.12];
+    const width=.28+.15*splitmix(j+3);
     if(light){
       softRibbon(g,[head[0]-width,head[1],head[2]], [tail[0]-.016,tail[1],tail[2]],
-        [head[0]+width,head[1],head[2]], [tail[0]+.016,tail[1],tail[2]],pal[2],.62*(1-p*.58));
+        [head[0]+width,head[1],head[2]], [tail[0]+.016,tail[1],tail[2]],pal[2],.92*(1-p*.50));
       continue;
     }
     tri(g,[head[0]-width*.62,y+.23,head[2]],head,tail,pal[2]);
@@ -441,35 +511,46 @@ function fallingArrows(g,f,p,pal,light){
   if(light)halo(g,x,.177,z,r*(.92+p*.34),pal[2],.43*(1-p));
   else if(p<.90)runeCircle(g,x,z,r*.98,p,pal,6);
 }
-function spell(g,f,light=false){
+function spell(g,f,light=false,hero){
   const {x,z,radius:r,type}=f,p=clamp(f.progress),pal=colors(f);
-  if(type==='invocation'){invocation(g,f,p,pal,light);return}
+  if(type==='invocation'){invocation(g,f,p,pal,light,hero);return}
   if(type==='starfall'){fallingStar(g,f,p,pal,light);return}
   if(type==='arrowfall'){fallingArrows(g,f,p,pal,light);return}
   if(type==='eruption'||type==='judgment'){risingFire(g,f,p,pal,light);return}
   if(type==='crescent'){
-    const heading=f.angle||0,reach=r;
-    const head=Math.min(1,.14+p*2.4),tail=Math.max(0,(p-.46)/.54);
-    if(head<=tail)return;
-    const start=heading-1.44+tail*2.88,step=(head-tail)*2.88/14;
-    for(let j=0;j<14;j++){
-      const a=start+j*step,b=a+step,thick=.14+.52*Math.sin((j+.5)*Math.PI/14);
-      const tip=point(x,1.01,z,reach,a),edge=point(x,1.02,z,reach,b);
-      const exit=point(x,.96,z,reach*(1-thick),b),base=point(x,.95,z,reach*(1-thick),a);
-      if(light)softRibbon(g,tip,edge,base,exit,pal[2],.80*(1-p));
-      else{quad(g,tip,edge,exit,base,pal[j%4?3:4]);tri(g,tip,base,point(x,.78,z,reach*(.36-thick*.27),a+.22),pal[2]);}
+    // The forward edge follows the shot; the horns and luminous wake trail behind it.
+    g.push();g.translate(x,1.08,z);g.rotateY(f.angle||0);
+    const section=u=>{
+      const belly=1-u*u,side=u*(.30+2.12*r),y=.44*u+.30*belly;
+      const front=r*(1-2.38*u*u),width=(.18+1.02*r)*belly;
+      return [[side,y+.16*belly,front+.32*width],[side,y,front],
+        [side,y-.14*belly,front-width*.32],[side,y-.38*belly,front-width*1.52]];
+    };
+    let left=section(-1);
+    for(let j=1;j<=14;j++){
+      const right=section(j/7-1);
+      if(light)softRibbon(g,left[0],right[0],left[3],right[3],pal[2],1.12);
+      else{
+        quad(g,left[1],right[1],right[2],left[2],pal[4]);
+        quad(g,left[2],right[2],right[3],left[3],pal[j%4?2:3]);
+      }
+      left=right;
     }
+    g.pop();
     return;
   }
-  if(light){halo(g,x,.16,z,r*(.84+.31*p),pal[2],.48*(1-p));return}
   if(type==='aegis'||type==='summonSeal'){
     const shield=type==='aegis',count=shield?6:9;
-    runeCircle(g,x,z,r*(shield?1.13:.65+.48*p),p,pal,count);
+    const radius=r*(shield?1.22:.86+.42*p);
+    if(light){
+      halo(g,x,.173,z,radius,pal[2],shield?.37:.68*(1-p),waveRim);
+    }else runeCircle(g,x,z,radius,p,pal,count);
     for(let j=0;j<count;j++){
-      const a=p*TAU+j*TAU/count,h=shield?1.36:1.81*Math.sin(p*Math.PI);
-      const base=point(x,.26,z,r,a),tip=point(x,h+.42,z,r*.79,a+.24);
-      const next=point(x,.17,z,r,a+.45),fold=point(x,h*.42+.41,z,r*1.05,a+.29);
-      tri(g,base,tip,fold,pal[3]);tri(g,fold,tip,next,pal[j%3===0?4:2]);
+      const a=p*TAU+j*TAU/count,h=shield?1.9:2.85*Math.sin(p*Math.PI);
+      const base=point(x,.26,z,radius,a),tip=point(x,h+.42,z,radius*.79,a+.24);
+      const next=point(x,.17,z,radius,a+.45),fold=point(x,h*.42+.41,z,radius*1.05,a+.29);
+      if(light)softRibbon(g,base,tip,next,fold,pal[2],shield?.56:.76*(1-p));
+      else{tri(g,base,tip,fold,pal[3]);tri(g,fold,tip,next,pal[j%3===0?4:2]);}
     }
   }
 }
@@ -483,34 +564,63 @@ export function drawWarningFill(g,effects){
     }
   }
 }
+// Keep the opaque boundary above floor bloom so it retains contrast during a blast.
+const warningHeight=.205;
+function warningGlow(g,f){
+  const {x,z,radius:r}=f,y=warningHeight+.014,a=f.angle||0,power=.14+.12*clamp(f.progress)**2;
+  const color='#ff6465';
+  const edge=(a,b,innerA,innerB)=>g.glowMesh([a,b,innerB,innerB,innerA,a],edgeLevels,color,power);
+  if(f.type==='dangerLane'){
+    const end=point(x,y,z,f.range,a),sideX=Math.cos(a),sideZ=-Math.sin(a);
+    const at=(origin,d)=>[origin[0]+sideX*d,y,origin[2]+sideZ*d];
+    const start=[x,y,z],inside=Math.max(0,r-Math.min(.23,r*.36));
+    for(const sign of [-1,1])edge(at(start,sign*r),at(end,sign*r),at(start,sign*inside),at(end,sign*inside));
+    const back=point(x,y,z,Math.max(0,f.range-.16),a);
+    edge(at(end,-r),at(end,r),at(back,-r),at(back,r));
+    return;
+  }
+  const half=f.halfAngle??Math.PI;
+  if(half>=Math.PI){halo(g,x,y,z,r,color,power,warningRim);return}
+  const start=a-half,end=a+half,steps=20;
+  let outer=point(x,y,z,r,start),inner=point(x,y,z,r*.89,start);
+  for(let i=1;i<=steps;i++){
+    const angle=start+(end-start)*i/steps;
+    const next=point(x,y,z,r,angle),inside=point(x,y,z,r*.89,angle);
+    edge(outer,next,inner,inside);outer=next;inner=inside;
+  }
+  for(const sign of [-1,1]){
+    const angle=a+sign*half,corner=point(x,y,z,r,angle);
+    edge([x,y,z],corner,[x,y,z],point(x,y,z,r,angle-sign*Math.min(half,.10)));
+  }
+}
 function danger(g,f){
-  const {x,z,radius:r}=f,p=clamp(f.progress);
+  const {x,z,radius:r}=f,p=clamp(f.progress),y=warningHeight;
   const core=p>.80?'#f39a97':'#cd676a',ink='#703747';
   if(f.type==='dangerZone'){
     if(f.halfAngle<Math.PI){
       const a=f.angle-f.halfAngle,b=f.angle+f.halfAngle;
-      for(const edge of [a,b])flatLine(g,x,z,x+r*Math.sin(edge),z+r*Math.cos(edge),.14,.065,core);
-      arc(g,x,.14,z,r,.09,a,b,core,20);
-      arc(g,x,.145,z,r-.10,.048,a,a+(b-a)*p,'#ef9293',18);
+      for(const edge of [a,b])flatLine(g,x,z,x+r*Math.sin(edge),z+r*Math.cos(edge),y,.065,core);
+      arc(g,x,y,z,r,.09,a,b,core,20);
+      arc(g,x,y+.006,z,r-.10,.048,a,a+(b-a)*p,'#ef9293',18);
       return;
     }
     for(let i=0;i<4;i++){
       const a=i*TAU/4;
-      arc(g,x,.135,z,r*.87,.036,a-.15,a+.15,'#be959a',3);
+      arc(g,x,y,z,r*.87,.036,a-.15,a+.15,'#be959a',3);
     }
-    arc(g,x,.137,z,r,.17,0,TAU,ink,32);
-    arc(g,x,.139,z,r,.085,0,TAU,core,32);
-    arc(g,x,.143,z,r-.105,.055,-Math.PI/2,-Math.PI/2+TAU*p,'#ef9293',Math.ceil(24*p)||1);
+    arc(g,x,y,z,r,.17,0,TAU,ink,32);
+    arc(g,x,y+.003,z,r,.085,0,TAU,core,32);
+    arc(g,x,y+.007,z,r-.105,.055,-Math.PI/2,-Math.PI/2+TAU*p,'#ef9293',Math.ceil(24*p)||1);
     return;
   }
   const sx=Math.sin(f.angle),sz=Math.cos(f.angle),tx=x+sx*f.range,tz=z+sz*f.range;
   const px=sz*r,pz=-sx*r;
-  for(const sign of [-1,1])flatLine(g,x+sign*px,z+sign*pz,tx+sign*px,tz+sign*pz,.138,.17,ink);
-  flatLine(g,tx-px,tz-pz,tx+px,tz+pz,.143,.038,core);
-  flatLine(g,x+px,z+pz,tx+px,tz+pz,.143,.078,core);
-  flatLine(g,x-px,z-pz,tx-px,tz-pz,.143,.078,core);
+  for(const sign of [-1,1])flatLine(g,x+sign*px,z+sign*pz,tx+sign*px,tz+sign*pz,y,.17,ink);
+  flatLine(g,tx-px,tz-pz,tx+px,tz+pz,y+.005,.038,core);
+  flatLine(g,x+px,z+pz,tx+px,tz+pz,y+.005,.078,core);
+  flatLine(g,x-px,z-pz,tx-px,tz-pz,y+.005,.078,core);
   const leadX=x+(tx-x)*p,leadZ=z+(tz-z)*p;
-  flatLine(g,leadX-px,leadZ-pz,leadX+px,leadZ+pz,.145,.10,'#ef9293');
+  flatLine(g,leadX-px,leadZ-pz,leadX+px,leadZ+pz,y+.008,.10,'#ef9293');
 }
 function hoofDust(g,f){
   const p=clamp(f.progress),r=f.radius*(.46+p*.85),a=f.angle||0;
@@ -553,13 +663,18 @@ function oneFx(g,f,t){
     case 'arrow':{
       g.push();g.translate(x,.96,z);g.rotateY(ang);
       if(f.type==='arrow'){
-        g.beam(0,0,f.needle?-1.3:-.49,0,0,.28,f.needle?.042:.026,f.needle||f.fragment?col:'#f1d59e');
+        const size=f.side==='hero'?sat(r/.24,1,1.85):1;
+        g.scale(size,size,size);
+        // Crossed shaft faces keep dense volleys legible at any heading.
+        const tail=f.needle?-1.3:-.72,w=f.needle?.042:.032;
+        quad(g,[-w,0,tail],[w,0,tail],[w,0,.28],[-w,0,.28],f.needle||f.fragment?col:'#f1d59e');
+        quad(g,[0,-w,tail],[0,w,tail],[0,w,.28],[0,-w,.28],CREAM);
         if(f.needle||f.fragment)for(const side of [-1,1]){
           const wing=f.fragment?.24:.09;
           tri(g,[0,0,.34],[side*wing,.015,-.34],[0,.025,f.needle?-1.46:-.70],col);
         }
         for(const s of [-1,1]){
-          tri(g,[0,.02,.44],[s*.086,0,.231],[0,-.035,.258],CREAM);
+          tri(g,[0,.02,.44],[s*.14,0,.14],[0,-.035,.258],CREAM);
           tri(g,[0,0,-.38],[s*.081,.009,-.52],[0,.011,-.47],col);
         }
       }else{
@@ -579,8 +694,8 @@ function oneFx(g,f,t){
         const a=i*TAU/6;g.taper(f.x+Math.sin(a)*f.radius,.26,f.z+Math.cos(a)*f.radius,.09,0,.39,'#ffcf8c',5);
       }
       break;
-    case 'impact':
-    case 'burst':impact(g,f);break;
+    case 'impact':impact(g,f);break;
+    case 'burst':explosion(g,f,colors(f),false);break;
     case 'trail':dashTrail(g,f);break;
     case 'fire':flames(g,f,t);break;
     case 'water':
@@ -596,15 +711,19 @@ function oneFx(g,f,t){
 function visibleEffects(fx){
   if(!Array.isArray(fx))return fx?[fx]:[];
   if(fx.length<=86)return fx;
-  const warning=fx.filter(isDanger);
-  const detailLimit=Math.max(1,86-warning.length);
-  const detail=fx.filter(f=>!isDanger(f)).slice(-detailLimit);
-  return [...warning,...detail];
+  const warnings=[],attacks=[],details=[];
+  for(const f of fx){
+    if(isDanger(f)||f.type==='sanctuary'||f.side==='enemy'&&(f.type==='bolt'||f.type==='arrow'))warnings.push(f);
+    else if(brightSkills.has(f.type)||f.type==='slash')attacks.push(f);
+    else details.push(f);
+  }
+  const slots=Math.max(0,86-warnings.length),n=Math.min(slots,attacks.length);
+  return warnings.concat(attacks.slice(attacks.length-n),details.slice(Math.max(0,details.length-(slots-n))));
 }
 export function drawFx(g,fx,t=0){for(const f of visibleEffects(fx))oneFx(g,f,t);}
 const spells=new Set(['arrowfall','aegis','summonSeal','eruption','judgment','crescent','invocation','starfall']);
-const luminous=new Set(['slash','impact','burst','fire','shock','steam','frost','bolt','arrow',...spells]);
-const brightSkills=new Set(['arrowfall','eruption','invocation','starfall','shock','summonSeal','burst']);
+const luminous=new Set(['slash','impact','burst','fire','shock','steam','frost','bolt','arrow','trail',...spells]);
+const brightSkills=new Set([...spells,'shock','burst']);
 
 export function combatLights(fx,hero){
   const lights=[];
@@ -636,30 +755,51 @@ export function combatLights(fx,hero){
 export function drawLightFx(g,fx,t=0,hero){
   if(!g.glowMesh)return;
   if(hero?.charge>.05){
-    const charge=clamp(hero.charge),r=.61+charge*.86;
-    halo(g,hero.x,.162,hero.z,r,'#ffbc5f',.24+charge*(.34+.048*Math.sin(t*18)));
-    const y=hero.mounted?1.90:.92;
+    const charge=clamp(hero.charge),r=(hero.mounted?1.19:.87)+charge*1.02;
+    halo(g,hero.x,.162,hero.z,r,'#ffbc5f',.24+charge*.50);
+    if(charge>.6)halo(g,hero.x,.168,hero.z,r*(.80+.04*Math.sin(t*6)),'#ffd399',.50*charge,waveRim);
+    const y=hero.mounted?1.64:.51;
     for(let i=0;i<3+Math.ceil(charge*4);i++){
       const a=i*2.4-t*2.7,d=r*(.75+splitmix(i)*.26),phase=(t*1.3+i*.31)%1;
-      const from=point(hero.x,y+.56*phase,hero.z,d,a),to=point(hero.x,y+.54*phase+.14,hero.z,d*.89,a+.2);
-      softRibbon(g,[from[0]-.045,from[1],from[2]],[to[0]-.012,to[1],to[2]],
-        [from[0]+.045,from[1],from[2]],[to[0]+.012,to[1],to[2]],'#ffd399',charge*.58);
+      const from=point(hero.x,y+.85*phase,hero.z,d,a),to=point(hero.x,y+.85*phase+.46,hero.z,d*.67,a+.35);
+      softRibbon(g,[from[0]-.13,from[1],from[2]],[to[0]-.02,to[1],to[2]],
+        [from[0]+.13,from[1],from[2]],[to[0]+.02,to[1],to[2]],'#ffd399',charge*.85);
     }
   }
+  if(hero?.strikeCharge===3&&(hero.attackStage==='strike'||hero.attackStage==='recover')){
+    const fade=clamp(hero.attack),y=hero.mounted?1.68:.98;
+    g.push();g.translate(hero.x,y,hero.z);g.rotateY(hero.angle||0);
+    const w=.81*fade;
+    softRibbon(g,[-w,-.10,-.33],[-.035,.60,1.8],[w,-.10,-.33],[.035,.60,1.8],palettes.gold[3],1.15*fade);
+    g.pop();
+  }
   const visible=visibleEffects(fx);
+  for(const f of visible)if(isDanger(f))warningGlow(g,f);
   const list=visible.filter(f=>luminous.has(f.type)).reverse();
   const active=list.filter(f=>brightSkills.has(f.type)||f.type==='slash').slice(0,16);
   const accents=list.filter(f=>!active.includes(f)).slice(0,13);
   for(const f of [...accents,...active]){
     const p=clamp(f.progress),r=sat(f.radius||.55,.20,4.2),pal=colors(f);
     if(!Number.isFinite(f.x)||!Number.isFinite(f.z))continue;
-    if(spells.has(f.type)){spell(g,f,true);continue}
+    if(spells.has(f.type)){spell(g,f,true,hero);continue}
     if(f.type==='slash'){slash(g,f,true);continue}
     if(f.type==='shock'){shock(g,f,t,true);continue}
-    const transient=f.type==='impact'||f.type==='burst';
+    if(f.type==='burst'){explosion(g,f,pal,true);continue}
+    if(f.type==='trail'){dashTrail(g,f,true);continue}
+    if(f.type==='arrow'||f.type==='bolt'){
+      const heroShot=f.side==='hero',width=heroShot?.23+r*.42:.18,length=heroShot?(f.needle?2.55:1.83):.81;
+      g.push();g.translate(f.x,1.01,f.z);g.rotateY(f.angle||0);
+      softRibbon(g,[-width,0,.16],[-.014,0,-length],[width,.10,.16],[.014,.10,-length],
+        pal[2],heroShot?.89:.37);
+      g.pop();continue;
+    }
+    if(f.type==='frost'&&!f.persistent){
+      halo(g,f.x,.164,f.z,r*(.52+p*.48),pal[3],.83*(1-p),waveRim);
+    }
+    const transient=f.type==='impact';
     const intensity=transient?.90*(1-p)*(1-p)*(.60+.49*clamp(f.weight)):
-      f.type==='fire'?.32+.084*Math.sin(f.x*12+t*11):f.type==='bolt'||f.type==='arrow'?.17:.14*(1-p);
-    halo(g,f.x,.189,f.z,r*(transient?.91+p*.92:f.type==='bolt'?3.0:1.34),pal[2],intensity);
+      f.type==='fire'?.32+.084*Math.sin(f.x*12+t*11):.14*(1-p);
+    halo(g,f.x,.189,f.z,r*(transient?.91+p*.92:1.34),pal[2],intensity);
     if(transient&&p<.34){
       const size=r*(.70+p*.57),offset=f.wall?.38:.96;
       const a=[f.x-size,offset-size*.34,f.z-size*.15],b=[f.x+size,offset+size*.34,f.z+size*.15];
@@ -724,6 +864,8 @@ function marker(c,kind,x,y,r,col,back='#1f333a'){
     line(c,[[-.82,-.07],[.82,-.07]],dark,.17);line(c,[[0,-.15],[0,.19]],dark,.20);
   }else if(kind==='forge'||kind==='workshop'){
     line(c,[[-.49,.66],[.35,-.27]],col,.33);line(c,[[-.16,-.66],[.79,.15]],col,.44);
+  }else if(kind==='resident'){
+    pointPath(c,[[-.9,-.68],[.9,-.68],[.9,.31],[-.12,.31],[-.64,.81],[-.58,.31],[-.9,.31]],col,dark,.15);
   }else if(kind==='journal'){
     pointPath(c,[[-1,-.64],[-.12,-.54],[0,-.37],[.12,-.54],[1,-.64],[1,.49],[.11,.60],[0,.75],[-.12,.60],[-1,.49]],col,dark,.16);
     line(c,[[0,-.35],[0,.51]],dark,.11);

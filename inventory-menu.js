@@ -1,0 +1,222 @@
+import {compareGear,gearSlotNames,gearStats,inventoryItems} from './equipment.js';
+import {artReference,weaponAspects} from './arts.js';
+import {weaponLabels} from './campaign.js';
+import {legends,relics} from './treasures.js';
+
+const quality=['legend','set','epic','rare','common'];
+const glyphs={
+  weapon:'M5 26 21 10m-8 9 9-13 5-2-1 6-12 10m-5-5 8 8m-13 2 3 3',
+  helm:'M5 20v-5a11 11 0 0 1 22 0v5l-6 7-2-7v-3l6-3-9 2-9-2 6 3v3l-2 7z M16 5v10',
+  armor:'m10 5 6 4 6-4 6 5-4 6-3-2 2 12-7 3-7-3 2-12-3 2-4-6z M12 12l4 3 4-3m-8 8 4 2 4-2',
+  belt:'M4 12q12 4 24 0v8q-12 4-24 0z M12 13h8v9h-8z M16 17h3',
+  boots:'m11 5 12 1-3 11 2 4 5 2 1 4H8l-3-3 3-5z M12 11l7 1m-9 3 7 1m-8 7h10',
+  shield:'m16 3 11 4v9c0 6-6 11-11 14C11 27 5 22 5 16V7z M16 7v18m-7-14 7-2 7 2'
+};
+function node(tag,className='',text=''){
+  const el=document.createElement(tag);
+  if(className)el.className=className;
+  if(text)el.textContent=text;
+  return el;
+}
+function button(className,text,click){
+  const el=node('button',className,text);
+  el.type='button';
+  el.onclick=click;
+  return el;
+}
+function icon(slot){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+  svg.setAttribute('viewBox','0 0 32 32');
+  svg.setAttribute('aria-hidden','true');
+  path.setAttribute('d',glyphs[slot]);
+  svg.append(path);
+  return svg;
+}
+function section(title){
+  const el=node('section','kit-section');
+  el.append(node('h3','kit-heading',title));
+  return el;
+}
+function itemName(item){return item.name+(item.level>0?' +'+item.level:'');}
+function gearCell(slot,item,worn,active,onSelect,locked){
+  const label=gearSlotNames[slot],name=item?itemName(item):'빈 슬롯';
+  const el=button('kit-cell','',onSelect);
+  el.title=(worn?'착용 · ':'가방 · ')+label+' · '+name+(item?' · '+item.rarity:'');
+  el.setAttribute('aria-label',el.title);
+  el.setAttribute('aria-pressed',String(active));
+  el.dataset.rarity=item?.rar||'empty';
+  if(worn)el.dataset.slot=slot;
+  if(item){el.dataset.item=item.id;el.draggable=!locked;}
+  el.append(icon(slot),node('span','kit-cell-label',worn?label:name));
+  if(worn&&item)el.append(node('small','kit-worn-name',name));
+  return el;
+}
+
+function inspect(state,items,item,filter,locked,move){
+  const el=section('장비 정보');
+  if(!item){
+    const label=gearSlotNames[filter];
+    el.append(node('p','kit-empty',label?label+' 슬롯이 비어 있습니다. 배낭에서 착용할 장비를 고르세요.':'순례길에서 얻은 장비를 선택하면 옵션을 확인할 수 있습니다.'));
+    return el;
+  }
+  const header=node('div','kit-item-title');
+  header.dataset.rarity=item.rar;
+  header.append(icon(item.slot),node('h4','',itemName(item)));
+  const toggle=button('kit-equip',item.equipped?'장착 해제':'장착하기',()=>move(item,!item.equipped));
+  toggle.disabled=locked;
+  el.append(header,node('small','kit-meta',item.rarity+' · '+item.slotName+' · '+(item.equipped?'착용 중':'배낭')),toggle);
+  if(locked)el.append(node('p','kit-muted','전투가 끝나면 장비를 바꿀 수 있습니다.'));
+  const affixes=node('ul','kit-lines');
+  for(const line of item.affixLines)affixes.append(node('li','',line));
+  el.append(affixes);
+  if(legends[item.legend])el.append(node('p','kit-power',legends[item.legend][1]));
+  const current=items.find(i=>i.slot===item.slot&&i.equipped);
+  const comparison=node('div','kit-compare');
+  comparison.append(node('h5','',item.equipped?'해제 시 변화':current?'교체 · '+itemName(current):'빈 슬롯에 장착 시'));
+  const deltas=compareGear(state,item,{remove:item.equipped});
+  for(const delta of deltas)comparison.append(node('div',delta.up?'gain':'loss',delta.text));
+  if(!deltas.length)comparison.append(node('span','kit-muted','착용 수치 동일'));
+  el.append(comparison);
+  return el;
+}
+
+export function showInventory(root,state,{locked,change,openSkills}){
+  let items,selectedId,slotFilter=null,dragged=null;
+  let grid,details,bagScroll=0;
+  const shell=node('div','kit'),bar=node('div','kit-bar'),layout=node('div','kit-layout');
+  const worn=section('착용 장비'),bag=section('배낭');
+  const sockets=node('div','kit-sockets'),setCount=node('p','kit-set');
+  worn.append(sockets,setCount);
+  const resource=node('span','kit-resources');
+  bar.append(resource,button('kit-link','기술 도감 ›',openSkills));
+  layout.append(worn,bag);
+  shell.append(bar,layout);
+
+  function read(){
+    items=inventoryItems(state).sort((a,b)=>quality.indexOf(a.rar)-quality.indexOf(b.rar)||a.slot.localeCompare(b.slot));
+    setCount.hidden=!items.some(i=>i.rar==='set');
+    if(!setCount.hidden)setCount.textContent='전신갑주 '+gearStats(state).setCount+' / 6 · 2, 4, 6부위 효과';
+  }
+  function select(item,filter){
+    bagScroll=filter===slotFilter?grid.scrollTop:0;
+    selectedId=item?.id;
+    slotFilter=filter;
+    render(true);
+  }
+  function move(item,wear){
+    if(!item||locked()||item.equipped===wear||!change(item.id,wear))return;
+    bagScroll=grid.scrollTop;
+    read();
+    selectedId=item.id;
+    if(slotFilter&&slotFilter!==item.slot)slotFilter=null;
+    render(true);
+  }
+  function render(focus){
+    const selected=items.find(i=>i.id===selectedId);
+    const packed=items.filter(i=>!i.equipped&&(!slotFilter||i.slot===slotFilter));
+    const run=state.run;
+    resource.textContent='골드 '+run.gold+'　·　물약 '+run.potions+'　·　정금 조각 '+(run.goldDust||0);
+    sockets.replaceChildren();
+    let target;
+    for(const slot of Object.keys(gearSlotNames)){
+      const item=items.find(i=>i.equipped&&i.slot===slot);
+      const active=item?item===selected:!selected&&slotFilter===slot;
+      const cell=gearCell(slot,item,true,active,()=>select(item,slot),locked());
+      sockets.append(cell);
+      if(active)target=cell;
+    }
+    const bagHeader=node('div','kit-bag-head');
+    bagHeader.append(node('h3','kit-heading',(slotFilter?gearSlotNames[slotFilter]+' · ':'')+'배낭 '+packed.length));
+    if(slotFilter)bagHeader.append(button('kit-link','전체 보기',()=>select(selected,null)));
+    grid=node('div','kit-pack');
+    for(const item of packed){
+      const cell=gearCell(item.slot,item,false,item===selected,()=>select(item,slotFilter),locked());
+      grid.append(cell);
+      if(item===selected)target=cell;
+    }
+    if(!packed.length)grid.append(node('p','kit-empty',slotFilter?'이 부위의 예비 장비가 없습니다.':'배낭이 비어 있습니다.'));
+    for(let i=packed.length;i<8;i++){
+      const pocket=node('span','kit-pocket');
+      pocket.setAttribute('aria-hidden','true');
+      grid.append(pocket);
+    }
+    bag.replaceChildren(bagHeader,grid);
+    const next=inspect(state,items,selected,slotFilter,locked(),move);
+    if(details)details.replaceWith(next);else layout.append(next);
+    details=next;
+    grid.scrollTop=bagScroll;
+    if(focus)target?.focus({preventScroll:true});
+  }
+
+  shell.ondragstart=event=>{
+    dragged=items.find(i=>i.id===event.target.closest('[data-item]')?.dataset.item);
+    if(!dragged||locked()){event.preventDefault();return;}
+    event.dataTransfer.effectAllowed='move';
+    event.dataTransfer.setData('text/plain',dragged.id);
+  };
+  function destination(target){
+    if(!dragged||locked())return null;
+    if(dragged.equipped&&bag.contains(target))return bag;
+    const slot=target.closest('[data-slot]');
+    return !dragged.equipped&&slot?.dataset.slot===dragged.slot?slot:null;
+  }
+  function clearDrop(){shell.querySelector('.kit-drop')?.classList.remove('kit-drop');}
+  shell.ondragover=event=>{
+    const to=destination(event.target);
+    clearDrop();
+    if(to){event.preventDefault();to.classList.add('kit-drop');}
+  };
+  shell.ondragleave=event=>{if(!shell.contains(event.relatedTarget))clearDrop();};
+  shell.ondragend=()=>{dragged=null;clearDrop();};
+  shell.ondrop=event=>{
+    const to=destination(event.target);
+    if(to){event.preventDefault();move(dragged,to!==bag);}
+    dragged=null;clearDrop();
+  };
+  read();
+  selectedId=(items.find(i=>!i.equipped)||items[0])?.id;
+  function open(){root.replaceChildren(shell);render(false);}
+  open();
+  return open;
+}
+
+export function showSkillReference(root,state,hero,cooldowns){
+  const run=state.run,reference=artReference(run);
+  const aspects=weaponAspects(state),aspect=aspects.find(a=>a.id===hero.aspect)||aspects[0];
+  const summary=section(weaponLabels[run.weapon]+' · '+aspect.name);
+  summary.append(node('div','kit-meta',(run.evolved?'진화':run.weapon==='sword'?'기본':'전직')+' · 고유기 '+hero.skillTier+'단계'),node('p','',aspect.description));
+  if(reference.evolution)summary.append(node('p','kit-power',reference.evolution));
+  const gear=gearStats(state);
+  if(gear.skillDamage)summary.append(node('small','kit-meta','장비 기술 피해 +'+Number((100*gear.skillDamage).toFixed(1))+'%'));
+  const cards=node('div','kit-arts');
+  for(const [index,skill] of reference.skills.entries()){
+    const card=section(skill.name);
+    card.prepend(node('div','kit-meta','고유기 '+(index===0?'Ⅰ':'Ⅱ')+' · 수련 '+skill.rank+'단계'));
+    const seconds=Math.ceil(cooldowns[index]||0);
+    card.append(node('p','',skill.description),node('small','kit-ready',seconds?'재사용까지 '+seconds+'초':'재사용 대기 없음'));
+    if(skill.inscriptionPower>1)card.append(node('small','kit-meta','각인 위력 +'+Math.round(100*(skill.inscriptionPower-1))+'%'));
+    for(const rune of skill.inscriptions){
+      card.append(node('h4','',rune.name+' · '+rune.rank+'단계'),node('p','',rune.description));
+      if(rune.awakening)card.append(node('p','kit-power','각성 · '+rune.awakening));
+    }
+    cards.append(card);
+  }
+  const page=node('div','kit kit-reference');
+  page.append(summary,cards);
+  if(reference.shared.length){
+    const shared=section('공통 수련과 조합');
+    for(const entry of reference.shared){
+      shared.append(node('h4','',entry.name+(entry.rank?' · '+entry.rank+'단계':'')),node('p','',entry.description));
+    }
+    page.append(shared);
+  }
+  const powers=[...new Set(gear.legendPowers)].map(id=>legends[id]);
+  const carried=(run.items||[]).filter(id=>Object.hasOwn(relics,id)).map(id=>relics[id]);
+  if(powers.length||carried.length){
+    const effects=node('details','kit-section');
+    effects.append(node('summary','kit-heading','착용 전설과 소지 유물'));
+    for(const [name,description] of [...powers,...carried])effects.append(node('h4','',name),node('p','',description));
+    page.append(effects);
+  }
+  root.replaceChildren(page);
+}

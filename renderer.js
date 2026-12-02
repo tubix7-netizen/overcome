@@ -82,12 +82,12 @@ class Builder{
   contactShadow(x,z,rx,rz,angle=0,strength=.48){
     this.shadows.push({x,z,rx,rz,angle,strength});
   }
-  glowMesh(points,intensities,color){
+  glowMesh(points,intensities,color,gain=1){
     this.reserve(this.n+points.length*stride);
     const m=this.m,c=rgb(color),out=this.a;
     let k=this.n;
     for(let i=0;i<points.length;i++){
-      const [x,y,z]=points[i],light=intensities[i];
+      const [x,y,z]=points[i],light=intensities[i]*gain;
       out[k++]=m[0]*x+m[3]*y+m[6]*z+m[9];
       out[k++]=m[1]*x+m[4]*y+m[7]*z+m[10];
       out[k++]=m[2]*x+m[5]*y+m[8]*z+m[11];
