@@ -1,7 +1,7 @@
 import {scripture} from './scripture.js';
 
 const area = (name, reference, entry, letter, bosses, kicker='일곱 교회') => ({
-  name, reference, entry, letter, bosses, foe: bosses.join(' · '), kicker
+  name, reference, entry, letter:letter.text, letterReference:letter.reference, bosses, foe:bosses.join(' · '), kicker
 });
 export const CAMPAIGN = {
   ephesus: area('에베소','계 2:1–7','에베소에 보낸 편지',scripture.ephesusLetter,['니골라','거짓 목자']),

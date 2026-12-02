@@ -1,7 +1,9 @@
 // Boss blocking and spoken lines, staged before the first combat wave.
 import {scripture} from './scripture.js';
 
-const confrontation=(speaker,line,answer,actors,opening,reaction)=>({speaker,line,answer,actors,opening,reaction});
+const confrontation=(speaker,line,reading,actors,opening,reaction)=>({
+  speaker,line,answer:reading.text,answerReference:reading.reference,actors,opening,reaction
+});
 export const confrontations={
   ephesus:confrontation('니골라','꺼져 가는 등잔 하나가 무엇을 바꾸겠느냐?',scripture.ephesusReply,['nicolas'],'taunt','anger'),
   smyrna:confrontation('참소의 그림자','네가 지킨 것을 내려놓으면 이 문을 열어 주마.',scripture.smyrnaReply,['congregation'],'lure','anger'),

@@ -8,8 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "WAO-Play.html"
-MODULE_REFERENCE = re.compile(r"""(\bfrom\s*|\bimport\s*)(['"])(\./[^'"]+\.js)\2""")
-LOCAL_STYLE = re.compile(r'(<link rel="stylesheet" href=")((?:\./)?[^"/:]+\.css)("\s*/?>)')
+MODULE_REFERENCE = re.compile(r"""(\bfrom\s*|\bimport\s*)(['"])(\./[^'"?]+\.js)(?:\?[^'"]*)?\2""")
+LOCAL_STYLE = re.compile(r'<link rel="stylesheet" href="((?:\./)?[^"/:?]+\.css)(?:\?[^"\s]*)?"\s*/?>')
 modules = {}
 
 
@@ -54,14 +54,14 @@ def build():
     inline = packed + f'<script type="importmap">{imports}</script>\n<script type="module">import "{entry}";</script>'
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     def inline_css(match):
-        css = (ROOT / match[2]).read_text(encoding="utf-8")
+        css = (ROOT / match[1]).read_text(encoding="utf-8")
         css = re.sub(r"""url\((['"]?)([^'")]+)\1\)""", lambda m: f'url("{resource(m[2])}")', css)
         return "<style>" + css + "</style>"
 
     html, n = LOCAL_STYLE.subn(inline_css, html)
     if not n:
         raise ValueError("Missing game stylesheet")
-    html, n = re.subn(r'<script type="module" src="(?:\./)?app\.js"></script>', lambda m: inline, html)
+    html, n = re.subn(r'<script type="module" src="(?:\./)?app\.js(?:\?[^"\s]*)?"></script>', lambda m: inline, html)
     if n != 1:
         raise ValueError("Missing main module")
     html = re.sub(r'(<img\b[^>]*?\bsrc=")([^"]+)(")', lambda m: m[1]+resource(m[2])+m[3], html)

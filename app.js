@@ -11,11 +11,11 @@ import {createFight} from './fight.js';
 import {drawFx,drawTelegraphs,combatLights,shadow,drawLoot,paintMap,mapDestination,stepFx,drawFxSprites,screenFlash,resetFx,resetCombatLights} from './effects.js';
 import {stepAfterimages,drawAfterimages,resetAfterimages} from './afterimage.js';
 import {stepWorldFx,drawWorldSprites} from './world-vfx.js';
-import {introLength,renderIntro} from './cinema.js';
+import {introLength,renderIntro} from './cinema.js?v=krv1961';
 import {updateVisionArt} from './vision-art.js';
 import {bellLength,renderThirdBell} from './third-bell.js';
-import {endingLength,renderEnding} from './ending.js';
-import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.js';
+import {endingLength,renderEnding} from './ending.js?v=krv1961';
+import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.js?v=krv1961';
 import {migrateLegacySlots} from './legacy.js';
 import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumeQuickPotion,OMENS} from './growth.js';
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
@@ -25,7 +25,7 @@ import {arts,artNames,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
 import {showInventory,showSkillReference} from './inventory-menu.js';
 import {showBazaar,showCamp,showPilgrimEvent} from './pilgrimage-market.js';
 import {campProgress,campRecovery,campRounds,roomRandom} from './pilgrimage-economy.js';
-import {CAMPAIGN,CHURCH_IDS,weaponLabels,EVOLUTION} from './campaign.js';
+import {CAMPAIGN,CHURCH_IDS,weaponLabels,EVOLUTION} from './campaign.js?v=krv1961';
 import {scripture,scriptureAttribution} from './scripture.js';
 import {bindPointerControl,requestLandscape,scenePoint,stickMotion,fitStage} from './landscape.js';
 import {paintPortrait,pilgrimPortraitImage,setPilgrimPortraitImage,setPilgrimPortraitExpression,speakerPortrait,updateBossPortrait} from './portrait.js';
@@ -389,7 +389,7 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   const combatKind=q.event?.status==='active'?ambushKind:q.cleared||q.kind==='event'?'safe':q.kind;
   scene(w,'church',combatKind,d?safePoint(w,d,a,2.05):position?safePoint(w,position):w.spawn,a);
   delete q.combo;delete q.lastKillTime;
-  if(fromGate){const {entry,letter}=CAMPAIGN[church];announce(entry,letter.text,8,{reference:letter.reference})}
+  if(fromGate){const {entry,letter,letterReference}=CAMPAIGN[church];announce(entry,letter,8,{reference:letterReference})}
   else if(q.omen&&!q.cleared){const omen=OMENS[q.omen];if(omen)toast(omen.name+' · '+omen.description,3)}
   if(q.kind==='boss'&&!q.cleared){
     const {speaker,line,opening}=confrontations[church];
@@ -1339,9 +1339,9 @@ function logic(dt){
   if(!sim||transitionAction)return;
   if(bossShot>0){
     const was=bossShot;bossShot=Math.max(0,bossShot-dt);
-    const {speaker,answer,reaction}=confrontations[r().church];
+    const {speaker,answer,answerReference,reaction}=confrontations[r().church];
     if(was>2.6&&bossShot<=2.6)announce(pilgrimName(s),'나는 들은 말씀을 지키겠다.',2.6,{hero:'resolved',other:reaction,partner:speaker});
-    if(!bossShot){announce('인자 같은 이',answer.text,2.6,{reference:answer.reference});resetInput()}return
+    if(!bossShot){announce('인자 같은 이',answer,2.6,{reference:answerReference});resetInput()}return
   }
   if(trial){trial.remaining-=dt;if(trial.remaining<=0){trainingEnd('시련의 시간이 끝났습니다.');return}}
   if(impactPause>0){impactPause=Math.max(0,impactPause-dt);return}
