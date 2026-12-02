@@ -750,7 +750,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const baseHp=boss&&role==='warden'?bossWardenHp:base;
     const maxHp=Math.round(baseHp*(1+.115*rank)*challenge*endurance*(hero.vows?.endurance?1.20:1)*(1+.25*(hero.tribulation||0)));
     const body={id:nextId++,role,x:p.x,z:p.z,angle:facing(p,hero),move:0,phase:Math.random(),attack:0,
-      hit:0,dash:0,charge:0,windup:0,hp:maxHp,maxHp,speed:speed*frenzy*(1.24+.13*challenge),damage:damage*challenge*(1+.075*rank),reach:role==='old_self'&&['bow','scales'].includes(hero.weapon)?7:reach,weapon:role==='old_self'?hero.weapon:undefined,
+      hit:0,dash:0,charge:0,windup:0,hp:maxHp,maxHp,speed:speed*frenzy*(1.24+.13*challenge),damage:damage*challenge*(1+.075*rank),reach:role==='old_self'&&['bow','scales'].includes(hero.weapon)?7:reach,weapon:role==='old_self'?hero.weapon:undefined,gender:role==='old_self'?hero.gender:undefined,
       wind:wind/frenzy,recovery:recovery/(frenzy*(1.12+.14*challenge)),boss,enraged:false,actions:0,windLeft:0,windDuration:1,recover:.40+(nextId%5)*.13+Math.random()*.15,
       hitTime:0,swingTime:0,rushTime:0,aim:0,pattern:'',path:[],repath:0,turn:0};
     if(boss){
@@ -955,7 +955,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         if(beat.kind==='swing')
           arcStrike(p,p.radius,.35,RED,{angle:p.angle,sweep:p.halfAngle*2,weight:.82,combo:e.combo});
         else{
-          effect('burst',p.x,p.z,p.radius,.38,beat.fire?FIRE:VIOLET);
+          effect('burst',p.x,p.z,p.radius,.38,beat.fire?FIRE:VIOLET,{hostile:true});
           if(beat.fire)mechanics.expose('fire',p,p.radius,'enemy',1.2);
         }
         if(dist(p,hero)<=p.radius&&(p.halfAngle===Math.PI||Math.abs(delta(facing(p,hero),p.angle))<=p.halfAngle)
@@ -1053,7 +1053,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     for(const p of e.projectiles)shoot(source,p.angle,'enemy',p.speed,p.damage,p.range,e.wrath?wrathColor:RED,'bolt',p.radius);
     if(e.pattern==='rain'){
       for(const p of e.blastSites){
-        effect('burst',p.x,p.z,2,.42,FIRE);
+        effect('burst',p.x,p.z,2,.42,FIRE,{hostile:true});
         mechanics.expose('fire',p,1.9,'enemy',1.2);
         if(dist(p,hero)<1.9&&freeLine(p,hero))damageHero(e.damage,false,facing(p,hero),3.5);
       }

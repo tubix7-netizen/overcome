@@ -54,6 +54,29 @@ function freshRun(state) {
   };
 }
 
+// The pilgrim chooses a name at the start, but it stays unspoken. It is
+// written in the book of life when the inner self is purified, and only then
+// do others call the pilgrim by it.
+export const PILGRIM_NAME_LIMIT=10;
+export function cleanPilgrimName(value){
+  return String(value??'').normalize('NFC').replace(/[\u0000-\u001f\u007f<>]/g,'').replace(/\s+/g,' ').trim().slice(0,PILGRIM_NAME_LIMIT);
+}
+function normalizePilgrim(raw){
+  if(!record(raw))return null;
+  const name=cleanPilgrimName(raw.name);
+  if(!name)return null;
+  return {gender:raw.gender==='female'?'female':'male',name,written:raw.written===true};
+}
+export function setPilgrim(state,{gender,name}){
+  const pilgrim=normalizePilgrim({gender,name,written:state.pilgrim?.written===true});
+  if(!pilgrim)return false;
+  state.pilgrim=pilgrim;
+  return true;
+}
+// The name others use: '성도' until the name is written in the book of life.
+export function pilgrimName(state){
+  return state?.pilgrim?.written&&state.pilgrim.name?state.pilgrim.name:'성도';
+}
 export function newGame() {
   const state = {version: 2, difficulty:'normal', unlockedDifficulty:'hard', talents: 0, upgradeLevel: 0, promises: []};
   state.run = freshRun(state);
@@ -296,6 +319,7 @@ export function claimPromise(state, id) {
   const area = run.church;
   const isChurch = CHURCH_IDS.includes(area);
   if(isChurch)state.letters=(state.letters||0)+1;
+  if(area==='inner'&&state.pilgrim&&!state.pilgrim.written){state.pilgrim.written=true;run.nameRevealPending=true;}
   (isChurch ? run.clearedChurches : run.clearedFinals).push(area);
   if(isChurch && run.clearedChurches.length===3)run.thirdBellPending=true;
   run.church = null;
@@ -401,6 +425,7 @@ export function normalizeState(raw) {
      || !Number.isFinite(raw.run.hp) || !Number.isFinite(raw.run.maxHp) || raw.run.maxHp<=0) return null;
   const state = {...raw};
   state.version=2;
+  state.pilgrim=normalizePilgrim(raw.pilgrim);
   state.talents=clampInt(state.talents,0,1e8);
   state.upgradeLevel=clampInt(state.upgradeLevel,0,1000);
   state.promises=[...new Set(raw.promises.filter(id=>allGifts.has(id)))];

@@ -17,6 +17,8 @@ function shade(hex, coverage) {
 const FIRE = palettes.fire, GOLD = palettes.gold, CYAN = palettes.cyan, VIOLET = palettes.violet, RED = palettes.red;
 // The aureole of the second sword art is dawn light, apart from the gold of a charged swing.
 const DAWN = ['#1d2b4a', '#3f6fb5', '#8ec5ff', '#d6ecff', '#ffffff'];
+// Hostile power reads as crimson light over black smoke.
+const DREAD = ['#14060c', '#5a1426', '#e0304a', '#ff8a6a', '#ffd9c4'];
 const weaponLight = {sword:GOLD, greatsword:FIRE, bow:CYAN, scales:VIOLET, wand:CYAN};
 const isFire = f => /^#ff9/i.test(f.color || '') || /^#ff[89a]/i.test(f.color || '') && f.side !== 'enemy';
 
@@ -122,6 +124,21 @@ function begin(f) {
       break;
     }
     case 'burst': {
+      if (f.hostile) {
+        const P = f.color && /^#ff9/i.test(f.color) ? FIRE : DREAD;
+        flare(x, .7, z, Math.min(2.4, r*.9), P, {sprite:'spark8', life:.22, k:.9});
+        ringWave(x, z, r*.3, r*2.3, P[2], .36, 1.1);
+        ringWave(x, z, r*.2, r*1.7, P[3], .26, .7, 'ring');
+        spawn({x, y:.135, z, size:r*1.9, end:r*2.1, sprite:'scorch', mode:'d', color:'#0d0508', cover:.6, life:1.4, fadeIn:.03, fade:.8, rot:Math.random()*TAU});
+        smoke(x, .3, z, 6 + r*2, {color:'#1a0b12', cover:.55, radius:[0, r*.6], size:[.8, 1.3], rise:[.4, 1.4], out:[.6, 2]});
+        for (let i = 0; i < 10*budget; i++) {
+          const a = Math.random()*TAU, speed = rand(2, 5);
+          spawn({x, y:.3, z, vx:Math.sin(a)*speed, vy:rand(3, 6), vz:Math.cos(a)*speed, life:rand(.5, .8), size:rand(.14, .26), end:.1,
+            sprite:'debris', color:'#2a1418', cover:.95, gravity:-16, drag:.6, floor:.15, spin:rand(-9, 9), fade:.4});
+        }
+        sparks(x, .4, z, 14, {color:P[4], to:P[2], speed:[3, 8], up:[1.5, 5], size:[.07, .12]});
+        break;
+      }
       flare(x, .7, z, r*1.3, pal, {sprite:'spark8', life:.2});
       ringWave(x, z, r*.3, r*2.35, pal[2], .36, 1.1);
       pool(x, z, r*3, pal[2], .45, .85);
@@ -280,7 +297,7 @@ function frame(f, st, dt) {
       const q = strokeShape(f);
       if (q.head <= q.tail || q.p > .78) break;
       const spin = (f.sweep || 0) >= 6, at = slashPoint(f, q, q.head, q.reach);
-      const rate = (q.hero ? (spin ? 150 : 55*(1 + q.charge*.6)) : 14)*budget;
+      const rate = (q.hero ? (spin ? 150 : 55*(1 + q.charge*.6)) : 32)*budget;
       const n = Math.floor(st.carry = (st.carry || 0) + rate*dt); st.carry -= n;
       const origin = (f.angle || 0) - q.direction*q.sweep*.5, heading = origin + q.direction*q.sweep*q.head + q.direction*Math.PI/2;
       for (let i = 0; i < n; i++) {
@@ -520,6 +537,42 @@ function heroFx(hero, time, dt) {
   }
 }
 
+// Foes gather crimson light into the blow they are winding up, hounds trail
+// smoke, wisps glimmer and leaders shed a slow dark mist.
+const foeAnchors = new WeakMap();
+function foeFx(a, dt) {
+  const size = (a.modelScale || 1)*(a.boss ? 1.5 : 1), y = (a.role === 'wisp' ? .55 : 1.05)*size;
+  const wind = clamp(a.windup);
+  if (wind > .02) {
+    let anchor = foeAnchors.get(a);
+    if (!anchor) { anchor = {strength:14}; foeAnchors.set(a, anchor); }
+    anchor.x = a.x; anchor.z = a.z; anchor.y = y;
+    if (Math.random() < dt*(10 + 30*wind)*budget) {
+      const ang = Math.random()*TAU, d = rand(1, 1.8)*size;
+      spawn({x:a.x + Math.sin(ang)*d, y:y + rand(-.5, .8), z:a.z + Math.cos(ang)*d, vx:Math.cos(ang)*1.2, vz:-Math.sin(ang)*1.2,
+        life:rand(.3, .45), size:rand(.1, .17), end:.04, sprite:'mote', color:DREAD[3], to:DREAD[2], k:.8, pull:anchor, drag:3.5, fadeIn:.3});
+    }
+  }
+  if (a.role === 'shade' && a.move > .3 && Math.random() < dt*9*budget)
+    smoke(a.x, .25, a.z, 1, {color:'#170d1e', cover:.45, radius:[0, .25], size:[.35, .55], rise:[.1, .5], out:[.1, .4], life:[.5, .8]});
+  else if (a.role === 'wisp' && Math.random() < dt*10*budget)
+    motes(a.x, .5, a.z, 1, {color:'#d8e6ff', to:'#7b8bd8', radius:[0, .2], rise:[.2, .8], size:[.1, .18], life:[.4, .7]});
+  if (a.boss && Math.random() < dt*7*budget)
+    smoke(a.x, .3, a.z, 1, {color:'#14070e', cover:.4, radius:[.3, 1*size], size:[.5, .9], rise:[.6, 1.4], out:[.1, .5], life:[.8, 1.2]});
+}
+function drawFoes(sb, actors, t) {
+  for (const a of actors || []) {
+    if (a.ally || a.role === 'hero' || !(a.hp > 0)) continue;
+    const size = (a.modelScale || 1)*(a.boss ? 1.5 : 1), wind = clamp(a.windup);
+    if (a.role === 'wisp') sb.billboard(a.x, .5, a.z, 1.1, 'glow', lit('#8f9fe8', .3 + .1*Math.sin(t*6 + (a.id || 0))));
+    if (wind <= .02) continue;
+    const y = (a.role === 'wisp' ? .55 : 1.05)*size, beat = .7 + .3*Math.sin(t*30);
+    sb.billboard(a.x, y, a.z, (.6 + .9*wind)*size, 'glow', lit('#c8243a', (.1 + .3*wind)*beat));
+    sb.decal(a.x, .16, a.z, (1 + 1.4*wind)*size, 'ring', lit(DREAD[2], .18 + .3*wind), 0);
+    // The last instant before the strike flashes like a drawn blade.
+    if (wind > .82) sb.billboard(a.x, y + .25*size, a.z, (1 + .7*(wind - .82)/.18)*size, 'spark4', lit(DREAD[3], .6*(wind - .82)/.18), t*2);
+  }
+}
 export function stepFx(fx, time, hero, actors = [], quality = 1) {
   budget = quality; impacts = 0;
   if (last === null || time < last - 1e-6 || time - last > 2) {
@@ -542,8 +595,14 @@ export function stepFx(fx, time, hero, actors = [], quality = 1) {
     if (time - tr.gone > .22) trails.delete(id);
   }
   if (hero) heroFx(hero, time, dt);
-  if (dt > 0) for (const a of actors) if (a.ally && a.hp > 0 && Math.random() < dt*12*budget)
-    motes(a.x, .7, a.z, 1, {color:CYAN[4], to:CYAN[2], radius:[0, .3], rise:[.4, 1.2], size:[.12, .2], life:[.4, .7]});
+  if (dt > 0) for (const a of actors) {
+    if (!(a.hp > 0) || a === hero) continue;
+    if (a.ally) {
+      if (Math.random() < dt*12*budget) motes(a.x, .7, a.z, 1, {color:CYAN[4], to:CYAN[2], radius:[0, .3], rise:[.4, 1.2], size:[.12, .2], life:[.4, .7]});
+      continue;
+    }
+    foeFx(a, dt);
+  }
   flash[3] *= Math.exp(-dt*9);
   stepParticles(dt);
 }
@@ -565,7 +624,7 @@ function slashBand(sb, f) {
   const tail = spin ? Math.max(0, q.head - .55) : q.tail, section = q.head - tail;
   if (section <= .002) return;
   const steps = spin ? 30 : 20;
-  const fade = Math.pow(1 - q.p, enemy ? 1.2 : .7)*(enemy ? .5 : 1);
+  const fade = Math.pow(1 - q.p, enemy ? 1 : .7)*(enemy ? .8 : 1);
   const power = (spin ? .95 : .8) + q.charge*.12 + (f.dash ? .15 : 0);
   const reach = q.reach*(f.blade ? 1 : 1.02);
   const wide = Math.min(reach*.45, (.4 + q.weight*.55 + q.charge*.2)*(spin ? 1.25 : 1));
@@ -580,10 +639,10 @@ function slashBand(sb, f) {
     edgeIn.push(slashPoint(f, q, u, reach - .16 - .1*swell, 0));
     const env = Math.pow(s, 1.5)*fade;
     glow.push(lit(pal[2], .85*power*env));
-    dim.push(shade(pal[0], .2*env));
+    dim.push(shade(enemy ? '#1a050b' : pal[0], (enemy ? .45 : .2)*env));
     hot.push(lit(pal[4], 1.05*power*Math.pow(s, 2.2)*fade));
   }
-  if (!enemy) sb.band(outer, inner, dim, 'slash');
+  sb.band(outer, inner, dim, 'slash');
   sb.band(outer, inner, glow, 'slash');
   sb.band(edge, edgeIn, hot, 'trail');
   if (spin) {
@@ -667,8 +726,9 @@ function drawShots(sb, time) {
       crescentHead(sb, tr, tr.x, tr.z, 1, 1);
       sb.billboard(tr.x, 1.1, tr.z, 2.6*tr.radius + .6, 'glow', lit(pal[2], .32));
     } else if (enemy) {
-      sb.billboard(tr.x, tr.y, tr.z, .95, 'glow', lit(RED[2], .9));
-      sb.billboard(tr.x, tr.y, tr.z, .45, 'orb', lit(RED[3], 1.1));
+      sb.billboard(tr.x, tr.y, tr.z, 1.05, 'glow', lit(DREAD[2], .8));
+      sb.billboard(tr.x, tr.y, tr.z, .9, 'spark6', lit(DREAD[3], .9), time*9 + tr.id);
+      sb.billboard(tr.x, tr.y, tr.z, .42, 'orb', lit(DREAD[4], 1));
     } else if (tr.type === 'arrow') {
       const fx = Math.sin(tr.angle), fz = Math.cos(tr.angle);
       sb.axial(tr.x - fx*.35, tr.y, tr.z - fz*.35, fx, 0, fz, .75, .16, 'streak', lit(tr.water ? CYAN[3] : pal[3], 1.3));
@@ -753,7 +813,7 @@ function drawOne(sb, f, t) {
       sb.decal(x, .15, z, r*2.6, 'glow', lit(pal[2], .18*k), 0);
       break;
     }
-    case 'burst': sb.decal(x, .15, z, r*2.4, 'glow', lit(pal[2], .45*(1 - p)**1.5), 0); break;
+    case 'burst': sb.decal(x, .15, z, r*2.4, 'glow', lit(f.hostile ? DREAD[2] : pal[2], .45*(1 - p)**1.5), 0); break;
     case 'radiance': {
       // Eight blades of light lengthen and wheel once around the pilgrim.
       const P = DAWN, grow = 1 - Math.pow(1 - clamp(p*2.2), 3), fade = Math.pow(1 - p, 1.3);
@@ -806,7 +866,8 @@ function drawHero(sb, hero, t) {
   }
 }
 
-export function drawFxSprites(sb, fx, t = 0, hero) {
+export function drawFxSprites(sb, fx, t = 0, hero, actors) {
+  drawFoes(sb, actors, t);
   for (const f of Array.isArray(fx) ? fx : []) {
     if (f.shot || !Number.isFinite(f.x) || !Number.isFinite(f.z)) continue;
     drawOne(sb, f, t);

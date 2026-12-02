@@ -135,6 +135,12 @@ export function ensureGear(state){
   return run;
 }
 export function gearStats(state){return statSum(ensureGear(state));}
+// What the pilgrim visibly wears: slot -> rarity and family of the equipped piece.
+export function equipmentLook(state){
+  const look={};
+  for(const i of wornItems(ensureGear(state)))look[i.slot]={rar:i.rar,family:i.family||null};
+  return look;
+}
 const number=n=>String(Number(n.toFixed(2)));
 const percent=n=>number(100*n)+'%';
 function affixAmount(key,value){

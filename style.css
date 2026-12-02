@@ -688,3 +688,44 @@ html,body{touch-action:manipulation}
 #mobility .dash-meter{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transform:rotate(-90deg)}
 #dashRefill{fill:none;stroke:#9fe7d7;stroke-width:4;stroke-dasharray:100}
 #mobility:not(.refilling) .dash-meter{visibility:hidden}
+
+/* Dialogue portraits: the pilgrim on the left, the one who speaks on the right. */
+.talk-portrait,.talker{display:none}
+#caption.in-world{display:flex;align-items:center;justify-content:center;gap:clamp(8px,2cqw,18px);top:13%;padding:6px 9cqw;
+  background:linear-gradient(90deg,transparent,#0d1826c4 22%,#0d1826c4 78%,transparent)}
+#caption.in-world .dialogue-wrap{flex:0 1 640px;min-width:0;text-align:center}
+#caption.in-world .talk-portrait{display:block;flex:none;width:clamp(52px,12.5cqh,92px);height:auto;aspect-ratio:4/5;border-radius:12px;
+  border:1px solid #e3c99199;box-shadow:0 0 0 2px #0b1320cc,0 4px 14px #050a12aa;transition:filter .2s,transform .2s,opacity .2s;
+  -webkit-mask-image:linear-gradient(#000 78%,#0008);mask-image:linear-gradient(#000 78%,#0008)}
+#caption.in-world .talk-portrait:not(.speaking){filter:grayscale(.65) brightness(.5);transform:scale(.9)}
+#caption.in-world .talk-portrait.speaking{box-shadow:0 0 0 2px #0b1320cc,0 0 16px #f2cf8a66,0 4px 14px #050a12aa}
+#caption.in-world .talk-portrait.absent{visibility:hidden}
+#caption.in-world #captionSpeaker{font-size:clamp(12px,2.1cqh,16px)}
+#panel.conversing .talker{display:block;position:absolute;bottom:0;z-index:0;height:min(84cqh,460px);width:auto;aspect-ratio:4/5;
+  -webkit-mask-image:radial-gradient(ellipse 50% 54% at 50% 46%,#000 62%,transparent 100%);
+  mask-image:radial-gradient(ellipse 50% 54% at 50% 46%,#000 62%,transparent 100%);
+  transition:filter .25s,transform .25s;animation:step-in .3s ease-out both}
+#panel.conversing #panelHero{left:max(var(--edge-x),calc(50% - min(260px,30cqw) - min(84cqh,460px)*.68))}
+#panel.conversing #panelOther{right:max(var(--edge-x),calc(50% - min(260px,30cqw) - min(84cqh,460px)*.68))}
+#panel.conversing .talker:not(.speaking){filter:grayscale(.55) brightness(.5);transform:scale(.95)}
+#panel.conversing .talker.absent{display:none}
+#panel.conversing .panel-frame{width:min(520px,58cqw);z-index:1}
+@keyframes step-in{from{opacity:0;transform:translateY(10px)}to{opacity:1}}
+
+/* Naming: two figures, one name field and a promise about the book of life. */
+#panel.creating .panel-frame{width:min(600px,88cqw)}
+.creation-lead{margin:0 0 10px;color:#d8c7e8;font:italic 500 clamp(13px,2.4cqh,17px)/1.5 var(--serif)}
+.creation-figures{display:flex;gap:clamp(10px,3cqw,22px);justify-content:center;margin:4px 0 12px}
+.figure-choice{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 6px 8px;border-radius:12px;
+  border:1px solid #c9b0e655;background:#1a1528aa;color:#e7dcf5;font:600 clamp(13px,2.2cqh,16px) var(--sans);cursor:pointer;
+  transition:border-color .2s,box-shadow .2s,filter .2s}
+.figure-choice canvas{width:clamp(78px,24cqh,150px);height:auto;aspect-ratio:4/5;border-radius:9px;
+  -webkit-mask-image:radial-gradient(ellipse 70% 80% at 50% 42%,#000 62%,transparent 100%);mask-image:radial-gradient(ellipse 70% 80% at 50% 42%,#000 62%,transparent 100%)}
+.figure-choice:not(.selected){filter:grayscale(.5) brightness(.65)}
+.figure-choice.selected{border-color:#f0d49a;box-shadow:0 0 0 1px #f0d49a88,0 0 18px #e7c27f55}
+.creation-name{display:block;margin:0 auto 8px;max-width:340px}
+.creation-name input{width:100%;box-sizing:border-box;padding:10px 14px;border-radius:8px;border:1px solid #d7bd8a;background:#0f1420e6;
+  color:#fff3d6;font:600 clamp(16px,2.8cqh,20px) var(--serif);text-align:center;letter-spacing:.06em;outline:none;
+  box-shadow:inset 0 2px 6px #0007}
+.creation-name input:focus{border-color:#ffe2a8;box-shadow:inset 0 2px 6px #0007,0 0 12px #f2d29055}
+.creation-note{margin:6px 0 0;color:#b8aac9;font-size:clamp(11px,1.9cqh,13px);line-height:1.5;text-align:center}

@@ -196,6 +196,49 @@ const leaderPalettes={
 };
 const bossColors=Object.fromEntries(Object.entries(leaderPalettes).map(([id,tints])=>[id,{...colors.hero,...tints}]));
 
+// The pilgrim leaves the village in patched homespun. Each equipped piece
+// replaces part of it: the armor family sets the cloth, the rarity the metal.
+const rarityMetal={common:['#8f6c48','#c49c6c'],rare:['#9fb0bb','#e6eef2'],epic:['#8193e0','#d6deff'],
+  legend:['#e0ad52','#fff0bd'],set:['#efcd78','#fffbea']};
+const homespun={coat:'#6b5d4c',sleeve:'#7a6b58',pants:'#38342f',hide:'#4b3d33',belt:'#4b3d33',wrapping:'#9d9483',
+  gold:'#7d6a52',goldLight:'#a89275',metal:'#6f6e69',dark:'#2b2622',mantle:'#6a5643',scarf:'#7d5649',
+  edge:'#b3a385',cloth:'#a39478',inner:'#5e5145'};
+const garb={
+  watchman:{coat:'#38536a',sleeve:'#4d6a80',pants:'#232c3c',dark:'#1a2634',scarf:'#8f3d3a',cloth:'#d9c9a6',mantle:'#7a5a44',inner:'#806558'},
+  scout:{coat:'#3f5f43',sleeve:'#56785a',pants:'#2e3326',dark:'#1f2a1e',scarf:'#b0743c',cloth:'#9fae86',mantle:'#6c5034',inner:'#6d5a3e'},
+  cantor:{coat:'#5a4a86',sleeve:'#d9cfe9',pants:'#2d2a40',dark:'#2a2340',scarf:'#c7a24a',cloth:'#f1ead8',mantle:'#6c5a8a',inner:'#8a76a6'},
+  set:{coat:'#ece5cf',sleeve:'#d8cfb8',pants:'#4a4458',dark:'#5a5040',scarf:'#d9a441',cloth:'#fff6dc',mantle:'#c9a25a',inner:'#b8a27a'}
+};
+const bootLeather={watchman:'#3b3a44',scout:'#6b4a30',cantor:'#7a6650',set:'#e8dcc0'};
+const beltLeather={watchman:'#3f3036',scout:'#6b4a30',cantor:'#5a3f5e',set:'#d9a441'};
+const gearKind=piece=>piece?(piece.rar==='set'?'set':piece.family||'watchman'):null;
+const metalOf=piece=>rarityMetal[piece?.rar]||rarityMetal.common;
+function heroPalette(a){
+  const look=a.look||{},p={...colors.hero,...homespun};
+  const armor=gearKind(look.armor),boots=gearKind(look.boots),belt=gearKind(look.belt);
+  if(armor){
+    const [metal,light]=metalOf(look.armor);
+    Object.assign(p,garb[armor],{gold:metal,goldLight:light,edge:light,metal:armor==='scout'?'#6e5238':metal});
+  }
+  if(boots){
+    p.hide=bootLeather[boots];p.wrapping=boots==='set'?'#fff4d8':'#b9ad98';p.bootTrim=metalOf(look.boots)[0];
+    if(boots==='watchman'||boots==='set')p.greave=metalOf(look.boots)[0];
+  }
+  if(belt){p.belt=beltLeather[belt];p.beltClasp=metalOf(look.belt)[1];}
+  if(a.gender==='female'){p.hair='#3b2622';p.hairLight='#5d3d32';p.lips='#a5564f';}
+  return p;
+}
+// Long hair falls behind the shoulders; the lower rings sit behind the face.
+const longHair=loft([
+  [.44,.120,.110,-.045],[.38,.172,.150,-.055],[.27,.186,.152,-.082],[.13,.176,.118,-.110],
+  [-.02,.164,.092,-.128],[-.17,.150,.074,-.132],[-.32,.122,.058,-.124],[-.44,.074,.040,-.110],[-.50,.016,.012,-.100]
+],16,(p,a,i)=>{
+  if(i>1&&Math.cos(a)>-.25)p[2]=Math.min(p[2],-.055-.018*i);
+  p[0]*=1+.04*Math.sin(a*5+i);
+  return p;
+});
+const shieldFace=loft([[-.04,.86,.86],[-.022,1,1],[.018,1,1],[.036,.90,.90],[.044,.70,.70]],14);
+
 function stroke(a) {
   const attack = clamp(a.attack);
   const segment=clamp(a.attackPhase??a.attackProgress);
@@ -247,8 +290,9 @@ function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted) {
   node(g,[hipX,hY,0],()=>bendSkin(g,pants,p.pants,pants.joint,lower-upper),upper,0,thighRoll);
   node(g,knee,()=>{
     draw(g,longBoot,p.hide,0,-shinLength+.103,0,.96,.91,1,'leather');
+    if(p.greave)draw(g,longBoot,p.greave,0,-shinLength+.15,.012,1.04,.66,1.07,'metal');
     draw(g,bevel,p.wrapping,0,-shinLength+.19,0,.093,.21,.095);
-    draw(g,bevel,p.gold,0,-shinLength+.213,0,.097,.096,.103,'metal');
+    draw(g,bevel,p.bootTrim||p.gold,0,-shinLength+.213,0,.097,.096,.103,'metal');
   },lower,0,0);
   node(g,[footX,y,z],()=>{
     draw(g,footShape,p.hide);
@@ -279,6 +323,8 @@ const handle=loft([[-.185,.031,.029],[-.119,.028,.027],[.001,.024,.023],[.037,.0
 const bowBranch=loft([[.008,.026,.027],[.173,.029,.026,.030],[.31,.024,.023,.038],[.442,.018,.017,-.027],[.54,.009,.010,-.109]],8);
 const finger=loft([[-.058,.014,.019],[-.032,.023,.026],[.020,.021,.021],[.048,.009,.010,.007]],8);
 
+const bladeTints={rare:['#b8c8d2','#3d5468','#eef6fa'],epic:['#8fa6f0','#3b4a8e','#e4eaff'],
+  legend:['#e3bc72','#7b5232','#fff2c8'],set:['#f0ece0','#b89a5a','#ffffff']};
 function weapon(g,p,a,pose) {
   const evolved=a.evolved, edge=evolved?'#f4d6a4':'#cfe2dd';
   if(a.weapon==='bow'){
@@ -320,9 +366,10 @@ function weapon(g,p,a,pose) {
   node(g,[0,.051,0],()=>draw(g,guard,p.gold,0,0,0,1,heavy?1.62:1,1,'metal'),0,.12,Math.PI*.55);
   const length=heavy?1.86:1.38;
   const width=w*(heavy?1.06:.83);
-  draw(g,blade,evolved?'#c29d72':'#8da9b4',0,0,0,width,length,1.23,'metal');
-  draw(g,bladeFuller,evolved?'#795148':'#42566d',0,0,0,width,length,1.28,'metal');
-  draw(g,cuttingEdge,edge,0,0,0,width,length,1.17,'metal');
+  const tint=bladeTints[a.look?.weapon?.rar];
+  draw(g,blade,tint?.[0]||(evolved?'#c29d72':'#8da9b4'),0,0,0,width,length,1.23,'metal');
+  draw(g,bladeFuller,tint?.[1]||(evolved?'#795148':'#42566d'),0,0,0,width,length,1.28,'metal');
+  draw(g,cuttingEdge,tint?.[2]||edge,0,0,0,width,length,1.17,'metal');
   draw(g,bevel,p.dark,0,.046,0,.046,.32,.049,'metal');
   draw(g,clasp,evolved?'#f9eaab':p.goldLight,0,.052,.048,.36,.43,.40,'metal');
 }
@@ -385,9 +432,12 @@ function arm(g,p,a,s,m,cycle,pose,dash){
     up=-.11-receive*.82;
     elbow=-.28-receive*.57;
   }
+  // Plate covers both shoulders for watchmen and the full armor, one for scouts.
+  const armor=a.role==='hero'?gearKind(a.look?.armor):null;
+  const plated=a.role==='hero'?armor==='watchman'||armor==='set'||armor==='scout'&&s<0:s<0;
   node(g,[s*.286,.568,.006],()=>{
     bendSkin(g,sleeveSkin,p.sleeve,-.226,elbow,.016,s*.012);
-    if(s<0) {
+    if(plated) {
       node(g,[s*.021,.018,.002],()=>{
         draw(g,pauldron,p.metal,0,0,0,1,1.03,1,'metal');
         draw(g,pauldronHem,p.gold,0,-.028,0,1.045,.81,1.05,'metal');
@@ -499,6 +549,39 @@ function mantleCloth(g,p,a,t,m,dash,pose){
   }
 }
 
+// Head pieces by family: a nasal helm, a feathered cap, a cantor's circlet,
+// and the winged helmet of salvation for the full armor.
+function helm(g,p,piece){
+  const kind=gearKind(piece),[metal,light]=metalOf(piece);
+  if(kind==='scout'){
+    draw(g,hair,'#56704a',0,.018,-.006,1.09,1.03,1.1);
+    draw(g,crownBand,'#6b4a30',0,.405,0,1.05,.7,1.05,'leather');
+    node(g,[.13,.47,-.09],()=>draw(g,lock,light,0,0,0,1.1,3.4,.8),-.75,.3,-.55);
+  }else if(kind==='cantor'){
+    draw(g,crownBand,metal,0,.415,0,1.02,.55,1.02,'metal');
+    draw(g,clasp,light,0,.43,.162,.36,.42,.4,'metal');
+  }else{
+    draw(g,hair,metal,0,.016,0,1.08,1.0,1.08,'metal');
+    draw(g,crownBand,light,0,.398,0,1.07,.8,1.07,'metal');
+    draw(g,bevel,metal,0,.34,.17,.018,.95,.016,'metal');
+    if(kind==='set'){
+      for(const s of [-1,1])node(g,[s*.16,.40,-.04],()=>draw(g,lock,'#fffaf0',0,0,0,1.1,2.1,.8),-1.05,s*.35,-s*.85);
+      draw(g,clasp,'#ffffff',0,.455,.165,.4,.46,.42,'metal');
+    }else node(g,[0,.53,-.04],()=>draw(g,crestLock,p.scarf,0,0,0,1.6,1.8,1.3),-1.3,0,0);
+  }
+}
+function shieldOnBack(g,p,piece){
+  const kind=gearKind(piece),[metal,light]=metalOf(piece);
+  const face={watchman:'#4f6378',scout:'#7a5a3a',cantor:'#5a4a86',set:'#f3eedf'}[kind]||'#4f6378';
+  const [w,h]=kind==='scout'?[.22,.22]:kind==='cantor'?[.25,.25]:[.27,.36];
+  node(g,[0,.33,-.34],()=>{
+    draw(g,shieldFace,metal,0,0,0,w*1.08,1,h*1.08,'metal');
+    draw(g,shieldFace,face,0,.012,0,w,1,h);
+    if(kind==='set'||kind==='cantor'){
+      g.box(0,.05,0,.04,.02,h*1.3,light);g.box(0,.05,h*.18,w*1.1,.02,.04,light);
+    }else draw(g,sphere,light,0,.05,0,.05,.03,.05,'metal');
+  },Math.PI/2+.08,Math.PI,0);
+}
 function drawHead(g,p,a,caster,t,pose,m) {
   const gaze=clamp(a.turn,-1,1)*.20;
   const breathing=.036*Math.sin(t*2.3)*(1-m);
@@ -512,13 +595,23 @@ function drawHead(g,p,a,caster,t,pose,m) {
         node(g,[s*.12,.229,.055],()=>draw(g,lock,p.sleeve,0,0,0,.7,1.8,.6),-.38,0,s*.18);
       }
     }else{
-      draw(g,face,p.skinLight,0,0,0,1,1,1,'skin');
+      const female=a.gender==='female';
+      draw(g,face,p.skinLight,0,0,0,female?.95:1,1,female?.97:1,'skin');
+      if(female){
+        draw(g,longHair,p.hair);
+        for(const s of [-1,1])node(g,[s*.150,.255,.062],()=>draw(g,lock,s<0?p.hairLight:p.hair,0,0,0,1.15,1.75,.95),-.05,0,s*.10);
+        draw(g,clasp,p.scarf,0,.30,-.178,.55,.5,.5);
+      }
       draw(g,hair,p.hair);
-      node(g,[-.074,.433,.105],()=>draw(g,crestLock,p.hairLight,0,0,0,1.24,.94,.94),-.37,.08,.62);
-      node(g,[.063,.434,.102],()=>draw(g,crestLock,p.hair,0,0,0,1.05,.83,.91),-.30,.18,.74);
+      const helmet=a.role==='hero'?gearKind(a.look?.helm):null;
+      if(!helmet||helmet==='cantor'){
+        node(g,[-.074,.433,.105],()=>draw(g,crestLock,p.hairLight,0,0,0,1.24,.94,.94),-.37,.08,.62);
+        node(g,[.063,.434,.102],()=>draw(g,crestLock,p.hair,0,0,0,1.05,.83,.91),-.30,.18,.74);
+      }
       for(const s of [-1,1])node(g,[s*.152,.234,-.001],()=>{
         draw(g,ear,p.skin,0,0,0,1,1,1,'skin');
       },.13,0,-s*.29);
+      if(a.role==='hero'&&a.look?.helm)helm(g,p,a.look.helm);
       if(bossColors[a.role]){
         draw(g,crownBand,p.gold,0,.432,0,1,1,1,'metal');
         for(const s of [-1,0,1]){
@@ -535,14 +628,16 @@ function drawHead(g,p,a,caster,t,pose,m) {
           if(caster){
             draw(g,eyeShape,p.iris,0,0,0,.86,.52,.84);
           }else{
-            draw(g,eyeShape,p.hair,0,0,0,.99,blink*.81,.79);
-            draw(g,eyeShape,'#eed7b7',0,-.003,.009,.82,blink*.59,.63);
-            draw(g,irisLens,p.iris,side*-.004,-.001,.018,.93,blink*.66,.71);
+            const big=a.gender==='female'?1.12:1;
+            draw(g,eyeShape,p.hair,0,0,0,.99*big,blink*.81*big,.79);
+            if(big>1)draw(g,eyeShape,p.hair,side*.006,.013,.004,1.2,blink*.32,.85);
+            draw(g,eyeShape,'#eed7b7',0,-.003,.009,.82*big,blink*.59*big,.63);
+            draw(g,irisLens,p.iris,side*-.004,-.001,.018,.93*big,blink*.66*big,.71);
           }
         },0,side*.38,tilt);
-        if(!caster)node(g,[eyeX,.355,.136],()=>draw(g,brow,p.hair,0,0,0,1,.95,1),0,side*.33,Math.PI*.5+tilt);
+        if(!caster)node(g,[eyeX,.355,.136],()=>draw(g,brow,p.hair,0,0,0,1,a.gender==='female'?.6:.95,a.gender==='female'?.8:1),0,side*.33,Math.PI*.5+tilt);
       }
-      if(!caster)draw(g,eyeShape,'#784a46',.003,.192,.150,.58,.27,.37);
+      if(!caster)draw(g,eyeShape,p.lips||'#784a46',.003,.192,.150,.58,.27,.37);
     };
     if(g.unink)g.unink(expression);else expression();
   },-.035+m*.109+breathing+pose.lift*.091,gaze-pose.sweep*.39,pose.follow*.064);
@@ -559,9 +654,9 @@ function clothingDetails(g,p,caster,a,t,pose,m){
     }
   }
   draw(g,tunic,p.coat);
-  draw(g,waist,p.hide,0,.035,0,1,1,1,'leather');
-  draw(g,chestLeather,p.hide,0,.094,0,1,.68,1.04);
-  draw(g,clasp,p.gold,.015,.107,.171,.75,.58,.77,'metal');
+  draw(g,waist,p.belt||p.hide,0,.035,0,1,1,1,'leather');
+  draw(g,chestLeather,p.belt||p.hide,0,.094,0,1,.68,1.04);
+  draw(g,clasp,p.beltClasp||p.gold,.015,.107,.171,.75,.58,.77,'metal');
   if(caster) draw(g,mantle,p.cloth,0,-.060,0,.24,3,.17);
   else{
     node(g,[.183,.077,.093],()=>draw(g,pouch,p.hide),0,.42,-.21);
@@ -589,7 +684,7 @@ function feathers(g,t,dash){
 }
 
 export function drawAdventurer(g,a,t){
-  const base=bossColors[a.role]||colors[a.role==='old_self'?'shadow':a.role==='seer'?'oracle':'hero'];
+  const base=a.role==='hero'?heroPalette(a):bossColors[a.role]||colors[a.role==='old_self'?'shadow':a.role==='seer'?'oracle':'hero'];
   const p=a.tint?{...base,cloth:a.tint,iris:a.tint}:base;
   const caster=a.role==='seer';
   if(bossColors[a.role]){const bulk=a.role==='balak'?1.24:1.14;g.scale(bulk,bulk,bulk)}
@@ -617,9 +712,11 @@ export function drawAdventurer(g,a,t){
         leg(g,p,1,hip,phase,m*(1-.65*pose.power),dash,recoil,pose,mounted);
       },0,lowerYaw,0);
       node(g,[0,0,0],()=>{
-        g.scale(1+torsoSquash*.56,1-torsoSquash,1+torsoSquash*.42);
+        const slim=a.gender==='female'?.93:1;
+        g.scale((1+torsoSquash*.56)*slim,1-torsoSquash,(1+torsoSquash*.42)*(a.gender==='female'?.96:1));
         clothingDetails(g,p,caster,a,t,pose,m);
         mantleCloth(g,p,a,t,m,dash,pose);
+        if(a.look?.shield)shieldOnBack(g,p,a.look.shield);
         if(a.wings&&(dash>.035||a.showWings))feathers(g,t,dash);
         drawHead(g,p,a,caster,t,pose,m);
         for(const s of [-1,1])arm(g,p,a,s,m,s*cycles*m*(1-pose.power),pose,dash);

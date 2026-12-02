@@ -16,13 +16,14 @@ import {endingLength,renderEnding} from './ending.js';
 import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.js';
 import {migrateLegacySlots} from './legacy.js';
 import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumePotion,OMENS} from './growth.js';
-import {ensureGear,gearStats,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear} from './equipment.js';
+import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear} from './equipment.js';
 import {sound,enableSound,enableMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
 import {arts,artNames,trainingRank,artPaths,weaponAspects,chooseAspect} from './arts.js';
 import {showInventory,showSkillReference} from './inventory-menu.js';
 import {CAMPAIGN,CHURCH_IDS,weaponLabels,EVOLUTION} from './campaign.js';
 import {bindPointerControl,requestLandscape,scenePoint,stickMotion} from './landscape.js';
-import {loadSlot,saveSlot,deleteSlot,newGame,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,selectDifficulty,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,clearedTravel} from './journey.js';
+import {paintPortrait,speakerPortrait} from './portrait.js';
+import {loadSlot,saveSlot,deleteSlot,newGame,setPilgrim,pilgrimName,cleanPilgrimName,PILGRIM_NAME_LIMIT,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,selectDifficulty,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,clearedTravel} from './journey.js';
 
 const $=id=>document.getElementById(id);
 const screenShape=matchMedia('(orientation: portrait)');
@@ -88,7 +89,7 @@ function action(txt,fn,cls='primary',desc=''){
   b.onclick=()=>{unlockSound();sound('interact');fn()};$('panelActions').append(b);return b
 }
 function panel(kicker,title,text,goBack,tone='default'){
-  display('panel');$('panel').dataset.tone=tone;back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
+  display('panel');$('panel').classList.remove('conversing','creating');$('panel').dataset.tone=tone;back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
   $('panelBody').textContent=text;$('panelActions').replaceChildren();document.querySelector('.panel-card').scrollTop=0;
 }
 function startTitle(){trial=null;transition=0;transitionAction=null;$('sceneFade').style.opacity=0;display('title');visible('toast',false);sim=null;world=null;back=null;refreshTitle()}
@@ -115,7 +116,7 @@ function refreshTitle(){
 }
 function slotDescription(st){
   const destination=st.run.church?churchNames[st.run.church]:'순례자의 쉼터';
-  return destination+' · 정화 '+st.run.clearedChurches.length+'/7 · '+(difficulties[st.difficulty]||'기본');
+  return (st.pilgrim?.name?st.pilgrim.name+' · ':'')+destination+' · 정화 '+st.run.clearedChurches.length+'/7 · '+(difficulties[st.difficulty]||'기본');
 }
 function trueUnlocked(){
   return read('wao-true-unlocked')==='yes'||[1,2,3].some(n=>loadSlot(n)?.unlockedDifficulty==='truth');
@@ -171,7 +172,51 @@ function settings(ret=startTitle){
   if(ret===startTitle)action('기록 삭제',()=>manageRecords(()=>settings(ret)),'secondary');
 }
 function film(){elapsed=0;lastShot=-1;display('film');sound('shore')}
-function endFilm(){if(!s.prologueRead){s.prologueRead=true;save()}resumeSlot()}
+function endFilm(){
+  if(!s.prologueRead){s.prologueRead=true;save()}
+  if(!s.pilgrim){createPilgrim(resumeSlot);return}
+  resumeSlot()
+}
+// At the end of the prologue a voice asks the nameless pilgrim's name.
+function createPilgrim(done){
+  let gender=s.pilgrim?.gender||'male';
+  panel('이름 없는 성도','너의 이름은?','',null,'grace');
+  $('panel').classList.add('creating');
+  const body=$('panelBody'),make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n};
+  const lead=make('p','creation-lead','편지를 들은 성도여, 길을 떠나기 전에 묻노라. 너는 누구이며, 너의 이름은 무엇이냐?');
+  const figures=make('div','creation-figures');
+  const choices=[['male','형제'],['female','자매']].map(([id,label])=>{
+    const button=make('button','figure-choice'),canvas=make('canvas');button.type='button';
+    canvas.width=240;canvas.height=300;button.append(canvas,make('span','',label));
+    button.onclick=()=>{unlockSound();sound('interact');gender=id;refresh()};
+    figures.append(button);
+    return {id,button,canvas};
+  });
+  const field=make('label','creation-name'),input=make('input');
+  Object.assign(input,{type:'text',maxLength:PILGRIM_NAME_LIMIT,placeholder:'이름을 적어 주세요',autocomplete:'off',spellcheck:false,value:s.pilgrim?.name||''});
+  input.setAttribute('enterkeyhint','done');input.setAttribute('aria-label','순례자의 이름');
+  field.append(input);
+  body.append(lead,figures,field,make('p','creation-note','이 이름은 아직 아무도 부르지 않습니다. 생명책에 기록되는 날, 비로소 모두가 이 이름으로 당신을 부를 것입니다.'));
+  const go=action('이 이름으로 길을 떠나기',()=>{
+    if(!setPilgrim(s,{gender,name:input.value}))return;
+    save();sound('gift');done();
+  });
+  function refresh(){
+    for(const c of choices){c.button.classList.toggle('selected',c.id===gender);c.button.setAttribute('aria-pressed',String(c.id===gender))}
+    go.disabled=!cleanPilgrimName(input.value);
+  }
+  input.oninput=refresh;
+  input.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'&&!go.disabled){e.preventDefault();go.click()}};
+  for(const c of choices){try{paintPortrait(c.canvas,{role:'hero',weapon:'sword',gender:c.id,look:{}},c.id==='female'?'#d9adc0':'#a9c4d8',0)}catch{}}
+  refresh();
+}
+// After the inner self is purified the name is written and spoken for the first time.
+function revealName(then){
+  const name=s.pilgrim.name;
+  panel('생명책 · 녹명',name,'“이기는 자는 이와 같이 흰 옷을 입을 것이요 내가 그 이름을 생명책에서 결코 지우지 아니하고 그 이름을 내 아버지 앞과 그의 천사들 앞에서 시인하리라.” (계 3:5)\n\n옛 사람을 벗은 성도의 이름이 생명책에 기록되었습니다. 이제부터 모두가 당신을 '+josa(name,'이라고','라고')+' 부릅니다.',null,'grace');
+  converse('인자 같은 이');$('panelHero').classList.add('speaking');
+  action('이름을 간직하고 나아가기',then);
+}
 function epilogue(){elapsed=0;display('ending');$('caption').classList.remove('in-world');sound('vision')}
 const difficulties={normal:'기본',hard:'하드',truth:'트루모드'};
 function endEpilogue(){
@@ -193,6 +238,7 @@ function skipStory(){
   else if(mode==='film')endFilm();
 }
 function resumeSlot(){
+  if(s.prologueRead&&!s.pilgrim){createPilgrim(resumeSlot);return}
   if(r().thirdBellPending){thirdBell();return}
   if(r().phase==='defeat'){defeat();return}
   if(r().phase==='class'){classes();return}
@@ -202,7 +248,7 @@ function resumeSlot(){
 }
 function heroStats(){
   const gear=gearStats(s),fruit=r().fruitPower||{};
-  return {...growthHero(s),...gear,fruit,items:r().items||[],weapon:r().weapon,
+  return {...growthHero(s),...gear,fruit,items:r().items||[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
     aspect:r().aspects?.[r().weapon]||'origin',modifications:r().modifications||[],vows:r().vows||{},tribulation:r().tribulation||0,
     attackBonus:r().attackBonus+gear.attackBonus,maxHp:r().maxHp,
     speedBonus:gear.speedBonus+.06*(fruit.goodness||0),cooldownReduction:gear.cooldownReduction+.05*(fruit.love||0),
@@ -278,7 +324,29 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   if(q.kind==='boss'&&!q.cleared){const [speaker,line]=confrontations[church];bossShot=4.8;sound('horn');announce(speaker,line,2.2)}
 }
 let bossShot=0;
-function announce(name,text,duration=4){$('captionSpeaker').textContent=name;$('captionText').textContent=text;captionEnd=duration;visible('caption',true);$('caption').classList.add('in-world')}
+function announce(name,text,duration=4){
+  $('captionSpeaker').textContent=name;$('captionText').textContent=text;captionEnd=duration;visible('caption',true);$('caption').classList.add('in-world');
+  if(s)paintTalkers($('captionHero'),$('captionOther'),name);
+}
+// The pilgrim stands on the left, whoever answers on the right; the speaker is lit.
+function heroLook(){return {role:'hero',weapon:r().weapon,evolved:r().evolved,gender:s.pilgrim?.gender||'male',look:equipmentLook(s)}}
+function paintTalkers(left,right,name){
+  try{
+    const who=speakerPortrait(name,s.pilgrim?.written?s.pilgrim.name:null),other=who&&!who.hero?who:null;
+    paintPortrait(left,heroLook(),'#c9b48a',clock);
+    left.classList.toggle('speaking',!!who?.hero);
+    right.classList.toggle('absent',!other);right.classList.toggle('speaking',!!other);
+    if(other)paintPortrait(right,{role:other.role,weapon:'sword'},other.tone,clock);
+  }catch{}
+}
+function converse(name){$('panel').classList.add('conversing');paintTalkers($('panelHero'),$('panelOther'),name)}
+// Korean particles follow the last syllable of the chosen name.
+function josa(word,withFinal,without){
+  const code=word.charCodeAt(word.length-1)-0xac00;
+  return word+(code>=0&&code<11172&&code%28?withFinal:without);
+}
+// Others address the pilgrim by name only after it is written in the book of life.
+function addressed(line){return s.pilgrim?.written?line.replace(/^“/,'“'+s.pilgrim.name+', '):line}
 function fade(fn){if(transitionAction)return;resetInput();transition=.32;transitionAction=fn}
 function through(d){
   if(practice||sim.locked||r().phase==='reward')return;
@@ -438,10 +506,10 @@ function speakToResident(person){
   const run=r();
   person.angle=Math.atan2(hero.x-person.x,hero.z-person.z);
   if(person.service==='forge'){
-    panel('순례자의 마을 · 대장간',person.label,'“쇠가 식기 전에 망치를 들어야지. 이번에 얻은 달란트로 무엇을 단련하겠나?”',returnWorld,'trade');
+    panel('순례자의 마을 · 대장간',person.label,addressed('“쇠가 식기 전에 망치를 들어야지. 이번에 얻은 달란트로 무엇을 단련하겠나?”'),returnWorld,'trade');converse(person.label);
     action('성전 강화',forge,'choice','보유 달란트 '+s.talents);
   }else if(person.service==='training'){
-    panel('순례자의 마을 · 수련장',person.label,'“자, 나무 인형 옆에 서 보세요. 왼손으로 걸음을 옮기면서 오른손으로 기술을 써 보는 거예요.”',returnWorld);
+    panel('순례자의 마을 · 수련장',person.label,addressed('“자, 나무 인형 옆에 서 보세요. 왼손으로 걸음을 옮기면서 오른손으로 기술을 써 보는 거예요.”'),returnWorld);converse(person.label);
     action('수련 시작',trainingStart,'choice','현재 무기 · '+names[run.weapon]);
   }else{
     const next=finalTarget();
@@ -449,7 +517,7 @@ function speakToResident(person){
       next?'“마지막 문이 열렸네. 광장에서 남쪽 길을 따라가게.”':
       run.clearedChurches.length?'“다시 편지를 들고 가는군. 동쪽 다리 너머에서 다음 교회를 고르게.”':
       '“편지를 들고 온 이가 자네로군. 광장에서 동쪽 다리를 건너게. 일곱 교회로 가는 길이 거기서 갈라진다네.”';
-    panel('순례자의 마을 · 광장',person.label,greeting,returnWorld,'journal');
+    panel('순례자의 마을 · 광장',person.label,addressed(greeting),returnWorld,'journal');converse(person.label);
     action('여정 기록 펼치기',journal,'choice','정화한 교회 '+run.clearedChurches.length+' / 7');
   }
   action('인사하고 떠나기',returnWorld,'secondary');
@@ -526,8 +594,10 @@ function finishSanctuary(id){
   const wasEvolved=r().evolved;
   if(!claimPromise(s,id))return;
   if(s.unlockedDifficulty==='truth')write('wao-true-unlocked','yes');
-  sound('gift');save();returnWorld();
-  fade(()=>{
+  sound('gift');save();
+  if(r().nameRevealPending){delete r().nameRevealPending;save();revealName(()=>{returnWorld();proceed()});return}
+  returnWorld();proceed();
+  function proceed(){fade(()=>{
     if(r().thirdBellPending)thirdBell();
     else if(r().phase==='class')classes();
     else if(r().phase==='complete')epilogue();
@@ -535,7 +605,7 @@ function finishSanctuary(id){
       goVillage();
       toast(!wasEvolved&&r().evolved?'고유기 진화 · '+artNames(r().weapon,true).join(' · '):finalTarget()?'마지막 문이 열렸습니다. 남쪽 길을 따라가세요.':'약속을 간직한 채 쉼터로 돌아왔습니다.');
     }
-  });
+  })}
 }
 function dropCue(item){
   const rar=item?.rar;
@@ -999,7 +1069,7 @@ function logic(dt){
   if(!sim||transitionAction)return;
   if(bossShot>0){
     const was=bossShot;bossShot=Math.max(0,bossShot-dt);
-    if(was>2.6&&bossShot<=2.6)announce('성도','나는 들은 말씀을 지키겠다.',2);
+    if(was>2.6&&bossShot<=2.6)announce(pilgrimName(s),'나는 들은 말씀을 지키겠다.',2);
     if(!bossShot){announce('인자 같은 이',confrontations[r().church][2],1.8);resetInput()}return
   }
   if(trial){trial.remaining-=dt;if(trial.remaining<=0){trainingEnd('시련의 시간이 끝났습니다.');return}}
@@ -1078,7 +1148,7 @@ function redraw(dt){
     drawCoins(g,coins);
     drawFx(g,effects,clock)
   },null,null,
-    {sprites:b=>{drawWorldSprites(b,world,clock,fightTime,scene);drawTelegraphs(b,effects,clock);drawFxSprites(b,effects,clock,hero)},ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns()
+    {sprites:b=>{drawWorldSprites(b,world,clock,fightTime,scene);drawTelegraphs(b,effects,clock);drawFxSprites(b,effects,clock,hero,actors)},ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns()
 }
 function loop(ts){
   const dt=Math.min(.055,Math.max(0,(ts-(prev||ts))/1000));prev=ts;
@@ -1106,7 +1176,8 @@ function loop(ts){
       if(elapsed>=bellLength)finishBell();
     }else if(mode==='ending'){
       elapsed+=dt;const cut=renderEnding(gl,elapsed,s.difficulty==='truth');
-      $('captionSpeaker').textContent=cut.speaker;$('captionText').textContent=cut.text;
+      $('captionSpeaker').textContent=cut.speaker;
+      $('captionText').textContent=s.pilgrim?.written?cut.text.replace('이름 없던 성도의 이름이',s.pilgrim.name+'의 이름이'):cut.text;
       if(elapsed>=endingLength)endEpilogue()
     }else if(mode==='world'){
       if(captionEnd>0){captionEnd-=dt;if(captionEnd<=0)visible('caption',false)}

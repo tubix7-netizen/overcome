@@ -347,6 +347,172 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   };
   const lightSpots=[];
   let districtMotion;
+  // Every combat room inside a church raises its own floor plan around the
+  // district landmark: colonnades, cloister walls, pools, chasms and cover.
+  // Each piece is tested first; it is kept only if the doors, the center and
+  // the arrival point stay connected and clear.
+  function raiseStructures(){
+    const pick=seedRandom(church+'-'+id+'-'+kind+'-'+(layoutSeed??'fixed')+'-plan');
+    const lanes=neighbors.map(n=>({x:n.dx*(halfX-.67),z:n.dz*(halfZ-.67)}));
+    const keep=(x,z)=>Math.hypot(x,z)<1.9||Math.hypot(x-0,z-3.85)<1.6||lanes.some(d=>{
+      const len2=d.x*d.x+d.z*d.z,t=Math.max(0,Math.min(1,(x*d.x+z*d.z)/len2));
+      return Math.hypot(x-d.x*t,z-d.z*t)<1.25;
+    });
+    const free=(x,z)=>!keep(x,z)&&canWalk(x,z,.32);
+    function area(x,z,w,d){
+      for(let u=-w/2;u<=w/2+1e-6;u+=Math.max(.3,w/4))for(let v=-d/2;v<=d/2+1e-6;v+=Math.max(.3,d/4))if(!free(x+u,z+v))return false;
+      return true;
+    }
+    function connected(){
+      const s=.5,nx=Math.ceil(halfX*2/s),nz=Math.ceil(halfZ*2/s),seen=new Uint8Array(nx*nz);
+      const cell=(x,z)=>{const i=Math.floor((x+halfX)/s),j=Math.floor((z+halfZ)/s);return i<0||j<0||i>=nx||j>=nz?-1:j*nx+i};
+      const open=c=>canWalk(-halfX+(c%nx+.5)*s,-halfZ+(Math.floor(c/nx)+.5)*s,.42);
+      const start=cell(0,3.85);if(start<0||!open(start))return false;
+      const queue=[start];seen[start]=1;
+      while(queue.length){
+        const c=queue.pop(),i=c%nx,j=Math.floor(c/nx);
+        for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          const ii=i+a,jj=j+b;if(ii<0||jj<0||ii>=nx||jj>=nz)continue;
+          const k=jj*nx+ii;if(!seen[k]&&open(k)){seen[k]=1;queue.push(k)}
+        }
+      }
+      const reach=(x,z)=>{for(const [a,b] of [[0,0],[.5,0],[-.5,0],[0,.5],[0,-.5]]){const c=cell(x+a,z+b);if(c>=0&&seen[c])return true}return false};
+      return reach(0,0)&&neighbors.every(n=>reach(n.dx*(halfX-1.7),n.dz*(halfZ-1.7)));
+    }
+    // Footprints are registered for the test, then rolled back and rebuilt for real.
+    function attempt(footprints,build){
+      for(const f of footprints)if(f.r!==undefined?!area(f.x,f.z,f.r*2,f.r*2):!area(f.x,f.z,f.w,f.d))return false;
+      const before=obstacles.length;
+      for(const f of footprints)obstacles.push(f.r!==undefined?{x:f.x,z:f.z,r:f.r}:{x:f.x,z:f.z,w:f.w,d:f.d});
+      const ok=connected();
+      obstacles.length=before;
+      if(ok)build();
+      return ok;
+    }
+    const X=halfX,Z=halfZ,mirror=pick()<.5?-1:1;
+    const quads=[[1,1],[1,-1],[-1,1],[-1,-1]].sort(()=>pick()-.5);
+    const post=(x,z,h=1.6+pick()*1.1,broken=pick()<.3)=>attempt([{x,z,r:.6}],()=>pillar(x,z,h,broken));
+    const low=(x,z,w,d,h=.62)=>attempt([{x,z,w,d}],()=>wall(x,z,w,d,h));
+    const pool=(x,z,w,d,deep=pick()<.45)=>attempt([{x,z,w:w+.3,d:d+.3}],()=>{
+      waterHole(x,z,w,d,deep?null:{bed:p.edge,surface:'#2f6d7a',foam:'#9fd2d0'});
+      for(const s of [-1,1])if(pick()<.6)g.taper(x+s*(w/2+.18),.32,z-d/2-.12,.14,.1,.62,p.metal,6);
+    });
+    // A raised stone platform; low enough that actors behind it stay in view.
+    const massif=(x,z,w,d)=>attempt([{x,z,w,d}],()=>{
+      const h=.85+pick()*.45;rect(x,z,w,d);
+      g.box(x,.08,z,w+.16,.16,d+.16,p.edge);g.box(x,h/2,z,w,h,d,p.shade);
+      g.box(x,h+.05,z,w+.14,.1,d+.14,p.stone);g.box(x,h*.62,z,w+.02,.05,d+.02,p.metal);
+      for(const [u,v] of [[-1,-1],[1,-1],[-1,1],[1,1]])g.box(x+u*(w/2-.08),h*.5,z+v*(d/2-.08),.2,h+.02,.2,p.edge);
+      const top=pick();
+      if(top<.35)column(g,x,z,1+pick()*1.2,p,true);
+      else if(top<.7){g.taper(x,h+.25,z,.45,.36,.3,p.metal,8);g.taper(x,h+.55,z,.32,.08,.55,p.glow,6)}
+      else for(let k=0;k<3;k++)g.tri([x-.4+k*.4,h+.1,z-.2,x-.2+k*.4,h+.65+pick()*.3,z,x+k*.4,h+.1,z+.2],'#6f8a63');
+    });
+    const plans={
+      colonnade(){
+        const axisX=X>Z;
+        for(const s of [-1,1])for(let k=-2;k<=2;k++){
+          if(axisX)post(k*X*.27,s*Z*.38,2.2+pick()*.6,false);else post(s*X*.38,k*Z*.27,2.2+pick()*.6,false);
+        }
+        if(axisX)g.box(0,.03,0,X*1.3,.02,1.15,p.accent);else g.box(0,.03,0,1.15,.02,Z*1.3,p.accent);
+      },
+      cloister(){
+        for(const [sx,sz] of quads){
+          const cx=sx*X*.44,cz=sz*Z*.44;
+          low(cx,cz-sz*1.05,.5,2.4,1.0);low(cx-sx*1.05,cz,2.4,.5,1.0);
+          post(cx,cz,2.3,false);
+        }
+      },
+      massifs(){
+        for(const [sx,sz] of quads.slice(0,2+Math.floor(pick()*2))){
+          const w=1.9+pick()*1.3,d=1.7+pick()*1.2;
+          massif(sx*X*(.42+pick()*.12),sz*Z*(.4+pick()*.12),w,d);
+        }
+      },
+      pools(){
+        for(const [sx,sz] of quads.slice(0,2+Math.floor(pick()*2)))
+          pool(sx*X*(.44+pick()*.1),sz*Z*(.4+pick()*.1),X*(.2+pick()*.1),Z*(.17+pick()*.1));
+      },
+      ring(){
+        const n=10;
+        for(let k=0;k<n;k++){const a=k*Math.PI*2/n+.31;post(Math.sin(a)*X*.54,Math.cos(a)*Z*.54,1.4+pick()*1.4)}
+        for(let k=0;k<24;k++){
+          const a=k*Math.PI/12,x=Math.sin(a)*X*.54,z=Math.cos(a)*Z*.54;
+          if(!keep(x,z)&&canWalk(x,z,.2))g.box(x,.028,z,.42,.016,.12,p.metal);
+        }
+      },
+      split(){
+        // Two long walls cut the floor into bands joined through the door lanes.
+        const along=X>Z;
+        for(const s of [-1,1]){
+          const at=s*(along?Z:X)*(.3+pick()*.08);
+          for(const t of [-.62,-.38,.38,.62]){
+            const u=t*(along?X:Z);
+            if(along)low(u,at,(along?X:Z)*.24,.5,.9);else low(at,u,.5,(along?X:Z)*.24,.9);
+          }
+        }
+      },
+      pitfield(){
+        for(let k=0;k<7;k++){
+          const [sx,sz]=quads[k%4],w=1.1+pick()*.8,d=1+pick()*.8;
+          pool(sx*X*(.3+pick()*.35),sz*Z*(.3+pick()*.35),w,d,true);
+        }
+      },
+      diagonal(){
+        for(const [sx,sz] of quads.slice(0,2+Math.floor(pick()*3))){
+          const cx=sx*X*.42,cz=sz*Z*.42,len=Math.min(X,Z)*.55,ang=Math.atan2(sx*X,sz*Z)+Math.PI/2*(pick()<.5?0:1);
+          const ux=Math.sin(ang)*len/2,uz=Math.cos(ang)*len/2;
+          const points=[-1,-.5,0,.5,1].map(t=>({x:cx+ux*t,z:cz+uz*t,r:.42}));
+          attempt(points,()=>{
+            segment(cx-ux,cz-uz,cx+ux,cz+uz,.32);
+            g.push();g.translate(cx,0,cz);g.rotateY(ang);
+            g.box(0,.45,0,.5,.9,len,p.shade);g.box(0,.94,0,.62,.1,len+.1,p.stone);g.box(0,.6,0,.52,.05,len*.98,p.metal);
+            g.pop();
+          });
+        }
+      },
+      barricades(){
+        for(let k=0;k<7;k++){
+          const [sx,sz]=quads[k%4],x=sx*X*(.25+pick()*.4),z=sz*Z*(.25+pick()*.4);
+          if(pick()<.5)low(x,z,1.6+pick()*.9,.45,.55+pick()*.25);else low(x,z,.45,1.6+pick()*.9,.55+pick()*.25);
+        }
+        for(let k=0;k<4;k++){
+          const [sx,sz]=quads[k],x=sx*X*(.3+pick()*.35),z=sz*Z*(.3+pick()*.35);
+          attempt([{x,z,w:.62,d:.52}],()=>{rect(x,z,.62,.52);g.box(x,.27,z,.6,.5,.5,'#5a4338');g.box(x,.53,z,.64,.05,.54,'#8a6a4e')});
+        }
+      },
+      garden(){
+        for(const [sx,sz] of quads){
+          const x=sx*X*(.36+pick()*.18),z=sz*Z*(.36+pick()*.18),w=1.8+pick()*.8,d=.8;
+          attempt([{x,z,w,d}],()=>{
+            rect(x,z,w,d);g.box(x,.2,z,w,.4,d,p.edge);g.box(x,.41,z,w-.12,.04,d-.12,'#4a3a2c');
+            for(let k=0;k<5;k++){const u=x-w/2+.2+k*(w-.4)/4;g.tri([u-.16,.42,z,u,.82+pick()*.4,z+.05,u+.16,.42,z],k%2?'#6f8a63':'#87a06c')}
+          });
+        }
+      },
+      obelisks(){
+        for(const [sx,sz] of quads){
+          const x=sx*X*.5,z=sz*Z*.46;
+          attempt([{x,z,r:.62}],()=>{
+            disk(x,z,.55);
+            g.taper(x,.16,z,.62,.55,.32,p.stone,4);g.taper(x,1.45,z,.34,.16,2.3,p.shade,4);
+            g.taper(x,2.72,z,.17,.01,.42,p.glow,4);
+          });
+          if(pick()<.5)lamp(x*.6,z*.6,5.4);
+        }
+      }
+    };
+    // Mid-boss floors keep wide lanes for the warden; only light motifs stand there.
+    const majors=kind==='mid'?['ring','obelisks','garden']:['colonnade','cloister','massifs','pools','ring','split','pitfield','diagonal'];
+    const minors=['barricades','obelisks','garden','pitfield','ring'];
+    const first=majors[Math.floor(pick()*majors.length)];
+    plans[first]();
+    // Most rooms add a lighter second motif in the remaining space.
+    if(kind!=='mid'&&pick()<.75){
+      const extras=minors.filter(n=>n!==first);
+      plans[extras[Math.floor(pick()*extras.length)]]();
+    }
+  }
   function lamp(x,z,reach=6.2){
     if(!canWalk(x,z,.40)||doors.some(d=>Math.hypot(d.x-x,d.z-z)<2.0))return;
     brazier(g,x,z,p);lightSpots.push({x,z,y:.95,radius:reach});disk(x,z,.34);
@@ -497,6 +663,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   } else {
     if(court){
       districtMotion=buildChurch(design,g,p,court,wrath,{rect,disk,segment,waterHole});
+      if(combat&&kind!=='boss')raiseStructures();
     }else if(combat){
       if(church==='inner'&&(layoutSeed===undefined||kind==='boss'||shape%2===0)){
         // Mirrored recesses form a double corridor, preserving outward axial routes.
