@@ -24,10 +24,37 @@
   <symbol id="ico-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
 <symbol id="ico-full" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
   <symbol id="ico-hand" viewBox="0 0 24 24"><path d="M7 12V8c0-2 3-2 3 0V4.5c0-2 3-2 3 0V8c0-2 3-2 3 0v1c0-2 3-2 3 0v6c0 4-2 6-6 6-3 0-4-1-6-3l-4-4c-1.5-1.5.5-3 2-2l2 1Z"/></symbol>
+  <symbol id="ico-potion-heal" viewBox="0 0 24 24"><path fill="var(--potion-liquid,#c65e62)" stroke="none" d="M5.9 13.4c2.1-1.1 3.8-1.2 6.1-.1s4 1 6.1.1c.5 1.2.9 2.3.9 3.5 0 2.5-1.9 4-4.5 4h-5C6.9 20.9 5 19.4 5 16.9c0-1.3.4-2.4.9-3.5Z"/><path d="M9 3h6m-5 1v5l-3.8 3.7A5.9 5.9 0 0 0 4.5 17 4.5 4.5 0 0 0 9 21.5h6a4.5 4.5 0 0 0 4.5-4.5c0-1.7-.6-3.1-1.7-4.3L14 9V4m-4 2h4m-2 8v5m-2.5-2.5h5"/></symbol>
+  <symbol id="ico-potion-ward" viewBox="0 0 24 24"><path fill="var(--potion-liquid,#358fa1)" stroke="none" d="m5 13 7-1.9 7 1.9v3.3c0 2.9-4.3 5-7 5.7-2.7-.7-7-2.8-7-5.7Z"/><path d="M9 3h6m-5 1v4l-5.2 3.4v4.9c0 2.7 4.6 5.1 7.2 5.7 2.6-.6 7.2-3 7.2-5.7v-4.9L14 8V4m-4 2h4m-2 7 3.1 1.1v1.8c0 1.4-2 2.6-3.1 3-1.1-.4-3.1-1.6-3.1-3v-1.8z"/></symbol>
 </defs></svg>
+
+<template id="pilgrimPortraits">
+<img data-pilgrim="male" src="art/pilgrim-brother.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="female" src="art/pilgrim-sister.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="male" data-outfit="watchman" src="art/pilgrim-brother-watchman.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="male" data-outfit="scout" src="art/pilgrim-brother-scout.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="male" data-outfit="cantor" src="art/pilgrim-brother-cantor.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="male" data-outfit="set" src="art/pilgrim-brother-set.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="female" data-outfit="watchman" src="art/pilgrim-sister-watchman.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="female" data-outfit="scout" src="art/pilgrim-sister-scout.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="female" data-outfit="cantor" src="art/pilgrim-sister-cantor.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="female" data-outfit="set" src="art/pilgrim-sister-set.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="male" data-expression="alert" src="art/pilgrim-brother-alert.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="male" data-expression="resolved" src="art/pilgrim-brother-resolved.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="female" data-expression="alert" src="art/pilgrim-sister-alert.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="female" data-expression="resolved" src="art/pilgrim-sister-resolved.webp" alt="" width="480" height="600" decoding="async">
+</template>
+
+<template id="villagePortraits">
+<img data-npc="ezra" src="art/village-ezra.webp" width="480" height="600" alt="" decoding="async">
+<img data-npc="uri" src="art/village-uri.webp" width="480" height="600" alt="" decoding="async">
+<img data-npc="hananiah" src="art/village-hananiah.webp" width="480" height="600" alt="" decoding="async">
+<img data-npc="guard" src="art/village-guard.webp" width="480" height="600" alt="" decoding="async">
+</template>
 
 <main id="game">
 <canvas id="gameCanvas" aria-label="3D 순례 세계"></canvas>
+<div id="vitalsFx" aria-hidden="true" hidden></div>
 <section id="title" aria-label="타이틀">
 <div class="cover" aria-hidden="true">
 <img src="art/pilgrim-gate.webp" alt="" width="1440" height="810" decoding="async" fetchpriority="high">
@@ -47,7 +74,7 @@
 </section>
 <section id="hud" hidden aria-label="순례 상태">
 <div class="hero-status"><div class="location-line"><small class="location-gem" aria-hidden="true">◆</small><strong id="area"></strong></div>
-<div class="hp-line"><div class="health-meter"><i id="hpFill"></i></div><span id="hpText"></span></div><span id="status"></span>
+<div class="hp-line"><div class="health-meter"><i id="hpFill"></i></div><span id="hpText"></span><small id="criticalHp" role="status" hidden>위험</small></div><span id="status"></span>
 <div id="bossVital" hidden aria-hidden="true"><i></i></div></div>
 <div id="guidance"><p id="objective"></p></div>
 <div class="navigation"><canvas id="mapMini" width="116" height="80" role="button" tabindex="0" aria-label="지도 펼치기"></canvas>
@@ -60,10 +87,10 @@
 <div class="right-controls">
 <div id="actionHint" hidden></div>
 <div class="skill-pad">
-<button id="potion" class="potion-button" aria-label="회복 물약">물약</button>
+<button id="potion" class="potion-button" data-potion="heal" aria-label="회복 물약"><svg class="icon" aria-hidden="true"><use href="#ico-potion-heal"/></svg></button>
 <button id="mount" class="mount-button" type="button" aria-pressed="false" hidden>말 타기</button>
 <button id="skill1" class="skill-button" aria-label="첫 번째 기술"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button>
-<button id="skill2" class="skill-button" aria-label="두 번째 기술"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button>
+<button id="skill2" class="skill-button utility-button" aria-label="보조 고유기"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button>
 </div>
 <div class="action-pad">
 <button id="pickup" type="button" class="pickup-button" hidden>줍기</button>
@@ -72,10 +99,10 @@
 </div>
 </div>
 </section>
-<section id="caption" hidden aria-live="polite" aria-label="대사"><canvas id="captionHero" class="talk-portrait" width="240" height="300" aria-hidden="true"></canvas><div class="dialogue-wrap"><div id="captionSpeaker"></div><div id="captionText"></div></div><canvas id="captionOther" class="talk-portrait" width="240" height="300" aria-hidden="true"></canvas></section>
+<section id="caption" hidden aria-live="polite" aria-label="대사"><span class="talk-portrait hero-portrait"><img id="captionHero" width="240" height="300" alt="" decoding="async"><img class="portrait-expression" width="240" height="300" alt="" decoding="async" hidden></span><div class="dialogue-wrap"><div id="captionSpeaker"></div><div id="captionText"></div></div><canvas id="captionOther" class="talk-portrait" width="240" height="300" aria-hidden="true"></canvas><img id="captionNpc" class="talk-portrait npc-portrait" width="240" height="300" alt="" decoding="async" hidden></section>
 <button id="skip" hidden class="screen-action">건너뛰기</button>
 <div id="toast" role="status" hidden></div>
-<section id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="panelTitle"><canvas id="panelHero" class="talker" width="240" height="300" aria-hidden="true"></canvas><canvas id="panelOther" class="talker" width="240" height="300" aria-hidden="true"></canvas><div class="panel-frame"><div class="panel-card">
+<section id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="panelTitle"><span class="talker hero-portrait"><img id="panelHero" width="240" height="300" alt="" decoding="async"><img class="portrait-expression" width="240" height="300" alt="" decoding="async" hidden></span><canvas id="panelOther" class="talker" width="240" height="300" aria-hidden="true"></canvas><img id="panelNpc" class="talker npc-portrait" width="240" height="300" alt="" decoding="async" hidden><div class="panel-frame"><div class="panel-card">
 <div class="panel-top"><span id="panelKicker"></span><button id="panelBack" class="screen-action" aria-label="뒤로"><svg class="icon"><use href="#ico-back"/></svg></button></div>
 <h2 id="panelTitle"></h2><div id="panelBody"></div><div id="panelActions"></div>
 </div></div></section>

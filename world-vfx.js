@@ -225,8 +225,45 @@ function marks(sb, list, t) {
   }
 }
 
+const liquidColors={
+  water:['#326476','#a4d9dc'],wine:['#693247','#d7999f'],oil:['#825c38','#caae79'],frost:['#64889b','#c9e1e8']
+};
+function liquids(sb,world,fx,t){
+  for(const {x,z,w,d,water} of world.waterBasins||[]){
+    for(let i=0;i<3;i++){
+      const wave=(t*.42+i/3)%1;
+      const u=x+Math.sin(i*1.77+t*.38)*w*.12,v=z+d*(.69*wave-.345);
+      sb.decal(u,-.371,v,w*(.46+.24*wave),'waterSheen',lit(water.foam,.065*Math.sin(Math.PI*wave)),0,d*.115);
+      if(water.warm&&i<2){
+        sb.billboard(u,-.31+wave*.53,v,w*(.28+.24*wave),'smoke',paint(water.foam,.14*Math.sin(Math.PI*wave)),wave-.48,.59);
+      }
+    }
+  }
+  for(const {x,y,z,radius} of world.dyeVats||[]){
+    const phase=((t*.45+x*.23+z*.19)%1+1)%1;
+    const glow=world.wrath?'#ddb19a':'#d1a2c4';
+    sb.decal(x,y,z,radius*(.77+.81*phase),'waterRipple',lit(glow,.12*(1-phase)),0);
+    sb.decal(x+.10*radius*Math.sin(phase*TAU),y+.004,z-.16*radius,radius*1.14,'waterSheen',lit(glow,.085),0,radius*.37);
+  }
+  for(const f of fx||[]){
+    if(!f.persistent||!['water','oil','frost'].includes(f.type))continue;
+    const material=f.type==='water'?f.liquid||'water':f.type;
+    const [body,shine]=liquidColors[material]||liquidColors.water;
+    const age=clamp((f.surfaceAge??1)/.49),growth=.31+.69*(1-(1-age)**2);
+    const {x,z,radius}=f,heading=(x*1.91+z*.89)%TAU,size=radius*2.13*growth;
+    sb.decal(x,.082,z,size,'liquid',paint(body,f.type==='frost'?.78:.68),heading,size*.9);
+    const phase=((t*.61+x*.36-z*.23)%1+1)%1;
+    sb.decal(x+.09*size*Math.sin(phase*TAU),.086,z-.12*size,size*.74,'waterSheen',lit(shine,.105),heading,size*.42);
+    if(f.type!=='frost'){
+      const spread=radius*growth*(.63+1.23*phase);
+      sb.decal(x,.089,z,spread,'waterRipple',lit(shine,.11*(1-phase)),heading,spread*.88);
+    }
+  }
+}
+
 export function drawWorldSprites(sb, world, t, time, scene = {}) {
   if (!world) return;
+  liquids(sb, world, scene.effects, t);
   lamps(sb, world, t);
   doors(sb, world, t, scene.locked);
   hazards(sb, world, time, t);

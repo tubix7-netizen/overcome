@@ -15,16 +15,43 @@ export const relics={
   clay:['토기 조각','벽에 부딪힌 적에게 주는 충돌 피해가 두 배가 됩니다.'],
   staff:['목자의 지팡이','생명이 절반 이하일 때 빛 조각을 더 멀리서 흡수합니다.'],
   pearl:['값진 진주','보물 창고를 열 때 골드 20을 추가로 얻습니다.'],
-  pitcher:['기름병','물약을 쓸 때 최대 생명의 10%를 더 회복합니다.'],
+  pitcher:['기름병','회복 물약을 쓸 때 최대 생명의 10%를 더 회복합니다.'],
   plumb:['다림줄','움직이지 않고 놓은 3단계 모아치기의 피해가 20% 증가합니다.'],
   hyssop:['우슬초','서리 고리로 냉각된 적이 1초 더 느려집니다.'],
   sandal:['순례자의 신','대시 후 누른 채 달리는 속도가 12% 증가합니다.'],
   lampstand:['작은 등대','두 번째 기술을 쓸 때 성도 발밑에 지연 폭발이 생깁니다.']
 };
-export function drawRelics(owned=[],random=Math.random){
-  const pool=Object.keys(relics).filter(id=>!owned.includes(id)),choices=[];
-  while(choices.length<3&&pool.length)choices.push(pool.splice(Math.floor(random()*pool.length),1)[0]);
-  return choices;
+export function drawRelic(owned=[],random=Math.random){
+  const carried=Array.isArray(owned)?owned:[];
+  const pool=Object.keys(relics).filter(id=>!carried.includes(id));
+  return pool.length?pool[Math.floor(random()*pool.length)]:null;
+}
+export function hasRelicChest(room){
+  return !!(room?.relicDrop||room?.relicChestGold||Array.isArray(room?.relicChoices)&&room.relicChoices.length);
+}
+export function stockRelicChest(run,room,random=Math.random,fallback=true){
+  if(room.relicChestOpened||hasRelicChest(room))return hasRelicChest(room);
+  const id=drawRelic(run.items,random);
+  if(id)room.relicDrop=id;
+  else if(fallback)room.relicChestGold=true;
+  return hasRelicChest(room);
+}
+export function claimRelicChest(run,room){
+  if(!hasRelicChest(room))return null;
+  if(!Array.isArray(run.items))run.items=[];
+  const formerChoices=Array.isArray(room.relicChoices)?room.relicChoices:[];
+  const id=[room.relicDrop,...formerChoices].find(key=>Object.hasOwn(relics,key)&&!run.items.includes(key));
+  delete room.relicChoices;
+  delete room.relicDrop;
+  delete room.relicChestGold;
+  room.relicChestOpened=true;
+  if(id){
+    run.items.push(id);
+    return {id};
+  }
+  const gold=40;
+  run.gold=(run.gold||0)+gold;
+  return {gold};
 }
 export const legends={
   mantle:['엘리야의 겉옷','둘째 고유기 시전 지점에 0.4초 뒤 반경 3.5m 추가 충격파.'],
@@ -38,5 +65,5 @@ export const legends={
   reed:['갈대의 인장','자신이 쏘는 투사체에 기본 관통 +1 (영의 탄환 제외).'],
   kiln:['풀무의 신','대시 공격에 맞은 자리에서 화염 폭발.'],
   spirit:['문지기의 등불','첫 번째 기술 사용 시 호위령 하나 소환.'],
-  balm:['길르앗의 향유','물약을 사용하면 1초간 무적.']
+  balm:['길르앗의 향유','회복 물약을 사용하면 1초간 무적.']
 };

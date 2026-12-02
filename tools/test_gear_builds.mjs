@@ -129,6 +129,52 @@ for(const weapon of ['sword','bow','wand','scales']){
   const base=fight(build(weapon,'cantor',0));
   assert(base.sim.useSkill(1));tick(base.sim,9);assert(!base.sim.fx.some(f=>f.type==='frost'));
 }
+
+// The second art changes the battlefield or how the pilgrim acts. No starter
+// utility deals damage on cast, even with an enemy inside its visible radius.
+for(const weapon of ['sword','greatsword','bow','wand','scales']){
+  const {sim,hero}=fight(build(weapon,'watchman',0),'normal');
+  const [target]=targets(sim,hero,[1.8]);
+  assert(sim.useSkill(1));tick(sim,35);
+  assert.equal(target.hp,500,weapon+' utility cast');
+  assert.equal(hero.utility.kind,weapon);
+  assert(sim.hud().utilityTime>0);
+  if(weapon==='greatsword')assert(hero.aegisUntil>sim.elapsed);
+  if(weapon==='wand')assert(hero.utility.defense>0&&hero.utility.radius>0);
+  if(weapon==='scales')assert(hero.utility.slow>0&&Math.hypot(hero.utility.x-target.x,hero.utility.z-target.z)<.1);
+  tick(sim,300);
+  assert.equal(sim.hud().utilityTime,0,weapon+' utility expires');
+}
+{
+  const damage=[];
+  for(const form of [null,'fire','frost']){
+    const artTraining=form==='frost'?{'second-frost':1}:{};
+    const {sim,hero}=fight(build('sword','watchman',0),'normal',{artTraining});
+    const [target]=targets(sim,hero,[2.2]);
+    if(form){assert(sim.useSkill(1));tick(sim,18);assert.equal(hero.utility.frost,form==='frost')}
+    sim.attackDown();sim.attackUp();tick(sim,18);
+    damage.push(500-target.hp);
+    assert.equal(target.chill>0,form==='frost');
+  }
+  assert(damage[1]>damage[0]&&damage[2]>damage[0]);
+}
+{
+  const {sim}=fight(build('bow','scout',0));
+  const full=sim.hud().dashCharges;
+  sim.mobilityDown();sim.mobilityUp();assert.equal(sim.hud().dashCharges,full-1);
+  assert(sim.useSkill(1));tick(sim,7);assert.equal(sim.hud().dashCharges,full);
+}
+{
+  const hit=[];
+  for(const ward of [false,true]){
+    const hero={x:0,z:0,maxHp:100};
+    const sim=createFight({hero,room:{...arena,hazards:[{x:0,z:0,r:9,period:1,offset:.95}]},onHit:event=>hit.push(event.damage)});
+    if(ward){sim.onPotion('ward');close(sim.hud().potionWard,5)}
+    for(let i=0;i<250&&hit.length<(ward?2:1);i++)tick(sim,1);
+    if(ward){tick(sim,301);assert.equal(sim.hud().potionWard,0)}
+  }
+  assert.deepEqual(hit.slice(0,2),[9,6]);
+}
 for(const family of Object.keys(gearFamilies)){
   const f=gearFamilies[family],b=newGame();
   b.run.inventory=['weapon','armor','helm','boots','belt','shield'].map((slot,i)=>({...piece('g'+i,slot,family),level:5,temperedFrom:0}));

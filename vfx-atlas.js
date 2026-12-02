@@ -11,7 +11,8 @@ const layout = {
   hex:[0,2,1], snow:[1,2,1], debris:[2,2,1], drop:[3,2,1], cross:[4,2,1], scorch:[5,2,1], petal:[6,2,1], burst:[7,2,1],
   trail:[0,3,1], slash:[1,3,1], bolt:[2,3,1], fan:[3,3,1], comet:[4,3,1], tear:[5,3,1], mote:[6,3,1], lens:[7,3,1],
   seal:[0,4,2], halo:[2,4,2], sun:[4,4,2], rune:[6,4,2],
-  chev:[0,6,1], lane:[1,6,1], zone:[2,6,1], warn:[3,6,1], spark6:[5,6,1], bubble:[6,6,1], swirl:[7,6,1]
+  chev:[0,6,1], lane:[1,6,1], zone:[2,6,1], warn:[3,6,1], liquid:[4,6,1], spark6:[5,6,1], bubble:[6,6,1], swirl:[7,6,1],
+  waterSheen:[0,7,1], waterRipple:[1,7,1]
 };
 export const SPRITES = {};
 for (const [name, [c, r, span]] of Object.entries(layout)) {
@@ -260,6 +261,24 @@ function paintFunctions(out) {
     const d = Math.hypot(x, y), a = Math.atan2(y, x);
     const arm = Math.pow(.5 + .5*Math.cos(3*a + d*7), 6)*Math.pow(clamp01(1 - d), 1.2)*smooth(.05, .25, d);
     return [arm, .3*arm*arm, arm];
+  });
+  paint(out, 'liquid', (x, y) => {
+    const r = Math.hypot(x, y), a = Math.atan2(y, x);
+    const shore = .79 + .079*Math.sin(a*3 + .48) + .046*Math.cos(a*4 - 1.8) + .024*Math.sin(a*7);
+    const fill = 1 - smooth(shore-.045, shore+.022, r);
+    const rim = gauss(r-shore+.042, .033)*fill;
+    const streak = gauss(y+.16-.14*x*x, .062)*gauss(x+.20, .49)*fill;
+    return [fill*(.74+.19*streak)+.085*rim, .045*streak+.012*rim, fill*(.90-.10*rim)];
+  });
+  paint(out, 'waterSheen', (x, y) => {
+    const trail = (1-smooth(.27,.94,Math.abs(x)))*gauss(y+.12*x*x+.10*x,.19);
+    const fine = (1-smooth(.25,.92,Math.abs(x+.08)))*gauss(y-.29+.16*x*x,.083);
+    return [trail*.77+fine*.34, fine*.29, 0];
+  });
+  paint(out, 'waterRipple', (x, y) => {
+    const a = Math.atan2(y,x), d = Math.hypot(x,y)+.023*Math.sin(4*a);
+    const arc = gauss(d-.81,.057)*(.42+.58*Math.sin(a+1.30)**2);
+    return [arc, arc*.20, 0];
   });
   paint(out, 'bolt', (x, y) => [gauss(y, .42)+.25*gauss(y, .9), gauss(y, .09), 0]);
   paint(out, 'slash', (x, y) => {

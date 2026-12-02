@@ -148,6 +148,32 @@ for(const escape of [false,true]){
   assert.deepEqual([...boss.completedPatterns],['swing','rush']);
 }
 
+// Sardis leaves a safe hole in the first painted ring, then warns the same
+// centre for the second toll. The ring and the damage use the same boundaries.
+for(const stayInside of [true,false]){
+  const hero={x:0,z:0,weapon:'scales',attackBonus:100000,maxHp:50000};
+  const fight=createFight({hero,room:arena,kind:'boss',church:'sardis'});
+  let boss;
+  for(let i=0;i<720&&!boss;i++){
+    burst(fight,i);tick(fight);boss=fight.actors.find(e=>e.boss);
+  }
+  assert(boss,'Sardis warden spawns');
+  hero.attackBonus=0;
+  for(const support of fight.actors.filter(a=>a!==hero&&a!==boss))Object.assign(support,{x:8,z:8,speed:0,recover:100});
+  until(fight,()=>boss.pattern==='circle'&&boss.windLeft>0,'first toll');
+  const [rim]=fight.fx.filter(p=>p.type==='dangerZone');
+  assert(rim.innerRadius>0&&rim.innerRadius<rim.radius);
+  assert.match(fight.hud().bossTell,/^1\/2.*고리 안쪽/);
+  hero.x=rim.x+(stayInside?0:(rim.radius+rim.innerRadius)/2);hero.z=rim.z;
+  const before=hero.hp;
+  until(fight,()=>boss.cast?.index===1,'second toll');
+  assert.equal(hero.hp===before,stayInside);
+  const [center]=fight.fx.filter(p=>p.type==='dangerZone');
+  assert.deepEqual([center.x,center.z],[rim.x,rim.z]);
+  assert(!center.innerRadius);
+  assert.match(fight.hud().bossTell,/^2\/2.*가운데/);
+}
+
 // Exercise the complete move lists in actual campaign wave order. The fixture
 // starts bosses just above the second-stage threshold, then one normal player
 // attack unlocks the extended rotation. All damage, gating and releases are live.
@@ -179,6 +205,7 @@ for(const church of [...CHURCH_IDS,'inner','babylon','spirit']){
       }
     }
     assert(live.filter(e=>e.formation&&e.cast).length<=2,'formation overlap');
+    if(church==='pergamum')assert(live.filter(e=>e.cast).length<=1,'the two principals stagger their warnings');
     const ready=live.every(e=>observed.get(e).size===e.rotation.length);
     if(ready){
       hero.attackBonus=100000;

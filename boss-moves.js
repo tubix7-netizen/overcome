@@ -10,6 +10,7 @@ const volley=(angles,wind,options={})=>({kind:'bolt',angles,wind,speed:6.8,range
 const hint=(beat,tell)=>({...beat,tell});
 const seal={kind:'summon',radius:1.25,wind:1.18};
 const center=[[0,0]], sides=[[-2.5,0],[2.5,0]];
+const hollow=(innerRadius,radius,wind)=>({...marks(radius,center,wind),innerRadius});
 const fork=[-.43,.43], fan=[-.40,0,.40];
 const crown=Array.from({length:5},(_,i)=>[2.8*Math.cos(2*pi*i/5),2.8*Math.sin(2*pi*i/5)]);
 const spokes=Array.from({length:6},(_,i)=>i*pi/3);
@@ -22,24 +23,37 @@ const lunge=charge(4.3,.82,.98);
 const scores={
   // The shrinking lamp remains the safe ground. Slip behind the blade or
   // sidestep the committed charge and its long recovery.
-  nicolas:{swing:move(3,1.30,sweep),rush:move(4.3,1.78,lunge),rain:move(8,1.5,ember)},
+  nicolas:{swing:move(3,1.30,sweep),
+    rush:move(4.3,1.78,hint(lunge,'돌진 옆으로 피한 뒤, 니골라 등 뒤에서 벗어나세요'),cut(2.65,.96,1.09,pi)),
+    rain:move(8,1.55,ember,hint(marks(1.20,sides,1.07,true),'불씨가 양옆으로 번집니다 · 원 밖의 빈 자리로 피하세요'))},
   // Hold the teal seal to deny the reinforcement. The radial bolts have
   // a walkable wedge between spokes once the pilgrim steps away from the caster.
-  congregation:{circle:move(6,0,volley(spokes,1.08)),summon:move(6,1.85,seal),
+  congregation:{circle:move(6,1.40,volley(spokes,1.08,{range:7.8}),
+    volley(spokes,1.07,{turn:pi/6,range:7.8,tell:'사슬 탄막이 엇갈립니다 · 새로운 틈으로 옮기세요'})),summon:move(6,1.85,seal),
     fan:move(6,1.45,volley(fork,1),thrust)},
-  balak:{rush:move(4.8,1.5,charge(4.8,.82,1.05)),swing:move(3,1.55,cut(3,1.45,.92),cut(3,.90,.83,pi))},
-  balaam:{bolt:move(8,1.38,thrust),rain:move(8,1.5,marks(1.25,[[0,0],[0,2.7],[0,5.4]],1.18)),
+  balak:{rush:move(4.8,1.55,charge(4.8,.82,1.05),
+    hint({...cut(2.75,.78,1.18),retarget:true},'발락이 착지한 자리에서 다시 겨눕니다 · 옆으로 피하세요')),
+    swing:move(3,1.55,cut(3,1.45,.92),cut(3,.90,.83,pi))},
+  balaam:{bolt:move(8,1.38,thrust),
+    rain:move(8,1.60,marks(1.25,[[0,0],[0,2.7],[0,5.4]],1.18),
+      hint(marks(1.25,sides,1.05),'제단의 양옆이 터집니다 · 가운데로 돌아가세요')),
     fan:move(7,1.5,volley(fan,1.05))},
   // The fork leaves the middle open. The furnace first marks the pilgrim's
   // flanks, then burns the space between them.
-  jezebel:{fan:move(7,1.32,volley(fork,1)),rain:move(8,1.65,hint(marks(1.45,sides,1.1),'양옆이 먼저 타오릅니다 · 다음은 가운데예요'),ember),
+  jezebel:{fan:move(7,1.42,volley(fork,1,{tell:'첫 불길은 가운데가 비어 있습니다'}),
+    volley([0],1.03,{tell:'가운데로 불길이 돌아옵니다 · 옆으로 피하세요'})),
+    rain:move(8,1.65,hint(marks(1.45,sides,1.1),'양옆이 먼저 타오릅니다 · 다음은 가운데예요'),ember),
     circle:move(7,1.5,volley(spokes,1.12,{turn:pi/6}))},
   sardis:{swing:move(3.2,1.62,hint(cut(3.2,1.1,1.12),'앞을 벤 뒤 등 뒤를 벱니다 · 옆으로 피하세요'),cut(3.2,1.1,.86,pi)),
-    circle:move(4,1.55,cut(3.9,pi,1.28)),rush:move(4,1.5,lunge)},
-  philadelphia:{bolt:move(7,1.45,gates),rush:move(4.8,1.62,charge(4.8,.66,1.08)),
+    circle:move(4,1.65,hint(hollow(1.65,4.05,1.28),'첫 종소리는 고리 안쪽이 안전합니다'),
+      hint(marks(1.60,center,1.12),'둘째 종소리는 가운데를 울립니다 · 고리 밖으로 피하세요')),
+    rush:move(4,1.5,lunge)},
+  philadelphia:{bolt:move(7,1.55,gates,volley([0],1.06,{range:7.8,tell:'문이 닫힙니다 · 가운데 줄에서 벗어나세요'})),
+    rush:move(4.8,1.62,charge(4.8,.66,1.08)),
     swing:move(4,1.5,cut(4,.59,1))},
   laodicea:{rain:move(8,1.65,marks(1.65,center,1.04),hint(marks(1.42,sides,.93),'양옆이 터집니다 · 첫 원 자리로 돌아가세요')),
-    swing:move(3,1.4,cut(3,pi,1.15)),fan:move(7,1.5,volley(fork,.98),volley([0],.85))},
+    swing:move(3,1.48,cut(3,pi,1.15),hint(marks(1.7,center,1.12),'식은 재가 첫 자리에 쏟아집니다 · 옆으로 이동하세요')),
+    fan:move(7,1.5,volley(fork,.98),volley([0],.85))},
   harlot:{rain:move(8,1.72,hint(marks(1.35,crown,1.22),'왕관의 원 사이에서 기다리세요'),hint(marks(1.9,center,1.06),'왕관이 닫힙니다 · 가운데에서 벗어나세요')),
     summon:move(7,1.85,seal),circle:move(6,1.5,volley(spokes,1.1))},
   ten_kings:{swing:move(2.55,1.3,cut(2.55,.87,1)),rush:move(3.6,1.4,charge(3.6,.62,1.12))},
@@ -92,7 +106,7 @@ export function bossShapes(beat,origin,mark,angle,bodyRadius,heroRadius,clipLane
     case 'rain':
       return beat.offsets.map(([r,f])=>offsetPoint(mark,angle,r,f))
         .filter(p=>walkable(p.x,p.z,.075))
-        .map(p=>({type:'dangerZone',...p,radius:beat.radius,halfAngle:pi}));
+        .map(p=>({type:'dangerZone',...p,radius:beat.radius,halfAngle:pi,...beat.innerRadius&&{innerRadius:beat.innerRadius}}));
     case 'bolt':
       return beat.angles.map((a,i)=>{
         const point=offsetPoint(origin,angle,beat.lanes?.[i]??0,0);
@@ -107,13 +121,14 @@ export function bossShapes(beat,origin,mark,angle,bodyRadius,heroRadius,clipLane
 }
 
 export function bossTell(e){
-  const {beat,shapes}=e.cast;
-  if(beat.tell)return beat.tell;
+  const {beat,shapes,index,move}=e.cast;
+  const label=move.beats.length>1?(index+1)+'/'+move.beats.length+'　':'';
+  if(beat.tell)return label+beat.tell;
   switch(beat.kind){
-    case 'summon':return '청록색 봉인 안에 서서 소환을 막으세요';
-    case 'rush':return '돌진 경로 옆으로 피하세요';
-    case 'rain':return '표시된 원 바깥으로 이동하세요';
-    case 'swing':return beat.halfAngle===pi?'충격파의 원 밖으로 피하세요':'붉은 부채꼴 밖으로 피하세요';
-    case 'bolt':return shapes.length===1?'옆으로 피하거나 탄환을 향해 돌진하세요':'붉은 선 사이로 이동하세요';
+    case 'summon':return label+'청록색 봉인 안에 서서 소환을 막으세요';
+    case 'rush':return label+'돌진 경로 옆으로 피하세요';
+    case 'rain':return label+'표시된 원 바깥으로 이동하세요';
+    case 'swing':return label+(beat.halfAngle===pi?'충격파의 원 밖으로 피하세요':'붉은 부채꼴 밖으로 피하세요');
+    case 'bolt':return label+(shapes.length===1?'옆으로 피하거나 탄환을 향해 돌진하세요':'붉은 선 사이로 이동하세요');
   }
 }

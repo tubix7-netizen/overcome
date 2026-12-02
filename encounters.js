@@ -9,7 +9,8 @@ export function isFifthChurch(church, clearedChurches = []) {
 export const falseIncarnationScene = Object.freeze({
   id: 'falseIncarnation',
   speaker: '죄의 근원 · 거짓 현신',
-  line: '쓰러진 자의 그림자가 제단을 거슬러 기어오른다. “다섯째 등불은 켜지지 않으리라.”'
+  line: '쓰러진 자의 그림자가 제단을 거슬러 기어오른다. “다섯째 등불은 켜지지 않으리라.”',
+  expression: {hero:'alert', other:'anger'}
 });
 
 const gold = amount => run => { run.gold = (run.gold || 0) + amount; };

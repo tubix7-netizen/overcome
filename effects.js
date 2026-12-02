@@ -103,27 +103,6 @@ function slash(g,f){
     quad(g,lipA,lipB,blade(b,rb-wb,-wb*.30),blade(a,ra-wa,-wa*.30),pal[q.p>.64?0:2]);
   }
 }
-function ripple(g,f,t){
-  const r=sat(f.radius||.6,.18,6),p=clamp(f.progress),phase=(t*.63+f.x*.21+f.z*.35)%1;
-  const isWater=f.type==='water',a=isWater?['#568d9c','#8ac2cf']:['#9c7555','#c89f67'];
-  const surface=isWater?'#365e6c':'#493542';
-  const seed=f.x*37.1+f.z*87.31,steps=16;
-  const banks=[];
-  for(let i=0;i<steps;i++){
-    const a=i*TAU/steps,uneven=1-.08*splitmix(seed+i)-.09*Math.sin(a*3);
-    banks.push(point(f.x,.122,f.z,r*uneven,a));
-  }
-  for(let i=0;i<steps;i++){
-    const n=(i+1)%steps;
-    tri(g,[f.x,.122,f.z],banks[i],banks[n],surface);
-    if(i%5!==2)tri(g,banks[i],banks[n],point(f.x,.123,f.z,r*.72,(i+.5)*TAU/steps),a[0]);
-  }
-  for(let i=0;i<3;i++){
-    const wave=(Math.abs(phase)+i/3)%1,R=r*(.28+.59*wave);
-    const heading=t*.17+i*2.1+p*.14;
-    arc(g,f.x,.125+i*.003,f.z,R,.023,heading,heading+2.1-.75*wave,a[i%2],9);
-  }
-}
 function crystal(g,f,fall=false){
   const p=f.persistent?.50:clamp(f.progress),r=sat(f.radius||.65,.25,5),pal=fall?palettes.gold:palettes.cyan;
   const count=fall?9:13;
@@ -208,10 +187,14 @@ function oneFx(g,f,t){
         const a=i*TAU/6;g.taper(f.x+Math.sin(a)*f.radius,.26,f.z+Math.cos(a)*f.radius,.09,0,.39,'#ffcf8c',5);
       }
       break;
+    case 'bossRing':{
+      const radius=f.innerRadius+(r-f.innerRadius)*sat(f.progress*1.4);
+      arc(g,x,.19,z,radius,.16,0,TAU,col,48);
+      arc(g,x,.22,z,radius,.058,0,TAU,CREAM,48);
+      break;
+    }
     case 'fire':arc(g,x,.132,z,sat(r,.23,5),.093,0,TAU,palettes.red[1],17);break;
-    case 'water':
-    case 'oil':ripple(g,f,t);break;
-    case 'frost':crystal(g,f);break;
+    case 'frost':if(!f.persistent)crystal(g,f);break;
     case 'fall':crystal(g,f,true);break;
     case 'text':digits(g,f);break;
   }
@@ -247,6 +230,11 @@ export function combatLights(fx,hero,time=0){
   };
   if(hero?.charge>.08)cast('charge',hero,hero.mounted?2.3:1.25,3.5+1.65*hero.charge,'#ffc173',.21+.51*hero.charge);
   if(hero&&hero.aegisUntil>time)cast('aegis',hero,1.2,3.4,hero.weapon==='greatsword'?'#ff9e60':'#ffdc8f',.42);
+  const utility=hero?.utility;
+  if(utility?.until>time){
+    if(utility.kind==='sword')cast('imbue',hero,.98,2.7,utility.color,.43);
+    else if(utility.radius)cast('field',utility,.38,utility.radius+1,utility.color,.40);
+  }
   for(const f of Array.isArray(fx)?fx:[]){
     const p=clamp(f.progress);
     if(f.type==='bladeWind'||f.side==='enemy'||f.type==='text')continue;

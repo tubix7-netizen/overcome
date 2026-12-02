@@ -32,8 +32,62 @@ export function drawGear(g,drop,t){
   g.taper(drop.x,.052,drop.z,.41,.38,.069,'#463c42',8);
   // Rarity beams and seals are light, drawn in world-vfx.js.
   g.push();g.translate(drop.x,y,drop.z);g.rotateY(t*1.4);
-  g.box(0,0,0,.36,.27,.26,color);g.box(0,.11,0,.39,.072,.29,'#ffe5b4');
-  for(const side of [-1,1])g.box(side*.10,0,0,.021,.292,.275,'#82605b');
-  g.box(0,0,.147,.077,.091,.025,'#fff1cc');
+  const trim='#ffe5b4',dark='#82605b';
+  if(drop.slot==='helm'){
+    g.ball(0,.04,0,.20,.23,.165,color);
+    g.box(0,-.055,.14,.31,.067,.105,dark);
+    for(const side of [-1,1])g.box(side*.13,-.15,.06,.09,.17,.22,color);
+  }else if(drop.slot==='armor'){
+    g.box(0,0,0,.29,.37,.14,color);
+    for(const side of [-1,1])g.box(side*.175,.11,0,.12,.13,.17,color);
+    g.box(0,-.10,.078,.29,.035,.03,trim);
+  }else if(drop.slot==='boots'){
+    for(const x of [-.11,.11]){
+      g.box(x,-.06,0,.13,.25,.14,color);
+      g.box(x,-.18,.055,.14,.095,.25,dark);
+      g.box(x,.066,0,.14,.043,.15,trim);
+    }
+  }else if(drop.slot==='belt'){
+    g.box(0,0,0,.45,.10,.213,color);
+    g.box(0,0,.122,.14,.145,.05,trim);g.box(0,0,.15,.068,.06,.026,dark);
+  }else if(drop.slot==='shield'){
+    g.taper(0,-.22,0,.06,.19,.31,color,5);
+    g.box(0,.08,0,.34,.14,.115,color);g.ball(0,0,.14,.072,.072,.031,trim);
+  }else if(drop.weapon==='wand'){
+    g.beam(0,-.24,0,0,.17,0,.031,dark);g.taper(0,.16,0,.05,.006,.15,color,5);
+  }else if(drop.weapon==='bow'){
+    g.beam(-.10,-.25,0,.09,-.13,0,.024,color);g.beam(.09,-.13,0,.11,.13,0,.024,color);
+    g.beam(.11,.13,0,-.10,.25,0,.024,color);g.beam(-.10,-.25,0,-.10,.25,0,.006,trim);
+  }else if(drop.weapon==='scales'){
+    g.beam(0,-.20,0,0,.21,0,.030,color);g.beam(-.19,.09,0,.19,.09,0,.023,trim);
+    for(const x of [-.17,.17]){g.beam(x,.07,0,x,-.06,0,.008,trim);g.taper(x,-.12,0,.065,.10,.065,color,6)}
+  }else{
+    const width=drop.weapon==='greatsword'?.115:.062;
+    g.box(0,.093,0,width,.31,.048,color);g.taper(0,.25,0,width*.55,0,.10,color,4);
+    g.box(0,-.075,0,width+.13,.045,.065,trim);g.box(0,-.16,0,.047,.145,.045,dark);
+  }
+  g.pop();
+}
+export function drawChest(g,{x,z,type},opening=0){
+  const stand=type==='treasure'?.26:0;
+  const gold='#bd9158',wood='#885340',dark='#482f30';
+  g.push();g.translate(x,stand,z);
+  g.box(0,.215,0,1.12,.42,.72,wood);
+  g.box(0,.428,0,1.12,.023,.72,dark);
+  for(const side of [-1,1]){
+    g.box(side*.36,.21,0,.09,.431,.749,gold);
+    g.box(side*.36,.047,0,.14,.10,.76,'#795744');
+  }
+  if(opening>.04){
+    g.box(0,.437,0,.81,.015,.49,opening<1?'#f4b35e':dark);
+    if(opening<1)g.box(0,.44,0,.46,.019,.30,'#fff1bd');
+  }
+  g.translate(0,.44,-.36);
+  g.rotateX(-opening*1.40);
+  g.box(0,.065,.36,1.15,.13,.76,'#9d6145');
+  g.box(0,.13,.36,1.10,.04,.71,'#b77952');
+  for(const side of [-1,1])g.box(side*.36,.083,.36,.096,.185,.78,gold);
+  g.box(0,.005,.755,.18,.158,.036,'#e7be75');
+  g.box(0,.006,.776,.040,.063,.018,dark);
   g.pop();
 }

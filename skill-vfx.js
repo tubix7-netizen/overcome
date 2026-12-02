@@ -254,9 +254,10 @@ function begin(f) {
       break;
     case 'water':
       if (f.persistent) break;
-      sparks(x, .4, z, 12, {color:'#e6fbff', to:'#6cc4e0', speed:[1.5, 4.5], up:[2, 5], gravity:-14, size:[.07, .11], stretch:.03, k:1});
-      ringWave(x, z, .3, r*1.8, '#9fe3ff', .4, .7, 'ring');
-      smoke(x, .2, z, 2, {color:'#cfefff', cover:.25, size:[.4, .7]});
+      sparks(x, .12, z, 7, {sprite:'drop', color:'#c6eaed', to:'#7ab6c2',speed:[.85,2.45],up:[.56,1.36],
+        gravity:-8, floor:.078, life:[.20,.38], size:[.045,.086], stretch:.008, k:.58});
+      ringWave(x, z, .28, r*1.76, '#a2d2d7', .48, .38, 'waterRipple', .091);
+      ringWave(x+.06, z-.045, .15, r*1.24, '#8dbfc7', .57, .18, 'waterRipple', .091);
       break;
     case 'block':
       spawn({x, y:.95, z, size:1.4, end:1.9, sprite:'hex', color:CYAN[4], to:CYAN[2], k:1.3, life:.22, fadeIn:.01, rot:f.angle || 0});
@@ -515,14 +516,8 @@ function heroFx(hero, time, dt) {
   const aegis = hero.aegisUntil > time;
   if (aegis && !hero$.aegis) {
     if (hero.weapon === 'greatsword') {
-      ringWave(hero.x, hero.z, .6, 7.4, FIRE[2], .42, 1);
-      for (let i = 0; i < 22*budget; i++) {
-        const a = i/22*TAU + rand(-.1, .1), speed = rand(6, 9);
-        spawn({x:hero.x+Math.sin(a)*.6, y:.25, z:hero.z+Math.cos(a)*.6, vx:Math.sin(a)*speed, vy:rand(.6, 1.6), vz:Math.cos(a)*speed,
-          life:rand(.32, .46), size:rand(.55, .8), end:1.1, sprite:'flame', aspect:1.4, rot:0, color:'#ffd88a', to:'#ff3a12', k:.75, drag:3.2, gravity:2, fadeIn:.08});
-      }
-      embers(hero.x, .4, hero.z, 18, {speed:[2, 6], up:[2, 5]});
-      flashScreen('#ff9c55', .08);
+      ringWave(hero.x, hero.z, .3, 3.1, FIRE[2], .42, .74);
+      motes(hero.x, .25, hero.z, 15, {color:FIRE[4], to:FIRE[2], radius:[.8, 1.25], rise:[1.6, 3.1], life:[.42, .68]});
     } else {
       ringWave(hero.x, hero.z, .4, 3, GOLD[3], .32, 1);
       sparks(hero.x, 1, hero.z, 10, {sprite:'spark4', mode:'b', color:GOLD[4], to:GOLD[2], speed:[1, 3], up:[1, 2.5], gravity:-2, size:[.2, .32], spin:4});
@@ -864,6 +859,16 @@ function drawHero(sb, hero, t) {
     sb.decal(hero.x, .165, hero.z, 3.1, 'rune', lit(fire ? FIRE[2] : GOLD[2], .5), -t*1.6);
     sb.decal(hero.x, .15, hero.z, 3.6, 'glow', lit(fire ? FIRE[2] : GOLD[2], .16), 0);
   }
+  const art = hero.utility;
+  if (art?.until > last && art.radius) {
+    const size = art.radius*2, fade = Math.min(1, (art.until-last)*3);
+    sb.decal(art.x, .18, art.z, size, 'ring', lit(art.color, .59*fade), 0);
+    sb.decal(art.x, .17, art.z, size*.84, 'rune', lit(art.color, .3*fade), t*.35);
+    sb.decal(art.x, .164, art.z, size, 'glow', lit(art.color, .15*fade), 0);
+  } else if (art?.until > last && art.kind === 'bow') {
+    sb.decal(hero.x, .166, hero.z, 1.65, 'ring', lit(art.color, .58), t*1.5);
+  }
+  if (hero.potionWardUntil > last) sb.decal(hero.x, .179, hero.z, 1.92, 'halo', lit('#a7c2ff', .46), -t*1.1);
 }
 
 export function drawFxSprites(sb, fx, t = 0, hero, actors) {

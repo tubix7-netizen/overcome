@@ -1,13 +1,26 @@
-// A section is [depth, left bank, right bank] in fractions of the court bounds.
+// Each pair is [depth, half-width] in fractions of the court bounds.
+// Service rooms have recognizable shapes even when they share a district.
+const roomPlans={
+  entry:{scale:[.87,1.01],banks:[[-1,.50],[-.53,.50],[-.53,1],[.35,1],[.35,.54],[1,.54]]},
+  elite:{scale:[1.10,.88]},
+  mid:{scale:[1.02,1.10]},
+  boss:{scale:[1.40,1.37]},
+  rest:{scale:[.87,.84],banks:[[-1,.69],[-.66,.69],[-.66,1],[.60,1],[1,.55]]},
+  shop:{scale:[1.02,.87],banks:[[-1,.86],[-.60,.86],[-.60,1],[.45,1],[.45,.66],[1,.66]]},
+  workshop:{scale:[.94,.86],banks:[[-1,.76],[-.76,1],[.50,1],[.85,.78],[1,.78]]},
+  treasure:{scale:[.88,.93],banks:[[-1,.48],[-.65,.78],[-.36,1],[.38,1],[.38,.56],[1,.56]]},
+  event:{scale:[.94,.92],banks:[[-1,.64],[-.60,.84],[-.45,1],[.44,1],[.73,.75],[1,.62]]}
+};
+
 // Consecutive sections at one depth make a square shoulder. Sloping banks make
 // chamfers. The same contour cuts the paving, carries the curb and limits motion.
 export function churchCourt(design,kind,shape,variant) {
   const [width,depth]=design.size;
-  const scale=kind==='boss'?1.36:kind==='entry'?.98:1;
-  const halfX=width*scale*[1,1.09,.95,1.05,.94,1.02][shape];
-  const halfZ=depth*scale*[1,.94,1.07,1.02,1.1,.97][shape];
-  const hand=(variant&1)?-1:1;
-  const sections=design.sections.map(([v,l,r])=>[v*halfZ,(hand===1?l:-r)*halfX,(hand===1?r:-l)*halfX]);
+  const plan=roomPlans[kind], [scaleX,scaleZ]=plan?.scale??[1,1];
+  const halfX=width*scaleX*[1,1.09,.95,1.05,.94,1.02][shape];
+  const halfZ=depth*scaleZ*[1,.94,1.07,1.02,1.1,.97][shape];
+  const banks=plan?.banks??design.sections.map(([z,left,right])=>[z,(right-left)/2]);
+  const sections=banks.map(([z,span])=>[z*halfZ,-span*halfX,span*halfX]);
   const rim=[...sections.map(([z,l])=>[l,z]),...sections.map(([z,,r])=>[r,z]).reverse()];
   const edges=[];
   for(let i=0;i<rim.length;i++){
@@ -28,7 +41,7 @@ export function churchCourt(design,kind,shape,variant) {
     }
     return false;
   }
-  return {halfX,halfZ,hand,shape,variant,edges,strips,contains};
+  return {halfX,halfZ,kind,shape,variant,edges,strips,contains};
 }
 
 // Clip one convex strip at a vertical line. Only pool edges introduce splits.

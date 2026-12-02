@@ -86,7 +86,8 @@ const districtGround={
   ephesus:['#435954','#4a6258','#576c62'],smyrna:['#254c61','#29566b','#305e71'],
   pergamum:['#514552','#604b53','#695359'],thyatira:['#55434c','#655051','#705652'],
   sardis:['#3b5047','#495b4a','#576451'],philadelphia:['#575263','#665d6c','#726675'],
-  laodicea:['#58716e','#74827a','#7b9184']
+  laodicea:['#58716e','#74827a','#7b9184'],inner:['#263448','#34455d','#40536d'],
+  babylon:['#503640','#61444a','#71554e'],spirit:['#1f2e45','#2b405b','#3e536d']
 };
 function foundation(g,w,r,village){
   const wx=w.bounds.halfX+(village?.20:.05),wz=w.bounds.halfZ+(village?.20:.05);
@@ -292,6 +293,21 @@ function districtHorizon(g,w,r,altitude){
         g.beam(x+a,y+h,z,x,y+h+.93,z,.205,'#b9aa99');
       }
       if(i%2===0)g.taper(x,y+h+1.04,z,.26,.18,.47,'#aa8b64',5);
+    }else if(w.church==='inner'){
+      const h=3.14+.19*(i%3);
+      g.box(x,y+h*.5,z,2.72,h,.43,'#415370');
+      g.box(x,y+h*.54,z+.226,2.11,h*.73,.04,'#687f98');
+      g.beam(x-.76,y+h*.22,z+.26,x+.79,y+h*.76,z+.26,.028,'#94a7be');
+    }else if(w.church==='babylon'){
+      for(let tier=0;tier<4;tier++){
+        const width=4.1-tier*.38;
+        g.box(x,y+.45+tier*.85,z-tier*.34,width,.91,2.85-tier*.46,tier%2?'#8b6f62':'#71554e');
+        g.box(x,y+.94+tier*.85,z-tier*.34,width+.06,.09,2.89-tier*.46,'#a6876a');
+      }
+    }else if(w.church==='spirit'){
+      const h=3.2+1.1*Math.cos(i*.91)**2;
+      g.taper(x,y+h*.51,z,.81,.30,h,'#536482',4);
+      g.taper(x,y+h+.22,z,.31,.02,.61,'#9aadc6',4);
     }else{
       const h=3.44+i*.075;
       g.box(x,y+h*.48,z,.89,h,1.28,'#9bada1');
@@ -307,11 +323,15 @@ function groundLine(g,x,z,u,v,width,tint,y=.021){
   g.box(0,0,0,width,.013,Math.hypot(u-x,v-z),tint);g.pop();
 }
 function districtPaving(g,w,r){
-  const {halfX,halfZ}=w.bounds,hand=w.court.hand;
-  const stone=({ephesus:'#8d9b89',smyrna:'#80969a',pergamum:'#aa8b76',thyatira:'#9b7d76',sardis:'#849178',philadelphia:'#b1a28d',laodicea:'#92b5a6'})[w.church];
+  const {halfX,halfZ}=w.bounds;
+  const combat=['normal','elite','mid','boss'].includes(w.kind);
+  const stone=({ephesus:'#8d9b89',smyrna:'#80969a',pergamum:'#aa8b76',thyatira:'#9b7d76',sardis:'#849178',
+    philadelphia:'#b1a28d',laodicea:'#92b5a6',inner:'#7890ac',babylon:'#a17d69',spirit:'#a2b9d0'})[w.church];
   // Flush patterns can run through doors and under moving actors. Clip small
   // pieces against their entire length so flat decoration never bridges a pit.
   const line=(x,z,u,v,width=.065,col=stone,y=.021)=>{
+    // On battle floors the larger processional inlay already occupies the centre.
+    if(combat&&y<.07&&Math.abs((x+u)/2)<halfX*.39&&Math.abs((z+v)/2)<halfZ*.44)return;
     const d=Math.hypot(u-x,v-z);
     for(let i=0,n=Math.max(1,Math.ceil(d/.58));i<=n;i++){
       const f=i/n;
@@ -320,11 +340,11 @@ function districtPaving(g,w,r){
     groundLine(g,x,z,u,v,width,col,y);
   };
   if(w.church==='ephesus'){
-    for(const radius of [2.86,3.05,5.05]){
-      for(let i=0;i<48;i++){
-        const a=i*TAU/48,b=(i+.91)*TAU/48;
-        line(-.7*hand+Math.sin(a)*radius,-.8+Math.cos(a)*radius,-.7*hand+Math.sin(b)*radius,-.8+Math.cos(b)*radius,i%6===0?.14:.07);
-      }
+    for(const side of [-1,1])for(let i=-7;i<=7;i++){
+      const z=i*.94,x=side*1.42;
+      line(x,z,x,z+.82,.080);
+      line(x,z,side*2.14,z,.11);
+      if(i%2===0)line(side*2.14,z,side*2.14,z+.82,.045);
     }
   }else if(w.church==='smyrna'){
     for(let i=-11;i<=11;i++){
@@ -359,11 +379,18 @@ function districtPaving(g,w,r){
       line(s*1.34,z+.75,s*1.72,z+.75,.09);
       line(s*1.72,z+.39,s*1.72,z+.75,.085);
     }
-  }else{
+  }else if(w.church==='laodicea'){
     for(let i=-10;i<=10;i++)for(const n of [-1,1]){
-      const x=i*.96,z=n*(1.02+.26*Math.sin(x));
-      line(x,z,x+.94,n*(1.02+.26*Math.sin(x+.94)),.095);
-      line(x,z+n*.38,x+.94,n*(1.40+.26*Math.sin(x+.94)),.06,'#6e9f9a');
+      const x=i*.96,z=n*(1.02+.22*Math.cos(x));
+      line(x,z,x+.94,n*(1.02+.22*Math.cos(x+.94)),.095);
+      line(x,z+n*.38,x+.94,n*(1.40+.22*Math.cos(x+.94)),.06,'#6e9f9a');
+    }
+  }else{
+    for(const side of [-1,1])for(let i=-6;i<=6;i++){
+      const z=i*1.12,x=side*(w.church==='spirit'?1.70:1.27);
+      line(x,z,x,z+.84,.085);
+      line(x,z,x+side*.62,z,.086,stone);
+      if(w.church==='babylon')line(x+side*.62,z,x+side*.62,z+.35,.11);
     }
   }
   if(w.wrath){

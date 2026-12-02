@@ -41,16 +41,18 @@ function urgency(p, t) {
 
 function zone(sb, f, t) {
   const {x, z} = f, r = Math.max(.2, f.radius || 1), p = clamp(f.progress), beat = urgency(p, t);
+  const inner = f.innerRadius || 0;
   const half = Math.min(Math.PI, f.halfAngle ?? Math.PI), a = f.angle || 0, full = half >= Math.PI - 1e-3;
   const from = full ? 0 : a - half, to = full ? TAU : a + half;
   const steps = Math.max(10, Math.ceil(40*half/Math.PI));
   const appear = clamp(p*7);
-  sector(sb, x, z, r, 0, from, to, paint(PAINT, .34*appear), 'zone', steps);
-  sector(sb, x, z, r, 0, from, to, lit(CORE, (.16 + .12*p)*appear), 'zone', steps);
+  sector(sb, x, z, r, inner, from, to, paint(PAINT, .34*appear), 'zone', steps);
+  sector(sb, x, z, r, inner, from, to, lit(CORE, (.16 + .12*p)*appear), 'zone', steps);
   // The filling front reaches the rim exactly when the blow lands.
-  const front = r*Math.pow(p, .85);
-  sector(sb, x, z, front, Math.max(0, front - r*.38), from, to, lit(HOT, .55*appear), 'slash', steps, Y + .003);
+  const front = inner+(r-inner)*Math.pow(p, .85);
+  sector(sb, x, z, front, Math.max(inner, front - (r-inner)*.38), from, to, lit(HOT, .55*appear), 'slash', steps, Y + .003);
   rim(sb, x, z, r, from, to, steps, .85*beat*appear);
+  if (inner) rim(sb, x, z, inner, from, to, steps, .79*beat*appear);
   if (!full) {
     for (const edge of [from, to]) {
       const [ex, , ez] = point(x, Y, z, r, edge);
@@ -69,9 +71,9 @@ function zone(sb, f, t) {
       const [sx, , sz] = point(x, Y + .01, z, r*.9, spin + k*TAU/n);
       sb.decal(sx, Y + .01, sz, .2, 'dot', lit(WHITE, .45*appear), 0);
     }
-    if (r > 2.2) sb.decal(x, Y + .005, z, r*1.9, 'rune', lit(CORE, .28*appear), -t*.5);
+    if (!inner && r > 2.2) sb.decal(x, Y + .005, z, r*1.9, 'rune', lit(CORE, .28*appear), -t*.5);
   }
-  if (p > .9) sb.decal(x, Y + .012, z, r*2.1, 'glow', lit(HOT, 1.4*(p - .9)/.1), 0);
+  if (p > .9 && !inner) sb.decal(x, Y + .012, z, r*2.1, 'glow', lit(HOT, 1.4*(p - .9)/.1), 0);
 }
 
 function lane(sb, f, t) {

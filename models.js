@@ -1,5 +1,5 @@
 // Y is up and each character faces +Z at rest.
-import {drawAdventurer,drawMountedAdventurer,drawSpectralHound,drawStoneGuard} from './sculpt.js';
+import {drawAdventurer,drawMountedAdventurer,drawSpectralHound,drawStoneGuard,expressionPose} from './sculpt.js';
 const TAU = Math.PI * 2;
 const INK = '#252834';
 const GOLD = '#e7bc69';
@@ -95,18 +95,21 @@ function beard(g,p,long){
 }
 function head(g,p,a){
   const role=a.role,old=['john','elder','radiant','nicolas','balaam'].includes(role);
+  const mood=expressionPose(a.expression);
   g.taper(0,1.64,0,.09,.095,.19,p.skin.shadow,7);
   ringMesh(g,[[1.71,.071,.076,0,.036],[1.766,.143,.141,0,.026],[1.92,.194,.177],[2.045,.179,.156],[2.089,.115,.096]],p.skin.base,9);
   for(const s of [-1,1]){
     g.ball(s*.172,1.865,.004,.037,.057,.034,p.skin.base);
-    const ex=s*.069;
-    // Narrow embroidered-looking brow, eye white and inset dark iris.
-    g.box(ex,1.912,.158,.078,.031,.018,IVORY);
-    g.box(ex+s*.002,1.911,.170,.031,.033,.013,INK);
-    g.beam(ex-.042,1.954+s*.008,.151,ex+.042,1.954-s*.008,.151,.013,p.hair);
+    const ex=s*.069,brow=1.954+mood.brow+s*mood.smirk*.029,slant=s*(.008-mood.tilt*.072);
+    const eyeHeight=.031*mood.eyes;
+    g.box(ex,1.912,.158,.078,eyeHeight,.018,IVORY);
+    g.box(ex+s*.002,1.911,.170,.031,.033*mood.eyes,.013,INK);
+    if(p.eyePaint)g.beam(ex-.043,1.914+eyeHeight*.45+s*.004,.171,ex+.043,1.914+eyeHeight*.45-s*.004,.171,.009,p.eyePaint);
+    g.beam(ex-.042,brow+slant,.151,ex+.042,brow-slant,.151,.013,p.hair);
   }
   g.tri([-.019,1.924,.165,-.033,1.851,.197,.026,1.855,.185],p.skin.light);
-  g.beam(-.034,1.814,.164,.040,1.815,.165,.009,p.skin.shadow);
+  if(mood.mouthOpen>1.2)g.ball(.003,1.814,.165,.035*mood.mouthWidth,.008*mood.mouthOpen,.011,p.skin.shadow);
+  else g.beam(-.034*mood.mouthWidth,1.814-mood.smirk*.026,.164,.040*mood.mouthWidth,1.815+mood.smirk*.026,.165,.009,p.skin.shadow);
   // Hair cap and tapered locks.
   g.ball(0,2.014,-.017,.199,.116,.184,p.hair);
   g.ball(0,1.914,-.099,.178,.139,.096,p.hair);
@@ -387,20 +390,32 @@ export function drawModel(g,a,t=0){
   drawActor(g,a,t);
 }
 
-function talonWing(g,s,y,angle,fallen=false){
-  const membrane=fallen?'#4d506a':'#843849',bone=fallen?'#a4a4ad':'#c66b60';
+function chainLink(g,x,y,z,rx,ry,color){
+  const points=circle(8);
+  for(let i=0;i<points.length;i++){
+    const [a,b]=points[i],[c,d]=points[(i+1)%points.length];
+    g.beam(x+a*rx,y+b*ry,z,x+c*rx,y+d*ry,z,.018,color);
+  }
+}
+
+function talonWing(g,s,y,angle){
   node(g,s*.31,y,-.11,()=>{
     const A=[0,.10,0],B=[s*1.05,1.10,-.26],C=[s*2.15,.70,-.43];
     const D=[s*1.83,.11,-.63],E=[s*1.30,.21,-.82],F=[s*.67,-.02,-.59],H=[s*.04,-.17,-.25];
-    for(const [u,v,w] of [[A,B,F],[A,F,H],[B,E,F],[B,D,E],[B,C,D]])g.tri([...u,...v,...w],membrane);
-    for(const [u,v,r] of [[A,B,.087],[B,C,.052],[B,D,.026],[B,E,.030],[B,F,.031]])g.beam(...u,...v,r,bone);
-    if(fallen){
-      for(let i=0;i<5;i++){
-        const x=s*(.30+i*.30),dy=.24+i*.12;
-        g.tri([x,dy,-.30,x+s*.38,dy+.14,-.32,x+s*.09,dy-.55,-.62],i%2?'#797989':'#65677b');
-      }
-    }else g.taper(s*1.08,1.19,-.25,.078,0,.24,'#d5a783',5);
+    for(const [u,v,w] of [[A,B,F],[A,F,H],[B,E,F],[B,D,E],[B,C,D]])g.tri([...u,...v,...w],'#843849');
+    for(const [u,v,r] of [[A,B,.087],[B,C,.052],[B,D,.026],[B,E,.030],[B,F,.031]])g.beam(...u,...v,r,'#c66b60');
+    g.taper(s*1.08,1.19,-.25,.078,0,.24,'#d5a783',5);
   },angle,0,-s*.08);
+}
+function angelWing(g,s,t){
+  node(g,s*.27,1.48,-.14,()=>{
+    g.tri([0,0,0,s*1.10,1.07,-.21,s*1.29,.32,-.39],'#656479');
+    for(let i=0;i<7;i++){
+      const x=s*(.16+i*.15),y=.12+i*.123,w=.15+i*.045;
+      g.tri([x,y,-.14,x+s*.203,y+.086,-.17,x+s*w,y-.68+i*.025,-.38],i%2?'#9993a0':'#77798b');
+      g.beam(x+s*.05,y,-.132,x+s*w*.91,y-.53+i*.02,-.32,.011,'#c4a28d');
+    }
+  },Math.sin(t*1.6)*.075,0,-s*.07);
 }
 function dragonHead(g,x,y,z,size,yaw,n,neckFrom,wind){
   g.beam(...neckFrom,x,y-.08*size,z-.19*size,.18*size,'#984c4c');
@@ -409,6 +424,9 @@ function dragonHead(g,x,y,z,size,yaw,n,neckFrom,wind){
     g.ball(0,0,0,.29,.24,.36,'#a44c46');
     g.ball(0,-.067,.32,.204,.117,.255,'#c37660');
     g.ball(0,-.16,.29,.186,.072,.227,'#6c383d');
+    // One gold diadem on each of the seven heads.
+    ringMesh(g,[[.154,.214,.254],[.198,.218,.257]],GOLD,9);
+    kite(g,0,.225,.247,.045,.045,'#ffde8c');
     for(const s of [-1,1]){
       g.beam(s*.09,.085,.266,s*.209,.121,.198,.026,'#ffe398');
       g.taper(s*.136,-.15,.42,0,.031,.144,'#eed1a8',4);
@@ -456,6 +474,11 @@ function serpent(g,a,t){
     const s=i/(body.length-1),q=body[i],p=body[i-1],r=.076+.160*Math.sin(s*Math.PI*.75);
     g.beam(...p,...q,r,i%4===0?'#9b996f':'#657a6b');
   }
+  // Broken lengths of the chain trail the coiled body near the abyss.
+  for(let i=0;i<4;i++){
+    const [x,y,z]=body[3+i*2];
+    chainLink(g,x,y+.043,z+.10,i%2?.049:.105,.123,'#b49b77');
+  }
   const [x,y,z]=body.at(-1);
   node(g,x,y,z,()=>{
     g.ball(0,.04,.10,.251,.151,.329,'#7e8871');
@@ -472,7 +495,8 @@ function sinCore(g,a,t){
     g.rotateY(t*.63);
     if(a.falseIncarnation){
       // A hollow husk. The two halves separate as its last health drains away.
-      const gap=.10+.28*(1-clamp(a.hp/a.maxHp));
+      const mood=expressionPose(a.expression);
+      const gap=.10+.28*(1-clamp(a.hp/a.maxHp))+.09*(1-mood.eyes);
       for(const side of [-1,1])node(g,side*gap,0,0,()=>{
         g.scale(.64,1,.87);
         g.taper(0,-.25,0,.035,.46,.59,'#513847',5);
@@ -482,6 +506,7 @@ function sinCore(g,a,t){
         const an=i*TAU/4+t*.45;
         g.taper(Math.sin(an)*.72,Math.cos(an*2)*.20,Math.cos(an)*.72,.095,.005,.36,'#eca981',4);
       }
+      if(a.expression)g.ball(0,.036,.19,.042,.095*mood.eyes,.022,'#f6bd9e');
       return;
     }
     g.taper(0,-.31,0,.028,.53,.62,'#583957',5);
@@ -503,7 +528,7 @@ function diadem(g,p){
   }
 }
 const regal={
-  jezebel:{...styles.balaam,tunic:'#79376c',light:'#b46f9b',dark:'#482e52',cloak:'#ccc6ad',shaded:'#938b7b',hair:'#32272f',trim:'#efc780'},
+  jezebel:{...styles.balaam,tunic:'#79376c',light:'#b46f9b',dark:'#482e52',cloak:'#ccc6ad',shaded:'#938b7b',hair:'#32272f',trim:'#efc780',eyePaint:'#3a2333'},
   harlot:{...styles.balak,tunic:'#ad3e50',light:'#d26a70',dark:'#652e46',cloak:'#8f5176',shaded:'#62435c',hair:'#4b3139',trim:'#efc878'},
   eighth_king:{...styles.balak,tunic:'#4d445f',light:'#786584',dark:'#322d40',cloak:'#a35b55',shaded:'#794749',trim:'#e3bd83'},
   fallen_angel:{...styles.nicolas,tunic:'#677089',light:'#99a3a9',dark:'#424154',cloak:'#828398',shaded:'#5a566b',hair:'#d8cdb6',trim:'#ceb283'},
@@ -512,8 +537,12 @@ const regal={
 function courtModel(g,a,t){
   const R=a.role;
   if(R==='fallen_angel'){
-    for(const s of [-1,1])talonWing(g,s,1.44,Math.sin(t*1.6)*.075,true);
+    for(const s of [-1,1])angelWing(g,s,t);
     humanoid(g,{...a,role:'balak',palette:regal.fallen_angel},t);
+    for(const s of [-1,1]){
+      chainLink(g,s*.34,.98,.129,.071,.089,'#b39176');
+      chainLink(g,s*.36,.846,.129,.047,.080,'#747884');
+    }
     return;
   }
   if(R==='jezebel'||R==='harlot'){
@@ -524,11 +553,24 @@ function courtModel(g,a,t){
         g.beam(s*.17,1.96,-.036,s*.239,1.47,-.084,.074,p.hair);
         g.ball(s*.177,1.814,.036,.025,.059,.024,p.trim);
       }
-      diadem(g,p);
       if(R==='harlot'){
-        g.beam(.34,.98,.23,.34,1.21,.23,.036,GOLD);
-        g.taper(.34,1.28,.23,.056,.131,.14,GOLD,8);
+        diadem(g,p);
+        for(let i=-4;i<=4;i++){
+          g.ball(i*.048,1.40+.012*Math.abs(i),.211,.025,.026,.022,i%2?'#f8e6cb':'#d2a074');
+        }
+        g.taper(.34,1.033,.27,.095,.049,.045,GOLD,8);
+        g.beam(.34,1.05,.27,.34,1.20,.27,.034,GOLD);
+        g.taper(.34,1.28,.27,.050,.137,.15,GOLD,8);
+        g.taper(.34,1.351,.27,.134,.13,.03,'#ffdea1',8);
       }else{
+        // Inlaid fillet and small pendants inspired by Levantine ivory carving.
+        ringMesh(g,[[1.997,.187,.165],[2.058,.190,.167]],p.trim,10);
+        for(let i=-2;i<=2;i++){
+          const x=i*.063,z=.159-.013*Math.abs(i);
+          g.ball(x,2.029,z,.022,.018,.016,'#338497');
+          g.beam(x,2.008,z,x,1.981,z+.006,.008,p.trim);
+          g.ball(x,1.974,z+.006,.011,.016,.010,p.trim);
+        }
         for(const s of [-1,1])g.tri([s*.29,1.45,-.1,s*.56,1.20,-.13,s*.36,.74,-.14],p.cloak);
       }
     });return;
@@ -544,15 +586,23 @@ function courtModel(g,a,t){
   }
 }
 function congregation(g,a,t){
+  const mood=expressionPose(a.expression);
   for(let i=0;i<3;i++){
     const x=[0,-.48,.48][i],z=[.24,-.18,-.25][i],scale=[1.00,.73,.80][i];
     node(g,x,.10+Math.sin(t*1.69+i)*.055,z,()=>{
       g.scale(scale,scale,scale);
       const high=i===0?'#777084':'#55546b',low=i===0?'#4b485c':'#343748';
       ringMesh(g,[[.14,.275,.19],[.85,.19,.15],[1.31,.27,.18],[1.48,.14,.10]],low,7);
+      const shackle='#8c8b98';
+      chainLink(g,-.153,1.05,.177,.057,.086,shackle);
+      chainLink(g,.147,1.05,.177,.057,.086,shackle);
+      for(let k=0;k<3;k++)chainLink(g,(k-1)*.078,.90+Math.abs(k-1)*.035,.165,k%2?.039:.065,.042,'#676779');
       g.taper(0,1.59,0,.23,.13,.31,high,6);g.taper(0,1.82,-.012,.14,.016,.16,high,5);
       g.ball(0,1.59,.141,.102,.102,.068,'#2c2b39');
-      g.beam(-.065,1.60,.198,.065,1.60,.198,.011,'#e2ac91');
+      if(a.expression){
+        const slit=1.60+mood.brow*.5;
+        for(const side of [-1,1])g.beam(side*.012,slit-mood.tilt*.028,.207,side*.073,slit+mood.tilt*.028,.198,.011*mood.eyes,'#e2ac91');
+      }else g.beam(-.065,1.60,.198,.065,1.60,.198,.011,'#e2ac91');
     });
   }
 }

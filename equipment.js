@@ -237,7 +237,7 @@ export function earnLoot(state,roomOrKind,options={}){
   if(room&&options.deferGold)room.goldDrop=(room.goldDrop||0)+gold;
   else run.gold+=gold;
   let item=null;
-  if(kind!=='normal'||room?.doorReward==='gear'||random()<.20){
+  if(!options.skipItem&&(kind!=='normal'||room?.doorReward==='gear'||random()<.20)){
     const odds=random(),strong=['elite','mid','boss'].includes(kind);
     let quality=kind==='boss'&&run.clearedChurches.length===1?'legend':kind==='elite'?(odds<.10?'set':odds<.22?'legend':'epic'):strong?(odds<.10?'set':odds<.20?'legend':odds<.48?'epic':'rare'):null;
     if(run.tribulation&&quality!=='legend'&&random()<Math.min(.60,.04*run.tribulation))quality='legend';

@@ -1,15 +1,16 @@
 // Boss blocking and spoken lines, staged before the first combat wave.
+const confrontation=(speaker,line,answer,actors,opening,reaction)=>({speaker,line,answer,actors,opening,reaction});
 export const confrontations={
-  ephesus:['니골라','꺼져 가는 등잔 하나가 무엇을 바꾸겠느냐?','처음 사랑을 기억하라.',['nicolas']],
-  smyrna:['참소의 그림자','네가 지킨 것을 내려놓으면 이 문을 열어 주마.','죽도록 충성하라.',['congregation']],
-  pergamum:['발람과 발락','상 위에 놓인 것 하나쯤 받아도 좋지 않겠느냐?','내 이름을 굳게 잡으라.',['balaam','balak']],
-  thyatira:['이세벨','이 비단을 걸치면 가야 할 길을 잊게 되리라.','가진 것을 굳게 잡으라.',['jezebel']],
-  sardis:['잠든 파수꾼','성벽은 멀쩡하다. 누가 우리를 깨우느냐?','깨어 남은 것을 굳게 하라.',['warden']],
-  philadelphia:['빗장의 수호자','네 작은 힘으로 이 문을 지킬 수 있겠느냐?','네 면류관을 지켜라.',['warden','seer']],
-  laodicea:['놋빛 파수꾼','너는 이미 모든 것을 가졌다. 무엇을 더 구하느냐?','열심을 내어 돌이키라.',['seer','warden']],
-  inner:['옛 사람','너를 가장 잘 아는 상대는 나다.','처음 들었던 말씀을 지켜라.',['old_self']],
-  babylon:['큰 성 바벨론','이 성의 영광을 보아라. 온 세상이 여기에 무릎 꿇는다.','내 백성아, 그곳에서 나오라.',['harlot']],
-  spirit:['범죄한 네 천사','마지막 인을 풀고 이곳까지 왔느냐?','끝까지 이기는 자가 되어라.',['fallen_angel','fallen_angel']]
+  ephesus:confrontation('니골라','꺼져 가는 등잔 하나가 무엇을 바꾸겠느냐?','처음 사랑을 기억하라.',['nicolas'],'taunt','anger'),
+  smyrna:confrontation('참소의 그림자','네가 지킨 것을 내려놓으면 이 문을 열어 주마.','죽도록 충성하라.',['congregation'],'lure','anger'),
+  pergamum:confrontation('발람과 발락','상 위에 놓인 것 하나쯤 받아도 좋지 않겠느냐?','내 이름을 굳게 잡으라.',['balaam','balak'],'lure','startled'),
+  thyatira:confrontation('이세벨','이 비단을 걸치면 가야 할 길을 잊게 되리라.','가진 것을 굳게 잡으라.',['jezebel'],'lure','anger'),
+  sardis:confrontation('잠든 파수꾼','성벽은 멀쩡하다. 누가 우리를 깨우느냐?','깨어 남은 것을 굳게 하라.',['warden'],'startled','anger'),
+  philadelphia:confrontation('빗장의 수호자','네 작은 힘으로 이 문을 지킬 수 있겠느냐?','네 면류관을 지켜라.',['warden','seer'],'taunt','startled'),
+  laodicea:confrontation('놋빛 파수꾼','너는 이미 모든 것을 가졌다. 무엇을 더 구하느냐?','열심을 내어 돌이키라.',['warden','seer'],'taunt','startled'),
+  inner:confrontation('옛 사람','너를 가장 잘 아는 상대는 나다.','처음 들었던 말씀을 지켜라.',['old_self'],'lure','anger'),
+  babylon:confrontation('큰 성 바벨론','이 성의 영광을 보아라. 온 세상이 여기에 무릎 꿇는다.','내 백성아, 그곳에서 나오라.',['harlot'],'taunt','anger'),
+  spirit:confrontation('범죄한 네 천사','마지막 인을 풀고 이곳까지 왔느냐?','끝까지 이기는 자가 되어라.',['fallen_angel','fallen_angel'],'startled','anger')
 };
 const marked=new Set(['boss','elite','mid','rest','treasure','shop','workshop','forge','seal','event','potion','gold','card','gear','oil','talent']);
 // The sign's own color, or null for doors that carry no sign.

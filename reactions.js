@@ -14,7 +14,7 @@ export function createReactions(room, {effect, cue, hurt}) {
 
   function add(type, p, r, duration=Infinity, side='enemy', power=1) {
     if (patches.length >= maxPatches || !room.canWalk(p.x,p.z,.12)) return null;
-    const s = {type, x:p.x, z:p.z, r, side, power, until:time + duration, next:time + .28, quiet:0};
+    const s = {type, x:p.x, z:p.z, r, side, power, since:time, until:time + duration, next:time + .28, quiet:0};
     patches.push(s);
     return s;
   }
@@ -103,7 +103,7 @@ export function createReactions(room, {effect, cue, hurt}) {
     step, expose, fuel,
     get fx() {
       return patches.filter(s => s.until > time).map(s => ({
-        type:s.type, x:s.x, z:s.z, radius:s.r, color:colors[s.type],
+        type:s.type, x:s.x, z:s.z, radius:s.r, color:colors[s.type], liquid:s.liquid, surfaceAge:time-(s.since??-1),
         toX:s.x, toZ:s.z, progress:(time * .63 + Math.abs(s.x * .4)) % 1, persistent:true
       }));
     }

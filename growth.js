@@ -1,4 +1,5 @@
 import {weaponDeck,trainingRank,maxSaddleRank} from './arts.js';
+import {canUseQuickPotion,grantPotion,potionCount,selectedPotion} from './potions.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
   ['hp','강건한 몸','최대 생명 +10',[4,7,10,14,18]],
@@ -59,12 +60,14 @@ export function applyStartingGrowth(state){
   run.rerolls=nonnegative(run.rerolls);
   run.gold=nonnegative(run.gold);
   run.potions=nonnegative(run.potions);
+  run.wardPotions=potionCount(run,'ward');
   if(!run.growthStarted){
     const hp=10*rank(state,'hp');
     run.maxHp+=hp;
     if(run.hp>0)run.hp=Math.min(run.maxHp,run.hp+hp);
     run.gold+=40*rank(state,'gold');
-    run.potions+=rank(state,'potion');
+    run.potions+=1+rank(state,'potion');
+    grantPotion(run,'ward');
     run.rerolls+=rank(state,'reroll');
     run.growthStarted=true;
   }
@@ -205,4 +208,12 @@ export function consumePotion(state,currentHp=state.run.hp){
   if(run.vows?.fasting||!run.potions||currentHp<=0||currentHp>=run.maxHp)return 0;
   const heal=Math.min(run.maxHp-currentHp,Math.ceil(run.maxHp*(run.items?.includes('pitcher')?.45:.35)));
   run.potions--;run.hp=currentHp+heal;return heal;
+}
+
+export function consumeQuickPotion(state,hp,inCombat,wardActive=false){
+  if(!canUseQuickPotion(state,hp,inCombat,wardActive))return null;
+  const id=selectedPotion(state);
+  if(id==='heal')consumePotion(state,hp);
+  else state.run.wardPotions=potionCount(state.run,id)-1;
+  return id;
 }

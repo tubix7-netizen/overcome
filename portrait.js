@@ -1,34 +1,81 @@
 import {createRenderer} from './renderer.js';
 import {drawModel} from './models.js';
 import {hexColor, packColor} from './sprite-batch.js';
-// Character busts for dialogue and the naming screen, drawn with the game's
-// own models on a small hidden canvas and copied into 2D frames.
+// The pilgrim uses painted artwork. Other speakers are drawn from the game's
+// models on a small hidden canvas and copied into dialogue frames.
 let stage = null, renderer = null, failed = false;
 const W = 240, H = 300;
+
+export function pilgrimPortraitImage(gender, look) {
+  const id = gender === 'female' ? 'female' : 'male';
+  const portraits = document.getElementById('pilgrimPortraits').content;
+  const selector = `[data-pilgrim="${id}"]`;
+  const base = portraits.querySelector(`${selector}:not([data-outfit], [data-expression])`);
+  const armor = look?.armor;
+  if (!armor) return base;
+
+  let outfit = 'watchman';
+  if (armor.rar === 'set') outfit = 'set';
+  else if (armor.family === 'scout' || armor.family === 'cantor') outfit = armor.family;
+  return portraits.querySelector(`${selector}[data-outfit="${outfit}"]`) ?? base;
+}
+
+export function setPilgrimPortraitImage(target, gender, look) {
+  const image = pilgrimPortraitImage(gender, look);
+  const source = image.getAttribute('src');
+  if (target.getAttribute('src') === source) return;
+  const outfit = image.dataset.outfit;
+  if (outfit) target.dataset.outfit = outfit;
+  else delete target.dataset.outfit;
+  target.onerror = outfit ? () => setPilgrimPortraitImage(target, gender) : null;
+  target.src = source;
+}
+
+export function setPilgrimPortraitExpression(target, gender, expression) {
+  const overlay = target.nextElementSibling;
+  const reset = () => {
+    overlay.hidden = true;
+    overlay.removeAttribute('src');
+    delete target.dataset.expression;
+  };
+  if (expression !== 'alert' && expression !== 'resolved') { reset(); return; }
+  const id = gender === 'female' ? 'female' : 'male';
+  const portraits = document.getElementById('pilgrimPortraits').content;
+  const image = portraits.querySelector(`[data-pilgrim="${id}"][data-expression="${expression}"]`);
+  if (!image) { reset(); return; }
+  const source = image.getAttribute('src');
+  if (overlay.getAttribute('src') !== source) {
+    overlay.onerror = reset;
+    overlay.src = source;
+  }
+  overlay.hidden = false;
+  target.dataset.expression = expression;
+}
+
 // Speakers are mapped to a model and a backdrop. Unknown names get no portrait.
 const cast = {
   '인자 같은 이': {role:'radiant', tone:'#f6d38a'},
   '요한': {role:'john', tone:'#8fb6d9'},
-  '길잡이 에스라': {role:'elder', tone:'#a8c49a'},
-  '대장장이 우리': {role:'smith', tone:'#e0905a'},
-  '수련지기 하나냐': {role:'villager', tone:'#c4b68a'},
-  '동쪽 다리의 파수꾼': {role:'villager', tone:'#9fb0b8'},
+  '길잡이 에스라': {role:'elder', tone:'#a8c49a', art:'ezra'},
+  '대장장이 우리': {role:'smith', tone:'#e0905a', art:'uri'},
+  '수련지기 하나냐': {role:'villager', tone:'#c4b68a', art:'hananiah'},
+  '동쪽 다리의 파수꾼': {role:'villager', tone:'#9fb0b8', art:'guard'},
   '니골라': {role:'nicolas', tone:'#d06a6a'},
   '참소의 그림자': {role:'congregation', tone:'#8a7aa8'},
   '발람과 발락': {role:'balaam', tone:'#b07ab0'},
   '이세벨': {role:'jezebel', tone:'#d6729a'},
   '잠든 파수꾼': {role:'warden', tone:'#8a9aa8'},
   '빗장의 수호자': {role:'warden', tone:'#c9b27a'},
-  '놋빛 파수꾼': {role:'seer', tone:'#c99a5a'},
+  '놋빛 파수꾼': {role:'warden', tone:'#c99a5a'},
   '옛 사람': {role:'old_self', tone:'#8d7aa8'},
   '큰 성 바벨론': {role:'harlot', tone:'#d9a25a'},
   '범죄한 네 천사': {role:'fallen_angel', tone:'#7a8ab8'},
-  '부서진 형상': {role:'sin', tone:'#a06a8a'},
-  '죄의 근원 · 거짓 현신': {role:'sin', tone:'#a06a8a'}
+  '부서진 형상': {role:'sin', tone:'#a06a8a', falseIncarnation:true, hp:1, maxHp:1},
+  '죄의 근원 · 거짓 현신': {role:'sin', tone:'#a06a8a', falseIncarnation:true, hp:1, maxHp:1}
 };
 // Framing: [center height, frame height, yaw] at model scale 1.
 const framing = {
-  default:[1.66, 1.4, .32], hero:[1.74, 1.22, .3], old_self:[1.74, 1.22, .3], seer:[1.7, 1.4, .32],
+  default:[1.66, 1.4, .32], old_self:[1.74, 1.22, .3], seer:[1.7, 1.4, .32],
   radiant:[1.82, 1.7, .25], john:[1.65, 1.55, .3], elder:[1.6, 1.5, .3], smith:[1.62, 1.55, .3], villager:[1.6, 1.5, .3],
   nicolas:[1.78, 1.55, .3], balaam:[1.78, 1.55, .3], warden:[1.45, 2.1, .35], congregation:[1.4, 2.4, .2],
   jezebel:[1.85, 1.7, .3], harlot:[1.3, 2.0, .25], fallen_angel:[1.5, 2.1, .25], sin:[1.4, 2.8, 0]

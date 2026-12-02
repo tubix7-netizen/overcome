@@ -190,9 +190,9 @@ const colors = {
   oracle: {coat:'#6d5076',pants:'#40334e',sleeve:'#8e6d99',gold:'#bea183',goldLight:'#eac7b4',hide:'#594551',wrapping:'#a396a5',metal:'#9b87a2',dark:'#382d46',mantle:'#9981a2',scarf:'#83657b',edge:'#e8af9b',cloth:'#956683',inner:'#524059',skin:'#98768d',skinLight:'#d6a2ad',hair:'#3a2a45',hairLight:'#625073',iris:'#ffcba2'}
 };
 const leaderPalettes={
-  nicolas:{coat:'#7e344a',sleeve:'#963b50',pants:'#27283c',dark:'#36233b',metal:'#a58476',mantle:'#8e5d51',cloth:'#bca06e',scarf:'#ba6453',inner:'#79505d',hair:'#28243a',hairLight:'#453749'},
-  balak:{coat:'#684130',sleeve:'#965b47',pants:'#343245',dark:'#362a34',metal:'#9d7f70',mantle:'#8a624a',cloth:'#ae834f',scarf:'#943c39',inner:'#6d4946',hair:'#332730',hairLight:'#463d48'},
-  balaam:{coat:'#53456f',sleeve:'#796c8f',pants:'#2d2b46',dark:'#352c52',metal:'#a093a1',mantle:'#987977',cloth:'#a291a7',scarf:'#633e61',inner:'#60506c',hair:'#2b273b',hairLight:'#4d3b53'}
+  nicolas:{coat:'#aea084',sleeve:'#c5b898',pants:'#463b46',dark:'#54443f',metal:'#95704e',mantle:'#774756',cloth:'#922f42',scarf:'#94384b',inner:'#6d3d49',hair:'#28243a',hairLight:'#453749'},
+  balak:{coat:'#87413c',sleeve:'#a36550',pants:'#343245',dark:'#362a34',metal:'#ad814f',mantle:'#69435f',cloth:'#d4ae6e',scarf:'#87363c',inner:'#6d4946',hair:'#332730',hairLight:'#463d48'},
+  balaam:{coat:'#665976',sleeve:'#85748c',pants:'#403c42',dark:'#423c52',metal:'#897556',mantle:'#8e7c6a',cloth:'#a59a84',scarf:'#674458',inner:'#625346',hair:'#493c3c',hairLight:'#70625b'}
 };
 const bossColors=Object.fromEntries(Object.entries(leaderPalettes).map(([id,tints])=>[id,{...colors.hero,...tints}]));
 
@@ -325,6 +325,7 @@ const finger=loft([[-.058,.014,.019],[-.032,.023,.026],[.020,.021,.021],[.048,.0
 
 const bladeTints={rare:['#b8c8d2','#3d5468','#eef6fa'],epic:['#8fa6f0','#3b4a8e','#e4eaff'],
   legend:['#e3bc72','#7b5232','#fff2c8'],set:['#f0ece0','#b89a5a','#ffffff']};
+const imbueTints={fire:['#ff9b56','#ad3b34','#fff3ad'],frost:['#9cdeff','#337dad','#edffff']};
 function weapon(g,p,a,pose) {
   const evolved=a.evolved, edge=evolved?'#f4d6a4':'#cfe2dd';
   if(a.weapon==='bow'){
@@ -366,10 +367,15 @@ function weapon(g,p,a,pose) {
   node(g,[0,.051,0],()=>draw(g,guard,p.gold,0,0,0,1,heavy?1.62:1,1,'metal'),0,.12,Math.PI*.55);
   const length=heavy?1.86:1.38;
   const width=w*(heavy?1.06:.83);
-  const tint=bladeTints[a.look?.weapon?.rar];
+  const imbue=a.utility?.kind==='sword'&&imbueTints[a.utility.frost?'frost':'fire'];
+  const tint=imbue||bladeTints[a.look?.weapon?.rar];
   draw(g,blade,tint?.[0]||(evolved?'#c29d72':'#8da9b4'),0,0,0,width,length,1.23,'metal');
   draw(g,bladeFuller,tint?.[1]||(evolved?'#795148':'#42566d'),0,0,0,width,length,1.28,'metal');
   draw(g,cuttingEdge,tint?.[2]||edge,0,0,0,width,length,1.17,'metal');
+  if(imbue){
+    const glint=()=>g.beam(.103*width,.18*length,.022,.045*width,.9*length,.018,.015,imbue[2]);
+    if(g.unink)g.unink(glint);else glint();
+  }
   draw(g,bevel,p.dark,0,.046,0,.046,.32,.049,'metal');
   draw(g,clasp,evolved?'#f9eaab':p.goldLight,0,.052,.048,.36,.43,.40,'metal');
 }
@@ -582,9 +588,23 @@ function shieldOnBack(g,p,piece){
     }else draw(g,sphere,light,0,.05,0,.05,.03,.05,'metal');
   },Math.PI/2+.08,Math.PI,0);
 }
+const neutralExpression={eyes:1,brow:0,tilt:0,mouthWidth:1,mouthOpen:1,smirk:0,pitch:0};
+const dialogueExpressions={
+  alert:{...neutralExpression,eyes:1.22,brow:.012,tilt:.07,mouthOpen:1.22,pitch:-.025},
+  resolved:{...neutralExpression,eyes:.92,brow:-.005,tilt:.14,mouthOpen:.69,pitch:.032},
+  taunt:{...neutralExpression,eyes:.78,brow:-.004,tilt:.19,mouthWidth:1.24,mouthOpen:.87,smirk:.19,pitch:-.033},
+  lure:{...neutralExpression,eyes:.89,brow:.008,tilt:-.11,mouthWidth:1.14,mouthOpen:.83,smirk:.13,pitch:-.041},
+  startled:{...neutralExpression,eyes:1.42,brow:.025,tilt:-.08,mouthWidth:.77,mouthOpen:2.34,pitch:-.088},
+  anger:{...neutralExpression,eyes:.72,brow:-.012,tilt:.33,mouthWidth:1.09,mouthOpen:.82,smirk:-.09,pitch:.058}
+};
+export function expressionPose(expression){
+  return Object.hasOwn(dialogueExpressions,expression)?dialogueExpressions[expression]:neutralExpression;
+}
+
 function drawHead(g,p,a,caster,t,pose,m) {
   const gaze=clamp(a.turn,-1,1)*.20;
   const breathing=.036*Math.sin(t*2.3)*(1-m);
+  const mood=expressionPose(a.expression);
   node(g,[0,.665,.006],()=>{
     if(a.role==='hero')g.scale(1.10,1.065,1.085);
     draw(g,neck,p.skin,0,0,0,1,1,1,'skin');
@@ -612,21 +632,27 @@ function drawHead(g,p,a,caster,t,pose,m) {
         draw(g,ear,p.skin,0,0,0,1,1,1,'skin');
       },.13,0,-s*.29);
       if(a.role==='hero'&&a.look?.helm)helm(g,p,a.look.helm);
-      if(bossColors[a.role]){
+      if(a.role==='balak'){
         draw(g,crownBand,p.gold,0,.432,0,1,1,1,'metal');
         for(const s of [-1,0,1]){
-          draw(g,crownPoint,p.goldLight,s*.102,.449,.106-.03*Math.abs(s),1,1-.23*Math.abs(s),1,'metal');
+          draw(g,crownPoint,p.goldLight,s*.102,.441,.106-.03*Math.abs(s),1,.94,1,'metal');
+          draw(g,clasp,s?'#b26051':'#4f949b',s*.092,.456,.151-.029*Math.abs(s),.34,.38,.36,'metal');
         }
-        draw(g,clasp,a.role==='nicolas'?'#fa835d':'#fbc977',0,.463,.148,.38,.44,.41,'metal');
+      }else if(a.role==='balaam'){
+        // The cloth wrap and short pointed beard frame the diviner's face.
+        g.ball(0,.40,-.027,.210,.132,.167,p.cloth);
+        g.beam(-.158,.394,.102,.147,.430,.122,.035,p.mantle);
+        g.beam(-.153,.432,.089,.133,.471,.086,.027,p.cloth);
+        draw(g,lock,p.hairLight,.015,.131,.143,.90,.79,.73);
       }
     }
     const expression=()=>{
-      const blink=Math.max(.11,1-(Math.max(0,Math.sin(t*1.51+1.1))**180)*.89);
+      const blink=Math.max(.11,1-(Math.max(0,Math.sin(t*1.51+1.1))**180)*.89)*mood.eyes;
       for(const side of [-1,1]){
-        const eyeX=side*.068, tilt=side*(.10+pose.power*.11);
+        const eyeX=side*.068, tilt=side*(.10+pose.power*.11+mood.tilt);
         node(g,[eyeX,.318,caster?.165:.151],()=>{
           if(caster){
-            draw(g,eyeShape,p.iris,0,0,0,.86,.52,.84);
+            draw(g,eyeShape,p.iris,0,0,0,.86,.52*mood.eyes,.84);
           }else{
             const big=a.gender==='female'?1.12:1;
             draw(g,eyeShape,p.hair,0,0,0,.99*big,blink*.81*big,.79);
@@ -635,12 +661,12 @@ function drawHead(g,p,a,caster,t,pose,m) {
             draw(g,irisLens,p.iris,side*-.004,-.001,.018,.93*big,blink*.66*big,.71);
           }
         },0,side*.38,tilt);
-        if(!caster)node(g,[eyeX,.355,.136],()=>draw(g,brow,p.hair,0,0,0,1,a.gender==='female'?.6:.95,a.gender==='female'?.8:1),0,side*.33,Math.PI*.5+tilt);
+        if(!caster)node(g,[eyeX,.355+mood.brow+side*mood.smirk*.024,.136],()=>draw(g,brow,p.hair,0,0,0,1,a.gender==='female'?.6:.95,a.gender==='female'?.8:1),0,side*.33,Math.PI*.5+tilt);
       }
-      if(!caster)draw(g,eyeShape,p.lips||'#784a46',.003,.192,.150,.58,.27,.37);
+      if(!caster)node(g,[.003,.192,.150],()=>draw(g,eyeShape,p.lips||'#784a46',0,0,0,.58*mood.mouthWidth,.27*mood.mouthOpen,.37),0,0,mood.smirk);
     };
     if(g.unink)g.unink(expression);else expression();
-  },-.035+m*.109+breathing+pose.lift*.091,gaze-pose.sweep*.39,pose.follow*.064);
+  },-.035+m*.109+breathing+pose.lift*.091+mood.pitch,gaze-pose.sweep*.39,pose.follow*.064);
 }
 
 function clothingDetails(g,p,caster,a,t,pose,m){
@@ -654,6 +680,18 @@ function clothingDetails(g,p,caster,a,t,pose,m){
     }
   }
   draw(g,tunic,p.coat);
+  if(a.role==='nicolas'){
+    // Dyed clavi and a low Roman lamp with a ring handle.
+    for(const s of [-1,1])g.beam(s*.148,.48,.166,s*.126,.12,.197,.023,p.cloth);
+    node(g,[-.240,-.008,.173],()=>{
+      g.ball(0,0,0,.087,.042,.053,'#ac7547');
+      g.beam(.037,.004,.007,.116,.012,.019,.029,'#c49455');
+      g.ball(.112,.032,.019,.013,.026+.01*Math.sin(t*8),.012,'#ffce71');
+      g.beam(-.048,.010,0,-.099,.051,0,.011,'#c69a61');
+      g.beam(-.099,.051,0,-.083,.080,0,.011,'#c69a61');
+      g.beam(-.083,.080,0,-.043,.058,0,.011,'#c69a61');
+    },0,.16,-.08);
+  }
   draw(g,waist,p.belt||p.hide,0,.035,0,1,1,1,'leather');
   draw(g,chestLeather,p.belt||p.hide,0,.094,0,1,.68,1.04);
   draw(g,clasp,p.beltClasp||p.gold,.015,.107,.171,.75,.58,.77,'metal');
@@ -661,6 +699,14 @@ function clothingDetails(g,p,caster,a,t,pose,m){
   else{
     node(g,[.183,.077,.093],()=>draw(g,pouch,p.hide),0,.42,-.21);
     draw(g,clasp,p.gold,-.086,.101,.170,.31,.40,.46);
+  }
+  if(a.role==='old_self'){
+    // A round bronze mirror in the manner of Roman hand mirrors.
+    g.ball(0,.309,.191,.097,.097,.024,'#9c8170');
+    g.ball(0,.309,.209,.075,.075,.017,'#666d86');
+    g.beam(-.038,.368,.232,0,.322,.235,.008,'#d2bfad');
+    g.beam(0,.322,.235,-.013,.296,.237,.008,'#d2bfad');
+    g.beam(-.013,.296,.237,.041,.261,.231,.008,'#d2bfad');
   }
   draw(g,collar,p.scarf,0,.636,.012,1.04,1.14,1.13);
   node(g,[-.103,.563,.149],()=>draw(g,scarfKnot,p.scarf),.12,-.23,-.42);
@@ -695,6 +741,8 @@ export function drawAdventurer(g,a,t){
   const turn=clamp(a.turn,-1,1), cycles=Math.sin(phase*tau);
   const fall=clamp(a.fall);
   const mounted=!!a.mounted, pickup=clamp(a.pickupPose)*(1-pose.power);
+  const rest=a.role==='hero'&&!a.reducedMotion?(1-m)*(1-dash)*(1-pose.power)*(1-wind)*(1-charge)*(1-recoil)*(1-pickup):0;
+  const breath=rest*Math.sin(t*2.38);
   const footfall=Math.cos(phase*tau*2+.36)*m;
   const crouch=.114*charge+.145*wind+.062*pose.power+.115*dash+.1*fall+(mounted?.10:.33)*pickup;
   const hip=.98+footfall*.065+.010*Math.sin(t*2.8)*(1-m)-crouch;
@@ -711,9 +759,9 @@ export function drawAdventurer(g,a,t){
         leg(g,p,-1,hip,phase,m*(1-.65*pose.power),dash,recoil,pose,mounted);
         leg(g,p,1,hip,phase,m*(1-.65*pose.power),dash,recoil,pose,mounted);
       },0,lowerYaw,0);
-      node(g,[0,0,0],()=>{
+      node(g,[0,.023*breath,0],()=>{
         const slim=a.gender==='female'?.93:1;
-        g.scale((1+torsoSquash*.56)*slim,1-torsoSquash,(1+torsoSquash*.42)*(a.gender==='female'?.96:1));
+        g.scale((1+torsoSquash*.56+.018*breath)*slim,1-torsoSquash+.019*breath,(1+torsoSquash*.42+.031*breath)*(a.gender==='female'?.96:1));
         clothingDetails(g,p,caster,a,t,pose,m);
         mantleCloth(g,p,a,t,m,dash,pose);
         if(a.look?.shield)shieldOnBack(g,p,a.look.shield);
@@ -936,11 +984,43 @@ const gauntlet=loft([
   [-.223,.139,.126,.006],[-.17,.121,.105],[-.025,.103,.092]
 ],12);
 const guardMetal={rock:'#48546a',rune:'#db955d',ion:'#f8cb81',dark:'#222b41',silver:'#838fa1',bronze:'#a8754d'};
+const churchGuardMetal={
+  sardis:{...guardMetal,rock:'#535660',silver:'#83817f',bronze:'#927559',rune:'#a6a18b',ion:'#e9dfb5'},
+  philadelphia:{...guardMetal,rock:'#395768',silver:'#7193a1',bronze:'#c39a58',rune:'#d8ac65',ion:'#ffe5a4'},
+  laodicea:{...guardMetal,rock:'#485a4d',silver:'#a38557',bronze:'#6a9182',rune:'#bd8354',ion:'#ffc98a'}
+};
+
+function guardInsignia(g,church,p,t){
+  if(church==='philadelphia'){
+    // Ring bow and raised, asymmetric teeth of a Roman bronze key.
+    const ring=[[-.065,.065],[0,.105],[.065,.065],[.065,.005],[0,-.033],[-.065,.005]];
+    for(let i=0;i<ring.length;i++){
+      const [x,y]=ring[i],[u,v]=ring[(i+1)%ring.length];
+      g.beam(x,y,.081,u,v,.081,.018,p.ion);
+    }
+    g.beam(0,-.025,.081,0,-.151,.081,.023,p.rune);
+    g.box(.042,-.124,.081,.080,.022,.039,p.ion);
+    g.box(.063,-.086,.081,.027,.062,.038,p.ion);
+  }else if(church==='laodicea'){
+    // Verdigris on a bronze lion-head water spout.
+    g.ball(0,.013,.075,.124,.112,.047,p.bronze);
+    for(const s of [-1,1]){
+      g.ball(s*.086,.075,.087,.036,.044,.026,p.rune);
+      g.ball(s*.047,.040,.112,.026,.016,.018,p.ion);
+    }
+    g.taper(0,-.025,.113,.054,.042,.077,p.silver,6);
+    g.box(0,-.053,.141,.061,.021,.04,p.dark);
+  }else{
+    draw(g,sphere,p.rune,0,0,.045,.065,.080,.031);
+    draw(g,sphere,p.ion,0,.013,.067,.031+.009*Math.sin(t*5),.052,.014);
+  }
+}
 
 export function drawStoneGuard(g,a,t){
   const m=clamp(a.move), phase=a.phase||0, pose=stroke(a);
+  const mood=expressionPose(a.expression);
   const wind=clamp(a.windup),hit=clamp(a.hit), recoil=Math.max(clamp(a.recoil),hit);
-  const p=guardMetal, y=.86-wind*.073-pose.power*.027;
+  const p=churchGuardMetal[a.church]||guardMetal, y=.86-wind*.073-pose.power*.027;
   const gait=phase*tau,lean=m*.166+pose.follow*.28-.18*recoil;
   node(g,[0,0,.12*pose.follow],()=>{
     for(const s of [-1,1]){
@@ -976,18 +1056,20 @@ export function drawStoneGuard(g,a,t){
       }
       node(g,[0,.203,.258],()=>{
         draw(g,clasp,p.dark,0,0,0,1.56,1.47,1.22);
-        draw(g,sphere,p.rune,0,0,.045,.065,.080,.031);
-        draw(g,sphere,p.ion,0,.013,.067,.031+.009*Math.sin(t*5),.052,.014);
+        guardInsignia(g,a.church,p,t);
       });
       node(g,[0,.645,.031],()=>{
         draw(g,guardHelm,p.dark);
         draw(g,guardHelm,p.silver,0,.013,-.030,1.02,1.02,.85,'metal');
-        draw(g,eyeShape,p.rune,0,.214,.173,2.94,1.12,1.28);
-        draw(g,eyeShape,p.ion,0,.218,.186,2.08,.72,.71);
+        draw(g,eyeShape,p.rune,0,.214+mood.brow*.4,.173,2.94,1.12*mood.eyes,1.28);
+        draw(g,eyeShape,p.ion,0,.218+mood.brow*.4,.186,2.08,.72*mood.eyes,.71);
         for (const s of [-1,1]){
-          node(g,[s*.161,.306,-.027],()=>draw(g,horn,p.bronze,0,0,0,1,.86,1),-.35,0,s*-.46);
+          if(a.church==='sardis'){
+            g.beam(s*.045,.354,.096,s*.143,.194,.125,.026,p.bronze);
+            g.tri([s*.091,.237,.185,s*.181,.263,.110,s*.153,.100,.124],p.bronze);
+          }else node(g,[s*.161,.306,-.027],()=>draw(g,horn,p.bronze,0,0,0,1,.86,1),-.35,0,s*-.46);
         }
-      },-.13*wind+pose.follow*.22,-pose.sweep*.32,.08*recoil);
+      },-.13*wind+pose.follow*.22+mood.pitch,-pose.sweep*.32,.08*recoil+mood.smirk*.28);
     },lean,pose.sweep*.41,.055*Math.sin(gait)*m+.28*recoil);
   },clamp(a.fall)*.51,0,clamp(a.fall)*.60);
 }

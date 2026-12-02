@@ -1,5 +1,6 @@
 import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, EVOLUTION, PROMISES, weaponLabels } from './campaign.js';
 import { applyStartingGrowth, grantRoomGrowth, rollOmen } from './growth.js';
+import { grantPotion, roomPotion } from './potions.js';
 import { awardAmbush, chooseEncounter, encounterDetails, encounterIds, encounterOptions } from './encounters.js';
 export { PROMISES };
 
@@ -288,7 +289,7 @@ export function clearRoom(state, remainingHp) {
   }
   if(room.doorReward==='talent')run.talentCache=(run.talentCache||0)+2;
   if(room.doorReward==='card')run.gracePending++;
-  if(room.doorReward==='potion')run.potions++;
+  if(room.doorReward==='potion')grantPotion(run,roomPotion(room));
   if(room.doorReward==='gold')room.goldDrop=(room.goldDrop||0)+32;
   if (['elite', 'mid', 'boss'].includes(room.kind)) run.wings = true;
   run.phase = room.kind === 'boss' ? 'reward' : 'map';
