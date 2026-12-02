@@ -1,6 +1,8 @@
 // The walkable floor and its model are built from the same room description.
 // Y is vertical. Doors, actors, routes and interaction points use X/Z.
 import {encounterDetails} from './encounters.js';
+import {churchDesigns,buildChurch,animateChurch} from './church-environment.js';
+import {churchCourt,paveCourt,encloseCourt,solidSegment} from './church-geometry.js';
 
 const PALETTES = {
   village: {floor:'#576a69',tile:'#8c9990',edge:'#293d46',stone:'#bbac91',shade:'#647370',metal:'#a68656',accent:'#34726f',roof:'#6c4c4e',glow:'#ffd5a0'},
@@ -227,42 +229,7 @@ function cityMonument(g,church,p) {
   const x=-5.90,z=-9.60;
   g.push();g.translate(x,0,z);
   g.box(0,.28,0,5.05,.56,1.95,p.edge);
-  if(church==='smyrna'){
-    // Tidal dock and watch lantern on a square harbour tower.
-    g.box(0,1.84,0,1.85,2.75,1.66,p.stone);g.box(0,3.34,0,2.21,.28,2.02,p.metal);
-    for(const u of [-.69,.69])for(const v of [-.60,.60])g.taper(u,4.02,v,.14,.11,1.12,p.shade,6);
-    g.ball(0,3.94,0,.34,.45,.34,p.glow);g.taper(0,4.92,0,1.49,.3,.74,p.roof,4);
-    for(let i=0;i<4;i++)g.box(1.05+i*.36,.46+i*.16,0,.45,.22,1.74,p.tile);
-  }else if(church==='thyatira'){
-    // Warm copper kilns and hanging strips at the dyers' arcade.
-    for(const u of [-1.48,1.48]){
-      g.taper(u,1.26,0,.86,.63,1.53,p.shade,9);
-      g.taper(u,2.35,0,.57,.27,.76,p.roof,9);g.taper(u,2.85,0,.29,.38,.24,p.metal,9);
-      g.box(u,.97,.71,.39,.51,.07,'#e9a369');
-    }
-    g.beam(-2.3,3.25,0,2.25,3.25,0,.10,p.metal);
-    for(let i=0;i<5;i++){const u=-1.66+i*.78;g.box(u,2.54,.1,.54,1.31,.083,i%2?p.accent:p.stone);}
-  }else if(church==='sardis'){
-    // Uneven remnants of a rampart reclaimed by trees.
-    g.box(-1.05,1.39,0,2.8,1.9,1.48,p.shade);
-    for(let i=0;i<4;i++)g.box(-2.1+i*.65,2.48,0,.41,.35,1.32,p.stone);
-    g.taper(1.40,2.24,0,.92,.67,3.58,p.tile,7);
-    g.taper(1.40,4.15,0,.79,.82,.29,p.shade,7);lowTree(g,-2.00,-.29,2.4,p);
-  }else if(church==='philadelphia'){
-    // Two interlocking freestanding doorways.
-    arch(g,-1.12,0,0,1,p);arch(g,1.14,-.42,0,1,p);
-    g.beam(-2.43,3.17,0,2.40,3.17,-.42,.12,p.metal);
-    g.taper(0,3.66,0,.28,.03,.85,p.metal,5);
-  }else if(church==='laodicea'){
-    // Tiered catch basins below an aqueduct headworks.
-    for(let i=0;i<3;i++){
-      const u=-1.54+i*1.50,h=.9+i*.67;
-      g.taper(u,h*.5+.38,0,.80,.72,h,p.stone,8);
-      g.taper(u,h+.46,0,.67,.83,.22,p.metal,8);
-      g.taper(u,h+.578,0,.66,.66,.015,'#9ab3bc',8);
-    }
-    arch(g,1.46,-.55,0,1,p);g.box(1.45,3.18,-.55,2.64,.29,.83,p.stone);
-  }else if(church==='inner'){
+  if(church==='inner'){
     // Reflecting surfaces face one another in a chamber of doubles.
     for(const u of [-1.42,1.42]){
       g.push();g.translate(u,0,0);g.rotateY(u*.34);
@@ -330,17 +297,20 @@ function furnishBay(g,x,z,kind,p){
   }
   g.pop();
 }
-export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,decorVariant,event}={}) {
+export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,decorVariant,event,wrath=false}={}) {
   const village=kind==='village', p=PALETTES[village?'village':church]||PALETTES.ephesus;
   const g=recorder(), random=seedRandom(church+'-'+id+'-'+kind+(layoutSeed===undefined?'':'-'+layoutSeed));
   const combat=['normal','elite','mid','boss'].includes(kind);
   const rolledShape=village?0:Math.floor(random()*chambers.length);
   const shape=village?0:Number.isInteger(shapeIndex)&&shapeIndex>=0&&shapeIndex<chambers.length?shapeIndex:rolledShape;
-  const [halfX,halfZ]=village?[23.7,18.4]:kind==='boss'?[15.5,12.5]:combat?chambers[shape]:kind==='entry'?[7.4,8.6]:[7.6,6.6];
+  const design=!village&&Object.hasOwn(churchDesigns,church)?churchDesigns[church]:null;
+  const court=design?churchCourt(design,kind,shape,decorVariant??Math.floor(random()*4)):null;
+  const [halfX,halfZ]=court?[court.halfX,court.halfZ]:village?[23.7,18.4]:kind==='boss'?[15.5,12.5]:combat?chambers[shape]:kind==='entry'?[7.4,8.6]:[7.6,6.6];
   const canal=village?{west:14.8,east:17.6,bridgeZ:-4.15,bridgeHalf:1.7}:null;
   const obstacles=[], pits=[], doors=[], objects=[], hazards=[], surfaces=[], folk=[];
   const rect=(x,z,w,d)=>obstacles.push({x,z,w,d});
   const disk=(x,z,r)=>obstacles.push({x,z,r});
+  const segment=(x,z,u,v,r)=>obstacles.push(solidSegment(x,z,u,v,r));
   const wall=(x,z,w,d,h)=>{
     g.box(x,h/2,z,w,h,d,p.shade);
     const longX=w>=d,length=longX?w:d;
@@ -364,10 +334,11 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     rect(x,z,w,d);
   };
   const pillar=(x,z,h,broken=false)=>{column(g,x,z,h,p,broken);disk(x,z,.55);};
-  const waterHole=(x,z,w,d)=>{
-    pits.push({x,z,w,d});rect(x,z,w,d);
+  const waterHole=(x,z,w,d,water)=>{
+    pits.push({x,z,w,d,water});rect(x,z,w,d);
     const deepBed=({inner:'#242a43',babylon:'#523339',spirit:'#212b4b',smyrna:'#214457'})[church]||'#193539';
-    g.box(x,-.58,z,w,.06,d,deepBed);
+    g.box(x,-.58,z,w,.06,d,water?.bed||deepBed);
+    if(water)g.box(x,-.39,z,w,.028,d,water.surface);
     for(let i=0;i<3;i++) g.box(x+w*(random()-.5)*.50,-.52,z+d*(random()-.5)*.6,w*.28,.02,.07,'#3c6060');
     for(const side of [-1,1]){
       g.box(x+side*w/2,-.27,z,.13,.55,d,p.edge);
@@ -375,6 +346,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     }
   };
   const lightSpots=[];
+  let districtMotion;
   function lamp(x,z,reach=6.2){
     if(!canWalk(x,z,.40)||doors.some(d=>Math.hypot(d.x-x,d.z-z)<2.0))return;
     brazier(g,x,z,p);lightSpots.push({x,z,y:.95,radius:reach});disk(x,z,.34);
@@ -523,7 +495,9 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     }
     for(const [x,z] of [[-7.3,-14.45],[7.3,-14.65],[-8.2,13.6],[2.3,11.15]])lamp(x,z);
   } else {
-    if(combat){
+    if(court){
+      districtMotion=buildChurch(design,g,p,court,wrath,{rect,disk,segment,waterHole});
+    }else if(combat){
       if(church==='inner'&&(layoutSeed===undefined||kind==='boss'||shape%2===0)){
         // Mirrored recesses form a double corridor, preserving outward axial routes.
         for(const side of [-1,1]){
@@ -575,7 +549,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       }
     }
     // Inset benches and fallen stones leave the main routes open.
-    if(combat)for(const side of [-1,1]){
+    if(combat&&!court)for(const side of [-1,1]){
       const x=side*(halfX-1.45);
       for(const z of [-halfZ*.70,halfZ*.70]){
         if(!canWalk(x,z,.87))continue;
@@ -585,16 +559,19 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       }
     }
     // Partition the floor at the holes' edges. The abyss is open geometry.
-    const xs=[...new Set([-halfX,halfX,...pits.flatMap(q=>[q.x-q.w/2,q.x+q.w/2])])].sort((a,b)=>a-b);
-    const zs=[...new Set([-halfZ,halfZ,...pits.flatMap(q=>[q.z-q.d/2,q.z+q.d/2])])].sort((a,b)=>a-b);
     const insidePit=(x,z,margin=0)=>pits.some(q=>Math.abs(x-q.x)<q.w/2+margin&&Math.abs(z-q.z)<q.d/2+margin);
-    for(let i=1;i<xs.length;i++)for(let j=1;j<zs.length;j++){
-      const x=(xs[i]+xs[i-1])/2,z=(zs[j]+zs[j-1])/2;
-      if(!insidePit(x,z))g.box(x,-.27,z,xs[i]-xs[i-1],.54,zs[j]-zs[j-1],p.floor);
+    if(court)paveCourt(g,court,pits,p.floor);
+    else{
+      const xs=[...new Set([-halfX,halfX,...pits.flatMap(q=>[q.x-q.w/2,q.x+q.w/2])])].sort((a,b)=>a-b);
+      const zs=[...new Set([-halfZ,halfZ,...pits.flatMap(q=>[q.z-q.d/2,q.z+q.d/2])])].sort((a,b)=>a-b);
+      for(let i=1;i<xs.length;i++)for(let j=1;j<zs.length;j++){
+        const x=(xs[i]+xs[i-1])/2,z=(zs[j]+zs[j-1])/2;
+        if(!insidePit(x,z))g.box(x,-.27,z,xs[i]-xs[i-1],.54,zs[j]-zs[j-1],p.floor);
+      }
     }
     for(let iz=-Math.floor(halfZ/2.1);iz<=halfZ/2.1;iz++)for(let ix=-Math.floor(halfX/2.1);ix<=halfX/2.1;ix++){
       const x=ix*2.05+(iz%2)*.34,z=iz*2.05;
-      if(random()<.36&&!insidePit(x,z,.7)){
+      if(random()<.36&&!insidePit(x,z,.7)&&(!court||court.contains(x-.86,z)&&court.contains(x+.86,z))){
         const width=.86+random()*.68;
         if(Math.abs(x)>halfX*.64||Math.abs(z)>halfZ*.64)g.box(x,.005,z,width,.012,.035,p.shade);
       }
@@ -635,7 +612,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       const neighbor=neighbors.find(n=>n.dx===dx&&n.dz===dz);
       const far=dx<0||dz<0;
       const wx=dx*halfX,wz=dz*halfZ,h=far?1.32:.47;
-      for(const sign of [-1,1]){
+      if(!court)for(const sign of [-1,1]){
         const gap=1.66, span=length-gap, off=sign*(gap+span/2);
         wall(wx+(alongX?off:0),wz+(alongX?0:off),alongX?span:.38,alongX?.38:span,h);
       }
@@ -644,17 +621,20 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         for(const side of [-1,1]){
           lamp(dx*(halfX-1.50)+dz*side*1.84,dz*(halfZ-1.50)-dx*side*1.84);
         }
-      } else {
+      } else if(!court){
         wall(wx,wz,alongX?3.35:.38,alongX?.38:3.35,h);
       }
     }
-    const furnishing={entry:'archive',elite:'armory',mid:'armory',boss:'throne',rest:'cistern',
-      shop:'pottery',workshop:'armory',treasure:'archive',event:'pottery'}[kind]||
-      ['cistern','archive','armory','cistern','pottery','archive'][shape];
-    for(const side of [-1,1]){
-      const x=side*halfX*.53,z=-halfZ+1.15;
-      if(canWalk(x,z,1.28)){
-        furnishBay(g,x,z,furnishing,p);rect(x,z,2.45,1.18);
+    if(court)encloseCourt(g,court,doors,p,segment);
+    else{
+      const furnishing={entry:'archive',elite:'armory',mid:'armory',boss:'throne',rest:'cistern',
+        shop:'pottery',workshop:'armory',treasure:'archive',event:'pottery'}[kind]||
+        ['cistern','archive','armory','cistern','pottery','archive'][shape];
+      for(const side of [-1,1]){
+        const x=side*halfX*.53,z=-halfZ+1.15;
+        if(canWalk(x,z,1.28)){
+          furnishBay(g,x,z,furnishing,p);rect(x,z,2.45,1.18);
+        }
       }
     }
     if(kind==='boss'){
@@ -673,43 +653,18 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         }
       }
     }
-    // Light the furnished bays and leave the centre clear for movement.
     for(const side of [-1,1])lamp(side*halfX*.53,-halfZ+2.43,7.4);
-    // Far-wall monuments orient the player without obstructing a doorway.
-    g.push();g.translate(0,0,8.5-halfZ);
-    if(church==='ephesus'){
-      // The stepped, turquoise half-dome of the archive overlooks the nave.
-      const x=-6.45,z=-9.4;
-      g.box(x,.85,z,4.15,1.7,1.25,p.shade);
-      for(const offset of [-1.57,-.57,.57,1.57])column(g,x+offset,z+.22,2.74,p);
-      g.box(x,3.06,z,4.24,.33,1.62,p.stone);
-      g.taper(x,3.38,z,1.64,1.34,.36,p.roof,10);
-      g.taper(x,3.77,z,1.34,.77,.43,p.accent,10);
-      g.taper(x,4.07,z,.77,.08,.22,p.metal,10);
-    }else if(church==='pergamum'){
-      // High terraced bastion with copper beacons, facing the scarlet causeway.
-      const x=5.9,z=-9.5;
-      g.box(x,.63,z,4.55,1.26,1.65,p.shade);
-      g.box(x,1.56,z,3.73,.64,1.45,p.tile);
-      g.box(x,2.03,z,3.02,.31,1.25,p.metal);
-      for(const offset of [-1.08,1.08]){
-        g.taper(x+offset,2.61,z,.49,.33,.87,p.edge,4);
-        g.taper(x+offset,3.16,z,.31,.56,.25,p.metal,8);
-        g.taper(x+offset,3.54,z,.39,.02,.73,'#eeb47b',5);
-      }
-      g.box(x,2.78,z,1.09,1.18,.85,p.stone);
-      g.box(x,2.82,z+.44,.68,.85,.045,p.accent);
-    }else{
+    if(!court){
+      g.push();g.translate(0,0,8.5-halfZ);
       cityMonument(g,church,p);
+      for(const x of [-6,5.9]){
+        g.box(x,1.63,-8.20,1.28,2.4,.10,p.accent);
+        g.tri([x-.64,.48,-8.13,x+.64,.48,-8.13,x,.03,-8.13],p.accent);
+        g.beam(x-.83,2.92,-8.20,x+.83,2.92,-8.20,.065,p.metal);
+        g.box(x,1.64,-8.12,.12,1.13,.05,p.metal);
+      }
+      g.pop();
     }
-    // Cloth is draped low on the far wall, well outside combat space.
-    for(const x of [-6,5.9]){
-      g.box(x,1.63,-8.20,1.28,2.4,.10,p.accent);
-      g.tri([x-.64,.48,-8.13,x+.64,.48,-8.13,x,.03,-8.13],p.accent);
-      g.beam(x-.83,2.92,-8.20,x+.83,2.92,-8.20,.065,p.metal);
-      g.box(x,1.64,-8.12,.12,1.13,.05,p.metal);
-    }
-    g.pop();
     if(kind==='elite'||kind==='mid'||(kind==='normal'&&(shape===2||shape===4))){
       const type=['pergamum','thyatira','babylon','laodicea'].includes(church)?'embers':'thorns';
       for(const [x,z] of [[-2.4,0],[2.4,0],[1.55,-3.15]]){
@@ -774,7 +729,8 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     }else if(kind==='event'){
       const info=encounterDetails(event?.id);
       if (info) {
-        const x=event.id==='snare'?-4.25:0,z=event.id==='snare'?-2.45:-2.78;
+        const z=event.id==='snare'?-2.45:-2.78;
+        const x=event.id==='snare'?[-4.25,4.25,0].find(u=>canWalk(u,z,1)&&canWalk(u,z+.95,.60))??0:0;
         const traveller=event.id==='traveller',snare=event.id==='snare';
         const cloth=traveller?'#576e7c':snare?'#6f483e':'#695475';
         g.box(x,.039,z+1.45,3.78,.023,4.12,cloth);
@@ -829,10 +785,15 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
 
   function canWalk(x,z,r=.35) {
     if(!Number.isFinite(x)||!Number.isFinite(z)||Math.abs(x)+r>halfX||Math.abs(z)+r>halfZ)return false;
+    if(court&&!court.contains(x,z))return false;
     for(const q of obstacles){
       const ax=Math.abs(x-q.x),az=Math.abs(z-q.z);
       if(q.r!==undefined){if(ax*ax+az*az<(q.r+r)**2)return false;}
-      else {
+      else if(q.thickness!==undefined){
+        if(ax>q.w/2+r||az>q.d/2+r)continue;
+        const t=between(((x-q.ax)*q.dx+(z-q.az)*q.dz)*q.inverse,0,1);
+        if((x-q.ax-t*q.dx)**2+(z-q.az-t*q.dz)**2<=(q.thickness+r)**2)return false;
+      }else {
         const dx=Math.max(0,ax-q.w/2),dz=Math.max(0,az-q.d/2);
         if(dx*dx+dz*dz<=r*r)return false;
       }
@@ -885,7 +846,9 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       }
     }
     if(field[start]===-1)return [];
-    const path=[];let cell=start,prevStep=0;
+    // The actor can enter from either side of a jamb. Follow the first grid
+    // centre before a long straight run so the approach cannot clip a corner.
+    const path=court?[pos(start)]:[];let cell=start,prevStep=0;
     while(cell!==goal){
       const next=field[cell],dir=next-cell;
       if(prevStep&&prevStep!==dir)path.push(pos(cell));
@@ -1001,6 +964,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   }
   function drawDynamic(renderer,t=0,locked=false,simulationTime=0) {
     drawProps(renderer);
+    if(districtMotion)animateChurch(renderer,districtMotion,t,wrath);
     if(event?.status==='ready'){
       for(const o of objects.filter(item=>item.type==='event'||item.type==='event-trigger')){
         const radius=o.type==='event-trigger'?o.radius:.39,glow=o.type==='event-trigger'?'#e18052':'#eac08b';
@@ -1023,8 +987,8 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     }
     for(const pit of pits){
       const wave=.5+.5*Math.sin(t*1.6+pit.z);
-      renderer.box(pit.x+.21*Math.sin(t*.85+pit.x),-.48,pit.z+.29*wave,
-        .37+.41*wave,.012,.027,'#86a9a2');
+      renderer.box(pit.x+.21*Math.sin(t*.85+pit.x),pit.water?-.36:-.48,pit.z+.29*wave,
+        .37+.41*wave,.012,.027,pit.water?.foam||'#86a9a2');
     }
     for(const h of hazards){
       if(h.period){
@@ -1067,7 +1031,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         renderer.tri([x,2.20,z,x+.36,2.23,z+.61,x+.36+sway,1.65,z+.61],col);
         renderer.tri([x,2.20,z,x+.36+sway,1.65,z+.61,x+sway,1.62,z],col);
       }
-    }else{
+    }else if(!court){
       // The front of the pennant lifts toward the viewer and reveals its hem.
       for(const x of [-6,5.9]){
         const sway=.13*Math.sin(t*1.8+x);
@@ -1076,5 +1040,5 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       }
     }
   }
-  return {kind,church,id,cleared,omen,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},canWalk,isPit,findPath,spawn,enemySpawns,doors,objects,hazards,surfaces,folk,lights:lightSpots,draw,drawDynamic};
+  return {kind,church,id,cleared,omen,wrath:Boolean(wrath),court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},canWalk,isPit,findPath,spawn,enemySpawns,doors,objects,hazards,surfaces,folk,lights:lightSpots,draw,drawDynamic};
 }

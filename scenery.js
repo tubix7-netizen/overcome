@@ -82,6 +82,12 @@ function outsideHeight(x,z,wx,wz,village){
   const highlands=clamp((-z-8)/22,0,1)*clamp((off-3)/10,0,1);
   return -.36-Math.min(off*.27,2.2)+shore*clamp(off*.2,0,1)+highlands*(5.5+1.6*Math.sin(x*.27));
 }
+const districtGround={
+  ephesus:['#435954','#4a6258','#576c62'],smyrna:['#254c61','#29566b','#305e71'],
+  pergamum:['#514552','#604b53','#695359'],thyatira:['#55434c','#655051','#705652'],
+  sardis:['#3b5047','#495b4a','#576451'],philadelphia:['#575263','#665d6c','#726675'],
+  laodicea:['#58716e','#74827a','#7b9184']
+};
 function foundation(g,w,r,village){
   const wx=w.bounds.halfX+(village?.20:.05),wz=w.bounds.halfZ+(village?.20:.05);
   const altitude=(x,z)=>outsideHeight(x,z,wx,wz,village);
@@ -89,11 +95,13 @@ function foundation(g,w,r,village){
   const deep=['#20334b','#2a4157','#253b51','#25354d'];
   const continent=(x,z)=> {
     if(village && x>wx+2+Math.sin(z*.23)*1.9 && z>3)return choose(deep,r);
+    if(w.court)return choose(w.wrath?['#483940','#563d43','#62474b']:districtGround[w.church],r);
     if(!village)return choose(w.church==='pergamum'?['#34364e','#3d3b54','#343c50','#38445a']:deep,r);
     const h=clamp(Math.floor(2.6+1.3*Math.sin(.18*x)-1.1*Math.cos(.31*z)),0,5);
     return land[h];
   };
   gridSurface(g,range(-58,58,3.7),range(-53,53,3.7),altitude,continent,r,1.3);
+  if(w.court)return altitude;
   // The stone face overlays the existing vertical foundation, transitioning into talus.
   for(let side=0;side<4;side++){
     const along=side<2,sgn=side%2===0?-1:1,length=along?wx:wz;
@@ -237,10 +245,147 @@ function dungeonRuins(g,w,r,altitude){
     if(w.canWalk(x,z,.40))patch(g,x,.035,z,.30,.30,'#a58d5c',r,4,.02);
   }
 }
+// The skyline continues the building trade of each city beyond its playable
+// contour. Keep high forms to the back of the camera and away from the gates.
+function districtHorizon(g,w,r,altitude){
+  const {halfX,halfZ}=w.bounds,hot=w.wrath;
+  for(let i=0;i<8;i++){
+    const x=(i-3.5)*3.86,z=-halfZ-4.6-Math.cos(i*.91)*2.1,y=altitude(x,z);
+    if(w.church==='ephesus'){
+      // A second theatre terrace cut into the hillside.
+      for(let j=0;j<3;j++){
+        g.box(x,y+.42+j*.68,z-j*.82,3.91,.82,.91,j%2?'#758784':'#9a9f90');
+        g.box(x,y+.85+j*.68,z-j*.82,3.96,.16,1.09,'#bdbaa5');
+      }
+      if(i%3!==1)pine(g,x+.59,y+1.94,z-2.1,2.3+r()*1.9,r,hot?['#554143','#735047','#845c46']:cypress);
+    }else if(w.church==='smyrna'){
+      // Trading boats ride low between the crane jibs.
+      const h=1.95+r()*1.2;
+      g.taper(x,y+.32,z,.86,1.13,.58,'#715a48',7);
+      g.beam(x,y+.58,z,x,y+h+.83,z,.069,'#80684e');
+      g.tri([[x-.86,y+1.11,z+.55],[x,y+h+.62,z],[x+.72,y+1.08,z+.14]],hot?'#955a4b':'#c8bea3');
+      for(let j=0;j<3;j++)g.box(x-1.4+r(),y+.08,z+1+r(),1.8+r(),.05,.067,'#87a9aa');
+    }else if(w.church==='pergamum'){
+      // The knife-edged ridge climbs to a small torch citadel.
+      const h=2.2+1.9*Math.sin(i*1.29)**2;
+      g.taper(x,y+h*.46,z,2.56,1.44,h,'#74626a',5);
+      g.taper(x,y+h,z,1.54,1.38,.38,'#a08d80',5);
+      if(i%3===1){
+        g.box(x,y+h+.80,z,1.42,1.6,1.23,'#937a74');
+        g.taper(x,y+h+1.93,z,1.03,.05,.83,'#b08160',4);
+      }
+    }else if(w.church==='thyatira'){
+      const h=2.5+Math.sin(i*1.3)*.65;
+      g.box(x,y+.77,z,3.59,1.55,2.54,'#8d6d63');
+      g.taper(x,y+1.72,z,1.92,1.35,.55,'#976b60',4);
+      g.taper(x-.82,y+1.7+h*.5,z,.44,.29,h,'#b0876e',7);
+      g.taper(x-.82,y+1.7+h,z,.35,.39,.22,'#6a5354',7);
+    }else if(w.church==='sardis'){
+      const h=1.3+.6*Math.cos(i*1.8);
+      g.box(x,y+h/2,z,3.94,h,1.22,'#718073');
+      for(const a of [-1.46,-.43,.65])g.box(x+a,y+h+.22,z,.47,.47,1.25,'#99a18b');
+      if(i%2===0)olive(g,x+.8,y,z-1.9,3.4+r()*1.5,r,hot?['#654943','#8c584a','#664c45']:olives);
+    }else if(w.church==='philadelphia'){
+      const h=2.5+.38*(i%2);
+      for(const a of [-1.48,1.48]){
+        g.taper(x+a,y+h*.5,z,.31,.20,h,'#a39a98',8);
+        g.beam(x+a,y+h,z,x,y+h+.93,z,.205,'#b9aa99');
+      }
+      if(i%2===0)g.taper(x,y+h+1.04,z,.26,.18,.47,'#aa8b64',5);
+    }else{
+      const h=3.44+i*.075;
+      g.box(x,y+h*.48,z,.89,h,1.28,'#9bada1');
+      for(const s of [-1,1])g.beam(x+s*.31,y+h-.81,z,x+s*1.94,y+h+.16,z,.29,'#acb9a7');
+      g.box(x,y+h+.36,z,3.92,.46,1.33,'#c7c7ae');
+      g.box(x,y+h+.65,z,3.92,.12,1.39,'#8d9f95');
+    }
+  }
+}
+
+function groundLine(g,x,z,u,v,width,tint,y=.021){
+  g.push();g.translate((x+u)/2,y,(z+v)/2);g.rotateY(Math.atan2(u-x,v-z));
+  g.box(0,0,0,width,.013,Math.hypot(u-x,v-z),tint);g.pop();
+}
+function districtPaving(g,w,r){
+  const {halfX,halfZ}=w.bounds,hand=w.court.hand;
+  const stone=({ephesus:'#8d9b89',smyrna:'#80969a',pergamum:'#aa8b76',thyatira:'#9b7d76',sardis:'#849178',philadelphia:'#b1a28d',laodicea:'#92b5a6'})[w.church];
+  // Flush patterns can run through doors and under moving actors. Clip small
+  // pieces against their entire length so flat decoration never bridges a pit.
+  const line=(x,z,u,v,width=.065,col=stone,y=.021)=>{
+    const d=Math.hypot(u-x,v-z);
+    for(let i=0,n=Math.max(1,Math.ceil(d/.58));i<=n;i++){
+      const f=i/n;
+      if(!w.canWalk(x+(u-x)*f,z+(v-z)*f,width*.53+.02))return;
+    }
+    groundLine(g,x,z,u,v,width,col,y);
+  };
+  if(w.church==='ephesus'){
+    for(const radius of [2.86,3.05,5.05]){
+      for(let i=0;i<48;i++){
+        const a=i*TAU/48,b=(i+.91)*TAU/48;
+        line(-.7*hand+Math.sin(a)*radius,-.8+Math.cos(a)*radius,-.7*hand+Math.sin(b)*radius,-.8+Math.cos(b)*radius,i%6===0?.14:.07);
+      }
+    }
+  }else if(w.church==='smyrna'){
+    for(let i=-11;i<=11;i++){
+      const z=i*.82;
+      for(const s of [-1,1]){
+        line(s*1.48,z,s*1.48,z+.82,.14,'#806f5b');
+        line(s*1.47,z,s*.05,z+.13,.16,i%3?'#837768':'#948372');
+      }
+    }
+  }else if(w.church==='pergamum'){
+    for(let i=-7;i<=7;i++)for(const s of [-1,1]){
+      const z=i*1.43;
+      line(0,z+.53,s*1.50,z-.42,.10,i%3===0?'#bc986f':stone);
+      line(s*1.50,z-.42,s*2.14,z-.42,.07);
+    }
+  }else if(w.church==='thyatira'){
+    for(let i=-5;i<=5;i++)for(const s of [-1,1]){
+      const x=i*1.83,z=s*1.42;
+      line(x,z,x+1.34,z,.15,'#945e63');
+      line(x+.3,z+.22,x+1.51,z+.22,.08,stone);
+      for(const off of [.12,.39,.66])line(x+off,z-.21,x+off+.47,z+.35,.046,'#b38e66');
+    }
+  }else if(w.church==='sardis'){
+    for(let i=0;i<65;i++){
+      const x=(r()-.5)*halfX*1.67,z=(r()-.5)*halfZ*1.81;
+      const size=.35+r()*.65;
+      if(w.canWalk(x,z,size+.04))patch(g,x,.021,z,size,size*.48,i%3?'#687968':'#829078',r,5,.5);
+    }
+  }else if(w.church==='philadelphia'){
+    for(let z=-halfZ+1;z<halfZ-1;z+=1.20)for(const s of [-1,1]){
+      line(s*1.34,z,s*1.34,z+.92,.10);
+      line(s*1.34,z+.75,s*1.72,z+.75,.09);
+      line(s*1.72,z+.39,s*1.72,z+.75,.085);
+    }
+  }else{
+    for(let i=-10;i<=10;i++)for(const n of [-1,1]){
+      const x=i*.96,z=n*(1.02+.26*Math.sin(x));
+      line(x,z,x+.94,n*(1.02+.26*Math.sin(x+.94)),.095);
+      line(x,z+n*.38,x+.94,n*(1.40+.26*Math.sin(x+.94)),.06,'#6e9f9a');
+    }
+  }
+  if(w.wrath){
+    // Charred fissures have a thin incandescent seam. They are flush, with no
+    // collision or damage volume; timed combat hazards keep their raised grates.
+    for(const side of [-1,1]){
+      let x=side*halfX*.77,z=side*halfZ*.52;
+      for(let i=0;i<12;i++){
+        const u=x-side*(.45+r()*.48),v=z-side*(.23+r()*.61)+(i%2?.27:-.27);
+        line(x,z,u,v,.17,'#483238',.073);line(x,z,u,v,.045,'#ce7e55',.085);
+        if(i%3===1)line(u,v,u+side*.24,v-side*.52,.075,'#a56350',.073);
+        x=u;z=v;
+      }
+    }
+  }
+}
 export function drawScenery(g,world){
   if(!world)return;
   const village=world.kind==='village',r=rng((village?'harbour':world.church)+'/'+world.id+'/'+world.kind+'/'+(world.layoutSeed??'classic'));
   const altitude=foundation(g,world,r,village);
   if(village)villageLand(g,r,altitude,world);
-  else dungeonRuins(g,world,r,altitude);
+  else if(world.court){
+    districtHorizon(g,world,r,altitude);districtPaving(g,world,r);
+  }else dungeonRuins(g,world,r,altitude);
 }

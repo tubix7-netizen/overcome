@@ -1,6 +1,6 @@
 // Run with node tools/test_pilgrimage.mjs. Encounters use the same fixed-step combat as the game.
 import assert from 'node:assert/strict';
-import {newGame,startChurch,abandonChurch,saveSlot,loadSlot,clearRoom,setVow,setTribulation,die} from '../journey.js';
+import {newGame,startChurch,claimPromise,chooseClass,rewardOptions,normalizeState,abandonChurch,saveSlot,loadSlot,clearRoom,setVow,setTribulation,die} from '../journey.js';
 import {createFight} from '../fight.js';
 import {makeWorld} from '../world.js';
 import {grantShards,graceOptions,chooseGrace,consumePotion} from '../growth.js';
@@ -150,3 +150,16 @@ for(let frame=0;frame<60*45&&duel.locked;frame++){
 assert(!duel.locked,'all stored damage must settle once the counters complete');
 assert.equal(principals.size,2);
 for(const boss of principals)assert(boss.completedPatterns.size>=2,boss.role+' counterattacks');
+
+
+// Church milestones use the itinerary chosen by the player.
+const itinerary=newGame();
+for(const [index,area] of ['thyatira','laodicea','smyrna','pergamum'].entries()){
+  assert(startChurch(itinerary,area));
+  itinerary.run.phase='reward';
+  assert(claimPromise(itinerary,rewardOptions(itinerary)[0].id));
+  if(itinerary.run.phase==='class')assert(chooseClass(itinerary,'wand'));
+  const resumed=normalizeState(JSON.parse(JSON.stringify(itinerary)));
+  assert.equal(!!resumed.run.thirdBellPending,index===2);
+  delete itinerary.run.thirdBellPending;
+}

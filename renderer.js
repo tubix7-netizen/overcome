@@ -198,7 +198,7 @@ void main(){
   ndc=gl_Position.xy;color=aColor;world=aPos;surface=aNormal;
 }`],[gl.FRAGMENT_SHADER,`precision highp float;
 varying vec3 color,world; varying vec4 surface; varying vec2 ndc;
-uniform float material,setting,seconds;
+uniform float material,setting,seconds,pavement;
 uniform vec2 follow;
 uniform vec3 eye,specDirection;
 uniform vec4 effectLamp[${shockLightLimit}];
@@ -247,6 +247,34 @@ void main(){
     c*=.922+.112*cloud+.06*grain+.025*fibre;
     if(setting>.5 && world.y>-.15 && world.y<.115){
       float row=floor(world.z/1.16);vec2 uv=vec2(world.x/1.84+mod(row,2.)*.5,world.z/1.16);
+      if(pavement>.5 && abs(world.y)<.025){
+        vec2 pos=world.xz;
+        if(pavement<1.5){
+          // Radial cuts converge on the orchestra in the theatre.
+          float r=length(pos);
+          uv=vec2(atan(pos.y,pos.x+.0001)*3.81972+mod(floor(r/.9),2.)*.5,r/.9);
+        }else if(pavement<2.5){
+          // Long, salt-worn harbour flags lie across the quay.
+          uv=vec2(pos.x/.64,pos.y/3.7+.5*mod(floor(pos.x/.64),2.));
+        }else if(pavement<3.5){
+          uv=vec2(pos.x+pos.y,pos.y-pos.x)*.54;
+          c*=.93+.11*mod(floor(uv.x)+floor(uv.y),2.);
+        }else if(pavement<4.5){
+          // Woven herringbone paving marks the dyers' yard.
+          float lane=floor(pos.x/1.3);
+          uv=vec2(pos.x/1.3,(pos.y+mix(-pos.x,pos.x,mod(lane,2.)))/.68);
+        }else if(pavement<5.5){
+          uv=vec2(pos.x/2.85+.5*mod(floor(pos.y/1.7),2.),pos.y/1.7);
+        }else if(pavement<6.5){
+          uv=vec2(pos.x/1.35,pos.y/2.4);
+          float border=1.-smoothstep(.035,.09,abs(abs(pos.x)-2.7));
+          c=mix(c,vec3(.57,.47,.32),border*.65);
+        }else{
+          uv=vec2(pos.x+pos.y,pos.y-pos.x)*1.24;
+          float stripe=1.-smoothstep(.14,.29,abs(mod(pos.x+.48*sin(pos.y*1.24),3.)-1.5));
+          c=mix(c,c*vec3(.66,1.18,1.21),stripe*.68);
+        }
+      }
       uv+=.018*vec2(noise(world.xz*2.3),noise(world.zx*2.1));
       vec2 f=fract(uv);float edge=min(min(f.x,1.-f.x),min(f.y,1.-f.y));
       float grout=smoothstep(.008,.032,edge),lit=smoothstep(.01,.03,f.y)*(1.-smoothstep(.03,.055,f.y));
@@ -275,12 +303,24 @@ void main(){
     float dungeon=step(1.5,setting);
     vec3 ambient=mix(vec3(.63,.68,.78),vec3(.41,.47,.60),dungeon);
     // Figures and momentary cues retain a cool fill to remain legible between lamps.
+    if(material>.5 && pavement>.5){
+      vec3 district=pavement<1.5?vec3(.97,1.06,1.10):pavement<2.5?vec3(.83,1.13,1.30):
+        pavement<3.5?vec3(1.25,.98,.91):pavement<4.5?vec3(1.22,.90,1.14):
+        pavement<5.5?vec3(.89,1.13,.94):pavement<6.5?vec3(1.19,1.09,.87):vec3(.88,1.23,1.16);
+      ambient*=district*1.12;
+    }
     if(material<.5)ambient+=mix(vec3(.13),vec3(.31),dungeon);
     float localLight=warmth/(1.+warmth*.48);
     c*=ambient+localLight*vec3(.76,.55,.42);
     c+=localLight*vec3(.082,.046,.024);
     c=mix(c,vec3(.027,.049,.087),haze*(material>.5?.74:.32)*(1.-min(.85,warmth)));
     c+=incandescent*vec3(.24,.148,.073);
+    if(setting>2.5 && material>.5){
+      // Peripheral masonry takes a cold plum shadow, with ember light at lamps.
+      float distanceFade=smoothstep(2.5,11.,length(relative));
+      c*=mix(vec3(1.,.92,.97),vec3(.88,.71,.89),distanceFade);
+      c+=vec3(.048,.006,.018)*distanceFade+vec3(.038,.002,.0)*localLight;
+    }
   }
   if(hasEffects>.5){
     vec3 impact=vec3(0.);
@@ -310,6 +350,7 @@ void main(){
   const pos=gl.getAttribLocation(program,'aPos'),col=gl.getAttribLocation(program,'aColor'),normal=gl.getAttribLocation(program,'aNormal'),view=gl.getUniformLocation(program,'view');
   gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(col);gl.enableVertexAttribArray(normal);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   const material=gl.getUniformLocation(program,'material'),setting=gl.getUniformLocation(program,'setting'),seconds=gl.getUniformLocation(program,'seconds');
+  const pavement=gl.getUniformLocation(program,'pavement');
   const follow=gl.getUniformLocation(program,'follow'),lamps=gl.getUniformLocation(program,'lamps[0]');
   const lampPower=gl.getUniformLocation(program,'lampPower[0]'),eyeUniform=gl.getUniformLocation(program,'eye');
   const specUniform=gl.getUniformLocation(program,'specDirection'),inkWidth=gl.getUniformLocation(program,'inkWidth');
@@ -374,7 +415,7 @@ void main(){
     const eye=cam.direction||[.58,1.06,1],forward=norm(...eye),right=norm(...cross([0,1,0],forward)),up=cross(forward,right);
     const center=[cam.x||0,cam.y||0,cam.z||0],sy=2/(cam.size||13),sx=sy*h/w;
     const now=performance.now()/1000;
-    gl.uniform2f(follow,center[0],center[2]);gl.uniform3f(eyeUniform,...forward);
+    gl.uniform1f(pavement,cam.pavement||0);gl.uniform2f(follow,center[0],center[2]);gl.uniform3f(eyeUniform,...forward);
     gl.uniform3f(specUniform,...norm(forward[0]-.52,forward[1]+.83,forward[2]+.25));
     uploadEffects(cam.effectLights,center);
     lightData.fill(0);

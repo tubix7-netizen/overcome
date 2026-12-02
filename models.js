@@ -338,10 +338,24 @@ function humanoid(g,a,t){
     arms(g,p,a,-1,gait,t);arms(g,p,a,1,-gait,t);
   },m*.080+dash*.35+clamp(a.hit)*-.06,Math.sin(atk*Math.PI)*-.34, sway*(1-m)+gait*.033+wind*.047);
 }
+// Splintered growths keep the empowered silhouette visible during a charge.
+function wrathGrowth(g,a,t){
+  const hound=a.role==='shade',wisp=a.role==='wisp';
+  const shoulder=wisp?.49+.09*Math.sin(t*7+a.id):hound?.63:1.48;
+  const spread=wisp?.13:hound?.17:.29;
+  const length=wisp?.24:hound?.34:.46;
+  for(const side of [-1,1]){
+    node(g,side*spread,shoulder,-.12,()=>{
+      g.taper(0,length*.5,0,.105,.054,length,'#513245',5);
+      g.taper(0,length*1.16,0,.058,.005,length*.35,a.windup?'#ffbf88':'#db785f',5);
+    },-.6,0,-side*.54);
+  }
+}
 function drawActor(g,a,t){
   const yaw=Number.isFinite(a.angle)?a.angle:0;
   node(g,a.x||0,a.y||0,a.z||0,()=>{
     if(a.modelScale&&a.modelScale!==1)g.scale(a.modelScale,a.modelScale,a.modelScale);
+    if(a.wrath&&!a.boss)wrathGrowth(g,a,t);
     if(a.role==='wisp'){
       const bob=.39+.095*Math.sin(t*7+a.id);
       const flare=.12*Math.sin(t*8+a.id);
@@ -456,6 +470,20 @@ function sinCore(g,a,t){
   const y=1.31+Math.sin(t*2.15)*.16;
   node(g,0,y,0,()=>{
     g.rotateY(t*.63);
+    if(a.falseIncarnation){
+      // A hollow husk. The two halves separate as its last health drains away.
+      const gap=.10+.28*(1-clamp(a.hp/a.maxHp));
+      for(const side of [-1,1])node(g,side*gap,0,0,()=>{
+        g.scale(.64,1,.87);
+        g.taper(0,-.25,0,.035,.46,.59,'#513847',5);
+        g.taper(0,.22,0,.46,.05,.42,'#b47569',5);
+      },0,0,-side*.18);
+      for(let i=0;i<4;i++){
+        const an=i*TAU/4+t*.45;
+        g.taper(Math.sin(an)*.72,Math.cos(an*2)*.20,Math.cos(an)*.72,.095,.005,.36,'#eca981',4);
+      }
+      return;
+    }
     g.taper(0,-.31,0,.028,.53,.62,'#583957',5);
     g.taper(0,.28,0,.53,.074,.57,'#926078',5);
     for(let i=0;i<9;i++){

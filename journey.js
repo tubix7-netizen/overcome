@@ -297,6 +297,7 @@ export function claimPromise(state, id) {
   const isChurch = CHURCH_IDS.includes(area);
   if(isChurch)state.letters=(state.letters||0)+1;
   (isChurch ? run.clearedChurches : run.clearedFinals).push(area);
+  if(isChurch && run.clearedChurches.length===3)run.thirdBellPending=true;
   run.church = null;
   run.map = null;
   run.visitingVillage = false;

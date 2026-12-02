@@ -1,3 +1,17 @@
+import {CHURCH_IDS} from './campaign.js';
+
+export function isFifthChurch(church, clearedChurches = []) {
+  if (!CHURCH_IDS.includes(church) || !Array.isArray(clearedChurches)) return false;
+  const cleansed = new Set(clearedChurches.filter(id => CHURCH_IDS.includes(id)));
+  return cleansed.size === 4 && !cleansed.has(church);
+}
+
+export const falseIncarnationScene = Object.freeze({
+  id: 'falseIncarnation',
+  speaker: '죄의 근원 · 거짓 현신',
+  line: '쓰러진 자의 그림자가 제단을 거슬러 기어오른다. “다섯째 등불은 켜지지 않으리라.”'
+});
+
 const gold = amount => run => { run.gold = (run.gold || 0) + amount; };
 const heal = amount => run => { run.hp = Math.min(run.maxHp, run.hp + amount); };
 

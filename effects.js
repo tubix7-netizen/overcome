@@ -78,11 +78,16 @@ function digits(g,fx){
   const scale=.35+(fx.critical?.10:0)+Math.sin(Math.min(1,p*4)*Math.PI)*.115;g.scale(scale,scale,scale);
   if(/^[0-9]+$/.test(text)){
     g.translate(-(text.length*.78-.22)/2,0,0);
+    if(fx.reflected){
+      const arrow=[[-.72,.35],[-.47,.67],[-.21,.67],[-.40,.88]];
+      for(let i=1;i<arrow.length;i++)billboardStroke(g,...arrow[i-1],...arrow[i],.075,'#75fff0');
+      billboardStroke(g,-.21,.67,-.40,.46,.075,'#75fff0');
+    }
     for(const digit of text){
       const path=glyphs[Number(digit)];
       for(let i=1;i<path.length;i++)billboardStroke(g,...path[i-1],...path[i],.095,'#201b31');
       g.translate(0,0,.027);
-      for(let i=1;i<path.length;i++)billboardStroke(g,...path[i-1],...path[i],.056,fx.critical?'#ffac4f':'#fff2da');
+      for(let i=1;i<path.length;i++)billboardStroke(g,...path[i-1],...path[i],.056,fx.reflected?'#a1fff0':fx.critical?'#ffac4f':'#fff2da');
       g.translate(.76,0,-.027);
     }
   }else{
