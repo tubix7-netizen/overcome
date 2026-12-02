@@ -210,19 +210,35 @@ for(const service of ['guide','forge','training']){
     service+' must be reachable from spawn');
 }
 
-// Even an overpowered hit in the opening cannot skip either principal's counterattacks.
+// An overpowered opening cannot skip either principal's phase signatures.
 const burstHero=pilgrim({weapon:'scales',hp:10000,maxHp:10000,attackBonus:100000});
-const duel=createFight({hero:burstHero,room:arena,kind:'boss',church:'pergamum'});
-const principals=new Set();
+const defeated=[];
+const duel=createFight({hero:burstHero,room:arena,kind:'boss',church:'pergamum',onKill:boss=>defeated.push(boss.role)});
+tick(duel,22);
+const principals=duel.actors.filter(actor=>actor.boss);
+assert.equal(principals.length,2);
+assert(duel.useSkill(0));tick(duel,14);
+for(const boss of principals){
+  assert.equal(boss.hp,Math.floor(boss.maxHp*2/3));
+  assert.equal(boss.hp,boss.heldDamage);
+}
+const observed=new Map(principals.map(boss=>[boss,{phases:new Map(),patterns:new Map()}]));
 for(let frame=0;frame<60*45&&duel.locked;frame++){
-  for(const actor of duel.actors)if(actor.boss)principals.add(actor);
-  if(frame%14===0){duel.attackDown();duel.attackUp()}
-  duel.useSkill(0);duel.useSkill(1);
+  assert(principals.filter(boss=>boss.hp>0&&boss.cast).length<=1,'the principals must take turns attacking');
+  for(const [boss,{phases,patterns}] of observed){
+    if(!phases.has(boss.stage))phases.set(boss.stage,boss.hp);
+    if(boss.cast?.signature)patterns.set(boss.cast.stage,boss.pattern);
+  }
   tick(duel,1);
 }
-assert(!duel.locked,'all stored damage must settle once the counters complete');
-assert.equal(principals.size,2);
-for(const boss of principals)assert(boss.completedPatterns.size>=2,boss.role+' counterattacks');
+assert(!duel.locked,'stored damage must settle without requiring another attack');
+assert.deepEqual(defeated.sort(),['balaam','balak']);
+for(const [boss,{phases,patterns}] of observed){
+  const expected=boss.role==='balak'?['rush','swing','finale']:['bolt','rain','finale'];
+  assert.deepEqual([...patterns],expected.map((pattern,i)=>[i+1,pattern]),boss.role+' phase signatures');
+  assert.deepEqual([...phases.values()],[Math.floor(boss.maxHp*2/3),Math.floor(boss.maxHp/3),1],boss.role+' phase health floors');
+  assert.equal(boss.heldDamage,0);
+}
 
 
 // Church milestones use the itinerary chosen by the player.

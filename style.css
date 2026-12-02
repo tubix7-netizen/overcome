@@ -822,6 +822,9 @@ html,body{touch-action:manipulation}
   -webkit-mask-image:var(--face-mask);mask-image:var(--face-mask)}
 #caption.in-world{display:flex;align-items:center;justify-content:center;gap:clamp(8px,2cqw,18px);top:13%;padding:6px 9cqw;
   background:linear-gradient(90deg,transparent,#0d1826c4 22%,#0d1826c4 78%,transparent)}
+@container (max-height:470px){
+  #game:has(#bossVital:not([hidden])) #caption.in-world{top:max(13%,98px)}
+}
 #caption.in-world .dialogue-wrap{flex:0 1 640px;min-width:0;text-align:center}
 #caption.in-world .talk-portrait{display:block;flex:none;width:clamp(52px,12.5cqh,92px);height:auto;aspect-ratio:4/5;border-radius:12px;
   border:1px solid #e3c99199;box-shadow:0 0 0 2px #0b1320cc,0 4px 14px #050a12aa;transition:filter .2s,transform .2s,opacity .2s;

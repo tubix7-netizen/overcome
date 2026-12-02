@@ -33,15 +33,14 @@ function edgeLine(sb, ax, az, bx, bz, k, color = HOT) {
   sb.ribbon(pts.map(p => [p[0], Y - .004, p[2]]), .3, paint(INK, .42), 'trail', 'flat');
   sb.ribbon(pts, .13, lit(color, k), 'trail', 'flat');
 }
-// Urgency rises through the windup and beats quickly in the last quarter.
-function urgency(p, t) {
-  const late = clamp((p - .72)/.28);
-  return 1 + late*(.45 + .45*Math.sin(t*34));
+// Brighten continuously in the last quarter so the danger line stays legible.
+function urgency(p) {
+  return 1 + .55*clamp((p - .72)/.28);
 }
 
 function zone(sb, f, t) {
-  const {x, z} = f, r = Math.max(.2, f.radius || 1), p = clamp(f.progress), beat = urgency(p, t);
-  const inner = f.innerRadius || 0;
+  const {x, z} = f, r = Math.max(.2, f.radius || 1), p = clamp(f.progress), beat = urgency(p);
+  const inner = Math.max(0, Math.min(r, f.innerRadius || 0));
   const half = Math.min(Math.PI, f.halfAngle ?? Math.PI), a = f.angle || 0, full = half >= Math.PI - 1e-3;
   const from = full ? 0 : a - half, to = full ? TAU : a + half;
   const steps = Math.max(10, Math.ceil(40*half/Math.PI));
@@ -56,20 +55,23 @@ function zone(sb, f, t) {
   if (!full) {
     for (const edge of [from, to]) {
       const [ex, , ez] = point(x, Y, z, r, edge);
-      edgeLine(sb, x, z, ex, ez, .8*beat*appear);
+      const [ix, , iz] = point(x, Y, z, inner, edge);
+      edgeLine(sb, ix, iz, ex, ez, .8*beat*appear);
     }
     // Chevrons run out along the swing.
     for (let k = 0; k < 3; k++) {
-      const u = (t*1.4 + k/3) % 1, d = r*(.18 + .7*u), fade = Math.sin(Math.PI*u);
+      const u = (t*1.4 + k/3) % 1, d = inner + (r-inner)*(.18 + .7*u), fade = Math.sin(Math.PI*u);
       const [cx, , cz] = point(x, Y + .01, z, d, a);
       sb.decal(cx, Y + .01, cz, Math.min(1.1, .35 + r*.22), 'chev', lit(WHITE, .7*fade*appear), a);
     }
   } else {
-    // Marching studs circle the rim; large blasts carry a turning sigil.
-    const n = Math.max(10, Math.round(r*7)), spin = t*.7;
+    // Fixed studs fill one by one like a fuse. Keep them inside the danger area.
+    const n = Math.max(8, Math.min(22, Math.round(r*5)));
+    const ring = r - Math.min(r*.1, (r-inner)*.4);
     for (let k = 0; k < n; k++) {
-      const [sx, , sz] = point(x, Y + .01, z, r*.9, spin + k*TAU/n);
-      sb.decal(sx, Y + .01, sz, .2, 'dot', lit(WHITE, .45*appear), 0);
+      const a = -Math.PI/2 + k*TAU/n, passed = k < p*n;
+      const [sx, , sz] = point(x, Y + .01, z, ring, a);
+      sb.decal(sx, Y + .01, sz, Math.min(.24, r*.31), 'dot', lit(passed ? WHITE : HOT, (passed ? .68 : .3)*appear), a);
     }
     if (!inner && r > 2.2) sb.decal(x, Y + .005, z, r*1.9, 'rune', lit(CORE, .28*appear), -t*.5);
   }
@@ -78,11 +80,11 @@ function zone(sb, f, t) {
 
 function lane(sb, f, t) {
   const {x, z} = f, a = f.angle || 0, len = Math.max(.1, f.range || 1), w = Math.max(.1, f.radius || .4);
-  const p = clamp(f.progress), beat = urgency(p, t), appear = clamp(p*7);
+  const p = clamp(f.progress), beat = urgency(p), appear = clamp(p*7);
   const dx = Math.sin(a), dz = Math.cos(a), sx = Math.cos(a), sz = -Math.sin(a);
   const along = (d, side = 0, y = Y) => [x + dx*d + sx*side, y, z + dz*d + sz*side];
   const line = (from, to, side = 0, y = Y) => {
-    const pts = [], n = Math.max(2, Math.ceil((to - from)/1.2));
+    const pts = [], n = Math.max(2, Math.min(24, Math.ceil((to - from)/1.2)));
     for (let i = 0; i <= n; i++) pts.push(along(from + (to - from)*i/n, side, y));
     return pts;
   };
@@ -97,7 +99,10 @@ function lane(sb, f, t) {
   }
   const [ex, , ez] = along(len, -w), [fx, , fz] = along(len, w);
   edgeLine(sb, ex, ez, fx, fz, .85*beat*appear);
-  const size = Math.min(1.1, w*1.5), spacing = Math.max(.8, size*1.3), shift = (t*3.2) % spacing;
+  if (p > .12 && front < len - .015) {
+    sb.ribbon([along(front, -w, Y+.008), along(front, w, Y+.008)], .11, lit(WHITE, .62*appear), 'trail', 'flat');
+  }
+  const size = Math.min(1.1, w*1.5), spacing = Math.max(.8, size*1.3, len/16), shift = (t*3.2) % spacing;
   for (let d = shift; d < len - size*.3; d += spacing) {
     const fade = Math.min(1, d/.6, (len - d)/.6);
     const [cx, , cz] = along(d, 0, Y + .01);

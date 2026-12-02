@@ -1,8 +1,8 @@
 import {createRenderer} from './renderer.js';
 import {drawModel} from './models.js';
 import {hexColor, packColor} from './sprite-batch.js';
-// The pilgrim uses painted artwork. Other speakers are drawn from the game's
-// models on a small hidden canvas and copied into dialogue frames.
+import {paintIllustratedPortrait} from './vision-art.js';
+// Speakers without an illustration use a small render of their current model.
 let stage = null, renderer = null, failed = false;
 const W = 240, H = 300;
 
@@ -52,26 +52,38 @@ export function setPilgrimPortraitExpression(target, gender, expression) {
   target.dataset.expression = expression;
 }
 
-// Speakers are mapped to a model and a backdrop. Unknown names get no portrait.
+// Model and backdrop provide a portrait while the illustration is loading.
 const cast = {
-  '인자 같은 이': {role:'radiant', tone:'#f6d38a'},
+  '인자 같은 이': {role:'radiant', tone:'#f6d38a', illustration:'son'},
   '요한': {role:'john', tone:'#8fb6d9'},
   '길잡이 에스라': {role:'elder', tone:'#a8c49a', art:'ezra'},
   '대장장이 우리': {role:'smith', tone:'#e0905a', art:'uri'},
   '수련지기 하나냐': {role:'villager', tone:'#c4b68a', art:'hananiah'},
   '동쪽 다리의 파수꾼': {role:'villager', tone:'#9fb0b8', art:'guard'},
-  '니골라': {role:'nicolas', tone:'#d06a6a'},
-  '참소의 그림자': {role:'congregation', tone:'#8a7aa8'},
-  '발람과 발락': {role:'balaam', tone:'#b07ab0'},
-  '이세벨': {role:'jezebel', tone:'#d6729a'},
-  '잠든 파수꾼': {role:'warden', tone:'#8a9aa8'},
-  '빗장의 수호자': {role:'warden', tone:'#c9b27a'},
-  '놋빛 파수꾼': {role:'warden', tone:'#c99a5a'},
-  '옛 사람': {role:'old_self', tone:'#8d7aa8'},
-  '큰 성 바벨론': {role:'harlot', tone:'#d9a25a'},
-  '범죄한 네 천사': {role:'fallen_angel', tone:'#7a8ab8'},
-  '부서진 형상': {role:'sin', tone:'#a06a8a', falseIncarnation:true, hp:1, maxHp:1},
-  '죄의 근원 · 거짓 현신': {role:'sin', tone:'#a06a8a', falseIncarnation:true, hp:1, maxHp:1}
+  '니골라': {role:'nicolas', tone:'#d06a6a', illustration:'nicolas'},
+  '참소의 그림자': {role:'congregation', tone:'#8a7aa8', illustration:'congregation'},
+  '발람과 발락': {role:'balaam', tone:'#b07ab0', illustration:'balaam'},
+  '발락': {role:'balak', tone:'#b07ab0', illustration:'balaam'},
+  '발람': {role:'balaam', tone:'#b07ab0', illustration:'balaam'},
+  '이세벨': {role:'jezebel', tone:'#d6729a', illustration:'jezebel'},
+  '여자 이세벨': {role:'jezebel', tone:'#d6729a', illustration:'jezebel'},
+  '잠든 파수꾼': {role:'warden', tone:'#8a9aa8', illustration:'sardis'},
+  '빗장의 수호자': {role:'warden', tone:'#c9b27a', illustration:'philadelphia'},
+  '문턱의 시험': {role:'warden', tone:'#c9b27a', illustration:'philadelphia'},
+  '놋빛 파수꾼': {role:'warden', tone:'#c99a5a', illustration:'laodicea'},
+  '미지근함의 그림자': {role:'warden', tone:'#c99a5a', illustration:'laodicea'},
+  '옛 사람': {role:'old_self', tone:'#8d7aa8', bossIllustration:'oldSelf'},
+  '큰 성 바벨론': {role:'harlot', tone:'#d9a25a', illustration:'harlot'},
+  '큰 음녀': {role:'harlot', tone:'#d9a25a', illustration:'harlot'},
+  '열 뿔의 왕': {role:'ten_kings', tone:'#bf9a69', illustration:'kings'},
+  '여덟째 왕': {role:'eighth_king', tone:'#d0846f', illustration:'eighth'},
+  '범죄한 네 천사': {role:'fallen_angel', tone:'#7a8ab8', illustration:'angels'},
+  '범죄한 천사': {role:'fallen_angel', tone:'#7a8ab8', illustration:'angels'},
+  '큰 붉은 용': {role:'dragon', tone:'#d66857', illustration:'dragon'},
+  '옛 뱀': {role:'serpent', tone:'#79a695', illustration:'serpent'},
+  '부서진 형상': {role:'sin', tone:'#a06a8a', illustration:'incarnation', falseIncarnation:true, hp:1, maxHp:1},
+  '죄의 근원 · 거짓 현신': {role:'sin', tone:'#a06a8a', illustration:'incarnation', falseIncarnation:true, hp:1, maxHp:1},
+  '죄의 근원': {role:'sin', tone:'#cc725d', illustration:'sin', hp:1, maxHp:1}
 };
 // Framing: [center height, frame height, yaw] at model scale 1.
 const framing = {
@@ -87,6 +99,32 @@ export function speakerPortrait(name, pilgrim) {
   if (/편지|교회의 사자/.test(name)) return cast['인자 같은 이'];
   return null;
 }
+
+const bossBadges = new WeakMap();
+export function updateBossPortrait(status, name) {
+  const actor = speakerPortrait(name);
+  const key = actor?.bossIllustration || actor?.illustration;
+  let badge = bossBadges.get(status);
+  if (!key) {
+    if (badge && !badge.hidden) badge.hidden = true;
+    return;
+  }
+  if (!badge) {
+    const row = document.createElement('div');
+    Object.assign(row.style, {display:'flex', alignItems:'center', gap:'6px'});
+    badge = document.createElement('canvas');
+    badge.setAttribute('aria-hidden', 'true');
+    Object.assign(badge.style, {width:'clamp(26px, 6.7cqh, 42px)', aspectRatio:'4/5', height:'auto', flexShrink:'0',
+      border:'1px solid #c49a75', borderRadius:'5px', boxShadow:'0 2px 6px #111522'});
+    status.before(row);
+    row.append(badge, status);
+    bossBadges.set(status, badge);
+  }
+  if (!badge.hidden && badge.dataset.illustration === key) return;
+  badge.hidden = !paintIllustratedPortrait(badge, key);
+  badge.dataset.illustration = badge.hidden ? '' : key;
+}
+
 function ensure() {
   if (renderer || failed) return renderer;
   try {
@@ -104,8 +142,10 @@ function shade(hex, k) {
 }
 // Draws `actor` into the 2D canvas `target`. `tone` tints the backdrop light.
 export function paintPortrait(target, actor, tone = '#c9b48a', t = 0) {
+  if (!target) return false;
+  if (paintIllustratedPortrait(target, actor.illustration)) return true;
   const r = ensure();
-  if (!r || !target) return false;
+  if (!r) return false;
   const [cy, size, yaw] = framing[actor.role] || framing.default;
   const model = {phase:0, move:0, attack:0, hit:0, dash:0, windup:0, charge:0, x:0, z:0, modelScale:1, ...actor, angle:yaw};
   const glow = hexColor(tone);

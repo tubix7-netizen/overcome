@@ -407,6 +407,33 @@ function districtPaving(g,w,r){
     }
   }
 }
+const roomInlays={
+  rest:{type:'rest', radius:1.13, ground:'#324b46', edge:'#95a884', leaf:true},
+  shop:{type:'shop', radius:1.27, ground:'#4b4260', edge:'#bd9a76'},
+  workshop:{type:'workshop', radius:1.27, ground:'#584443', edge:'#c9956e'},
+  treasure:{type:'treasure', radius:1.49, ground:'#5a4841', edge:'#bc9766'}
+};
+function roomInlay(g,w){
+  const style=roomInlays[w.kind];
+  const mark=style&&w.objects.find(o=>o.type===style.type);
+  if(!mark)return;
+  for(let i=0;i<12;i++){
+    const a=i*TAU/12,dx=Math.sin(a),dz=Math.cos(a);
+    const x=mark.x+dx*style.radius,z=mark.z+dz*style.radius;
+    if(!w.canWalk(x,z,.28))continue;
+    const y=.06,extent=style.leaf?.29:.25;
+    g.push();g.translate(x,y,z);g.rotateY(a+Math.PI/4);
+    g.box(0,0,0,extent,.018,extent,style.ground);
+    g.box(0,.010,0,extent*.62,.009,extent*.62,style.edge);
+    if(style.leaf){
+      g.tri([-.04,.025,0,.04,.025,0,0,.025,.14],'#dde3a5');
+    }else{
+      g.box(0,.020,0,.047,.009,.047,'#ebcca1');
+    }
+    g.pop();
+  }
+}
+
 export function drawScenery(g,world){
   if(!world)return;
   const village=world.kind==='village',r=rng((village?'harbour':world.church)+'/'+world.id+'/'+world.kind+'/'+(world.layoutSeed??'classic'));
@@ -415,4 +442,5 @@ export function drawScenery(g,world){
   else if(world.court){
     districtHorizon(g,world,r,altitude);districtPaving(g,world,r);
   }else dungeonRuins(g,world,r,altitude);
+  if(!village)roomInlay(g,world);
 }

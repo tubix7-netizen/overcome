@@ -181,13 +181,21 @@ export function graceOptions(state){
   const luck=rank(state,'luck');
   const pool=weaponDeck(run),choices=[];
   const unlock=nextArtUnlock(run);
+  const wounded=run.hp<run.maxHp*.46;
+  const offerGrace=!unlock&&(wounded||random()<.44);
   if(unlock)choices.push({id:'art-'+unlock.path,art:unlock});
-  for(let index=choices.length;index<2&&pool.length;index++){
+  for(let index=choices.length;index<(offerGrace?1:2)&&pool.length;index++){
     const partners=pool.filter(card=>card.completesPair);
     const candidates=index===0&&partners.length&&random()<.65?partners:pool;
     const art=candidates[Math.floor(random()*candidates.length)];
     pool.splice(pool.indexOf(art),1);
     choices.push({id:'art-'+art.path,art});
+  }
+  if(offerGrace){
+    const roll=random(),tier=roll>=.98?'전설':roll>=.80?'희귀':'일반';
+    const deck=GRACES.filter(gift=>gift.tier===tier&&(!wounded||gift.health||gift.potions||gift.fullHeal));
+    const gift=deck[Math.floor(random()*deck.length)];
+    choices.push({...gift,...giftPreview(run,gift)});
   }
   const fruits=FRUITS.filter(f=>fruitRank(run,f.id)<3&&(f.id!=='peace'||artUnlocked(run,0)));
   while(choices.length<3){

@@ -81,10 +81,45 @@ const mirror={
   wand:{summon:move(6,1.75,seal),swing:move(3,1.4,sweep),circle:move(6,1.5,volley(spokes,1.18))},
   scales:{fan:move(7,1.4,volley(fan,1)),circle:move(6,1.45,volley(spokes,1.08)),rain:move(8,1.55,marks(1.55,sides,1.15))}
 };
+const mirroredFinal={
+  sword:move(4.3,1.62,lunge,hint({...cut(2.85,.94,1.18),retarget:true},'착지 뒤 다시 겨눕니다 · 옆으로 빠지세요')),
+  greatsword:move(4,1.70,cut(3.6,1.54,1.24),hint(marks(1.85,center,1.26),'대검을 피한 뒤 처음 서 있던 자리를 비우세요')),
+  bow:move(8,1.65,gates,hint(volley(fan,1.18,{retarget:true}),'그림자가 다시 겨눕니다 · 선 사이를 확인하세요')),
+  wand:move(6,1.72,seal,volley(spokes,1.18,{turn:pi/6})),
+  scales:move(8,1.72,volley(fork,1.12),hint(hollow(1.65,3.9,1.25),'저울이 바깥을 누릅니다 · 고리 안이 안전합니다'))
+};
+const finales={
+  nicolas:move(8,1.86,hint(marks(1.1,sides,1.12,true),'양옆의 불씨를 피하고 촛불 반경을 지키세요'),ember,
+    hint({...cut(2.8,1.05,1.36),retarget:true},'니골라가 다시 겨눕니다 · 부채꼴 옆으로 빠지세요')),
+  congregation:move(6,1.85,seal,volley(spokes,1.2,{turn:pi/6,tell:'봉인 뒤 사슬이 퍼집니다 · 살 사이로 빠지세요'})),
+  balak:move(4.8,1.68,charge(4.8,.82,1.16),hint(cut(2.85,1.24,1.22,pi),'발락이 등 뒤를 벱니다 · 돌진 끝의 양옆으로 피하세요')),
+  balaam:move(8,1.7,hint(hollow(1.55,3.85,1.22),'저주의 고리 안이 안전합니다'),
+    hint(marks(1.55,center,1.18),'저주가 안쪽을 덮습니다 · 가운데에서 나가세요'),thrust),
+  jezebel:move(8,1.75,volley(fork,1.15,{tell:'두 불길 사이가 열려 있습니다'}),
+    hint(marks(1.8,center,1.21,true),'풀무가 가운데를 삼킵니다 · 옆으로 벗어나세요'),
+    volley([0],1.18,{retarget:true,tell:'새로 겨눈 불길의 옆으로 피하세요'})),
+  sardis:move(4,1.82,lunge,hint(hollow(1.7,4.15,1.24),'첫 종이 바깥을 울립니다 · 고리 안이 안전합니다'),
+    hint(marks(1.45,center,1.11),'마지막 종은 안쪽에서 울립니다 · 옆으로 빠지세요')),
+  philadelphia:move(7,1.80,gates,hint({...charge(4.8,.72,1.3),retarget:true},'문지기가 새로 겨눈 돌진선 옆으로 피하세요'),
+    hint(cut(3.55,.65,1.14,pi),'문지기가 몸을 돌려 벱니다 · 옆으로 피하세요')),
+  laodicea:move(8,1.78,hint(hollow(1.55,4.10,1.24),'잿더미의 바깥 고리가 일어납니다 · 중심이 안전합니다'),
+    hint(marks(1.58,center,1.15),'식은 재가 중심을 덮습니다 · 바깥으로 피하세요'),volley(fork,1.19,{retarget:true})),
+  harlot:move(8,1.82,hint(marks(1.35,crown,1.25),'왕관의 바깥 점 사이로 이동하세요'),
+    hint(marks(1.8,center,1.19),'왕관이 닫힙니다 · 처음 자리를 비우세요'),volley(spokes,1.2,{turn:pi/6})),
+  eighth_king:move(5,1.9,charge(5,.86,1.16),hint({...charge(4.55,.78,1.26),retarget:true},'왕이 방향을 바꿉니다 · 새 돌진선 옆으로 피하세요'),
+    hint(cut(2.65,pi,1.23),'착지 지점의 충격파 밖으로 빠지세요')),
+  dragon:move(8,1.96,hint(marks(1.45,[[0,-2.8],[0,0],[0,2.8]],1.21,true),'용의 숨결이 일렬로 타오릅니다 · 줄 옆으로 피하세요'),
+    hint({...cut(5.5,.59,1.34),retarget:true},'용이 다시 겨눈 부채꼴의 옆으로 피하세요')),
+  serpent:move(4.8,1.82,charge(4.8,.70,1.14),hint({...cut(3.05,.85,1.25),retarget:true},'뱀이 고개를 돌립니다 · 새로운 부채꼴 밖으로 피하세요'),
+    hint(cut(3.2,1.18,1.16,pi),'마지막 꼬리치기는 처음 돌진 방향의 반대를 덮습니다')),
+  sin:move(8,2.05,volley(spokes,1.21,{turn:pi/6,tell:'별빛처럼 갈라지는 선 사이로 이동하세요'}),
+    hint(hollow(1.7,4.35,1.28),'바깥이 먼저 무너집니다 · 고리 안으로 들어가세요'),
+    hint(marks(1.62,center,1.19),'가운데가 무너집니다 · 고리 밖으로 빠지세요'))
+};
 export function bossScore(role,area,weapon){
-  if(role==='old_self')return mirror[weapon]||mirror.sword;
-  if(role==='warden'&&['sardis','philadelphia','laodicea'].includes(area))return scores[area];
-  return scores[role];
+  if(role==='old_self')return {...(mirror[weapon]||mirror.sword),finale:mirroredFinal[weapon]||mirroredFinal.sword};
+  const key=role==='warden'&&['sardis','philadelphia','laodicea'].includes(area)?area:role;
+  return finales[key]?{...scores[key],finale:finales[key]}:scores[key];
 }
 
 function offsetPoint(origin,angle,right,forward){

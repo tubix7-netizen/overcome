@@ -1,9 +1,9 @@
 // node tools/test_gear_builds.mjs
 import assert from 'node:assert/strict';
 import {createFight} from '../fight.js';
-import {newGame,startChurch,abandonChurch,saveSlot,loadSlot} from '../journey.js';
+import {newGame,startChurch,abandonChurch,saveSlot,loadSlot,visitRoom,clearRoom} from '../journey.js';
 import {convertLegacySlot,importBackup,exportBackup} from '../legacy.js';
-import {buyOffer,claimLoot,compareGear,earnLoot,ensureGear,equipItem,gearStats,inventoryItems,shopOffers,upgradeItem,upgradePreview,workshopOffers} from '../equipment.js';
+import {buyOffer,claimLoot,compareGear,earnLoot,ensureGear,equipItem,gearStats,inventoryItems,sellItem,shopOffers,upgradeItem,upgradePreview,workshopOffers} from '../equipment.js';
 import {bladeReach,fullChargeSeconds,skillCooldownSeconds,gearFamilies,preferredFamily} from '../gear-builds.js';
 import {growthHero,upgradeOptions,buyUpgrade} from '../growth.js';
 
@@ -35,6 +35,17 @@ function targets(sim,hero,distances){
   return foes.slice(0,distances.length);
 }
 function randomSeed(n){return ()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/2**32);}
+function visitMerchant(s){
+  assert(startChurch(s,'ephesus',()=>.21));
+  assert.deepEqual(shopOffers(s),[]);
+  for(const id of [1,2,3,7]){
+    assert(visitRoom(s,id));
+    if(s.run.phase==='combat')assert(clearRoom(s,s.run.hp));
+  }
+  const room=s.run.map.rooms.find(room=>room.id===s.run.map.current);
+  assert.equal(room.kind,'shop');
+  return room;
+}
 
 for(const weapon of ['sword','greatsword','bow','wand','scales']){
   const s=newGame();s.run.weapon=weapon;
@@ -49,11 +60,17 @@ for(const weapon of ['sword','greatsword','bow','wand','scales']){
     }
   }
   assert.equal(found.size,3);
-  const stock=shopOffers(s).slice(3);
-  assert.equal(s.run.gearVendors['village/gate'][0].family,preferredFamily(weapon));
-  assert(stock[0].description.includes('→'));s.run.gold=60;
-  assert(buyOffer(s,stock[0].id));assert.equal(s.run.gold,0);
-  assert(!buyOffer(s,stock[0].id));assert(equipItem(s,stock[0].id));
+  const market=visitMerchant(s);
+  const stock=shopOffers(s).find(offer=>offer.kind==='gear');
+  assert.equal(s.run.gearVendors['ephesus/'+market.id][0].family,preferredFamily(weapon));
+  assert(stock.changes.some(change=>change.includes('→')));
+  s.run.gold=stock.cost;
+  assert(buyOffer(s,stock.id));assert.equal(s.run.gold,0);
+  assert(!buyOffer(s,stock.id));assert(equipItem(s,stock.id));
+  assert(!sellItem(s,stock.id));assert(equipItem(s,stock.id));
+  const item=inventoryItems(s).find(i=>i.id===stock.id);
+  assert(item.saleValue<stock.cost);assert(sellItem(s,stock.id));
+  assert.equal(s.run.gold,item.saleValue);assert(!sellItem(s,stock.id));
 }
 {
   for(const [rank,count] of [[1,3],[5,7]]){
@@ -208,16 +225,22 @@ for(const family of Object.keys(gearFamilies)){
 
 const memory=new Map();
 globalThis.localStorage={setItem:(k,v)=>memory.set(k,String(v)),getItem:k=>memory.get(k)??null,removeItem:k=>memory.delete(k)};
-assert(startChurch(s,'ephesus',()=>.21));
+visitMerchant(s);
 const room=s.run.map.rooms.find(q=>q.kind==='normal');room.doorReward='gear';
 const deferred=earnLoot(s,room,{deferItem:true,random:randomSeed(6)}).item;
-const shop=shopOffers(s).map(o=>o.id);
+assert.equal(deferred.family,preferredFamily(s.run.weapon));
+assert.notEqual(deferred.rar,'common');
 s.run.items=['mannaJar','echo'];room.relicDrop='pitcher';
+s.run.gold=70;
+assert(buyOffer(s,'potion'));
+const shop=shopOffers(s).map(o=>[o.id,o.remaining]);
 assert(saveSlot(1,s));const backup=exportBackup();memory.clear();assert.equal(importBackup(backup),1);
 const restored=loadSlot(1);
 assert.deepEqual(restored.run.items,s.run.items);
 assert.deepEqual(gearStats(restored),gearStats(s));assert.equal(restored.run.maxHp,s.run.maxHp);
-assert.deepEqual(shopOffers(restored).map(o=>o.id),shop);
+assert.deepEqual(shopOffers(restored).map(o=>[o.id,o.remaining]),shop);
+assert.equal(shop.find(([id])=>id==='potion')[1],1);
+assert(buyOffer(restored,'potion'));assert(!buyOffer(restored,'potion'));
 const restoredRoom=restored.run.map.rooms.find(q=>q.id===room.id);
 assert.equal(restoredRoom.relicDrop,'pitcher');
 assert.equal(claimLoot(restored,restoredRoom).id,deferred.id);assert.equal(claimLoot(restored,restoredRoom),null);

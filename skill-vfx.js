@@ -19,7 +19,9 @@ const FIRE = palettes.fire, GOLD = palettes.gold, CYAN = palettes.cyan, VIOLET =
 const DAWN = ['#1d2b4a', '#3f6fb5', '#8ec5ff', '#d6ecff', '#ffffff'];
 // Hostile power reads as crimson light over black smoke.
 const DREAD = ['#14060c', '#5a1426', '#e0304a', '#ff8a6a', '#ffd9c4'];
-const weaponLight = {sword:GOLD, greatsword:FIRE, bow:CYAN, scales:VIOLET, wand:CYAN};
+const WAND = ['#23332d', '#477b54', '#8bcc8e', '#d9f4ae', '#f8ffe4'];
+const weaponLight = {sword:GOLD, greatsword:FIRE, bow:CYAN, scales:VIOLET, wand:WAND};
+const chargeRune = {sword:'rune', greatsword:'ring', bow:'halo', scales:'seal', wand:'rune'};
 const isFire = f => /^#ff9/i.test(f.color || '') || /^#ff[89a]/i.test(f.color || '') && f.side !== 'enemy';
 
 const memory = new WeakMap();
@@ -487,17 +489,17 @@ function heroFx(hero, time, dt) {
     for (let i = 0; i < n; i++) {
       const a = Math.random()*TAU, d = rand(1.3, 2.3);
       spawn({x:hero.x+Math.sin(a)*d, y:rand(.2, 1.9), z:hero.z+Math.cos(a)*d, vx:Math.cos(a)*1.5, vy:0, vz:-Math.sin(a)*1.5,
-        life:rand(.35, .5), size:rand(.12, .22), end:.05, sprite:'mote', color:GOLD[4], to:GOLD[2], k:1.3, pull:anchor, drag:3.5, fadeIn:.3});
+        life:rand(.35, .5), size:rand(.12, .22), end:.05, sprite:'mote', color:pal[4], to:pal[2], k:1.3, pull:anchor, drag:3.5, fadeIn:.3});
     }
   }
   const tier = c >= .995 ? 3 : c >= .643 ? 2 : c >= .286 ? 1 : 0;
   if (c < .04) hero$.tier = 0;
   else if (tier > hero$.tier) {
     hero$.tier = tier;
-    ringWave(hero.x, hero.z, .5, 2.2 + tier*.6, GOLD[2], .3, .8 + tier*.2);
-    flare(hero.x, anchor.y, hero.z, .9 + tier*.45, GOLD, {sprite:tier === 3 ? 'spark8' : 'spark4', life:.22});
-    motes(hero.x, .3, hero.z, 5 + tier*4, {color:GOLD[4], to:GOLD[2], radius:[.3, .9], rise:[2, 4]});
-    if (tier === 3) flashScreen('#ffd27a', .05);
+    ringWave(hero.x, hero.z, .5, 2.2 + tier*.6, pal[2], .3, .8 + tier*.2);
+    flare(hero.x, anchor.y, hero.z, .9 + tier*.45, pal, {sprite:tier === 3 ? 'spark8' : 'spark4', life:.22});
+    motes(hero.x, .3, hero.z, 5 + tier*4, {color:pal[4], to:pal[2], radius:[.3, .9], rise:[2, 4]});
+    if (tier === 3) flashScreen(pal[3], .05);
   }
   if (hero.attackStage === 'strike' && hero$.stage !== 'strike' && hero.strikeCharge >= 2 && !hero.skillPose) {
     const a = hero.angle || 0, fx = Math.sin(a), fz = Math.cos(a), big = hero.strikeCharge === 3;
@@ -848,11 +850,21 @@ function drawOne(sb, f, t) {
 
 function drawHero(sb, hero, t) {
   const c = clamp(hero.charge);
+  const growth = clamp(((hero.skillTier || 1) - 1)/2);
+  if (hero.hp > 0 && (growth || hero.evolved)) {
+    const light = (hero.evolved ? .12 : .045) + .15*growth;
+    sb.decal(hero.x, .149, hero.z, 1.46 + .48*growth, 'glow', lit('#fff0bc', light), 0);
+    if (hero.evolved || growth === 1) {
+      const height = hero.mounted ? 1.54 : .91;
+      sb.billboard(hero.x, height, hero.z, 1.18, 'glow', lit('#ffe0a1', light*.30));
+    }
+  }
   if (c > .04) {
-    const y = .165;
-    sb.decal(hero.x, y, hero.z, 1.5 + 1.5*c, 'rune', lit(GOLD[2], .2 + .5*c), t*(1 + 2.5*c));
-    sb.decal(hero.x, .15, hero.z, 2.2 + 1.6*c, 'glow', lit(GOLD[2], .06 + .2*c), 0);
-    if (c > .98) sb.billboard(hero.x, hero.mounted ? 1.8 : 1.15, hero.z, 1.4 + .2*Math.sin(t*14), 'spark4', lit(GOLD[4], .8), t*1.5);
+    const y = .165, pal = weaponLight[hero.weapon] || GOLD;
+    const rune = chargeRune[hero.weapon] || 'rune';
+    sb.decal(hero.x, y, hero.z, 1.5 + 1.5*c, rune, lit(pal[2], .2 + .5*c), t*(1 + 2.5*c));
+    sb.decal(hero.x, .15, hero.z, 2.2 + 1.6*c, 'glow', lit(pal[2], .06 + .2*c), 0);
+    if (c > .98) sb.billboard(hero.x, hero.mounted ? 1.8 : 1.15, hero.z, 1.4 + .2*Math.sin(t*14), 'spark4', lit(pal[4], .8), t*1.5);
   }
   if (hero.aegisUntil > last) {
     const fire = hero.weapon === 'greatsword';

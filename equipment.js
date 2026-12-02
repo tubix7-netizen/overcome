@@ -1,4 +1,6 @@
-import {legends} from './treasures.js';
+import {legends,relics,drawRelic} from './treasures.js';
+import {grantPotion} from './potions.js';
+import {roomRandom} from './pilgrimage-economy.js';
 import {gearFamilies,preferredFamily,familyStats,familyAmount,familyValue,fullChargeSeconds,bladeReach,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 // Equipment belongs to the current journey. The permanent temple progression lives in growth.js.
 const slots={weapon:['무기','atk'],helm:['투구','hp'],armor:['갑옷','dr'],belt:['허리띠','crit'],boots:['신발','spd'],shield:['방패','dr']};
@@ -159,11 +161,12 @@ function familyLine(item){
   return f&&f.name+' · '+f.label+' '+familyAmount(f,familyValue(f,gearLevel(item)))+
     ' (합산 한도 '+familyAmount(f,f.cap)+') · 2부위 '+f.technique+' — '+f.effect;
 }
+function saleValue(i){return Math.max(1,Math.round(rarity[i.rar][3]*(1+.2*gearLevel(i))*.65));}
 function present(run,i){
   const lines=affixLines(i);
   return {...i,slotName:gearSlotNames[i.slot],rarity:rarity[i.rar][0],affixLines:lines,
     familyLine:familyLine(i),description:[...lines,familyLine(i),legends[i.legend]?.[1]].filter(Boolean).join(' · '),
-    equipped:run.equipment[i.slot]===i.id};
+    equipped:run.equipment[i.slot]===i.id,saleValue:saleValue(i)};
 }
 const compareLabels={frostStrike:'냉각 대상 피해 보너스',rushSpeed:'대시 직후 공격속도 보너스',finisher:'모아치기 피해 보너스',nova:'폭발 반경 보너스',attackBonus:'추가 공격력',maxHpBonus:'최대 생명',defense:'피해 감소',speedBonus:'이동 속도 보너스',critChance:'치명타 확률',critDamage:'치명타 배율',attackSpeed:'공격 속도 보너스',lifeSteal:'흡혈',goldBonus:'골드 보너스',skillDamage:'기술 피해 보너스',faithShield:'믿음의 방패',setCount:'전신갑주 부위'};
 const onOff=v=>v?'활성':'없음';
@@ -237,11 +240,13 @@ export function earnLoot(state,roomOrKind,options={}){
   if(room&&options.deferGold)room.goldDrop=(room.goldDrop||0)+gold;
   else run.gold+=gold;
   let item=null;
-  if(!options.skipItem&&(kind!=='normal'||room?.doorReward==='gear'||random()<.20)){
+  if(!options.skipItem&&(kind!=='normal'||room?.doorReward==='gear'||random()<.24)){
     const odds=random(),strong=['elite','mid','boss'].includes(kind);
     let quality=kind==='boss'&&run.clearedChurches.length===1?'legend':kind==='elite'?(odds<.10?'set':odds<.22?'legend':'epic'):strong?(odds<.10?'set':odds<.20?'legend':odds<.48?'epic':'rare'):null;
-    if(run.tribulation&&quality!=='legend'&&random()<Math.min(.60,.04*run.tribulation))quality='legend';
-    const made=makeItem(run,random,quality);
+    const targeted=kind==='normal'&&room?.doorReward==='gear';
+    if(targeted)quality=odds<.04?'legend':odds<.24?'epic':'rare';
+    if(run.tribulation&&!['legend','set'].includes(quality)&&random()<Math.min(.48,.04*run.tribulation))quality='legend';
+    const made=makeItem(run,random,quality,targeted?preferredFamily(run.weapon):undefined);
     if(room&&options.deferItem)room.lootGear=made;
     else run.inventory.push(made);
     item=present(run,made);
@@ -257,36 +262,79 @@ export function claimLoot(state,room){
   run.inventory.push(item);
   return present(run,item);
 }
-const supplies=[{id:'potion',name:'회복 물약',cost:35,description:'최대 생명의 35% 회복 · 가방에 보관'},{id:'bread',name:'생명의 떡',cost:25,description:'지금 생명 40 회복'},{id:'reroll',name:'제비뽑기',cost:30,description:'은혜 다시 뽑기 +1회'}];
-function merchant(run){
-  const key=(run.church||'village')+'/'+(run.map?.current??'gate');
-  run.gearVendors??={};
+// Event gear reaches the same inventory/drop pipeline as combat gear.
+export function grantEventGear(state,room,quality,{defer=false}={}){
+  const run=ensureGear(state);
+  const random=roomRandom(room.layoutSeed,'event gear '+room.event.id);
+  const item=makeItem(run,random,quality,preferredFamily(run.weapon));
+  if(defer)room.lootGear=item;
+  else run.inventory.push(item);
+  return present(run,item);
+}
+
+const supplies=[
+  {id:'potion',kind:'supply',name:'회복 물약',cost:35,limit:2,description:'가방에 보관 · 최대 생명의 35% 회복'},
+  {id:'ward',kind:'supply',name:'수호 물약',cost:39,limit:1,description:'가방에 보관 · 전투 중 5초간 받는 피해 35% 감소'},
+  {id:'bread',kind:'supply',name:'생명의 떡',cost:25,limit:1,description:'지금 생명 40 회복'},
+  {id:'reroll',kind:'supply',name:'제비뽑기',cost:30,limit:1,description:'은혜 다시 뽑기 +1회'}
+];
+function currentMerchant(run){
+  if(run.phase!=='map')return null;
+  return run.map?.rooms.find(room=>room.id===run.map.current&&room.kind==='shop')||null;
+}
+function merchant(run,room){
+  const key=run.church+'/'+room.id;
+  const random=roomRandom(room.layoutSeed??run.map.seed,key);
   if(!run.gearVendors[key]){
     const preferred=preferredFamily(run.weapon);
     const matchingSlots=wornItems(run).filter(i=>i.family===preferred).map(i=>i.slot);
     const gaps=Object.keys(slots).filter(slot=>!matchingSlots.includes(slot));
-    const first=makeItem(run,Math.random,'rare',preferred,gaps.length?gaps:Object.keys(slots));
-    const other=choose(Object.keys(gearFamilies).filter(id=>id!==preferred),Math.random);
-    const second=makeItem(run,Math.random,Math.random()<.12?'set':'epic',other,Object.keys(slots).filter(slot=>slot!==first.slot));
+    const first=makeItem(run,random,'rare',preferred,gaps.length?gaps:Object.keys(slots));
+    const other=choose(Object.keys(gearFamilies).filter(id=>id!==preferred),random);
+    const second=makeItem(run,random,random()<.12?'set':'epic',other,Object.keys(slots).filter(slot=>slot!==first.slot));
     run.gearVendors[key]=[first,second];
+  }
+  if(!room.merchantSupplies||typeof room.merchantSupplies!=='object'||Array.isArray(room.merchantSupplies))room.merchantSupplies={};
+  if(!Array.isArray(room.merchantRelics)){
+    const relic=drawRelic(run.items,roomRandom(room.layoutSeed??run.map.seed,key+' relic'));
+    room.merchantRelics=relic?[relic]:[];
   }
   return run.gearVendors[key];
 }
 export function shopOffers(state){
-  const run=ensureGear(state);
-  return [...supplies,...merchant(run).map(i=>{
-    const changes=compareGear(state,i).map(c=>c.text);
-    return {id:i.id,name:i.name,cost:rarity[i.rar][3]*3,
-      description:rarity[i.rar][0]+' · '+present(run,i).description+'　착용 시 · '+(changes.join(' / ')||'수치 동일')};
-  })];
+  const run=ensureGear(state),room=currentMerchant(run);
+  if(!room)return [];
+  const goods=merchant(run,room).map(i=>{
+    const item=present(run,i);
+    return {id:i.id,kind:'gear',name:i.name,cost:rarity[i.rar][3]*3,item,
+      description:item.description,changes:compareGear(state,i).map(change=>change.text),remaining:1};
+  });
+  const relic=room.relicSold?null:room.merchantRelics.find(id=>Object.hasOwn(relics,id)&&!run.items?.includes(id));
+  if(relic)goods.push({id:'relic:'+relic,kind:'relic',name:relics[relic][0],description:relics[relic][1],cost:60,remaining:1,relic});
+  return [...goods,...supplies.map(o=>({...o,remaining:Math.max(0,o.limit-integer(room.merchantSupplies[o.id]))}))];
 }
 export function buyOffer(state,id){
-  const run=ensureGear(state),offer=shopOffers(state).find(o=>o.id===id);
-  if(!offer || run.gold<offer.cost || (id==='bread'&&run.hp>=run.maxHp))return false;
-  if(id==='potion')run.potions++;else if(id==='bread')run.hp=Math.min(run.maxHp,run.hp+40);
-  else if(id==='reroll')run.rerolls=integer(run.rerolls)+1;
-  else {const stock=merchant(run),pos=stock.findIndex(i=>i.id===id);if(pos<0)return false;run.inventory.push(stock.splice(pos,1)[0]);}
-  run.gold-=offer.cost;return true;
+  const run=ensureGear(state),room=currentMerchant(run);
+  if(!room)return false;
+  const offer=shopOffers(state).find(entry=>entry.id===id);
+  if(!offer?.remaining || run.gold<offer.cost || (id==='bread'&&run.hp>=run.maxHp))return false;
+  if(offer.kind==='supply'){
+    if(id==='potion')grantPotion(run,'heal');
+    if(id==='ward')grantPotion(run,'ward');
+    if(id==='bread')run.hp=Math.min(run.maxHp,run.hp+40);
+    if(id==='reroll')run.rerolls=integer(run.rerolls)+1;
+    room.merchantSupplies[id]=integer(room.merchantSupplies[id])+1;
+  }else if(offer.kind==='relic'){
+    if(!Array.isArray(run.items))run.items=[];
+    if(run.items.includes(offer.relic))return false;
+    run.items.push(offer.relic);room.relicSold=true;
+  }else{
+    const stock=merchant(run,room),pos=stock.findIndex(i=>i.id===id);
+    if(pos<0||run.inventory.some(item=>item.id===id))return false;
+    run.inventory.push(stock.splice(pos,1)[0]);
+  }
+  run.gold-=offer.cost;
+  return true;
 }
 export function upgradePreview(state,item){
   const run=ensureGear(state),level=gearLevel(item);
@@ -343,5 +391,5 @@ export function reforgeGear(state,id,index,random=Math.random){
 export function sellItem(state,id){
   const run=ensureGear(state),idx=run.inventory.findIndex(i=>i.id===id);if(idx<0)return false;
   const i=run.inventory[idx];if(run.equipment[i.slot]===id)return false;
-  run.gold+=Math.max(1,Math.round(rarity[i.rar][3]*(1+.2*integer(i.level))*.5));run.inventory.splice(idx,1);return true;
+  run.gold+=saleValue(i);run.inventory.splice(idx,1);return true;
 }

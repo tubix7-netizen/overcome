@@ -1,6 +1,9 @@
 import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, EVOLUTION, PROMISES, weaponLabels } from './campaign.js';
 import { applyStartingGrowth, grantRoomGrowth, rollOmen } from './growth.js';
 import { grantPotion, roomPotion } from './potions.js';
+import {grantEventGear} from './equipment.js';
+import {drawRelic,relics} from './treasures.js';
+import {roomRandom} from './pilgrimage-economy.js';
 import { awardAmbush, chooseEncounter, encounterDetails, encounterIds, encounterOptions } from './encounters.js';
 export { PROMISES };
 
@@ -157,13 +160,22 @@ function makeMap(rank, seed) {
   place('treasure', id => depth(id) >= 2);
   place('shop', id => depth(id) >= 2);
   place('workshop', id => depth(id) >= 2);
-  const eventDeck=shuffle(encounterIds.slice(),random);
+  const eventDeck=shuffle(encounterIds.filter(id=>!encounterDetails(id).rare),random);
+  const rareRandom=roomRandom(seed,'special events');
+  const rareDeck=encounterIds.filter(id=>encounterDetails(id).rare);
+  let rarePlaced=false;
   const rooms=[...graph.keys()].sort((a,b)=>a-b).map(id=>{
     const kind=kinds.get(id)||'normal';
+    let event;
+    if(kind==='event'){
+      const rare=!rarePlaced&&rareRandom()<.16;
+      if(rare)rarePlaced=true;
+      event={id:rare?rareDeck[Math.floor(rareRandom()*rareDeck.length)]:eventDeck.pop(),status:'ready'};
+    }
     return {
       id,x:id%4,y:Math.floor(id/4),kind,omen:rollOmen(kind,random),
       layoutSeed:Math.floor(random()*0x100000000),
-      ...(kind==='event'?{event:{id:eventDeck.pop(),status:'ready'}}:{}),
+      ...(event?{event}:{}),
       cleared:id===0,neighbors:[...graph.get(id)]
     };
   });
@@ -177,6 +189,7 @@ function makeMap(rank, seed) {
       const siblings=adjacent.flatMap(q=>q.neighbors.map(id=>byId.get(id).doorReward));
       const rewards=shuffle(['card','gold','potion','gear','oil','talent'],random);
       room.doorReward=rewards.find(r=>!siblings.includes(r))||rewards[0];
+      if(!spine.includes(room.id)&&room.doorReward!=='gear'&&roomRandom(room.layoutSeed,'sealed cache')()<.07)room.hiddenCache=true;
     }
   }
   return {seed,rooms,sealRoomId,current:0,checkpoint:0};
@@ -246,7 +259,17 @@ export function eventOptions(state) {
 
 export function resolveEvent(state,choice) {
   const run=state.run;
-  return run.phase==='map' ? chooseEncounter(run,currentRoom(run)?.event,choice) : null;
+  if(run.phase!=='map')return null;
+  const room=currentRoom(run),result=chooseEncounter(run,room?.event,choice);
+  if(!result)return null;
+  if(result.gear)result.item=grantEventGear(state,room,result.gear);
+  if(result.relicDraw){
+    if(!Array.isArray(run.items))run.items=[];
+    const relic=drawRelic(run.items,roomRandom(room.layoutSeed,'archive relic'));
+    if(relic){run.items.push(relic);result.message+=' '+relics[relic][0]+' 획득'}
+    else{run.gold=(run.gold||0)+40;result.message+=' 40 골드 획득'}
+  }
+  return result;
 }
 
 export function visitRoom(state, id) {
@@ -277,6 +300,8 @@ export function clearRoom(state, remainingHp) {
   run.battleWins++;
   if (room.event?.status==='active') {
     room.eventResult=awardAmbush(run,room);
+    const quality=encounterDetails(room.event.id)?.ambush?.gear;
+    if(quality)grantEventGear(state,room,quality,{defer:true});
     if (!room.growthClaimed) {
       grantRoomGrowth(state,{...room,kind:'elite'});
       room.growthClaimed=true;
@@ -463,7 +488,8 @@ export function normalizeState(raw) {
       if (!Number.isSafeInteger(room.layoutSeed) || room.layoutSeed<0 || room.layoutSeed>0xffffffff) delete room.layoutSeed;
       if (room.kind==='event') {
         const id=encounterDetails(q.event?.id)?q.event.id:'lamp';
-        room.event={id,status:q.event?.status==='spent'?'spent':'ready'};
+        const committed=encounterDetails(id).choices.find(choice=>choice.battle&&choice.id===q.event?.committed)?.id;
+        room.event={id,status:q.event?.status==='spent'?'spent':'ready',...(committed?{committed}:{})};
       } else delete room.event;
       return room;
     })};

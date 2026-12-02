@@ -18,6 +18,7 @@ const dust = {ephesus:'#ffd9a0', smyrna:'#e9c9ff', pergamum:'#ffc4a2', thyatira:
 export const rarityLight = {rare:'#8fe6ff', epic:'#d39cff', set:'#9df07d', legend:'#ffb54a'};
 const beamHeight = {rare:2.4, epic:3.6, set:4.4, legend:6};
 const seen = new WeakSet();
+const gatePaths = new WeakMap();
 let last = null, budget = 1;
 
 function sparkle(x, y, z, color, o = {}) {
@@ -126,12 +127,23 @@ function doors(sb, world, t, locked) {
     const blocked = locked || d.sealed;
     const pulse = .5 + .5*Math.sin(t*(blocked ? 4.5 : 1.6) + d.x);
     const color = blocked ? '#ff4a48' : d.tint || '#ffd99a';
-    // A curtain of light across the doorway, brightest at the threshold.
-    sb.plane(d.x, 1.05, d.z, 0, 1.05, 0, ax*1.1, 0, az*1.1, 'ray', lit(color, blocked ? .45 + .2*pulse : .22 + .08*pulse));
-    sb.decal(d.x, .16, d.z, 2.6, 'glow', lit(color, blocked ? .28 : .16), 0, 1.3);
+    sb.decal(d.x, .16, d.z, 2.6, 'glow', lit(color, blocked ? .28 : .19), 0, 1.3);
     if (blocked) {
+      // The barrier spans the opening. Open gates only light the floor and jambs.
+      sb.plane(d.x, 1.05, d.z, 0, 1.05, 0, ax*1.1, 0, az*1.1, 'ray', lit(color, .44 + .16*pulse));
       const c = Math.cos(t*.8), s = Math.sin(t*.8);
       sb.plane(d.x, 1.1, d.z, ax*.85*c, .85*s, az*.85*c, -ax*.85*s, .85*c, -az*.85*s, 'rune', lit('#ff5a50', .38 + .15*pulse));
+    } else {
+      for (const side of [-1, 1]) {
+        const x = d.x + ax*.91*side, z = d.z + az*.91*side;
+        sb.plane(x, .66, z, 0, .67, 0, ax*.12, 0, az*.12, 'ray', lit(color, .28 + .13*pulse));
+      }
+      const angle = Math.atan2(d.dx, d.dz);
+      if (!gatePaths.has(d)) {
+        gatePaths.set(d, [.56, 1.07].map(offset => [d.x-d.dx*offset, d.z-d.dz*offset])
+          .filter(([x,z]) => world.canWalk(x,z,.30)));
+      }
+      for (const [x,z] of gatePaths.get(d)) sb.decal(x, .175, z, .69, 'chev', lit(color, .33 + .15*pulse), angle);
     }
   }
 }

@@ -1,4 +1,4 @@
-import {relics,legends,drawRelic,hasRelicChest,stockRelicChest,claimRelicChest} from './treasures.js';
+import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest} from './treasures.js';
 import {relicIcon,gearIcon,abilityIcon,skillArt} from './reward-icons.js';
 import {travelMap} from './travel.js';
 import {coinsAt,updateCoins,drawCoins,drawGear,drawChest} from './collection.js';
@@ -12,19 +12,22 @@ import {drawFx,drawTelegraphs,combatLights,shadow,drawLoot,paintMap,mapDestinati
 import {stepAfterimages,drawAfterimages,resetAfterimages} from './afterimage.js';
 import {stepWorldFx,drawWorldSprites} from './world-vfx.js';
 import {introLength,renderIntro} from './cinema.js';
+import {updateVisionArt} from './vision-art.js';
 import {bellLength,renderThirdBell} from './third-bell.js';
 import {endingLength,renderEnding} from './ending.js';
 import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.js';
 import {migrateLegacySlots} from './legacy.js';
 import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumeQuickPotion,OMENS} from './growth.js';
-import {canUseQuickPotion,equipPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
+import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
 import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear} from './equipment.js';
 import {sound,enableSound,enableMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
 import {showInventory,showSkillReference} from './inventory-menu.js';
+import {showBazaar,showCamp,showPilgrimEvent} from './pilgrimage-market.js';
+import {campProgress,campRecovery,campRounds,roomRandom} from './pilgrimage-economy.js';
 import {CAMPAIGN,CHURCH_IDS,weaponLabels,EVOLUTION} from './campaign.js';
 import {bindPointerControl,requestLandscape,scenePoint,stickMotion,fitStage} from './landscape.js';
-import {paintPortrait,pilgrimPortraitImage,setPilgrimPortraitImage,setPilgrimPortraitExpression,speakerPortrait} from './portrait.js';
+import {paintPortrait,pilgrimPortraitImage,setPilgrimPortraitImage,setPilgrimPortraitExpression,speakerPortrait,updateBossPortrait} from './portrait.js';
 import {loadSlot,saveSlot,deleteSlot,newGame,setPilgrim,pilgrimName,cleanPilgrimName,PILGRIM_NAME_LIMIT,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,selectDifficulty,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,clearedTravel} from './journey.js';
 
 const $=id=>document.getElementById(id);
@@ -51,6 +54,7 @@ let enabled=read('wao-sound')!=='off',musicEnabled=read('wao-music')!=='off',hap
 let timeToast=0,shake=0,shakeAngle=0,impactPause=0,kick=0,lastHitStop=-1,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=[];
 let transition=0,transitionAction=null,captionEnd=0;
 let damageFlash=0,heartbeatAge=Infinity;
+let scoreAt=-Infinity;
 let shards=[],lootSlow=0;
 // Particle density follows the device: a slow frame thins sparks and smoke.
 let frameCost=1/60,fxQuality=1;
@@ -86,6 +90,7 @@ function resetInput(){
 }
 function display(next){
   if(next!==mode)resetInput();mode=next;
+  if(next!=='film')updateVisionArt(game,0);
   const toastHost=next==='world'?$('guidance'):game;
   if($('toast').parentNode!==toastHost)toastHost.append($('toast'));
   const cinema=['film','arrival','ending','third-bell'].includes(mode);
@@ -292,7 +297,9 @@ function scene(w,where,kind,pos,face=0,training=false){
     clearedChurches:campaignRoom?r().clearedChurches:[],rank:r().clearedChurches.length,kind,church:training?w.church:r().church||'ephesus',region:r().church,difficulty:s.difficulty||'normal',training,
     onEncounter(event){sound('horn');announce(event.speaker,event.line,3.2,event.expression)},
     onCue(cue){
-      combatFeedback(cue);
+      const x=cue.x-hero.x,z=cue.z-hero.z;
+      const pan=cue.self?0:(.865*x-.502*z)/5.4;
+      combatFeedback({...cue,pan,weapon:cue.weapon||(cue.self?hero.weapon:undefined)});
       const force=cue.strength||0;
       if(cue.kind==='skill')kick=Math.max(kick,.11+force*.16);
       if(cue.kind!=='impact')return;
@@ -373,7 +380,8 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   const w=makeWorld({kind:q.kind,id:q.id,church,wrath,neighbors:ns,cleared:q.cleared,omen:q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,shapeIndex:q.shapeIndex,decorVariant:q.decorVariant,event:q.event});
   const d=w.doors.find(p=>p.target===(fromGate?'village':previous));
   const a=d?Math.atan2(-d.dx,-d.dz):face;
-  const combatKind=q.event?.status==='active'?'normal':q.cleared||q.kind==='event'?'safe':q.kind;
+  const ambushKind=q.event?.id==='dawnWatch'?'elite':'normal';
+  const combatKind=q.event?.status==='active'?ambushKind:q.cleared||q.kind==='event'?'safe':q.kind;
   scene(w,'church',combatKind,d?safePoint(w,d,a,2.05):position?safePoint(w,position):w.spawn,a);
   delete q.combo;delete q.lastKillTime;
   if(fromGate){const area=CAMPAIGN[church];announce(area.entry,area.letter,8)}
@@ -578,12 +586,15 @@ function wonRoom(at){
   recordBroken();
   q.dropAnchor=safePoint(world,at||hero);
   if(!had&&r().wings){r().wings=false;q.wingDrop=true}
-  if(['elite','mid','boss'].includes(q.kind)||q.eventResult)stockRelicChest(r(),q);
+  if(q.hiddenCache)stockRelicChest(r(),q,roomRandom(q.layoutSeed,'hidden cache'));
+  else if(['elite','mid','boss'].includes(q.kind)||(q.eventResult&&q.event?.id!=='dawnWatch'))stockRelicChest(r(),q);
   const loot=earnLoot(s,q,{deferItem:true,deferGold:true});startCoins();
   save();setupSigns();dropCue(loot.item);
+  sound(q.kind==='boss'?'bossClear':'roomClear');
   Object.assign(hero,heroStats());
-  const notice=q.eventResult||({oil:q.oiledPath?'기름병으로 보유 각인이 강화되었습니다.':'기름병 · 은사 선택',talent:'정산 달란트 +2',potion:potions[roomPotion(q)].name+' +1'})[q.doorReward]||(q.id===seal.roomId?'봉인이 풀렸습니다. 이제 보스의 성소로 갈 수 있습니다.':q.kind==='boss'?'보물 상자를 열고 제단에서 약속을 받으세요.':q.wingDrop?'독수리 날개가 내려왔습니다.':'문이 열렸습니다.');
-  if(q.eventResult){collectBurst(q.dropAnchor,'event');sound('event')}
+  const notice=q.eventResult||(q.hiddenCache?'벽 틈의 봉인된 상자가 열렸습니다.':'')||({oil:q.oiledPath?'기름병으로 보유 각인이 강화되었습니다.':'기름병 · 은사 선택',talent:'정산 달란트 +2',potion:potions[roomPotion(q)].name+' +1'})[q.doorReward]||(q.id===seal.roomId?'봉인이 풀렸습니다. 이제 보스의 성소로 갈 수 있습니다.':q.kind==='boss'?'보물 상자를 열고 제단에서 약속을 받으세요.':q.wingDrop?'독수리 날개가 내려왔습니다.':'문이 열렸습니다.');
+  if(q.hiddenCache||q.event?.id==='dawnWatch'){collectBurst(q.dropAnchor,'event');sound('rareEvent')}
+  else if(q.eventResult){collectBurst(q.dropAnchor,'event');sound('event')}
   toast(notice+'　처치 '+(q.shardClaims?.length||0)+' · 최대 일격 '+(q.maxHit||0),2.3)
 }
 function recordBroken(){
@@ -639,8 +650,10 @@ function nearbyAction(o){
     r().hp=hero.hp;
     const event=eventOptions(s);
     if(event){
-      panel('길 위의 사건',event.title,event.description,returnWorld,'grace');
-      for(const c of event.choices)action(c.label,()=>eventChoice(c.id,o),'choice',c.description).disabled=!c.available;
+      panel(event.rare?'드문 발견':'길 위의 사건',event.title,'',returnWorld,event.rare?'rare-event':'event');
+      showPilgrimEvent($('panelBody'),event,id=>{unlockSound();sound('interact');eventChoice(id,o)});
+      const q=here();
+      if(event.rare&&!q.rareEventHeard){q.rareEventHeard=true;save();sound('rareEvent')}
     }
     return;
   }
@@ -759,6 +772,7 @@ function eventChoice(id,origin=hero){
   }else{
     Object.assign(hero,heroStats(),{hp:r().hp});returnWorld();setupSigns();collectBurst(origin,'event');sound('event');
   }
+  if(result.item)comparePickup(result.item);
   toast(result.message,4);
 }
 function trainingStart(){
@@ -797,78 +811,103 @@ function classes(){
   }
 }
 function resting(q){
-  panel('순례길 · 로뎀나무','나무 그늘의 은혜','',returnWorld,'arts');
-  for(const [id,name,description,grant] of [
-    ['recover','쉼','생명 전부 회복',()=>{r().hp=r().maxHp}],
-    ['health','강건함','최대 생명 +15',()=>{r().maxHp+=15;r().hp+=15}],
-    ['attack','담대함','공격력 +3',()=>{r().attackBonus+=3}]
-  ])abilityCard({id,name,description},'휴식',()=>{
-    if(!q.offeringAvailable)return;grant();q.offeringAvailable=false;Object.assign(hero,heroStats(),{hp:r().hp});save();returnWorld();setupSigns();sound('gift');
+  if(!q?.offeringAvailable)return;
+  const run=r();
+  run.hp=hero.hp;
+  panel('순례길 · 로뎀나무','나무 그늘의 휴식','',returnWorld,'camp');
+  const canRest=()=>place==='church'&&here()===q&&mode==='panel'&&$('panel').dataset.tone==='camp'&&q.offeringAvailable;
+  showCamp($('panelBody'),{
+    seed:q.layoutSeed??run.map.seed,progress:campProgress(q),maxHp:run.maxHp,damage:run.maxHp-run.hp,
+    gaugeMotion:!reducedMotion.matches,onSound:sound,
+    onReserve(turn){
+      const progress=campProgress(q);
+      if(!canRest()||turn!==progress.turns||turn>=campRounds)return false;
+      q.campTending={...progress,turns:turn+1};save();return true;
+    },
+    onHit(turn){
+      const progress=campProgress(q);
+      if(!canRest()||turn!==progress.turns-1||progress.hits>=progress.turns||q.campTending?.lastHitTurn===turn)return false;
+      q.campTending={...progress,hits:progress.hits+1,lastHitTurn:turn};save();return true;
+    },
+    onFinish(ready){
+      if(!ready||!canRest())return;
+      unlockSound();
+      const {hits}=campProgress(q),before=run.hp;
+      run.hp=Math.min(run.maxHp,before+campRecovery(run.maxHp,hits));
+      if(hits===campRounds)grantPotion(run,'ward');
+      q.offeringAvailable=false;
+      Object.assign(hero,heroStats(),{hp:run.hp});save();returnWorld();setupSigns();sound('campFinish');
+      toast('휴식 완료 · 생명 '+(run.hp-before)+' 회복'+(hits===campRounds?' · 수호 물약 +1':''),3);
+    }
+  });
+}
+function openMarket(receipt=''){
+  const q=here(),run=r();
+  if(place!=='church'||run.phase!=='map'||q?.kind!=='shop')return;
+  run.hp=hero.hp;
+  const unstocked=!q.merchantSupplies||!Array.isArray(q.merchantRelics)||!Object.hasOwn(run.gearVendors||{},run.church+'/'+q.id);
+  const goods=shopOffers(s);
+  if(unstocked)save();
+  panel('순례길 · 교역소','길 위의 상인','',returnWorld,'market');
+  const atMarket=()=>place==='church'&&here()===q&&mode==='panel'&&$('panel').dataset.tone==='market';
+  function receiptAfter(cue,note){
+    Object.assign(hero,heroStats(),{hp:run.hp});save();sound(cue);openMarket(note);
+  }
+  showBazaar($('panelBody'),{
+    weapon:run.weapon,gold:run.gold,inventory:inventoryItems(s),offers:goods,canEat:run.hp<run.maxHp,receipt,
+    onBuy(id){
+      if(!atMarket())return;
+      unlockSound();
+      const offer=goods.find(item=>item.id===id);
+      if(offer&&buyOffer(s,id))receiptAfter('buy',offer.name+' 구매 · −'+offer.cost+' 골드');
+    },
+    onSell(id){
+      if(!atMarket())return;
+      unlockSound();
+      const item=inventoryItems(s).find(entry=>entry.id===id);
+      if(item&&sellItem(s,id))receiptAfter('sell',item.name+' 판매 · +'+item.saleValue+' 골드');
+    },
+    onBulkSell(ids){
+      if(!atMarket())return;
+      unlockSound();
+      const selected=new Set(ids),before=run.gold;
+      const count=inventoryItems(s).filter(item=>selected.has(item.id)&&item.rar==='common'&&!item.equipped&&sellItem(s,item.id)).length;
+      if(count)receiptAfter('sell','일반 장비 '+count+'개 판매 · +'+(run.gold-before)+' 골드');
+    }
   });
 }
 function trade(type,receipt=''){
-  const store=type==='shop';panel('순례길',store?'길 위의 상인':'브살렐의 공방','보유 골드　'+r().gold,returnWorld,'trade');
-  const list=store?shopOffers(s):workshopOffers(s);
+  if(type==='shop'){openMarket(receipt);return}
+  panel('순례길','브살렐의 공방','보유 골드　'+r().gold,returnWorld,'trade');
+  const list=workshopOffers(s);
   for(const o of list){
-    const full=store&&o.id==='bread'&&r().hp>=r().maxHp;
     const b=action(o.name+'　'+o.cost+' 골드',()=>{
-      if(!(store?buyOffer:upgradeItem)(s,o.id))return;
+      if(!upgradeItem(s,o.id))return;
       Object.assign(hero,heroStats(),{hp:r().hp});save();sound('gift');
-      const upgraded=!store&&r().inventory.find(item=>item.id===o.id);
+      const upgraded=r().inventory.find(item=>item.id===o.id);
       trade(type,upgraded?upgraded.name+' +'+upgraded.level+' 강화 완료　·　'+o.lines[0]:'');
-    },'choice',store?(full?'현재 생명이 가득 찼습니다.':o.description):'');
-    if(!store){
-      const step=document.createElement('small'),values=document.createElement('small'),total=document.createElement('small');
-      const equipped=Object.values(r().equipment).includes(o.id);
-      step.className='forge-step';
-      step.textContent=(equipped?'착용 중':'배낭')+'　+'+o.level+' → +'+o.nextLevel;
-      values.textContent=o.lines.join('　·　');
-      total.className='forge-total';
-      total.textContent=(equipped?'착용 합계':'착용 시 합계')+'　'+(o.changes.map(c=>c.text).join('　·　')||'동일');
-      b.append(step,values,total);
-    }
-    b.disabled=full||r().gold<o.cost;
+    },'choice');
+    const step=document.createElement('small'),values=document.createElement('small'),total=document.createElement('small');
+    const equipped=Object.values(r().equipment).includes(o.id);
+    step.className='forge-step';
+    step.textContent=(equipped?'착용 중':'배낭')+'　+'+o.level+' → +'+o.nextLevel;
+    values.textContent=o.lines.join('　·　');
+    total.className='forge-total';
+    total.textContent=(equipped?'착용 합계':'착용 시 합계')+'　'+(o.changes.map(c=>c.text).join('　·　')||'동일');
+    b.append(step,values,total);
+    b.disabled=r().gold<o.cost;
   }
-  const q=here();
-  if(store&&q&&!q.relicSold){
-    if(!Array.isArray(q.merchantRelics)){const item=drawRelic(r().items);q.merchantRelics=item?[item]:[];save()}
-    const id=q.merchantRelics.find(id=>Object.hasOwn(relics,id)&&!r().items?.includes(id));
-    if(id){
-      const cost=60;
-      action(relics[id][0]+'　'+cost+' 골드',()=>{
-        panel('길 위의 상인','상인의 유물','',()=>trade(type),'loot');
-        lootBody(relics[id][0],relics[id][1],relicIcon(id));
-        action(cost+' 골드로 구매',()=>{
-          if(q.relicSold||r().gold<cost||r().items?.includes(id))return;
-          r().gold-=cost;q.relicSold=true;pickup(id);save();sound('gift');trade(type);
-        });
-        action('돌아가기',()=>trade(type),'secondary');
-      },'choice',relics[id][1]).disabled=r().gold<cost;
-    }
+  const run=r(),melee=['sword','greatsword'].includes(run.weapon);
+  const repairs=run.modifications||[];
+  const options=[[melee?'orbit':'fork',melee?'회전 모아치기':'갈래 모아치기',melee?'모은 칼날이 한 바퀴를 전부 벱니다.':'모은 공격에서 좌우 탄환 2발 추가'],['step','되울림 발걸음','대시 공격에 지연 충격파 추가']];
+  for(const [id,name,desc] of options){
+    const b=action(name+' · 45 골드',()=>{
+      if(repairs.length>=2||repairs.includes(id)||run.gold<45)return;
+      run.gold-=45;run.modifications=[...repairs,id];Object.assign(hero,heroStats());save();trade(type);
+    },'choice',desc+' · 여정당 변형 2회');
+    b.disabled=repairs.length>=2||repairs.includes(id)||run.gold<45;
   }
-  if(store&&inventoryItems(s).some(i=>i.rar==='common'&&!i.equipped)){
-    action('미착용 일반 장비 일괄 판매',()=>{
-      const candidates=inventoryItems(s).filter(i=>!i.equipped&&i.rar==='common');
-      panel('길 위의 상인','일반 장비를 판매할까요?',candidates.map(i=>i.name).join(' · '),()=>trade(type));
-      action(candidates.length+'개 판매',()=>{for(const item of candidates)sellItem(s,item.id);save();trade(type)});
-    },'secondary');
-  }
-  if(store)for(const item of inventoryItems(s).filter(o=>!o.equipped)){
-    action(item.name+' 판매',()=>{if(sellItem(s,item.id)){save();trade(type)}},'secondary')
-  }
-  if(!store){
-    const run=r(),melee=['sword','greatsword'].includes(run.weapon);
-    const repairs=run.modifications||[];
-    const options=[[melee?'orbit':'fork',melee?'회전 모아치기':'갈래 모아치기',melee?'모은 칼날이 한 바퀴를 전부 벱니다.':'모은 공격에서 좌우 탄환 2발 추가'],['step','되울림 발걸음','대시 공격에 지연 충격파 추가']];
-    for(const [id,name,desc] of options){
-      const b=action(name+' · 45 골드',()=>{
-        if(repairs.length>=2||repairs.includes(id)||run.gold<45)return;
-        run.gold-=45;run.modifications=[...repairs,id];Object.assign(hero,heroStats());save();trade(type);
-      },'choice',desc+' · 여정당 변형 2회');
-      b.disabled=repairs.length>=2||repairs.includes(id)||run.gold<45;
-    }
-  }
-  if(!store&&r().inventory.length)action('분해 · 재련',forgeGear,'choice','정금 조각 '+(r().goldDust||0)+'개');
+  if(run.inventory.length)action('분해 · 재련',forgeGear,'choice','정금 조각 '+(run.goldDust||0)+'개');
   if(!list.length)$('panelBody').textContent+='　강화할 장비가 없습니다.';
   if(receipt){
     const note=document.createElement('div');note.className='forge-receipt';
@@ -1063,12 +1102,12 @@ function doorPreview(room){
   if((room.wingDrop&&!r().wings)||hasRelicChest(room)||room.lootGear)return '남은 전리품';
   if(room.kind==='shop')return room.relicSold?'장비 거래':'장비 · 유물 거래';
   if(room.kind==='workshop')return '장비 강화';
-  if(room.kind==='rest')return room.cleared&&!room.offeringAvailable?'휴식 완료':'회복 또는 능력 강화';
+  if(room.kind==='rest')return room.cleared&&!room.offeringAvailable?'휴식 완료':'불씨 돌보기 · 회복';
   if(room.kind==='treasure')return room.cleared&&!room.offeringAvailable?'빈 보물 창고':'보물 상자';
   if(room.kind==='event')return room.event?.status==='spent'?'마친 사건':'길 위의 사건';
   if(room.cleared)return '지나온 길';
   const xp=roomExperience(s,room);
-  const reward=({oil:'기름병 · 보유 각인 강화',talent:'정산 달란트 +2',card:'은사 카드',potion:potions[roomPotion(room)].name+' +1',gold:'골드 +32',gear:'장비 확정'})[room.doorReward]||(room.kind==='boss'?'이기는 자의 약속':room.kind==='mid'||room.kind==='elite'?'장비 확정':'');
+  const reward=({oil:'기름병 · 보유 각인 강화',talent:'정산 달란트 +2',card:'은사 카드',potion:potions[roomPotion(room)].name+' +1',gold:'골드 +32',gear:'현재 무기 계열 장비 확정'})[room.doorReward]||(room.kind==='boss'?'이기는 자의 약속':room.kind==='mid'||room.kind==='elite'?'장비 확정':'');
   return [OMENS[room.omen]?.name,reward,xp&&('경험치 +'+xp),
     xp&&r().xp+xp>=r().nextXp?'클리어 시 카드 선택':''].filter(Boolean).join(' · ');
 }
@@ -1163,6 +1202,7 @@ function updateHUD(){
   $('status').textContent=h.bossName?h.bossName+' · '+h.stage+'단계　'+Math.ceil(h.bossHp)+' / '+h.bossMax:h.wave?'파도 '+h.wave+' / '+h.waves+(q?.combo>1&&clock-q.lastKillTime<2.2?' · '+q.combo+'연속':''):((hero.evolved?'진화한 ':'')+names[hero.weapon]+'　·　'+(hero.mounted?'승마':hero.wings?'독수리 날개':'도보'));
   const vital=$('bossVital');
   vital.hidden=!h.bossName||h.bossHp<=0;
+  updateBossPortrait($('status'),vital.hidden?'':h.bossName);
   if(!vital.hidden){
     vital.firstElementChild.style.transform='scaleX('+Math.min(1,h.bossHp/h.bossMax)+')';
     vital.classList.toggle('exposed',h.exposed);
@@ -1422,12 +1462,32 @@ function updateRenderScale(frameTime){
     if(fastRender>=3.2&&renderLevel>0){renderLevel--;fastRender=0}
   }
 }
+function updateScore(){
+  if(mode==='film'){
+    scoreScene(lastShot===1?'vision':lastShot===2?'writing':lastShot===3?'letter':'shore');
+    return;
+  }
+  if(mode==='ending'||mode==='third-bell'){scoreScene(mode==='ending'?'ending':'boss',{region:r().church});return}
+  // The diegetic score continues through bags, maps and other field menus.
+  if(!world||!sim||mode==='title'){scoreScene('menu');return}
+  if(place==='village'||mode==='arrival'){scoreScene('village');return}
+  const room=place==='church'?here():null;
+  let track=room?.kind==='rest'?'camp':room?.kind==='shop'||room?.kind==='workshop'?'market':'shrine';
+  let intensity;
+  if(sim.locked){
+    const boss=room?.kind==='boss',phase=boss?sim.hud().stage:1;
+    track=boss?'boss':'battle';
+    const danger=hero.hp/Math.max(1,hero.maxHp)<.28?.22:0;
+    intensity=(boss ? .55+Math.min(3,phase-1)*.14 : .38)+danger;
+  }
+  scoreScene(track,{region:r().church,intensity});
+}
 function loop(ts){
   const frameTime=Math.max(0,(ts-(prev||ts))/1000),dt=Math.min(.055,frameTime);prev=ts;
   updateRenderScale(frameTime);
   if(dt>0){frameCost+=(dt-frameCost)*.04;fxQuality=frameCost>.029?.5:frameCost>.021?.75:1}
-  const track=mode==='film'?['shore','vision','writing','letter'][Math.max(0,lastShot)]:mode==='ending'?'ending':mode==='third-bell'?'boss':mode==='arrival'?'village':mode!=='world'?'menu':place==='village'?'village':sim?.locked?(here()?.kind==='boss'?'boss':'battle'):'shrine';
-  scoreScene(document.hidden?'menu':track);audioStep();
+  if(!document.hidden&&ts>=scoreAt){updateScore();scoreAt=ts+125}
+  audioStep();
   if(!document.hidden){
     clock+=dt;
     if(timeToast>0){timeToast-=dt;if(timeToast<=0)visible('toast',false)}
@@ -1439,6 +1499,7 @@ function loop(ts){
     if(mode==='film'){
       $('caption').classList.remove('in-world');elapsed+=dt;
       const cut=renderIntro(gl,elapsed,village);
+      updateVisionArt(game,cut.vision,true);
       if(cut.shot!==lastShot){$('captionSpeaker').textContent=cut.speaker;$('captionText').textContent=cut.text;
         if(cut.shot===1)sound('horn');if(cut.shot===2)sound('scribe');if(cut.shot===3)sound('letter');lastShot=cut.shot}
       if(elapsed>=introLength)endFilm()

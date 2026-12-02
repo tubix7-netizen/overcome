@@ -4,6 +4,9 @@ let ctx=null, master=null, effectBus=null, musicBus=null;
 let effectsEnabled=true, musicEnabled=true, vibrationEnabled=true;
 let scene='menu', beat=0, nextBeat=0, lastVibration=-Infinity, lastVibrationStrength=0;
 let bowed=null, wind=null;
+let arrangement=null, arrangementKey='menu', pressure=0, pressureTarget=0;
+const clipQueue=[], queuedClips=new Set(), failedClips=new Map();
+const maxClipLoads=3;
 let pageAway=false, observedState='', retryAt=0, resumePending=null;
 let audioTime=-1, audioTickAt=0, pendingCue=null;
 const live=new Set(), effectTime=new Map(), samples=new Map();
@@ -15,7 +18,7 @@ const clipFiles={
   warning:['warning'],windup:['windup'],dash:['dash'],skill:['skill'],block:['block'],fire:['fire'],steam:['steam'],
   shock:['shock'],frost:['frost'],fall:['fall'],mount:['mount'],
   // Walking and running share the footstep recordings; running plays them faster and brighter.
-  step:['step1','step2','step3'],run:['step1','step2','step3'],hoof:['hoof1','hoof2','hoof3'],gallop:['gallop1','gallop2'],
+  step:['step1','step2','step3'],run:['step1','step2','step3'],hoof:['hoof1','hoof2'],gallop:['gallop1','gallop2'],
   open:['open'],coin:['coin'],pickup:['pickup'],gift:['gift'],event:['event'],travel:['travel'],interact:['interact1','interact2'],
   horn:['horn'],shore:['shore'],vision:['vision'],scribe:['scribe'],letter:['letter']
 };
@@ -26,24 +29,50 @@ function clipSource(name){
   if(packed)return packed;
   try{return new URL('./sfx/'+name+'.m4a',import.meta.url).href}catch{return null}
 }
-function loadClips(){
-  if(!ctx||typeof fetch!=='function')return;
-  const target=ctx;
-  for(const name of Object.values(clipFiles).flat()){
-    if(clips.has(name)||clipLoading.has(name))continue;
-    const url=clipSource(name);if(!url)continue;
+function queueClips(cues,urgent=false){
+  if(!ctx||!effectsEnabled||typeof fetch!=='function')return;
+  const readyAt=Date.now();
+  const fresh=[];
+  for(const cue of cues)for(const name of clipFiles[cue]||[]){
+    if(clips.has(name)||clipLoading.has(name)||(failedClips.get(name)??0)>readyAt)continue;
+    if(queuedClips.has(name)){
+      if(!urgent)continue;
+      clipQueue.splice(clipQueue.indexOf(name),1);
+    }
+    queuedClips.add(name);fresh.push(name);
+  }
+  if(urgent)clipQueue.unshift(...fresh);else clipQueue.push(...fresh);
+  pumpClips();
+}
+function pumpClips(){
+  if(!ctx||!effectsEnabled||!foreground())return;
+  while(clipQueue.length&&clipLoading.size<maxClipLoads){
+    const name=clipQueue.shift(),target=ctx,url=clipSource(name);
+    queuedClips.delete(name);
+    if(!url||clips.has(name))continue;
     clipLoading.add(name);
-    fetch(url).then(response=>response.ok?response.arrayBuffer():Promise.reject(response.status))
-      .then(data=>new Promise((resolve,reject)=>{const decoded=target.decodeAudioData(data,resolve,reject);decoded?.then?.(resolve,reject)}))
-      .then(buffer=>{clips.set(name,buffer)})
-      .catch(()=>{/* The synthesized cue stays in use; a later context may retry. */})
-      .finally(()=>clipLoading.delete(name));
+    fetch(url)
+      .then(response=>{
+        if(response.ok)return response.arrayBuffer();
+        if(response.status===404||response.status===410)failedClips.set(name,Infinity);
+        throw Error('Sound clip is unavailable');
+      })
+      .then(data=>new Promise((resolve,reject)=>{
+        const decoded=target.decodeAudioData(data,resolve,reject);
+        decoded?.then?.(resolve,reject);
+      }))
+      .then(buffer=>{clips.set(name,buffer);failedClips.delete(name)})
+      .catch(()=>{
+        if(target===ctx&&!failedClips.has(name))failedClips.set(name,Date.now()+10000);
+      })
+      .finally(()=>{clipLoading.delete(name);pumpClips()});
   }
 }
 function clip(cue,volume,{rate=1,jitter=.04,delay=0,pan=0,priority=1}={}){
   const names=clipFiles[cue];
   if(!names||!active())return false;
   const ready=names.filter(name=>clips.has(name));
+  if(ready.length<names.length)queueClips([cue],true);
   if(!ready.length)return false;
   let pick=Math.floor(Math.random()*ready.length);
   if(ready.length>1&&ready[pick]===lastVariant.get(cue))pick=(pick+1)%ready.length;
@@ -71,8 +100,36 @@ const scores={
   letter:{step:.40,chords:[[41,48,53,57],[48,55,60,64],[45,52,57,60],[43,50,55,59]],melody:[[65,69,72],[72,67,64],[64,67,69],[67,65,62]]},
   ending:{step:.41,chords:[[48,55,60,64],[43,50,55,59],[45,52,57,60],[41,48,53,57]],melody:[[67,72,76],[74,71,67],[69,72,76],[77,76,72]]},
   battle:{step:.238,chords:[[38,45,50,53],[46,53,58,62],[48,55,60,64],[43,50,55,58]],melody:[[62,65,69],[65,62,58],[60,64,67],[67,65,62]]},
-  boss:{step:.205,chords:[[38,45,50,53],[37,44,49,52],[46,53,58,62],[45,52,57,61]],melody:[[62,65,69],[61,64,68],[70,65,62],[61,64,69]]}
+  boss:{step:.205,chords:[[38,45,50,53],[37,44,49,52],[46,53,58,62],[45,52,57,61]],melody:[[62,65,69],[61,64,68],[70,65,62],[61,64,69]]},
+  market:{step:.37,chords:[[45,52,57,60],[43,50,55,59],[48,55,60,64],[46,53,58,62]],melody:[[64,67,72],[62,67,71],[67,64,60],[65,62,58]]},
+  camp:{step:.49,chords:[[43,50,55,59],[48,55,60,64],[41,48,53,57],[45,52,57,60]],melody:[[62,67,71],[72,67,64],[65,69,72],[69,64,60]]}
 };
+// Church colors change tempo, voicing and the lead voice instead of sharing a
+// single transposed loop. Bosses add their own percussion and second phrase.
+const regionProfiles={
+  ephesus:{offset:0,pace:1,lead:'string',voicing:[0,0,0,0],phrase:[0,1,2,3]},
+  smyrna:{offset:-2,pace:1.06,lead:'flute',voicing:[0,0,-5,0],phrase:[0,2,1,3]},
+  pergamum:{offset:1,pace:.97,lead:'bell',voicing:[0,-5,0,0],phrase:[1,0,3,2]},
+  thyatira:{offset:-1,pace:.93,lead:'string',voicing:[0,0,0,-3],phrase:[2,0,1,3]},
+  sardis:{offset:2,pace:1.1,lead:'bell',voicing:[0,0,-5,0],phrase:[0,1,3,2]},
+  philadelphia:{offset:3,pace:1.02,lead:'flute',voicing:[0,-2,0,0],phrase:[1,2,0,3]},
+  laodicea:{offset:-3,pace:.95,lead:'string',voicing:[0,0,0,-2],phrase:[0,3,2,1]},
+  inner:{offset:-2,pace:1.13,lead:'bell',voicing:[0,-1,0,-2],phrase:[3,2,1,0]},
+  babylon:{offset:-4,pace:.91,lead:'string',voicing:[0,0,-2,-1],phrase:[2,3,0,1]},
+  spirit:{offset:2,pace:1.03,lead:'flute',voicing:[0,0,0,1],phrase:[3,1,2,0]}
+};
+const regionalMusic=new Set(['shrine','battle','boss','market','camp']);
+const defaultPressure={menu:0,village:0,shrine:.10,battle:.36,boss:.62,market:0,camp:0};
+function arrange(name,region){
+  const score=scores[name],color=regionProfiles[region];
+  if(!color)return score;
+  return {
+    step:score.step*color.pace,
+    chords:color.phrase.map(i=>score.chords[i].map((pitch,j)=>pitch+color.offset+color.voicing[j])),
+    melody:color.phrase.map(i=>score.melody[i].map(pitch=>pitch+color.offset)),
+    lead:color.lead
+  };
+}
 
 function finish(voice){
   if(!live.delete(voice))return;
@@ -103,6 +160,7 @@ function refresh(bus,enabled,gain){
 export function enableSound(value){
   effectsEnabled=!!value;
   if(!effectsEnabled){pendingCue=null;silence('effect')}
+  else queueClips(['interact','shore','letter','swing','hit','dash']);
   refresh(effectBus,effectsEnabled,1);
 }
 export function enableMusic(value){
@@ -142,7 +200,7 @@ function makeContext(){
     wind=renderBuffer(1.6,random=>()=>random());
     ctx.addEventListener?.('statechange',contextChanged);
     contextChanged();
-    loadClips();
+    queueClips(['interact','shore','letter','swing','hit','dash']);
   }catch{discardContext()}
 }
 function contextChanged(event){
@@ -197,6 +255,7 @@ function restorePage(){
   audioTime=-1;retryAt=0;
   contextChanged();
   requestResume();
+  pumpClips();
 }
 if(typeof document!=='undefined'){
   document.addEventListener('visibilitychange',()=>hidden()?losePage():restorePage());
@@ -319,14 +378,20 @@ function calm(score,k,bar,delay){
   const arpeggio=[0,-1,1,-1,2,-1,1,-1,3,-1,2,-1];
   if(arpeggio[k]>0)scoreNote('string',pitches[arpeggio[k]],1.4,k===8?.110:.078,{pan:k%3===0?.22:-.19});
   const index=[3,7,10].indexOf(k);
-  if(index!==-1&&!(scene==='shore'&&index===0))scoreNote('flute',phrase[index],step*(index===2?2.7:3.4),.093,{attack:.096,release:.24,pan:.12});
-  if(k===6&&['village','writing','letter'].includes(scene))scoreNote('wood',54,.15,.065);
+  if(index!==-1&&!(scene==='shore'&&index===0)){
+    const lead=score.lead||(scene==='market'?'string':'flute');
+    scoreNote(lead,phrase[index]+(bar%8>=4&&index===2?2:0),step*(index===2?2.7:3.4),.084,
+      {attack:lead==='flute'?.096:.018,release:.24,pan:.12});
+  }
+  if(k===6&&['village','writing','letter','market'].includes(scene))scoreNote('wood',54,.15,.065);
+  if(scene==='camp'&&k===0)texture(.54,.052,510,315,{delay,lane:'score',attack:.19,pan:-.22});
   if(k===9&&['vision','ending'].includes(scene))scoreNote('bell',pitches[2]+12,.94,.091,{pan:.27});
 }
 function battle(score,k,bar,delay){
   const boss=scene==='boss',pitches=score.chords[bar%4],phrase=score.melody[bar%4],step=score.step;
   const scoreNote=(kind,p,d,v,extra={})=>playInstrument(kind,p,d,v,{delay,lane:'score',...extra});
-  if(k===0||k===6||(boss&&(k===3||k===10)))scoreNote('drum',k%6===0?36:41,.34,k%6===0?.24:.125);
+  if(k===0||k===6||(boss&&(k===3||k===10))||(pressure>.7&&k===11))
+    scoreNote('drum',k%6===0?36:41,.34,k%6===0?.195+.05*pressure:.11+.03*pressure);
   if(k===3||k===8||k===11){
     scoreNote('wood',k===8?53:57,.14,.095,{pan:k===8?.26:-.27});
     if(boss)texture(.13,.061,1810,750,{delay,lane:'score'});
@@ -335,12 +400,20 @@ function battle(score,k,bar,delay){
     scoreNote('string',pitches[(k===3||k===9)?1:0],.62,boss?.17:.132,{pan:-.14});
   if(k===0||k===6)tone(midi(pitches[k===0?2:1]),step*5,.056,'bow',midi(pitches[k===0?2:1]),{delay,attack:.13,lane:'score',pan:.19});
   const index=[1,5,9].indexOf(k);
-  if(index!==-1)scoreNote(boss?'flute':'string',phrase[index],step*(index===2?2.2:3.2),boss?.103:.10,{pan:.23});
+  if(index!==-1)scoreNote(score.lead||(boss?'flute':'string'),phrase[index]+(bar%8>=4&&index===2?3:0),
+    step*(index===2?2.2:3.2),boss?.094:.088,{pan:.23});
+  if(pressure>.65&&k===6)scoreNote('string',pitches[2]+12,.42,.045+pressure*.033,{pan:-.30});
 }
-export function scoreScene(name){
+export function scoreScene(name,{region='',intensity}={}){
   const next=Object.hasOwn(scores,name)?name:'menu';
-  if(next===scene)return;
-  scene=next;releaseScore();restart();
+  const regionID=regionalMusic.has(next)&&Object.hasOwn(regionProfiles,region)?region:'';
+  const key=regionID?next+':'+regionID:next;
+  pressureTarget=Number.isFinite(intensity)?Math.min(1,Math.max(0,intensity)):defaultPressure[next]||0;
+  if(arrangementKey===key)return;
+  const previous=scene;
+  scene=next;arrangementKey=key;arrangement=arrange(next,regionID);
+  releaseScore();
+  if(next!=='boss'||!['battle','boss'].includes(previous))restart();
 }
 export function audioStep(){
   if(!ctx||!foreground()||!outputWanted())return;
@@ -349,10 +422,11 @@ export function audioStep(){
   const now=ctx.currentTime;
   if(audioTime!==now){audioTime=now;audioTickAt=performance.now()}
   if(!musicEnabled)return;
-  const score=scores[scene];
+  const score=arrangement||scores[scene];
   if(nextBeat<now-.14)nextBeat=now+.015;
   for(let n=0;n<2&&nextBeat<=now+.20;n++){
     const delay=Math.max(0,nextBeat-now),bar=Math.floor(beat/12),k=beat%12;
+    pressure+=(pressureTarget-pressure)*.23;
     if(scene==='battle'||scene==='boss')battle(score,k,bar,delay);
     else calm(score,k,bar,delay);
     beat++;nextBeat+=score.step;
@@ -389,49 +463,80 @@ function throttle(type,min){
   if(ctx.currentTime-(effectTime.get(type)??-99)<min)return true;
   effectTime.set(type,ctx.currentTime);return false;
 }
-function recorded(kind,force,self,priority){
+function recorded(kind,force,self,priority,pan){
+  const sample=(cue,volume,options)=>clip(cue,volume,{pan,...options});
   switch(kind){
     case 'impact':
       if(self){
-        if(!clip('hurt',.62+.30*force,{priority:4,jitter:.03}))return false;
+        if(!sample('hurt',.62+.30*force,{priority:4,jitter:.03}))return false;
         momentaryDuck(Math.max(.55,force));return true;
       }
-      if(!clip('hit',.42+.40*force,{priority}))return false;
-      if(force>.70){clip('heavy',.34+.40*force,{priority:4,delay:.004,jitter:.03});momentaryDuck(force)}
+      if(!sample('hit',.42+.40*force,{priority}))return false;
+      if(force>.70){sample('heavy',.34+.40*force,{priority:4,delay:.004,jitter:.03});momentaryDuck(force)}
       return true;
-    case 'swing':return clip('swing',.32+.30*force,{priority,jitter:.06});
-    case 'slash':return clip('slash',.50+.30*force,{priority:4,rate:force>.85?.94:1,jitter:.03});
+    case 'swing':return sample('swing',.32+.30*force,{priority,jitter:.06});
+    case 'slash':return sample('slash',.50+.30*force,{priority:4,rate:force>.85?.94:1,jitter:.03});
     case 'charge':{
       // Light gathers on the first two stages; the full charge flashes with a ringing blade.
       const stage=Math.max(0,Math.min(2,Math.round(force*3)-1));
-      if(stage<2)return clip('charge',.32+.10*stage,{rate:stage?1.12:1,jitter:0,priority:3});
-      if(!clip('chargeFull',.60,{jitter:0,priority:4}))return false;
+      if(stage<2)return sample('charge',.32+.10*stage,{rate:stage?1.12:1,jitter:0,priority:3});
+      if(!sample('chargeFull',.60,{jitter:0,priority:4}))return false;
       momentaryDuck(.5);return true;
     }
-    case 'warning':return clip('warning',.30,{priority});
-    case 'windup':return clip('windup',.25,{priority,jitter:.05});
-    case 'dash':return clip('dash',.40+.20*force,{priority});
-    case 'skill':return clip('skill',.52+.25*force,{priority:4,jitter:.02});
-    case 'block':return clip('block',.36+.30*force,{priority});
-    case 'fire':return clip('fire',.44,{priority});
-    case 'steam':return clip('steam',.34,{priority});
-    case 'shock':return clip('shock',.40,{priority});
-    case 'frost':return clip('frost',.40,{priority});
-    case 'fall':return clip('fall',.44+.20*force,{priority});
-    case 'mount':return clip('mount',.34,{priority:3,jitter:.02});
+    case 'warning':return sample('warning',.30,{priority});
+    case 'windup':return sample('windup',.25,{priority,jitter:.05});
+    case 'dash':return sample('dash',.40+.20*force,{priority});
+    case 'skill':return sample('skill',.52+.25*force,{priority:4,jitter:.02});
+    case 'block':return sample('block',.36+.30*force,{priority});
+    case 'fire':return sample('fire',.44,{priority});
+    case 'steam':return sample('steam',.34,{priority});
+    case 'shock':return sample('shock',.40,{priority});
+    case 'frost':return sample('frost',.40,{priority});
+    case 'fall':return sample('fall',.44+.20*force,{priority});
+    case 'mount':return sample('mount',.34,{priority:3,jitter:.02});
   }
   return false;
 }
-export function combatFeedback({kind,strength=.41,weight=strength,self=false}={}){
+const weaponMix={
+  sword:{metal:77,noise:2800,body:49},
+  greatsword:{metal:62,noise:1620,body:38},
+  bow:{metal:81,noise:4170,body:66},
+  scales:{metal:73,noise:2380,body:54},
+  wand:{metal:85,noise:3270,body:58}
+};
+export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan=0,weapon,attack}={}){
   if(hidden())return;
   const force=Math.max(0,Math.min(1,Math.max(strength,weight)));
-  vibrate(kind,force);
-  const minimum=kind==='impact'?.067:kind==='fire'?.17:kind==='warning'?.15:.078;
+  const leftRight=Number.isFinite(pan)?Math.min(.78,Math.max(-.78,pan)):0;
+  const priority=kind==='parry'||kind==='warning'&&force>.49||force>.72?4:2;
+  vibrate(kind==='parry'?'block':kind,force);
+  const minimum=kind==='impact'?.067:kind==='fire'?.17:kind==='warning'?.12:.078;
   if(!active()||throttle('combat:'+(self&&kind==='impact'?'hurt':kind),minimum))return;
-  const priority=force>.72?4:2;
-  if(recorded(kind,force,self,priority))return;
-  const struck=(instrument,p,d,v,delay=0)=>playInstrument(instrument,p,d,v,{delay,priority});
-  const scrape=(d,v,from,to,delay=0,attack=.013)=>texture(d,v,from,to,{delay,attack,priority});
+  const struck=(name,p,d,v,delay=0)=>playInstrument(name,p,d,v,{delay,priority,pan:leftRight});
+  const scrape=(d,v,from,to,delay=0,attack=.013)=>texture(d,v,from,to,{delay,attack,priority,pan:leftRight});
+  const material=weaponMix[weapon];
+  if(kind==='parry'){
+    struck('wood',74,.11,.22);
+    struck('bell',83,.35,.27,.008);
+    struck('bell',90,.32,.14,.060);
+    scrape(.11,.21,3080,930,.028,.007);
+    momentaryDuck(.54);
+    return;
+  }
+  const played=recorded(kind,force,self,priority,leftRight);
+  if(material&&(kind==='swing'||kind==='slash'||kind==='skill')){
+    const resonance=kind==='skill'?.125:.065+.04*force;
+    if(weapon==='bow')struck('string',material.metal,.22,.15,.005);
+    else struck('bell',material.metal,.27,resonance,.027);
+    scrape(.092,kind==='skill'?.12:.08,material.noise,540,.02);
+    if(weapon==='greatsword'&&force>.50)struck('drum',material.body,.24,.185,.022);
+  }
+  if((kind==='warning'||kind==='windup')&&force>=.55){
+    const notes=attack==='rush'?[44,50]:attack==='summon'||attack==='rain'?[50,58]:attack==='bolt'?[60,67]:[49,55];
+    struck('wood',notes[0],.13,.23,.006);
+    struck('bell',notes[1],.23,.16,.075);
+  }
+  if(played)return;
   switch(kind){
     case 'impact':
       struck('drum',force>.7?42:46,.23,.30+.23*force);
@@ -517,6 +622,38 @@ export function sound(type){
   const flourish=(pitches,kind='bell',level=.20,spacing=.082)=>
     pitches.forEach((p,i)=>hit(kind,p,.7,level*(1-i*.075),i*spacing,3));
   switch(type){
+    case 'buy':
+      clip('coin',.29,{rate:1.14,jitter:0});
+      flourish([64,71,76],'wood',.18,.055);
+      break;
+    case 'sell':
+      clip('coin',.33,{rate:.91,jitter:0});
+      flourish([67,64],'bell',.15,.081);
+      break;
+    case 'campStart':
+      hit('wood',48,.15,.16);
+      texture(.43,.21,350,1330,{attack:.043});
+      break;
+    case 'campHit':
+      hit('wood',72,.13,.25,0,3);
+      hit('bell',76,.31,.13,.035,3);
+      break;
+    case 'campFinish':
+      flourish([60,64,67,72],'string',.21,.08);
+      texture(.46,.105,1230,460,{attack:.12});
+      break;
+    case 'rareEvent':
+      hit('drum',40,.35,.18,0,3);
+      flourish([55,62,66,74],'bell',.21,.13);
+      break;
+    case 'roomClear':
+      flourish([60,67,72],'bell',.13,.067);
+      break;
+    case 'bossClear':
+      hit('drum',38,.34,.25,0,4);
+      flourish([55,62,67,74],'bell',.18,.11);
+      momentaryDuck(.72);
+      break;
     case 'heartbeat':
       tone(103,.14,.24,'sine',54,{attack:.011,priority:3});
       texture(.10,.075,247,85,{attack:.013,priority:3});
