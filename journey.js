@@ -51,7 +51,7 @@ function freshRun(state) {
     wings: false, weapon: 'sword', evolved: false, mounted: false,
     clearedChurches: [], clearedFinals: [], ending: null, church: null, map: null, phase: 'hub',
     extracted:[...(state.extracted||[])],artTraining:state.totalKills>=1000?{focus:1}:{},
-    battleWins: 0, earnedTalents: 0
+    battleWins: 0, earnedTalents: 0, artUnlocks:{first:false,second:false}
   };
 }
 
@@ -433,6 +433,8 @@ export function normalizeState(raw) {
   state.difficulty=DIFFICULTIES.includes(raw.difficulty) ? raw.difficulty : 'normal';
   state.unlockedDifficulty=DIFFICULTIES[Math.max(1,DIFFICULTIES.indexOf(state.difficulty),DIFFICULTIES.indexOf(raw.unlockedDifficulty))];
   const old=raw.run, run=state.run={...freshRun(state),...old};
+  // Existing journeys already had access to both arts.
+  if(!record(old.artUnlocks))delete run.artUnlocks;
   run.clearedChurches=[...new Set(old.clearedChurches.filter(id=>CHURCH_IDS.includes(id)))];
   const late=new Set([...(Array.isArray(old.clearedFinals)?old.clearedFinals:[]),...old.clearedChurches]);
   run.clearedFinals=[];

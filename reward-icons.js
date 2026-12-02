@@ -36,6 +36,10 @@ const glyphs={
   frost:'M12 2v20M3 7l18 10M3 17 21 7M9 3l3 3 3-3M9 21l3-3 3 3M4 5l1 4-4 1m22 4-4 1 1 4m0-14-1 4 4 1M1 14l4 1-1 4',
   light:'M12 2l2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3ZM4 4l3 3m10 10 3 3M4 20l3-3m10-10 3-3',
   lightning:'m13 2-9 12h7l-1 8 10-12h-7l1-8Z',
+  pierce:'M2 12h19m-5-5 5 5-5 5M8 5v14m5-14v14',
+  split:'M12 21v-8m0 0L4 5m8 8 8-8M4 10V5h5m6 0h5v5',
+  unlock:'M8 10V7a4 4 0 0 1 7.4-2M6 10h12v10H6zM12 14v3',
+  control:'M12 3v9l4 2M6 21h12M4 12a8 8 0 1 1 16 0',
   burst:'M12 3 9 8l-6 1 4 5-1 6 6-3 6 3-1-6 4-5-6-1-3-5ZM12 1v2m0 17v3M1 12h2m18 0h2',
   tempo:'M6 3h12v3c0 3-2 4-5 6 3 2 5 3 5 6v3H6v-3c0-3 2-4 5-6C8 10 6 9 6 6Zm2 17 4-4 4 4',
   focus:'M12 3v4m0 10v4M3 12h4m10 0h4m-9-5a5 5 0 1 1 0 10 5 5 0 1 1 0-10Z',
@@ -46,7 +50,7 @@ const glyphs={
   branch:'M4 21 19 5m-9 9C5 13 4 8 4 6c5 1 8 4 6 8Zm4-4c-1-5 2-7 6-7 0 4-2 7-6 7Zm-2 3c4-4 7-3 9 0-3 3-6 3-9 0Z',
   dash:'M2 6h7m-7 6h5m-5 6h7M12 5l8 7-8 7m4-14 8 7-8 7',
 };
-const pathTones={fire:'fire',frost:'frost',light:'light',lightning:'light',burst:'light',tempo:'frost',
+const pathTones={fire:'fire',frost:'frost',light:'light',lightning:'light',burst:'light',tempo:'frost',pierce:'light',split:'light',control:'storm',unlock:'light',
   focus:'frost',saddle:'light',heart:'fruit',chalice:'fruit',river:'frost',branch:'fruit',dash:'frost',shield:'fruit'};
 const graces={love:'tempo',joy:'burst',peace:'light',patience:'frost',kindness:'branch',goodness:'dash',faith:'heart',
   gentle:'focus',restraint:'shield',vigor:'heart',strength:'weapon',provision:'saddle',mercy:'heart',endurance:'shield',
@@ -64,6 +68,12 @@ function icon(key,path=glyphs[key]||glyphs.light){
   return svg;
 }
 export function relicIcon(id){return icon(glyphs[id]?id:'light')}
+export function skillArt(weapon,slot){
+  const image=document.createElement('span');
+  image.className='skill-art';image.dataset.weapon=Object.hasOwn(arts,weapon)?weapon:'sword';
+  image.dataset.slot=String(slot);image.setAttribute('aria-hidden','true');
+  return image;
+}
 export function gearIcon(slot,weapon,item){
   const image=icon(slot==='weapon'&&glyphs[weapon]?weapon:(glyphs[slot]?slot:'weapon'));
   const family=item?.rar==='set'?'light':familyMarks[item?.family];
@@ -76,6 +86,8 @@ export function gearIcon(slot,weapon,item){
   return image;
 }
 export function abilityIcon(choice,weapon){
+  const motif=choice.art?.behaviorIcon||choice.behaviorIcon;
+  if(motif&&Object.hasOwn(glyphs,motif))return {image:icon(motif),tone:pathTones[motif]||'light'};
   const path=choice.art?.path;
   let key=graces[choice.id]||'branch',artIndex=-1;
   if(path?.startsWith('rune')){

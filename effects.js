@@ -368,7 +368,7 @@ function heroArrow(c,at,look,r){
   const v=(d,s)=>[at[0]+(ux*d-uy*s)*r,at[1]+(uy*d+ux*s)*r];
   pointPath(c,[v(1.28,0),v(-.8,-.82),v(-.32,0),v(-.8,.82)],'#fff6ca','#273538',1.1);
 }
-function floorMap(c,world,run,hero,left,top,w,h,project){
+function floorMap(c,world,run,left,top,w,h,project){
   const {runs,hx,hz}=floorTiles(world);
   const v=[[-hx,-hz],[hx,-hz],[hx,hz],[-hx,hz]].map(([x,z])=>project(x,z));
   const mx=Math.max(...v.map(p=>Math.abs(p[0]))),my=Math.max(...v.map(p=>Math.abs(p[1])));
@@ -393,10 +393,7 @@ function floorMap(c,world,run,hero,left,top,w,h,project){
       kind==='ephesus'||kind==='rest'?CYAN:kind==='elite'?GOLD:'#dccda2';
     marker(c,village?'gate':kind==='normal'?'gate':kind||'gate',x,y,r*1.15,col);
   }
-  if(hero&&Number.isFinite(hero.x)&&Number.isFinite(hero.z)){
-    const at=pt(hero.x,hero.z),f=hero.angle||0;
-    heroArrow(c,at,pt(hero.x+Math.sin(f),hero.z+Math.cos(f)),r*1.06);
-  }
+  return {pt,r:r*1.06};
 }
 function graphPoint(room,left,top,w,h){
   return [left+w*.50+(room.x-room.y)*w*.135,top+h*.89-(room.x+room.y)*h*.13];
@@ -436,21 +433,42 @@ function graphMap(c,map,left,top,w,h){
     }
   }
 }
+const mapBackdrops=new WeakMap();
 export function paintMap(canvas,run,world,hero,cameraDirection){
   if(!canvas||!world)return;
   const width=canvas.clientWidth||canvas.width||144,height=canvas.clientHeight||canvas.height||96;
   if(width<2||height<2)return;const dpr=Math.min(2,globalThis.devicePixelRatio||1);
   const w=Math.round(width*dpr),h=Math.round(height*dpr);
-  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+  const resized=canvas.width!==w||canvas.height!==h;
+  if(resized){canvas.width=w;canvas.height=h;}
   const c=canvas.getContext('2d');if(!c)return;
-  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,width,height);
-  const village=world.kind==='village',map=run?.map,project=projection(cameraDirection);
-  const hasGraph=!village&&map?.rooms?.length;
-  const graphW=hasGraph?Math.round(width*.39):0;
-  c.fillStyle='#15232bdd';c.fillRect(0,0,width,height);
-  floorMap(c,world,run,hero,0,0,width-graphW,height,project);
-  if(hasGraph){
-    line(c,[[width-graphW,4],[width-graphW,height-4]],'#4a5351',1);
-    graphMap(c,map,width-graphW+1,1,graphW-2,height-2);
+  const map=world.kind==='village'?null:run?.map,direction=cameraDirection?.join(',')??'';
+  const progress=map?.rooms?.reduce((bits,room)=>bits|(room.cleared?1<<room.id:0),0)??0;
+  let backdrop=mapBackdrops.get(canvas);
+  const changed=!backdrop||backdrop.world!==world||backdrop.map!==map||backdrop.width!==width||backdrop.height!==height||
+    backdrop.dpr!==dpr||backdrop.direction!==direction||backdrop.progress!==progress||
+    backdrop.current!==map?.current||backdrop.seal!==map?.sealRoomId;
+  if(changed){
+    const layer=backdrop?.layer??canvas.ownerDocument.createElement('canvas');
+    layer.width=w;layer.height=h;
+    const bg=layer.getContext('2d'),graphW=map?.rooms?.length?Math.round(width*.39):0;
+    bg.setTransform(dpr,0,0,dpr,0,0);
+    bg.fillStyle='#15232bdd';bg.fillRect(0,0,width,height);
+    const {pt,r}=floorMap(bg,world,run,0,0,width-graphW,height,projection(cameraDirection));
+    if(graphW){
+      line(bg,[[width-graphW,4],[width-graphW,height-4]],'#4a5351',1);
+      graphMap(bg,map,width-graphW+1,1,graphW-2,height-2);
+    }
+    backdrop={layer,world,map,width,height,dpr,direction,progress,current:map?.current,seal:map?.sealRoomId,pt,r};
+    mapBackdrops.set(canvas,backdrop);
+  }
+  const hx=hero?.x,hz=hero?.z,angle=hero?.angle||0;
+  if(!resized&&!changed&&hx===backdrop.x&&hz===backdrop.z&&angle===backdrop.angle)return;
+  backdrop.x=hx;backdrop.z=hz;backdrop.angle=angle;
+  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,w,h);c.drawImage(backdrop.layer,0,0);
+  if(Number.isFinite(hx)&&Number.isFinite(hz)){
+    c.setTransform(dpr,0,0,dpr,0,0);
+    const {pt,r}=backdrop;
+    heroArrow(c,pt(hx,hz),pt(hx+Math.sin(angle),hz+Math.cos(angle)),r);
   }
 }

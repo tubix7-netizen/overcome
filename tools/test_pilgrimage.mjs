@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {newGame,startChurch,claimPromise,chooseClass,rewardOptions,normalizeState,abandonChurch,saveSlot,loadSlot,clearRoom,setVow,setTribulation,die} from '../journey.js';
 import {createFight} from '../fight.js';
 import {makeWorld} from '../world.js';
-import {grantShards,graceOptions,chooseGrace,consumePotion} from '../growth.js';
-import {weaponDeck,weaponAspects,chooseAspect} from '../arts.js';
+import {grantShards,graceOptions,chooseGrace,consumePotion,growthHero} from '../growth.js';
+import {weaponDeck,weaponAspects,chooseAspect,artUnlocked,elementalTraining} from '../arts.js';
 import {earnLoot,claimLoot,compareGear,equipItem,salvageGear,reforgeGear} from '../equipment.js';
 import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest} from '../treasures.js';
 const arena={canWalk:()=>true,hazards:[],enemySpawns:[{x:0,z:4},{x:3,z:4}]};
@@ -44,6 +44,7 @@ assert(hit.some(h=>h.who==='enemy'));
 const included=new Set();
 for(let i=0;i<150;i++){
   const draft=newGame();draft.run.gracePending=1;draft.run.graceRoll=i;
+  draft.run.artUnlocks={first:true,second:true};
   const options=graceOptions(draft);
   assert.equal(new Set(options.map(c=>c.id)).size,3);
   assert(options.some(o=>o.fruit));assert(options.some(o=>o.art));
@@ -52,6 +53,59 @@ for(let i=0;i<150;i++){
 }
 assert.equal(included.size,3);
 assert(!weaponDeck({weapon:'sword',artTraining:{first:4,rune0:5}}).some(c=>['first','rune0'].includes(c.path)));
+const sealed=newGame();
+sealed.run.gracePending=1;sealed.run.level=2;
+assert(!artUnlocked(sealed.run,0)&&!artUnlocked(sealed.run,1));
+assert(weaponDeck(sealed.run).every(card=>!['first','second'].includes(card.target)));
+const lockedFight=createFight({hero:pilgrim(growthHero(sealed)),room:arena});
+assert(!lockedFight.useSkill(0)&&!lockedFight.useSkill(1));
+for(let seed=0;seed<60;seed++){
+  sealed.run.graceSeed='sealed-'+seed;
+  assert(!graceOptions(sealed).some(card=>card.target==='first'||card.target==='second'));
+}
+let unlock=graceOptions(sealed);
+assert.equal(unlock.length,3);
+assert.equal(unlock[0].id,'art-unlock-first');
+assert(chooseGrace(sealed,unlock[0].id));
+assert(artUnlocked(sealed.run,0)&&!artUnlocked(sealed.run,1));
+assert(!weaponDeck(sealed.run).some(card=>card.target==='second'));
+sealed.run.gracePending=1;
+assert(!graceOptions(sealed).some(card=>card.art?.unlock));
+sealed.run.level=3;
+unlock=graceOptions(sealed);
+assert.equal(unlock[0].id,'art-unlock-second');
+assert(chooseGrace(sealed,unlock[0].id)&&artUnlocked(sealed.run,1));
+const legacySeal=JSON.parse(JSON.stringify(sealed));
+delete legacySeal.run.artUnlocks;
+assert(artUnlocked(normalizeState(legacySeal).run,0)&&artUnlocked(normalizeState(legacySeal).run,1));
+const elements=newGame();
+delete elements.run.artUnlocks;
+elements.run.artTraining={first:1,'first-fire':2,'second-light':4};
+elements.run.gracePending=1;
+const offer=(key)=>{
+  for(let i=0;i<250;i++){
+    elements.run.graceRoll=i;
+    const card=graceOptions(elements).find(card=>card.id==='art-'+key);
+    if(card)return card;
+  }
+  assert.fail('Missing element: '+key);
+};
+let frostCard=offer('first-frost');
+assert.equal(frostCard.art.rank,3);
+assert(frostCard.art.switchLabel.includes('2단계 승계'));
+assert.equal(frostCard.art.after,'2.86m · 2.4초');
+assert(chooseGrace(elements,frostCard.id));
+assert.equal(elements.run.artTraining['first-fire'],undefined);
+assert.deepEqual(elementalTraining(elements.run,0),{element:'frost',rank:3});
+assert.deepEqual(elementalTraining(elements.run,1),{element:'light',rank:4});
+elements.run.artTraining['first-frost']=5;
+elements.run.gracePending=1;
+assert(!weaponDeck(elements.run).some(card=>card.path==='first-frost'));
+const lightCard=offer('first-light');
+assert.equal(lightCard.art.rank,5);
+assert.equal(lightCard.art.after,'7명');
+assert(chooseGrace(elements,lightCard.id));
+assert.deepEqual(elementalTraining(normalizeState(JSON.parse(JSON.stringify(elements))).run,0),{element:'light',rank:5});
 let levels=[];
 for(let i=1;i<=250;i++){
   const game=newGame();startChurch(game,'ephesus',()=>i/251);

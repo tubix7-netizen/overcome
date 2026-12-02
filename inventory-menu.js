@@ -1,11 +1,11 @@
 import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,upgradePreview} from './equipment.js';
 import {gearFamilies,familyStatus,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
-import {artReference,weaponAspects} from './arts.js';
+import {artReference,artUnlocked,weaponAspects} from './arts.js';
 import {weaponLabels} from './campaign.js';
 import {legends,relics} from './treasures.js';
 import {setPilgrimPortraitImage} from './portrait.js';
 import {potionCount,potionDescription,potions,selectedPotion} from './potions.js';
-import {abilityIcon,gearIcon,relicIcon} from './reward-icons.js';
+import {gearIcon,relicIcon,skillArt} from './reward-icons.js';
 
 const quality=['legend','set','epic','rare','common'];
 function node(tag,className='',text=''){
@@ -222,11 +222,13 @@ export function showSkillReference(root,state,hero,cooldowns){
   const cards=node('div','kit-arts');
   for(const [index,skill] of reference.skills.entries()){
     const card=section(skill.name);
-    card.querySelector('h3').prepend(abilityIcon({art:{path:index===0?'first':'second'}},run.weapon).image);
-    card.prepend(node('div','kit-meta',(index===0?'공격 고유기':'보조 고유기')+' · 수련 '+skill.rank+'단계'));
+    card.querySelector('h3').prepend(skillArt(run.weapon,index));
+    const unlocked=artUnlocked(run,index);
+    card.prepend(node('div','kit-meta',(index===0?'공격 고유기':'유틸기')+(unlocked?' · 수련 '+skill.rank+'단계':' · 봉인 중')));
     const seconds=Math.ceil(cooldowns[index]||0);
     const duration=Number(skillCooldownSeconds(hero,index).toFixed(2));
-    card.append(node('p','',skill.description),node('small','kit-ready','재사용 '+duration+'초 · '+(seconds?'남은 시간 '+seconds+'초':'사용 가능')));
+    card.append(node('p','',skill.description),node('small','kit-ready',unlocked?
+      '재사용 '+duration+'초 · '+(seconds?'남은 시간 '+seconds+'초':'사용 가능'):'능력 카드로 봉인을 풀 수 있습니다.'));
     if(gear.skillRefund)card.append(node('p','kit-meta','시전하면 다른 고유기의 남은 대기 −'+Number(gear.skillRefund.toFixed(2))+'초'));
     if(index===1&&gear.familyCounts.cantor>=2)card.append(node('p','kit-power',gearFamilies.cantor.technique+' · '+gearFamilies.cantor.effect));
     if(skill.inscriptionPower>1)card.append(node('small','kit-meta',index===0?

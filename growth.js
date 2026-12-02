@@ -1,4 +1,4 @@
-import {weaponDeck,trainingRank,maxSaddleRank} from './arts.js';
+import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,nextArtUnlock,applyTrainingCard} from './arts.js';
 import {canUseQuickPotion,grantPotion,potionCount,selectedPotion} from './potions.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
@@ -141,20 +141,55 @@ function chooser(seed){
   for(const ch of String(seed))n=Math.imul(n^ch.charCodeAt(0),16777619);
   return ()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
 }
+const fruitPreview={
+  love:['공통','shared','재사용 시간 감소','tempo',5,'%'],
+  joy:['공통','shared','범위 효과 반경','burst',8,'%'],
+  peace:['공격 고유기','first','추가 빛살 피해 계수','pierce',55,'%'],
+  patience:['공통','shared','냉각·소환 지속','frost',15,'%'],
+  kindness:['공통','shared','빛 조각 흡수 반경','branch',1.5,'m'],
+  goodness:['공통','shared','이동 속도','dash',6,'%'],
+  faith:['공통','shared','전투방 회복','heart',3,''],
+  gentle:['공통','shared','치명타 확률 보너스','focus',5,'%p'],
+  restraint:['공통','shared','열매 등급 판정 가산','light',2.5,'%p']
+};
+const fruitMultipliers=[1,1.3,1.6,2];
+function giftPreview(run,gift){
+  if(gift.fruit){
+    const [targetLabel,target,behavior,behaviorIcon,amount,unit]=fruitPreview[gift.id];
+    const current=run.fruitPower?.[gift.id]||0,after=current+fruitMultipliers[gift.quality];
+    const show=n=>'+'+Number((amount*n).toFixed(2))+unit;
+    return {target,targetLabel,behavior,behaviorIcon,before:show(current),after:show(after)};
+  }
+  if(gift.health)return {target:'shared',targetLabel:'공통',behavior:gift.attack?'최대 생명 · 공격 피해 +'+Math.round(gift.attack*100)+'%':
+    gift.instantHeal?'최대 생명 · 생명 '+gift.instantHeal+' 추가 회복':'최대 생명',behaviorIcon:'heart',
+    before:String(run.maxHp),after:String(run.maxHp+gift.health)};
+  if(gift.attack){
+    const bonus=(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.attack||0),0);
+    const show=n=>'+'+Math.round(n*100)+'%';
+    return {target:'shared',targetLabel:'공통',behavior:'공격 피해',behaviorIcon:'focus',before:show(bonus),after:show(bonus+gift.attack)};
+  }
+  if(gift.potions)return {target:'shared',targetLabel:'공통',behavior:'회복 물약 · 골드 +'+gift.gold,behaviorIcon:'heart',
+    before:(run.potions||0)+'개',after:((run.potions||0)+gift.potions)+'개'};
+  const recovery=(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.heal||0),0);
+  return {target:'shared',targetLabel:'공통',behavior:gift.fullHeal?'즉시 완전 회복 · 전투방 회복':'전투방 회복',
+    behaviorIcon:'heart',before:'+'+recovery,after:'+'+(recovery+(gift.heal||0))};
+}
 export function graceOptions(state){
   const run=state.run;
   if(!run.gracePending)return [];
   const random=chooser([run.graceSeed||'journey',run.graceRoll||0,run.graces?.length||0].join('/'));
   const luck=rank(state,'luck');
   const pool=weaponDeck(run),choices=[];
-  for(let index=0;index<2&&pool.length;index++){
+  const unlock=nextArtUnlock(run);
+  if(unlock)choices.push({id:'art-'+unlock.path,art:unlock});
+  for(let index=choices.length;index<2&&pool.length;index++){
     const partners=pool.filter(card=>card.completesPair);
     const candidates=index===0&&partners.length&&random()<.65?partners:pool;
     const art=candidates[Math.floor(random()*candidates.length)];
     pool.splice(pool.indexOf(art),1);
     choices.push({id:'art-'+art.path,art});
   }
-  const fruits=FRUITS.filter(f=>fruitRank(run,f.id)<3);
+  const fruits=FRUITS.filter(f=>fruitRank(run,f.id)<3&&(f.id!=='peace'||artUnlocked(run,0)));
   while(choices.length<3){
     const deck=fruits.length?fruits:GRACES.filter(g=>!choices.some(c=>c.id===g.id));
     const i=Math.floor(random()*deck.length),gift=deck[i];
@@ -162,8 +197,9 @@ export function graceOptions(state){
       fruits.splice(i,1);
       const roll=random()+luck*.035+(run.fruitPower?.restraint||0)*.025;
       const quality=roll>.97?3:roll>.84?2:roll>.54?1:0;
-      choices.push({...gift,quality,tier:['일반','희귀','영웅','전설'][quality]});
-    }else choices.push(gift);
+      const card={...gift,quality,tier:['일반','희귀','영웅','전설'][quality]};
+      choices.push({...card,...giftPreview(run,card)});
+    }else choices.push({...gift,...giftPreview(run,gift)});
   }
   return choices;
 
@@ -177,10 +213,10 @@ export function chooseGrace(state,id){
   const g=graceOptions(state).find(o=>o.id===id);
   if(!g)return false;
   const run=applyStartingGrowth(state);
-  if(g.art)run.artTraining={...run.artTraining,[g.art.path]:g.art.rank};
+  if(g.art)applyTrainingCard(run,g.art);
   if(g.fruit){
     run.fruitPower??={};
-    run.fruitPower[id]=(run.fruitPower[id]||0)+[1,1.3,1.6,2][g.quality];
+    run.fruitPower[id]=(run.fruitPower[id]||0)+fruitMultipliers[g.quality];
   }
   run.cardNames??=[];const name=g.art?.name||g.name;if(!run.cardNames.includes(name))run.cardNames.push(name);
   run.gracePending--;run.graces.push(id);
@@ -193,6 +229,7 @@ export function growthHero(state){
   const run=state.run;
   return {
     artTraining:run.artTraining||{},
+    artUnlocks:run.artUnlocks,
     mountTier:Math.min(maxSaddleRank,trainingRank(run,'saddle')),
     damageMultiplier:1+.05*rank(state,'atk')+(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.attack||0),0),
     maxDashes:rank(state,'dash')?2:1,

@@ -3,7 +3,7 @@
 // target and composited over the frame; afterimages reuse actor meshes.
 import {paintAtlas,ATLAS_SIZE} from './vfx-atlas.js';
 import {SpriteBatch} from './sprite-batch.js';
-const identity=()=>[1,0,0,0,1,0,0,0,1,0,0,0];
+const identity=[1,0,0,0,1,0,0,0,1,0,0,0];
 const palette=new Map(), primitives=new Map();
 const norm=(x,y,z)=>{const l=Math.hypot(x,y,z)||1;return [x/l,y/l,z/l]};
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -47,9 +47,9 @@ function packedNormal(x,y,z,surface){
 }
 class Builder{
   constructor(){
-    this.m=identity();this.stack=[];this.n=0;
+    this.m=new Float64Array(identity);this.stack=[this.m];this.depth=0;this.n=0;
     this.a=new Float32Array(16384);this.bytes=new Uint32Array(this.a.buffer);
-    this.shadows=[];this.silhouettes=[];this.inkRanges=[];this.inkStart=null;this.ghostRanges=[];
+    this.shadows=[];this.silhouettes=[];this.inkRanges=[];this.inkStart=null;
   }
   reserve(need){
     if(need<=this.a.length)return;
@@ -59,14 +59,8 @@ class Builder{
     this.a=next;this.bytes=bytes;
   }
   reset(){
-    this.n=0;this.m=identity();this.stack.length=0;this.shadows.length=0;
-    this.inkRanges.length=0;this.inkStart=null;this.silhouettes.length=0;this.ghostRanges.length=0;
-  }
-  // Afterimages are actor meshes lit only by a tinted rim; they never take outlines.
-  ghost(tint,alpha,draw){
-    const start=this.n/stride;draw();
-    const n=this.n/stride-start;
-    if(n>0&&alpha>.004)this.ghostRanges.push({start,n,tint:rgb(tint),alpha});
+    this.n=0;this.depth=0;this.m=this.stack[0];this.m.set(identity);this.shadows.length=0;
+    this.inkRanges.length=0;this.inkStart=null;this.silhouettes.length=0;
   }
   silhouette(player,draw){
     const start=this.n/stride;draw();
@@ -106,7 +100,11 @@ class Builder{
     }
     this.n=k;
   }
-  push(){this.stack.push(this.m.slice())} pop(){this.m=this.stack.pop()||identity()}
+  push(){
+    const next=this.stack[++this.depth]??(this.stack[this.depth]=new Float64Array(12));
+    next.set(this.m);this.m=next;
+  }
+  pop(){if(this.depth)this.m=this.stack[--this.depth];else this.m.set(identity)}
   translate(x,y,z){const m=this.m;for(let i=0;i<3;i++)m[9+i]+=m[i]*x+m[i+3]*y+m[i+6]*z}
   scale(x,y,z){for(let i=0;i<3;i++){this.m[i]*=x;this.m[i+3]*=y;this.m[i+6]*=z}}
   rotate(a,b,t){const m=this.m,c=Math.cos(t),s=Math.sin(t);for(let j=0;j<3;j++){const x=m[a+j],y=m[b+j];m[a+j]=x*c+y*s;m[b+j]=y*c-x*s}}
@@ -363,11 +361,12 @@ uniform vec2 follow;
 uniform vec3 eye,specDirection;
 uniform vec4 effectLamp[${shockLightLimit}];
 uniform vec4 effectColor[${shockLightLimit}];
-uniform float hasEffects;
+uniform int effectCount;
 uniform vec3 ghostTint;
 uniform float ghostAlpha,glowScale;
 uniform vec4 lamps[8];
 uniform float lampPower[8];
+uniform int lampCount;
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 void main(){
@@ -457,6 +456,7 @@ void main(){
   if(setting>.5){
     float warmth=0.,incandescent=0.;
     for(int i=0;i<8;i++){
+      if(i>=lampCount)break;
       vec4 lamp=lamps[i];
       vec3 offset=world-lamp.xyz;
       float reach=(dot(offset.xz,offset.xz)+offset.y*offset.y*.69)*lamp.w;
@@ -489,9 +489,10 @@ void main(){
       c+=vec3(.048,.006,.018)*distanceFade+vec3(.038,.002,.0)*localLight;
     }
   }
-  if(hasEffects>.5){
+  if(effectCount>0){
     vec3 impact=vec3(0.);
     for(int i=0;i<${shockLightLimit};i++){
+      if(i>=effectCount)break;
       vec3 delta=effectLamp[i].xyz-world;
       float distanceSq=dot(delta,delta);
       float fall=1.-smoothstep(.025,1.,distanceSq*effectLamp[i].w);
@@ -520,16 +521,16 @@ void main(){
   const material=gl.getUniformLocation(program,'material'),setting=gl.getUniformLocation(program,'setting'),seconds=gl.getUniformLocation(program,'seconds');
   const pavement=gl.getUniformLocation(program,'pavement');
   const follow=gl.getUniformLocation(program,'follow'),lamps=gl.getUniformLocation(program,'lamps[0]');
-  const lampPower=gl.getUniformLocation(program,'lampPower[0]'),eyeUniform=gl.getUniformLocation(program,'eye');
+  const lampPower=gl.getUniformLocation(program,'lampPower[0]'),lampCount=gl.getUniformLocation(program,'lampCount'),eyeUniform=gl.getUniformLocation(program,'eye');
   const specUniform=gl.getUniformLocation(program,'specDirection'),inkWidth=gl.getUniformLocation(program,'inkWidth');
   const effectLamp=gl.getUniformLocation(program,'effectLamp[0]'),effectColor=gl.getUniformLocation(program,'effectColor[0]');
-  const hasEffects=gl.getUniformLocation(program,'hasEffects');
+  const effectCount=gl.getUniformLocation(program,'effectCount');
   const ghostTint=gl.getUniformLocation(program,'ghostTint'),ghostAlpha=gl.getUniformLocation(program,'ghostAlpha');
   const glowScale=gl.getUniformLocation(program,'glowScale');gl.uniform1f(glowScale,1);
   const fx=createFxPipeline(gl);
   const effectData=new Float32Array(shockLightLimit*4),effectTints=new Float32Array(shockLightLimit*4);
   function uploadEffects(input,center){
-    if(!input?.length){gl.uniform1f(hasEffects,0);return}
+    if(!input?.length){gl.uniform1i(effectCount,0);return}
     effectData.fill(0);effectTints.fill(0);
     const near=input.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.z)&&p.intensity>0&&p.radius>0)
       .map(p=>({p,weight:p.intensity/(1+((p.x-center[0])**2+(p.z-center[2])**2)*.035)}))
@@ -540,12 +541,15 @@ void main(){
       effectTints[k]=tint[0];effectTints[k+1]=tint[1];effectTints[k+2]=tint[2];
       effectTints[k+3]=Math.min(2,p.intensity);
     });
-    gl.uniform4fv(effectLamp,effectData);gl.uniform4fv(effectColor,effectTints);gl.uniform1f(hasEffects,near.length?1:0);
+    gl.uniform4fv(effectLamp,effectData);gl.uniform4fv(effectColor,effectTints);gl.uniform1i(effectCount,near.length);
   }
   const lightData=new Float32Array(32),lightPower=new Float32Array(8);
   const b=new Builder(),shadowBuild=new Builder(),ghostBuild=new Builder();ghostBuild.noInk=true;
-  const staticBuf=gl.createBuffer(),liveBuf=gl.createBuffer(),lightBuf=gl.createBuffer(),shadowBuf=gl.createBuffer(),ghostBuf=gl.createBuffer();
+  const staticBuf=gl.createBuffer(),liveBuf=gl.createBuffer(),lightBuf=gl.createBuffer(),shadowBuf=gl.createBuffer();
+  const ghostMeshes=new Map(),freeGhostBuffers=[],visibleGhosts=[];
+  let ghostFrame=0;
   let bakedId=null,bakedCount=0;
+  let viewWidth=1,viewHeight=1;
   const mat=new Float32Array(16);
   function buffer(buf,build,usage){
     gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,build.bytes.subarray(0,build.n),usage);
@@ -579,16 +583,41 @@ void main(){
     draw(shadowBuf,buffer(shadowBuf,shadowBuild,gl.DYNAMIC_DRAW));
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
-  function drawGhosts(ranges){
+  // A ghost's pose stays frozen while its alpha fades. Keep its mesh resident
+  // through that fade, and reuse its buffer after it leaves the scene.
+  const ghostPainter={ghost(key,tint,alpha,draw){
+    let mesh=ghostMeshes.get(key);
+    if(!mesh){
+      ghostBuild.reset();draw(ghostBuild);
+      if(!ghostBuild.n)return;
+      const buf=freeGhostBuffers.pop()??gl.createBuffer();
+      mesh={buf,n:buffer(buf,ghostBuild,gl.STATIC_DRAW),tint:rgb(tint)};
+      ghostMeshes.set(key,mesh);
+    }
+    mesh.alpha=alpha;mesh.frame=ghostFrame;visibleGhosts.push(mesh);
+  }};
+  function prepareGhosts(paint){
+    ghostFrame++;visibleGhosts.length=0;
+    ghostPainter.inView=b.inView;
+    paint?.(ghostPainter);
+    for(const [key,mesh] of ghostMeshes){
+      if(mesh.frame===ghostFrame)continue;
+      ghostMeshes.delete(key);
+      if(freeGhostBuffers.length<8)freeGhostBuffers.push(mesh.buf);else gl.deleteBuffer(mesh.buf);
+    }
+  }
+  function drawGhosts(){
     gl.uniform1f(material,8);
-    for(const range of ranges){
-      gl.uniform3f(ghostTint,...range.tint);gl.uniform1f(ghostAlpha,range.alpha);
-      gl.drawArrays(gl.TRIANGLES,range.start,range.n);
+    for(const mesh of visibleGhosts){
+      gl.uniform3f(ghostTint,...mesh.tint);gl.uniform1f(ghostAlpha,mesh.alpha);
+      draw(mesh.buf,mesh.n);
     }
   }
   function render(cam,key,staticScene,actors,lightScene,warningScene,extra={}){
     gl.useProgram(program);fx.attributes(3);
-    const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight),dpr=Math.min(1.35,window.devicePixelRatio||1,1360/w);
+    const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
+    const dpr=Math.min(1.35,window.devicePixelRatio||1,1360/w)*(cam.pixelScale??1);
+    viewWidth=w;viewHeight=h;
     const cw=Math.round(w*dpr),ch=Math.round(h*dpr);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
     gl.viewport(0,0,cw,ch);const clear=cam.clear||[.043,.058,.079];gl.clearColor(clear[0],clear[1],clear[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const eye=cam.direction||[.58,1.06,1],forward=norm(...eye),right=norm(...cross([0,1,0],forward)),up=cross(forward,right);
@@ -599,8 +628,10 @@ void main(){
     uploadEffects(cam.effectLights,center);
     lightData.fill(0);
     lightPower.fill(0);
+    let visibleLampCount=0;
     if(cam.lights?.length){
       const near=cam.lights.filter(l=>!l.extinguished).map(p=>({p,d:(p.x-center[0])**2+(p.z-center[2])**2})).sort((a,b)=>a.d-b.d).slice(0,8);
+      visibleLampCount=near.length;
       near.forEach(({p},i)=>{
         lightData[i*4]=p.x;
         lightData[i*4+1]=p.y??.95;
@@ -609,6 +640,7 @@ void main(){
         lightPower[i]=.72+.055*Math.sin(now*13+p.x*3)+.032*Math.sin(now*29+p.z);
       });
     }
+    gl.uniform1i(lampCount,visibleLampCount);
     gl.uniform4fv(lamps,lightData);
     gl.uniform1fv(lampPower,lightPower);
     mat.set([right[0]*sx,up[0]*sy,-forward[0]/90,0, right[1]*sx,up[1]*sy,-forward[1]/90,0, right[2]*sx,up[2]*sy,-forward[2]/90,0, -dot(right,center)*sx,-dot(up,center)*sy,dot(forward,center)/90,1]);gl.uniformMatrix4fv(view,false,mat);
@@ -642,16 +674,13 @@ void main(){
     }
     gl.uniform1f(material,0);draw(liveBuf,count);
     drawInk(b.inkRanges,Math.min(.035,1.23*(cam.size||13)/h));
-    let ghostCount=0,lightCount=0;
-    if(extra.ghosts){
-      ghostBuild.reset();extra.ghosts(ghostBuild);
-      if(ghostBuild.ghostRanges.length){
-        ghostCount=buffer(ghostBuf,ghostBuild,gl.DYNAMIC_DRAW);bind(ghostBuf);
-        gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
-        gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
-        drawGhosts(ghostBuild.ghostRanges);
-        gl.disable(gl.CULL_FACE);gl.depthMask(true);gl.disable(gl.BLEND);
-      }
+    let lightCount=0;
+    prepareGhosts(extra.ghosts);
+    if(visibleGhosts.length){
+      gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
+      gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
+      drawGhosts();
+      gl.disable(gl.CULL_FACE);gl.depthMask(true);gl.disable(gl.BLEND);
     }
     if(lightScene){
       b.reset();lightScene(b);
@@ -663,18 +692,18 @@ void main(){
       }
     }
     const spriteCount=extra.sprites?fx.sprites(mat,right,up,forward,extra.sprites):0;
-    if(extra.bloom&&(spriteCount||ghostCount||lightCount)){
+    if(extra.bloom&&(spriteCount||visibleGhosts.length||lightCount)){
       // Glow layer: the same light, stored at half strength for headroom.
       fx.beginGlow(cw,ch);
       gl.useProgram(program);fx.attributes(3);gl.uniform1f(glowScale,.5);
       gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.disable(gl.DEPTH_TEST);
       if(lightCount){gl.uniform1f(material,2);draw(lightBuf,lightCount)}
-      if(ghostCount){bind(ghostBuf);drawGhosts(ghostBuild.ghostRanges)}
+      if(visibleGhosts.length)drawGhosts();
       gl.uniform1f(glowScale,1);
       if(spriteCount)fx.glowSprites(spriteCount);
       fx.finishGlow(cw,ch,extra.bloom,extra.flash);
       gl.enable(gl.DEPTH_TEST);gl.useProgram(program);fx.attributes(3);
     }
   }
-  return {render,frameSize(){return [canvas.width,canvas.height]},project(x,y,z){return {x:(1+mat[0]*x+mat[4]*y+mat[8]*z+mat[12])*canvas.clientWidth/2,y:(1-mat[1]*x-mat[5]*y-mat[9]*z-mat[13])*canvas.clientHeight/2}}}
+  return {render,frameSize(){return [canvas.width,canvas.height]},project(x,y,z){return {x:(1+mat[0]*x+mat[4]*y+mat[8]*z+mat[12])*viewWidth/2,y:(1-mat[1]*x-mat[5]*y-mat[9]*z-mat[13])*viewHeight/2}}}
 }

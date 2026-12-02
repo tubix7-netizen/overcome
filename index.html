@@ -26,6 +26,7 @@
   <symbol id="ico-hand" viewBox="0 0 24 24"><path d="M7 12V8c0-2 3-2 3 0V4.5c0-2 3-2 3 0V8c0-2 3-2 3 0v1c0-2 3-2 3 0v6c0 4-2 6-6 6-3 0-4-1-6-3l-4-4c-1.5-1.5.5-3 2-2l2 1Z"/></symbol>
   <symbol id="ico-potion-heal" viewBox="0 0 24 24"><path fill="var(--potion-liquid,#c65e62)" stroke="none" d="M5.9 13.4c2.1-1.1 3.8-1.2 6.1-.1s4 1 6.1.1c.5 1.2.9 2.3.9 3.5 0 2.5-1.9 4-4.5 4h-5C6.9 20.9 5 19.4 5 16.9c0-1.3.4-2.4.9-3.5Z"/><path d="M9 3h6m-5 1v5l-3.8 3.7A5.9 5.9 0 0 0 4.5 17 4.5 4.5 0 0 0 9 21.5h6a4.5 4.5 0 0 0 4.5-4.5c0-1.7-.6-3.1-1.7-4.3L14 9V4m-4 2h4m-2 8v5m-2.5-2.5h5"/></symbol>
   <symbol id="ico-potion-ward" viewBox="0 0 24 24"><path fill="var(--potion-liquid,#358fa1)" stroke="none" d="m5 13 7-1.9 7 1.9v3.3c0 2.9-4.3 5-7 5.7-2.7-.7-7-2.8-7-5.7Z"/><path d="M9 3h6m-5 1v4l-5.2 3.4v4.9c0 2.7 4.6 5.1 7.2 5.7 2.6-.6 7.2-3 7.2-5.7v-4.9L14 8V4m-4 2h4m-2 7 3.1 1.1v1.8c0 1.4-2 2.6-3.1 3-1.1-.4-3.1-1.6-3.1-3v-1.8z"/></symbol>
+  <symbol id="ico-art-lock" viewBox="0 0 24 24"><path d="M8 10V7a4 4 0 0 1 8 0v3M6 10h12v10H6zM12 14v3"/></symbol>
 </defs></svg>
 
 <template id="pilgrimPortraits">
@@ -89,8 +90,8 @@
 <div class="skill-pad">
 <button id="potion" class="potion-button" data-potion="heal" aria-label="회복 물약"><svg class="icon" aria-hidden="true"><use href="#ico-potion-heal"/></svg></button>
 <button id="mount" class="mount-button" type="button" aria-pressed="false" hidden>말 타기</button>
-<button id="skill1" class="skill-button" aria-label="첫 번째 기술"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button>
-<button id="skill2" class="skill-button utility-button" aria-label="보조 고유기"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button>
+<button id="skill1" class="skill-button" aria-label="공격 고유기"><span class="skill-art" data-weapon="sword" data-slot="0" aria-hidden="true"></span><svg class="icon skill-lock" aria-hidden="true"><use href="#ico-art-lock"/></svg></button>
+<button id="skill2" class="skill-button utility-button" aria-label="유틸기"><span class="skill-art" data-weapon="sword" data-slot="1" aria-hidden="true"></span><svg class="icon skill-lock" aria-hidden="true"><use href="#ico-art-lock"/></svg></button>
 </div>
 <div class="action-pad">
 <button id="pickup" type="button" class="pickup-button" hidden>줍기</button>

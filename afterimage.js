@@ -49,7 +49,7 @@ export function drawAfterimages(g, drawModel) {
     // A fresh copy sits inside the fighter, so it fades in as the body moves on.
     const appear = Math.min(1, age/.07);
     const alpha = ghost.alpha*appear*appear*Math.pow(Math.max(0, 1 - f), 1.4);
-    if (alpha <= .01) continue;
-    g.ghost(ghost.tint, alpha, () => drawModel(g, ghost.pose, ghost.born));
+    if (alpha <= .01 || (g.inView && !g.inView(ghost.pose.x,ghost.pose.z,ghost.pose.boss?7:4))) continue;
+    g.ghost(ghost, ghost.tint, alpha, mesh => drawModel(mesh, ghost.pose, ghost.born));
   }
 }

@@ -19,7 +19,7 @@ function build(weapon,family,count=2){
   return s;
 }
 function fight(s,kind='safe',extra={}){
-  const stats=gearStats(s),hero={...growthHero(s),...stats,x:0,z:0,weapon:s.run.weapon,
+  const stats=gearStats(s),hero={...growthHero(s),...stats,artUnlocks:{first:true,second:true},x:0,z:0,weapon:s.run.weapon,
     maxHp:s.run.maxHp,hp:s.run.hp,attackBonus:s.run.attackBonus+stats.attackBonus,...extra};
   const sim=createFight({hero,kind,room:arena});
   return {sim,hero};
@@ -54,6 +54,30 @@ for(const weapon of ['sword','greatsword','bow','wand','scales']){
   assert(stock[0].description.includes('→'));s.run.gold=60;
   assert(buyOffer(s,stock[0].id));assert.equal(s.run.gold,0);
   assert(!buyOffer(s,stock[0].id));assert(equipItem(s,stock[0].id));
+}
+{
+  for(const [rank,count] of [[1,3],[5,7]]){
+    const {sim,hero}=fight(build('sword','watchman',0),'normal',{artTraining:{'first-light':rank}});
+    const lane=targets(sim,hero,[2,3.7,5.4,7.1,8.8,10.5,12.2]);
+    assert(sim.useSkill(0));tick(sim,65);
+    assert.equal(lane.filter(foe=>foe.hp<500).length,count,'light mastery changes real projectile pierce');
+  }
+  for(const rank of [1,3]){
+    const {sim,hero}=fight(build('sword','watchman',0),'normal',{artTraining:{'first-fire':rank}});
+    const [foe]=targets(sim,hero,[3]);
+    assert(sim.useSkill(0));tick(sim,35);const afterFirst=foe.hp;
+    tick(sim,28);
+    assert(afterFirst<500);
+    assert.equal(foe.hp<afterFirst,rank===3,'follow-up explosion starts at fire rank 3');
+  }
+  for(const rank of [1,5]){
+    const {sim,hero}=fight(build('sword','watchman',0),'normal',{artTraining:{'first-frost':rank,'first-fire':1}});
+    const [foe,edge]=targets(sim,hero,[3,3]);edge.x=3.39;
+    assert(sim.useSkill(0));tick(sim,7);
+    const ring=sim.fx.find(effect=>effect.type==='frost');
+    close(ring.radius,2.3+.28*(rank-1));
+    assert(foe.chill>0);assert.equal(edge.chill>0,rank===5);
+  }
 }
 
 const s=build('sword','watchman',1),boot=s.run.inventory[1];

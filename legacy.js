@@ -58,6 +58,7 @@ export function convertLegacySlot(source) {
   state.difficulty=current;
   state.unlockedDifficulty=diff[maxIndex];
   if (!old) return state;
+  delete run.artUnlocks;
   const cleared=new Set(old.cleared.map(stageId));
   run.clearedChurches = [...cleared].filter(id=>CHURCH_IDS.includes(id));
   run.clearedFinals = FINAL_IDS.filter(id=>cleared.has(id));
