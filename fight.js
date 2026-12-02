@@ -536,9 +536,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     chargeTier=stage;
   }
 
-  function blast(origin,radius,amount,color,push=.46,element=null) {
+  function blast(origin,radius,amount,color,push=.46,element=null,signature=false) {
     radius*=(1+(hero.nova||0)+.08*(hero.fruit?.joy||0))*(element==='fire'&&item('lampOil')?1.2:1);
-    effect('burst',origin.x,origin.z,radius,.32,color);ring(origin,radius,color,.4);
+    if(!signature){effect('burst',origin.x,origin.z,radius,.32,color);ring(origin,radius,color,.4)}
     breakNear(origin.x,origin.z,radius);
     if(element)mechanics.expose(element,origin,radius,'hero',1+amount*.009);
     for(const e of enemies){
@@ -546,8 +546,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         damageEnemy(e,amount,facing(origin,e),e.boss?push*.26:push,true,'skill');
     }
   }
-  function zone(at,radius,damage,delay,color,element=null){
-    delayed.push({x:at.x,z:at.z,radius,damage,at:time+delay,color,push:.54,element});ring(at,radius,color,delay);
+  function zone(at,radius,damage,delay,color,element=null,signature=false){
+    delayed.push({x:at.x,z:at.z,radius,damage,at:time+delay,color,push:.54,element,signature});if(!signature)ring(at,radius,color,delay);
   }
   function summon(count,power=1,haste=0){
     const limit=hero.evolved?4:3;
@@ -616,7 +616,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     skillReady[i]=time+(i?6.5:3.6)*(!i&&hero.aspect==='split'?1.2:1)*(1-clamp(hero.cooldownReduction||0,0,.65))*(.45+.55/(1+.25*trainingRank(hero,'tempo')));skillMarks.add(w+'-'+(i+1));
     const evolved=hero.evolved, center=target?.hp>0?target:hero;
     const color={sword:GOLD,bow:TEAL,greatsword:FIRE,scales:VIOLET,wand:TEAL}[w]||GOLD;
-    effect('invocation',hero.x,hero.z,evolved?1.85:1.18,.44,color,{angle:a,evolved,pattern,weapon:w,skill:i+1,mounted:hero.mounted});
+    if(w==='sword'&&!i)effect('bladeWind',hero.x,hero.z,1,.22,color,{angle:a,mounted:hero.mounted});
     if(!i&&hero.aspect==='split'){
       const shape=w==='bow'?'arrow':w==='sword'?'crescent':'bolt';
       for(const off of [-.32,.32])shoot(hero,a+off,'hero',12,amount*.46,11,color,shape,.34);
@@ -656,12 +656,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       for(const off of [-.36,.36])shoot(hero,a+off,'hero',12,amount*(.43+.1*rune(0)),9,color,w==='sword'?'crescent':'bolt',.36);
     }
     if(w==='sword'&&!i){
-      arcStrike(hero,1.75,.24,GOLD,{weight:.9});
       shoot(hero,a,'hero',13,amount*1.4,6+pattern*1.2,GOLD,'crescent',.78);
     }else if(w==='sword'){
       const radius=3.75+pattern*.37;
       arcStrike(hero,radius,.37,GOLD,{sweep:TAU,weight:1});
-      blast(hero,radius,amount*1.48,GOLD,.72);
+      blast(hero,radius,amount*1.48,GOLD,.72,null,true);
     }else if(w==='greatsword'&&!i){
       if(rune(0))for(const off of [-.82,.82]){
         const at={x:hero.x+Math.sin(a+off)*2.4,z:hero.z+Math.cos(a+off)*2.4};
@@ -673,14 +672,14 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
           const at={x:hero.x+Math.sin(a+offset)*k*1.55,z:hero.z+Math.cos(a+offset)*k*1.55};
           if(!freeLine(hero,at))break;
           const radius=1.62+.22*pattern;
-          zone(at,radius,amount*(evolved?.82:1)*(k===3?1.5:1),k*.12,FIRE,'fire');
-          flourish('eruption',at,radius,FIRE,.36+k*.12,{strikeAt:k*.12});
+          zone(at,radius,amount*(evolved?.82:1)*(k===3?1.5:1),k*.12,FIRE,'fire',true);
+          flourish('eruption',at,radius,FIRE,.36+k*.12,{strikeAt:k*.12,angle:a+offset,fissure:true});
         }
       }
     }else if(w==='greatsword'){
       const duration=1.35+.2*level+.24*pattern;
       guard=Math.max(guard,duration);hero.aegisUntil=time+duration;
-      blast(hero,3.4,amount,FIRE,.86,'fire');flourish('eruption',hero,3.4,FIRE);
+      blast(hero,3.4,amount,FIRE,.86,'fire',true);
       if(evolved)zone(hero,4.2,amount*.82,.48,FIRE,'fire');
     }else if(w==='bow'&&!i){
       const wings=2+pattern+(evolved?2:0);
@@ -691,7 +690,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }else if(w==='bow'){
       const radius=2.8+pattern*.35,count=evolved?5:3;
       flourish('arrowfall',center,radius,evolved?GOLD:TEAL,.24*count);
-      for(let n=0;n<count;n++)zone(center,radius,amount*.66,.18+.24*n,TEAL,'shock');
+      for(let n=0;n<count;n++)zone(center,radius,amount*.66,.18+.24*n,TEAL,'shock',true);
     }else if(w==='wand'&&!i){
       summon(evolved?3:2,trainedPower/23,pattern);
       flourish('summonSeal',hero,2.25,TEAL);
@@ -701,7 +700,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         if(rune(1))aftershock(source,radius,rune(1),amount,FIRE);
         if(rune(3))frost(source,radius,rune(3));
         flourish('eruption',source,radius,FIRE);
-        blast(source,radius,amount*(source===hero?1:.68),FIRE,.51,'fire');
+        blast(source,radius,amount*(source===hero?1:.68),FIRE,.51,'fire',true);
         if(evolved)zone(source,radius,amount*.48,.48,FIRE,'fire');
       }
     }else if(!i){
@@ -709,7 +708,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       for(let j=0;j<3+level+pattern+(evolved?2:0);j++){
         const e=enemies.filter(v=>v.hp>0&&!touched.has(v)&&dist(v,from)<8&&freeLine(v,from)).sort((l,r)=>dist(l,from)-dist(r,from))[0];
         if(!e)break;
-        effect('shock',from.x,from.z,.58,.38,VIOLET,{toX:e.x,toZ:e.z});
+        effect('shock',from.x,from.z,.58,.38,VIOLET,{toX:e.x,toZ:e.z,link:j});
         if(evolved)flourish('starfall',e,.9,VIOLET,.31);
         damageEnemy(e,amount*Math.max(.56,1-j*.065),facing(from,e),.17,true,'skill');
         mechanics.expose('shock',e,1.34,'hero');touched.add(e);from=e;
@@ -719,8 +718,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(rune(1))stars(center,1,rune(1),amount);
       const radius=3.45+pattern*.33;
       flourish('starfall',center,radius,VIOLET,.52,{strikeAt:.32});
-      zone(center,radius,amount*1.55,.32,VIOLET);
-      if(evolved){flourish('starfall',center,radius*.78,GOLD,.87,{strikeAt:.65});zone(center,radius*.78,amount*.90,.65,GOLD)}
+      zone(center,radius,amount*1.55,.32,VIOLET,null,true);
+      if(evolved){flourish('starfall',center,radius*.78,GOLD,.87,{strikeAt:.65});zone(center,radius*.78,amount*.90,.65,GOLD,null,true)}
     }
     return true;
   }
@@ -1084,7 +1083,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     stepAllies(dt);
     for(let i=delayed.length-1;i>=0;i--){
       const d=delayed[i];if(time<d.at)continue;delayed.splice(i,1);
-      blast(d,d.radius,d.damage,d.color,d.push,d.element);
+      blast(d,d.radius,d.damage,d.color,d.push,d.element,d.signature);
     }
     for(let i=effects.length-1;i>=0;i--){
       const f=effects[i];f.life-=dt;f.progress=1-clamp(f.life/f.duration,0,1);
