@@ -7,7 +7,8 @@ import {drawModel} from './models.js';
 import {makeWorld} from './world.js';
 import {drawScenery} from './scenery.js';
 import {createFight} from './fight.js';
-import {drawFx,drawLightFx,drawWarningFill,combatLights,shadow,drawLoot,paintMap,mapDestination} from './effects.js';
+import {drawFx,drawLightFx,drawWarningFill,combatLights,shadow,drawLoot,paintMap,mapDestination,stepFx,drawFxSprites,screenFlash,resetFx,resetCombatLights} from './effects.js';
+import {stepAfterimages,drawAfterimages,resetAfterimages} from './afterimage.js';
 import {introLength,renderIntro} from './cinema.js';
 import {bellLength,renderThirdBell} from './third-bell.js';
 import {endingLength,renderEnding} from './ending.js';
@@ -41,6 +42,8 @@ let enabled=read('wao-sound')!=='off',musicEnabled=read('wao-music')!=='off',hap
 let timeToast=0,shake=0,shakeAngle=0,impactPause=0,kick=0,lastHitStop=-1,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=[];
 let transition=0,transitionAction=null,captionEnd=0;
 let shards=[],lootSlow=0;
+// Particle density follows the device: a slow frame thins sparks and smoke.
+let frameCost=1/60,fxQuality=1;
 let coins=[],collectBursts=[],pendingPickup=null,pickupQueue=[];
 let trial=null;
 let interactionPress=null,bridgeMapOpened=false;
@@ -212,7 +215,7 @@ function safePoint(w,base,angle=0,distance=0){
 }
 function scene(w,where,kind,pos,face=0,training=false){
   bridgeMapOpened=false;
-  world=w;place=where;practice=training;bossShot=0;epoch++;doorGrace=.36;pendingPickup=null;pickupQueue=[];collectBursts=[];coins=[];shards=[];lootSlow=0;hero=makeHero(pos||world.spawn);hero.angle=face;
+  world=w;place=where;practice=training;bossShot=0;epoch++;resetFx();resetCombatLights();resetAfterimages();doorGrace=.36;pendingPickup=null;pickupQueue=[];collectBursts=[];coins=[];shards=[];lootSlow=0;hero=makeHero(pos||world.spawn);hero.angle=face;
   if(training)hero.hp=trial?.hp??hero.maxHp;
   const campaignRoom=where==='church'&&!training;
   sim=createFight({hero,room:world,wrath:campaignRoom&&r().clearedChurches.length>=3,
@@ -1029,8 +1032,9 @@ function redraw(dt){
   cam.size+=(shotSize-cam.size)*(1-Math.exp(-dt*(bossShot>0?3:2.6)));
   const motion=reducedMotion.matches?0:1;
   const j=motion*Math.sin(clock*104)*shake;
-  const effects=sim.fx;
-  gl.render({...cam,x:cam.x+j*Math.sin(shakeAngle+.38),z:cam.z+j*Math.cos(shakeAngle+.38),size:cam.size-kick*motion,setting:place==='village'?1:world.wrath?3:2,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero)},
+  const effects=sim.fx,fightTime=sim.elapsed;
+  stepFx(effects,fightTime,hero,actors,fxQuality);stepAfterimages(fightTime,hero,actors);
+  gl.render({...cam,x:cam.x+j*Math.sin(shakeAngle+.38),z:cam.z+j*Math.cos(shakeAngle+.38),size:cam.size-kick*motion,setting:place==='village'?1:world.wrath?3:2,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
     epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);drawScenery(g,world)},g=>{
     world.drawDynamic?.(g,clock,sim.locked,sim.elapsed);
     if(place==='village'){
@@ -1064,10 +1068,12 @@ function redraw(dt){
     }
     drawCoins(g,coins);drawCollect(g,collectBursts);
     drawFx(g,effects,clock)
-  },g=>{drawLightFx(g,effects,clock,hero);drawCollectLight(g,coins,collectBursts)},g=>drawWarningFill(g,effects));updateSigns()
+  },g=>{drawLightFx(g,effects);drawCollectLight(g,coins,collectBursts)},g=>drawWarningFill(g,effects),
+    {sprites:b=>drawFxSprites(b,effects,clock,hero),ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns()
 }
 function loop(ts){
   const dt=Math.min(.055,Math.max(0,(ts-(prev||ts))/1000));prev=ts;
+  if(dt>0){frameCost+=(dt-frameCost)*.04;fxQuality=frameCost>.029?.5:frameCost>.021?.75:1}
   const track=mode==='film'?['shore','vision','writing','letter'][Math.max(0,lastShot)]:mode==='ending'?'ending':mode==='third-bell'?'boss':mode!=='world'?'menu':place==='village'?'village':sim?.locked?(here()?.kind==='boss'?'boss':'battle'):'shrine';
   scoreScene(document.hidden?'menu':track);audioStep();
   if(!document.hidden){

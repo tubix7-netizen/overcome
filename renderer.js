@@ -1,4 +1,8 @@
 // Y-up, lit triangle meshes. Static level geometry lives in its own GPU buffer.
+// Combat light is drawn as textured sprites, bloomed through a small blurred
+// target and composited over the frame; afterimages reuse actor meshes.
+import {paintAtlas,ATLAS_SIZE} from './vfx-atlas.js';
+import {SpriteBatch} from './sprite-batch.js';
 const identity=()=>[1,0,0,0,1,0,0,0,1,0,0,0];
 const palette=new Map(), primitives=new Map();
 const norm=(x,y,z)=>{const l=Math.hypot(x,y,z)||1;return [x/l,y/l,z/l]};
@@ -45,7 +49,7 @@ class Builder{
   constructor(){
     this.m=identity();this.stack=[];this.n=0;
     this.a=new Float32Array(16384);this.bytes=new Uint32Array(this.a.buffer);
-    this.shadows=[];this.silhouettes=[];this.inkRanges=[];this.inkStart=null;
+    this.shadows=[];this.silhouettes=[];this.inkRanges=[];this.inkStart=null;this.ghostRanges=[];
   }
   reserve(need){
     if(need<=this.a.length)return;
@@ -56,7 +60,13 @@ class Builder{
   }
   reset(){
     this.n=0;this.m=identity();this.stack.length=0;this.shadows.length=0;
-    this.inkRanges.length=0;this.inkStart=null;this.silhouettes.length=0;
+    this.inkRanges.length=0;this.inkStart=null;this.silhouettes.length=0;this.ghostRanges.length=0;
+  }
+  // Afterimages are actor meshes lit only by a tinted rim; they never take outlines.
+  ghost(tint,alpha,draw){
+    const start=this.n/stride;draw();
+    const n=this.n/stride-start;
+    if(n>0&&alpha>.004)this.ghostRanges.push({start,n,tint:rgb(tint),alpha});
   }
   silhouette(player,draw){
     const start=this.n/stride;draw();
@@ -67,7 +77,7 @@ class Builder{
     if(n>0)this.inkRanges.push({start:this.inkStart/stride,n});
   }
   ink(draw){
-    if(this.inkStart!==null)return draw();
+    if(this.noInk||this.inkStart!==null)return draw();
     this.inkStart=this.n;
     try{return draw()}finally{
       this.finishInkRange();
@@ -75,7 +85,7 @@ class Builder{
     }
   }
   unink(draw){
-    if(this.inkStart===null)return draw();
+    if(this.noInk||this.inkStart===null)return draw();
     this.finishInkRange();this.inkStart=null;
     try{return draw()}finally{this.inkStart=this.n}
   }
@@ -165,7 +175,7 @@ class Builder{
   tri(p,c){const v=Array.isArray(p[0])?p:[[p[0],p[1],p[2]],[p[3],p[4],p[5]],[p[6],p[7],p[8]]];this.emit(v,0,0,0,1,1,1,c)}
   beam(x,y,z,a,b,c,r,col){const dx=a-x,dy=b-y,dz=c-z,l=Math.hypot(dx,dy,dz);if(!l)return;this.push();this.translate((x+a)/2,(y+b)/2,(z+c)/2);this.rotateY(Math.atan2(dx,dz));this.rotateX(Math.atan2(Math.hypot(dx,dz),dy));this.taper(0,0,0,r,r,l,col,6);this.pop()}
 }
-const shockLightLimit=4;
+const shockLightLimit=5;
 function projectShadows(builder,blobs){
   for(const {x,z,rx,rz,angle,strength} of blobs){
     const points=[],intensities=[];
@@ -182,6 +192,156 @@ function projectShadows(builder,blobs){
     }
     builder.glowMesh(points,intensities,'#ffffff');
   }
+}
+function compile(gl,vertex,fragment,attributes){
+  const program=gl.createProgram();
+  for(const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
+    const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+    gl.attachShader(program,s);
+  }
+  attributes.forEach((name,i)=>gl.bindAttribLocation(program,i,name));
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+  return program;
+}
+// Sprites, the bloom chain and the full-screen composite. Everything here
+// draws after the opaque frame and never writes depth.
+function createFxPipeline(gl){
+  let enabledAttributes=3;
+  function attributes(n){
+    for(let i=enabledAttributes;i<n;i++)gl.enableVertexAttribArray(i);
+    for(let i=n;i<enabledAttributes;i++)gl.disableVertexAttribArray(i);
+    enabledAttributes=n;
+  }
+  const spriteProgram=compile(gl,`attribute vec3 aPos;attribute vec2 aUv;attribute vec4 aCol;
+uniform mat4 view;varying vec2 uv;varying vec4 col;
+void main(){gl_Position=view*vec4(aPos,1.);uv=aUv;col=aCol;}`,`precision mediump float;
+uniform sampler2D atlas;uniform float glowPass;varying vec2 uv;varying vec4 col;
+void main(){
+  vec4 t=texture2D(atlas,uv);
+  vec3 c=col.rgb*2.;
+  float peak=max(c.r,max(c.g,c.b));
+  vec3 rgb=c*t.r+t.g*peak*vec3(.8,.76,.69);
+  float a=col.a*t.b;
+  // Painted sprites (smoke, debris) darken the frame but add nothing to the glow.
+  if(glowPass>.5){rgb*=.5*(1.-step(.002,col.a));a=0.;}
+  gl_FragColor=vec4(rgb,a);
+}`,['aPos','aUv','aCol']);
+  const spriteView=gl.getUniformLocation(spriteProgram,'view'),glowPass=gl.getUniformLocation(spriteProgram,'glowPass');
+  const atlasUniform=gl.getUniformLocation(spriteProgram,'atlas');
+  const quadVertex=`attribute vec2 aPos;varying vec2 uv;void main(){uv=aPos*.5+.5;gl_Position=vec4(aPos,0.,1.);}`;
+  const blurProgram=compile(gl,quadVertex,`precision mediump float;
+uniform sampler2D src;uniform vec2 dir;varying vec2 uv;
+void main(){
+  vec4 c=texture2D(src,uv)*.227027;
+  c+=(texture2D(src,uv+dir*1.384615)+texture2D(src,uv-dir*1.384615))*.316216;
+  c+=(texture2D(src,uv+dir*3.230769)+texture2D(src,uv-dir*3.230769))*.070270;
+  gl_FragColor=c;
+}`,['aPos']);
+  const blurSource=gl.getUniformLocation(blurProgram,'src'),blurDir=gl.getUniformLocation(blurProgram,'dir');
+  const compositeProgram=compile(gl,quadVertex,`precision mediump float;
+uniform sampler2D near,far;uniform vec2 gain;uniform vec4 flash;varying vec2 uv;
+void main(){
+  vec3 c=texture2D(near,uv).rgb*gain.x+texture2D(far,uv).rgb*gain.y;
+  vec2 q=uv-.5;float edge=smoothstep(.12,.62,dot(q,q)*2.2);
+  c+=flash.rgb*flash.a*(.35+.65*edge);
+  gl_FragColor=vec4(c,1.);
+}`,['aPos']);
+  const nearUniform=gl.getUniformLocation(compositeProgram,'near'),farUniform=gl.getUniformLocation(compositeProgram,'far');
+  const gainUniform=gl.getUniformLocation(compositeProgram,'gain'),flashUniform=gl.getUniformLocation(compositeProgram,'flash');
+
+  const atlas=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,atlas);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,ATLAS_SIZE,ATLAS_SIZE,0,gl.RGBA,gl.UNSIGNED_BYTE,paintAtlas());
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+
+  const batch=new SpriteBatch(7000);
+  const spriteBuf=gl.createBuffer(),indexBuf=gl.createBuffer();
+  const indices=new Uint16Array(batch.limit*6);
+  for(let i=0;i<batch.limit;i++){const v=i*4,k=i*6;indices.set([v,v+1,v+2,v,v+2,v+3],k)}
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuf);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
+  const screen=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,screen);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+
+  function bindSprites(){
+    gl.bindBuffer(gl.ARRAY_BUFFER,spriteBuf);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuf);
+    gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);
+    gl.vertexAttribPointer(1,2,gl.FLOAT,false,24,12);
+    gl.vertexAttribPointer(2,4,gl.UNSIGNED_BYTE,true,24,20);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlas);gl.uniform1i(atlasUniform,0);
+  }
+  function sprites(view,right,up,forward,paintSprites){
+    batch.reset();batch.setCamera(right,up,forward);paintSprites(batch);
+    if(!batch.n)return 0;
+    gl.useProgram(spriteProgram);attributes(3);
+    gl.bindBuffer(gl.ARRAY_BUFFER,spriteBuf);
+    gl.bufferData(gl.ARRAY_BUFFER,batch.data.subarray(0,batch.n*24),gl.DYNAMIC_DRAW);
+    bindSprites();gl.uniformMatrix4fv(spriteView,false,view);gl.uniform1f(glowPass,0);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+    gl.drawElements(gl.TRIANGLES,batch.n*6,gl.UNSIGNED_SHORT,0);
+    gl.depthMask(true);gl.disable(gl.BLEND);
+    return batch.n;
+  }
+  function glowSprites(n){
+    gl.useProgram(spriteProgram);attributes(3);bindSprites();gl.uniform1f(glowPass,1);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+    gl.drawElements(gl.TRIANGLES,n*6,gl.UNSIGNED_SHORT,0);
+  }
+  let targets=null;
+  function target(w,h){
+    const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+    return {tex,fb,w,h};
+  }
+  function ensureTargets(cw,ch){
+    const w=Math.max(8,Math.ceil(cw/4)),h=Math.max(8,Math.ceil(ch/4));
+    if(targets&&targets.key===w+'x'+h)return targets;
+    if(targets)for(const t of targets.list){gl.deleteTexture(t.tex);gl.deleteFramebuffer(t.fb)}
+    const fw=Math.max(4,Math.ceil(w/2)),fh=Math.max(4,Math.ceil(h/2));
+    const list=[target(w,h),target(w,h),target(fw,fh),target(fw,fh)];
+    targets={key:w+'x'+h,list,near:list[0],nearSwap:list[1],far:list[2],farSwap:list[3]};
+    return targets;
+  }
+  function beginGlow(cw,ch){
+    const t=ensureTargets(cw,ch);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,t.near.fb);gl.viewport(0,0,t.near.w,t.near.h);
+    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+  function pass(to,from,dx,dy){
+    gl.bindFramebuffer(gl.FRAMEBUFFER,to.fb);gl.viewport(0,0,to.w,to.h);
+    gl.bindTexture(gl.TEXTURE_2D,from.tex);gl.uniform2f(blurDir,dx/from.w,dy/from.h);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+  }
+  function finishGlow(cw,ch,strength,flash){
+    const t=targets;
+    gl.disable(gl.BLEND);
+    gl.useProgram(blurProgram);
+    gl.bindBuffer(gl.ARRAY_BUFFER,screen);attributes(1);gl.vertexAttribPointer(0,2,gl.FLOAT,false,8,0);
+    gl.activeTexture(gl.TEXTURE0);gl.uniform1i(blurSource,0);
+    pass(t.nearSwap,t.near,1,0);pass(t.near,t.nearSwap,0,1);
+    pass(t.far,t.near,1.6,0);pass(t.farSwap,t.far,0,1.4);pass(t.far,t.farSwap,1.4,0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cw,ch);
+    gl.useProgram(compositeProgram);
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,t.far.tex);gl.uniform1i(farUniform,1);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t.near.tex);gl.uniform1i(nearUniform,0);
+    const k=typeof strength==='number'?strength:1;
+    gl.uniform2f(gainUniform,.7*k,.62*k);
+    const f=flash||[0,0,0,0];gl.uniform4f(flashUniform,f[0]||0,f[1]||0,f[2]||0,f[3]||0);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.disable(gl.BLEND);
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);
+  }
+  return {attributes,sprites,glowSprites,beginGlow,finishGlow};
 }
 export function createRenderer(canvas){
   const gl=canvas.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'});if(!gl)throw Error('3D 그래픽을 시작하지 못했습니다. WebGL을 지원하는 브라우저에서 열어 주세요.');
@@ -204,11 +364,18 @@ uniform vec3 eye,specDirection;
 uniform vec4 effectLamp[${shockLightLimit}];
 uniform vec4 effectColor[${shockLightLimit}];
 uniform float hasEffects;
+uniform vec3 ghostTint;
+uniform float ghostAlpha,glowScale;
 uniform vec4 lamps[8];
 uniform float lampPower[8];
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 void main(){
+  if(material>7.5){
+    vec3 gn=surface.xyz*inversesqrt(max(.0001,dot(surface.xyz,surface.xyz)));
+    float rim=1.-clamp(dot(gn,eye),0.,1.);
+    gl_FragColor=vec4(ghostTint*ghostAlpha*glowScale*(.07+.16*rim+.72*rim*rim*rim),1.);return;
+  }
   if(material>6.5){gl_FragColor=vec4(.93,.61,.41,.22);return;}
   if(material>5.5){gl_FragColor=vec4(.48,.80,.86,.26);return;}
   if(material>4.5){gl_FragColor=vec4(color,.23);return;}
@@ -217,7 +384,7 @@ void main(){
     return;
   }
   if(material>2.5){gl_FragColor=vec4(0.,0.,0.,color.r);return;}
-  if(material>1.5){gl_FragColor=vec4(color,1.);return;}
+  if(material>1.5){gl_FragColor=vec4(color*glowScale,1.);return;}
   vec3 n=surface.xyz*inversesqrt(max(.0001,dot(surface.xyz,surface.xyz)));
   float finish=floor(surface.w*127.+.5);
   float facing=dot(n,vec3(-.48,.82,.29));
@@ -333,7 +500,7 @@ void main(){
     }
     // Multiple hits can coincide. Limit their combined energy before adding
     // it to the shaded surface so face and costume colors remain legible.
-    impact/=1.+.38*max(impact.r,max(impact.g,impact.b));
+    impact/=1.+.5*max(impact.r,max(impact.g,impact.b));
     c+=impact*(.25+.68*color);
   }
   float falloff=dot(ndc*vec2(.77,.9),ndc*vec2(.77,.9));
@@ -346,6 +513,7 @@ void main(){
 }`]]){
     const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s)
   }
+  gl.bindAttribLocation(program,0,'aPos');gl.bindAttribLocation(program,1,'aColor');gl.bindAttribLocation(program,2,'aNormal');
   gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
   const pos=gl.getAttribLocation(program,'aPos'),col=gl.getAttribLocation(program,'aColor'),normal=gl.getAttribLocation(program,'aNormal'),view=gl.getUniformLocation(program,'view');
   gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(col);gl.enableVertexAttribArray(normal);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
@@ -356,6 +524,9 @@ void main(){
   const specUniform=gl.getUniformLocation(program,'specDirection'),inkWidth=gl.getUniformLocation(program,'inkWidth');
   const effectLamp=gl.getUniformLocation(program,'effectLamp[0]'),effectColor=gl.getUniformLocation(program,'effectColor[0]');
   const hasEffects=gl.getUniformLocation(program,'hasEffects');
+  const ghostTint=gl.getUniformLocation(program,'ghostTint'),ghostAlpha=gl.getUniformLocation(program,'ghostAlpha');
+  const glowScale=gl.getUniformLocation(program,'glowScale');gl.uniform1f(glowScale,1);
+  const fx=createFxPipeline(gl);
   const effectData=new Float32Array(shockLightLimit*4),effectTints=new Float32Array(shockLightLimit*4);
   function uploadEffects(input,center){
     if(!input?.length){gl.uniform1f(hasEffects,0);return}
@@ -372,8 +543,8 @@ void main(){
     gl.uniform4fv(effectLamp,effectData);gl.uniform4fv(effectColor,effectTints);gl.uniform1f(hasEffects,near.length?1:0);
   }
   const lightData=new Float32Array(32),lightPower=new Float32Array(8);
-  const b=new Builder(),shadowBuild=new Builder();
-  const staticBuf=gl.createBuffer(),liveBuf=gl.createBuffer(),lightBuf=gl.createBuffer(),shadowBuf=gl.createBuffer();
+  const b=new Builder(),shadowBuild=new Builder(),ghostBuild=new Builder();ghostBuild.noInk=true;
+  const staticBuf=gl.createBuffer(),liveBuf=gl.createBuffer(),lightBuf=gl.createBuffer(),shadowBuf=gl.createBuffer(),ghostBuf=gl.createBuffer();
   let bakedId=null,bakedCount=0;
   const mat=new Float32Array(16);
   function buffer(buf,build,usage){
@@ -408,7 +579,15 @@ void main(){
     draw(shadowBuf,buffer(shadowBuf,shadowBuild,gl.DYNAMIC_DRAW));
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
-  function render(cam,key,staticScene,actors,lightScene,warningScene){
+  function drawGhosts(ranges){
+    gl.uniform1f(material,8);
+    for(const range of ranges){
+      gl.uniform3f(ghostTint,...range.tint);gl.uniform1f(ghostAlpha,range.alpha);
+      gl.drawArrays(gl.TRIANGLES,range.start,range.n);
+    }
+  }
+  function render(cam,key,staticScene,actors,lightScene,warningScene,extra={}){
+    gl.useProgram(program);fx.attributes(3);
     const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight),dpr=Math.min(1.35,window.devicePixelRatio||1,1360/w);
     const cw=Math.round(w*dpr),ch=Math.round(h*dpr);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
     gl.viewport(0,0,cw,ch);gl.clearColor(.043,.058,.079,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -463,15 +642,39 @@ void main(){
     }
     gl.uniform1f(material,0);draw(liveBuf,count);
     drawInk(b.inkRanges,Math.min(.035,1.23*(cam.size||13)/h));
+    let ghostCount=0,lightCount=0;
+    if(extra.ghosts){
+      ghostBuild.reset();extra.ghosts(ghostBuild);
+      if(ghostBuild.ghostRanges.length){
+        ghostCount=buffer(ghostBuf,ghostBuild,gl.DYNAMIC_DRAW);bind(ghostBuf);
+        gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
+        gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
+        drawGhosts(ghostBuild.ghostRanges);
+        gl.disable(gl.CULL_FACE);gl.depthMask(true);gl.disable(gl.BLEND);
+      }
+    }
     if(lightScene){
       b.reset();lightScene(b);
       if(b.n){
         gl.uniform1f(material,2);
         gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
-        draw(lightBuf,buffer(lightBuf,b,gl.DYNAMIC_DRAW));
+        lightCount=buffer(lightBuf,b,gl.DYNAMIC_DRAW);draw(lightBuf,lightCount);
         gl.depthMask(true);gl.disable(gl.BLEND);
       }
     }
+    const spriteCount=extra.sprites?fx.sprites(mat,right,up,forward,extra.sprites):0;
+    if(extra.bloom&&(spriteCount||ghostCount||lightCount)){
+      // Glow layer: the same light, stored at half strength for headroom.
+      fx.beginGlow(cw,ch);
+      gl.useProgram(program);fx.attributes(3);gl.uniform1f(glowScale,.5);
+      gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.disable(gl.DEPTH_TEST);
+      if(lightCount){gl.uniform1f(material,2);draw(lightBuf,lightCount)}
+      if(ghostCount){bind(ghostBuf);drawGhosts(ghostBuild.ghostRanges)}
+      gl.uniform1f(glowScale,1);
+      if(spriteCount)fx.glowSprites(spriteCount);
+      fx.finishGlow(cw,ch,extra.bloom,extra.flash);
+      gl.enable(gl.DEPTH_TEST);gl.useProgram(program);fx.attributes(3);
+    }
   }
-  return {render,project(x,y,z){return {x:(1+mat[0]*x+mat[4]*y+mat[8]*z+mat[12])*canvas.clientWidth/2,y:(1-mat[1]*x-mat[5]*y-mat[9]*z-mat[13])*canvas.clientHeight/2}}}
+  return {render,frameSize(){return [canvas.width,canvas.height]},project(x,y,z){return {x:(1+mat[0]*x+mat[4]*y+mat[8]*z+mat[12])*canvas.clientWidth/2,y:(1-mat[1]*x-mat[5]*y-mat[9]*z-mat[13])*canvas.clientHeight/2}}}
 }

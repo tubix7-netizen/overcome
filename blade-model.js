@@ -54,25 +54,6 @@ function sculpt(author) {
   });
 }
 
-// A lenticular cutting edge, raised median ridge and recessed fuller all
-// converge at each backswept tip. A slight bank exposes the belly in flight.
-const crescent = sculpt(sweep => {
-  sweep(28, [4,3,1,2,3,1,0,2], u => {
-    const h = 1-u*u, x = 3.05*u, y = .48*u + .09*h, z = .98-2.68*u*u;
-    return [[0,0],[.12,-.22],[.22,-.53],[.13,-.62],[.16,-.72],
-      [-.03,-1.27],[-.17,-.66],[-.1,-.26]].map(([dy,dz]) => [x,y+dy*h,z+dz*h]);
-  });
-});
-
-// The evolved blade carries a second, shorter pair of horns behind the spine.
-const coronet = sculpt(sweep => {
-  sweep(20, [3,4,2,0], u => {
-    const h = 1-u*u, x = 1.91*u, y = .30*u+.18*h, z = .22-1.84*u*u;
-    return [[0,.04],[.15,-.22],[-.02,-.66],[-.10,-.24]]
-      .map(([dy,dz]) => [x,y+dy*h,z+dz*h]);
-  });
-});
-
 // Two open sightlines between opposed shields keep the hero visible. On each
 // shell the gilded upper welt follows the arch and the keel drops to a point.
 function polar(angle, y, radius) {
@@ -99,14 +80,6 @@ const aegis = sculpt(sweep => {
 function draw(g, parts, pal) {
   for (const {positions, normals, indices, slot, material} of parts)
     g.mesh(positions, normals, indices, pal?.[slot] ?? fallback[slot], material);
-}
-
-export function drawCrescentModel(g, r, pal, evolved) {
-  g.push();
-  g.scale(r,r,r);
-  draw(g, crescent, pal);
-  if (evolved) draw(g, coronet, pal);
-  g.pop();
 }
 
 export function drawAegisModel(g, r, pal, p = 0) {

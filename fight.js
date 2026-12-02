@@ -137,7 +137,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const chargeProgress=()=>chargeStart===null?0:(time-chargeStart)/fullChargeSeconds(hero);
   const chargeLevel=()=>tier(chargeProgress()*1.12);
   let watchmanReady=0;
-  let basicCount=0,killCount=0,queuedSkill=null;
+  let basicCount=0,killCount=0,queuedSkill=null,nextShot=1;
   function walkable(x,z,r){return room.canWalk(x,z,r)}
   function shift(a, vx,vz, radius) {
     const moved=slide(a,vx,vz,radius,walkable);
@@ -187,7 +187,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     lastDeath={x:point.x,z:point.z};fallen.push(e);onKill?.(e,lastDeath);
     if(e.role==='nicolas'){sanctuary=null;for(const l of room.lights||[])l.extinguished=false}
     if(pit){effect('fall',e.x,e.z,1.04,.6,TEAL,{angle,weight:.75});cue('fall',.72,e,angle)}
-    else ring(e,1,TEAL,.33);
+    else{ring(e,1,TEAL,.33);effect('vanish',e.x,e.z,e.boss?1.8:1,.6,e.boss?GOLD:VIOLET)}
     if(!pit&&trait(e,'split'))for(const side of [-1,1]){
       const p={x:e.x+side*.55,z:e.z};
       if(enemies.length>=18)break;
@@ -358,7 +358,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const oldest=shots.findIndex(p=>!p.cast);
       if(oldest>=0)shots.splice(oldest,1);
     }
-    const shot={type,side,angle,x:actor.x,z:actor.z,speed,damage,range,color,radius,travel:0,
+    const shot={id:nextShot++,type,side,angle,x:actor.x,z:actor.z,speed,damage,range,color,radius,travel:0,
       familiar:actor.ally,weight:type==='arrow'?.56:.49};
     if(side==='hero'&&type==='arrow'&&hero.weapon==='bow'&&rune(0)){
       shot.pierce=Math.min(4,rune(0));shot.needle=true;shot.damage*=1+.05*rune(0);shot.color='#9ffafa';
@@ -1351,7 +1351,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     get elapsed(){return time},
     get actors(){return [hero,...enemies,...fallen.filter(e=>e.hp<=0&&!enemies.includes(e)),...allies]},
     get fx(){
-      return [...warnings(),...mechanics.fx,...effects,...shots.map(p=>({type:p.type,x:p.x,z:p.z,toX:p.x,toZ:p.z,angle:p.angle,
+      return [...warnings(),...mechanics.fx,...effects,...shots.map(p=>({shot:true,id:p.id,type:p.type,x:p.x,z:p.z,toX:p.x,toZ:p.z,angle:p.angle,
         water:p.water,evolved:p.evolved,needle:p.needle,fragment:p.fragment,radius:p.radius,progress:.5,color:p.color,weight:p.weight,side:p.side}))];
     },
     hud(){

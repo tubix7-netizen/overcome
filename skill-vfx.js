@@ -1,0 +1,787 @@
+import {spawn, stepParticles, drawParticles, clearParticles} from './particles.js';
+import {packColor, hexColor} from './sprite-batch.js';
+import {TAU, clamp, sat, palettes, lightPalette, point, strokeShape, strikePhase} from './fx-shape.js';
+// The light layer of combat: energy trails, magic circles, sparks, smoke and
+// flashes. Fight effects are read, never written; per-effect memory lives here.
+const rand = (a, b) => a + Math.random()*(b-a);
+const pick = ([a, b]) => rand(a, b);
+function lit(hex, k) {
+  const c = hexColor(hex);
+  return packColor(c[0]*k, c[1]*k, c[2]*k, 0);
+}
+// A faint dark wash under bright light keeps it legible on pale floors.
+function shade(hex, coverage) {
+  const c = hexColor(hex), a = Math.max(0, Math.min(1, coverage));
+  return packColor(c[0]*a, c[1]*a, c[2]*a, a);
+}
+const FIRE = palettes.fire, GOLD = palettes.gold, CYAN = palettes.cyan, VIOLET = palettes.violet, RED = palettes.red;
+const weaponLight = {sword:GOLD, greatsword:FIRE, bow:CYAN, scales:VIOLET, wand:CYAN};
+const isFire = f => /^#ff9/i.test(f.color || '') || /^#ff[89a]/i.test(f.color || '') && f.side !== 'enemy';
+
+const memory = new WeakMap();
+const trails = new Map();
+const hero$ = {tier:0, stage:null, aegis:false, pose:0, anchor:{x:0, y:1, z:0, strength:16}};
+let last = null, flash = [0, 0, 0, 0];
+let budget = 1, impacts = 0;
+
+export function screenFlash() { return flash; }
+// A new room starts with no lingering sparks, trails or flash.
+export function resetFx() {
+  clearParticles(); trails.clear(); last = null; flash = [0, 0, 0, 0];
+  hero$.tier = 0; hero$.stage = null; hero$.aegis = false; hero$.pose = 0;
+}
+function flashScreen(hex, amount) {
+  const c = hexColor(hex), a = Math.min(.32, amount);
+  if (a < flash[3]) return;
+  flash = [c[0], c[1], c[2], a];
+}
+
+// Common bursts ------------------------------------------------------------
+function sparks(x, y, z, n, o) {
+  n = Math.round(n*budget);
+  for (let i = 0; i < n; i++) {
+    const a = (o.angle ?? 0) + (Math.random()-.5)*(o.spread ?? TAU);
+    const speed = pick(o.speed || [3, 8]), up = pick(o.up || [.5, 3.5]), size = pick(o.size || [.07, .12]);
+    spawn({x, y, z, vx:Math.sin(a)*speed, vy:up, vz:Math.cos(a)*speed, life:pick(o.life || [.25, .5]),
+      size, end:size*(o.shrink ?? .5), sprite:o.sprite || 'streak', mode:o.mode || 's', stretch:o.stretch ?? .045,
+      color:o.color, to:o.to, k:o.k ?? 1.1, gravity:o.gravity ?? -11, drag:o.drag ?? 2.2, floor:o.floor ?? .14,
+      fade:o.fade ?? 1.2, fadeIn:.02, flicker:o.flicker || 0, spin:o.spin || 0});
+  }
+}
+function motes(x, y, z, n, o) {
+  n = Math.round(n*budget);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random()*TAU, d = pick(o.radius || [0, .6]), size = pick(o.size || [.12, .24]);
+    spawn({x:x+Math.sin(a)*d, y:y+pick(o.height || [0, .4]), z:z+Math.cos(a)*d,
+      vx:Math.sin(a)*pick(o.out || [.2, 1]), vy:pick(o.rise || [.8, 2.2]), vz:Math.cos(a)*pick(o.out || [.2, 1]),
+      life:pick(o.life || [.5, .9]), size, end:size*(o.shrink ?? .3), sprite:o.sprite || 'mote', color:o.color, to:o.to,
+      k:o.k ?? .95, drag:o.drag ?? 1.4, gravity:o.gravity ?? .4, spin:o.spin ?? 0, swirl:o.swirl || null,
+      fadeIn:o.fadeIn ?? .15, flicker:o.flicker ?? .25});
+  }
+}
+function smoke(x, y, z, n, o) {
+  n = Math.round(n*Math.max(.5, budget));
+  for (let i = 0; i < n; i++) {
+    const a = Math.random()*TAU, d = pick(o.radius || [0, .5]), size = pick(o.size || [.6, 1]);
+    spawn({x:x+Math.sin(a)*d, y:y+pick(o.height || [0, .3]), z:z+Math.cos(a)*d,
+      vx:Math.sin(a)*pick(o.out || [.3, 1.2]), vy:pick(o.rise || [.4, 1.4]), vz:Math.cos(a)*pick(o.out || [.3, 1.2]),
+      life:pick(o.life || [.7, 1.1]), size, end:size*(o.grow ?? 1.9), sprite:'smoke', color:o.color, to:o.to,
+      cover:o.cover ?? .45, k:o.k ?? 1, drag:1.8, gravity:o.gravity ?? .3, spin:rand(-.8, .8), fadeIn:.12, fade:1.1});
+  }
+}
+function ringWave(x, z, from, to, color, life = .32, k = 1, sprite = 'shock', y = .16) {
+  spawn({x, y, z, size:from, end:to, sprite, mode:'d', color, k:k*.72, life, fadeIn:.02, fade:1.4, rot:Math.random()*TAU});
+}
+function pool(x, z, size, color, life, k = .8) {
+  spawn({x, y:.15, z, size, end:size*1.1, sprite:'glow', mode:'d', color, k:k*.6, life, fadeIn:.04, fade:1.3, rot:0});
+}
+function flare(x, y, z, size, pal, o = {}) {
+  spawn({x, y, z, size, end:size*(o.end ?? .55), sprite:o.sprite || 'spark4', color:pal[4], to:pal[2], k:o.k ?? 1.15,
+    life:o.life ?? .17, fadeIn:.01, fade:1.5, rot:o.rot ?? rand(-.25, .25), spin:o.spin ?? 0});
+  spawn({x, y, z, size:size*1.35, end:size*1.7, sprite:'glow', color:pal[2], k:(o.k ?? 1.15)*.42, life:(o.life ?? .17)*1.3, fadeIn:.01, fade:1.4});
+}
+function flames(x, z, n, r, o = {}) {
+  n = Math.round(n*budget);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random()*TAU, d = r*Math.sqrt(Math.random())*(o.spread ?? .7), size = pick(o.size || [.4, .7]);
+    // Billowing noisy puffs carry the body of the fire; a few tongues lick above them.
+    const billow = Math.random() < .62;
+    spawn({x:x+Math.sin(a)*d, y:(o.y ?? .12) + rand(0, .2), z:z+Math.cos(a)*d,
+      vx:Math.sin(a)*pick(o.out || [0, .6]), vy:pick(o.rise || [2.4, 4.6])*(billow ? .8 : 1), vz:Math.cos(a)*pick(o.out || [0, .6]),
+      life:pick(o.life || [.35, .62]), size:size*(billow ? 1.15 : .8), end:size*(billow ? (o.grow ?? 1.7)*1.1 : .5),
+      sprite:billow ? 'smoke' : 'flame', aspect:billow ? 1 : 1.3, rot:billow ? Math.random()*TAU : rand(-.2, .2), spin:billow ? rand(-1.5, 1.5) : 0,
+      color:o.color || (billow ? '#ffb24d' : '#ffd27a'), to:o.to || '#d8300c', k:(o.k ?? .72)*(billow ? .85 : 1), gravity:1.6, drag:1.3, fadeIn:.12, fade:1.25, flicker:.2});
+  }
+}
+function embers(x, y, z, n, o = {}) {
+  sparks(x, y, z, n, {color:o.color || '#ffe3a0', to:o.to || '#ff5a1c', speed:o.speed || [.6, 2.6], up:o.up || [2.5, 6],
+    life:o.life || [.5, 1], size:o.size || [.06, .1], gravity:o.gravity ?? -3.5, drag:1.2, stretch:.03, flicker:.45, k:1.5});
+}
+
+// Effect lifecycle -----------------------------------------------------------
+function begin(f) {
+  const pal = lightPalette(f), x = f.x, z = f.z, r = f.radius || 1, enemy = f.side === 'enemy';
+  switch (f.type) {
+    case 'impact': {
+      // Area skills strike many foes at once; later hits in the same frame stay quieter.
+      const crowd = 1/(1 + .6*impacts++);
+      const w = clamp(f.weight ?? .34), crit = !!f.critical, y = f.wall ? .45 : .95;
+      const s = (enemy ? .75 : 1)*(.65 + .6*w)*(crit ? 1.35 : 1)*(.55 + .45*crowd);
+      flare(x, y, z, 1.05*s, crit ? GOLD : pal, {rot:rand(-.5, .5), spin:rand(-3, 3), k:1.1*crowd});
+      if ((w > .6 || crit) && crowd > .5) spawn({x, y, z, size:1.5*s, end:2.4*s, sprite:'burst', color:pal[3], k:.6, life:.13, fadeIn:.01, rot:Math.random()*TAU});
+      sparks(x, y, z, ((enemy ? 7 : 9) + 12*w + (crit ? 8 : 0))*(.4 + .6*crowd), {angle:f.angle || 0, spread:2.6, speed:[3.5, 9.5],
+        up:[1, 4.5], color:pal[4], to:pal[2], size:[.06, .11], k:1.1});
+      if (w > .5 && crowd > .4) ringWave(x, z, .4, 2*s, pal[2], .26, .6);
+      if (crit) {
+        spawn({x, y:y+.05, z, size:2.2, end:1, sprite:'spark8', color:'#fff7df', to:'#ffc35a', k:1.15, life:.26, fadeIn:.01, spin:4});
+        flashScreen('#ffd27a', .07);
+      }
+      if (f.wall) smoke(x, .25, z, 3, {color:'#7d7a78', cover:.3, size:[.4, .6], rise:[.3, .9]});
+      break;
+    }
+    case 'burst': {
+      flare(x, .7, z, r*1.3, pal, {sprite:'spark8', life:.2});
+      ringWave(x, z, r*.3, r*2.35, pal[2], .36, 1.1);
+      pool(x, z, r*3, pal[2], .45, .85);
+      sparks(x, .5, z, 12 + r*4, {color:pal[4], to:pal[2], speed:[4, 9], up:[1.5, 5]});
+      if (pal === FIRE) {
+        smoke(x, .4, z, 5, {color:'#3a2626', cover:.42, radius:[0, r*.5], size:[.7, 1.1]});
+        embers(x, .4, z, 10);
+      } else motes(x, .3, z, 10, {color:pal[3], radius:[0, r*.8], rise:[1.5, 3.2]});
+      break;
+    }
+    case 'trail': {
+      if (!Number.isFinite(f.toX)) break;
+      const dx = f.toX - x, dz = f.toZ - z, d = Math.hypot(dx, dz) || 1, ux = dx/d, uz = dz/d;
+      for (let i = 0; i < 3*budget; i++) {
+        const side = rand(-.45, .45);
+        spawn({x:f.toX - ux*rand(0, .5) + uz*side, y:rand(.35, 1.4), z:f.toZ - uz*rand(0, .5) - ux*side,
+          vx:-ux*rand(4, 7), vy:0, vz:-uz*rand(4, 7), life:rand(.16, .26), size:rand(.07, .12), end:.03,
+          sprite:'streak', mode:'s', stretch:.09, color:pal[4], to:pal[2], k:1, drag:5});
+      }
+      if (!enemy && f.radius > .3) smoke(f.toX, .18, f.toZ, 1, {color:'#a9b8bc', cover:.22, size:[.35, .55], rise:[.1, .4], out:[.1, .4]});
+      break;
+    }
+    case 'slash': {
+      if (enemy) break;
+      const spin = (f.sweep || 0) >= 6;
+      if (spin) {
+        ringWave(x, z, .6, r*2.5, pal[2], .42, 1);
+        ringWave(x, z, .3, r*1.7, pal[4], .3, .7, 'ring');
+        spawn({x, y:.9, z, size:r*1.4, end:r*2.2, sprite:'burst', color:pal[3], k:.55, life:.18, fadeIn:.01});
+        flashScreen(pal[3], .04);
+      } else if ((f.charge || 0) >= 2 || f.dash) {
+        ringWave(x, z, .4, r*1.3, pal[2], .25, .8);
+      }
+      break;
+    }
+    case 'bladeWind': {
+      const a = f.angle || 0, fx = Math.sin(a), fz = Math.cos(a);
+      spawn({x:x+fx*2.1, y:.17, z:z+fz*2.1, size:4.2, end:5.6, sprite:'fan', mode:'d', rot:a, color:'#fff2cf', to:'#f0b85c', k:.6, life:.24, fadeIn:.02, fade:1.5});
+      for (let i = 0; i < 16*budget; i++) {
+        const side = rand(-1, 1), speed = rand(5, 10);
+        spawn({x:x+fz*side*.8, y:rand(.4, 1.6), z:z-fx*side*.8, vx:-fx*speed+fz*side*3, vy:rand(-.2, .4), vz:-fz*speed-fx*side*3,
+          life:rand(.18, .3), size:rand(.06, .11), end:.02, sprite:'streak', mode:'s', stretch:.06, color:'#f4fbf7', to:'#b8d5ce', k:.9, drag:4});
+      }
+      flare(x+fx*.8, 1.05, z+fz*.8, 1.3, GOLD, {sprite:'flare', rot:-a*.2, k:.9});
+      break;
+    }
+    case 'summonSeal': {
+      const life = (f.duration || .5)*1.25;
+      spawn({x, y:.1, z, size:Math.min(1.8, r*.7), end:r*.4, sprite:'ray', mode:'r', aspect:5.5, color:pal[3], to:pal[2], k:.6, life, fadeIn:.18, fade:1.6});
+      motes(x, .2, z, 18, {color:pal[4], to:pal[2], radius:[r*.3, r*.9], rise:[1.5, 3.5], life:[.7, 1.2],
+        swirl:{x, z, w:2.4}, size:[.14, .26]});
+      if (pal === CYAN) {
+        for (let i = 0; i < 9*budget; i++) {
+          const a = Math.random()*TAU, d = rand(.3, r*.8);
+          spawn({x:x+Math.sin(a)*d, y:rand(.3, 1), z:z+Math.cos(a)*d, vx:Math.sin(a)*rand(.2, .8), vy:rand(1.2, 2.4), vz:Math.cos(a)*rand(.2, .8),
+            life:rand(.9, 1.4), size:rand(.32, .5), end:.2, sprite:'feather', color:'#f4fffb', to:pal[2], k:1.1, drag:1.5, gravity:-.5, spin:rand(-2.5, 2.5), fadeIn:.15});
+        }
+      } else {
+        sparks(x, .4, z, 10, {sprite:'spark4', mode:'b', color:pal[4], to:pal[2], speed:[.5, 2], up:[1.5, 3], gravity:-1, life:[.5, .8], size:[.25, .4], spin:3});
+      }
+      break;
+    }
+    case 'frost': {
+      if (f.persistent) break;
+      ringWave(x, z, .4, r*2.3, CYAN[3], .36, 1.1);
+      pool(x, z, r*2.6, CYAN[2], .5, .7);
+      flare(x, .7, z, 1.3, CYAN, {sprite:'spark8'});
+      for (let i = 0; i < 10*budget; i++) {
+        const a = Math.random()*TAU, speed = rand(1, 3.5);
+        spawn({x, y:rand(.3, .9), z, vx:Math.sin(a)*speed, vy:rand(.6, 2.2), vz:Math.cos(a)*speed, life:rand(.6, 1), size:rand(.26, .44), end:.12,
+          sprite:'snow', color:'#f3fdff', to:'#9fe6ff', k:1.15, drag:2.2, gravity:-.8, spin:rand(-2, 2), fadeIn:.05});
+      }
+      smoke(x, .2, z, 5, {color:'#d8f4ff', cover:.3, radius:[0, r*.6], size:[r*.45, r*.7], rise:[.2, .7], out:[.6, 1.6]});
+      sparks(x, .5, z, 10, {color:'#f3fdff', to:'#7fd8f0', speed:[2, 6], up:[1, 3.5], sprite:'shard', stretch:.02, size:[.12, .2]});
+      break;
+    }
+    case 'shock': {
+      const chain = Number.isInteger(f.link), tx = Number.isFinite(f.toX) ? f.toX : x, tz = Number.isFinite(f.toZ) ? f.toZ : z;
+      const target = chain ? [tx, tz] : [x, z];
+      flare(target[0], .95, target[1], chain ? 1.25 : 1, VIOLET, {spin:rand(-5, 5), k:chain ? 1.1 : .6});
+      sparks(target[0], .9, target[1], chain ? 8 : 6, {color:'#ffffff', to:VIOLET[2], speed:[3, 8], up:[1, 4], size:[.06, .1]});
+      ringWave(target[0], target[1], .3, chain ? 1.6 : r*2, VIOLET[2], .25, .9, 'ring');
+      break;
+    }
+    case 'steam':
+      smoke(x, .3, z, 8, {color:'#eef6f4', cover:.38, radius:[0, r*.6], size:[r*.5, r*.8], rise:[.8, 1.8], life:[.9, 1.4]});
+      break;
+    case 'fire':
+      if (f.persistent) break;
+      flames(x, z, 14, r, {rise:[2.5, 5]});
+      embers(x, .3, z, 10);
+      pool(x, z, r*2.6, FIRE[2], .5, .9);
+      break;
+    case 'water':
+      if (f.persistent) break;
+      sparks(x, .4, z, 12, {color:'#e6fbff', to:'#6cc4e0', speed:[1.5, 4.5], up:[2, 5], gravity:-14, size:[.07, .11], stretch:.03, k:1});
+      ringWave(x, z, .3, r*1.8, '#9fe3ff', .4, .7, 'ring');
+      smoke(x, .2, z, 2, {color:'#cfefff', cover:.25, size:[.4, .7]});
+      break;
+    case 'block':
+      spawn({x, y:.95, z, size:1.4, end:1.9, sprite:'hex', color:CYAN[4], to:CYAN[2], k:1.3, life:.22, fadeIn:.01, rot:f.angle || 0});
+      flare(x, .95, z, 1.1, CYAN);
+      sparks(x, .95, z, 10, {color:CYAN[4], to:CYAN[2], angle:f.angle || 0, spread:2, speed:[3, 7], size:[.06, .1]});
+      break;
+    case 'arrival': {
+      const boss = r > 1.5;
+      smoke(x, .1, z, boss ? 10 : 6, {color:'#251b33', cover:.55, radius:[0, r*.5], size:[.6, 1], rise:[.6, 1.6]});
+      motes(x, .2, z, boss ? 16 : 9, {color:'#d6c2ff', to:'#8a5ee0', radius:[0, r*.7], rise:[1.4, 3]});
+      ringWave(x, z, .3, r*2, '#a982ff', .4, .5, 'ring');
+      if (boss) spawn({x, y:.1, z, size:1.2, end:.6, sprite:'ray', mode:'r', aspect:5, color:'#c7a8ff', k:.9, life:.5, fadeIn:.2});
+      break;
+    }
+    case 'vanish': {
+      const boss = r > 1.4, glow = boss ? GOLD : VIOLET;
+      smoke(x, .3, z, boss ? 10 : 5, {color:'#2a2136', cover:.5, radius:[0, .4], size:[.5, .8], rise:[.8, 1.8]});
+      motes(x, .4, z, boss ? 24 : 10, {color:'#fff6e0', to:glow[2], radius:[0, .5], rise:[1.6, 3.6], life:[.7, 1.2]});
+      flare(x, .9, z, boss ? 2.6 : 1.2, glow, {sprite:'cross', life:boss ? .5 : .3, end:1.1, rot:0});
+      if (boss) {
+        spawn({x, y:1, z, size:5, end:8, sprite:'sun', color:'#fff3d0', to:'#ffb84a', k:1.4, life:.7, fadeIn:.05, spin:.4});
+        spawn({x, y:.1, z, size:1.8, end:1, sprite:'ray', mode:'r', aspect:5, color:'#fff0c4', k:1.1, life:.9, fadeIn:.1});
+        flashScreen('#fff0c4', .22);
+      }
+      break;
+    }
+    case 'hooves':
+      smoke(x, .14, z, 2, {color:f.color || '#caa28a', cover:.28, size:[.3, .5], rise:[.1, .5], out:[.2, .8], life:[.4, .6]});
+      break;
+  }
+}
+
+function frame(f, st, dt) {
+  const pal = lightPalette(f), x = f.x, z = f.z, r = f.radius || 1, p = clamp(f.progress);
+  st.age += dt;
+  switch (f.type) {
+    case 'slash': {
+      const q = strokeShape(f);
+      if (q.head <= q.tail || q.p > .78) break;
+      const spin = (f.sweep || 0) >= 6, at = slashPoint(f, q, q.head, q.reach);
+      const rate = (q.hero ? (spin ? 150 : 55*(1 + q.charge*.6)) : 14)*budget;
+      const n = Math.floor(st.carry = (st.carry || 0) + rate*dt); st.carry -= n;
+      const origin = (f.angle || 0) - q.direction*q.sweep*.5, heading = origin + q.direction*q.sweep*q.head + q.direction*Math.PI/2;
+      for (let i = 0; i < n; i++) {
+        const out = rand(.3, 1), speed = rand(3, spin ? 10 : 7);
+        const a = heading + (Math.random()-.5)*.9;
+        spawn({x:at[0], y:at[1], z:at[2], vx:Math.sin(a)*speed + Math.sin(heading - q.direction*Math.PI/2)*out*2,
+          vy:rand(.5, 3), vz:Math.cos(a)*speed + Math.cos(heading - q.direction*Math.PI/2)*out*2,
+          life:rand(.18, .38), size:rand(.06, .11), end:.02, sprite:'streak', mode:'s', stretch:.04,
+          color:pal[4], to:pal[2], k:1.4, gravity:-9, drag:2.6, floor:.14});
+        if (q.hero && Math.random() < .35) spawn({x:at[0], y:at[1], z:at[2], vx:rand(-.5, .5), vy:rand(.2, 1), vz:rand(-.5, .5),
+          life:rand(.25, .45), size:rand(.18, .3), end:.05, sprite:'spark4', color:pal[4], to:pal[3], k:1.2, spin:rand(-4, 4), drag:2});
+      }
+      break;
+    }
+    case 'starfall': {
+      const remaining = strikePhase(f, .73);
+      if (remaining > 0) {
+        const y = .24 + 4.65*clamp(remaining/.72)**1.04;
+        const n = Math.floor(st.carry = (st.carry || 0) + 45*budget*dt); st.carry -= n;
+        for (let i = 0; i < n; i++) spawn({x:x+rand(-.4, .4), y:y+rand(0, .8), z:z+rand(-.4, .4), vx:rand(-1, 1), vy:rand(.5, 2), vz:rand(-1, 1),
+          life:rand(.3, .55), size:rand(.16, .3), end:.04, sprite:Math.random() < .5 ? 'spark4' : 'mote', color:pal[4], to:pal[2], k:.8, drag:2, spin:rand(-4, 4)});
+      } else if (!st.hit) {
+        st.hit = true;
+        const big = Math.min(1.6, .55 + r*.32);
+        spawn({x, y:.8, z, size:Math.min(5, r*1.9), end:Math.min(7, r*2.8), sprite:'sun', color:pal[3], to:pal[2], k:.45, life:.42, fadeIn:.01, spin:.6});
+        flare(x, .9, z, Math.min(2.2, r*.6), pal, {sprite:'spark8', life:.3, spin:2, k:.6});
+        ringWave(x, z, .5, r*2.5, pal[2], .42, 1.1);
+        ringWave(x, z, .2, r*1.6, pal[4], .3, .8, 'ring');
+        pool(x, z, r*2.8, pal[2], .6, .45);
+        spawn({x, y:.05, z, size:Math.min(1.7, r*.5), end:.5, sprite:'ray', mode:'r', aspect:4.8, color:pal[4], to:pal[2], k:.7, life:.5, fadeIn:.01, fade:1.4});
+        for (let i = 0; i < 18*big*budget; i++) {
+          // Star sparkles leap from the rim of the blast, not from one hot point.
+          const a = Math.random()*TAU, d = r*rand(.25, .8), speed = rand(1, 3.5);
+          spawn({x:x+Math.sin(a)*d, y:rand(.3, .9), z:z+Math.cos(a)*d, vx:Math.sin(a)*speed, vy:rand(3, 6.5), vz:Math.cos(a)*speed,
+            life:rand(.55, .9), size:rand(.22, .38), end:.05, sprite:'spark4', color:pal[4], to:pal[2], k:.75, gravity:-8, drag:1.2, spin:rand(-5, 5), fadeIn:.05, floor:.14});
+        }
+        sparks(x, .4, z, 12*big, {color:'#ffffff', to:pal[2], speed:[5, 11], up:[1, 4], size:[.06, .1], k:.9});
+        smoke(x, .2, z, 5, {color:pal[0], cover:.35, radius:[r*.2, r*.7], size:[.7, 1.1], out:[1, 2.5], rise:[.2, .8]});
+        flashScreen(pal[3], .05 + .04*big);
+      }
+      break;
+    }
+    case 'eruption': case 'judgment': {
+      if (f.fissure) { fissureFrame(f, st, dt, pal); break; }
+      const remaining = strikePhase(f, .02);
+      if (remaining > 0) break;
+      const phase = clamp(-remaining/Math.max(.05, 1-p-remaining));
+      if (!st.hit) {
+        st.hit = true;
+        flare(x, .8, z, Math.min(2.2, r*.6), FIRE, {sprite:'spark8', life:.22, k:.8});
+        ringWave(x, z, .3, r*2.4, FIRE[2], .38, 1.05);
+        spawn({x, y:.135, z, size:r*1.9, end:r*2.1, sprite:'scorch', mode:'d', color:'#140a0a', cover:.55, life:1.6, fadeIn:.05, fade:.8, rot:Math.random()*TAU});
+        embers(x, .3, z, 14 + r*4, {speed:[1, 4], up:[3, 7]});
+        smoke(x, 1.6, z, 3 + r, {color:'#2d1f1f', cover:.38, radius:[0, r*.4], size:[.8, 1.2], rise:[1, 2]});
+        flashScreen('#ffb46b', .04 + .02*r);
+      }
+      if (phase < .85) {
+        const rate = Math.min(140, 50 + r*30)*budget*(1 - phase*.7);
+        const n = Math.floor(st.carry = (st.carry || 0) + rate*dt); st.carry -= n;
+        flames(x, z, n/Math.max(budget, .01), r, {size:[.38*Math.sqrt(r), .7*Math.sqrt(r)], rise:[3, 6.2]});
+        if (Math.random() < dt*26) embers(x, .4, z, 1, {speed:[.5, 2], up:[3, 7]});
+        if (Math.random() < dt*6) smoke(x, 2.2, z, 1, {color:'#2a1d1d', cover:.3, radius:[0, r*.4], size:[.7, 1], rise:[1, 2]});
+      }
+      break;
+    }
+    case 'arrowfall': {
+      const count = f.evolved ? 7 : 5;
+      st.prev ||= [];
+      for (let j = 0; j < count; j++) {
+        const t = (p*(f.duration || .72)/.24 + .25 + j*.025) % 1;
+        const prev = st.prev[j];
+        if (prev !== undefined && t < prev - .3) {
+          const a = j*2.40, d = r*Math.sqrt((j+.5)/count), [tx, , tz] = point(x, 0, z, d, a);
+          flare(tx, .5, tz, .8, pal, {life:.14, k:.7});
+          ringWave(tx, tz, .2, 1.4, pal[3], .25, .7, 'ring');
+          sparks(tx, .3, tz, 6, {color:pal[4], to:pal[2], speed:[1.5, 4], up:[2, 4.5], size:[.06, .09]});
+        }
+        st.prev[j] = t;
+      }
+      break;
+    }
+    case 'aegis': break;
+  }
+}
+
+function fissureFrame(f, st, dt, pal) {
+  const remaining = strikePhase(f, .25);
+  if (remaining > 0) return;
+  const lift = Math.sin(Math.PI*clamp(-remaining/(1-f.strikeAt/f.duration)));
+  const a = f.angle || 0, fx = Math.sin(a), fz = Math.cos(a);
+  if (!st.hit) {
+    st.hit = true;
+    const x = f.x, z = f.z;
+    flare(x, .6, z, 1.6, FIRE, {sprite:'spark8'});
+    ringWave(x, z, .3, (f.radius || 1.6)*2, FIRE[2], .34, 1.1);
+    spawn({x, y:.135, z, size:2.4, end:2.6, sprite:'scorch', mode:'d', color:'#140a0a', cover:.6, life:1.8, fadeIn:.04, fade:.8, rot:a, aspect:1.3});
+    for (let i = 0; i < 9*budget; i++) {
+      const side = rand(-1, 1), speed = rand(1.5, 4);
+      spawn({x:x+fz*side*.4, y:.3, z:z-fx*side*.4, vx:fz*side*speed+rand(-1, 1), vy:rand(4, 8), vz:-fx*side*speed+rand(-1, 1),
+        life:rand(.6, .9), size:rand(.16, .3), end:.12, sprite:'debris', color:'#4a3439', cover:.95, gravity:-18, drag:.6, floor:.15, spin:rand(-9, 9), fade:.4});
+    }
+    embers(x, .3, z, 20, {speed:[1, 3.5], up:[4, 8.5], gravity:-7});
+    smoke(x, .2, z, 4, {color:'#5c4646', cover:.4, size:[.6, 1], out:[.8, 2], rise:[.4, 1.2]});
+    flashScreen('#ffa25a', .05);
+  }
+  if (lift > .15) {
+    const n = Math.floor(st.carry = (st.carry || 0) + 30*budget*dt); st.carry -= n;
+    for (let i = 0; i < n; i++) {
+      const u = rand(-1, 1)*1.1;
+      embers(f.x + fx*u, .3, f.z + fz*u, 1, {speed:[.2, 1.2], up:[2, 5]});
+    }
+  }
+}
+
+function persistent(f, dt) {
+  if (!(dt > 0)) return;
+  const r = f.radius || 1;
+  if (f.type === 'fire') {
+    if (Math.random() < dt*(8 + r*6)*budget) flames(f.x, f.z, 1, r, {size:[.35, .6], rise:[1.6, 3], life:[.3, .5], spread:.85});
+    if (Math.random() < dt*5) embers(f.x, .3, f.z, 1, {speed:[.2, 1], up:[2, 4]});
+  } else if (f.type === 'frost' && Math.random() < dt*3) {
+    motes(f.x, .2, f.z, 1, {color:'#e8fbff', radius:[0, r], rise:[.2, .6], sprite:'snow', size:[.18, .28], spin:1});
+  } else if (f.type === 'shock' && Math.random() < dt*10) {
+    const a = Math.random()*TAU, d = Math.random()*r;
+    flare(f.x+Math.sin(a)*d, .3, f.z+Math.cos(a)*d, .6, VIOLET, {life:.08});
+  }
+}
+
+// Projectiles -------------------------------------------------------------------
+const shotHeight = f => f.type === 'crescent' ? 1.08 : .96;
+function trackShot(f, time, dt) {
+  let tr = trails.get(f.id);
+  const y = shotHeight(f);
+  if (!tr) {
+    tr = {id:f.id, pts:[], start:[f.x, f.z], gone:0};
+    trails.set(f.id, tr);
+    const pal = lightPalette(f);
+    if (f.side !== 'enemy') spawn({x:f.x, y, z:f.z, size:f.type === 'crescent' ? 1.8 : .9, end:.4, sprite:'glow', color:pal[3], k:1.2, life:.12, fadeIn:.01});
+  }
+  Object.assign(tr, {x:f.x, y, z:f.z, type:f.type, color:f.color, side:f.side, radius:f.radius || .25,
+    angle:f.angle || 0, evolved:f.evolved, water:f.water, needle:f.needle, fragment:f.fragment, seen:time});
+  const end = tr.pts[tr.pts.length-1];
+  if (!end || Math.hypot(f.x-end[0], f.z-end[2]) > .1) { tr.pts.push([f.x, y, f.z, time]); if (tr.pts.length > 26) tr.pts.shift(); }
+  if (!(dt > 0)) return;
+  const pal = lightPalette(f), a = tr.angle, sx = Math.cos(a), sz = -Math.sin(a);
+  if (f.side === 'enemy') {
+    if (Math.random() < dt*12) motes(f.x, y-.1, f.z, 1, {color:RED[3], to:RED[2], radius:[0, .15], rise:[.1, .5], life:[.25, .4], size:[.12, .2]});
+    return;
+  }
+  if (f.type === 'crescent') {
+    const span = 2.1*tr.radius, rate = (26 + 40*tr.radius)*budget;
+    const n = Math.floor(tr.carry = (tr.carry || 0) + rate*dt); tr.carry -= n;
+    for (let i = 0; i < n; i++) {
+      const u = rand(-1, 1), back = (1-u*u)*.25 - .55*u*u;
+      spawn({x:f.x + sx*u*span - Math.sin(a)*back*tr.radius, y:y+rand(-.1, .15), z:f.z + sz*u*span - Math.cos(a)*back*tr.radius,
+        vx:-Math.sin(a)*rand(.5, 2), vy:rand(-.2, .8), vz:-Math.cos(a)*rand(.5, 2), life:rand(.25, .5), size:rand(.16, .32), end:.03,
+        sprite:Math.random() < .55 ? 'spark4' : 'mote', color:pal[4], to:pal[2], k:1.3, drag:2.5, spin:rand(-5, 5)});
+    }
+  } else {
+    const rate = (f.type === 'arrow' ? 26 : 34)*budget;
+    const n = Math.floor(tr.carry = (tr.carry || 0) + rate*dt); tr.carry -= n;
+    for (let i = 0; i < n; i++) spawn({x:f.x+rand(-.08, .08), y:y+rand(-.08, .08), z:f.z+rand(-.08, .08), vx:rand(-.4, .4), vy:rand(-.1, .6), vz:rand(-.4, .4),
+      life:rand(.2, .4), size:rand(.1, .2), end:.02, sprite:f.water ? 'dot' : 'mote', color:f.water ? '#e6fbff' : pal[4], to:pal[2], k:1.1, drag:2, gravity:f.water ? -4 : 0});
+    if (isFire(f) && Math.random() < dt*20) embers(f.x, y, f.z, 1, {speed:[.2, 1], up:[.5, 2]});
+  }
+}
+function finishShot(tr) {
+  const pal = lightPalette(tr);
+  if (tr.side === 'enemy') { flare(tr.x, tr.y, tr.z, .7, RED, {life:.12}); return; }
+  if (tr.type === 'crescent') {
+    flare(tr.x, tr.y, tr.z, 1.2 + tr.radius*1.6, pal, {sprite:'spark8', life:.22});
+    sparks(tr.x, tr.y, tr.z, 8 + tr.radius*10, {sprite:'spark4', mode:'b', color:pal[4], to:pal[2], speed:[1, 4], up:[0, 2.5], gravity:-3, life:[.3, .55], size:[.18, .32], spin:5});
+  } else {
+    flare(tr.x, tr.y, tr.z, .8 + tr.radius, pal, {life:.13});
+    sparks(tr.x, tr.y, tr.z, 5, {color:pal[4], to:pal[2], speed:[1.5, 4], up:[.5, 2.5], size:[.05, .08]});
+  }
+}
+
+function heroFx(hero, time, dt) {
+  const pal = weaponLight[hero.weapon] || GOLD;
+  const anchor = hero$.anchor;
+  anchor.x = hero.x; anchor.z = hero.z; anchor.y = hero.mounted ? 1.7 : 1.0;
+  const c = clamp(hero.charge);
+  if (c > .04 && dt > 0) {
+    const n = Math.floor(hero$.carry = (hero$.carry || 0) + (18 + 55*c)*budget*dt); hero$.carry -= n;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random()*TAU, d = rand(1.3, 2.3);
+      spawn({x:hero.x+Math.sin(a)*d, y:rand(.2, 1.9), z:hero.z+Math.cos(a)*d, vx:Math.cos(a)*1.5, vy:0, vz:-Math.sin(a)*1.5,
+        life:rand(.35, .5), size:rand(.12, .22), end:.05, sprite:'mote', color:GOLD[4], to:GOLD[2], k:1.3, pull:anchor, drag:3.5, fadeIn:.3});
+    }
+  }
+  const tier = c >= .995 ? 3 : c >= .643 ? 2 : c >= .286 ? 1 : 0;
+  if (c < .04) hero$.tier = 0;
+  else if (tier > hero$.tier) {
+    hero$.tier = tier;
+    ringWave(hero.x, hero.z, .5, 2.2 + tier*.6, GOLD[2], .3, .8 + tier*.2);
+    flare(hero.x, anchor.y, hero.z, .9 + tier*.45, GOLD, {sprite:tier === 3 ? 'spark8' : 'spark4', life:.22});
+    motes(hero.x, .3, hero.z, 5 + tier*4, {color:GOLD[4], to:GOLD[2], radius:[.3, .9], rise:[2, 4]});
+    if (tier === 3) flashScreen('#ffd27a', .05);
+  }
+  if (hero.attackStage === 'strike' && hero$.stage !== 'strike' && hero.strikeCharge >= 2 && !hero.skillPose) {
+    const a = hero.angle || 0, fx = Math.sin(a), fz = Math.cos(a), big = hero.strikeCharge === 3;
+    spawn({x:hero.x+fx*1.9, y:.17, z:hero.z+fz*1.9, size:big ? 4.2 : 3.3, end:big ? 5.4 : 4.2, sprite:'fan', mode:'d', rot:a,
+      color:'#fff6dc', to:GOLD[2], k:big ? .62 : .45, life:.28, fadeIn:.01, fade:1.4});
+    sparks(hero.x+fx*.9, 1, hero.z+fz*.9, big ? 26 : 14, {angle:a, spread:1.3, color:'#ffffff', to:GOLD[2], speed:[6, 13], up:[.5, 3], size:[.07, .12]});
+    flare(hero.x+fx*1.2, 1.05, hero.z+fz*1.2, big ? 1.8 : 1.3, GOLD, {sprite:'flare', rot:0, k:.9});
+    if (big) flashScreen('#ffe2a8', .08);
+  }
+  hero$.stage = hero.attackStage;
+  if (hero.skillPose && hero.skillPose !== hero$.pose && hero.attackStage === 'gather') {
+    spawn({x:hero.x, y:.16, z:hero.z, size:1.2, end:3.2, sprite:'rune', mode:'d', color:pal[3], to:pal[2], k:.65, life:.45, fadeIn:.04, spin:2.5});
+    motes(hero.x, .2, hero.z, 10, {color:pal[4], to:pal[2], radius:[.4, 1.1], rise:[2, 4], life:[.4, .7]});
+  }
+  hero$.pose = hero.attackStage === 'gather' || hero.attackStage === 'strike' ? hero.skillPose : 0;
+  const aegis = hero.aegisUntil > time;
+  if (aegis && !hero$.aegis) {
+    if (hero.weapon === 'greatsword') {
+      ringWave(hero.x, hero.z, .6, 7.4, FIRE[2], .42, 1);
+      for (let i = 0; i < 22*budget; i++) {
+        const a = i/22*TAU + rand(-.1, .1), speed = rand(6, 9);
+        spawn({x:hero.x+Math.sin(a)*.6, y:.25, z:hero.z+Math.cos(a)*.6, vx:Math.sin(a)*speed, vy:rand(.6, 1.6), vz:Math.cos(a)*speed,
+          life:rand(.32, .46), size:rand(.55, .8), end:1.1, sprite:'flame', aspect:1.4, rot:0, color:'#ffd88a', to:'#ff3a12', k:.75, drag:3.2, gravity:2, fadeIn:.08});
+      }
+      embers(hero.x, .4, hero.z, 18, {speed:[2, 6], up:[2, 5]});
+      flashScreen('#ff9c55', .08);
+    } else {
+      ringWave(hero.x, hero.z, .4, 3, GOLD[3], .32, 1);
+      sparks(hero.x, 1, hero.z, 10, {sprite:'spark4', mode:'b', color:GOLD[4], to:GOLD[2], speed:[1, 3], up:[1, 2.5], gravity:-2, size:[.2, .32], spin:4});
+    }
+  }
+  hero$.aegis = aegis;
+  if (aegis && dt > 0 && Math.random() < dt*18*budget) {
+    const a = Math.random()*TAU;
+    spawn({x:hero.x+Math.sin(a)*1.25, y:rand(.3, 1.9), z:hero.z+Math.cos(a)*1.25, vy:rand(.2, .7), life:rand(.4, .7), size:rand(.14, .24), end:.04,
+      sprite:Math.random() < .4 ? 'spark4' : 'mote', color:GOLD[4], to:hero.weapon === 'greatsword' ? FIRE[2] : GOLD[2], k:1.2,
+      swirl:{x:hero.x, z:hero.z, w:2.6}, spin:3});
+  }
+}
+
+export function stepFx(fx, time, hero, actors = [], quality = 1) {
+  budget = quality; impacts = 0;
+  if (last === null || time < last - 1e-6 || time - last > 2) {
+    clearParticles(); trails.clear(); last = time;
+    hero$.tier = 0; hero$.stage = null; hero$.aegis = false; hero$.pose = 0;
+  }
+  const dt = Math.min(.1, Math.max(0, time - last)); last = time;
+  const live = new Set();
+  for (const f of Array.isArray(fx) ? fx : []) {
+    if (!Number.isFinite(f.x) || !Number.isFinite(f.z)) continue;
+    if (f.shot) { live.add(f.id); trackShot(f, time, dt); continue; }
+    if (f.persistent) { persistent(f, dt); continue; }
+    let st = memory.get(f);
+    if (!st) { st = {age:0}; memory.set(f, st); begin(f); }
+    if (dt > 0) frame(f, st, dt);
+  }
+  for (const [id, tr] of trails) {
+    if (live.has(id)) continue;
+    if (!tr.gone) { tr.gone = time; finishShot(tr); }
+    if (time - tr.gone > .22) trails.delete(id);
+  }
+  if (hero) heroFx(hero, time, dt);
+  if (dt > 0) for (const a of actors) if (a.ally && a.hp > 0 && Math.random() < dt*12*budget)
+    motes(a.x, .7, a.z, 1, {color:CYAN[4], to:CYAN[2], radius:[0, .3], rise:[.4, 1.2], size:[.12, .2], life:[.4, .7]});
+  flash[3] *= Math.exp(-dt*9);
+  stepParticles(dt);
+}
+
+// Drawing ---------------------------------------------------------------------
+function slashPoint(f, q, u, radius, dy = 0) {
+  const origin = (f.angle || 0) - q.direction*q.sweep*.5;
+  const spin = (f.sweep || 0) >= 6;
+  const strong = q.hero && (f.skill || q.charge || f.dash);
+  const rise = spin ? .62 + .32*Math.sin(u*Math.PI*2 + .6) + .1*u :
+    q.height + .76*u + (strong ? 1.26 : .16)*Math.sin(u*Math.PI) + (f.combo === 3 ? .92*u*u : 0);
+  const scale = q.hero ? (f.modelScale || 1) : 1;
+  return point(f.x, (rise + dy)*scale + (spin && f.mounted ? .9 : 0), f.z, radius, origin + q.direction*q.sweep*u);
+}
+function slashBand(sb, f) {
+  const q = strokeShape(f), pal = lightPalette(f);
+  if (q.head <= q.tail) return;
+  const spin = (f.sweep || 0) >= 6, enemy = !q.hero;
+  const tail = spin ? Math.max(0, q.head - .55) : q.tail, section = q.head - tail;
+  if (section <= .002) return;
+  const steps = spin ? 30 : 20;
+  const fade = Math.pow(1 - q.p, enemy ? 1.2 : .7)*(enemy ? .5 : 1);
+  const power = (spin ? .95 : .8) + q.charge*.12 + (f.dash ? .15 : 0);
+  const reach = q.reach*(f.blade ? 1 : 1.02);
+  const wide = Math.min(reach*.45, (.4 + q.weight*.55 + q.charge*.2)*(spin ? 1.25 : 1));
+  const outer = [], inner = [], edge = [], edgeIn = [], glow = [], hot = [], dim = [];
+  for (let i = 0; i <= steps; i++) {
+    const u = tail + section*i/steps, s = i/steps;
+    const swell = Math.pow(Math.sin(Math.min(1, s*1.08)*Math.PI*.5 + .02), .7);
+    const w = wide*(.35 + .65*swell);
+    outer.push(slashPoint(f, q, u, reach + .06));
+    inner.push(slashPoint(f, q, u, Math.max(.15, reach - w), -.08*w));
+    edge.push(slashPoint(f, q, u, reach + .1, .02));
+    edgeIn.push(slashPoint(f, q, u, reach - .16 - .1*swell, 0));
+    const env = Math.pow(s, 1.5)*fade;
+    glow.push(lit(pal[2], .85*power*env));
+    dim.push(shade(pal[0], .2*env));
+    hot.push(lit(pal[4], 1.05*power*Math.pow(s, 2.2)*fade));
+  }
+  if (!enemy) sb.band(outer, inner, dim, 'slash');
+  sb.band(outer, inner, glow, 'slash');
+  sb.band(edge, edgeIn, hot, 'trail');
+  if (spin) {
+    // A faint outer wake and a floor arc complete the turn.
+    const wake = [], wakeIn = [], cols = [];
+    for (let i = 0; i <= 24; i++) {
+      const u = tail + section*i/24 - .12, s = i/24;
+      wake.push(slashPoint(f, q, u, reach*1.12 + .2, .25));
+      wakeIn.push(slashPoint(f, q, u, reach*.9, .2));
+      cols.push(lit(pal[3], .55*Math.pow(s, 1.2)*fade));
+    }
+    sb.band(wake, wakeIn, cols, 'trail');
+  }
+}
+function lightning(sb, f, t) {
+  const p = clamp(f.progress), chain = Number.isInteger(f.link);
+  const tx = Number.isFinite(f.toX) ? f.toX : f.x, tz = Number.isFinite(f.toZ) ? f.toZ : f.z;
+  const len = Math.hypot(tx-f.x, tz-f.z), arms = len > .16 ? 1 : 5, r = sat(f.radius || 1, .2, 5);
+  const reveal = chain ? clamp((p - .035*f.link)*8) : 1;
+  const slot = Math.floor(t*28);
+  const fade = (1-p)**.8;
+  for (let arm = 0; arm < arms; arm++) {
+    const seedBase = slot*13.1 + (chain ? f.link*7.7 : 0) + arm*3.3 + f.x*5.1;
+    const a = TAU*arm/arms + .4*Math.sin(seedBase);
+    const ex = len > .16 ? tx : f.x + Math.sin(a)*r, ez = len > .16 ? tz : f.z + Math.cos(a)*r;
+    const dir = Math.atan2(ex-f.x, ez-f.z), px = Math.cos(dir), pz = -Math.sin(dir);
+    const pts = [];
+    const segments = 10;
+    for (let i = 0; i <= segments; i++) {
+      const k = Math.min(i/segments, reveal), wave = Math.sin(Math.PI*k);
+      const j = (Math.sin(seedBase + i*12.9898)*43758.5453 % 1);
+      const jig = (j - Math.floor(j) - .5)*wave*(.55 + r*.1);
+      pts.push([f.x + (ex-f.x)*k + px*jig, .95 + wave*.35 + jig*.3, f.z + (ez-f.z)*k + pz*jig]);
+      if (k >= reveal) break;
+    }
+    if (pts.length < 2) continue;
+    sb.ribbon(pts, .7, lit(VIOLET[2], 1.1*fade), 'bolt');
+    sb.ribbon(pts, .2, lit('#ffffff', 1.4*fade), 'bolt');
+    if (pts.length > 4 && arms === 1) {
+      const from = pts[3], side = (Math.sin(seedBase*1.7) > 0 ? 1 : -1);
+      const branch = [from, [from[0]+px*side*.6 + (ex-f.x)*.08, from[1]-.25, from[2]+pz*side*.6 + (ez-f.z)*.08],
+        [from[0]+px*side*1.0 + (ex-f.x)*.14, from[1]-.45, from[2]+pz*side*1.0 + (ez-f.z)*.14]];
+      sb.ribbon(branch, .32, lit(VIOLET[3], .8*fade), 'bolt');
+    }
+  }
+}
+function crescentHead(sb, tr, x, z, k, scale) {
+  const pal = lightPalette(tr), a = tr.angle, r = tr.radius*scale;
+  const fx = Math.sin(a), fz = Math.cos(a), sx = Math.cos(a), sz = -Math.sin(a);
+  const hw = 2.25*r, hd = 1.25*r, tilt = .5;
+  const ux = sx*hw, uz = sz*hw, vx = fx*hd*Math.cos(tilt), vy = hd*Math.sin(tilt), vz = fz*hd*Math.cos(tilt);
+  sb.plane(x, 1.07, z, ux*1.1, 0, uz*1.1, vx*1.1, vy*1.1, vz*1.1, 'crescent', shade(pal[0], .22*k));
+  sb.plane(x, 1.08, z, ux*1.25, 0, uz*1.25, vx*1.3, vy*1.3, vz*1.3, 'crescent', lit(pal[2], .55*k));
+  sb.plane(x, 1.08, z, ux, 0, uz, vx, vy, vz, 'crescent', lit(pal[2], .75*k));
+  sb.plane(x+fx*.05*r, 1.1, z+fz*.05*r, ux*.86, 0, uz*.86, vx*.8, vy*.8, vz*.8, 'crescent', lit(pal[3], .45*k));
+}
+function drawShots(sb, time) {
+  for (const tr of trails.values()) {
+    const gone = tr.gone ? clamp(1 - (time - tr.gone)/.22) : 1;
+    if (gone <= 0) continue;
+    const pal = lightPalette(tr), enemy = tr.side === 'enemy';
+    const window = tr.type === 'crescent' ? .2 : enemy ? .12 : .15;
+    const pts = [], cols = [], widths = [];
+    const width = tr.type === 'crescent' ? 1.1*tr.radius*2.2 : enemy ? .32 : tr.type === 'arrow' ? .34 : .5 + tr.radius*.6;
+    for (const q of tr.pts) {
+      const age = time - q[3];
+      if (age > window) continue;
+      const s = 1 - age/window;
+      pts.push(q); cols.push(lit(enemy ? RED[2] : pal[2], (enemy ? .7 : 1.1)*s*s*gone)); widths.push(width*(.35 + .65*s));
+    }
+    if (!tr.gone) { pts.push([tr.x, tr.y, tr.z]); cols.push(lit(enemy ? RED[3] : pal[3], (enemy ? .8 : 1.2))); widths.push(width); }
+    if (pts.length > 1 && tr.type !== 'crescent') sb.ribbon(pts, widths, cols, 'trail');
+    if (tr.gone) continue;
+    if (tr.type === 'crescent') {
+      // Afterimages trail the blade of light along its straight flight.
+      const travelled = Math.hypot(tr.x - tr.start[0], tr.z - tr.start[1]), step = .42 + .5*tr.radius;
+      for (let k = 4; k >= 1; k--) {
+        if (travelled < k*step) continue;
+        crescentHead(sb, tr, tr.x - Math.sin(tr.angle)*k*step, tr.z - Math.cos(tr.angle)*k*step, .42*Math.pow(.62, k-1), 1 - .06*k);
+      }
+      crescentHead(sb, tr, tr.x, tr.z, 1, 1);
+      sb.billboard(tr.x, 1.1, tr.z, 2.6*tr.radius + .6, 'glow', lit(pal[2], .32));
+    } else if (enemy) {
+      sb.billboard(tr.x, tr.y, tr.z, .95, 'glow', lit(RED[2], .9));
+      sb.billboard(tr.x, tr.y, tr.z, .45, 'orb', lit(RED[3], 1.1));
+    } else if (tr.type === 'arrow') {
+      const fx = Math.sin(tr.angle), fz = Math.cos(tr.angle);
+      sb.axial(tr.x - fx*.35, tr.y, tr.z - fz*.35, fx, 0, fz, .75, .16, 'streak', lit(tr.water ? CYAN[3] : pal[3], 1.3));
+      sb.billboard(tr.x + fx*.3, tr.y, tr.z + fz*.3, .75, 'glow', lit(pal[2], .7));
+    } else {
+      const R = Math.max(.12, Math.min(.3, tr.radius*.8));
+      sb.billboard(tr.x, tr.y, tr.z, R*5.5, 'glow', lit(pal[2], .85));
+      sb.billboard(tr.x, tr.y, tr.z, R*3.2, 'orb', lit(pal[3], 1.25));
+      sb.billboard(tr.x, tr.y, tr.z, R*4.6, 'spark4', lit(pal[4], .8), time*7 + tr.id);
+    }
+  }
+}
+
+function drawOne(sb, f, t) {
+  const pal = lightPalette(f), x = f.x, z = f.z, r = f.radius || 1, p = clamp(f.progress);
+  switch (f.type) {
+    case 'slash': slashBand(sb, f); break;
+    case 'shock': lightning(sb, f, t); break;
+    case 'ring': {
+      if (f.side === 'enemy') break;
+      const k = .35 + .45*p;
+      sb.decal(x, .16, z, r*2/.82, 'ring', lit(f.color || GOLD[2], k*.8), 0);
+      break;
+    }
+    case 'starfall': {
+      const remaining = strikePhase(f, .73), after = Math.max(0, -remaining);
+      const open = clamp(p*4), close = clamp(1 - after*3.2);
+      const k = open*close;
+      if (k > .01) {
+        sb.decal(x, .165, z, r*2.35, 'seal', lit(pal[2], .62*k), t*.7);
+        sb.decal(x, .17, z, r*1.35, 'halo', lit(pal[3], .42*k), -t*1.1);
+        sb.decal(x, .15, z, r*2.8, 'glow', lit(pal[2], .16*k), 0);
+      }
+      if (remaining > 0) {
+        const y = .24 + 4.65*clamp(remaining/.72)**1.04, size = .7 + Math.min(1.2, r*.3);
+        sb.axial(x, y + 2.2*size*.9, z, 0, -1, 0, 2.2*size, size*.5, 'comet', lit(pal[3], .6));
+        sb.billboard(x, y, z, size*2.6, 'glow', lit(pal[2], .4));
+        sb.billboard(x, y, z, size*2, 'spark8', lit(pal[4], .62), t*3);
+        sb.billboard(x, y, z, size*1.1, 'orb', lit(pal[4], .9));
+      }
+      break;
+    }
+    case 'eruption': case 'judgment': {
+      if (f.fissure) {
+        const remaining = strikePhase(f, .25), hit = clamp(-remaining/(1 - f.strikeAt/f.duration)), lift = Math.sin(Math.PI*hit);
+        const a = f.angle || 0, fx = Math.sin(a), fz = Math.cos(a), sx = Math.cos(a), sz = -Math.sin(a);
+        if (remaining > 0) {
+          sb.decal(x, .16, z, 1.4, 'glow', lit(FIRE[2], .5*(1 - remaining*2)), a, 2.6);
+          break;
+        }
+        const pts = [];
+        for (let i = 0; i <= 12; i++) {
+          const u = i/12, along = (u - .5)*2.6, seam = .19*Math.sin(8*u + f.z);
+          pts.push([x + fx*along + sx*seam, .16, z + fz*along + sz*seam]);
+        }
+        sb.ribbon(pts, .55 + .4*lift, lit(FIRE[2], 1.3*(.35 + .65*lift)), 'trail', 'flat');
+        sb.ribbon(pts, .16 + .12*lift, lit(FIRE[4], 1.4*(.3 + .7*lift)), 'trail', 'flat');
+        sb.decal(x, .15, z, 2.6, 'glow', lit(FIRE[2], .4*lift + .08), a, 4);
+        break;
+      }
+      const remaining = strikePhase(f, .02);
+      if (remaining > 0) { sb.decal(x, .16, z, r*2.2, 'ring', lit(FIRE[2], .4), 0); break; }
+      const phase = clamp(-remaining/Math.max(.05, 1 - p - remaining));
+      const lift = Math.sin(Math.PI*Math.min(1, phase*1.1))**.63;
+      sb.decal(x, .15, z, r*3, 'glow', lit(FIRE[2], .42*(1 - phase)), 0);
+      sb.decal(x, .16, z, r*2.2, 'ring', lit(FIRE[3], .4*(1 - phase)), 0);
+      const h = (3.2 + Math.min(2.2, r*.8))*lift;
+      if (h > .1) sb.axial(x, h*.5, z, 0, 1, 0, h*.5, Math.min(1.8, r*.6), 'ray', lit(FIRE[2], .32*(1 - phase*.6)));
+      break;
+    }
+    case 'arrowfall': {
+      const count = f.evolved ? 7 : 5, k = clamp(p*6)*clamp((1 - p)*4);
+      sb.decal(x, .165, z, r*2.3, 'halo', lit(pal[2], .55*k), t*.8);
+      sb.decal(x, .15, z, r*2.6, 'glow', lit(pal[2], .14*k), 0);
+      for (let j = 0; j < count; j++) {
+        const tt = (p*(f.duration || .72)/.24 + .25 + j*.025) % 1, a = j*2.40, d = r*Math.sqrt((j + .5)/count);
+        const [tx, , tz] = point(x, 0, z, d, a), y = .14 + 5.1*(1 - tt);
+        const dir = [-.29, -1, -.12], l = Math.hypot(...dir);
+        sb.axial(tx + y*.29 + .29*1.2, y + 1.2, tz + y*.12 + .12*1.2, dir[0]/l, dir[1]/l, dir[2]/l, 1.35, .2, 'streak', lit(pal[3], .85));
+        sb.billboard(tx + y*.29, y, tz + y*.12, .7, 'glow', lit(pal[2], .45));
+      }
+      break;
+    }
+    case 'summonSeal': {
+      const k = clamp(p*6)*clamp((1 - p)*2.5);
+      sb.decal(x, .165, z, r*2.1, 'seal', lit(pal[2], .68*k), t*.9);
+      sb.decal(x, .17, z, r*1.25, 'halo', lit(pal[3], .5*k), -t*1.4);
+      sb.decal(x, .15, z, r*2.6, 'glow', lit(pal[2], .18*k), 0);
+      break;
+    }
+    case 'burst': sb.decal(x, .15, z, r*2.4, 'glow', lit(pal[2], .45*(1 - p)**1.5), 0); break;
+    case 'fire': {
+      const flicker = .85 + .15*Math.sin(t*17 + x*3) + .08*Math.sin(t*31 + z);
+      sb.decal(x, .15, z, r*2.7, 'glow', lit(FIRE[2], (f.persistent ? .3 : .45*(1 - p))*flicker), 0);
+      break;
+    }
+    case 'frost': if (!f.persistent) sb.decal(x, .15, z, r*2.4, 'glow', lit(CYAN[2], .3*(1 - p)), 0); break;
+    case 'sanctuary': sb.decal(x, .16, z, r*2/.82, 'ring', lit('#ffd890', .5), 0); break;
+    case 'bladeWind': {
+      const a = f.angle || 0;
+      for (const side of [-1, 1]) {
+        const pts = [];
+        for (let i = 0; i <= 10; i++) {
+          const u = i/10, bend = Math.sin(Math.PI*u);
+          const lx = side*(.26 + 1.12*u + .48*p), ly = .64 + .38*bend + (f.mounted ? 1.2 : .34) - .34, lz = .64 - 1.8*u - .74*p;
+          pts.push([x + Math.cos(a)*lx + Math.sin(a)*lz, ly, z - Math.sin(a)*lx + Math.cos(a)*lz]);
+        }
+        sb.ribbon(pts, .3*(1 - p), lit('#e6f4ef', .9*(1 - p)), 'trail');
+      }
+      break;
+    }
+  }
+}
+
+function drawHero(sb, hero, t) {
+  const c = clamp(hero.charge);
+  if (c > .04) {
+    const y = .165;
+    sb.decal(hero.x, y, hero.z, 1.5 + 1.5*c, 'rune', lit(GOLD[2], .2 + .5*c), t*(1 + 2.5*c));
+    sb.decal(hero.x, .15, hero.z, 2.2 + 1.6*c, 'glow', lit(GOLD[2], .06 + .2*c), 0);
+    if (c > .98) sb.billboard(hero.x, hero.mounted ? 1.8 : 1.15, hero.z, 1.4 + .2*Math.sin(t*14), 'spark4', lit(GOLD[4], .8), t*1.5);
+  }
+  if (hero.aegisUntil > last) {
+    const fire = hero.weapon === 'greatsword';
+    sb.decal(hero.x, .165, hero.z, 3.1, 'rune', lit(fire ? FIRE[2] : GOLD[2], .5), -t*1.6);
+    sb.decal(hero.x, .15, hero.z, 3.6, 'glow', lit(fire ? FIRE[2] : GOLD[2], .16), 0);
+  }
+}
+
+export function drawFxSprites(sb, fx, t = 0, hero) {
+  for (const f of Array.isArray(fx) ? fx : []) {
+    if (f.shot || !Number.isFinite(f.x) || !Number.isFinite(f.z)) continue;
+    drawOne(sb, f, t);
+  }
+  if (last !== null) drawShots(sb, last);
+  if (hero) drawHero(sb, hero, t);
+  drawParticles(sb);
+}
