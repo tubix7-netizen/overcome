@@ -1,5 +1,6 @@
 // Two playable-story epilogues. All scenery shares the game's lighting and camera.
 import {drawModel} from './models.js';
+import {scripture} from './scripture.js';
 
 const tau=Math.PI*2;
 const bounded=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n));
@@ -62,6 +63,11 @@ export function renderEnding(gl,t,truth){
       }
     }
   });
-  if(!cityShot)return {speaker:'무저갱',text:truth?'마지막 싸움이 끝나고, 사망과 음부가 불못에 던져졌습니다.':t<8?'옛 뱀이 무저갱에 결박되었습니다.':'곡과 마곡이 남아 있습니다. 성도는 등불을 다시 듭니다.'};
-  return {speaker:local<6?'새 하늘과 새 땅':'생명책',text:local<6?'새 예루살렘에 생명수의 강이 흐릅니다.':'펼쳐진 생명책에, 이름 없던 성도의 이름이 있습니다.'};
+  if(!cityShot){
+    if(truth)return {speaker:'마지막 심판',...scripture.finalJudgment};
+    if(t<8)return {speaker:'무저갱',...scripture.serpentBound};
+    return {speaker:'무저갱',text:'곡과 마곡이 남아 있습니다. 성도는 등불을 다시 듭니다.'};
+  }
+  if(local<6)return {speaker:'새 하늘과 새 땅',...scripture.waterOfLife};
+  return {speaker:'생명책',text:'펼쳐진 생명책에, 이름 없던 성도의 이름이 있습니다.'};
 }

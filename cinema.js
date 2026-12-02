@@ -1,5 +1,6 @@
 import {drawModel} from './models.js';
 import {drawScenery} from './scenery.js';
+import {scripture} from './scripture.js';
 
 const lampGold='#dba550',amber='#ffca68',white='#fff3c5';
 const figure=(g,role,x,z,angle,time,extra={})=>drawModel(g,{role,x,z,angle,move:0,phase:(time*.24)%1,attack:0,hit:0,dash:0,windup:0,weapon:'sword',...extra},time);
@@ -108,10 +109,10 @@ function scroll(g,x,y,z,angle,size=1){
   for(let i=0;i<4;i++)g.box(0,.032,-.2+i*.13,.77-(i%2)*.17,.012,.022,'#795940');g.pop()
 }
 const subtitles=[
- ['밧모섬','주의 날, 밧모섬에서 요한은 성령에 감동되어 나팔 소리 같은 큰 음성을 듣습니다.'],
- ['일곱 금 촛대','돌이켜 보니, 일곱 촛대 사이에 인자 같은 이가 서 계셨습니다.'],
- ['보내심','요한은 본 것을 기록하여 일곱 교회에 보냅니다.'],
- ['이름 없는 성도','교회에서 편지를 들은 당신은 말씀을 지키기 위해 마을에서 순례의 길에 오릅니다.']
+ {speaker:'밧모섬 · 요한',...scripture.patmos},
+ {speaker:'일곱 금 촛대',...scripture.lampstands},
+ {speaker:'일곱 교회에 보낸 편지',...scripture.sendLetters},
+ {speaker:'이름 없는 성도',text:'교회에서 편지를 들은 당신은 말씀을 지키기 위해 마을에서 순례의 길에 오릅니다.'}
 ];
 export const introLength=32;
 export function renderIntro(renderer,time,village){
@@ -163,5 +164,5 @@ export function renderIntro(renderer,time,village){
     }
   });
   const vision = shot === 1 ? ease((local - .6)/.9)*ease((8 - local)/1.0) : 0;
-  return {shot,speaker:subtitles[shot][0],text:subtitles[shot][1],vision}
+  return {...subtitles[shot],shot,vision}
 }

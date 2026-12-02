@@ -26,6 +26,7 @@ import {showInventory,showSkillReference} from './inventory-menu.js';
 import {showBazaar,showCamp,showPilgrimEvent} from './pilgrimage-market.js';
 import {campProgress,campRecovery,campRounds,roomRandom} from './pilgrimage-economy.js';
 import {CAMPAIGN,CHURCH_IDS,weaponLabels,EVOLUTION} from './campaign.js';
+import {scripture,scriptureAttribution} from './scripture.js';
 import {bindPointerControl,requestLandscape,scenePoint,stickMotion,fitStage} from './landscape.js';
 import {paintPortrait,pilgrimPortraitImage,setPilgrimPortraitImage,setPilgrimPortraitExpression,speakerPortrait,updateBossPortrait} from './portrait.js';
 import {loadSlot,saveSlot,deleteSlot,newGame,setPilgrim,pilgrimName,cleanPilgrimName,PILGRIM_NAME_LIMIT,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,selectDifficulty,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,clearedTravel} from './journey.js';
@@ -34,6 +35,9 @@ const $=id=>document.getElementById(id);
 const screenShape=matchMedia('(orientation: portrait)');
 const game=$('game');
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const captionReference=$('captionReference');
+captionReference.title=scriptureAttribution;
+const scriptureReference=reference=>reference?reference+' · 개역한글':'';
 migrateLegacySlots();
 fitStage();
 for(const target of [window,window.visualViewport].filter(Boolean))target.addEventListener('resize',()=>fitStage());
@@ -240,7 +244,8 @@ function createPilgrim(done){
 // After the inner self is purified the name is written and spoken for the first time.
 function revealName(then){
   const name=s.pilgrim.name;
-  panel('생명책 · 녹명',name,'“이기는 자는 이와 같이 흰 옷을 입을 것이요 내가 그 이름을 생명책에서 결코 지우지 아니하고 그 이름을 내 아버지 앞과 그의 천사들 앞에서 시인하리라.” (계 3:5)\n\n옛 사람을 벗은 성도의 이름이 생명책에 기록되었습니다. 이제부터 모두가 당신을 '+josa(name,'이라고','라고')+' 부릅니다.',null,'grace');
+  const {text,reference}=scripture.bookOfLife;
+  panel('생명책 · 녹명',name,'“'+text+'” ('+scriptureReference(reference)+')\n\n옛 사람을 벗은 성도의 이름이 생명책에 기록되었습니다. 이제부터 모두가 당신을 '+josa(name,'이라고','라고')+' 부릅니다.',null,'grace');
   converse('인자 같은 이',{hero:'resolved'});$('panelHero').classList.add('speaking');
   action('이름을 간직하고 나아가기',then);
 }
@@ -253,7 +258,7 @@ function endEpilogue(){
 }
 function thirdBell(){
   elapsed=0;lastShot=-1;display('third-bell');$('caption').classList.remove('in-world');
-  $('captionSpeaker').textContent='세 번째 등불';$('captionText').textContent='';
+  updateCaption('세 번째 등불','');
 }
 function finishBell(){
   delete r().thirdBellPending;save();goVillage();
@@ -384,7 +389,7 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   const combatKind=q.event?.status==='active'?ambushKind:q.cleared||q.kind==='event'?'safe':q.kind;
   scene(w,'church',combatKind,d?safePoint(w,d,a,2.05):position?safePoint(w,position):w.spawn,a);
   delete q.combo;delete q.lastKillTime;
-  if(fromGate){const area=CAMPAIGN[church];announce(area.entry,area.letter,8)}
+  if(fromGate){const {entry,letter}=CAMPAIGN[church];announce(entry,letter.text,8,{reference:letter.reference})}
   else if(q.omen&&!q.cleared){const omen=OMENS[q.omen];if(omen)toast(omen.name+' · '+omen.description,3)}
   if(q.kind==='boss'&&!q.cleared){
     const {speaker,line,opening}=confrontations[church];
@@ -392,8 +397,15 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   }
 }
 let bossShot=0;
+function updateCaption(speaker,text,reference){
+  const name=$('captionSpeaker'),body=$('captionText'),citation=scriptureReference(reference);
+  if(name.textContent!==speaker)name.textContent=speaker;
+  if(body.textContent!==text)body.textContent=text;
+  if(captionReference.textContent!==citation)captionReference.textContent=citation;
+  captionReference.hidden=!citation;
+}
 function announce(name,text,duration=4,cue){
-  $('captionSpeaker').textContent=name;$('captionText').textContent=text;captionEnd=duration;visible('caption',true);$('caption').classList.add('in-world');
+  updateCaption(name,text,cue?.reference);captionEnd=duration;visible('caption',true);$('caption').classList.add('in-world');
   if(s)paintTalkers($('captionHero'),$('captionOther'),name,cue);
 }
 // The pilgrim stands on the left, whoever answers on the right; the speaker is lit.
@@ -801,7 +813,7 @@ function basicTraining(){
 function trainingEnd(msg){trial=null;sim=null;fade(()=>{goVillage();toast(msg)})}
 function classes(){
   panel('계 6장 · 전직','다음 싸움에 들 무기','두 교회의 약속을 간직한 성도가 네 말에 관한 말씀을 묵상합니다.',null,'grace');
-  for(const [weapon,title] of [['greatsword','붉은 말 · 큰 칼'],['wand','청황색 말 · 완드'],['scales','검은 말 · 저울'],['bow','흰말 · 활']]){
+  for(const [weapon,title] of [['greatsword','붉은 말 · 큰 칼'],['wand','청황색 말 · 완드'],['scales','검은 말 · 저울'],['bow','흰 말 · 활']]){
     const evolved=s.promises.includes(EVOLUTION[weapon]);
     const skills=artNames(weapon,evolved).join(' · ');
     action(title,()=>{
@@ -1329,7 +1341,7 @@ function logic(dt){
     const was=bossShot;bossShot=Math.max(0,bossShot-dt);
     const {speaker,answer,reaction}=confrontations[r().church];
     if(was>2.6&&bossShot<=2.6)announce(pilgrimName(s),'나는 들은 말씀을 지키겠다.',2.6,{hero:'resolved',other:reaction,partner:speaker});
-    if(!bossShot){announce('인자 같은 이',answer,1.8);resetInput()}return
+    if(!bossShot){announce('인자 같은 이',answer.text,2.6,{reference:answer.reference});resetInput()}return
   }
   if(trial){trial.remaining-=dt;if(trial.remaining<=0){trainingEnd('시련의 시간이 끝났습니다.');return}}
   if(impactPause>0){impactPause=Math.max(0,impactPause-dt);return}
@@ -1500,7 +1512,7 @@ function loop(ts){
       $('caption').classList.remove('in-world');elapsed+=dt;
       const cut=renderIntro(gl,elapsed,village);
       updateVisionArt(game,cut.vision,true);
-      if(cut.shot!==lastShot){$('captionSpeaker').textContent=cut.speaker;$('captionText').textContent=cut.text;
+      if(cut.shot!==lastShot){updateCaption(cut.speaker,cut.text,cut.reference);
         if(cut.shot===1)sound('horn');if(cut.shot===2)sound('scribe');if(cut.shot===3)sound('letter');lastShot=cut.shot}
       if(elapsed>=introLength)endFilm()
     }else if(mode==='arrival'){
@@ -1512,8 +1524,7 @@ function loop(ts){
       if(elapsed>=bellLength)finishBell();
     }else if(mode==='ending'){
       elapsed+=dt;const cut=renderEnding(gl,elapsed,s.difficulty==='truth');
-      $('captionSpeaker').textContent=cut.speaker;
-      $('captionText').textContent=s.pilgrim?.written?cut.text.replace('이름 없던 성도의 이름이',s.pilgrim.name+'의 이름이'):cut.text;
+      updateCaption(cut.speaker,s.pilgrim?.written?cut.text.replace('이름 없던 성도의 이름이',s.pilgrim.name+'의 이름이'):cut.text,cut.reference);
       if(elapsed>=endingLength)endEpilogue()
     }else if(mode==='world'){
       if(captionEnd>0){captionEnd-=dt;if(captionEnd<=0)visible('caption',false)}
