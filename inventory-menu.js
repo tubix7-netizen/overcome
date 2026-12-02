@@ -1,4 +1,5 @@
-import {compareGear,gearSlotNames,gearStats,inventoryItems} from './equipment.js';
+import {compareGear,gearSlotNames,gearStats,inventoryItems,upgradePreview} from './equipment.js';
+import {gearFamilies,familyStatus,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {artReference,weaponAspects} from './arts.js';
 import {weaponLabels} from './campaign.js';
 import {legends,relics} from './treasures.js';
@@ -69,6 +70,7 @@ function inspect(state,items,item,filter,locked,move){
   const affixes=node('ul','kit-lines');
   for(const line of item.affixLines)affixes.append(node('li','',line));
   el.append(affixes);
+  if(item.familyLine)el.append(node('p','kit-power',item.familyLine));
   if(legends[item.legend])el.append(node('p','kit-power',legends[item.legend][1]));
   const current=items.find(i=>i.slot===item.slot&&i.equipped);
   const comparison=node('div','kit-compare');
@@ -77,6 +79,14 @@ function inspect(state,items,item,filter,locked,move){
   for(const delta of deltas)comparison.append(node('div',delta.up?'gain':'loss',delta.text));
   if(!deltas.length)comparison.append(node('span','kit-muted','착용 수치 동일'));
   el.append(comparison);
+  const preview=upgradePreview(state,item);
+  if(preview){
+    const forge=node('details','kit-compare');
+    forge.append(node('summary','kit-heading','다음 강화 +'+preview.nextLevel+' / '+maxGearLevel+' · '+preview.cost+' 골드'));
+    for(const line of preview.lines)forge.append(node('div','',line));
+    forge.append(node('small','kit-meta','착용 합계 · '+(preview.changes.map(change=>change.text).join(' / ')||'변화 없음')));
+    el.append(forge);
+  }else if(item.level>=maxGearLevel)el.append(node('small','kit-meta','강화 완료 +'+maxGearLevel));
   return el;
 }
 
@@ -86,7 +96,8 @@ export function showInventory(root,state,{locked,change,openSkills}){
   const shell=node('div','kit'),bar=node('div','kit-bar'),layout=node('div','kit-layout');
   const worn=section('착용 장비'),bag=section('배낭');
   const sockets=node('div','kit-sockets'),setCount=node('p','kit-set');
-  worn.append(sockets,setCount);
+  const families=node('div','kit-compare');
+  worn.append(sockets,setCount,families);
   const resource=node('span','kit-resources');
   bar.append(resource,button('kit-link','기술 도감 ›',openSkills));
   layout.append(worn,bag);
@@ -94,8 +105,13 @@ export function showInventory(root,state,{locked,change,openSkills}){
 
   function read(){
     items=inventoryItems(state).sort((a,b)=>quality.indexOf(a.rar)-quality.indexOf(b.rar)||a.slot.localeCompare(b.slot));
+    const stats=gearStats(state);
     setCount.hidden=!items.some(i=>i.rar==='set');
-    if(!setCount.hidden)setCount.textContent='전신갑주 '+gearStats(state).setCount+' / 6 · 2, 4, 6부위 효과';
+    if(!setCount.hidden)setCount.textContent='전신갑주 '+stats.setCount+' / 6 · 2부위 생명 +25 · 4부위 공격력 +2, 피해 감소 +10% · 6부위 피격 시 20% 확률로 방어';
+    families.replaceChildren();
+    const active=Object.keys(gearFamilies).filter(id=>stats.familyCounts[id]);
+    families.hidden=!active.length;
+    for(const id of active)families.append(node('p','kit-meta',familyStatus(id,stats)));
   }
   function select(item,filter){
     bagScroll=filter===slotFilter?grid.scrollTop:0;
@@ -193,7 +209,10 @@ export function showSkillReference(root,state,hero,cooldowns){
     const card=section(skill.name);
     card.prepend(node('div','kit-meta','고유기 '+(index===0?'Ⅰ':'Ⅱ')+' · 수련 '+skill.rank+'단계'));
     const seconds=Math.ceil(cooldowns[index]||0);
-    card.append(node('p','',skill.description),node('small','kit-ready',seconds?'재사용까지 '+seconds+'초':'재사용 대기 없음'));
+    const duration=Number(skillCooldownSeconds(hero,index).toFixed(2));
+    card.append(node('p','',skill.description),node('small','kit-ready','재사용 '+duration+'초 · '+(seconds?'남은 시간 '+seconds+'초':'사용 가능')));
+    if(gear.skillRefund)card.append(node('p','kit-meta','시전하면 다른 고유기의 남은 대기 −'+Number(gear.skillRefund.toFixed(2))+'초'));
+    if(index===1&&gear.familyCounts.cantor>=2)card.append(node('p','kit-power',gearFamilies.cantor.technique+' · '+gearFamilies.cantor.effect));
     if(skill.inscriptionPower>1)card.append(node('small','kit-meta','각인 위력 +'+Math.round(100*(skill.inscriptionPower-1))+'%'));
     for(const rune of skill.inscriptions){
       card.append(node('h4','',rune.name+' · '+rune.rank+'단계'),node('p','',rune.description));

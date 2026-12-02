@@ -1,0 +1,220 @@
+// node tools/test_gear_builds.mjs
+import assert from 'node:assert/strict';
+import {createFight} from '../fight.js';
+import {newGame,startChurch,abandonChurch,saveSlot,loadSlot} from '../journey.js';
+import {convertLegacySlot,importBackup,exportBackup} from '../legacy.js';
+import {buyOffer,claimLoot,compareGear,earnLoot,ensureGear,equipItem,gearStats,inventoryItems,shopOffers,upgradeItem,upgradePreview,workshopOffers} from '../equipment.js';
+import {bladeReach,fullChargeSeconds,skillCooldownSeconds,gearFamilies,preferredFamily} from '../gear-builds.js';
+import {growthHero,upgradeOptions,buyUpgrade} from '../growth.js';
+
+const close=(a,b)=>assert(Math.abs(a-b)<1e-6,`${a} != ${b}`);
+const arena={canWalk:()=>true,hazards:[],enemySpawns:[]};
+const tick=(sim,n)=>{for(let i=0;i<n;i++)sim.update(1/60)};
+const piece=(id,slot,family,k='hp',v=14)=>({id,slot,family,name:id,rar:'rare',level:0,aff:[{k,v}]});
+function build(weapon,family,count=2){
+  const s=newGame();
+  s.run.weapon=weapon;
+  s.run.inventory=['helm','boots'].map((slot,i)=>piece('gear-'+(i+1),slot,family));
+  for(const i of s.run.inventory.slice(0,count))assert(equipItem(s,i.id));
+  return s;
+}
+function fight(s,kind='safe',extra={}){
+  const stats=gearStats(s),hero={...growthHero(s),...stats,x:0,z:0,weapon:s.run.weapon,
+    maxHp:s.run.maxHp,hp:s.run.hp,attackBonus:s.run.attackBonus+stats.attackBonus,...extra};
+  const sim=createFight({hero,kind,room:arena});
+  return {sim,hero};
+}
+// Keep ordinary enemies still and place them at known distances. Real swings,
+// projectile contacts, guard timers and cooldowns continue to run at 60 Hz.
+function targets(sim,hero,distances){
+  tick(sim,24);
+  const foes=sim.actors.filter(a=>a!==hero);
+  assert(foes.length>=distances.length);
+  foes.forEach((a,i)=>Object.assign(a,{x:i<distances.length?0:30+i*2,z:distances[i]??25,
+    speed:0,recover:60,hp:500,maxHp:500,vx:0,vz:0,windLeft:0}));
+  return foes.slice(0,distances.length);
+}
+function randomSeed(n){return ()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/2**32);}
+
+for(const weapon of ['sword','greatsword','bow','wand','scales']){
+  const s=newGame();s.run.weapon=weapon;
+  const rng=randomSeed(12345),found=new Set();
+  for(let i=0;i<75;i++){
+    const room={kind:'elite'},drop=earnLoot(s,room,{random:rng,deferItem:true}).item;
+    const item=claimLoot(s,room);assert.equal(claimLoot(s,room),null);assert.equal(item.id,drop.id);
+    if(item.rar!=='set'){
+      found.add(item.family);
+      assert(item.familyLine.includes(gearFamilies[item.family].effect));
+      assert.equal(new Set(item.aff.map(a=>a.k)).size,item.aff.length);
+    }
+  }
+  assert.equal(found.size,3);
+  const stock=shopOffers(s).slice(3);
+  assert.equal(s.run.gearVendors['village/gate'][0].family,preferredFamily(weapon));
+  assert(stock[0].description.includes('→'));s.run.gold=60;
+  assert(buyOffer(s,stock[0].id));assert.equal(s.run.gold,0);
+  assert(!buyOffer(s,stock[0].id));assert(equipItem(s,stock[0].id));
+}
+
+const s=build('sword','watchman',1),boot=s.run.inventory[1];
+const changes=compareGear(s,boot);
+assert(changes.find(c=>c.key==='watchman').text.includes('성벽 활성'));
+assert(changes.find(c=>c.key==='bladeReach').text.includes('2.82m → 3.14m'));
+assert(changes.find(c=>c.key==='maxHpBonus').text.includes('114 → 128'));
+assert(equipItem(s,boot.id));assert.equal(s.run.maxHp,128);assert.equal(s.run.hp,100);
+const swap=piece('spare','boots','scout','crit',.04);
+s.run.inventory.push(swap);
+const mix=compareGear(s,swap);
+assert(mix.some(c=>c.key==='watchman'&&!c.up));assert(mix.some(c=>c.key==='drawReduction'&&c.up));
+assert(equipItem(s,swap.id));assert.equal(gearStats(s).familyCounts.watchman,1);
+assert.equal(s.run.maxHp,114);assert(equipItem(s,boot.id));
+
+s.run.gold=210;
+for(const cost of [18,30,42,54,66]){
+  const oldGold=s.run.gold,oldHp=s.run.maxHp,oldReach=gearStats(s).bladeReach;
+  const offer=workshopOffers(s).find(o=>o.id===boot.id);
+  assert.equal(offer.cost,cost);assert(offer.description.includes('→'));
+  assert(upgradeItem(s,boot.id));assert.equal(oldGold-s.run.gold,cost);
+  assert.equal(s.run.maxHp-oldHp,4);close(gearStats(s).bladeReach-oldReach,.06);
+  close(offer.changes.find(c=>c.key==='bladeReach').after,bladeReach('sword',gearStats(s)));
+}
+assert.equal(s.run.gold,0);assert.equal(s.run.hp,100);
+assert(!upgradeItem(s,boot.id));assert(!workshopOffers(s).some(o=>o.id===boot.id));
+assert(!upgradeItem(s,swap.id));
+assert.equal(gearStats(s).attackBonus,0);
+
+for(const weapon of ['sword','greatsword']){
+  // Start beyond the approach assist's 4m limit.
+  function charged(count){
+    const {sim,hero}=fight(build(weapon,'watchman',count),'normal');
+    const [target]=targets(sim,hero,[weapon==='sword'?4.55:5.15]);
+    sim.attackDown();tick(sim,68);sim.attackUp();tick(sim,20);
+    return {target,hero,sim};
+  }
+  assert.equal(charged(0).target.hp,500);
+  const {hero,target,sim}=charged(2);
+  assert(target.hp<500,weapon+' extended hit');assert(hero.aegisUntil>sim.elapsed);
+  const firstWard=hero.aegisUntil;
+  Object.assign(target,{x:hero.x,z:hero.z+2,vx:0,vz:0});
+  sim.attackDown();tick(sim,21);sim.attackUp();tick(sim,20);
+  assert.equal(hero.aegisUntil,firstWard,'ward has a 3s lockout');
+}
+
+for(const weapon of ['bow','scales']){
+  for(const count of [0,1,2]){
+    const b=build(weapon,'scout',count),{sim,hero}=fight(b,'normal');
+    const lane=targets(sim,hero,[2,4,6]);
+    sim.attackDown();sim.attackUp();tick(sim,43);
+    assert(lane[0].hp<500);assert.equal(lane[1].hp<500,count===2);
+    assert.equal(lane[2].hp,500);
+    const draw=fullChargeSeconds(gearStats(b));
+    sim.attackDown();tick(sim,Math.ceil(draw*60)-1);assert.equal(sim.hud().charge,2);
+    tick(sim,1);assert.equal(sim.hud().charge,3);
+    sim.attackUp();assert.equal(hero.strikeCharge,3);
+  }
+}
+for(const weapon of ['sword','bow','wand','scales']){
+  const b=build(weapon,'cantor'),{sim,hero}=fight(b,'normal',{aspect:'split',artTraining:{tempo:2}});
+  const [near,far]=targets(sim,hero,[1.8,5.1]);
+  assert(sim.useSkill(0));tick(sim,5);
+  close(sim.hud().skillCooldowns[0],skillCooldownSeconds(hero,0));
+  assert(!sim.useSkill(0));
+  tick(sim,20);const prior=sim.hud().skillCooldowns[0];
+  Object.assign(near,{x:hero.x,z:hero.z+1.75,vx:0,vz:0});
+  assert(sim.useSkill(1));tick(sim,7);
+  close(sim.hud().skillCooldowns[1],skillCooldownSeconds(hero,1));
+  close(prior-sim.hud().skillCooldowns[0]-7/60,gearStats(b).skillRefund);
+  assert(sim.fx.some(f=>f.type==='frost'));assert(near.chill>0);assert(!(far.chill>0));
+  if(weapon==='wand')assert(sim.actors.some(a=>a.ally));
+  const base=fight(build(weapon,'cantor',0));
+  assert(base.sim.useSkill(1));tick(base.sim,9);assert(!base.sim.fx.some(f=>f.type==='frost'));
+}
+for(const family of Object.keys(gearFamilies)){
+  const f=gearFamilies[family],b=newGame();
+  b.run.inventory=['weapon','armor','helm','boots','belt','shield'].map((slot,i)=>({...piece('g'+i,slot,family),level:5,temperedFrom:0}));
+  for(const item of b.run.inventory)assert(equipItem(b,item.id));
+  close(gearStats(b)[f.stat],f.cap);
+}
+
+const memory=new Map();
+globalThis.localStorage={setItem:(k,v)=>memory.set(k,String(v)),getItem:k=>memory.get(k)??null,removeItem:k=>memory.delete(k)};
+assert(startChurch(s,'ephesus',()=>.21));
+const room=s.run.map.rooms.find(q=>q.kind==='normal');room.doorReward='gear';
+const deferred=earnLoot(s,room,{deferItem:true,random:randomSeed(6)}).item;
+const shop=shopOffers(s).map(o=>o.id);
+s.run.items=['mannaJar','echo'];room.relicDrop='pitcher';
+assert(saveSlot(1,s));const backup=exportBackup();memory.clear();assert.equal(importBackup(backup),1);
+const restored=loadSlot(1);
+assert.deepEqual(restored.run.items,s.run.items);
+assert.deepEqual(gearStats(restored),gearStats(s));assert.equal(restored.run.maxHp,s.run.maxHp);
+assert.deepEqual(shopOffers(restored).map(o=>o.id),shop);
+const restoredRoom=restored.run.map.rooms.find(q=>q.id===room.id);
+assert.equal(restoredRoom.relicDrop,'pitcher');
+assert.equal(claimLoot(restored,restoredRoom).id,deferred.id);assert.equal(claimLoot(restored,restoredRoom),null);
+assert(abandonChurch(restored));assert.deepEqual(gearStats(restored),gearStats(s));assert(!restored.run.inventory.some(i=>i.id===deferred.id));
+
+// This old item bought two ranks under the all-affix multiplier. Keep both
+// credits when buying a new rank and when normalizing a second time.
+const legacyItem={uid:7,slot:'helm',name:'구 투구',rar:'legend',legend:'watch',level:2,aff:[{k:'hp',v:20},{k:'dr',v:.05}]};
+const source={meta:{},run:{cleared:[],build:{equip:{helm:legacyItem},bag:[legacyItem],gold:60,hp:119}}};
+const old=convertLegacySlot(source);
+ensureGear(old);
+assert.equal(old.run.inventory.length,1);const oldId=old.run.equipment.helm;
+assert.equal(old.run.maxHp,128);assert.equal(old.run.hp,119);close(gearStats(old).defense,.07);
+assert.equal(gearStats(old).familyCounts.watchman,0);assert.deepEqual(gearStats(old).legendPowers,['watch']);
+const preview=upgradePreview(old,old.run.inventory[0]);
+assert(preview.lines.includes('최대 생명 28 → 32'));assert(upgradeItem(old,oldId));
+assert.equal(old.run.maxHp,132);close(gearStats(old).defense,.07);
+assert(saveSlot(2,old));const oldAgain=loadSlot(2);
+assert.deepEqual(gearStats(oldAgain),gearStats(old));assert.equal(inventoryItems(oldAgain).length,1);
+assert.equal(oldAgain.run.maxHp,132);
+const tiles=Array.from({length:4},()=>Array(4).fill('fight'));
+tiles[0][0]='start';tiles[3][3]='boss';
+const activeLegacy=convertLegacySlot({...source,run:{...source.run,at:{stage:'ephesus'},lat:{stage:'ephesus',T:tiles,cur:[0,0]}}});
+assert.equal(inventoryItems(activeLegacy).length,1);
+assert(upgradeItem(activeLegacy,activeLegacy.run.equipment.helm));
+assert(abandonChurch(activeLegacy));assert.equal(inventoryItems(activeLegacy).length,1);
+assert.equal(inventoryItems(activeLegacy)[0].level,2);assert.equal(activeLegacy.run.maxHp,128);assert.equal(activeLegacy.run.hp,119);
+
+const past=newGame();past.run.inventory=[{...legacyItem,id:'gear-2'}];past.run.equipment={helm:'gear-2'};
+past.run.gearHealth=28;past.run.maxHp=128;past.run.gold=60;
+assert.equal(gearStats(past).maxHpBonus,28);assert.equal(past.run.maxHp,128);assert(upgradeItem(past,'gear-2'));
+assert.equal(past.run.maxHp,132);close(gearStats(past).defense,.07);
+const temple=newGame();temple.talents=5;
+assert(upgradeOptions(temple).find(u=>u.id==='atk').description.includes('+0% → +5%'));
+assert(buyUpgrade(temple,'atk'));close(growthHero(temple).damageMultiplier,1.05);
+console.log('Gear builds passed: loot, merchants, swaps, five forge ranks, caps, physical hits, charge timing, skill refunds, cold rings, backup and legacy saves.');
+
+// Clear an entire ordinary room with starter health, two unupgraded pieces
+// and zero bonus damage. Exercise each weapon's real skills and charge cycle.
+for(const weapon of ['sword','greatsword','bow','scales','wand']){
+  const family=preferredFamily(weapon),b=newGame(),rng=randomSeed(741);
+  b.run.weapon=weapon;
+  for(let i=0;i<500&&gearStats(b).familyCounts[family]<2;i++){
+    const item=earnLoot(b,{kind:'normal',doorReward:'gear'},{random:rng}).item;
+    if(item.family===family&&['helm','boots'].includes(item.slot)&&item.rar==='rare'&&!b.run.equipment[item.slot])
+      assert(equipItem(b,item.id));
+  }
+  assert.equal(gearStats(b).familyCounts[family],2);
+  assert.equal(gearStats(b).attackBonus,0);
+  const {hero,sim}=fight(b,'normal');
+  let kills=0;
+  const seen=new Set();
+  for(let frame=0;sim.locked&&frame<60*90;frame++){
+    const range=a=>Math.hypot(a.x-hero.x,a.z-hero.z);
+    const actors=sim.actors.filter(a=>a!==hero&&!a.ally);
+    for(const a of actors)if(a.hp<=0&&!seen.has(a.id)){seen.add(a.id);kills++}
+    const nearest=actors.filter(a=>a.hp>0).sort((a,b)=>range(a)-range(b))[0];
+    if(nearest){
+      const distance=range(nearest)||1,melee=family==='watchman';
+      const direction=distance>(melee?2.7:6)?1:!melee&&distance<4?-1:0;
+      sim.move((nearest.x-hero.x)*direction/distance,(nearest.z-hero.z)*direction/distance);
+    }
+    if(frame%30===0)sim.attackDown();
+    if(frame%30===22)sim.attackUp();
+    if(frame%12===0){sim.useSkill(0);sim.useSkill(1)}
+    tick(sim,1);
+  }
+  assert(!sim.locked&&hero.hp>0&&kills===30,weapon+' must clear all three waves');
+}
+console.log('All five weapons cleared 30-enemy rooms with two +0 pieces and no attack bonus.');

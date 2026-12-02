@@ -1,4 +1,5 @@
 import {legends} from './treasures.js';
+import {gearFamilies,preferredFamily,familyStats,familyAmount,familyValue,fullChargeSeconds,bladeReach,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 // Equipment belongs to the current journey. The permanent temple progression lives in growth.js.
 const slots={weapon:['무기','atk'],helm:['투구','hp'],armor:['갑옷','dr'],belt:['허리띠','crit'],boots:['신발','spd'],shield:['방패','dr']};
 export const gearSlotNames=Object.fromEntries(Object.entries(slots).map(([id,[name]])=>[id,name]));
@@ -12,6 +13,7 @@ const setPieces={belt:['진리의 허리띠',{crit:.08,critDmg:.2}],armor:['의�
 const weaponName={sword:'검',bow:'활',wand:'완드',greatsword:'큰 칼',scales:'저울'};
 const checkedRuns = new WeakSet();
 const integer=n=>Number.isFinite(Number(n))?Math.max(0,Math.floor(Number(n))):0;
+const gearLevel=i=>Math.min(maxGearLevel,integer(i.level));
 const choose=(a,r)=>a[Math.min(a.length-1,Math.floor(r()*a.length))];
 function itemId(run){return 'gear-'+(++run.gearSerial);}
 function rollAffix(k,scale,random){
@@ -20,33 +22,55 @@ function rollAffix(k,scale,random){
   return {k,tier,v:round((low+roll*(high-low))*scale),
     low:round((low+(tier-1)*(high-low)/3)*scale),high:round((low+tier*(high-low)/3)*scale)};
 }
-function makeItem(run,r,quality){
+function rollFamily(weapon,random){
+  const preferred=preferredFamily(weapon);
+  return random()<.5?preferred:choose(Object.keys(gearFamilies).filter(id=>id!==preferred),random);
+}
+function makeItem(run,r,quality,familyId,availableSlots=Object.keys(slots)){
   const depth=(run.clearedChurches?.length||0)+(run.clearedFinals?.length||0);
   const roll=r();const tier=quality||(roll<.52?'common':roll<.83?'rare':roll<.96?'epic':'legend');
-  const slot=choose(Object.keys(slots),r), mul=1+depth*.08;
+  const slot=choose(availableSlots,r), mul=1+depth*.08;
   const item={slot,rar:tier,id:itemId(run),name:'',level:0,aff:[]};
   if(tier==='set'){
     item.name=setPieces[slot][0];
     item.aff=Object.entries(setPieces[slot][1]).map(([k,v])=>({k,v:k==='hp'?Math.round(v*mul):k==='faith'?v:v*mul}));
   }else{
-    item.name=rarity[tier][4]+' '+(slot==='weapon'?(weaponName[run.weapon]||'검'):slots[slot][0]);
-    const keys=[slots[slot][1]];if(slot==='armor')keys.push('hp');
-    for(let i=0;i<rarity[tier][2];i++)keys.push(choose(Object.keys(attributes).filter(k=>k!=='faith'&&!keys.includes(k)),r));
+    item.family=familyId||rollFamily(run.weapon,r);
+    const family=gearFamilies[item.family];
+    item.name=family.name+'의 '+rarity[tier][4]+' '+(slot==='weapon'?(weaponName[run.weapon]||'검'):slots[slot][0]);
+    const keys=[slot==='weapon'?family.primary:slots[slot][1]];
+    if(slot==='armor')keys.push('hp');
+    for(let i=0;i<rarity[tier][2];i++)keys.push(choose(family.pool.filter(k=>!keys.includes(k)),r));
     item.aff=keys.map(k=>rollAffix(k,rarity[tier][1]*mul,r));
+    if(tier==='legend'){
+      const extracted=(run.extracted||[]).filter(id=>Object.hasOwn(legends,id));
+      item.legend=choose([...family.legends,...extracted],r);
+      item.name=legends[item.legend][0]+' · '+slots[slot][0];
+    }
   }
-  if(tier==='legend'){item.legend=choose([ ...Object.keys(legends),...(run.extracted||[]) ],r);item.name=legends[item.legend][0]+' · '+slots[slot][0]}
   return item;
 }
 function validItem(i){return i && typeof i.id==='string' && typeof i.name==='string' && Object.hasOwn(slots,i.slot) && Object.hasOwn(rarity,i.rar) && Array.isArray(i.aff) && i.aff.every(a=>a&&Object.hasOwn(attributes,a.k)&&Number.isFinite(a.v)&&a.v>=0);}
-function statSum(run){
+// Old ranks paid for a 20% increase to every roll. Freeze that credit when
+// the next rank is bought. New ranks improve the primary and the family trait.
+const forgeSteps={atk:.05,hp:4,dr:.01,crit:.01,critDmg:.04,aspd:.02,spd:.015,cdr:.012,
+  ls:.002,gold:.035,skill:.025,frostStrike:.035,rushSpeed:.035,finisher:.035,nova:.025};
+function affixValue(item,index,base=item.aff[index].v){
+  const {k}=item.aff[index];
+  if(k==='faith')return base;
+  const level=gearLevel(item),old=Math.min(level,integer(item.temperedFrom??level));
+  const primary=item.aff.findIndex(a=>a.k!=='faith');
+  return base*(1+.2*old)+(index===primary?(level-old)*forgeSteps[k]:0);
+}
+function wornItems(run){return run.inventory.filter(i=>run.equipment[i.slot]===i.id);}
+function statSum(run,worn=wornItems(run)){
   const sum={};let set=0;
-  for(const i of run.inventory){
-    if(run.equipment[i.slot]!==i.id)continue;
+  for(const i of worn){
     if(i.rar==='set')set++;
-    for(const a of i.aff)sum[a.k]=(sum[a.k]||0)+a.v*(a.k==='faith'?1:1+.2*integer(i.level));
+    i.aff.forEach((a,index)=>{sum[a.k]=(sum[a.k]||0)+affixValue(i,index)});
   }
   const health=Math.round(((sum.hp||0)+(set>=2?25:0))*(set>=6?1.15:1));
-  return {frostStrike:sum.frostStrike||0,rushSpeed:sum.rushSpeed||0,finisher:sum.finisher||0,nova:sum.nova||0,legendPowers:run.inventory.filter(i=>run.equipment[i.slot]===i.id&&Object.hasOwn(legends,i.legend)).map(i=>i.legend),attackBonus:Math.round(20*((sum.atk||0)+(set>=4?.1:0)+(set>=6?.15:0))),maxHpBonus:health,defense:Math.min(.68,(sum.dr||0)+(set>=4?.1:0)+(set>=6?.15:0)),speedBonus:(sum.spd||0)+(set>=6?.08:0),critChance:Math.min(.65,sum.crit||0),critDamage:sum.critDmg||0,attackSpeed:(sum.aspd||0)+(set>=6?.15:0),cooldownReduction:Math.min(.5,sum.cdr||0),lifeSteal:sum.ls||0,goldBonus:sum.gold||0,skillDamage:sum.skill||0,faithShield:!!sum.faith,fullArmor:set>=6,setCount:set};
+  return {...familyStats(worn),frostStrike:sum.frostStrike||0,rushSpeed:sum.rushSpeed||0,finisher:sum.finisher||0,nova:sum.nova||0,legendPowers:worn.filter(i=>Object.hasOwn(legends,i.legend)).map(i=>i.legend),attackBonus:Math.round(20*((sum.atk||0)+(set>=4?.1:0)+(set>=6?.15:0))),maxHpBonus:health,defense:Math.min(.68,(sum.dr||0)+(set>=4?.1:0)+(set>=6?.15:0)),speedBonus:(sum.spd||0)+(set>=6?.08:0),critChance:Math.min(.65,sum.crit||0),critDamage:sum.critDmg||0,attackSpeed:(sum.aspd||0)+(set>=6?.15:0),cooldownReduction:Math.min(.5,sum.cdr||0),lifeSteal:sum.ls||0,goldBonus:sum.gold||0,skillDamage:sum.skill||0,faithShield:!!sum.faith,fullArmor:set>=6,setCount:set};
 }
 function reconcileHealth(run){
   const next=statSum(run).maxHpBonus,previous=integer(run.gearHealth);
@@ -60,17 +84,23 @@ export function ensureGear(state){
   run.gearSerial=integer(run.gearSerial);run.gold=integer(run.gold);run.potions=integer(run.potions);
   if(!checkedRuns.has(run)){
     run.inventory=run.inventory.filter(validItem);
-    for(const i of run.inventory){
-      const serial=Number(i.id.match(/^gear-(\d+)$/)?.[1]);
-      if(Number.isSafeInteger(serial))run.gearSerial=Math.max(run.gearSerial,serial);
-    }
     if(!run.gearVendors||typeof run.gearVendors!=='object'||Array.isArray(run.gearVendors))run.gearVendors={};
     for(const [key,stock] of Object.entries(run.gearVendors)){
       if(!Array.isArray(stock))delete run.gearVendors[key];
       else run.gearVendors[key]=stock.filter(validItem);
     }
+    const existing=[...run.inventory,...Object.values(run.gearVendors).flat(),...(run.map?.rooms||[]).map(q=>q.lootGear).filter(validItem)];
+    for(const i of existing){
+      i.level=gearLevel(i);
+      if(!Object.hasOwn(gearFamilies,i.family))delete i.family;
+      const serial=Number(i.id.match(/^gear-(\d+)$/)?.[1]);
+      if(Number.isSafeInteger(serial))run.gearSerial=Math.max(run.gearSerial,serial);
+    }
     if(!state.legacyGearImported && state.legacySource?.run?.build){
       const b=state.legacySource.run.build;
+      // The legacy converter could only clamp against the unequipped cap.
+      // Reconcile the saved HP against the restored gear below.
+      if(run.hp===run.maxHp&&Number.isFinite(b.hp)&&b.hp>run.maxHp)run.hp=Math.floor(b.hp);
       const byUid=new Map();
       for(const [equipped,items] of [[true,Object.values(b.equip||{})],[false,b.bag||[]]]){
         if(!Array.isArray(items))continue;
@@ -78,17 +108,22 @@ export function ensureGear(state){
           if(!old||!Array.isArray(old.aff))continue;
           let i=old.uid==null?null:byUid.get(String(old.uid));
           if(!i){
-            i={id:itemId(run),slot:old.slot,name:old.name,rar:old.rar,aff:old.aff.map(a=>({k:a.k,v:a.v})),level:0};
+            i={id:itemId(run),slot:old.slot,name:old.name,rar:old.rar,aff:old.aff.map(a=>({...a})),level:gearLevel(old)};
             if(!validItem(i))continue;
+            if(Object.hasOwn(legends,old.legend))i.legend=old.legend;
             if(old.uid!=null)byUid.set(String(old.uid),i);
-            run.inventory.push(i);
+            run.inventory.push(i);existing.push(i);
           }
           if(equipped)run.equipment[i.slot]=i.id;
         }
       }
+      // A converted in-progress church has a pre-import retreat checkpoint.
+      // Import its own copy too, so retreat restores the original loadout.
+      if(run.entryLoadout&&!Array.isArray(run.entryLoadout.inventory)){
+        ensureGear({run:run.entryLoadout,legacySource:state.legacySource});
+      }
       state.legacyGearImported=true;
     }
-    const existing=[...run.inventory,...Object.values(run.gearVendors).flat(),...(run.map?.rooms||[]).map(q=>q.lootGear).filter(Boolean)];
     for(const i of existing)if(i.rar==='legend'&&!Object.hasOwn(legends,i.legend)){
       const ids=Object.keys(legends),hash=[...i.id].reduce((h,c)=>(Math.imul(h,31)+c.charCodeAt(0))>>>0,0);
       i.legend=ids[hash%ids.length];
@@ -100,36 +135,86 @@ export function ensureGear(state){
   return run;
 }
 export function gearStats(state){return statSum(ensureGear(state));}
-function affixLines(i){return i.aff.map(({k,v,tier,low,high})=>{
-  const value=v*(k==='faith'?1:1+.2*integer(i.level));
-  const fmt=n=>k==='hp'?String(Math.round(n)):Number((100*n).toFixed(1))+'%';
-  const level=1+.2*integer(i.level);
-  const range=tier&&Number.isFinite(low)&&Number.isFinite(high)?' 〔'+tier+'등급 '+fmt(low*level)+'–'+fmt(high*level)+'〕':'';
-  return k==='faith'?'탄환 방어':attributes[k][0]+' +'+fmt(value)+range;
+const number=n=>String(Number(n.toFixed(2)));
+const percent=n=>number(100*n)+'%';
+function affixAmount(key,value){
+  if(key==='hp')return String(Math.round(value));
+  if(key==='atk')return number(value*20);
+  return percent(value);
+}
+function affixLines(i){return i.aff.map(({k,tier,low,high},index)=>{
+  if(k==='faith')return '적 탄환 1발 방어 (재사용 4초)';
+  const fmt=v=>affixAmount(k,affixValue(i,index,v));
+  const range=tier&&Number.isFinite(low)&&Number.isFinite(high)?' 〔'+tier+'등급 '+fmt(low)+'–'+fmt(high)+'〕':'';
+  return attributes[k][0]+' +'+fmt(i.aff[index].v)+range;
 });}
-function description(i){return affixLines(i).join(' · ');}
+function familyLine(item){
+  const f=gearFamilies[item.family];
+  return f&&f.name+' · '+f.label+' '+familyAmount(f,familyValue(f,gearLevel(item)))+
+    ' (합산 한도 '+familyAmount(f,f.cap)+') · 2부위 '+f.technique+' — '+f.effect;
+}
 function present(run,i){
   const lines=affixLines(i);
   return {...i,slotName:gearSlotNames[i.slot],rarity:rarity[i.rar][0],affixLines:lines,
-    description:[...lines,legends[i.legend]?.[1]].filter(Boolean).join(' · '),equipped:run.equipment[i.slot]===i.id};
+    familyLine:familyLine(i),description:[...lines,familyLine(i),legends[i.legend]?.[1]].filter(Boolean).join(' · '),
+    equipped:run.equipment[i.slot]===i.id};
 }
-const compareLabels={frostStrike:'냉각 대상 피해',rushSpeed:'대시 후 공격속도',finisher:'모아치기 피해',nova:'폭발 반경',attackBonus:'공격력',maxHpBonus:'최대 생명',defense:'피해 감소',speedBonus:'이동 속도',critChance:'치명타 확률',critDamage:'치명타 피해',attackSpeed:'공격 속도',cooldownReduction:'기술 재사용 감소',lifeSteal:'흡혈',goldBonus:'골드 획득',skillDamage:'기술 피해',faithShield:'탄환 방어',setCount:'세트 부위'};
-export function compareGear(state,item,{remove=false}={}){
-  const run=ensureGear(state),before=statSum(run);
-  const after=statSum({...run,equipment:{...run.equipment,[item.slot]:remove?null:item.id}});
-  const changes=Object.entries(compareLabels).flatMap(([key,label])=>{
-    const delta=after[key]-before[key];
-    if(!delta)return [];
-    const percent=!['attackBonus','maxHpBonus','faithShield','setCount'].includes(key);
-    const amount=Number((Math.abs(delta)*(percent?100:1)).toFixed(1));
-    return [{up:delta>0,text:(delta>0?'↑ ':'↓ ')+label+(delta>0?' +':' −')+amount+(percent?'%':'')}];
-  });
+const compareLabels={frostStrike:'냉각 대상 피해 보너스',rushSpeed:'대시 직후 공격속도 보너스',finisher:'모아치기 피해 보너스',nova:'폭발 반경 보너스',attackBonus:'추가 공격력',maxHpBonus:'최대 생명',defense:'피해 감소',speedBonus:'이동 속도 보너스',critChance:'치명타 확률',critDamage:'치명타 배율',attackSpeed:'공격 속도 보너스',lifeSteal:'흡혈',goldBonus:'골드 보너스',skillDamage:'기술 피해 보너스',faithShield:'믿음의 방패',setCount:'전신갑주 부위'};
+const onOff=v=>v?'활성':'없음';
+function gearChanges(run,before,after){
+  const changes=[];
+  function row(key,label,from,to,format,up=to>from){
+    const left=format(from),right=format(to);
+    if(left!==right)changes.push({key,up,before:from,after:to,text:label+' '+left+' → '+right});
+  }
+  const total=(stats,key)=>{
+    const fruit=run.fruitPower||{};
+    if(key==='maxHpBonus')return run.maxHp-run.gearHealth+stats[key];
+    if(key==='attackBonus')return (run.attackBonus||0)+stats[key];
+    if(key==='speedBonus')return stats[key]+.06*(fruit.goodness||0);
+    if(key==='critChance')return Math.min(.8,stats[key]+.05*(fruit.gentle||0));
+    if(key==='critDamage')return 1.5+stats[key];
+    return stats[key];
+  };
+  for(const [id,f] of Object.entries(gearFamilies)){
+    const key=f.stat;
+    if(id==='scout'){
+      const from=fullChargeSeconds(before),to=fullChargeSeconds(after);
+      row(key,'3단계 모아치기 준비',from,to,n=>number(n)+'초',to<from);
+    }else if(id==='watchman'&&['sword','greatsword'].includes(run.weapon)){
+      row(key,'기본 베기 사거리',bladeReach(run.weapon,before),bladeReach(run.weapon,after),n=>number(n)+'m');
+    }else row(key,f.label,before[key],after[key],v=>familyAmount(f,v));
+    const from=before.familyCounts[id],to=after.familyCounts[id];
+    if(from!==to){
+      const activated=(from>=2)!==(to>=2);
+      row(id,f.name,from,to,n=>n+'부위'+(activated?' ('+f.technique+' '+onOff(n>=2)+')':''));
+      if(activated)changes.at(-1).text+=' · '+f.effect;
+    }
+  }
+  for(const [key,label] of Object.entries(compareLabels)){
+    const fmt=key==='faithShield'?onOff:['attackBonus','maxHpBonus','setCount'].includes(key)?number:percent;
+    row(key,label,total(before,key),total(after,key),fmt);
+  }
+  if(before.cooldownReduction!==after.cooldownReduction){
+    const cd=(stats,index)=>skillCooldownSeconds({...run,aspect:run.aspects?.[run.weapon],
+      cooldownReduction:stats.cooldownReduction+.05*(run.fruitPower?.love||0)},index);
+    for(const index of [0,1]){
+      const from=cd(before,index),to=cd(after,index);
+      row('cooldown'+index,'고유기 '+(index+1)+' 재사용',from,to,n=>number(n)+'초',to<from);
+    }
+  }
   for(const [id,[name,effect]] of Object.entries(legends)){
     const had=before.legendPowers.includes(id),has=after.legendPowers.includes(id);
-    if(had!==has)changes.push({up:has,text:(has?'↑ 획득 · ':'↓ 상실 · ')+name+'　'+effect});
+    if(had!==has)row(id,name+' · '+effect,had,has,onOff);
   }
-  if(before.fullArmor!==after.fullArmor)changes.push({up:after.fullArmor,text:(after.fullArmor?'↑ 획득':'↓ 상실')+' · 전신갑주 완성 효과'});
+  row('fullArmor','전신갑주 완성 · 피격 시 20% 확률로 방어',before.fullArmor,after.fullArmor,onOff);
   return changes;
+}
+export function compareGear(state,item,{remove=false}={}){
+  const run=ensureGear(state),worn=wornItems(run);
+  const next=worn.filter(i=>i.slot!==item.slot);
+  if(!remove)next.push(item);
+  return gearChanges(run,statSum(run,worn),statSum(run,next));
 }
 export function inventoryItems(state){const run=ensureGear(state);return run.inventory.map(i=>present(run,i));}
 export function equipItem(state,id){
@@ -170,10 +255,25 @@ const supplies=[{id:'potion',name:'회복 물약',cost:35,description:'최대 �
 function merchant(run){
   const key=(run.church||'village')+'/'+(run.map?.current??'gate');
   run.gearVendors??={};
-  if(!run.gearVendors[key])run.gearVendors[key]=[makeItem(run,Math.random,'rare'),makeItem(run,Math.random,Math.random()<.12?'set':'epic')];
+  if(!run.gearVendors[key]){
+    const preferred=preferredFamily(run.weapon);
+    const matchingSlots=wornItems(run).filter(i=>i.family===preferred).map(i=>i.slot);
+    const gaps=Object.keys(slots).filter(slot=>!matchingSlots.includes(slot));
+    const first=makeItem(run,Math.random,'rare',preferred,gaps.length?gaps:Object.keys(slots));
+    const other=choose(Object.keys(gearFamilies).filter(id=>id!==preferred),Math.random);
+    const second=makeItem(run,Math.random,Math.random()<.12?'set':'epic',other,Object.keys(slots).filter(slot=>slot!==first.slot));
+    run.gearVendors[key]=[first,second];
+  }
   return run.gearVendors[key];
 }
-export function shopOffers(state){const run=ensureGear(state);return [...supplies,...merchant(run).map(i=>({id:i.id,name:i.name,description:rarity[i.rar][0]+' · '+description(i),cost:rarity[i.rar][3]*3}))];}
+export function shopOffers(state){
+  const run=ensureGear(state);
+  return [...supplies,...merchant(run).map(i=>{
+    const changes=compareGear(state,i).map(c=>c.text);
+    return {id:i.id,name:i.name,cost:rarity[i.rar][3]*3,
+      description:rarity[i.rar][0]+' · '+present(run,i).description+'　착용 시 · '+(changes.join(' / ')||'수치 동일')};
+  })];
+}
 export function buyOffer(state,id){
   const run=ensureGear(state),offer=shopOffers(state).find(o=>o.id===id);
   if(!offer || run.gold<offer.cost || (id==='bread'&&run.hp>=run.maxHp))return false;
@@ -182,12 +282,34 @@ export function buyOffer(state,id){
   else {const stock=merchant(run),pos=stock.findIndex(i=>i.id===id);if(pos<0)return false;run.inventory.push(stock.splice(pos,1)[0]);}
   run.gold-=offer.cost;return true;
 }
+export function upgradePreview(state,item){
+  const run=ensureGear(state),level=gearLevel(item);
+  if(level>=maxGearLevel)return null;
+  const next={...item,temperedFrom:item.temperedFrom??level,level:level+1};
+  const f=gearFamilies[item.family],lines=[];
+  if(f)lines.push(f.label+' '+familyAmount(f,familyValue(f,level))+' → '+familyAmount(f,familyValue(f,level+1)));
+  item.aff.forEach(({k},index)=>{
+    const from=affixValue(item,index),to=affixValue(next,index);
+    if(from!==to)lines.push(attributes[k][0]+' '+affixAmount(k,from)+' → '+affixAmount(k,to));
+  });
+  if(!lines.length)return null;
+  const equipped=run.equipment[item.slot]===item.id;
+  const wear=wornItems(run).filter(i=>i.slot!==item.slot);
+  const changes=gearChanges(run,statSum(run,[...wear,item]),statSum(run,[...wear,next]));
+  return {id:item.id,name:item.name,cost:18+12*level,level,nextLevel:next.level,lines,changes,
+    description:(equipped?'착용 중':'배낭')+' · +'+level+' → +'+next.level+' / '+maxGearLevel+' · '+lines.join(' / ')+
+      '　착용 합계 · '+(changes.map(c=>c.text).join(' / ')||'변화 없음 (상한 또는 반올림)')};
+}
 export function workshopOffers(state){
-  const run=ensureGear(state);return run.inventory.filter(i=>integer(i.level)<5).map(i=>({id:i.id,name:i.name,cost:18+12*integer(i.level),level:integer(i.level),description:'모든 장비 옵션이 기본 수치의 20%만큼 증가합니다.'}));
+  const run=ensureGear(state);
+  return run.inventory.map(i=>upgradePreview(state,i)).filter(Boolean);
 }
 export function upgradeItem(state,id){
-  const run=ensureGear(state),offer=workshopOffers(state).find(o=>o.id===id);if(!offer||run.gold<offer.cost)return false;
-  const item=run.inventory.find(i=>i.id===id);item.level=offer.level+1;run.gold-=offer.cost;reconcileHealth(run);return true;
+  const run=ensureGear(state),item=run.inventory.find(i=>i.id===id);
+  const offer=item&&upgradePreview(state,item);
+  if(!offer||run.gold<offer.cost)return false;
+  item.temperedFrom??=offer.level;
+  item.level=offer.nextLevel;run.gold-=offer.cost;reconcileHealth(run);return true;
 }
 export function salvageGear(state,id){
   const run=ensureGear(state),i=run.inventory.findIndex(o=>o.id===id&&run.equipment[o.slot]!==id);

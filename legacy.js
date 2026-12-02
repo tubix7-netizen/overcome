@@ -1,5 +1,6 @@
 import {newGame, loadSlot, normalizeState} from './journey.js';
 import {CHURCH_IDS, FINAL_IDS, EVOLUTION, PROMISES} from './campaign.js';
+import {relics} from './treasures.js';
 
 const slots = [1, 2, 3];
 const key = n => 'wao.pilgrimage.slot.' + n;
@@ -79,11 +80,11 @@ function validatedSlot(source) {
   const r=source?.run;
   if (!isObject(source) || !isObject(r) || !Array.isArray(source.promises) ||
       !Number.isFinite(source.talents) || !Array.isArray(r.clearedChurches)) throw invalid();
-  const relics=new Set(['echo','cinder','prism']);
-  if ((r.items !== undefined && (!Array.isArray(r.items) || !r.items.every(id=>relics.has(id)))) ||
+  const knownRelic=id=>typeof id==='string'&&Object.hasOwn(relics,id);
+  if ((r.items !== undefined && (!Array.isArray(r.items) || !r.items.every(knownRelic))) ||
       (r.graces !== undefined && (!Array.isArray(r.graces) || !r.graces.every(id=>typeof id==='string'))) ||
       (source.upgrades !== undefined && !isObject(source.upgrades)) ||
-      (r.map?.rooms && (!Array.isArray(r.map.rooms) || r.map.rooms.some(q=>!isObject(q) || (q.relicDrop && !relics.has(q.relicDrop)))))) throw invalid();
+      (r.map?.rooms && (!Array.isArray(r.map.rooms) || r.map.rooms.some(q=>!isObject(q) || (q.relicDrop && !knownRelic(q.relicDrop)))))) throw invalid();
   const normalized=normalizeState(source);
   if (!normalized)throw invalid();
   return normalized;

@@ -591,9 +591,10 @@ function spell(g,f,light=false,hero){
 }
 export function drawWarningFill(g,effects){
   for(const f of effects){
-    if(f.type==='dangerZone'){
+    if(f.type==='dangerZone'||f.interruptible){
       const center=[f.x,.13,f.z],half=f.halfAngle??Math.PI,start=(f.angle||0)-half;
-      for(let i=0;i<32;i++)tri(g,center,point(f.x,.13,f.z,f.radius,start+2*half*i/32),point(f.x,.13,f.z,f.radius,start+2*half*(i+1)/32),'#ea424d');
+      const color=f.interruptible?'#47cdb3':'#ea424d';
+      for(let i=0;i<32;i++)tri(g,center,point(f.x,.13,f.z,f.radius,start+2*half*i/32),point(f.x,.13,f.z,f.radius,start+2*half*(i+1)/32),color);
     }else if(f.type==='dangerLane'){
       flatLine(g,f.x,f.z,f.x+Math.sin(f.angle)*f.range,f.z+Math.cos(f.angle)*f.range,.13,2*f.radius,'#ea424d');
     }
@@ -601,6 +602,19 @@ export function drawWarningFill(g,effects){
 }
 // Keep the opaque boundary above floor bloom so it retains contrast during a blast.
 const warningHeight=.205;
+function bindingSeal(g,f){
+  const {x,z,radius:r}=f,p=clamp(f.progress),y=warningHeight;
+  arc(g,x,y,z,r,.13,0,TAU,'#245757',32);
+  arc(g,x,y+.003,z,r,.054,0,TAU,'#b1f3d9',32);
+  arc(g,x,y+.008,z,r-.09,.062,-Math.PI/2,-Math.PI/2+TAU*p,'#fff3c5',Math.max(1,Math.ceil(28*p)));
+  for(let i=0;i<4;i++){
+    const a=TAU*i/4,tip=point(x,y+.013,z,r*(.43-.15*p),a);
+    for(const sign of [-1,1]){
+      const end=point(x,y,z,r*.70,a+sign*.30);
+      flatLine(g,tip[0],tip[2],end[0],end[2],y+.013,.065,'#b1f3d9');
+    }
+  }
+}
 function warningGlow(g,f){
   const {x,z,radius:r}=f,y=warningHeight+.014,a=f.angle||0,power=.14+.12*clamp(f.progress)**2;
   const color='#ff6465';
@@ -682,6 +696,7 @@ const isDanger=f=>f.type==='dangerLane'||f.type==='dangerZone';
 function oneFx(g,f,t){
   const x=f.x,z=f.z,ang=f.angle||0,r=f.radius||.5,p=clamp(f.progress),col=f.color||GOLD;
   if(!Number.isFinite(x)||!Number.isFinite(z))return;
+  if(f.interruptible){bindingSeal(g,f);return}
   switch(f.type){
     case 'dangerLane':case 'dangerZone':danger(g,f);break;
     case 'hooves':hoofDust(g,f);break;
@@ -751,7 +766,7 @@ function visibleEffects(fx){
   if(fx.length<=86)return fx;
   const warnings=[],attacks=[],details=[];
   for(const f of fx){
-    if(isDanger(f)||f.type==='sanctuary'||f.side==='enemy'&&(f.type==='bolt'||f.type==='arrow'))warnings.push(f);
+    if(isDanger(f)||f.interruptible||f.type==='sanctuary'||f.side==='enemy'&&(f.type==='bolt'||f.type==='arrow'))warnings.push(f);
     else if(brightSkills.has(f.type)||f.type==='slash')attacks.push(f);
     else details.push(f);
   }
@@ -812,8 +827,11 @@ export function drawLightFx(g,fx,t=0,hero){
     g.pop();
   }
   const visible=visibleEffects(fx);
-  for(const f of visible)if(isDanger(f))warningGlow(g,f);
-  const list=visible.filter(f=>luminous.has(f.type)).reverse();
+  for(const f of visible){
+    if(isDanger(f))warningGlow(g,f);
+    if(f.interruptible)halo(g,f.x,warningHeight+.02,f.z,f.radius,'#7ef2d5',.42+.25*clamp(f.progress),warningRim);
+  }
+  const list=visible.filter(f=>!f.interruptible&&luminous.has(f.type)).reverse();
   const active=list.filter(f=>brightSkills.has(f.type)||f.type==='slash').slice(0,16);
   const accents=list.filter(f=>!active.includes(f)).slice(0,13);
   for(const f of [...accents,...active]){

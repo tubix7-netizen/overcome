@@ -2,11 +2,11 @@ import {weaponDeck,trainingRank,maxSaddleRank} from './arts.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
   ['hp','강건한 몸','최대 생명 +10',[4,7,10,14,18]],
-  ['atk','연단된 손','무기 피해 +5%',[5,8,12,16,20]],
+  ['atk','연단된 손','무기와 고유기 위력 보너스',[5,8,12,16,20]],
   ['potion','기름을 준비한 자','시작 물약 +1',[6,12]],
   ['gold','착한 청지기','시작 골드 +40',[4,8,12]],
   ['reroll','두루마리 지혜','여정마다 은혜 다시 뽑기 +1',[5,9,14]],
-  ['luck','은혜 위에 은혜','희귀·전설 은혜를 만날 확률 증가',[8,14,20]],
+  ['luck','은혜 위에 은혜','열매 카드의 등급 판정 보너스',[8,14,20]],
   ['wisdom','지혜를 얻으라','획득 경험치 +15%',[5,9,13]],
   ['dash','두 번째 숨','대시 충전 +1 · 독수리 날개와 중첩',[22]],
   ['hope','부활의 소망','여정마다 한 번, 최대 생명 60%로 부활',[35]]
@@ -72,9 +72,12 @@ export function applyStartingGrowth(state){
 }
 export function upgradeOptions(state){
   const canShop=['hub','complete','defeat'].includes(state.run.phase)&&!state.run.map;
+  const bonuses={hp:[10,''],atk:[5,'%'],potion:[1,'개'],gold:[40,''],reroll:[1,'회'],luck:[3.5,'%p'],wisdom:[15,'%'],dash:[1,'회']};
   return UPGRADES.map(u=>{
     const level=rank(state,u.id),price=u.cost[level]??null;
-    return {...u,level,price,canBuy:canShop&&price!==null&&state.talents>=price};
+    const value=n=>u.id==='hope'?(n?'여정당 1회':'없음'):'+'+(n*bonuses[u.id][0])+bonuses[u.id][1];
+    const progression=price===null?value(level):value(level)+' → '+value(level+1);
+    return {...u,description:u.description+' · 누적 '+progression,level,price,canBuy:canShop&&price!==null&&state.talents>=price};
   });
 }
 export function buyUpgrade(state,id){
