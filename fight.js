@@ -576,7 +576,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
   }
   function flourish(type,origin,radius,color,duration=.52,options={}){
-    effect(type,origin.x,origin.z,radius,duration,color,{angle:hero.angle,...options});
+    effect(type,origin.x,origin.z,radius,duration,color,{angle:hero.angle,evolved:!!hero.evolved,...options});
   }
   const rune=seat=>trainingRank(hero,'rune'+seat);
   function stars(at,count,power,damage){
@@ -656,7 +656,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       for(const off of [-.36,.36])shoot(hero,a+off,'hero',12,amount*(.43+.1*rune(0)),9,color,w==='sword'?'crescent':'bolt',.36);
     }
     if(w==='sword'&&!i){
-      shoot(hero,a,'hero',13,amount*1.4,6+pattern*1.2,GOLD,'crescent',.78);
+      shoot(hero,a,'hero',13,amount*1.4,6+pattern*1.2,GOLD,'crescent',.78).evolved=evolved;
     }else if(w==='sword'){
       const radius=3.75+pattern*.37;
       arcStrike(hero,radius,.37,GOLD,{sweep:TAU,weight:1});
@@ -1186,7 +1186,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     get actors(){return [hero,...enemies,...fallen.filter(e=>e.hp<=0&&!enemies.includes(e)),...allies]},
     get fx(){
       return [...warnings(),...mechanics.fx,...effects,...shots.map(p=>({type:p.type,x:p.x,z:p.z,toX:p.x,toZ:p.z,angle:p.angle,
-        needle:p.needle,fragment:p.fragment,radius:p.radius,progress:.5,color:p.color,weight:p.weight,side:p.side}))];
+        water:p.water,evolved:p.evolved,needle:p.needle,fragment:p.fragment,radius:p.radius,progress:.5,color:p.color,weight:p.weight,side:p.side}))];
     },
     hud(){const boss=enemies.find(e=>e.boss);return {stage:boss?.stage||1,poise:boss?.poise||0,lamp:!!sanctuary,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,
       waves:waves.length,skillCooldowns:skillReady.map((ready,i)=>Math.max(0,ready-time,(hero.skillPose===i+1&&attackMotion?.resolve)?.12:0)),dashCharges,charge:chargeStart===null?0:tier(time-chargeStart),

@@ -1,3 +1,6 @@
+import {drawCrescentModel,drawAegisModel} from './blade-model.js';
+import {drawStarModel,drawArrowModel,drawFlameModel} from './spell-model.js';
+import {drawFaultModel} from './earth-model.js';
 import {bladeFront} from './arts.js';
 // World-space combat cues share the movement plane and the actual hit radii.
 const TAU = Math.PI * 2;
@@ -113,6 +116,26 @@ function slash(g,f,light=false){
     const boost=strong?(f.skill===2?2.05:1.60):1;
     return Math.min(q.reach*.77,Math.pow(Math.max(0,Math.sin(t*Math.PI)),.53)*(.38+q.weight*.78+q.charge*.14)*boost*(1-q.p*.86)+.028);
   };
+  if(!light&&q.hero&&f.weapon==='sword'&&f.skill===2){
+    // The rotating edge has a closed lens section, banked into the turn.
+    const profile=u=>{
+      const radius=across(u),w=width(u);
+      return [blade(u,radius),blade(u,radius-w*.38,w*.26),
+        blade(u,radius-w*1.21,w*.09),blade(u,radius-w*.53,-w*.19)];
+    };
+    let previous=profile(q.tail);
+    for(let i=1;i<=24;i++){
+      const next=profile(q.tail+section*i/24);
+      for(let face=0;face<4;face++){
+        const k=(face+1)%4;
+        quad(g,previous[face],next[face],next[k],previous[k],pal[[4,2,1,3][face]]);
+      }
+      if(i===1)quad(g,...previous,pal[2]);
+      if(i===24)quad(g,...next,pal[4]);
+      previous=next;
+    }
+    return;
+  }
   const steps=light?18:22;
   for(let i=0;i<steps;i++){
     const a=q.tail+section*i/steps,b=q.tail+section*(i+1)/steps;
@@ -339,7 +362,15 @@ function shock(g,f,t,light=false){
       const now=[x,.19+splitmix(seed+i*6.17+arm)*.44+Math.sin(k*Math.PI)*.56,z];
       const w=(len>.16?.105:.068)*(1-p*.75);
       const offset=(v,k)=>[v[0]+dx*k,v[1]+k*.16,v[2]+dz*k];
-      if(light)softRibbon(g,offset(last,-w*4),offset(now,-w*4),offset(last,w*4),offset(now,w*4),'#a48aff',.93*(1-p));
+      if(!light&&chain){
+        // Diamond cross sections carry the hot ridge along the whole link.
+        const section=v=>[offset(v,-w),[v[0],v[1]+w*1.3,v[2]],offset(v,w),[v[0],v[1]-w*.7,v[2]]];
+        const start=section(last),end=section(now),shades=['#bb9aff','#f5f6ff','#986ada','#6945a6'];
+        for(let face=0;face<4;face++){
+          const next=(face+1)%4;
+          quad(g,start[face],end[face],end[next],start[next],shades[face]);
+        }
+      }else if(light)softRibbon(g,offset(last,-w*4),offset(now,-w*4),offset(last,w*4),offset(now,w*4),'#a48aff',.93*(1-p));
       else{
         // Two faces give the bolt a hot spine, even when a chain changes direction.
         quad(g,offset(last,-w),offset(now,-w),now,last,'#9877ec');
@@ -373,15 +404,21 @@ function strikePhase(f,fallback){
   return sat(f.strikeAt==null?fallback:f.strikeAt/(f.duration||1),0,.9) - frame;
 }
 // Pressure streaks open sideways and fall behind the released blade.
-function bladeWind(g,f,p){
+function bladeWind(g,f,p,light){
   g.push();g.translate(f.x,f.mounted?1.2:.34,f.z);g.rotateY(f.angle);
   for(const side of [-1,1]){
     let previous;
     for(let i=0;i<=10;i++){
-      const u=i/10,bend=Math.sin(Math.PI*u),w=.075*bend*(1-p);
-      const x=side*(.26+.84*u+.38*p),y=.12+.18*bend,z=.58-1.54*u-.74*p;
+      const u=i/10,bend=Math.sin(Math.PI*u),w=.14*bend*(1-p);
+      const x=side*(.26+1.12*u+.48*p),y=.30+.38*bend,z=.64-1.80*u-.74*p;
       const edges=[[x-w,y,z],[x+w,y+.04*bend,z]];
-      if(previous)softRibbon(g,previous[0],edges[0],previous[1],edges[1],'#c4d4cd',.64*(1-p));
+      if(previous){
+        if(light)softRibbon(g,previous[0],edges[0],previous[1],edges[1],'#c4d4cd',.86*(1-p));
+        else if(i>1&&i<10&&p<.70){
+          const ridge=pair=>pair[0].map((v,j)=>v*.65+pair[1][j]*.35);
+          quad(g,previous[0],edges[0],ridge(edges),ridge(previous),'#95aeb1');
+        }
+      }
       previous=edges;
     }
   }
@@ -391,6 +428,7 @@ function fissure(g,f,pal,light){
   const remaining=strikePhase(f,.25),hit=clamp(-remaining/(1-f.strikeAt/f.duration));
   const lift=Math.sin(Math.PI*hit);
   g.push();g.translate(f.x,.18,f.z);g.rotateY(f.angle);
+  if(!light)drawFaultModel(g,lift);
   let prev;
   for(let i=0;i<=12;i++){
     const u=i/12,z=(u-.5)*2.34,seam=.19*Math.sin(8*u+f.z);
@@ -416,13 +454,9 @@ function fallingStar(g,f,p,pal,light){
       halo(g,x,.195,z,r,pal[2],.28+p*.47);
       return;
     }
-    for(let i=0;i<8;i++){
-      const a=spin+i*TAU/8;
-      const tip=point(x,y,z,radius,a),inside=point(x,y+.09,z,radius*.42,a+TAU/16);
-      tri(g,[x,y+radius*.90,z],tip,inside,pal[i%2?3:4]);
-      tri(g,[x,y-radius*.68,z],inside,tip,pal[i%3?2:3]);
-    }
-
+    g.push();g.translate(x,y,z);g.rotateY(spin);
+    drawStarModel(g,radius,pal,f.evolved);
+    g.pop();
   }else if(light){
     halo(g,x,.186,z,r*(.83+after),pal[3],.76*clamp(1-after*3.55));
     if(after<.15)softRibbon(g,[x-r*.42,.17,z],[x-.12,4.9,z],[x+r*.42,.17,z],[x+.12,4.9,z],pal[3],.92*(1-after*6));
@@ -451,33 +485,11 @@ function risingFire(g,f,p,pal,light){
     softRibbon(g,[x-r*.78,.21,z],[x-.09,height+.45,z],[x+r*.78,.21,z],[x+.09,height+.45,z],pal[2],.87*lift);
     return;
   }
-  for(let i=0;i<3;i++){
-    const a=i*TAU/3+.32,seed=x+z+i;
-    const offset=r*(.31+.27*splitmix(seed)),h=height*(.61+.39*splitmix(i+z));
-    const twist=(i%2?1:-1)*(.54+.36*splitmix(seed+6));
-    const section=u=>{
-      const turn=a+twist*u+phase*.82;
-      const width=Math.sin(Math.PI*(.08+.92*u))**.68*(.22+r*.14)*(1-phase*.61);
-      const start=point(x,.175+h*u,z,offset*(1-u*.56)+.25*u*u,turn);
-      const dx=Math.cos(turn)*width,dz=-Math.sin(turn)*width;
-      const edge=s=>[start[0]+dx*s,start[1],start[2]+dz*s];
-      return [edge(-1),edge(-.44),edge(.32),edge(1)];
-    };
-    let base=section(0);
-    for(let k=1;k<=5;k++){
-      const next=section(k/5);
-      quad(g,base[0],next[0],next[3],base[3],pal[k<3?1:2]);
-      quad(g,base[1],next[1],next[2],base[2],pal[k<5?3:2]);
-      base=next;
-    }
-    if(i%2===0){
-      const tip=point(x,.16,z,offset+r*.37,a);
-      const crack=point(x,.168,z,offset*.69,a+.27);
-      flatLine(g,x,z,crack[0],crack[2],.17,.08*(1-phase),pal[3]);
-      flatLine(g,crack[0],crack[2],tip[0],tip[2],.169,.052*(1-phase),pal[2]);
-    }
+  if(lift>.001){
+    g.push();g.translate(x,.17,z);
+    drawFlameModel(g,r,height,phase,pal,f.evolved);
+    g.pop();
   }
-  if(phase<.75)arc(g,x,.176,z,r*(.52+phase*.56),.082*(1-phase),0,TAU,pal[3],18);
 
 }
 function fallingArrows(g,f,p,pal,light){
@@ -493,8 +505,7 @@ function fallingArrows(g,f,p,pal,light){
         [head[0]+width,head[1],head[2]], [tail[0]+.016,tail[1],tail[2]],pal[2],.92*(1-p*.50));
       continue;
     }
-    tri(g,[head[0]-width*.62,y+.23,head[2]],head,tail,pal[2]);
-    tri(g,head,[head[0]+width*.33,y+.13,head[2]],tail,pal[4]);
+    g.push();g.translate(...head);drawArrowModel(g,width,pal);g.pop();
     if(t>.86){
       const size=(t-.86)*3.6;
       arc(g,tx,.174,tz,size,.040,0,TAU,pal[3],7);
@@ -506,7 +517,7 @@ function fallingArrows(g,f,p,pal,light){
 }
 function spell(g,f,light=false,hero){
   const {x,z,radius:r,type}=f,p=clamp(f.progress),pal=colors(f);
-  if(type==='bladeWind'){if(light)bladeWind(g,f,p);return}
+  if(type==='bladeWind'){bladeWind(g,f,p,light);return}
   if(f.fissure){fissure(g,f,pal,light);return}
   if(type==='starfall'){fallingStar(g,f,p,pal,light);return}
   if(type==='arrowfall'){fallingArrows(g,f,p,pal,light);return}
@@ -514,6 +525,9 @@ function spell(g,f,light=false,hero){
   if(type==='crescent'){
     // The forward edge follows the shot; the horns and luminous wake trail behind it.
     g.push();g.translate(x,1.08,z);g.rotateY(f.angle||0);
+    if(!light){
+      drawCrescentModel(g,r,pal,f.evolved);g.pop();return;
+    }
     const section=u=>{
       const belly=1-u*u,side=u*(.35+2.82*r),y=.67*u+.14*belly;
       const front=r*(1-2.85*u*u),width=(.12+.76*r)*belly*(1+.35*u);
@@ -523,11 +537,7 @@ function spell(g,f,light=false,hero){
     let left=section(-1);
     for(let j=1;j<=14;j++){
       const right=section(j/7-1);
-      if(light)softRibbon(g,left[0],right[0],left[3],right[3],pal[2],1.12);
-      else{
-        quad(g,left[1],right[1],right[2],left[2],pal[4]);
-        quad(g,left[2],right[2],right[3],left[3],pal[2]);
-      }
+      softRibbon(g,left[0],right[0],left[3],right[3],pal[2],1.12);
       left=right;
     }
     g.pop();
@@ -535,21 +545,36 @@ function spell(g,f,light=false,hero){
   }
   if(type==='aegis'||type==='summonSeal'){
     if(type==='aegis'){
+      if(!light){
+        g.push();g.translate(x,0,z);drawAegisModel(g,r,pal,p);g.pop();return;
+      }
       // A pair of curved shoulders frames the hero while the guard is active.
       for(const side of [-1,1]){
         let prev;
         for(let i=0;i<=14;i++){
           const u=i/14,a=side*Math.PI/2-.96+1.92*u,h=Math.sin(Math.PI*u);
           const top=point(x,.26+1.92*h,z,r,a),base=point(x,.22+.70*h,z,r*.94,a);
-          const lip=point(x,top[1]-.055*h,z,r,a);
           if(prev){
-            if(light)softRibbon(g,prev.top,top,prev.base,base,pal[2],.52);
-            else quad(g,prev.top,top,lip,prev.lip,pal[3]);
+            softRibbon(g,prev.top,top,prev.base,base,pal[2],.52);
           }
-          prev={top,base,lip};
+          prev={top,base};
         }
       }
-    }else if(light){
+    }else if(!light){
+      // Two folded wings open around a seed as it rises out of the seal.
+      const opening=Math.sin(Math.PI*p);
+      g.push();g.translate(x,.28+1.65*p,z);g.rotateY(p*1.6);
+      g.scale(opening,opening,opening);
+      for(const side of [-1,1]){
+        const tip=[side*(.38+1.03*opening),.96+.33*p,-.42];
+        const root=[side*.045,-.33,.04],ridge=[side*.59,.36,.24];
+        const back=[side*.76,.47,-.32],inner=[side*.27,.50,-.05];
+        tri(g,root,ridge,tip,pal[3]);tri(g,ridge,back,tip,pal[2]);
+        tri(g,back,inner,tip,pal[1]);tri(g,inner,root,tip,pal[4]);
+        tri(g,root,back,ridge,pal[1]);tri(g,root,inner,back,pal[2]);
+      }
+      g.pop();
+    }else{
       for(let i=0;i<3;i++){
         const a=i*2.4+p*.8,tip=point(x,.46+2.2*p,z,r*(.24+.46*p),a);
         const base=point(x,.20+1.25*p*p,z,r*.20,a-.65);
@@ -667,7 +692,10 @@ function oneFx(g,f,t){
     case 'bolt':
     case 'arrow':{
       g.push();g.translate(x,.96,z);g.rotateY(ang);
-      if(f.type==='arrow'){
+      if(f.type==='arrow'&&f.water&&f.side==='hero'){
+        g.rotateX(-Math.PI/2-Math.atan(.12/Math.hypot(1,.29)));g.rotateZ(Math.atan(.29));
+        drawArrowModel(g,.18,colors(f));
+      }else if(f.type==='arrow'){
         const size=f.side==='hero'?sat(r/.24,1,1.85):1;
         g.scale(size,size,size);
         // Crossed shaft faces keep dense volleys legible at any heading.
