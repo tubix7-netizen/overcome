@@ -733,7 +733,8 @@ function graces(){
       toast(card.name+' · '+tier,1.6);
     },'art-card',desc);
     if(card.synergy){const note=document.createElement('small');note.className=card.completesPair?'art-synergy ready':'art-synergy';note.textContent=card.synergy;b.append(note)}
-    b.dataset.path=card.path||'fruit';
+    b.dataset.path=card.path||(u.fruit?'fruit':'grace');
+    b.dataset.emblem=u.art?(card.path==='tempo'?'hourglass':r().weapon):(u.fruit?'branch':'chalice');
     const rank=document.createElement('span');rank.className='art-rank';rank.textContent=tier;b.prepend(rank);
   }
   if(r().rerolls>0)action('다시 묵상하기',()=>{if(rerollGrace(s)){save();graces()}},'secondary');
