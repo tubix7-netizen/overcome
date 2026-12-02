@@ -29,7 +29,7 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
     --safe-right:env(safe-area-inset-bottom,0px);
     --safe-bottom:env(safe-area-inset-left,0px);
     --safe-left:env(safe-area-inset-top,0px);
-    width:100vh;height:100vw;width:100dvh;height:100dvw;
+    width:calc(100vh + var(--stage-gap,0px));height:100vw;width:calc(100dvh + var(--stage-gap,0px));height:100dvw;
     transform-origin:top left;
     /* Horizontal translation is the rotated scene's height, not its width. */
     transform:translateX(100vw) rotate(90deg);

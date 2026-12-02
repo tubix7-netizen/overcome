@@ -21,7 +21,7 @@ import {sound,enableSound,enableMusic,unlockSound,scoreScene,audioStep,setHaptic
 import {arts,artNames,trainingRank,artPaths,weaponAspects,chooseAspect} from './arts.js';
 import {showInventory,showSkillReference} from './inventory-menu.js';
 import {CAMPAIGN,CHURCH_IDS,weaponLabels,EVOLUTION} from './campaign.js';
-import {bindPointerControl,requestLandscape,scenePoint,stickMotion} from './landscape.js';
+import {bindPointerControl,requestLandscape,scenePoint,stickMotion,fitStage} from './landscape.js';
 import {paintPortrait,speakerPortrait} from './portrait.js';
 import {loadSlot,saveSlot,deleteSlot,newGame,setPilgrim,pilgrimName,cleanPilgrimName,PILGRIM_NAME_LIMIT,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,selectDifficulty,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,clearedTravel} from './journey.js';
 
@@ -30,6 +30,9 @@ const screenShape=matchMedia('(orientation: portrait)');
 const game=$('game');
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 migrateLegacySlots();
+fitStage();
+for(const target of [window,window.visualViewport].filter(Boolean))target.addEventListener('resize',()=>fitStage());
+addEventListener('orientationchange',()=>setTimeout(fitStage,250));
 const churchNames=Object.fromEntries(Object.entries(CAMPAIGN).map(([id,area])=>[id,area.name]));
 const rooms={entry:'순례길 입구',normal:'순례길',elite:'정예의 방',mid:'파수꾼의 방',rest:'로뎀나무',treasure:'보물 창고',shop:'상인',workshop:'브살렐의 공방',boss:'보스의 성소',event:'길 위의 사건'};
 

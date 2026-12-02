@@ -38,6 +38,18 @@ export function bindPointerControl(element, held, {enabled, start, move, end}) {
   element.onpointercancel=element.onlostpointercapture=event=>finish(event,false);
 }
 
+// An iOS home-screen app draws beneath the status bar but reports a viewport
+// without it, so a portrait-locked stage would stop one status bar short of the
+// far edge and slide under the notch. Measure the gap and let the stage cover it.
+export function fitStage(root = document.documentElement) {
+  let gap = 0;
+  if (navigator.standalone === true && innerHeight > innerWidth) {
+    const missing = Math.max(screen.width, screen.height) - innerHeight;
+    if (missing > 0 && missing <= 80) gap = missing;
+  }
+  root.style.setProperty('--stage-gap', gap + 'px');
+}
+
 export async function requestLandscape(fullscreen) {
   if (fullscreen && !document.fullscreenElement && document.documentElement.requestFullscreen) {
     try {
