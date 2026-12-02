@@ -2,6 +2,7 @@ import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, EVOLUTION, PROMISES, wea
 import { applyStartingGrowth, grantRoomGrowth, rollOmen } from './growth.js';
 import { grantPotion, roomPotion } from './potions.js';
 import {grantEventGear} from './equipment.js';
+import {sanitizeFieldLoot} from './loot.js';
 import {drawRelic,relics} from './treasures.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import { awardAmbush, chooseEncounter, encounterDetails, encounterIds, encounterOptions } from './encounters.js';
@@ -17,6 +18,8 @@ const record = value => !!value && typeof value === 'object' && !Array.isArray(v
 const clampInt = (n, min, max, fallback=min) => Number.isFinite(n) ? Math.max(min,Math.min(max,Math.floor(n))) : fallback;
 
 const combatKinds = new Set(['normal', 'elite', 'mid', 'boss']);
+const ownsSaddle=run=>run.celestialSaddle===true||(!Object.hasOwn(run,'celestialSaddle')&&
+  new Set((Array.isArray(run.clearedChurches)?run.clearedChurches:[]).filter(id=>CHURCH_IDS.includes(id))).size>=5);
 const slotKeys = new Map([1, 2, 3].map(n => [n, 'wao.pilgrimage.slot.' + n]));
 const sessionSlots = new Map();
 
@@ -51,7 +54,7 @@ function freshRun(state) {
   const maxHp = 100 + 12 * state.upgradeLevel + sumGifts(state.promises,hpGifts);
   return {
     hp: maxHp, maxHp, attackBonus: 2 * state.upgradeLevel + sumGifts(state.promises,powerGifts),
-    wings: false, weapon: 'sword', evolved: false, mounted: false,
+    wings: false, weapon: 'sword', evolved: false, mounted: false, celestialSaddle:false,
     clearedChurches: [], clearedFinals: [], ending: null, church: null, map: null, phase: 'hub',
     extracted:[...(state.extracted||[])],artTraining:state.totalKills>=1000?{focus:1}:{},
     battleWins: 0, earnedTalents: 0, artUnlocks:{first:false,second:false}
@@ -218,7 +221,7 @@ export function startChurch(state, church, random = Math.random) {
 export function abandonChurch(state){
   const run=state.run;
   if(!run.map||!run.entryLoadout)return false;
-  state.run={...run.entryLoadout,lastChurchSeed:run.map.seed,church:null,map:null,phase:'hub',visitingVillage:false};
+  state.run={...run.entryLoadout,mounted:false,celestialSaddle:ownsSaddle(run.entryLoadout),lastChurchSeed:run.map.seed,church:null,map:null,phase:'hub',visitingVillage:false};
   return true;
 }
 
@@ -471,7 +474,8 @@ export function normalizeState(raw) {
   }
   run.weapon=Object.hasOwn(weaponLabels,old.weapon)?old.weapon:'sword';
   run.evolved=state.promises.includes(EVOLUTION[run.weapon]);
-  run.mounted=run.weapon!=='sword'&&run.mounted===true;
+  run.mounted=false;
+  run.celestialSaddle=ownsSaddle(old);
   run.maxHp=clampInt(old.maxHp,1,1e6);
   run.hp=clampInt(old.hp,run.phase==='defeat'?0:1,run.maxHp);
   run.attackBonus=clampInt(run.attackBonus,0,1e6);
@@ -486,6 +490,7 @@ export function normalizeState(raw) {
     run.map={...run.map,checkpoint:run.map.checkpoint??0,rooms:run.map.rooms.map(q=>{
       const room={...q,x:q.id%4,y:Math.floor(q.id/4)};
       if (!Number.isSafeInteger(room.layoutSeed) || room.layoutSeed<0 || room.layoutSeed>0xffffffff) delete room.layoutSeed;
+      sanitizeFieldLoot(room);
       if (room.kind==='event') {
         const id=encounterDetails(q.event?.id)?q.event.id:'lamp';
         const committed=encounterDetails(id).choices.find(choice=>choice.battle&&choice.id===q.event?.committed)?.id;
@@ -500,7 +505,7 @@ export function normalizeState(raw) {
     // Old saves have no entry inventory. Protect what was already saved on migration.
     if(!record(run.entryLoadout)){
       run.entryLoadout=JSON.parse(JSON.stringify({...run,entryLoadout:undefined,map:null,church:null,phase:'hub'}));
-    }
+    }else run.entryLoadout={...run.entryLoadout,celestialSaddle:ownsSaddle(run.entryLoadout)};
   } else {run.church=null;run.map=null;delete run.entryLoadout;}
   return state;
 }

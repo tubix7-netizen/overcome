@@ -57,7 +57,7 @@ const graces={love:'tempo',joy:'burst',peace:'light',patience:'frost',kindness:'
   zeal:'fire',abundance:'chalice',radiance:'light',river:'river',recover:'heart',health:'shield',attack:'weapon'};
 const runeEmblems=['light','echo','fire','frost','burst'];
 const weaponTone={sword:'light',greatsword:'fire',bow:'frost',wand:'fruit',scales:'storm'};
-const familyMarks={watchman:'shield',scout:'dash',cantor:'lightning'};
+const familyMarks={watchman:'shield',scout:'dash',cantor:'lightning',warder:'shield',kindler:'fire',wayfarer:'dash'};
 const ns='http://www.w3.org/2000/svg';
 
 function icon(key,path=glyphs[key]||glyphs.light){

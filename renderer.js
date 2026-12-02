@@ -410,7 +410,9 @@ void main(){
   if(material>.5){
     float grain=noise(world.xz*4.7+world.y*1.5), cloud=noise(world.xz*.39);
     float fibre=hash(floor(vec2(world.x*34.+world.y*12.,world.z*21.+world.y*38.)));
-    c*=.922+.112*cloud+.06*grain+.025*fibre;
+    float ridge=max(0.,.5-abs(.5-grain)*2.);
+    c*=.885+.135*cloud+.083*grain+.02*fibre;
+    c=mix(c,c*vec3(1.085,1.026,.982),ridge*.5);
     if(setting>.5 && world.y>-.15 && world.y<.115){
       float row=floor(world.z/1.16);vec2 uv=vec2(world.x/1.84+mod(row,2.)*.5,world.z/1.16);
       if(pavement>.5 && abs(world.y)<.025){
@@ -443,9 +445,12 @@ void main(){
       }
       uv+=.018*vec2(noise(world.xz*2.3),noise(world.zx*2.1));
       vec2 f=fract(uv);float edge=min(min(f.x,1.-f.x),min(f.y,1.-f.y));
-      float grout=smoothstep(.008,.032,edge),lit=smoothstep(.01,.03,f.y)*(1.-smoothstep(.03,.055,f.y));
+      float grout=smoothstep(.008,.032,edge);
+      float north=smoothstep(.012,.027,f.y)*(1.-smoothstep(.027,.066,f.y));
+      float west=smoothstep(.015,.03,f.x)*(1.-smoothstep(.03,.058,f.x));
       float erosion=smoothstep(.32,.70,noise(world.xz*1.38));
-      c*=.84+.136*grout+.071*hash(floor(uv))+.042*lit-.032*erosion;
+      c*=.81+.153*grout+.092*hash(floor(uv))+.061*north+.024*west-.046*erosion;
+      c=mix(c,c*vec3(1.14,1.04,.91),north*.26);
       c=mix(c,vec3(.029,.048,.082)+c*.55,(1.-grout)*.36);
     }
     if(setting<.5 && world.y< -1.4){
@@ -479,7 +484,7 @@ void main(){
     if(material<.5)ambient+=mix(vec3(.13),vec3(.31),dungeon);
     float localLight=warmth/(1.+warmth*.48);
     c*=ambient+localLight*vec3(.76,.55,.42);
-    c+=localLight*vec3(.082,.046,.024);
+    c+=localLight*vec3(.097,.052,.026);
     c=mix(c,vec3(.027,.049,.087),haze*(material>.5?.74:.32)*(1.-min(.85,warmth)));
     c+=incandescent*vec3(.24,.148,.073);
     if(setting>2.5 && material>.5){

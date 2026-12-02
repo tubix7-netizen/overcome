@@ -207,11 +207,14 @@ const garb={
   watchman:{coat:'#38536a',sleeve:'#4d6a80',pants:'#232c3c',dark:'#1a2634',scarf:'#8f3d3a',cloth:'#d9c9a6',mantle:'#7a5a44',inner:'#806558'},
   scout:{coat:'#3f5f43',sleeve:'#56785a',pants:'#2e3326',dark:'#1f2a1e',scarf:'#b0743c',cloth:'#9fae86',mantle:'#6c5034',inner:'#6d5a3e'},
   cantor:{coat:'#5a4a86',sleeve:'#d9cfe9',pants:'#2d2a40',dark:'#2a2340',scarf:'#c7a24a',cloth:'#f1ead8',mantle:'#6c5a8a',inner:'#8a76a6'},
+  warder:{coat:'#60434d',sleeve:'#855d66',pants:'#2e2836',dark:'#271f2a',scarf:'#c06c58',cloth:'#c9a5a1',mantle:'#75606b',inner:'#533942'},
+  kindler:{coat:'#303e57',sleeve:'#554b5a',pants:'#2e2a3b',dark:'#242336',scarf:'#cf8e40',cloth:'#d8b46e',mantle:'#80617d',inner:'#b28154'},
+  wayfarer:{coat:'#32635d',sleeve:'#547d6d',pants:'#273b3b',dark:'#1d3131',scarf:'#ccab72',cloth:'#abcdb5',mantle:'#4d786a',inner:'#5d6952'},
   set:{coat:'#ece5cf',sleeve:'#d8cfb8',pants:'#4a4458',dark:'#5a5040',scarf:'#d9a441',cloth:'#fff6dc',mantle:'#c9a25a',inner:'#b8a27a'}
 };
-const bootLeather={watchman:'#3b3a44',scout:'#6b4a30',cantor:'#7a6650',set:'#e8dcc0'};
-const beltLeather={watchman:'#3f3036',scout:'#6b4a30',cantor:'#5a3f5e',set:'#d9a441'};
-const gearKind=piece=>piece?(piece.rar==='set'?'set':piece.family||'watchman'):null;
+const bootLeather={watchman:'#3b3a44',scout:'#6b4a30',cantor:'#7a6650',warder:'#492e3c',kindler:'#58434d',wayfarer:'#38514b',set:'#e8dcc0'};
+const beltLeather={watchman:'#3f3036',scout:'#6b4a30',cantor:'#5a3f5e',warder:'#543746',kindler:'#725140',wayfarer:'#475947',set:'#d9a441'};
+const gearKind=piece=>piece?(piece.rar==='set'?'set':Object.hasOwn(garb,piece.family)?piece.family:'watchman'):null;
 const metalOf=piece=>rarityMetal[piece?.rar]||rarityMetal.common;
 function heroPalette(a){
   const look=a.look||{},p={...colors.hero,...homespun};
@@ -222,7 +225,7 @@ function heroPalette(a){
   }
   if(boots){
     p.hide=bootLeather[boots];p.wrapping=boots==='set'?'#fff4d8':'#b9ad98';p.bootTrim=metalOf(look.boots)[0];
-    if(boots==='watchman'||boots==='set')p.greave=metalOf(look.boots)[0];
+    if(boots==='watchman'||boots==='warder'||boots==='set')p.greave=metalOf(look.boots)[0];
   }
   if(belt){p.belt=beltLeather[belt];p.beltClasp=metalOf(look.belt)[1];}
   if(a.gender==='female'){p.hair='#3b2622';p.hairLight='#5d3d32';p.lips='#a5564f';}
@@ -438,9 +441,8 @@ function arm(g,p,a,s,m,cycle,pose,dash){
     up=-.11-receive*.82;
     elbow=-.28-receive*.57;
   }
-  // Plate covers both shoulders for watchmen and the full armor, one for scouts.
   const armor=a.role==='hero'?gearKind(a.look?.armor):null;
-  const plated=a.role==='hero'?armor==='watchman'||armor==='set'||armor==='scout'&&s<0:s<0;
+  const plated=a.role==='hero'?armor==='watchman'||armor==='warder'||armor==='set'||(armor==='scout'||armor==='wayfarer')&&s<0:s<0;
   node(g,[s*.286,.568,.006],()=>{
     bendSkin(g,sleeveSkin,p.sleeve,-.226,elbow,.016,s*.012);
     if(plated) {
@@ -559,13 +561,14 @@ function mantleCloth(g,p,a,t,m,dash,pose){
 // and the winged helmet of salvation for the full armor.
 function helm(g,p,piece){
   const kind=gearKind(piece),[metal,light]=metalOf(piece);
-  if(kind==='scout'){
-    draw(g,hair,'#56704a',0,.018,-.006,1.09,1.03,1.1);
-    draw(g,crownBand,'#6b4a30',0,.405,0,1.05,.7,1.05,'leather');
+  if(kind==='scout'||kind==='wayfarer'){
+    draw(g,hair,kind==='scout'?'#56704a':garb.wayfarer.coat,0,.018,-.006,1.09,1.03,1.1);
+    draw(g,crownBand,beltLeather[kind],0,.405,0,1.05,.7,1.05,'leather');
     node(g,[.13,.47,-.09],()=>draw(g,lock,light,0,0,0,1.1,3.4,.8),-.75,.3,-.55);
-  }else if(kind==='cantor'){
+  }else if(kind==='cantor'||kind==='kindler'){
     draw(g,crownBand,metal,0,.415,0,1.02,.55,1.02,'metal');
     draw(g,clasp,light,0,.43,.162,.36,.42,.4,'metal');
+    if(kind==='kindler')draw(g,clasp,garb.kindler.scarf,0,.445,.168,.25,.65,.31,'metal');
   }else{
     draw(g,hair,metal,0,.016,0,1.08,1.0,1.08,'metal');
     draw(g,crownBand,light,0,.398,0,1.07,.8,1.07,'metal');
@@ -578,12 +581,12 @@ function helm(g,p,piece){
 }
 function shieldOnBack(g,p,piece){
   const kind=gearKind(piece),[metal,light]=metalOf(piece);
-  const face={watchman:'#4f6378',scout:'#7a5a3a',cantor:'#5a4a86',set:'#f3eedf'}[kind]||'#4f6378';
-  const [w,h]=kind==='scout'?[.22,.22]:kind==='cantor'?[.25,.25]:[.27,.36];
+  const face={watchman:'#4f6378',scout:'#7a5a3a',cantor:'#5a4a86',warder:'#6e4356',kindler:'#6a546c',wayfarer:'#437469',set:'#f3eedf'}[kind]||'#4f6378';
+  const [w,h]=kind==='scout'||kind==='wayfarer'?[.22,.22]:kind==='cantor'||kind==='kindler'?[.25,.25]:[.27,.36];
   node(g,[0,.33,-.34],()=>{
     draw(g,shieldFace,metal,0,0,0,w*1.08,1,h*1.08,'metal');
     draw(g,shieldFace,face,0,.012,0,w,1,h);
-    if(kind==='set'||kind==='cantor'){
+    if(kind==='set'||kind==='cantor'||kind==='kindler'){
       g.box(0,.05,0,.04,.02,h*1.3,light);g.box(0,.05,h*.18,w*1.1,.02,.04,light);
     }else draw(g,sphere,light,0,.05,0,.05,.03,.05,'metal');
   },Math.PI/2+.08,Math.PI,0);
@@ -624,7 +627,7 @@ function drawHead(g,p,a,caster,t,pose,m) {
       }
       draw(g,hair,p.hair);
       const helmet=a.role==='hero'?gearKind(a.look?.helm):null;
-      if(!helmet||helmet==='cantor'){
+      if(!helmet||helmet==='cantor'||helmet==='kindler'){
         node(g,[-.074,.433,.105],()=>draw(g,crestLock,p.hairLight,0,0,0,1.24,.94,.94),-.37,.08,.62);
         node(g,[.063,.434,.102],()=>draw(g,crestLock,p.hair,0,0,0,1.05,.83,.91),-.30,.18,.74);
       }
@@ -807,10 +810,10 @@ const horsePad=loft([
   [.161,.290,.077,.012],[.292,.211,.051,-.019]
 ],10);
 const tack={
-  greatsword:{hide:'#85523f',light:'#aa6e50',mane:'#343044',blanket:'#964442',trim:'#d5a773'},
-  wand:{hide:'#88735b',light:'#ac9d7f',mane:'#4c4350',blanket:'#486d62',trim:'#c4b08a'},
-  scales:{hide:'#37374c',light:'#545369',mane:'#27263b',blanket:'#715787',trim:'#b898b9'},
-  bow:{hide:'#b0b0a2',light:'#ddd4be',mane:'#73605f',blanket:'#345e69',trim:'#c7aa7f'}
+  greatsword:{hide:'#9c5244',light:'#b6745d',mane:'#443044',blanket:'#963e3d',trim:'#e2b279'},
+  wand:{hide:'#918a64',light:'#b8b38b',mane:'#625b48',blanket:'#426d64',trim:'#e8d0a2'},
+  scales:{hide:'#303140',light:'#484a5d',mane:'#221f2c',blanket:'#5a4774',trim:'#c4a7cd'},
+  bow:{hide:'#c9c3b1',light:'#e7dfcb',mane:'#a49987',blanket:'#3d646c',trim:'#dfc293'}
 };
 
 function horseLeg(g,p,side,front,m,gait,dash,bob){
@@ -875,17 +878,14 @@ export function drawMountedAdventurer(g,a,t){
       draw(g,horseHair,p.mane,0,0,0,1.42,1.37,1.07);
       draw(g,horseHair,p.light,.022,.094,-.045,.51,.92,.58);
     },-2.34+weight*.83,Math.sin(t*4)*.28+turn*.29,-.067);
-    const raised=a.mountTier>0;
     draw(g,sphere,'#372e40',0,.392,-.078,.309,.126,.407,'leather');
     draw(g,horsePad,p.blanket,0,.438,-.096,.82,.29,1.36);
     for(const s of [-1,1]){
       node(g,[s*.338,.114,-.088],()=>{
         draw(g,horsePad,p.blanket);
         g.beam(-.228,-.30,.035,.228,-.30,.035,.028,p.trim);
-        if(raised){
-          g.tri([-.087,-.091,.098,0,.066,.112,.087,-.091,.098],p.trim);
-          g.tri([-.087,-.091,.098,.087,-.091,.098,0,-.222,.082],'#ffdeb1');
-        }
+        draw(g,armorInlay,p.trim,0,-.055,.105,.72,.97,1,'metal');
+        g.beam(-.197,-.245,.047,.197,-.245,.047,.010,'#ffdeb1');
       },s*.08,s*Math.PI*.5,s*.079);
       g.beam(s*.32,.295,-.18,s*.48,-.182,-.253,.036,'#54434b');
       g.beam(s*.48,-.184,-.226,s*.48,-.198,-.092,.023,p.trim);
@@ -928,7 +928,7 @@ export function drawSpectralHound(g,a,t){
   const leap=Math.max(0,Math.sin((1-clamp(a.attack))*Math.PI))*clamp(a.attack*2);
   const crouch=.154*wind;
   const altitude=Math.cos(phase*tau*2)*m*.035+leap*.15-crouch;
-  const hide='#3f4059',stripe='#696580',hollow='#252b3d',warm='#f3a273';
+  const hide=a.tint||'#3f4059',stripe='#696580',hollow='#252b3d',warm='#f3a273';
   node(g,[0,altitude,0],()=>{
     node(g,[0,.57,0],()=>draw(g,houndRib,hide),Math.PI*.5);
     node(g,[0,.633,.201],()=>draw(g,houndMane,stripe),Math.PI*.45);

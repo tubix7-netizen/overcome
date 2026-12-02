@@ -59,7 +59,7 @@ for(const weapon of ['sword','greatsword','bow','wand','scales']){
       assert.equal(new Set(item.aff.map(a=>a.k)).size,item.aff.length);
     }
   }
-  assert.equal(found.size,3);
+  assert.deepEqual([...found].sort(),Object.keys(gearFamilies).sort());
   const market=visitMerchant(s);
   const stock=shopOffers(s).find(offer=>offer.kind==='gear');
   assert.equal(s.run.gearVendors['ephesus/'+market.id][0].family,preferredFamily(weapon));
@@ -157,14 +157,14 @@ for(const weapon of ['bow','scales']){
 for(const weapon of ['sword','bow','wand','scales']){
   const b=build(weapon,'cantor'),{sim,hero}=fight(b,'normal',{aspect:'split',artTraining:{tempo:2}});
   const [near,far]=targets(sim,hero,[1.8,5.1]);
-  assert(sim.useSkill(0));tick(sim,5);
+  assert(sim.useSkill(0));tick(sim,7);
   close(sim.hud().skillCooldowns[0],skillCooldownSeconds(hero,0));
   assert(!sim.useSkill(0));
   tick(sim,20);const prior=sim.hud().skillCooldowns[0];
   Object.assign(near,{x:hero.x,z:hero.z+1.75,vx:0,vz:0});
-  assert(sim.useSkill(1));tick(sim,7);
+  assert(sim.useSkill(1));tick(sim,8);
   close(sim.hud().skillCooldowns[1],skillCooldownSeconds(hero,1));
-  close(prior-sim.hud().skillCooldowns[0]-7/60,gearStats(b).skillRefund);
+  close(prior-sim.hud().skillCooldowns[0]-8/60,gearStats(b).skillRefund);
   assert(sim.fx.some(f=>f.type==='frost'));assert(near.chill>0);assert(!(far.chill>0));
   if(weapon==='wand')assert(sim.actors.some(a=>a.ally));
   const base=fight(build(weapon,'cantor',0));
@@ -203,7 +203,7 @@ for(const weapon of ['sword','greatsword','bow','wand','scales']){
   const {sim}=fight(build('bow','scout',0));
   const full=sim.hud().dashCharges;
   sim.mobilityDown();sim.mobilityUp();assert.equal(sim.hud().dashCharges,full-1);
-  assert(sim.useSkill(1));tick(sim,7);assert.equal(sim.hud().dashCharges,full);
+  assert(sim.useSkill(1));tick(sim,8);assert.equal(sim.hud().dashCharges,full);
 }
 {
   const hit=[];

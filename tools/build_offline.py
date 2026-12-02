@@ -44,8 +44,9 @@ def resource(path):
 def build():
     entry = register_module(ROOT / "app.js")
     imports = json.dumps({"imports": modules}, separators=(",", ":"))
-    # Recorded sound effects travel inside the page; sound.js reads them from WAO_SFX.
-    clips = {p.stem: data_url(p.read_bytes(), "audio/mp4") for p in sorted((ROOT / "sfx").glob("*.m4a"))}
+    # The same recordings ship in the hosted and offline editions.
+    clips = {p.stem: resource(p.relative_to(ROOT).as_posix()) for p in sorted((ROOT / "sfx").iterdir())
+             if p.suffix in {".m4a", ".mp3"}}
     art = {'./' + p.relative_to(ROOT).as_posix(): resource(p.relative_to(ROOT).as_posix())
            for p in sorted((ROOT / "assets" / "visions").glob("*.jpg"))}
     globals_to_pack = {"WAO_SFX": clips, "WAO_ART": art}
@@ -53,6 +54,7 @@ def build():
                      for name, data in globals_to_pack.items() if data)
     inline = packed + f'<script type="importmap">{imports}</script>\n<script type="module">import "{entry}";</script>'
     html = (ROOT / "index.html").read_text(encoding="utf-8")
+    html = re.sub(r'<script id="wao-deployment" type="importmap">.*?</script>\s*', '', html, flags=re.DOTALL)
     def inline_css(match):
         css = (ROOT / match[1]).read_text(encoding="utf-8")
         css = re.sub(r"""url\((['"]?)([^'")]+)\1\)""", lambda m: f'url("{resource(m[2])}")', css)

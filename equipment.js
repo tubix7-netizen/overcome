@@ -2,13 +2,16 @@ import {legends,relics,drawRelic} from './treasures.js';
 import {grantPotion} from './potions.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {gearFamilies,preferredFamily,familyStats,familyAmount,familyValue,fullChargeSeconds,bladeReach,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
+import {baseMana} from './combat-builds.js';
 // Equipment belongs to the current journey. The permanent temple progression lives in growth.js.
 const slots={weapon:['무기','atk'],helm:['투구','hp'],armor:['갑옷','dr'],belt:['허리띠','crit'],boots:['신발','spd'],shield:['방패','dr']};
 export const gearSlotNames=Object.fromEntries(Object.entries(slots).map(([id,[name]])=>[id,name]));
 const attributes={atk:['공격력',.03,.07],hp:['최대 생명',10,24],dr:['피해 감소',.03,.06],crit:['치명타 확률',.02,.05],critDmg:['치명타 피해',.1,.22],aspd:['공격속도',.04,.09],spd:['이동속도',.03,.07],cdr:['기술 재사용 감소',.04,.09],ls:['흡혈',.005,.012],gold:['골드 획득',.08,.18],skill:['기술 피해',.08,.16],faith:['믿음의 방패',1,1]};
 Object.assign(attributes,{
   frostStrike:['냉각 대상 피해',.10,.20],rushSpeed:['대시 후 2초 공격속도',.11,.25],
-  finisher:['모아치기 피해',.08,.18],nova:['폭발 반경',.05,.12]
+  finisher:['모아치기 피해',.08,.18],nova:['폭발 반경',.05,.12],
+  manaCapacity:['최대 마나',5,12],manaRegen:['초당 마나 회복',.25,.65],
+  poisePower:['보스 경직 누적',.035,.085],evadeSkill:['정확한 회피·반격 후 다음 기술 피해',.035,.09]
 });
 const rarity={common:['일반',1,0,8,'청동'],rare:['희귀',1.15,1,20,'은'],epic:['영웅',1.3,2,45,'수정'],legend:['전설',1.55,3,90,'진주'],set:['전신갑주',1.5,2,80,'']};
 const setPieces={belt:['진리의 허리띠',{crit:.08,critDmg:.2}],armor:['의의 흉배',{dr:.1,hp:30}],boots:['평안의 복음의 신',{spd:.1,cdr:.08}],shield:['믿음의 방패',{dr:.06,faith:1}],helm:['구원의 투구',{hp:45,ls:.01}],weapon:['성령의 검',{atk:.2,aspd:.08}]};
@@ -20,7 +23,7 @@ const choose=(a,r)=>a[Math.min(a.length-1,Math.floor(r()*a.length))];
 function itemId(run){return 'gear-'+(++run.gearSerial);}
 function rollAffix(k,scale,random){
   const [,low,high]=attributes[k],roll=random(),tier=Math.min(3,1+Math.floor(roll*3));
-  const round=value=>k==='hp'?Math.round(value):Number(value.toFixed(4));
+  const round=value=>['hp','manaCapacity'].includes(k)?Math.round(value):Number(value.toFixed(4));
   return {k,tier,v:round((low+roll*(high-low))*scale),
     low:round((low+(tier-1)*(high-low)/3)*scale),high:round((low+tier*(high-low)/3)*scale)};
 }
@@ -52,11 +55,12 @@ function makeItem(run,r,quality,familyId,availableSlots=Object.keys(slots)){
   }
   return item;
 }
-function validItem(i){return i && typeof i.id==='string' && typeof i.name==='string' && Object.hasOwn(slots,i.slot) && Object.hasOwn(rarity,i.rar) && Array.isArray(i.aff) && i.aff.every(a=>a&&Object.hasOwn(attributes,a.k)&&Number.isFinite(a.v)&&a.v>=0);}
+export function validGearItem(i){return i && typeof i.id==='string' && typeof i.name==='string' && Object.hasOwn(slots,i.slot) && Object.hasOwn(rarity,i.rar) && Array.isArray(i.aff) && i.aff.every(a=>a&&Object.hasOwn(attributes,a.k)&&Number.isFinite(a.v)&&a.v>=0);}
 // Old ranks paid for a 20% increase to every roll. Freeze that credit when
 // the next rank is bought. New ranks improve the primary and the family trait.
 const forgeSteps={atk:.05,hp:4,dr:.01,crit:.01,critDmg:.04,aspd:.02,spd:.015,cdr:.012,
-  ls:.002,gold:.035,skill:.025,frostStrike:.035,rushSpeed:.035,finisher:.035,nova:.025};
+  ls:.002,gold:.035,skill:.025,frostStrike:.035,rushSpeed:.035,finisher:.035,nova:.025,
+  manaCapacity:2,manaRegen:.16,poisePower:.018,evadeSkill:.018};
 function affixValue(item,index,base=item.aff[index].v){
   const {k}=item.aff[index];
   if(k==='faith')return base;
@@ -72,7 +76,10 @@ function statSum(run,worn=wornItems(run)){
     i.aff.forEach((a,index)=>{sum[a.k]=(sum[a.k]||0)+affixValue(i,index)});
   }
   const health=Math.round(((sum.hp||0)+(set>=2?25:0))*(set>=6?1.15:1));
-  return {...familyStats(worn),frostStrike:sum.frostStrike||0,rushSpeed:sum.rushSpeed||0,finisher:sum.finisher||0,nova:sum.nova||0,legendPowers:worn.filter(i=>Object.hasOwn(legends,i.legend)).map(i=>i.legend),attackBonus:Math.round(20*((sum.atk||0)+(set>=4?.1:0)+(set>=6?.15:0))),maxHpBonus:health,defense:Math.min(.68,(sum.dr||0)+(set>=4?.1:0)+(set>=6?.15:0)),speedBonus:(sum.spd||0)+(set>=6?.08:0),critChance:Math.min(.65,sum.crit||0),critDamage:sum.critDmg||0,attackSpeed:(sum.aspd||0)+(set>=6?.15:0),cooldownReduction:Math.min(.5,sum.cdr||0),lifeSteal:sum.ls||0,goldBonus:sum.gold||0,skillDamage:sum.skill||0,faithShield:!!sum.faith,fullArmor:set>=6,setCount:set};
+  const families=familyStats(worn);
+  return {...families, manaCapacity:Math.round(sum.manaCapacity||0), manaRegen:Math.min(6,families.manaRegen+(sum.manaRegen||0)),
+    poisePower:Math.min(.9,families.poisePower+(sum.poisePower||0)), evadeSkill:Math.min(.75,families.evadeSkill+(sum.evadeSkill||0)),
+    frostStrike:sum.frostStrike||0,rushSpeed:sum.rushSpeed||0,finisher:sum.finisher||0,nova:sum.nova||0,legendPowers:worn.filter(i=>Object.hasOwn(legends,i.legend)).map(i=>i.legend),attackBonus:Math.round(20*((sum.atk||0)+(set>=4?.1:0)+(set>=6?.15:0))),maxHpBonus:health,defense:Math.min(.68,(sum.dr||0)+(set>=4?.1:0)+(set>=6?.15:0)),speedBonus:(sum.spd||0)+(set>=6?.08:0),critChance:Math.min(.65,sum.crit||0),critDamage:sum.critDmg||0,attackSpeed:(sum.aspd||0)+(set>=6?.15:0),cooldownReduction:Math.min(.5,sum.cdr||0),lifeSteal:sum.ls||0,goldBonus:sum.gold||0,skillDamage:sum.skill||0,faithShield:!!sum.faith,fullArmor:set>=6,setCount:set};
 }
 function reconcileHealth(run){
   const next=statSum(run).maxHpBonus,previous=integer(run.gearHealth);
@@ -85,13 +92,15 @@ export function ensureGear(state){
   if(!run.equipment||typeof run.equipment!=='object'||Array.isArray(run.equipment))run.equipment={};
   run.gearSerial=integer(run.gearSerial);run.gold=integer(run.gold);run.potions=integer(run.potions);
   if(!checkedRuns.has(run)){
-    run.inventory=run.inventory.filter(validItem);
+    run.inventory=run.inventory.filter(validGearItem);
     if(!run.gearVendors||typeof run.gearVendors!=='object'||Array.isArray(run.gearVendors))run.gearVendors={};
     for(const [key,stock] of Object.entries(run.gearVendors)){
       if(!Array.isArray(stock))delete run.gearVendors[key];
-      else run.gearVendors[key]=stock.filter(validItem);
+      else run.gearVendors[key]=stock.filter(validGearItem);
     }
-    const existing=[...run.inventory,...Object.values(run.gearVendors).flat(),...(run.map?.rooms||[]).map(q=>q.lootGear).filter(validItem)];
+    const rooms=run.map?.rooms||[];
+    const existing=[...run.inventory,...Object.values(run.gearVendors).flat(),...rooms.map(q=>q.lootGear).filter(validGearItem),
+      ...rooms.flatMap(q=>Array.isArray(q.fieldLoot)?q.fieldLoot.map(drop=>drop?.gear).filter(validGearItem):[])];
     for(const i of existing){
       i.level=gearLevel(i);
       if(!Object.hasOwn(gearFamilies,i.family))delete i.family;
@@ -111,7 +120,7 @@ export function ensureGear(state){
           let i=old.uid==null?null:byUid.get(String(old.uid));
           if(!i){
             i={id:itemId(run),slot:old.slot,name:old.name,rar:old.rar,aff:old.aff.map(a=>({...a})),level:gearLevel(old)};
-            if(!validItem(i))continue;
+            if(!validGearItem(i))continue;
             if(Object.hasOwn(legends,old.legend))i.legend=old.legend;
             if(old.uid!=null)byUid.set(String(old.uid),i);
             run.inventory.push(i);existing.push(i);
@@ -146,8 +155,9 @@ export function equipmentLook(state){
 const number=n=>String(Number(n.toFixed(2)));
 const percent=n=>number(100*n)+'%';
 function affixAmount(key,value){
-  if(key==='hp')return String(Math.round(value));
+  if(key==='hp'||key==='manaCapacity')return String(Math.round(value));
   if(key==='atk')return number(value*20);
+  if(key==='manaRegen')return number(value)+'/초';
   return percent(value);
 }
 function affixLines(i){return i.aff.map(({k,tier,low,high},index)=>{
@@ -168,17 +178,21 @@ function present(run,i){
     familyLine:familyLine(i),description:[...lines,familyLine(i),legends[i.legend]?.[1]].filter(Boolean).join(' · '),
     equipped:run.equipment[i.slot]===i.id,saleValue:saleValue(i)};
 }
-const compareLabels={frostStrike:'냉각 대상 피해 보너스',rushSpeed:'대시 직후 공격속도 보너스',finisher:'모아치기 피해 보너스',nova:'폭발 반경 보너스',attackBonus:'추가 공격력',maxHpBonus:'최대 생명',defense:'피해 감소',speedBonus:'이동 속도 보너스',critChance:'치명타 확률',critDamage:'치명타 배율',attackSpeed:'공격 속도 보너스',lifeSteal:'흡혈',goldBonus:'골드 보너스',skillDamage:'기술 피해 보너스',faithShield:'믿음의 방패',setCount:'전신갑주 부위'};
+const compareLabels={frostStrike:'냉각 대상 피해 보너스',rushSpeed:'대시 직후 공격속도 보너스',finisher:'모아치기 피해 보너스',nova:'폭발 반경 보너스',attackBonus:'추가 공격력',maxHpBonus:'최대 생명',manaCapacity:'최대 마나',defense:'피해 감소',speedBonus:'이동 속도 보너스',critChance:'치명타 확률',critDamage:'치명타 배율',attackSpeed:'공격 속도 보너스',lifeSteal:'흡혈',goldBonus:'골드 보너스',skillDamage:'기술 피해 보너스',faithShield:'믿음의 방패',setCount:'전신갑주 부위'};
 const onOff=v=>v?'활성':'없음';
 function gearChanges(run,before,after){
   const changes=[];
-  function row(key,label,from,to,format,up=to>from){
+  function row(key,label,from,to,format,up=to>from,deltaFormat=format){
     const left=format(from),right=format(to);
-    if(left!==right)changes.push({key,up,before:from,after:to,text:label+' '+left+' → '+right});
+    if(left===right)return;
+    const delta=typeof from==='number'&&typeof to==='number'
+      ?(to>from?'+':'−')+deltaFormat(Math.abs(to-from)):'';
+    changes.push({key,label,up,before:from,after:to,beforeText:left,afterText:right,deltaText:delta,text:label+' '+left+' → '+right});
   }
   const total=(stats,key)=>{
     const fruit=run.fruitPower||{};
     if(key==='maxHpBonus')return run.maxHp-run.gearHealth+stats[key];
+    if(key==='manaCapacity')return baseMana(run.level)+stats[key];
     if(key==='attackBonus')return (run.attackBonus||0)+stats[key];
     if(key==='speedBonus')return stats[key]+.06*(fruit.goodness||0);
     if(key==='critChance')return Math.min(.8,stats[key]+.05*(fruit.gentle||0));
@@ -186,22 +200,23 @@ function gearChanges(run,before,after){
     return stats[key];
   };
   for(const [id,f] of Object.entries(gearFamilies)){
+    if(f.weapons&&!f.weapons.includes(run.weapon))continue;
     const key=f.stat;
     if(id==='scout'){
       const from=fullChargeSeconds(before),to=fullChargeSeconds(after);
       row(key,'3단계 모아치기 준비',from,to,n=>number(n)+'초',to<from);
-    }else if(id==='watchman'&&['sword','greatsword'].includes(run.weapon)){
+    }else if(id==='watchman'){
       row(key,'기본 베기 사거리',bladeReach(run.weapon,before),bladeReach(run.weapon,after),n=>number(n)+'m');
     }else row(key,f.label,before[key],after[key],v=>familyAmount(f,v));
     const from=before.familyCounts[id],to=after.familyCounts[id];
     if(from!==to){
-      const activated=(from>=2)!==(to>=2);
-      row(id,f.name,from,to,n=>n+'부위'+(activated?' ('+f.technique+' '+onOff(n>=2)+')':''));
-      if(activated)changes.at(-1).text+=' · '+f.effect;
+      const activated=(!f.techniqueWeapons||f.techniqueWeapons.includes(run.weapon))&&((from>=2)!==(to>=2));
+      row(id,f.name,from,to,n=>n+'부위'+(activated?' ('+f.technique+' '+onOff(n>=2)+')':''),to>from,n=>n+'부위');
+      if(activated){changes.at(-1).note=f.effect;changes.at(-1).text+=' · '+f.effect}
     }
   }
   for(const [key,label] of Object.entries(compareLabels)){
-    const fmt=key==='faithShield'?onOff:['attackBonus','maxHpBonus','setCount'].includes(key)?number:percent;
+    const fmt=key==='faithShield'?onOff:['attackBonus','maxHpBonus','manaCapacity','setCount'].includes(key)?number:percent;
     row(key,label,total(before,key),total(after,key),fmt);
   }
   if(before.cooldownReduction!==after.cooldownReduction){
@@ -255,12 +270,24 @@ export function earnLoot(state,roomOrKind,options={}){
   return {gold,item};
 }
 export function claimLoot(state,room){
-  if(!validItem(room?.lootGear))return null;
-  const run=ensureGear(state),item=room.lootGear;
+  if(!validGearItem(room?.lootGear))return null;
+  const item=room.lootGear;
   delete room.lootGear;
+  return claimFieldGear(state,item);
+}
+export function claimFieldGear(state,item){
+  if(!validGearItem(item))return null;
+  const run=ensureGear(state);
   if(run.inventory.some(owned=>owned.id===item.id))return null;
   run.inventory.push(item);
   return present(run,item);
+}
+export function rollFieldGear(state,random,{quality,family,slot,legend,name}={}){
+  const run=ensureGear(state);
+  const item=makeItem(run,random,quality,family,slot?[slot]:undefined);
+  if(legend&&item.rar==='legend')item.legend=legend;
+  if(name)item.name=name;
+  return item;
 }
 // Event gear reaches the same inventory/drop pipeline as combat gear.
 export function grantEventGear(state,room,quality,{defer=false}={}){
@@ -290,7 +317,8 @@ function merchant(run,room){
     const matchingSlots=wornItems(run).filter(i=>i.family===preferred).map(i=>i.slot);
     const gaps=Object.keys(slots).filter(slot=>!matchingSlots.includes(slot));
     const first=makeItem(run,random,'rare',preferred,gaps.length?gaps:Object.keys(slots));
-    const other=choose(Object.keys(gearFamilies).filter(id=>id!==preferred),random);
+    const alternatives=Object.entries(gearFamilies).filter(([id,f])=>id!==preferred&&(!f.weapons||f.weapons.includes(run.weapon)));
+    const [other]=choose(alternatives,random);
     const second=makeItem(run,random,random()<.12?'set':'epic',other,Object.keys(slots).filter(slot=>slot!==first.slot));
     run.gearVendors[key]=[first,second];
   }
@@ -305,9 +333,9 @@ export function shopOffers(state){
   const run=ensureGear(state),room=currentMerchant(run);
   if(!room)return [];
   const goods=merchant(run,room).map(i=>{
-    const item=present(run,i);
+    const item=present(run,i),comparison=compareGear(state,i);
     return {id:i.id,kind:'gear',name:i.name,cost:rarity[i.rar][3]*3,item,
-      description:item.description,changes:compareGear(state,i).map(change=>change.text),remaining:1};
+      description:item.description,changes:comparison.map(change=>change.text),comparison,remaining:1};
   });
   const relic=room.relicSold?null:room.merchantRelics.find(id=>Object.hasOwn(relics,id)&&!run.items?.includes(id));
   if(relic)goods.push({id:'relic:'+relic,kind:'relic',name:relics[relic][0],description:relics[relic][1],cost:60,remaining:1,relic});

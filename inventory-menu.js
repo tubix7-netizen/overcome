@@ -1,11 +1,13 @@
 import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,upgradePreview} from './equipment.js';
 import {gearFamilies,familyStatus,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {artReference,artUnlocked,weaponAspects} from './arts.js';
+import {combatLoadout,horseLoadout,maxMana} from './combat-builds.js';
 import {weaponLabels} from './campaign.js';
 import {legends,relics} from './treasures.js';
 import {setPilgrimPortraitImage} from './portrait.js';
 import {potionCount,potionDescription,potions,selectedPotion} from './potions.js';
 import {gearIcon,relicIcon,skillArt} from './reward-icons.js';
+import {showGearComparison} from './journey-panels.js';
 
 const quality=['legend','set','epic','rare','common'];
 function node(tag,className='',text=''){
@@ -60,12 +62,7 @@ function inspect(state,items,item,filter,locked,move){
   if(item.familyLine)el.append(node('p','kit-power',item.familyLine));
   if(legends[item.legend])el.append(node('p','kit-power',legends[item.legend][1]));
   const current=items.find(i=>i.slot===item.slot&&i.equipped);
-  const comparison=node('div','kit-compare');
-  comparison.append(node('h5','',item.equipped?'해제 시 변화':current?'교체 · '+itemName(current):'빈 슬롯에 장착 시'));
-  const deltas=compareGear(state,item,{remove:item.equipped});
-  for(const delta of deltas)comparison.append(node('div',delta.up?'gain':'loss',delta.text));
-  if(!deltas.length)comparison.append(node('span','kit-muted','착용 수치 동일'));
-  el.append(comparison);
+  showGearComparison(el,{weapon:state.run.weapon,current,item,changes:compareGear(state,item,{remove:item.equipped}),removing:item.equipped});
   const preview=upgradePreview(state,item);
   if(preview){
     const forge=node('details','kit-compare');
@@ -213,22 +210,25 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
 
 export function showSkillReference(root,state,hero,cooldowns){
   const run=state.run,reference=artReference(run);
+  const loadout=combatLoadout({...hero,mounted:false});
   const aspects=weaponAspects(state),aspect=aspects.find(a=>a.id===hero.aspect)||aspects[0];
   const summary=section(weaponLabels[run.weapon]+' · '+aspect.name);
   summary.append(node('div','kit-meta',(run.evolved?'진화':run.weapon==='sword'?'기본':'전직')+' · 고유기 '+hero.skillTier+'단계'),node('p','',aspect.description));
+  summary.append(node('small','kit-meta','최대 마나 '+Math.floor(maxMana(hero))+' · 기본 공격 명중과 탄환 되받기로 회복'));
+  if(loadout.discipline)summary.append(node('h4','',loadout.discipline.name+' · '+loadout.discipline.rank+'단계'),node('p','',loadout.discipline.description));
   if(reference.evolution)summary.append(node('p','kit-power',reference.evolution));
   const gear=gearStats(state);
   if(gear.skillDamage)summary.append(node('small','kit-meta','장비 기술 피해 +'+Number((100*gear.skillDamage).toFixed(1))+'%'));
   const cards=node('div','kit-arts');
   for(const [index,skill] of reference.skills.entries()){
-    const card=section(skill.name);
+    const card=section(loadout.artNames[index]);
     card.querySelector('h3').prepend(skillArt(run.weapon,index));
     const unlocked=artUnlocked(run,index);
     card.prepend(node('div','kit-meta',(index===0?'공격 고유기':'유틸기')+(unlocked?' · 수련 '+skill.rank+'단계':' · 봉인 중')));
     const seconds=Math.ceil(cooldowns[index]||0);
-    const duration=Number(skillCooldownSeconds(hero,index).toFixed(2));
+    const duration=Number(skillCooldownSeconds({...hero,mounted:false},index).toFixed(2));
     card.append(node('p','',skill.description),node('small','kit-ready',unlocked?
-      '재사용 '+duration+'초 · '+(seconds?'남은 시간 '+seconds+'초':'사용 가능'):'능력 카드로 봉인을 풀 수 있습니다.'));
+      '마나 '+loadout.skillCosts[index]+' · 재사용 '+duration+'초'+(seconds?' · 남은 시간 '+seconds+'초':''):'능력 카드로 봉인을 풀 수 있습니다.'));
     if(gear.skillRefund)card.append(node('p','kit-meta','시전하면 다른 고유기의 남은 대기 −'+Number(gear.skillRefund.toFixed(2))+'초'));
     if(index===1&&gear.familyCounts.cantor>=2)card.append(node('p','kit-power',gearFamilies.cantor.technique+' · '+gearFamilies.cantor.effect));
     if(skill.inscriptionPower>1)card.append(node('small','kit-meta',index===0?
@@ -241,6 +241,15 @@ export function showSkillReference(root,state,hero,cooldowns){
   }
   const page=node('div','kit kit-reference');
   page.append(summary,cards);
+  if(horseLoadout(run.weapon)){
+    const mounted=combatLoadout({...hero,mounted:true});
+    const ultimate=section(mounted.mountName);
+    ultimate.append(node('p','',hero.mountUnlocked?mounted.mountDescription:'다섯 번째 교회의 거짓 현신이나 드문 전리품에서 천상의 안장을 얻으면 해금됩니다.'));
+    for(let i=0;i<mounted.artNames.length;i++){
+      ultimate.append(node('h4','',mounted.artNames[i]+' · 마나 '+mounted.skillCosts[i]),node('p','',mounted.artDescriptions[i]));
+    }
+    page.append(ultimate);
+  }
   if(reference.shared.length){
     const shared=section('공통 수련과 조합');
     for(const entry of reference.shared){

@@ -70,7 +70,10 @@ for(const [weapon,combo] of [['bow',[1,1,1,1,1]],['wand',[1,1,1,1,1]],['scales',
   const {beats,tap,waitUntil}=practice(weapon);
   waitUntil(()=>beats.length===5,tap);
   assert.deepEqual(beats.map(beat=>beat.combo),combo);
-  assert(beats.slice(1).every((beat,i)=>beat.time-beats[i].time<.26),weapon+' original cadence');
+  assert(beats.slice(1).every((beat,i)=>{
+    const gap=beat.time-beats[i].time;
+    return gap>=.29&&gap<=.36;
+  }),weapon+' measured ranged cadence while buffering continuous taps');
 }
 
 console.log('Melee beat timing, finishing recovery, buffered attacks and skills, dash and ranged cadence passed.');

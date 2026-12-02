@@ -45,15 +45,18 @@
 .bazaar-heading>span{color:#d6c1a5;font-size:11px;white-space:nowrap}
 .bazaar-heading:has(.bazaar-soft)>span{margin-right:auto}
 .bazaar-list{
-  display:grid;align-content:start;gap:3px;min-height:64px;max-height:clamp(79px,31cqh,222px);
-  overflow:auto;padding:5px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ae936e #26222a;
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-content:start;gap:5px;min-height:78px;max-height:clamp(88px,35cqh,254px);
+  overflow:auto;padding:6px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ae936e #26222a;
 }
+.bazaar-stock .bazaar-list{background:repeating-linear-gradient(0deg,transparent 0 74px,#2a1513b3 74px 79px,#e6ba7759 79px 80px,transparent 80px 83px)}
+.bazaar-bag .bazaar-list{background:repeating-linear-gradient(45deg,#25323240 0 3px,#25323214 3px 5px,transparent 5px 9px)}
 .bazaar-row{
   --wares-tone:#cfbca0;
-  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;width:100%;min-height:36px;
-  padding:3px 6px;border:1px solid #a7907533;border-radius:3px;text-align:left;letter-spacing:0;
-  background:linear-gradient(115deg,#14161ad1,#221c24b6);color:#efe7d8;
+  position:relative;display:grid;grid-template-rows:auto minmax(1.25em,auto) 1fr;justify-items:center;align-items:center;gap:3px;
+  width:100%;min-width:0;min-height:70px;padding:4px 2px;border:1px solid #a790755c;border-radius:5px;text-align:center;letter-spacing:0;
+  background:radial-gradient(ellipse at 50% 32%,#6e53453a,#16141e96 68%),linear-gradient(147deg,#4c3d3196,#1c1c25e8);color:#efe7d8;
 }
+.bazaar-row[data-sold]{opacity:.52}
 .bazaar-row[data-rarity="rare"]{--wares-tone:#a3d9e6}
 .bazaar-row[data-rarity="epic"]{--wares-tone:#ddbbff}
 .bazaar-row[data-rarity="set"]{--wares-tone:#9ce5b7}
@@ -67,19 +70,18 @@
 }
 .bazaar-row-art,.bazaar-detail-mark{display:grid;place-items:center;color:var(--wares-tone,#efbc79)}
 .bazaar-row-art{
-  width:clamp(20px,5.5cqh,33px);height:clamp(20px,5.5cqh,33px);border:1px solid #b2a17d42;
-  border-radius:3px;background:radial-gradient(ellipse,#ae8c6445,#100e17 76%);
+  width:clamp(23px,9cqh,51px);aspect-ratio:1;border:1px solid #b2a17d60;
+  border-radius:7px;background:radial-gradient(ellipse,#ae8c6478,#191723 76%);box-shadow:inset 0 0 0 2px #1819226e,0 2px 4px #11111a9e;
 }
-.bazaar-row-art .reward-icon{width:77%;height:77%}
-.bazaar-row-copy{min-width:0}
-.bazaar-row-copy :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#panelBody .bazaar-row-copy b{font-size:clamp(11px,3.05cqh,14px);font-weight:650;color:#f1e4d4}
-.bazaar-row-copy small{font-size:clamp(9px,2.5cqh,11px);color:var(--wares-tone)}
+.bazaar-row-art .reward-icon{width:78%;height:78%;filter:drop-shadow(0 2px 2px #101018)}
+.bazaar-row-copy{min-width:0;width:100%}
+.bazaar-row-copy b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#panelBody .bazaar-row-copy b{font-size:clamp(9px,2.6cqh,13px);font-weight:650;color:#f1e4d4;line-height:1.12}
 .bazaar-price{
-  font-size:clamp(9px,2.75cqh,12px);font-weight:730;font-variant-numeric:tabular-nums;white-space:nowrap;color:#efce97;
+  padding:0 4px;border-radius:3px;background:#211b23ba;font-size:clamp(8px,2.45cqh,12px);font-weight:730;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--wares-tone);
 }
 .bazaar-empty,.bazaar-guidance,.bazaar-receipt{font-size:clamp(11px,2.9cqh,14px);color:#d9c3a2}
-.bazaar-empty{padding:6px}
+.bazaar-empty{grid-column:1/-1;padding:6px}
 .bazaar-soft,.bazaar-commit,.camp :is(.camp-fan,.camp-rest){
   min-height:38px;padding:5px 11px;border-radius:4px;
   font:750 clamp(11px,3cqh,14px)/1.35 var(--sans);letter-spacing:0;
@@ -180,13 +182,12 @@
 .camp-result{color:#ffd29d;min-height:1.4em}
 @media (orientation:landscape) and (max-height:500px){
   #panel:is([data-tone="market"],[data-tone="camp"],[data-tone="event"],[data-tone="rare-event"]) .panel-card{padding-block:8px}
-  .bazaar-row{min-height:34px}
   .bazaar-heading{min-height:28px}
 }
-@media (max-width:510px){
+@container (max-width:630px){
   .bazaar-heading{gap:3px;padding-inline:4px}
-  .bazaar-price{margin-right:1px}
-  .bazaar-row{gap:3px;padding-inline:4px}
+  .bazaar-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding-inline:4px}
+  .bazaar-row{min-height:61px}
   .bazaar-soft{max-width:58px}
 }
 @media (prefers-reduced-motion:reduce){

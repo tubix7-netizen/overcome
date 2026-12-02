@@ -68,6 +68,42 @@ export function drawGear(g,drop,t){
   }
   g.pop();
 }
+export function drawFieldLoot(g,drop,t){
+  if(drop.type==='fieldGear'){drawGear(g,drop,t);return}
+  const potion=drop.type==='fieldPotion',saddle=drop.type==='fieldSaddle',money=drop.type==='fieldGold';
+  const pale=potion?(drop.potion==='ward'?'#ace8e2':'#fcaaa1'):cream;
+  const accent=potion?(drop.potion==='ward'?'#3c9da8':'#bc455b'):gold;
+  g.taper(drop.x,.049,drop.z,money?.28:.40,money?.25:.36,.063,'#40373d',8);
+  g.push();g.translate(drop.x,(money?.30:.58)+.075*Math.sin(t*2.65+drop.x),drop.z);g.rotateY(t*1.48);
+  if(potion){
+    g.taper(0,-.065,0,.13,.16,.20,accent,10);
+    g.taper(0,.075,0,.16,.085,.096,pale,10);
+    g.box(0,.143,0,.115,.055,.115,'#ae805c');
+    g.box(0,-.058,.155,.098,.025,.015,pale);
+    g.box(0,-.058,.155,.025,.082,.015,pale);
+  }else if(saddle){
+    const leather='#80513f',stitch='#e4a65c';
+    g.box(0,.015,0,.43,.11,.24,leather);
+    g.taper(0,.102,0,.20,.16,.095,stitch,8);
+    for(const side of [-1,1]){
+      g.beam(side*.12,.02,-.08,side*.22,-.10,-.105,.039,stitch);
+      g.beam(side*.22,-.10,-.105,side*.22,-.21,-.105,.026,leather);
+      g.box(side*.22,-.23,-.105,.125,.039,.084,gold);
+      g.box(side*.22,-.19,-.105,.03,.095,.10,stitch);
+    }
+    g.ball(0,.18,-.086,.077,.056,.053,pale);
+  }else if(money){
+    for(let i=0;i<Math.min(3,drop.amount);i++){
+      const x=(i-1)*.095,y=i*.048,z=i%2===0?.044:-.041;
+      g.taper(x,y,z,.105,.105,.027,gold,9);
+      g.taper(x,y+.018,z,.064,.064,.013,cream,8);
+    }
+  }else{
+    g.taper(0,-.079,0,.012,.17,.20,'#b3a6ea',5);
+    g.taper(0,.101,0,.17,.025,.15,pale,5);
+  }
+  g.pop();
+}
 export function drawChest(g,{x,z,type},opening=0){
   const stand=type==='treasure'?.26:0;
   const gold='#bd9158',wood='#885340',dark='#482f30';

@@ -1,107 +1,70 @@
 import assert from 'node:assert/strict';
 
-const voices = [], requests = [];
-let context, inFlight = 0, maxInFlight = 0;
-const parameter = () => ({
-  value: 0, cancelScheduledValues() {}, cancelAndHoldAtTime() {}, setValueAtTime() {},
-  exponentialRampToValueAtTime() {}, setTargetAtTime() {}
-});
-const node = () => ({
-  gain: parameter(), frequency: parameter(), Q: parameter(), pan: parameter(),
-  playbackRate: parameter(), threshold: parameter(), knee: parameter(), ratio: parameter(),
-  attack: parameter(), release: parameter(), connect(target) { this.target = target }, disconnect() {},
-  setPeriodicWave() {}, start(at) { voices.push({ at, node: this }) }, stop(at = 0) { this.end = at }
-});
+const requests=[],voices=[];
+let context,inFlight=0,peak=0;
+const param=()=>({value:0,cancelScheduledValues(){},cancelAndHoldAtTime(){},setValueAtTime(){},linearRampToValueAtTime(){},setTargetAtTime(){}});
+const audioNode=()=>({gain:param(),pan:param(),playbackRate:param(),threshold:param(),knee:param(),ratio:param(),attack:param(),release:param(),
+  connect(target){this.target=target},disconnect(){},start(at,offset){voices.push({source:this,at,offset})},stop(at=0){this.shutoff=at}});
 
-globalThis.document = new EventTarget();
-document.hidden = false;
-globalThis.AudioContext = class {
-  constructor() { context = this }
-  currentTime = 0;
-  sampleRate = 8000;
-  state = 'running';
-  destination = node();
-  createGain = node;
-  createDynamicsCompressor = node;
-  createConvolver = node;
-  createOscillator = node;
-  createBufferSource = node;
-  createStereoPanner = node;
-  createBiquadFilter = node;
-  createPeriodicWave() { return {} }
-  createBuffer(_channels, length, rate) {
-    const data = new Float32Array(length);
-    return { duration: length / rate, getChannelData: () => data };
-  }
-  async decodeAudioData() { return { duration: .13, recorded: true } }
+globalThis.document=new EventTarget();
+document.hidden=false;
+globalThis.AudioContext=class {
+  constructor(){context=this}
+  currentTime=0;
+  state='suspended';
+  destination=audioNode();
+  createGain=audioNode;
+  createDynamicsCompressor=audioNode;
+  createBufferSource=audioNode;
+  createStereoPanner=audioNode;
+  async resume(){this.state='running'}
+  async decodeAudioData(recorded){return recorded}
 };
-globalThis.fetch = async url => {
-  const name = new URL(url).pathname.split('/').at(-1);
-  requests.push(name);
-  maxInFlight = Math.max(maxInFlight, ++inFlight);
-  await new Promise(resolve => setImmediate(resolve));
+globalThis.fetch=async url=>{
+  const key=new URL(url).pathname.split('/').at(-1);
+  requests.push(key);peak=Math.max(peak,++inFlight);
+  await new Promise(resolve=>setImmediate(resolve));
   inFlight--;
-  if (name === 'swing3.m4a') return { ok: false, status: 404 };
-  return { ok: true, arrayBuffer: async () => new ArrayBuffer(1) };
+  if(key==='swing3.m4a')return {ok:false,status:404};
+  return {ok:true,arrayBuffer:async()=>({duration:key.startsWith('music-')?48:.15,key})};
 };
 
-const { unlockSound, sound, combatFeedback, scoreScene, audioStep, enableMusic, enableSound } = await import('../sound.js');
-async function flushRequests() {
-  for (let k = 0; k < 15; k++) await new Promise(resolve => setImmediate(resolve));
+const {unlockSound,sound,combatFeedback,scoreScene,audioStep,enableMusic,enableSound}=await import('../sound.js');
+async function ready(){for(let i=0;i<20;i++)await new Promise(resolve=>setImmediate(resolve));audioStep()}
+function tick(seconds){
+  context.currentTime+=seconds;
+  for(const entry of voices)if(entry.source.shutoff<=context.currentTime||eventEnd(entry)<=context.currentTime)entry.source.onended?.();
+  audioStep();
 }
-function advance(dt) {
-  context.currentTime += dt;
-  for (const entry of voices) if (entry.node.end <= context.currentTime) entry.node.onended?.();
-}
-function score(track, region, intensity) {
-  const start = voices.length;
-  for (let k = 0; k < 250; k++) {
-    scoreScene(track, { region, intensity });
-    audioStep();
-    advance(.04);
-  }
-  return voices.slice(start);
-}
+function eventEnd(entry){return entry.source.loop?Infinity:entry.at+entry.source.buffer.duration}
+const activeRecording=name=>voices.findLast(v=>v.source.buffer.key===name);
 
 unlockSound();
-await flushRequests();
-assert.equal(maxInFlight, 3);
+await ready();
+assert.equal(peak,3);
+assert(activeRecording('music-refuge.mp3').source.loop);
 assert(requests.includes('dash.m4a'));
-for (let k = 0; k < 4; k++) {
-  combatFeedback({ kind: 'swing', weapon: 'bow', pan: -.4 });
-  advance(.2);
+for(let i=0;i<3;i++){combatFeedback({kind:'swing',weapon:'sword',pan:-.45});tick(.24)}
+await ready();
+combatFeedback({kind:'swing',weapon:'bow',pan:-.4});
+assert.equal(activeRecording('bow-release.mp3').source.target.target.pan.value,-.4);
+assert.equal(requests.filter(key=>key==='swing3.m4a').length,1);
+const refuge=activeRecording('music-refuge.mp3');
+for(const track of ['shrine','battle','boss']){
+  scoreScene(track,{region:'ephesus',intensity:.8});await ready();
+  assert(activeRecording('music-'+(track==='shrine'?'explore':track)+'.mp3').source.loop);
+  tick(1);
 }
-await flushRequests();
-assert.equal(requests.filter(name => name === 'swing3.m4a').length, 1);
-assert(voices.some(entry => entry.node.buffer?.recorded));
-assert(voices.some(entry => entry.node.target?.target?.pan?.value === -.4));
-
-const merchant = score('market', 'ephesus', 0);
-const camp = score('camp', 'smyrna', 0);
-const battle = score('boss', 'spirit', .95);
-assert(merchant.length > 10 && camp.length > 10);
-assert(battle.length > merchant.length && battle.length > camp.length);
-assert.notEqual(merchant.length, camp.length);
-
-enableMusic(false);
-const before = voices.length;
-for (const cue of ['buy', 'sell', 'campStart', 'campHit', 'campFinish', 'rareEvent', 'bossClear']) {
-  const count = voices.length;
-  sound(cue);
-  assert(voices.length > count, cue);
-  advance(.6);
+assert(Number.isFinite(refuge.source.shutoff));
+for(const [cue,clip] of [['buy','coin.m4a'],['campHit','pickup.m4a'],['bossClear','event.m4a'],['barrel','break-wood.mp3'],['vase','break-clay.mp3']]){
+  tick(.5);sound(cue);await ready();tick(.24);sound(cue);await ready();assert(activeRecording(clip),cue);
 }
-assert(voices.length > before);
-document.hidden = true;
-document.dispatchEvent(new Event('visibilitychange'));
-const muted = voices.length;
-sound('campHit');
-audioStep();
-assert.equal(voices.length, muted);
-document.hidden = false;
-document.dispatchEvent(new Event('visibilitychange'));
-enableSound(false);
-enableMusic(true);
-audioStep();
-assert(voices.length > muted);
-console.log('Audio queue, missing samples, stereo panning, regional scores, interactions, and visibility passed.');
+const boss=activeRecording('music-boss.mp3');
+document.hidden=true;document.dispatchEvent(new Event('visibilitychange'));
+assert.equal(boss.source.shutoff,0);
+const muted=voices.length;sound('campHit');audioStep();assert.equal(voices.length,muted);
+document.hidden=false;document.dispatchEvent(new Event('visibilitychange'));
+enableSound(false);audioStep();assert(activeRecording('music-boss.mp3').offset>boss.offset);
+const onlyMusic=voices.length;sound('campHit');assert.equal(voices.length,onlyMusic);
+enableMusic(false);assert.equal(activeRecording('music-boss.mp3').source.shutoff,0);
+console.log('Recorded score, transitions, panorama, real SFX, missing clips, and foreground resume passed.');

@@ -1,7 +1,13 @@
-# 효과음 출처
+# 배경음과 효과음 출처
 
-모든 효과음은 [Pixabay](https://pixabay.com/sound-effects/)에서 받아 **Pixabay Content License**(상업·비상업 무료, 출처 표기 의무 없음)로 사용합니다.
-게임에 맞게 필요한 구간만 잘라 모노 AAC(.m4a)로 바꾸고 음량을 맞췄습니다. 파일을 불러오지 못하면 sound.js의 합성음이 대신 재생됩니다.
+배경음과 효과음은 **Pixabay Content License**에 따라 게임에 사용합니다. 재생 구간, 반복 지점, 음량을 게임에 맞춰 편집했습니다. [Pixabay Content License](https://pixabay.com/service/license-summary/)
+
+| 파일 | 쓰이는 곳 | 원본 |
+| --- | --- | --- |
+| music-explore.mp3 | 성소 탐험과 밧모섬 | Dark Fantasy Ambient (Dungeon Synth) · DeusLower [Pixabay 248213](https://pixabay.com/music/ambient-dark-fantasy-ambient-dungeon-synth-248213/) |
+| music-refuge.mp3 | 타이틀·마을·상점·야영·이야기 | Timewoven · VifotoFreeSounds [Pixabay 486677](https://pixabay.com/music/adventure-timewoven-486677/) · [제작자 채널](https://www.youtube.com/@VifotoFreeSounds) |
+| music-battle.mp3 | 일반·정예 전투 | Fantasy Medieval Epic Music · DeusLower [Pixabay 239599](https://pixabay.com/music/main-title-fantasy-medieval-epic-music-239599/) |
+| music-boss.mp3 | 보스전 | Cinematic Dark Fantasy · Luis_Humanoide [Pixabay 491537](https://pixabay.com/music/orchestral-cinematic-dark-fantasy-491537/) |
 
 | 파일 | 쓰이는 곳 | 원본 (Pixabay ID · 제목 · 올린 사람) |
 | --- | --- | --- |
@@ -25,7 +31,7 @@
 | frost | 얼음 | [499662](https://pixabay.com/sound-effects/film-special-effects-frost-spell-impact-499662/) Frost Spell Impact · DRAGON-STUDIO |
 | fall | 추락·쓰러짐 | [352725](https://pixabay.com/sound-effects/film-special-effects-fast-body-fall-impact-352725/) Fast Body Fall Impact · Universfield |
 | mount | 말 타기 | [123780](https://pixabay.com/sound-effects/nature-horse-neigh-123780/) Horse Neigh · Universfield |
-| hoof1~3 | 말 타고 걷기 | [123782](https://pixabay.com/sound-effects/nature-horse-walking-123782/) Horse Walking · Universfield |
+| hoof1~2 | 말 타고 걷기 | [123782](https://pixabay.com/sound-effects/nature-horse-walking-123782/) Horse Walking · Universfield |
 | gallop1~2 | 말 타고 달리기 | [339737](https://pixabay.com/sound-effects/nature-horse-galloping-339737/) Horse Galloping · DRAGON-STUDIO |
 | step1 | 발소리 (달릴 때는 더 빠르고 높게) | [323056](https://pixabay.com/sound-effects/film-special-effects-st3-footstep-sfx-323056/) St3 - Footstep sfx · Yarzur_ofc |
 | step2 | 발소리 | [323053](https://pixabay.com/sound-effects/film-special-effects-st1-footstep-sfx-323053/) St1 - Footstep sfx · Yarzur_ofc |
@@ -43,7 +49,9 @@
 | vision | 결말 | [322708](https://pixabay.com/sound-effects/musical-heavenly-choir-of-angels-322708/) Heavenly Choir Of Angels · JesusChristIsGod |
 | scribe | 프롤로그 기록 | [263222](https://pixabay.com/sound-effects/film-special-effects-writing-on-paper-263222/) Writing on paper · Kuzu420 |
 | letter | 프롤로그 편지 | [8538](https://pixabay.com/sound-effects/household-buch-8538/) Buch · DCPixelwelt |
+| bow-release.mp3 | 활 공격 | Arrow Release from Bow Sound Effect · masirez [Pixabay 304271](https://pixabay.com/sound-effects/film-special-effects-arrow-release-from-bow-sound-effect-string-snap-and-projectile-304271/) |
+| break-wood.mp3 | 나무 상자 파괴 | Crate Break 1 · freesound_community [Pixabay 93926](https://pixabay.com/sound-effects/film-special-effects-crate-break-1-93926/) |
+| break-clay.mp3 | 항아리 파괴 | BreakingVase01 · freesound_community [Pixabay 88081](https://pixabay.com/sound-effects/film-special-effects-breakingvase01-88081/) |
 
 ## 바꾸는 법
-같은 이름의 `.m4a` 파일로 덮어쓰면 됩니다. 새 파일을 넣은 뒤 `python3 tools/build_offline.py`를 실행하면 오프라인판(WAO-Play.html)에도 들어갑니다.
-음량·변주는 `sound.js`의 `recorded()`(전투)와 `cueLevels`(그 밖의 소리)에서 조절합니다.
+같은 파일명과 포맷으로 교체한 뒤 `python3 tools/build_offline.py`를 실행하면 오프라인판에도 반영됩니다. 장면별 전환과 효과음 음량은 `sound.js`에서 조절합니다.

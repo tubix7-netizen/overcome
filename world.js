@@ -27,6 +27,18 @@ for(const [city,v] of Object.entries(themes)){
 const PI = Math.PI;
 const ROOMS = {entry:'입구',normal:'순례길',elite:'강한 적',mid:'중간 보스',rest:'로뎀나무',treasure:'보물 창고',boss:'보스전',shop:'상인',workshop:'브살렐의 공방',event:'발견할 일',village:'쉼터'};
 const between = (n,a,b) => Math.max(a,Math.min(b,n));
+const districtProps={
+  ephesus:{jar:'#9f9373',rim:'#d1bc90',wood:'#754f3b',strap:'#c0a276'},
+  smyrna:{jar:'#6e9699',rim:'#adc4ba',wood:'#5e685c',strap:'#bcad81',round:true,form:'amphora'},
+  pergamum:{jar:'#a15e57',rim:'#d3a37a',wood:'#68473d',strap:'#b48b72',form:'urn'},
+  thyatira:{jar:'#9a5b74',rim:'#d296a8',wood:'#6b4d66',strap:'#b78e7a',form:'vat'},
+  sardis:{jar:'#849179',rim:'#b9bca2',wood:'#646153',strap:'#a79d77',form:'urn'},
+  philadelphia:{jar:'#bd9c73',rim:'#e3c38c',wood:'#725e59',strap:'#c3a16c',form:'amphora'},
+  laodicea:{jar:'#64918a',rim:'#b7c7a9',wood:'#67636e',strap:'#bead89',round:true},
+  inner:{jar:'#7c8ca9',rim:'#becce2',wood:'#536078',strap:'#a5aec5',form:'urn'},
+  babylon:{jar:'#9a5f68',rim:'#e0b38f',wood:'#72505c',strap:'#c79d65',form:'amphora'},
+  spirit:{jar:'#69739f',rim:'#b5c5ea',wood:'#515472',strap:'#9ca8d2',form:'urn'}
+};
 const chambers = [
   [7.9,11.3],  // Aqueduct, with a clear center bridge.
   [11.8,7.3],  // Broad gallery with colonnaded bays.
@@ -949,6 +961,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   // These shoulder-high props are placed just off the routes and break only once.
   // Their stable template index survives returning to a cleared room and reloads.
   const broken=new Set(Array.isArray(brokenProps)?brokenProps:[]), rubble=[];
+  const dress=districtProps[church]||districtProps.ephesus;
   const props=[];
   if(!village){
     const cluster=[[-7.7,3.7],[-7.05,4.16],[-7.33,4.87],[6.72,-3.39],[7.42,-3.04],[6.79,5.59],[-2.1,4.96],[-2.67,5.32]];
@@ -958,7 +971,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       const x=baseX*(decorVariant&1?-1:1),z=baseZ*(decorVariant&2?-1:1);
       if(!canWalk(x,z,.42)||doors.some(d=>Math.hypot(d.x-x,d.z-z)<2.0))continue;
       const crate=index===2||index===5,material=crate?'wood':index%4===0?'oil':'ceramic';
-      props.push({id:index,x,z,crate,material,tint:material==='oil'?'#80604b':['#87675a','#9c7663','#71675d','#745958'][index%4]});
+      props.push({id:index,x,z,crate,material,tint:crate?dress.wood:material==='oil'?'#80604b':dress.jar});
     }
   }
   if(['normal','elite','mid','boss'].includes(kind)&&random()<.76){
@@ -1010,20 +1023,45 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         r.tri([x+.21,.067,z+.12,x+.1,.13,z+.23,x+.32,.061,z+.19],tint);
         continue;
       }
-      if(crate){
-        r.box(x,.29,z,.61,.48,.51,'#543d3b');
+      if(crate&&dress.round){
+        r.taper(x,.20,z,.29,.35,.29,tint,9);r.taper(x,.44,z,.35,.29,.23,tint,9);
+        r.taper(x,.56,z,.296,.275,.033,dress.rim,9);
+        for(const y of [.155,.419])r.taper(x,y,z,.333,.339,.052,dress.strap,9);
+      }else if(crate){
+        r.box(x,.29,z,.61,.48,.51,tint);
         for(const s of [-1,1]){
-          r.box(x+s*.245,.30,z,.065,.52,.54,'#775b4d');
-          r.beam(x-.25,.104,z+s*.26,x+.25,.51,z+s*.26,.026,'#a28262');
-          r.box(x,.49,z+s*.23,.60,.041,.083,'#938060');
+          r.box(x+s*.245,.30,z,.065,.52,.54,dress.strap);
+          r.beam(x-.25,.104,z+s*.26,x+.25,.51,z+s*.26,.026,dress.rim);
+          r.box(x,.49,z+s*.23,.60,.041,.083,dress.strap);
         }
+      }else if(dress.form==='amphora'&&obj.material!=='oil'){
+        r.taper(x,.118,z,.14,.245,.22,tint,9);
+        r.taper(x,.340,z,.245,.204,.23,tint,9);
+        r.taper(x,.545,z,.204,.076,.18,tint,9);
+        r.taper(x,.694,z,.077,.098,.11,dress.rim,9);
+        for(const s of [-1,1]){
+          r.beam(x+s*.18,.47,z,x+s*.24,.64,z,.029,dress.rim);
+          r.beam(x+s*.24,.64,z,x+s*.10,.695,z,.031,dress.rim);
+        }
+      }else if(dress.form==='vat'&&obj.material!=='oil'){
+        r.taper(x,.17,z,.22,.31,.25,tint,9);
+        r.taper(x,.38,z,.31,.34,.21,tint,9);
+        r.taper(x,.508,z,.347,.351,.043,dress.rim,9);
+        r.taper(x,.522,z,.306,.306,.021,'#4b2c55',9);
+      }else if(dress.form==='urn'&&obj.material!=='oil'){
+        r.taper(x,.109,z,.142,.24,.19,tint,6);
+        r.taper(x,.335,z,.240,.282,.29,tint,6);
+        r.taper(x,.545,z,.282,.17,.13,tint,6);
+        r.taper(x,.64,z,.182,.098,.06,dress.rim,6);
+        r.taper(x,.702,z,.068,.053,.06,dress.strap,6);
       }else{
         r.taper(x,.085,z,.18,.22,.13,'#483d43',9);
         r.taper(x,.22,z,.21,.31,.20,tint,11);r.taper(x,.425,z,.31,.26,.22,tint,11);
         r.taper(x,.59,z,.26,.145,.13,tint,11);r.taper(x,.67,z,.145,.17,.052,tint,11);
-        r.taper(x,.714,z,.179,.158,.044,'#be9376',11);r.taper(x,.738,z,.112,.112,.009,'#3a3845',11);
-        const band=obj.material==='oil'?'#be9964':'#9a7972';
+        r.taper(x,.714,z,.179,.158,.044,dress.rim,11);r.taper(x,.738,z,.112,.112,.009,'#3a3845',11);
+        const band=obj.material==='oil'?'#be9964':dress.strap;
         r.taper(x,.476,z,.308,.286,.024,band,11);
+        for(const s of [-1,1])r.beam(x+s*.21,.46,z,x+s*.15,.63,z+s*.04,.045,dress.rim);
       }
     }
     for(const q of rubble){

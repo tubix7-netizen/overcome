@@ -50,6 +50,35 @@ export function fitStage(root = document.documentElement) {
   root.style.setProperty('--stage-gap', gap + 'px');
 }
 
+// WebKit can select text under a rotated game surface unless the gesture is
+// stopped before it reaches the stage. Keep form editing and scroll gestures native.
+export function guardStageSelection(stage){
+  const editable='input,textarea,[contenteditable="true"]';
+  const clickTarget='button,a,[role="button"],summary,#joystickZone';
+  const location=node=>node?.nodeType===1?node:node?.parentElement;
+  function protectedNode(node){
+    const target=location(node);
+    return target&&stage.contains(target)&&!target.closest(editable);
+  }
+  function cancelCallout(event){
+    if(protectedNode(event.target)&&event.cancelable)event.preventDefault();
+  }
+  for(const name of ['selectstart','contextmenu','gesturestart','gesturechange','dblclick']){
+    stage.addEventListener(name,cancelCallout,{capture:true,passive:false});
+  }
+  stage.addEventListener('dragstart',event=>{
+    if(!location(event.target)?.closest('.kit-cell[draggable="true"]'))cancelCallout(event);
+  },{capture:true,passive:false});
+  stage.addEventListener('touchstart',event=>{
+    const target=location(event.target);
+    if(!target?.closest('#panel,#title,'+clickTarget))cancelCallout(event);
+  },{capture:true,passive:false});
+  stage.ownerDocument.addEventListener('selectionchange',()=>{
+    const selection=stage.ownerDocument.getSelection();
+    if(selection&&!selection.isCollapsed&&(protectedNode(selection.anchorNode)||protectedNode(selection.focusNode)))selection.removeAllRanges();
+  });
+}
+
 export async function requestLandscape(fullscreen) {
   if (fullscreen && !document.fullscreenElement && document.documentElement.requestFullscreen) {
     try {

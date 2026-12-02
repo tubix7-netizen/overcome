@@ -1,4 +1,5 @@
 import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,nextArtUnlock,applyTrainingCard} from './arts.js';
+import {baseMana} from './combat-builds.js';
 import {canUseQuickPotion,grantPotion,potionCount,selectedPotion} from './potions.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
@@ -184,12 +185,25 @@ export function graceOptions(state){
   const wounded=run.hp<run.maxHp*.46;
   const offerGrace=!unlock&&(wounded||random()<.44);
   if(unlock)choices.push({id:'art-'+unlock.path,art:unlock});
-  for(let index=choices.length;index<(offerGrace?1:2)&&pool.length;index++){
-    const partners=pool.filter(card=>card.completesPair);
-    const candidates=index===0&&partners.length&&random()<.65?partners:pool;
+  const offerArt=candidates=>{
     const art=candidates[Math.floor(random()*candidates.length)];
+    if(!art)return;
     pool.splice(pool.indexOf(art),1);
     choices.push({id:'art-'+art.path,art});
+  };
+  if(!unlock){
+    const routes=pool.filter(card=>card.path.startsWith('discipline-'));
+    const practiced=routes.some(card=>card.rank>1);
+    const partners=pool.filter(card=>card.completesPair);
+    if(routes.length&&random()<(practiced?.50:.76))offerArt(routes);
+    else if(partners.length&&random()<.62)offerArt(partners);
+    else offerArt(pool);
+  }
+  if(!offerGrace&&choices.length<2){
+    // Keep a distinct spell or weapon option next to a discipline or unlock.
+    const selected=choices[0]?.art?.target;
+    const techniques=pool.filter(card=>!card.path.startsWith('discipline-')&&card.target!==selected);
+    offerArt(techniques.length?techniques:pool);
   }
   if(offerGrace){
     const roll=random(),tier=roll>=.98?'전설':roll>=.80?'희귀':'일반';
@@ -239,6 +253,7 @@ export function growthHero(state){
     artTraining:run.artTraining||{},
     artUnlocks:run.artUnlocks,
     mountTier:Math.min(maxSaddleRank,trainingRank(run,'saddle')),
+    maxMana:baseMana(run.level),
     damageMultiplier:1+.05*rank(state,'atk')+(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.attack||0),0),
     maxDashes:rank(state,'dash')?2:1,
     reviveAvailable:rank(state,'hope')>0&&!run.reviveUsed

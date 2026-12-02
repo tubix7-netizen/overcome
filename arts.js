@@ -63,6 +63,15 @@ export function trainingRank(run,path){
   const value=run.artTraining?.[path];
   return Number.isSafeInteger(value)&&value>0?value:0;
 }
+export const disciplines={
+  flow:{name:'바람걸음',target:'basic',icon:'dash',summary:'대시 적중 후 마나 회복과 충격파',description:'대시 공격을 맞히면 마나를 회복하고 다음 공격 고유기가 발자국을 따라 터집니다. 유틸기 뒤 기본 공격도 마나를 더 채웁니다.'},
+  counter:{name:'틈새 읽기',target:'basic',icon:'focus',summary:'되받아치기·모아치기 후 반격 강화',description:'되받아치기와 2단계 이상 모아치기가 마나와 기마 게이지를 채웁니다. 그 직후 공격 고유기가 충격을 더하고, 유틸기는 시전 후 잠시 보호합니다.'},
+  script:{name:'두루마리의 불',target:'shared',icon:'fire',summary:'유틸기 다음에 속성 주문 연계',description:'유틸기 뒤 공격 고유기를 쓰면 선택한 공격 속성에 따라 한 번 더 변형됩니다. 두 각인의 속성이 같으면 변형이 강해집니다.'}
+};
+export function combatDiscipline(run){
+  const id=Object.keys(disciplines).find(key=>trainingRank(run,'discipline-'+key));
+  return id?{id,rank:Math.min(3,trainingRank(run,'discipline-'+id)),...disciplines[id]}:null;
+}
 const elementNames={light:'빛',frost:'서리',fire:'불'};
 export const maxElementRank=5;
 export function elementalTraining(run,slot){
@@ -80,6 +89,7 @@ export function applyTrainingCard(run,card){
     return;
   }
   const next={...run.artTraining};
+  if(card.path.startsWith('discipline-'))for(const key of Object.keys(disciplines))delete next['discipline-'+key];
   const match=/^(first|second)-(light|frost|fire)$/.exec(card.path);
   if(match)for(const key of Object.keys(elementNames))delete next[match[1]+'-'+key];
   next[card.path]=card.rank;
@@ -199,7 +209,7 @@ export function nextArtUnlock(run){
 function rankForecast(run,path,next){
   const prior=trainingRank(run,path),weapon=run.weapon||'sword';
   if(path==='focus')return forecast('basic','모아치기 위력','focus','+'+prior*20+'%','+'+next*20+'%','모아치기');
-  if(path==='saddle')return forecast('shared','기마 이동 속도','saddle','+'+prior*5+'%','+'+next*5+'%');
+  if(path==='saddle')return forecast('shared','기마 강림 지속','saddle',shown(8+prior*.8,'초'),shown(8+next*.8,'초'));
   if(path==='tempo'){
     const cooldown=rank=>shown(.45+.55/(1+.25*rank),'배');
     return forecast('shared','두 고유기 재사용','tempo',cooldown(prior),cooldown(next));
@@ -298,12 +308,19 @@ export function weaponDeck(run,includeMastered=false){
   const focus=trainingRank(run,'focus')+1;
   cards.push({path:'focus',name:'깊은 호흡',rank:focus,maxRank:5,...rankForecast(run,'focus',focus),
     description:'2·3단계 모아치기의 직접 피해가 수련 한 단계마다 20%p 증가합니다.'});
-  if(run.weapon&&run.weapon!=='sword'){
+  if((run.celestialSaddle||run.mountUnlocked)&&run.weapon&&run.weapon!=='sword'){
     const saddle=trainingRank(run,'saddle')+1;
     cards.push({
-      path:'saddle',name:'하늘의 안장',rank:saddle,maxRank:maxSaddleRank,...rankForecast(run,'saddle',saddle),
-      description:'기마 이동 속도 +5%p · 기마 공격 피해 감소량 7%p 완화'
+      path:'saddle',name:'기마 수련',rank:saddle,maxRank:maxSaddleRank,...rankForecast(run,'saddle',saddle),
+      description:'기마 강림 지속 시간 +0.8초 · 기마 이동 속도 +3%p'
     });
+  }
+  const discipline=combatDiscipline(run);
+  for(const [id,style] of Object.entries(disciplines)){
+    const prior=discipline?.id===id?discipline.rank:0;
+    const switchLabel=discipline&&!prior?discipline.name+' → '+style.name:undefined;
+    cards.push({path:'discipline-'+id,name:style.name,rank:prior+1,maxRank:3,description:style.description,switchLabel,
+      ...forecast(style.target,style.summary,style.icon,prior?'Lv. '+prior:'미습득','Lv. '+(prior+1),'전투 훈련')});
   }
   for(const [index,path] of artPaths.entries()){
     const rank=trainingRank(run,path)+1;

@@ -354,12 +354,103 @@ function wrathGrowth(g,a,t){
     },-.6,0,-side*.54);
   }
 }
+const fieldOutfits={
+  cinder_keeper:{base:'seer',weapon:'wand',cloth:'#865b4c',gold:'#eeb159'},
+  chain_hound:{base:'shade',cloth:'#48596c',gold:'#c2b393'},
+  spring_archer:{base:'seer',weapon:'bow',cloth:'#547f6d',gold:'#d4d98d'},
+  furnace_keeper:{base:'warden',cloth:'#865449',gold:'#e6a275'},
+  bell_keeper:{base:'seer',weapon:'sword',cloth:'#706d49',gold:'#d4b980'},
+  gate_lancer:{base:'warden',cloth:'#495d80',gold:'#c0d1e9'},
+  steam_oracle:{base:'seer',weapon:'wand',cloth:'#5a819a',gold:'#c2e8df'},
+  mirror_echo:{base:'seer',weapon:'scales',cloth:'#707caa',gold:'#cddfff'},
+  gilded_guard:{base:'warden',cloth:'#8d6554',gold:'#edc66d'},
+  abyss_lantern:{base:'wisp',cloth:'#544a87',gold:'#dbc7fc'}
+};
+function fieldEnemy(g,a,t,outfit){
+  const {base,weapon,cloth,gold}=outfit;
+  const tint=a.tint||cloth,breath=.035*Math.sin(t*7+(a.id||0)),wind=clamp(a.windup);
+  if(base==='wisp'){
+    const y=.61+breath;
+    g.taper(0,y,0,.25,.04,.40,tint,6);
+    g.taper(0,y+.20,0,.22,.04,.34,gold,5);
+    for(const s of [-1,1]){
+      g.tri([s*.10,y,0,s*.73,y+.32+breath,-.18,s*.38,y-.20,-.10],'#4a4c7c');
+      g.beam(s*.13,y+.02,.012,s*.73,y+.32+breath,-.18,.023,gold);
+    }
+    g.ball(0,y+.075,.15,.082,.113,.047,wind?'#ffcf9a':'#d5f4ff');
+    return;
+  }
+  const costume={...a,role:base,weapon:weapon||a.weapon,tint};
+  if(base==='warden')drawStoneGuard(g,costume,t);
+  else if(base==='shade')drawSpectralHound(g,costume,t);
+  else drawAdventurer(g,costume,t);
+  const y=(base==='warden'?1.30:1.13)-.15*wind+breath;
+  switch(a.role){
+    case 'cinder_keeper':
+      g.beam(-.31,y+.24,.28,-.48,y-.04,.37,.034,gold);
+      g.taper(-.48,y-.141,.37,.14,.11,.21,'#644658',7);
+      for(let i=0;i<5;i++){
+        const ang=i*TAU/5,x=-.48+Math.sin(ang)*.113,z=.37+Math.cos(ang)*.113;
+        g.beam(x,y-.21,z,x,y+.017,z,.012,gold);
+      }
+      g.taper(-.48,y-.10,.37,.074,.012,.22,'#ffc066',5);
+      break;
+    case 'chain_hound':
+      ringMesh(g,[[.59,.23,.198,0,.29],[.666,.268,.23,0,.30],[.716,.22,.19,0,.33]],gold,8);
+      for(let i=0;i<4;i++)chainLink(g,-.245-i*.034,.63-i*.108,.28-i*.127,.035,.058,gold);
+      break;
+    case 'spring_archer':
+      g.beam(.22,.82,-.27,.48,1.83,-.27,.11,'#665344');
+      for(const x of [.34,.43,.52])g.beam(x,1.55,-.27,x+.10,2.10,-.31,.016,gold);
+      g.beam(.41,1.96,-.30,.51,2.03,-.31,.034,'#bcb1a8');
+      break;
+    case 'furnace_keeper':
+      g.beam(.47,y-.65,.35,.67,y+.59,.26,.061,'#5d4843');
+      g.box(.67,y+.58,.29,.71,.33,.32,'#6e5963');
+      for(const end of [-1,1])g.box(.67+end*.35,y+.58,.29,.091,.34,.34,gold);
+      break;
+    case 'bell_keeper':
+      g.beam(-.32,y+.10,.24,-.43,y+.38,.24,.038,'#5e494f');
+      g.beam(-.43,y+.38,.24,-.52,y+.23,.28,.020,gold);
+      g.taper(-.52,y+.12,.28,.22,.059,.26,gold,8);
+      g.taper(-.52,y+.01,.28,.223,.208,.04,'#f5c98a',8);
+      g.ball(-.52,y-.014,.29,.047,.048,.042,'#6b4e4c');
+      break;
+    case 'gate_lancer':
+      g.beam(.44,y-.64,.37,.52,y+.52,.97,.051,'#715940');
+      g.beam(.52,y+.50,.94,.56,y+.80,1.24,.055,gold);
+      g.taper(-.44,y,.46,.29,.35,.12,'#536783',6);
+      g.beam(-.47,y-.24,.53,-.47,y+.22,.53,.049,gold);
+      break;
+    case 'steam_oracle':
+      for(const x of [-.40,.40]){
+        g.taper(x,.99,-.24,.13,.21,.27,'#477a7c',8);
+        g.taper(x,1.18,-.24,.21,.087,.18,gold,8);
+        g.beam(x,1.30,-.24,x-.03,1.45+breath,-.30,.032,'#afded4');
+      }
+      break;
+    case 'mirror_echo':
+      for(const s of [-1,1]){
+        g.tri([s*.17,1.65,-.17,s*.69,1.06,-.34,s*.29,.55,-.36],'#8b9ac1');
+        g.beam(s*.18,1.65,-.17,s*.68,1.07,-.34,.019,gold);
+      }
+      break;
+    case 'gilded_guard':
+      for(const x of [-.48,.48]){
+        g.taper(x,1.51,.10,.17,.12,.25,gold,5);
+        g.taper(x,1.68,.10,.13,.017,.09,'#ffe4a2',4);
+      }
+      kite(g,0,1.24,.34,.235,.31,gold);kite(g,0,1.24,.352,.169,.24,'#94625a');
+      break;
+  }
+}
 function drawActor(g,a,t){
   const yaw=Number.isFinite(a.angle)?a.angle:0;
   node(g,a.x||0,a.y||0,a.z||0,()=>{
     if(a.modelScale&&a.modelScale!==1)g.scale(a.modelScale,a.modelScale,a.modelScale);
     if(a.wrath&&!a.boss)wrathGrowth(g,a,t);
-    if(a.role==='wisp'){
+    if(Object.hasOwn(fieldOutfits,a.role))fieldEnemy(g,a,t,fieldOutfits[a.role]);
+    else if(a.role==='wisp'){
       const bob=.39+.095*Math.sin(t*7+a.id);
       const flare=.12*Math.sin(t*8+a.id);
       g.taper(0,bob,0,.22,.08,.39,a.hit?'#fff2b5':a.tint||'#637997',6);
@@ -385,7 +476,7 @@ function drawActor(g,a,t){
 }
 
 export function drawModel(g,a,t=0){
-  if(a.role==='wisp')return drawActor(g,a,t);
+  if(a.role==='wisp'||a.role==='abyss_lantern')return drawActor(g,a,t);
   if(g.ink)return g.ink(()=>drawActor(g,a,t));
   drawActor(g,a,t);
 }

@@ -1,4 +1,4 @@
-// Each school has one additive stat and a two-piece technique. Class changes keep the gear.
+// Each family supports one play style. Gear survives choosing a different weapon.
 import {trainingRank} from './arts.js';
 
 export const maxGearLevel=5;
@@ -6,13 +6,14 @@ export const wardSeconds=.4, wardRecovery=3, cadenceRadius=2.4;
 export const gearFamilies={
   watchman:{
     name:'성문지기', stat:'bladeReach', label:'검·큰 칼 추가 사거리', unit:'m', base:.32, step:.06, cap:1.4,
+    weapons:['sword','greatsword'], techniqueWeapons:['sword','greatsword'],
     technique:'성벽', effect:'검·큰 칼 모아치기가 닿으면 '+wardSeconds+'초 보호막 (재발동 '+wardRecovery+'초)',
     primary:'finisher', pool:['dr','hp','finisher','rushSpeed','ls','aspd'],
     legends:['jaw','watch','kiln','brazier']
   },
   scout:{
     name:'척후병', stat:'drawReduction', label:'모아치기 준비 시간 감소', unit:'%', base:.08, step:.012, cap:.32,
-    technique:'꿰뚫기', effect:'활·저울의 무기 사격이 적 한 명을 더 관통',
+    techniqueWeapons:['bow','scales'], technique:'꿰뚫기', effect:'활·저울의 무기 사격이 적 한 명을 더 관통',
     primary:'aspd', pool:['aspd','spd','crit','finisher','critDmg','gold'],
     legends:['reed','star','flint','balm']
   },
@@ -21,6 +22,24 @@ export const gearFamilies={
     technique:'겨울 성가', effect:'둘째 고유기를 쓰면 자신의 '+cadenceRadius+'m 안에 냉각 고리',
     primary:'cdr', pool:['cdr','nova','skill','frostStrike','hp','spd'],
     legends:['hail','psalm','spirit','mantle']
+  },
+  warder:{
+    name:'방패지기', stat:'poisePower', label:'보스 경직 누적', unit:'%', base:.10, step:.018, cap:.65, pairBonus:.16,
+    technique:'방패 부수기', effect:'보스에게 주는 경직 누적이 16%p 더 증가',
+    primary:'poisePower', pool:['poisePower','dr','hp','finisher','ls','critDmg','manaCapacity'],
+    legends:['jaw','watch','balm','star']
+  },
+  kindler:{
+    name:'등불지기', stat:'manaRegen', label:'초당 추가 마나 회복', unit:'/초', base:.55, step:.12, cap:4.5, pairBonus:1.10,
+    technique:'꺼지지 않는 불씨', effect:'초당 마나를 1.1 더 회복',
+    primary:'manaCapacity', pool:['manaCapacity','manaRegen','skill','cdr','nova','frostStrike','crit'],
+    legends:['brazier','kiln','mantle','spirit']
+  },
+  wayfarer:{
+    name:'길잡이', stat:'evadeSkill', label:'정확한 회피·반격 후 다음 기술 피해', unit:'%', base:.075, step:.018, cap:.55, pairBonus:.13,
+    technique:'반격의 걸음', effect:'정확한 회피·반격 뒤 다음 기술 위력이 13%p 더 증가',
+    primary:'evadeSkill', pool:['evadeSkill','spd','rushSpeed','crit','critDmg','skill','manaRegen'],
+    legends:['reed','flint','hail','psalm']
   }
 };
 export function preferredFamily(weapon){
@@ -40,7 +59,8 @@ export function familyStats(worn){
   for(const [id,family] of Object.entries(gearFamilies)){
     const pieces=worn.filter(i=>i.family===id);
     familyCounts[id]=pieces.length;
-    stats[family.stat]=Math.min(family.cap,pieces.reduce((sum,i)=>sum+familyValue(family,i.level),0));
+    stats[family.stat]=Math.min(family.cap,pieces.reduce((sum,i)=>sum+familyValue(family,i.level),0)+
+      (pieces.length>=2?(family.pairBonus||0):0));
   }
   return stats;
 }

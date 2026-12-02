@@ -36,7 +36,7 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,onB
     const pane=element('section','bazaar-pane '+theme);
     const top=element('header','bazaar-heading');
     top.append(element('h2','',title),element('span','',count));
-    const list=element('div','bazaar-list');
+    const list=element('div','bazaar-list');list.setAttribute('role','group');list.setAttribute('aria-label',title);
     pane.append(top,list);divider.append(pane);
     return {top,list};
   };
@@ -50,7 +50,7 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,onB
     select(row);
     const heading=element('div','bazaar-detail-copy');
     heading.append(element('small','bazaar-tag',tag),element('h3','',title),element('p','',description));
-    if(changes?.length)heading.append(element('small','bazaar-changes','착용 시  '+changes.join(' · ')));
+    if(changes?.length)heading.append(element('small','bazaar-changes','착용 시 '+changes.map(change=>typeof change==='string'?change:change.text).join(' · ')));
     const mark=element('span','bazaar-detail-mark');
     mark.append(icon);
     detail.replaceChildren(mark,heading);
@@ -63,10 +63,12 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,onB
   function goodsRow(pane,icon,title,summary,price,rarity,handler){
     const row=button('bazaar-row','',()=>handler(row));
     row.setAttribute('aria-pressed','false');
+    row.setAttribute('aria-label',[title,summary,price].join(' · '));
+    row.title=title;
     row.dataset.rarity=rarity;
+    row.toggleAttribute('data-sold',price==='매진');
     const art=element('span','bazaar-row-art');art.append(icon);
-    const text=element('span','bazaar-row-copy');
-    text.append(element('b','',title),element('small','',summary));
+    const text=element('span','bazaar-row-copy');text.append(element('b','',title));
     row.append(art,text,element('span','bazaar-price',price));
     pane.append(row);listButtons.push(row);
     return row;
@@ -107,7 +109,7 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,onB
   if(receipt){
     const message=element('p','bazaar-receipt',receipt);
     message.setAttribute('role','status');detail.append(message);
-  }else detail.append(element('p','bazaar-guidance','양쪽 물건을 눌러 옵션과 거래 가격을 확인하세요.'));
+  }else detail.append(element('p','bazaar-guidance','가방이나 진열대에서 물건을 고르세요.'));
   root.append(shop);
 }
 

@@ -17,6 +17,8 @@ const dust = {ephesus:'#ffd9a0', smyrna:'#e9c9ff', pergamum:'#ffc4a2', thyatira:
   philadelphia:'#ccffd9', laodicea:'#b9fff0', inner:'#d4ccff', babylon:'#ffd27a', spirit:'#e2f2ff'};
 export const rarityLight = {rare:'#8fe6ff', epic:'#d39cff', set:'#9df07d', legend:'#ffb54a'};
 const beamHeight = {rare:2.4, epic:3.6, set:4.4, legend:6};
+const equipmentDrops=new Set(['gear','fieldGear','fieldSaddle']);
+const dropQuality=drop=>drop.type==='fieldSaddle'?'legend':drop.rar||drop.item?.rar;
 const seen = new WeakSet();
 const gatePaths = new WeakMap();
 let last = null, budget = 1;
@@ -79,8 +81,9 @@ export function stepWorldFx(world, time, scene = {}) {
       size:rand(.1, .18), end:.04, sprite:'mote', color:'#fff1c8', to:'#ffd27a', k:.8, drag:.8, fadeIn:.25, flicker:.3});
   }
   for (const drop of scene.drops || []) {
-    const color = drop.type === 'gear' ? rarityLight[drop.rar] || '#f3e6c2' : drop.type === 'promise' ? '#ffd88a' : '#fff0c8';
-    if (chance(drop.type === 'gear' && drop.rar === 'legend' ? 14 : 6))
+    const rar=dropQuality(drop);
+    const color = equipmentDrops.has(drop.type) ? rarityLight[rar] || '#f3e6c2' : drop.type === 'promise' ? '#ffd88a' : '#fff0c8';
+    if (chance(rar === 'legend' ? 14 : 6))
       sparkle(drop.x + rand(-.35, .35), rand(.2, .9), drop.z + rand(-.35, .35), color, {rise:rand(.6, 1.6)});
   }
   for (const shard of scene.shards || []) if (chance(4)) sparkle(shard.x, .35, shard.z, '#9fe9f0', {size:.14, life:.5});
@@ -173,16 +176,20 @@ function hazards(sb, world, time, t) {
 }
 function drops(sb, list, t) {
   for (const drop of list || []) {
-    if (drop.type === 'gear') {
-      const color = rarityLight[drop.rar] || '#f3e6c2', h = beamHeight[drop.rar] || 0;
+    if (equipmentDrops.has(drop.type)) {
+      const rar=dropQuality(drop),color=rarityLight[rar]||'#f3e6c2',h=beamHeight[rar]||0;
       sb.decal(drop.x, .15, drop.z, 2, 'glow', lit(color, h ? .38 : .18), 0);
       if (!h) continue;
       // Rarity beams: taller and brighter for better finds, with a turning seal at the foot.
       const pulse = .85 + .15*Math.sin(t*3 + drop.x);
-      sb.axial(drop.x, h*.5, drop.z, 0, 1, 0, h*.5, drop.rar === 'legend' ? .75 : .55, 'ray', lit(color, .55*pulse));
+      sb.axial(drop.x, h*.5, drop.z, 0, 1, 0, h*.5, rar === 'legend' ? .75 : .55, 'ray', lit(color, .55*pulse));
       sb.axial(drop.x, h*.42, drop.z, 0, 1, 0, h*.42, .16, 'ray', lit('#ffffff', .45*pulse));
       sb.decal(drop.x, .16, drop.z, 1.35, 'halo', lit(color, .55), t*.9);
-      if (drop.rar === 'legend') sb.decal(drop.x, .17, drop.z, 2.2, 'seal', lit(color, .35), -t*.5);
+      if (rar === 'legend') sb.decal(drop.x, .17, drop.z, 2.2, 'seal', lit(color, .35), -t*.5);
+    } else if(drop.type==='fieldPotion') {
+      const color=drop.potion==='ward'?'#87f3ea':'#f6a690';
+      sb.decal(drop.x,.15,drop.z,.76,'halo',lit(color,.45),t*.53);
+      sb.billboard(drop.x,.32,drop.z,.78,'glow',lit(color,.36));
     } else if (drop.type === 'promise') {
       sb.axial(drop.x, 2.2, drop.z, 0, 1, 0, 2.2, .75, 'ray', lit('#ffd88a', .42));
       sb.decal(drop.x, .32, drop.z, 1.4, 'halo', lit('#ffe0a0', .55), t*.7);
