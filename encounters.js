@@ -58,9 +58,10 @@ const encounters = {
   dawnWatch: {
     rare:true, icon:'trumpet', title:'새벽종의 파수',
     description:'바람이 멎고 탑 위의 종이 한 번 울립니다. 종 아래로 다가가면 밤을 지키던 파수병이 모입니다.',
-    label:'새벽종의 종루', ambush:{gold:84,ward:true,gear:'epic'},
+    label:'새벽종의 종루',
+    ambush:{gold:84,ward:true,gear:{quality:'rare'},start:'새벽종이 울리고 파수병이 종루를 에워쌉니다.',end:'새벽종 파수 완료 · 84 골드, 수호 물약, 희귀 장비'},
     choices:[
-      {id:'keepWatch',label:'종루 지키기',description:'정예 매복에서 살아남으면 84 골드, 수호 물약, 현재 무기 계열 영웅 장비를 얻습니다.',battle:true},
+      {id:'keepWatch',label:'종루 지키기',description:'정예 매복에서 살아남으면 84 골드, 수호 물약, 현재 무기 계열 희귀 장비를 얻습니다.',battle:true},
       {id:'leave',label:'다음 길로 가기',description:'종소리를 뒤로하고 순례를 이어갑니다.',message:'종루의 불빛이 멀어집니다.'}
     ]
   },
@@ -69,7 +70,7 @@ const encounters = {
     description:'흰 천으로 얼굴을 가린 순례자가 오래 간직한 장비를 내놓습니다. 다음에 갈 길에 필요한 물건만 챙기려는 듯합니다.',
     label:'달빛 아래의 순례자',
     choices:[
-      {id:'trade',label:'순례자의 장비 받기',description:'46 골드로 현재 무기 계열의 영웅 장비 1개를 얻습니다.',gold:46,gear:'epic',message:'달빛 순례자가 장비를 건넸습니다.'},
+      {id:'trade',label:'순례자의 장비 받기',description:'62 골드로 현재 무기 계열의 희귀 장비 1개를 얻습니다.',gold:62,gear:'rare',message:'달빛 순례자가 장비를 건넸습니다.'},
       {id:'ask',label:'장비 손질법 묻기',description:'정금 조각 2개를 받습니다.',apply:run=>{run.goldDust=(run.goldDust||0)+2},message:'손질법을 배우고 정금 조각 2개를 받았습니다.'}
     ]
   },
@@ -99,6 +100,26 @@ const encounters = {
       {id:'give',label:'회복 물약 건네기',description:'회복 물약 1개를 나누고 44 골드와 정산 달란트 2개를 받습니다.',potions:1,apply:run=>{gold(44)(run);run.talentCache=(run.talentCache||0)+2},message:'보급 짐꾼의 보답 · 44 골드와 정산 달란트 2개'},
       {id:'guide',label:'가까운 쉼터 알려 주기',description:'짐꾼이 나눠 준 수호 물약 1개 획득',apply:run=>grantPotion(run,'ward'),message:'수호 물약 1개를 받았습니다.'}
     ]
+  },
+  sealedForge: {
+    rare:true, icon:'clay', title:'잠든 풀무',
+    description:'버려진 공방에 불씨가 하나 남아 있습니다. 정금을 풀무에 넣으면 이곳에 잠든 장인이 남긴 본을 하나 쓸 수 있습니다.',
+    label:'잠든 풀무 살피기',
+    choices:[
+      {id:'weapon',label:'무기 벼리기 · 정금 5개',description:'현재 무기 계열의 희귀 무기. 최대 수치의 150%인 정금 옵션 하나가 붙습니다.',dust:5,gear:{quality:'rare',slot:'weapon',greater:true},message:'풀무의 불로 무기를 벼렸습니다.'},
+      {id:'armor',label:'갑옷 벼리기 · 정금 5개',description:'현재 무기 계열의 희귀 갑옷. 최대 수치의 150%인 정금 옵션 하나가 붙습니다.',dust:5,gear:{quality:'rare',slot:'armor',greater:true},message:'풀무의 불로 갑옷을 벼렸습니다.'},
+      {id:'gather',label:'남은 숯 걷어 내기',description:'정금 조각 2개를 회수합니다.',apply:run=>{run.goldDust=(run.goldDust||0)+2},message:'숯더미에서 정금 조각 2개를 찾았습니다.'}
+    ]
+  },
+  ashAltar: {
+    rare:true, icon:'cinder', title:'재의 맹세',
+    description:'재 속에 묻힌 향로에서 아직 연기가 납니다. 불길 속에서 마지막 파수까지 버틴 자에게 향로의 봉인이 풀립니다.',
+    label:'재의 향로 살피기',
+    ambush:{gold:50,omen:'fire_rain',dust:4,gear:{quality:'epic',greater:true},start:'불비가 내리고 향로를 지키는 정예가 나타납니다.',end:'재의 맹세 완수 · 50 골드, 정금 4개, 정금 옵션이 붙은 영웅 장비'},
+    choices:[
+      {id:'ignite',label:'향로 밝히기',description:'불비가 내리는 정예 전투. 승리하면 정금 옵션이 붙은 영웅 장비, 정금 4개와 50 골드 획득.',battle:true},
+      {id:'leave',label:'불씨 덮어 두기',description:'향로를 덮고 지나갑니다.',message:'향로를 덮고 길을 떠났습니다.'}
+    ]
   }
 };
 
@@ -125,7 +146,7 @@ export function chooseEncounter(run,event,id) {
     event.status='active';
     event.committed=id;
     run.phase='combat';
-    return {battle:true,rare:!!encounter.rare,message:encounter.rare?'새벽종이 울리고 파수병이 종루를 에워쌉니다.':'숨었던 경비가 창고에서 쏟아져 나옵니다!'};
+    return {battle:true,rare:!!encounter.rare,message:encounter.ambush?.start||'숨었던 경비가 창고에서 쏟아져 나옵니다!'};
   }
   if (choice.gold) run.gold-=choice.gold;
   if (choice.potions) run.potions-=choice.potions;
@@ -143,7 +164,8 @@ export function awardAmbush(run,room) {
   room.event.status='spent';
   if(special){
     if(special.ward)grantPotion(run,'ward');
-    return '새벽종 파수 완료 · '+special.gold+' 골드, 수호 물약, 영웅 장비';
+    if(special.dust)run.goldDust=(run.goldDust||0)+special.dust;
+    return special.end;
   }
   run.potions=(run.potions||0)+2;
   return '비밀 창고 개방 · 68 골드와 물약 2개';

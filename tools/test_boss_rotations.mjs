@@ -94,7 +94,7 @@ for(const occupy of [true,false]){
   until(fight,()=>boss.completedPatterns.size===1,'first response');
   assert.equal(boss.hp,Math.floor(boss.maxHp/3));
   until(fight,()=>!fight.locked,'banked lethal damage settles');
-  assert.deepEqual([...boss.completedPatterns],['swing','rush']);
+  assert.deepEqual([...boss.completedPatterns],['swing','rush','finale']);
 }
 
 // A bow lane is locked and wall-clipped. A returned bolt is a real deflection,
@@ -145,7 +145,7 @@ for(const escape of [false,true]){
   assert(boss.windDuration>=.95);
   assert.deepEqual([...boss.completedPatterns],['swing']);
   until(fight,()=>!fight.locked,'covered counterattack settles');
-  assert.deepEqual([...boss.completedPatterns],['swing','rush']);
+  assert.deepEqual([...boss.completedPatterns],['swing','rush','finale']);
 }
 
 // Sardis leaves a safe hole in the first painted ring, then warns the same
@@ -174,6 +174,62 @@ for(const stayInside of [true,false]){
   assert.match(fight.hud().bossTell,/^2\/2.*가운데/);
 }
 
+// The final furnace cast puts two attackable anchors on the floor. Damaging
+// an anchor goes through the same attack contacts as hitting a field enemy.
+for(const interrupt of [true,false]){
+  const kills=[];
+  const {fight,hero,boss}=duel('scales',{church:'thyatira',onKill:e=>kills.push(e.role)});
+  hero.attackBonus=100000;
+  for(let frame=0;frame<60*35&&boss.cast?.beat.kind!=='shatter';frame++) {
+    burst(fight,frame);tick(fight);
+  }
+  assert.equal(boss.cast?.beat.kind,'shatter');
+  const anchors=fight.actors.filter(e=>e.anchor);
+  assert.equal(anchors.length,2);
+  assert.equal(fight.fx.filter(f=>f.anchor).length,2);
+  fight.cancelInput();
+  if(interrupt){
+    for(const anchor of anchors){
+      hero.x=anchor.x;hero.z=anchor.z-.8;hero.vx=hero.vz=0;
+      until(fight,()=>{
+        if(anchor.hp<=0)return true;
+        fight.attackDown();fight.attackUp();
+      },'break furnace anchor',1);
+    }
+    assert(!fight.fx.some(f=>f.anchor||f.type==='dangerZone'));
+    assert.match(fight.hud().bossTell,/막았습니다/);
+  }
+  hero.x=boss.cast.mark.x;hero.z=boss.cast.mark.z;hero.vx=hero.vz=0;
+  const before=hero.hp;
+  until(fight,()=>boss.cast?.beat.kind==='bolt','furnace release');
+  assert.equal(hero.hp===before,interrupt);
+  assert.equal(fight.actors.filter(e=>e.anchor&&e.hp>0).length,0);
+  assert(!kills.includes('wisp'),'temporary anchors do not grant kill rewards');
+}
+
+// A chain crosses all four warned lanes in the same frame. A diagonal gap
+// stays safe and the release occupies the rendered lengths and bearings.
+for(const inLane of [true,false]){
+  const {fight,hero,boss}=duel('scales',{church:'smyrna'});
+  hero.attackBonus=100000;
+  for(let frame=0;frame<60*35&&boss.cast?.beat.kind!=='beam';frame++) {
+    burst(fight,frame);tick(fight);
+  }
+  assert.equal(boss.cast?.beat.kind,'beam');
+  const lanes=fight.fx.filter(f=>f.type==='dangerLane');
+  assert.equal(lanes.length,4);
+  const [lane]=lanes;
+  const angle=lane.angle+(inLane?0:Math.PI/4);
+  fight.cancelInput();
+  hero.x=lane.x+2*Math.sin(angle);hero.z=lane.z+2*Math.cos(angle);hero.vx=hero.vz=0;
+  const before=hero.hp;
+  until(fight,()=>fight.fx.some(f=>f.type==='beam'),'chain release');
+  assert.equal(hero.hp===before,!inLane);
+  const beam=fight.fx.find(f=>f.type==='beam'&&f.angle===lane.angle);
+  assert.equal(beam.radius,lane.radius);
+  assert(Math.abs(Math.hypot(beam.toX-beam.x,beam.toZ-beam.z)-lane.range)<1e-6);
+}
+
 // Exercise the complete move lists in actual campaign wave order. The fixture
 // starts bosses just above the second-stage threshold, then one normal player
 // attack unlocks the extended rotation. All damage, gating and releases are live.
@@ -194,12 +250,12 @@ for(const church of [...CHURCH_IDS,'inner','babylon','spirit']){
       if(e.cast){
         const who=e.falseIncarnation?'false_sin':e.role==='warden'?church:e.role;
         const b=e.cast;
-        if(e.role==='sin')assert.equal(b.move.beats.length,e.falseIncarnation?1:2);
+        if(e.role==='sin')assert.equal(b.move.beats.length,e.falseIncarnation?1:e.pattern==='finale'?3:2);
         if(e.windLeft>0){
           assert(b.shapes.length>0,who+' empty tell');
           assert(b.shapes.every(p=>(p.type==='dangerZone'||p.type==='dangerLane'||p.interruptible)&&p.radius>0));
           assert(f.hud().bossTell,who+' missing HUD tell');
-          if(b.index===b.move.beats.length-1)observed.get(e).add(e.pattern);
+          if(b.index===b.move.beats.length-1&&e.rotation.includes(e.pattern))observed.get(e).add(e.pattern);
           covered.add(who+'/'+e.pattern);
         }
       }

@@ -214,6 +214,8 @@ const garb={
 };
 const bootLeather={watchman:'#3b3a44',scout:'#6b4a30',cantor:'#7a6650',warder:'#492e3c',kindler:'#58434d',wayfarer:'#38514b',set:'#e8dcc0'};
 const beltLeather={watchman:'#3f3036',scout:'#6b4a30',cantor:'#5a3f5e',warder:'#543746',kindler:'#725140',wayfarer:'#475947',set:'#d9a441'};
+const familySigils={watchman:'#86c1e5',scout:'#a8d78a',cantor:'#c7a1ed',warder:'#ef9b9b',kindler:'#f9a95d',wayfarer:'#79ceb9',set:'#fff0b7'};
+const prestige={common:0,rare:1,epic:2,legend:3,set:3};
 const gearKind=piece=>piece?(piece.rar==='set'?'set':Object.hasOwn(garb,piece.family)?piece.family:'watchman'):null;
 const metalOf=piece=>rarityMetal[piece?.rar]||rarityMetal.common;
 function heroPalette(a){
@@ -225,6 +227,7 @@ function heroPalette(a){
   }
   if(boots){
     p.hide=bootLeather[boots];p.wrapping=boots==='set'?'#fff4d8':'#b9ad98';p.bootTrim=metalOf(look.boots)[0];
+    p.bootMark=familySigils[boots];p.bootGrade=prestige[look.boots.rar]||0;
     if(boots==='watchman'||boots==='warder'||boots==='set')p.greave=metalOf(look.boots)[0];
   }
   if(belt){p.belt=beltLeather[belt];p.beltClasp=metalOf(look.belt)[1];}
@@ -296,6 +299,11 @@ function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted) {
     if(p.greave)draw(g,longBoot,p.greave,0,-shinLength+.15,.012,1.04,.66,1.07,'metal');
     draw(g,bevel,p.wrapping,0,-shinLength+.19,0,.093,.21,.095);
     draw(g,bevel,p.bootTrim||p.gold,0,-shinLength+.213,0,.097,.096,.103,'metal');
+    if(p.bootMark){
+      const length=.115+p.bootGrade*.034;
+      g.beam(0,-shinLength+.19-length*.60,.091,0,-shinLength+.19+length*.40,.103,.023+p.bootGrade*.005,p.bootMark);
+      if(p.bootGrade>=2)g.beam(-.061,-shinLength+.212,.093,.061,-shinLength+.212,.093,.014,p.bootTrim);
+    }
   },lower,0,0);
   node(g,[footX,y,z],()=>{
     draw(g,footShape,p.hide);
@@ -331,10 +339,18 @@ const bladeTints={rare:['#b8c8d2','#3d5468','#eef6fa'],epic:['#8fa6f0','#3b4a8e'
 const imbueTints={fire:['#ff9b56','#ad3b34','#fff3ad'],frost:['#9cdeff','#337dad','#edffff']};
 function weapon(g,p,a,pose) {
   const evolved=a.evolved, edge=evolved?'#f4d6a4':'#cfe2dd';
+  const piece=a.look?.weapon, family=gearKind(piece), grade=prestige[piece?.rar]||0;
+  const [metal,bright]=metalOf(piece), badge=familySigils[family];
   if(a.weapon==='bow'){
     const drawDistance=.20*clamp(a.charge)+.055*pose.power;
     for(const side of [-1,1]){
-      node(g,[0,0,0],()=>draw(g,bowBranch,p.mantle),0,0,side===1?0:Math.PI);
+      node(g,[0,0,0],()=>{
+        draw(g,bowBranch,piece?metal:p.mantle,0,0,0,1+grade*.14,1,1+grade*.2);
+        if(piece){
+          g.beam(0,.25,.049,0,.45,-.004,.018+grade*.004,bright);
+          g.beam(0,.47,-.052,0,.54+grade*.032,-.11,.017+grade*.003,badge);
+        }
+      },0,0,side===1?0:Math.PI);
       g.beam(0,.54*side,-.109,0,0,-.113-drawDistance,.0054,edge);
     }
     if(drawDistance>.040){
@@ -347,40 +363,54 @@ function weapon(g,p,a,pose) {
   if(a.weapon==='wand'||a.weapon==='scales'||a.role==='seer'){
     const scales=a.weapon==='scales';
     draw(g,handle,p.hide,0,.09,0,scales?1.3:1,2.75,1);
-    draw(g,bevel,p.gold,0,.30,0,.050,.18,.050);
+    draw(g,bevel,piece?metal:p.gold,0,.30,0,.050,.18,.050);
     if(scales){
-      g.beam(-.30,.369,0,.30,.369,0,.018,p.goldLight);
+      const span=.30+grade*.023;
+      g.beam(-span,.369,0,span,.369,0,.018+grade*.004,piece?bright:p.goldLight);
       for(const s of [-1,1]){
-        const x=s*.263,z=s*pose.follow*.095;
-        g.beam(x,.365,0,x-.088,.15,z,.006,p.goldLight);
-        g.beam(x,.365,0,x+.088,.15,z,.006,p.goldLight);
-        draw(g,mantle,p.gold,x,.158,z,.113,.53,.109);
+        const x=s*(span-.037),z=s*pose.follow*.095,pan=piece?metal:p.gold;
+        g.beam(x,.365,0,x-.088,.15,z,.006,piece?bright:p.goldLight);
+        g.beam(x,.365,0,x+.088,.15,z,.006,piece?bright:p.goldLight);
+        draw(g,mantle,pan,x,.158,z,.113+grade*.013,.53,.109);
+        if(piece)draw(g,bevel,badge,x,.157,z,.113+grade*.013,.17,.109,'metal');
       }
     } else {
-      const col=evolved?'#b9f9d1':'#b6c8e2';
-      draw(g,mantle,p.goldLight,0,.348,0,.065,.50,.063);
-      draw(g,sphere,col,0,.431,0,.062,.102,.057);
-      for(const s of [-1,1])g.beam(0,.337,0,s*.070,.458,0,.012,p.gold);
+      const col=badge||(evolved?'#b9f9d1':'#b6c8e2');
+      draw(g,mantle,piece?bright:p.goldLight,0,.348,0,.065,.50,.063);
+      draw(g,sphere,col,0,.431,0,.062+grade*.016,.102+grade*.017,.057+grade*.015);
+      for(const s of [-1,1])g.beam(0,.337,0,s*(.070+grade*.028),.458+grade*.037,0,.012,piece?metal:p.gold);
     }
     return;
   }
   const heavy=a.weapon==='greatsword', w=heavy?1.55:1;
   draw(g,handle,p.hide,0,0,0,w,w,w);
   draw(g,sphere,p.goldLight,0,-.164*w,0,.033*w,.042*w,.034*w);
-  node(g,[0,.051,0],()=>draw(g,guard,p.gold,0,0,0,1,heavy?1.62:1,1,'metal'),0,.12,Math.PI*.55);
-  const length=heavy?1.86:1.38;
-  const width=w*(heavy?1.06:.83);
+  node(g,[0,.051,0],()=>draw(g,guard,piece?metal:p.gold,0,0,0,1,(heavy?1.62:1)+grade*.13,1,'metal'),0,.12,Math.PI*.55);
+  const length=(heavy?1.86:1.38)+grade*.045;
+  const width=w*(heavy?1.06:.83)*(1+grade*.10);
   const imbue=a.utility?.kind==='sword'&&imbueTints[a.utility.frost?'frost':'fire'];
   const tint=imbue||bladeTints[a.look?.weapon?.rar];
   draw(g,blade,tint?.[0]||(evolved?'#c29d72':'#8da9b4'),0,0,0,width,length,1.23,'metal');
   draw(g,bladeFuller,tint?.[1]||(evolved?'#795148':'#42566d'),0,0,0,width,length,1.28,'metal');
   draw(g,cuttingEdge,tint?.[2]||edge,0,0,0,width,length,1.17,'metal');
   if(imbue){
-    const glint=()=>g.beam(.103*width,.18*length,.022,.045*width,.9*length,.018,.015,imbue[2]);
+    const glint=()=>{
+      g.beam(.12*width,.15*length,.032,.045*width,.93*length,.022,.025,imbue[2]);
+      for(const side of [-1,1]){
+        const drift=Math.sin((a.phase||0)*Math.PI*2)*.037;
+        g.tri([-.064*width,.13*length,0,
+          (side*.183+drift)*width,.47*length,.052, .026*width,.90*length,0],imbue[0]);
+        g.tri([.018*width,.37*length,.027,
+          side*.127*width,.71*length,.076,.045*width,1.075*length,.011],imbue[2]);
+        if(a.utility.frost){
+          g.tri([0,.50*length,0,side*.21*width,.61*length,.048,side*.10*width,.68*length,0],imbue[2]);
+        }
+      }
+    };
     if(g.unink)g.unink(glint);else glint();
   }
   draw(g,bevel,p.dark,0,.046,0,.046,.32,.049,'metal');
-  draw(g,clasp,evolved?'#f9eaab':p.goldLight,0,.052,.048,.36,.43,.40,'metal');
+  draw(g,clasp,badge||(evolved?'#f9eaab':p.goldLight),0,.052,.052,.36+grade*.13,.43+grade*.09,.40,'metal');
 }
 
 const shoulder=loft([[-.122,.40,.54],[-.081,.87,.93],[-.016,1,1],[.058,.88,.89],[.112,.49,.58],[.122,.244,.30]],10);
@@ -442,14 +472,21 @@ function arm(g,p,a,s,m,cycle,pose,dash){
     elbow=-.28-receive*.57;
   }
   const armor=a.role==='hero'?gearKind(a.look?.armor):null;
+  const grade=prestige[a.look?.armor?.rar]||0;
   const plated=a.role==='hero'?armor==='watchman'||armor==='warder'||armor==='set'||(armor==='scout'||armor==='wayfarer')&&s<0:s<0;
   node(g,[s*.286,.568,.006],()=>{
     bendSkin(g,sleeveSkin,p.sleeve,-.226,elbow,.016,s*.012);
     if(plated) {
       node(g,[s*.021,.018,.002],()=>{
-        draw(g,pauldron,p.metal,0,0,0,1,1.03,1,'metal');
-        draw(g,pauldronHem,p.gold,0,-.028,0,1.045,.81,1.05,'metal');
+        const bulk=1+grade*.092+(armor==='warder'?.16:0);
+        draw(g,pauldron,p.metal,0,0,0,bulk,1.03*bulk,bulk,'metal');
+        draw(g,pauldronHem,p.gold,0,-.028,0,1.045*bulk,.81,1.05*bulk,'metal');
         node(g,[s*.015,.039,.137],()=>draw(g,armorInlay,p.goldLight,0,0,0,.47,.53,.50,'metal'),.22,0,s*.32);
+        if(grade>=2){
+          const favor=familySigils[armor];
+          g.beam(s*.05,.11,.11,s*.16,.063,.115,.019,favor);
+          g.beam(s*.05,.068,.145,s*.16,.031,.132,.016,favor);
+        }
       },0,0,s*.12);
     } else {
       draw(g,shoulder,p.coat,s*.011,.017,-.004,.135,.94,.136);
@@ -546,7 +583,12 @@ function mantleCloth(g,p,a,t,m,dash,pose){
   const curl=pose.sweep*.16+clamp(a.turn,-1,1)*.24;
   const drift=.29*m+.41*dash+pose.follow*.16;
   flex(capeSurface,t,drift,curl,m,dash);
-  g.mesh(capeSurface.positions,capeSurface.normals,capeSurface.rest.indices,p.cloth,'cloth');
+  const armor=gearKind(a.look?.armor), grade=prestige[a.look?.armor?.rar]||0;
+  const cut=armor==='scout'?[.83,.82]:armor==='warder'?[1.11,.92]:armor==='cantor'||armor==='set'?[1.16,1.15]:[1,1];
+  node(g,[0,.44*(1-cut[1]),0],()=>{
+    g.scale(cut[0]*(1+.035*grade),cut[1],1);
+    g.mesh(capeSurface.positions,capeSurface.normals,capeSurface.rest.indices,p.cloth,'cloth');
+  });
   const hem=.18+.11*Math.abs(curl);
   for(const side of [-1,1]){
     flex(scarfSurface,t,drift,curl,m,dash,side);
@@ -560,15 +602,20 @@ function mantleCloth(g,p,a,t,m,dash,pose){
 // Head pieces by family: a nasal helm, a feathered cap, a cantor's circlet,
 // and the winged helmet of salvation for the full armor.
 function helm(g,p,piece){
-  const kind=gearKind(piece),[metal,light]=metalOf(piece);
+  const kind=gearKind(piece),[metal,light]=metalOf(piece),grade=prestige[piece.rar]||0;
   if(kind==='scout'||kind==='wayfarer'){
     draw(g,hair,kind==='scout'?'#56704a':garb.wayfarer.coat,0,.018,-.006,1.09,1.03,1.1);
     draw(g,crownBand,beltLeather[kind],0,.405,0,1.05,.7,1.05,'leather');
     node(g,[.13,.47,-.09],()=>draw(g,lock,light,0,0,0,1.1,3.4,.8),-.75,.3,-.55);
+    if(grade>=1)node(g,[.12,.42,-.02],()=>draw(g,lock,familySigils[kind],0,0,0,1.4,3.2,.8),-.92,.45,-.78);
   }else if(kind==='cantor'||kind==='kindler'){
     draw(g,crownBand,metal,0,.415,0,1.02,.55,1.02,'metal');
     draw(g,clasp,light,0,.43,.162,.36,.42,.4,'metal');
     if(kind==='kindler')draw(g,clasp,garb.kindler.scarf,0,.445,.168,.25,.65,.31,'metal');
+    for(let i=-1;i<=1;i++){
+      if(i!==0&&grade<2)continue;
+      draw(g,crownPoint,i===0?familySigils[kind]:metal,i*.112,.428,.105-.035*Math.abs(i),.54,.37+grade*.24,.65,'metal');
+    }
   }else{
     draw(g,hair,metal,0,.016,0,1.08,1.0,1.08,'metal');
     draw(g,crownBand,light,0,.398,0,1.07,.8,1.07,'metal');
@@ -576,19 +623,26 @@ function helm(g,p,piece){
     if(kind==='set'){
       for(const s of [-1,1])node(g,[s*.16,.40,-.04],()=>draw(g,lock,'#fffaf0',0,0,0,1.1,2.1,.8),-1.05,s*.35,-s*.85);
       draw(g,clasp,'#ffffff',0,.455,.165,.4,.46,.42,'metal');
-    }else node(g,[0,.53,-.04],()=>draw(g,crestLock,p.scarf,0,0,0,1.6,1.8,1.3),-1.3,0,0);
+    }else{
+      node(g,[0,.53,-.04],()=>draw(g,crestLock,familySigils[kind],0,0,0,1.6,1.8+grade*.28,1.3),-1.3,0,0);
+      for(const s of [-1,1])g.beam(s*.156,.403,.077,s*.155,.263,.095,.023+grade*.003,metal);
+    }
   }
 }
 function shieldOnBack(g,p,piece){
   const kind=gearKind(piece),[metal,light]=metalOf(piece);
   const face={watchman:'#4f6378',scout:'#7a5a3a',cantor:'#5a4a86',warder:'#6e4356',kindler:'#6a546c',wayfarer:'#437469',set:'#f3eedf'}[kind]||'#4f6378';
-  const [w,h]=kind==='scout'||kind==='wayfarer'?[.22,.22]:kind==='cantor'||kind==='kindler'?[.25,.25]:[.27,.36];
+  const grade=prestige[piece.rar]||0,extra=1+grade*.075;
+  const [w,h]=(kind==='scout'||kind==='wayfarer'?[.22,.22]:kind==='cantor'||kind==='kindler'?[.25,.25]:[.27,.36]).map(v=>v*extra);
   node(g,[0,.33,-.34],()=>{
     draw(g,shieldFace,metal,0,0,0,w*1.08,1,h*1.08,'metal');
     draw(g,shieldFace,face,0,.012,0,w,1,h);
     if(kind==='set'||kind==='cantor'||kind==='kindler'){
-      g.box(0,.05,0,.04,.02,h*1.3,light);g.box(0,.05,h*.18,w*1.1,.02,.04,light);
+      g.box(0,.05,0,.04,.02,h*1.3,light);g.box(0,.05,h*.18,w*1.1,.02,.04,familySigils[kind]);
     }else draw(g,sphere,light,0,.05,0,.05,.03,.05,'metal');
+    if(grade>=2){
+      for(const s of [-1,1])g.beam(s*w*.56,.050,h*.47,s*w*.34,.050,-h*.46,.018,familySigils[kind]);
+    }
   },Math.PI/2+.08,Math.PI,0);
 }
 const neutralExpression={eyes:1,brow:0,tilt:0,mouthWidth:1,mouthOpen:1,smirk:0,pitch:0};
@@ -683,6 +737,18 @@ function clothingDetails(g,p,caster,a,t,pose,m){
     }
   }
   draw(g,tunic,p.coat);
+  const armor=gearKind(a.look?.armor), grade=prestige[a.look?.armor?.rar]||0;
+  if(armor){
+    const [metal,light]=metalOf(a.look.armor), insignia=familySigils[armor];
+    if(armor==='warder'||armor==='watchman'||armor==='set'){
+      draw(g,chestLeather,metal,0,.33,.021,1.08,1.61+grade*.08,1.04,'metal');
+      for(const y of [.27,.34])g.beam(-.16,y,.178,.16,y,.178,.013,light);
+    }else{
+      const seam=armor==='cantor'?-.16:.15;
+      g.beam(seam,.17,.17,-seam,.45,.172,.027+grade*.004,insignia);
+    }
+    draw(g,clasp,insignia,0,.35,.202,.62+grade*.07,.73,.50,'metal');
+  }
   if(a.role==='nicolas'){
     // Dyed clavi and a low Roman lamp with a ring handle.
     for(const s of [-1,1])g.beam(s*.148,.48,.166,s*.126,.12,.197,.023,p.cloth);
@@ -698,6 +764,11 @@ function clothingDetails(g,p,caster,a,t,pose,m){
   draw(g,waist,p.belt||p.hide,0,.035,0,1,1,1,'leather');
   draw(g,chestLeather,p.belt||p.hide,0,.094,0,1,.68,1.04);
   draw(g,clasp,p.beltClasp||p.gold,.015,.107,.171,.75,.58,.77,'metal');
+  if(a.look?.belt){
+    const tint=familySigils[gearKind(a.look.belt)],ring=prestige[a.look.belt.rar]||0;
+    for(const s of [-1,1])g.beam(s*.04,.106,.186,s*.177,.106,.121,.017,tint);
+    if(ring>=1)draw(g,clasp,tint,0,.107,.196,.46,.49+ring*.11,.44,'metal');
+  }
   if(caster) draw(g,mantle,p.cloth,0,-.060,0,.24,3,.17);
   else{
     node(g,[.183,.077,.093],()=>draw(g,pouch,p.hide),0,.42,-.21);

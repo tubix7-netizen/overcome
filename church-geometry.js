@@ -19,8 +19,8 @@ export function churchCourt(design,kind,shape,variant) {
   const plan=roomPlans[kind], [scaleX,scaleZ]=plan?.scale??[1,1];
   const halfX=width*scaleX*[1,1.09,.95,1.05,.94,1.02][shape];
   const halfZ=depth*scaleZ*[1,.94,1.07,1.02,1.1,.97][shape];
-  const banks=plan?.banks??design.sections.map(([z,left,right])=>[z,(right-left)/2]);
-  const sections=banks.map(([z,span])=>[z*halfZ,-span*halfX,span*halfX]);
+  const banks=plan?.banks?.map(([z,span])=>[z,-span,span])??design.sections;
+  const sections=banks.map(([z,left,right])=>[z*halfZ,left*halfX,right*halfX]);
   const rim=[...sections.map(([z,l])=>[l,z]),...sections.map(([z,,r])=>[r,z]).reverse()];
   const edges=[];
   for(let i=0;i<rim.length;i++){

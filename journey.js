@@ -156,6 +156,7 @@ function makeMap(rank, seed) {
     const index = pool.findIndex(condition);
     const id = pool.splice(index < 0 ? 0 : index, 1)[0];
     kinds.set(id, kind);
+    return id;
   }
   const depth = id => id % 4 + Math.floor(id / 4);
   if(random()<.54)place('event', id => depth(id) >= 2);
@@ -166,12 +167,14 @@ function makeMap(rank, seed) {
   const eventDeck=shuffle(encounterIds.filter(id=>!encounterDetails(id).rare),random);
   const rareRandom=roomRandom(seed,'special events');
   const rareDeck=encounterIds.filter(id=>encounterDetails(id).rare);
+  const detour=roomRandom(seed,'secluded encounter');
+  const hiddenEvent=pool.length&&detour()<.08?place('event',id=>depth(id)>=3):null;
   let rarePlaced=false;
   const rooms=[...graph.keys()].sort((a,b)=>a-b).map(id=>{
     const kind=kinds.get(id)||'normal';
     let event;
     if(kind==='event'){
-      const rare=!rarePlaced&&rareRandom()<.16;
+      const rare=hiddenEvent!==null?id===hiddenEvent:!rarePlaced&&rareRandom()<.16;
       if(rare)rarePlaced=true;
       event={id:rare?rareDeck[Math.floor(rareRandom()*rareDeck.length)]:eventDeck.pop(),status:'ready'};
     }
@@ -190,7 +193,7 @@ function makeMap(rank, seed) {
     room.shapeIndex=forms[Math.floor(random()*forms.length)];
     if(room.kind==='normal'){
       const siblings=adjacent.flatMap(q=>q.neighbors.map(id=>byId.get(id).doorReward));
-      const rewards=shuffle(['card','gold','potion','gear','oil','talent'],random);
+      const rewards=shuffle(['shard','gold','potion','gear','oil','talent'],random);
       room.doorReward=rewards.find(r=>!siblings.includes(r))||rewards[0];
       if(!spine.includes(room.id)&&room.doorReward!=='gear'&&roomRandom(room.layoutSeed,'sealed cache')()<.07)room.hiddenCache=true;
     }
@@ -265,7 +268,10 @@ export function resolveEvent(state,choice) {
   if(run.phase!=='map')return null;
   const room=currentRoom(run),result=chooseEncounter(run,room?.event,choice);
   if(!result)return null;
-  if(result.gear)result.item=grantEventGear(state,room,result.gear);
+  if(result.gear){
+    const gear=typeof result.gear==='string'?{quality:result.gear}:result.gear;
+    result.item=grantEventGear(state,room,gear.quality,gear);
+  }
   if(result.relicDraw){
     if(!Array.isArray(run.items))run.items=[];
     const relic=drawRelic(run.items,roomRandom(room.layoutSeed,'archive relic'));
@@ -303,8 +309,8 @@ export function clearRoom(state, remainingHp) {
   run.battleWins++;
   if (room.event?.status==='active') {
     room.eventResult=awardAmbush(run,room);
-    const quality=encounterDetails(room.event.id)?.ambush?.gear;
-    if(quality)grantEventGear(state,room,quality,{defer:true});
+    const gear=encounterDetails(room.event.id)?.ambush?.gear;
+    if(gear)grantEventGear(state,room,gear.quality,{...gear,defer:true});
     if (!room.growthClaimed) {
       grantRoomGrowth(state,{...room,kind:'elite'});
       room.growthClaimed=true;
@@ -313,10 +319,9 @@ export function clearRoom(state, remainingHp) {
   if(room.doorReward==='oil'){
     const paths=Object.keys(run.artTraining||{}).filter(id=>(id.startsWith('rune')||id==='focus')&&run.artTraining[id]<5);
     const path=paths.length?paths[(room.layoutSeed||0)%paths.length]:null;
-    if(path){run.artTraining[path]++;room.oiledPath=path}else run.gracePending++;
+    if(path){run.artTraining[path]++;room.oiledPath=path}else grantPotion(run,'ward');
   }
   if(room.doorReward==='talent')run.talentCache=(run.talentCache||0)+2;
-  if(room.doorReward==='card')run.gracePending++;
   if(room.doorReward==='potion')grantPotion(run,roomPotion(room));
   if(room.doorReward==='gold')room.goldDrop=(room.goldDrop||0)+32;
   if (['elite', 'mid', 'boss'].includes(room.kind)) run.wings = true;

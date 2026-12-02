@@ -1,5 +1,6 @@
 import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,nextArtUnlock,applyTrainingCard} from './arts.js';
 import {baseMana} from './combat-builds.js';
+import {majorGraceCards} from './major-graces.js';
 import {canUseQuickPotion,grantPotion,potionCount,selectedPotion} from './potions.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
@@ -36,7 +37,8 @@ const fruitRank=(run,id)=>(run.graces||[]).filter(value=>value===id).length;
 const gifts=new Map(GRACES.map(g=>[g.id,g]));
 const nonnegative=n=>Math.max(0,Math.floor(Number(n)||0));
 const rank=(state,id)=>Math.min(UPGRADES.find(u=>u.id===id)?.max||0,nonnegative(state.upgrades?.[id]));
-const xpGoal=level=>level===1?9:Math.min(54,18+8*(level-1));
+const xpGoal=level=>level===1?9:Math.min(54,18+8*(level-1))+Math.min(96,Math.max(0,level-8)*6);
+const roomStudyBonus=10;
 export const OMENS={
   fire_rain:{name:'불비',description:'타오르는 바닥이 나타납니다.'},
   frenzy:{name:'광란',description:'적의 움직임과 공격이 빨라집니다.'},
@@ -58,6 +60,7 @@ export function applyStartingGrowth(state){
   run.nextXp=xpGoal(run.level);
   run.graces=Array.isArray(run.graces)?run.graces:[];
   run.gracePending=nonnegative(run.gracePending);
+  run.bossGracePending=Math.min(run.gracePending,nonnegative(run.bossGracePending));
   run.rerolls=nonnegative(run.rerolls);
   run.gold=nonnegative(run.gold);
   run.potions=nonnegative(run.potions);
@@ -101,7 +104,8 @@ export function buyUpgrade(state,id){
 export function roomExperience(state,room){
   if(!room||room.growthClaimed)return 0;
   const base={normal:9,elite:15,mid:19,boss:27}[room.kind]||0;
-  return Math.round(base*(1+.15*rank(state,'wisdom')));
+  const bonus=room.doorReward==='shard'||room.doorReward==='card'?roomStudyBonus:0;
+  return Math.round((base+bonus)*(1+.15*rank(state,'wisdom')));
 }
 export function grantExperience(state,amount){
   const run=state.run;
@@ -132,10 +136,15 @@ export function grantRoomGrowth(state,room){
   const run=applyStartingGrowth(state);
   room.growthClaimed=true;
   grantExperience(state,total);
+  if(room.kind==='mid'||room.kind==='boss')grantBossGrace(run);
   const graceHeal=run.graces.reduce((v,id)=>v+(gifts.get(id)?.heal||0),0);
   const rain=room.omen==='rain'?Math.ceil(run.maxHp*.12):0;
   run.hp=Math.min(run.maxHp,run.hp+graceHeal+rain+(run.items?.includes('mannaJar')?5:0)+Math.round(3*(run.fruitPower?.faith||0)));
   return total;
+}
+export function grantBossGrace(run){
+  run.gracePending=nonnegative(run.gracePending)+1;
+  run.bossGracePending=nonnegative(run.bossGracePending)+1;
 }
 function chooser(seed){
   let n=302889;
@@ -183,15 +192,21 @@ export function graceOptions(state){
   const pool=weaponDeck(run),choices=[];
   const unlock=nextArtUnlock(run);
   const wounded=run.hp<run.maxHp*.46;
-  const offerGrace=!unlock&&(wounded||random()<.44);
+  const boss=run.bossGracePending>0;
+  const major=majorGraceCards(run).filter(card=>card.path!=='major-gravity'||artUnlocked(run,1));
   if(unlock)choices.push({id:'art-'+unlock.path,art:unlock});
-  const offerArt=candidates=>{
+  const offerArt=(candidates,deck=pool)=>{
     const art=candidates[Math.floor(random()*candidates.length)];
     if(!art)return;
-    pool.splice(pool.indexOf(art),1);
+    deck.splice(deck.indexOf(art),1);
     choices.push({id:'art-'+art.path,art});
   };
-  if(!unlock){
+  if(boss&&major.length){
+    offerArt(major,major);
+    const otherRank=major.filter(card=>card.rank!==choices.at(-1).art?.rank);
+    if(choices.length<2&&major.length)offerArt(otherRank.length?otherRank:major,major);
+  }
+  if(!unlock&&choices.length<2){
     const routes=pool.filter(card=>card.path.startsWith('discipline-'));
     const practiced=routes.some(card=>card.rank>1);
     const partners=pool.filter(card=>card.completesPair);
@@ -199,6 +214,8 @@ export function graceOptions(state){
     else if(partners.length&&random()<.62)offerArt(partners);
     else offerArt(pool);
   }
+  if(choices.length<2&&major.length)offerArt(major,major);
+  const offerGrace=choices.length<2&&!unlock&&(wounded||random()<.44);
   if(!offerGrace&&choices.length<2){
     // Keep a distinct spell or weapon option next to a discipline or unlock.
     const selected=choices[0]?.art?.target;
@@ -241,6 +258,7 @@ export function chooseGrace(state,id){
     run.fruitPower[id]=(run.fruitPower[id]||0)+fruitMultipliers[g.quality];
   }
   run.cardNames??=[];const name=g.art?.name||g.name;if(!run.cardNames.includes(name))run.cardNames.push(name);
+  if(run.bossGracePending>0)run.bossGracePending--;
   run.gracePending--;run.graces.push(id);
   run.maxHp+=g.health||0;
   run.hp=g.fullHeal?run.maxHp:Math.min(run.maxHp,run.hp+(g.health||0)+(g.instantHeal||0));

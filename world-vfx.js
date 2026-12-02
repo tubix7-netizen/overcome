@@ -2,7 +2,7 @@ import {spawn} from './particles.js';
 import {packColor, hexColor} from './sprite-batch.js';
 import {TAU, clamp} from './fx-shape.js';
 // Light for the world between fights: lamp flames, drifting dust, loot beams,
-// coins and light shards, door veils, trap warnings, elite auras and the glow
+// door veils, trap warnings, elite auras and the glow
 // on whatever the pilgrim can interact with.
 const rand = (a, b) => a + Math.random()*(b-a);
 function lit(hex, k) {
@@ -19,6 +19,7 @@ export const rarityLight = {rare:'#8fe6ff', epic:'#d39cff', set:'#9df07d', legen
 const beamHeight = {rare:2.4, epic:3.6, set:4.4, legend:6};
 const equipmentDrops=new Set(['gear','fieldGear','fieldSaddle']);
 const dropQuality=drop=>drop.type==='fieldSaddle'?'legend':drop.rar||drop.item?.rar;
+const dropLight=drop=>equipmentDrops.has(drop.type)?rarityLight[dropQuality(drop)]:null;
 const seen = new WeakSet();
 const gatePaths = new WeakMap();
 let last = null, budget = 1;
@@ -48,6 +49,12 @@ export function stepWorldFx(world, time, scene = {}) {
       spawn({x:hero.x + Math.sin(a)*d, y:rand(.3, 2.6), z:hero.z + Math.cos(a)*d, vx:rand(-.18, .18), vy:rand(.05, .3), vz:rand(-.18, .18),
         life:rand(2.8, 4.5), size:rand(.07, .14), end:.05, sprite:'mote', color:tint, k:world.wrath ? .7 : .5, fadeIn:.3, fade:1, flicker:.35});
     }
+  }
+  for(const mark of world.wrathMarks||[]){
+    if(hero&&Math.hypot(mark.x-hero.x,mark.z-hero.z)>9||!chance(1.15))continue;
+    const drift=rand(-.38,.38);
+    spawn({x:mark.x+drift,y:.19,z:mark.z-drift*.64,vx:.28,vy:rand(.55,1.22),vz:-.14,
+      life:rand(.85,1.46),size:rand(.11,.21),end:.052,sprite:'mote',color:'#f5a37d',to:'#8c5673',k:.57,drag:.7,fadeIn:.22});
   }
   for (const l of world.lights || []) {
     if (l.extinguished || !chance(1.6)) continue;
@@ -81,15 +88,9 @@ export function stepWorldFx(world, time, scene = {}) {
       size:rand(.1, .18), end:.04, sprite:'mote', color:'#fff1c8', to:'#ffd27a', k:.8, drag:.8, fadeIn:.25, flicker:.3});
   }
   for (const drop of scene.drops || []) {
-    const rar=dropQuality(drop);
-    const color = equipmentDrops.has(drop.type) ? rarityLight[rar] || '#f3e6c2' : drop.type === 'promise' ? '#ffd88a' : '#fff0c8';
-    if (chance(rar === 'legend' ? 14 : 6))
+    const color=dropLight(drop);
+    if (color&&chance(dropQuality(drop)==='legend'?14:6))
       sparkle(drop.x + rand(-.35, .35), rand(.2, .9), drop.z + rand(-.35, .35), color, {rise:rand(.6, 1.6)});
-  }
-  for (const shard of scene.shards || []) if (chance(4)) sparkle(shard.x, .35, shard.z, '#9fe9f0', {size:.14, life:.5});
-  for (const coin of scene.coins || []) if (coin.age > coin.delay && chance(10)) {
-    const t = Math.max(0, coin.age - coin.delay), y = .21 + .77*Math.sin(Math.PI*Math.min(1, t/.48));
-    sparkle(coin.x, y, coin.z, '#ffd683', {size:.12, life:.35, rise:.1, sprite:'mote', k:1});
   }
   for (const burst of scene.bursts || []) {
     if (seen.has(burst)) continue;
@@ -176,43 +177,22 @@ function hazards(sb, world, time, t) {
 }
 function drops(sb, list, t) {
   for (const drop of list || []) {
-    if (equipmentDrops.has(drop.type)) {
-      const rar=dropQuality(drop),color=rarityLight[rar]||'#f3e6c2',h=beamHeight[rar]||0;
-      sb.decal(drop.x, .15, drop.z, 2, 'glow', lit(color, h ? .38 : .18), 0);
-      if (!h) continue;
+    const color=dropLight(drop);
+    if (color) {
+      const rar=dropQuality(drop),h=beamHeight[rar];
+      sb.decal(drop.x, .15, drop.z, 2, 'glow', lit(color, .38), 0);
       // Rarity beams: taller and brighter for better finds, with a turning seal at the foot.
       const pulse = .85 + .15*Math.sin(t*3 + drop.x);
       sb.axial(drop.x, h*.5, drop.z, 0, 1, 0, h*.5, rar === 'legend' ? .75 : .55, 'ray', lit(color, .55*pulse));
       sb.axial(drop.x, h*.42, drop.z, 0, 1, 0, h*.42, .16, 'ray', lit('#ffffff', .45*pulse));
       sb.decal(drop.x, .16, drop.z, 1.35, 'halo', lit(color, .55), t*.9);
       if (rar === 'legend') sb.decal(drop.x, .17, drop.z, 2.2, 'seal', lit(color, .35), -t*.5);
-    } else if(drop.type==='fieldPotion') {
-      const color=drop.potion==='ward'?'#87f3ea':'#f6a690';
-      sb.decal(drop.x,.15,drop.z,.76,'halo',lit(color,.45),t*.53);
-      sb.billboard(drop.x,.32,drop.z,.78,'glow',lit(color,.36));
-    } else if (drop.type === 'promise') {
-      sb.axial(drop.x, 2.2, drop.z, 0, 1, 0, 2.2, .75, 'ray', lit('#ffd88a', .42));
-      sb.decal(drop.x, .32, drop.z, 1.4, 'halo', lit('#ffe0a0', .55), t*.7);
-      sb.billboard(drop.x, 1.2 + .08*Math.sin(t*2), drop.z, .9, 'cross', lit('#fff2c8', .55), 0);
-    } else {
-      const y = .72 + Math.sin(t*2.3)*.095;
-      sb.billboard(drop.x, y, drop.z, 1.3, 'glow', lit('#fff0c8', .35));
-      sb.billboard(drop.x, y, drop.z, .9, 'spark4', lit('#ffffff', .55), t*.8);
-      sb.decal(drop.x, .15, drop.z, 1.4, 'ring', lit('#ffe0a0', .4), 0);
-      sb.axial(drop.x, 1.2, drop.z, 0, 1, 0, 1.2, .35, 'ray', lit('#fff0c8', .3));
+      if(drop.greater){
+        const y=.84+h*.74+.13*Math.sin(t*3);
+        sb.billboard(drop.x,y,drop.z,1,'spark8',lit('#ffd378',.78*pulse),t*.39);
+        sb.decal(drop.x,.18,drop.z,1.79,'halo',lit('#ffdd94',.55),-t*.9);
+      }
     }
-  }
-}
-function pickups(sb, coins, shards, t) {
-  for (const coin of coins || []) {
-    const tt = Math.max(0, coin.age - coin.delay), y = .21 + .77*Math.sin(Math.PI*Math.min(1, tt/.48));
-    sb.billboard(coin.x, y, coin.z, .55, 'glow', lit('#ffc65a', .45));
-    sb.billboard(coin.x, y + .02, coin.z, .45, 'spark4', lit('#fff2c0', .55 + .35*Math.sin(coin.age*20)), coin.age*3);
-  }
-  for (const shard of shards || []) {
-    const y = .32 + .075*Math.sin(shard.age*5);
-    sb.billboard(shard.x, y, shard.z, .9, 'glow', lit('#7bdde8', .45));
-    sb.billboard(shard.x, y + .05, shard.z, .5, 'spark4', lit('#e6ffff', .55), shard.age*1.5);
   }
 }
 function auras(sb, actors, t) {
@@ -283,12 +263,17 @@ function liquids(sb,world,fx,t){
 export function drawWorldSprites(sb, world, t, time, scene = {}) {
   if (!world) return;
   liquids(sb, world, scene.effects, t);
+  for(const {x,z,angle} of world.wrathMarks||[]){
+    const phase=.5+.5*Math.sin(t*1.38+x*1.95+z*.37);
+    sb.decal(x,.09,z,1.74,'scorch',paint('#150e24',.27+.14*phase),angle,2.9);
+    sb.decal(x,.095,z,.78,'glow',lit('#8c4d70',.09+.13*phase),angle,2.09);
+  }
   lamps(sb, world, t);
   doors(sb, world, t, scene.locked);
   hazards(sb, world, time, t);
   drops(sb, scene.drops, t);
-  pickups(sb, scene.coins, scene.shards, t);
   auras(sb, scene.actors, t);
   marks(sb, scene.marks, t);
-  focusRing(sb, scene.focus, t);
+  const focus=scene.focus;
+  if(!focus||!scene.drops?.includes(focus)||dropLight(focus))focusRing(sb,focus,t);
 }

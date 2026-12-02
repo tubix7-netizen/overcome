@@ -1,3 +1,5 @@
+import {majorGraceCards} from './major-graces.js';
+
 // The two arts occupy the same slots throughout a journey. Training follows the slot.
 export const arts={
   sword:{
@@ -380,7 +382,7 @@ export function artReference(run){
     name,description:art.effects[index],unlocked:artUnlocked(run,index),
     rank:trainingRank(run,artPaths[index]),inscriptionPower:inscriptionPower(run,index),inscriptions:[]
   }));
-  const shared=[];
+  const shared=majorGraceCards(run,true).map(({name,rank,description})=>({name,rank,description}));
   for(const card of learned){
     const {path,name,description}=card,rank=trainingRank(run,path);
     if(path==='first'||path==='second')continue;

@@ -279,8 +279,14 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan
   }else if(kind==='parry'){
     play('block',.69,1.10,4);play('slash',.26,1.32,3,.037);duck(.55);
   }else if(kind==='skill'){
-    play(weapon==='bow'?'bow-release':'skill',.49+force*.24,weaponRate,4);
-    if(weapon==='bow')play('skill',.25,1.16,3,.025);
+    if(attack==='utility'){
+      const accent={sword:['fire',1.25],greatsword:['block',.77],bow:['dash',1.14],scales:['vision',1.13],wand:['gift',1.34]}[weapon];
+      play('skill',.33+force*.17,weaponRate,3);
+      if(accent)play(accent[0],.38,accent[1],4,.018);
+    }else{
+      play(weapon==='bow'?'bow-release':'skill',.49+force*.24,weaponRate,4);
+      if(weapon==='bow')play('skill',.25,1.16,3,.025);
+    }
   }else if(kind==='warning'||kind==='windup'){
     const rate=attack==='rush'?.76:attack==='bolt'?1.19:attack==='summon'?.88:1;
     play(kind,force>.52?.42:.26,rate,force>.52?3:2);

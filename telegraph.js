@@ -5,6 +5,7 @@ import {TAU, clamp, point} from './fx-shape.js';
 // the rim as the strike approaches, and chevrons that show its direction.
 const HOT = '#ff6a54', CORE = '#ff3b3b', PAINT = '#701221', INK = '#1d0308', WHITE = '#ffd9c4';
 const SEAL = ['#123c3a', '#2f8e83', '#47cdb3', '#9effe6', '#effffb'];
+const BREAKABLE_SEAL = ['#3b1953', '#7547a7', '#b687ff', '#e7aaff', '#fff0ff'];
 const Y = .2;
 function lit(hex, k) {
   const c = hexColor(hex);
@@ -110,15 +111,28 @@ function lane(sb, f, t) {
   }
 }
 
-// An interruptible seal: a teal sigil whose ring closes as time runs out.
+function releasedBeam(sb, f) {
+  const p=clamp(f.progress),strength=Math.pow(1-p,1.7),y=Y+.025;
+  const line=[[f.x,y,f.z],[(f.x+f.toX)/2,y,(f.z+f.toZ)/2],[f.toX,y,f.toZ]];
+  sb.ribbon(line,f.radius*2,paint(PAINT,.56*strength),'lane','flat');
+  sb.ribbon(line,f.radius*1.65,lit(HOT,1.4*strength),'lane','flat');
+  sb.ribbon(line,.11+f.radius*.36,lit(WHITE,1.75*strength),'trail','flat');
+  for(const side of [-1,1]){
+    const dx=Math.cos(f.angle)*f.radius*side,dz=-Math.sin(f.angle)*f.radius*side;
+    edgeLine(sb,f.x+dx,f.z+dz,f.toX+dx,f.toZ+dz,strength*.75,CORE);
+  }
+}
+
+// The teal seal responds to movement. Violet marks the attackable anchors.
 function seal(sb, f, t) {
   const {x, z} = f, r = Math.max(.3, f.radius || 1), p = clamp(f.progress), appear = clamp(p*6);
-  sb.decal(x, Y - .002, z, r*2.15, 'glow', paint(SEAL[0], .3*appear), 0);
-  sb.decal(x, Y, z, r*2.05, 'seal', lit(SEAL[2], .75*appear), t*.6);
-  sb.decal(x, Y + .004, z, r*1.2, 'halo', lit(SEAL[3], .4*appear), -t*.9);
-  rim(sb, x, z, r, 0, TAU, 40, .85*appear, SEAL[3]);
+  const palette=f.anchor?BREAKABLE_SEAL:SEAL;
+  sb.decal(x, Y - .002, z, r*2.15, 'glow', paint(palette[0], .3*appear), 0);
+  sb.decal(x, Y, z, r*2.05, 'seal', lit(palette[2], .75*appear), t*.6);
+  sb.decal(x, Y + .004, z, r*1.2, 'halo', lit(palette[3], .4*appear), -t*.9);
+  rim(sb, x, z, r, 0, TAU, 40, .85*appear, palette[3]);
   const start = -Math.PI/2;
-  sector(sb, x, z, r - .1, r - .32, start, start + TAU*p, lit(SEAL[4], .8*appear), 'trail', Math.max(2, Math.ceil(40*p)), Y + .008);
+  sector(sb, x, z, r - .1, r - .32, start, start + TAU*p, lit(palette[4], .8*appear), 'trail', Math.max(2, Math.ceil(40*p)), Y + .008);
 }
 
 // Delayed blasts (gold for the pilgrim's own, the source color otherwise).
@@ -137,6 +151,7 @@ export function drawTelegraphs(sb, fx, t) {
     if (f.interruptible) seal(sb, f, t);
     else if (f.type === 'dangerZone') zone(sb, f, t);
     else if (f.type === 'dangerLane') lane(sb, f, t);
+    else if (f.type === 'beam') releasedBeam(sb, f);
     else if (f.type === 'ring') ring(sb, f);
   }
 }

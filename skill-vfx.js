@@ -1,6 +1,7 @@
 import {spawn, stepParticles, drawParticles, clearParticles} from './particles.js';
 import {packColor, hexColor} from './sprite-batch.js';
 import {TAU, clamp, sat, palettes, lightPalette, point, strokeShape, strikePhase} from './fx-shape.js';
+import {emitUtility,drawUtility,drawUtilityCast} from './utility-vfx.js';
 // The light layer of combat: energy trails, magic circles, sparks, smoke and
 // flashes. Fight effects are read, never written; per-effect memory lives here.
 const rand = (a, b) => a + Math.random()*(b-a);
@@ -108,6 +109,8 @@ function embers(x, y, z, n, o = {}) {
 function begin(f) {
   const pal = lightPalette(f), x = f.x, z = f.z, r = f.radius || 1, enemy = f.side === 'enemy';
   switch (f.type) {
+    case 'utilityCast':
+    case 'utilityBlock': emitUtility(f,budget); break;
     case 'impact': {
       // Area skills strike many foes at once; later hits in the same frame stay quieter.
       const crowd = 1/(1 + .6*impacts++);
@@ -510,13 +513,13 @@ function heroFx(hero, time, dt) {
     if (big) flashScreen('#ffe2a8', .08);
   }
   hero$.stage = hero.attackStage;
-  if (hero.skillPose && hero.skillPose !== hero$.pose && hero.attackStage === 'gather') {
+  if (hero.skillPose === 1 && hero.skillPose !== hero$.pose && hero.attackStage === 'gather') {
     spawn({x:hero.x, y:.16, z:hero.z, size:1.2, end:3.2, sprite:'rune', mode:'d', color:pal[3], to:pal[2], k:.65, life:.45, fadeIn:.04, spin:2.5});
     motes(hero.x, .2, hero.z, 10, {color:pal[4], to:pal[2], radius:[.4, 1.1], rise:[2, 4], life:[.4, .7]});
   }
   hero$.pose = hero.attackStage === 'gather' || hero.attackStage === 'strike' ? hero.skillPose : 0;
   const aegis = hero.aegisUntil > time;
-  if (aegis && !hero$.aegis) {
+  if (aegis && !hero$.aegis && hero.utility?.kind!=='greatsword') {
     if (hero.weapon === 'greatsword') {
       ringWave(hero.x, hero.z, .3, 3.1, FIRE[2], .42, .74);
       motes(hero.x, .25, hero.z, 15, {color:FIRE[4], to:FIRE[2], radius:[.8, 1.25], rise:[1.6, 3.1], life:[.42, .68]});
@@ -742,6 +745,8 @@ function drawShots(sb, time) {
 function drawOne(sb, f, t) {
   const pal = lightPalette(f), x = f.x, z = f.z, r = f.radius || 1, p = clamp(f.progress);
   switch (f.type) {
+    case 'utilityCast':
+    case 'utilityBlock': drawUtilityCast(sb,f,t); break;
     case 'slash': slashBand(sb, f); break;
     case 'shock': lightning(sb, f, t); break;
     case 'starfall': {
@@ -848,7 +853,7 @@ function drawOne(sb, f, t) {
   }
 }
 
-function drawHero(sb, hero, t) {
+function drawHero(sb, hero, t, actors) {
   const c = clamp(hero.charge);
   const growth = clamp(((hero.skillTier || 1) - 1)/2);
   if (hero.hp > 0 && (growth || hero.evolved)) {
@@ -866,20 +871,12 @@ function drawHero(sb, hero, t) {
     sb.decal(hero.x, .15, hero.z, 2.2 + 1.6*c, 'glow', lit(pal[2], .06 + .2*c), 0);
     if (c > .98) sb.billboard(hero.x, hero.mounted ? 1.8 : 1.15, hero.z, 1.4 + .2*Math.sin(t*14), 'spark4', lit(pal[4], .8), t*1.5);
   }
-  if (hero.aegisUntil > last) {
+  if (hero.aegisUntil > last && hero.utility?.kind!=='greatsword') {
     const fire = hero.weapon === 'greatsword';
     sb.decal(hero.x, .165, hero.z, 3.1, 'rune', lit(fire ? FIRE[2] : GOLD[2], .5), -t*1.6);
     sb.decal(hero.x, .15, hero.z, 3.6, 'glow', lit(fire ? FIRE[2] : GOLD[2], .16), 0);
   }
-  const art = hero.utility;
-  if (art?.until > last && art.radius) {
-    const size = art.radius*2, fade = Math.min(1, (art.until-last)*3);
-    sb.decal(art.x, .18, art.z, size, 'ring', lit(art.color, .59*fade), 0);
-    sb.decal(art.x, .17, art.z, size*.84, 'rune', lit(art.color, .3*fade), t*.35);
-    sb.decal(art.x, .164, art.z, size, 'glow', lit(art.color, .15*fade), 0);
-  } else if (art?.until > last && art.kind === 'bow') {
-    sb.decal(hero.x, .166, hero.z, 1.65, 'ring', lit(art.color, .58), t*1.5);
-  }
+  drawUtility(sb,hero,actors,t,last);
   if (hero.potionWardUntil > last) sb.decal(hero.x, .179, hero.z, 1.92, 'halo', lit('#a7c2ff', .46), -t*1.1);
 }
 
@@ -890,6 +887,6 @@ export function drawFxSprites(sb, fx, t = 0, hero, actors) {
     drawOne(sb, f, t);
   }
   if (last !== null) drawShots(sb, last);
-  if (hero) drawHero(sb, hero, t);
+  if (hero) drawHero(sb, hero, t, actors);
   drawParticles(sb);
 }

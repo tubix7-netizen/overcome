@@ -20,6 +20,24 @@ const checkedRuns = new WeakSet();
 const integer=n=>Number.isFinite(Number(n))?Math.max(0,Math.floor(Number(n))):0;
 const gearLevel=i=>Math.min(maxGearLevel,integer(i.level));
 const choose=(a,r)=>a[Math.min(a.length-1,Math.floor(r()*a.length))];
+const dropDepth=run=>(run.clearedChurches?.length||0)+(run.clearedFinals?.length||0);
+const greaterBonus=1.5;
+const buybackLimit=8;
+// Cumulative odds are expressed from the rarest result upward.
+const gearOdds={
+  field:[.0002,.001,.01,.11],
+  marked:[.0006,.0025,.029,.24],
+  elite:[.001,.004,.038,.27],
+  mid:[.0012,.006,.057,.34],
+  boss:[.002,.015,.075,.40],
+  treasure:[.001,.004,.04,.29],
+  vendor:[.0002,.001,.015,.19]
+};
+export function gearQuality(source,roll,tribulation=0){
+  const odds=gearOdds[source]||gearOdds.field;
+  const rollAtDifficulty=roll/(1+Math.min(.18,.018*(tribulation||0)));
+  return ['set','legend','epic','rare'].find((quality,index)=>rollAtDifficulty<odds[index])||'common';
+}
 function itemId(run){return 'gear-'+(++run.gearSerial);}
 function rollAffix(k,scale,random){
   const [,low,high]=attributes[k],roll=random(),tier=Math.min(3,1+Math.floor(roll*3));
@@ -31,8 +49,8 @@ function rollFamily(weapon,random){
   const preferred=preferredFamily(weapon);
   return random()<.5?preferred:choose(Object.keys(gearFamilies).filter(id=>id!==preferred),random);
 }
-function makeItem(run,r,quality,familyId,availableSlots=Object.keys(slots)){
-  const depth=(run.clearedChurches?.length||0)+(run.clearedFinals?.length||0);
+function makeItem(run,r,quality,familyId,availableSlots=Object.keys(slots),greater=false){
+  const depth=dropDepth(run);
   const roll=r();const tier=quality||(roll<.52?'common':roll<.83?'rare':roll<.96?'epic':'legend');
   const slot=choose(availableSlots,r), mul=1+depth*.08;
   const item={slot,rar:tier,id:itemId(run),name:'',level:0,aff:[]};
@@ -46,7 +64,14 @@ function makeItem(run,r,quality,familyId,availableSlots=Object.keys(slots)){
     const keys=[slot==='weapon'?family.primary:slots[slot][1]];
     if(slot==='armor')keys.push('hp');
     for(let i=0;i<rarity[tier][2];i++)keys.push(choose(family.pool.filter(k=>!keys.includes(k)),r));
-    item.aff=keys.map(k=>rollAffix(k,rarity[tier][1]*mul,r));
+    const scale=rarity[tier][1]*mul;
+    item.aff=keys.map(k=>rollAffix(k,scale,r));
+    if(greater&&tier!=='common'){
+      const index=Math.floor(r()*item.aff.length);
+      const factor=attributes[item.aff[index].k][2]*scale*greaterBonus;
+      const k=item.aff[index].k;
+      item.aff[index]={k,v:['hp','manaCapacity'].includes(k)?Math.round(factor):Number(factor.toFixed(4)),greater:true};
+    }
     if(tier==='legend'){
       const extracted=(run.extracted||[]).filter(id=>Object.hasOwn(legends,id));
       item.legend=choose([...family.legends,...extracted],r);
@@ -99,7 +124,16 @@ export function ensureGear(state){
       else run.gearVendors[key]=stock.filter(validGearItem);
     }
     const rooms=run.map?.rooms||[];
+    for(const room of rooms){
+      if(!Array.isArray(room.merchantBuyback)){delete room.merchantBuyback;continue}
+      const seen=new Set(run.inventory.map(item=>item.id));
+      room.merchantBuyback=room.merchantBuyback.filter(entry=>{
+        if(!validGearItem(entry?.item)||seen.has(entry.item.id)||!Number.isSafeInteger(entry.cost)||entry.cost<1)return false;
+        seen.add(entry.item.id);return true;
+      }).slice(0,buybackLimit);
+    }
     const existing=[...run.inventory,...Object.values(run.gearVendors).flat(),...rooms.map(q=>q.lootGear).filter(validGearItem),
+      ...rooms.flatMap(q=>q.merchantBuyback?.map(entry=>entry.item)||[]),
       ...rooms.flatMap(q=>Array.isArray(q.fieldLoot)?q.fieldLoot.map(drop=>drop?.gear).filter(validGearItem):[])];
     for(const i of existing){
       i.level=gearLevel(i);
@@ -160,11 +194,11 @@ function affixAmount(key,value){
   if(key==='manaRegen')return number(value)+'/초';
   return percent(value);
 }
-function affixLines(i){return i.aff.map(({k,tier,low,high},index)=>{
+function affixLines(i){return i.aff.map(({k,tier,low,high,greater},index)=>{
   if(k==='faith')return '적 탄환 1발 방어 (재사용 4초)';
   const fmt=v=>affixAmount(k,affixValue(i,index,v));
   const range=tier&&Number.isFinite(low)&&Number.isFinite(high)?' 〔'+tier+'등급 '+fmt(low)+'–'+fmt(high)+'〕':'';
-  return attributes[k][0]+' +'+fmt(i.aff[index].v)+range;
+  return (greater?'✦ 정금 · ':'')+attributes[k][0]+' +'+fmt(i.aff[index].v)+range;
 });}
 function familyLine(item){
   const f=gearFamilies[item.family];
@@ -174,7 +208,7 @@ function familyLine(item){
 function saleValue(i){return Math.max(1,Math.round(rarity[i.rar][3]*(1+.2*gearLevel(i))*.65));}
 function present(run,i){
   const lines=affixLines(i);
-  return {...i,slotName:gearSlotNames[i.slot],rarity:rarity[i.rar][0],affixLines:lines,
+  return {...i,slotName:gearSlotNames[i.slot],rarity:rarity[i.rar][0],affixLines:lines,greater:i.aff.some(affix=>affix.greater===true),
     familyLine:familyLine(i),description:[...lines,familyLine(i),legends[i.legend]?.[1]].filter(Boolean).join(' · '),
     equipped:run.equipment[i.slot]===i.id,saleValue:saleValue(i)};
 }
@@ -256,11 +290,8 @@ export function earnLoot(state,roomOrKind,options={}){
   else run.gold+=gold;
   let item=null;
   if(!options.skipItem&&(kind!=='normal'||room?.doorReward==='gear'||random()<.24)){
-    const odds=random(),strong=['elite','mid','boss'].includes(kind);
-    let quality=kind==='boss'&&run.clearedChurches.length===1?'legend':kind==='elite'?(odds<.10?'set':odds<.22?'legend':'epic'):strong?(odds<.10?'set':odds<.20?'legend':odds<.48?'epic':'rare'):null;
     const targeted=kind==='normal'&&room?.doorReward==='gear';
-    if(targeted)quality=odds<.04?'legend':odds<.24?'epic':'rare';
-    if(run.tribulation&&!['legend','set'].includes(quality)&&random()<Math.min(.48,.04*run.tribulation))quality='legend';
+    const quality=gearQuality(targeted?'marked':kind,random(),run.tribulation);
     const made=makeItem(run,random,quality,targeted?preferredFamily(run.weapon):undefined);
     if(room&&options.deferItem)room.lootGear=made;
     else run.inventory.push(made);
@@ -282,18 +313,19 @@ export function claimFieldGear(state,item){
   run.inventory.push(item);
   return present(run,item);
 }
-export function rollFieldGear(state,random,{quality,family,slot,legend,name}={}){
+export function rollFieldGear(state,random,{quality,family,slot,legend,name,greater=false}={}){
   const run=ensureGear(state);
-  const item=makeItem(run,random,quality,family,slot?[slot]:undefined);
+  const item=makeItem(run,random,quality,family,slot?[slot]:undefined,greater);
   if(legend&&item.rar==='legend')item.legend=legend;
   if(name)item.name=name;
   return item;
 }
 // Event gear reaches the same inventory/drop pipeline as combat gear.
-export function grantEventGear(state,room,quality,{defer=false}={}){
+export function grantEventGear(state,room,quality,{defer=false,slot,greater=false,name}={}){
   const run=ensureGear(state);
   const random=roomRandom(room.layoutSeed,'event gear '+room.event.id);
-  const item=makeItem(run,random,quality,preferredFamily(run.weapon));
+  const item=makeItem(run,random,quality,preferredFamily(run.weapon),slot?[slot]:undefined,greater);
+  if(name)item.name=name;
   if(defer)room.lootGear=item;
   else run.inventory.push(item);
   return present(run,item);
@@ -316,11 +348,15 @@ function merchant(run,room){
     const preferred=preferredFamily(run.weapon);
     const matchingSlots=wornItems(run).filter(i=>i.family===preferred).map(i=>i.slot);
     const gaps=Object.keys(slots).filter(slot=>!matchingSlots.includes(slot));
-    const first=makeItem(run,random,'rare',preferred,gaps.length?gaps:Object.keys(slots));
+    const first=makeItem(run,random,'common',preferred,gaps.length?gaps:Object.keys(slots));
     const alternatives=Object.entries(gearFamilies).filter(([id,f])=>id!==preferred&&(!f.weapons||f.weapons.includes(run.weapon)));
     const [other]=choose(alternatives,random);
-    const second=makeItem(run,random,random()<.12?'set':'epic',other,Object.keys(slots).filter(slot=>slot!==first.slot));
-    run.gearVendors[key]=[first,second];
+    const second=makeItem(run,random,'common',other,Object.keys(slots).filter(slot=>slot!==first.slot));
+    const special=roomRandom(room.layoutSeed??run.map.seed,'merchant featured');
+    const featuredSlots=Object.keys(slots).filter(slot=>slot!==first.slot&&slot!==second.slot);
+    const quality=gearQuality('vendor',special(),run.tribulation);
+    const featured=makeItem(run,special,quality,preferred,featuredSlots,quality!=='common'&&special()<.06);
+    run.gearVendors[key]=[first,second,featured];
   }
   if(!room.merchantSupplies||typeof room.merchantSupplies!=='object'||Array.isArray(room.merchantSupplies))room.merchantSupplies={};
   if(!Array.isArray(room.merchantRelics)){
@@ -339,7 +375,12 @@ export function shopOffers(state){
   });
   const relic=room.relicSold?null:room.merchantRelics.find(id=>Object.hasOwn(relics,id)&&!run.items?.includes(id));
   if(relic)goods.push({id:'relic:'+relic,kind:'relic',name:relics[relic][0],description:relics[relic][1],cost:60,remaining:1,relic});
-  return [...goods,...supplies.map(o=>({...o,remaining:Math.max(0,o.limit-integer(room.merchantSupplies[o.id]))}))];
+  const buyback=(room.merchantBuyback||[]).map(({item,cost})=>{
+    const info=present(run,item);
+    return {id:'buyback:'+item.id,kind:'buyback',name:item.name,cost,item:info,
+      description:info.description,changes:compareGear(state,item),remaining:1};
+  });
+  return [...goods,...supplies.map(o=>({...o,remaining:Math.max(0,o.limit-integer(room.merchantSupplies[o.id]))})),...buyback];
 }
 export function buyOffer(state,id){
   const run=ensureGear(state),room=currentMerchant(run);
@@ -356,6 +397,10 @@ export function buyOffer(state,id){
     if(!Array.isArray(run.items))run.items=[];
     if(run.items.includes(offer.relic))return false;
     run.items.push(offer.relic);room.relicSold=true;
+  }else if(offer.kind==='buyback'){
+    const stock=room.merchantBuyback,pos=stock.findIndex(entry=>entry.item.id===offer.item.id);
+    if(pos<0||run.inventory.some(item=>item.id===offer.item.id))return false;
+    run.inventory.push(stock.splice(pos,1)[0].item);
   }else{
     const stock=merchant(run,room),pos=stock.findIndex(i=>i.id===id);
     if(pos<0||run.inventory.some(item=>item.id===id))return false;
@@ -407,17 +452,19 @@ export function salvageGear(state,id){
 }
 export function reforgeGear(state,id,index,random=Math.random){
   const run=ensureGear(state),item=run.inventory.find(o=>o.id===id);
-  if(!item||!Number.isInteger(index)||!item.aff[index]||item.rar==='set'||run.phase!=='map')return false;
+  if(!item||!Number.isInteger(index)||!item.aff[index]||item.aff[index].greater||item.rar==='set'||run.phase!=='map')return false;
   const cost=2+(item.reforges||0);
   if(!(run.goldDust>=cost))return false;
-  const current=item.aff[index],keys=Object.keys(attributes).filter(k=>k!=='faith'&&k!==current.k&&!item.aff.some(a=>a.k===k));
+  const keys=Object.keys(attributes).filter(k=>k!=='faith'&&!item.aff.some(a=>a.k===k));
   const key=choose(keys,random);
-  item.aff[index]=rollAffix(key,rarity[item.rar][1],random);
+  item.aff[index]=rollAffix(key,rarity[item.rar][1]*(1+dropDepth(run)*.08),random);
   run.goldDust-=cost;item.reforges=(item.reforges||0)+1;reconcileHealth(run);
   return true;
 }
 export function sellItem(state,id){
   const run=ensureGear(state),idx=run.inventory.findIndex(i=>i.id===id);if(idx<0)return false;
   const i=run.inventory[idx];if(run.equipment[i.slot]===id)return false;
-  run.gold+=saleValue(i);run.inventory.splice(idx,1);return true;
+  const cost=saleValue(i),room=currentMerchant(run);
+  if(room)room.merchantBuyback=[{item:i,cost},...(room.merchantBuyback||[])].slice(0,buybackLimit);
+  run.gold+=cost;run.inventory.splice(idx,1);return true;
 }

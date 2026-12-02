@@ -37,13 +37,15 @@ function gearCell(slot,item,worn,active,onSelect,locked,weapon){
   el.dataset.rarity=item?.rar||'empty';
   if(worn)el.dataset.slot=slot;
   if(item){el.dataset.item=item.id;el.draggable=!locked;}
-  el.append(gearIcon(slot,weapon,item),node('span','kit-cell-label',worn?label:name));
-  if(worn&&item)el.append(node('small','kit-worn-name',name));
+  el.append(gearIcon(slot,weapon,item));
+  if(worn)el.append(node('span','kit-cell-label',label));
+  if(item?.level>0)el.append(node('small','kit-level','+'+item.level));
   return el;
 }
 
 function inspect(state,items,item,filter,locked,move){
-  const el=section('장비 정보');
+  const el=section('장비 감정');
+  el.classList.add('kit-inspect');
   if(!item){
     const label=gearSlotNames[filter];
     el.append(node('p','kit-empty',label?label+' 슬롯이 비어 있습니다. 배낭에서 착용할 장비를 고르세요.':'순례길에서 얻은 장비를 선택하면 옵션을 확인할 수 있습니다.'));
@@ -62,7 +64,10 @@ function inspect(state,items,item,filter,locked,move){
   if(item.familyLine)el.append(node('p','kit-power',item.familyLine));
   if(legends[item.legend])el.append(node('p','kit-power',legends[item.legend][1]));
   const current=items.find(i=>i.slot===item.slot&&i.equipped);
-  showGearComparison(el,{weapon:state.run.weapon,current,item,changes:compareGear(state,item,{remove:item.equipped}),removing:item.equipped});
+  const comparison=node('details','kit-compare');
+  comparison.append(node('summary','kit-heading',item.equipped?'해제 시 능력치':'착용 시 능력치 비교'));
+  showGearComparison(comparison,{weapon:state.run.weapon,current,item,changes:compareGear(state,item,{remove:item.equipped}),removing:item.equipped});
+  el.append(comparison);
   const preview=upgradePreview(state,item);
   if(preview){
     const forge=node('details','kit-compare');
@@ -79,6 +84,7 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
   let grid,details,bagScroll=0;
   const shell=node('div','kit'),bar=node('div','kit-bar'),layout=node('div','kit-layout');
   const worn=section('착용 장비'),bag=section('배낭');
+  worn.classList.add('kit-wardrobe');bag.classList.add('kit-bag');
   const sockets=node('div','kit-sockets'),setCount=node('p','kit-set');
   const portrait=node('div','kit-portrait'),preview=node('img');
   preview.draggable=false;
@@ -167,8 +173,12 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
       grid.append(cell);
       if(item===selected)target=cell;
     }
-    if(!packed.length)grid.append(node('p','kit-empty',slotFilter?'이 부위의 예비 장비가 없습니다.':'배낭이 비어 있습니다.'));
+    for(let count=packed.length;count<12;count++){
+      const empty=node('span','kit-empty-cell');
+      empty.setAttribute('aria-hidden','true');grid.append(empty);
+    }
     bag.replaceChildren(bagHeader,grid);
+    if(!packed.length)bag.append(node('p','kit-empty',slotFilter?'이 부위의 예비 장비가 없습니다.':'배낭이 비어 있습니다.'));
     const next=inspect(state,items,selected,slotFilter,locked(),move);
     if(details)details.replaceWith(next);else layout.append(next);
     details=next;
@@ -202,7 +212,6 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
     dragged=null;clearDrop();
   };
   read();
-  selectedId=(items.find(i=>!i.equipped)||items[0])?.id;
   function open(){root.replaceChildren(shell);render(false);}
   open();
   return open;

@@ -1,4 +1,4 @@
-import {gearIcon,skillArt} from './reward-icons.js';
+import {abilityIcon,gearIcon,skillArt} from './reward-icons.js';
 import {legends} from './treasures.js';
 
 function element(tag,className,text){
@@ -114,4 +114,54 @@ export function showGearComparison(root,{weapon,current,item,changes=[],removing
   }
   root.append(section);
   return section;
+}
+
+const altarMotifs={hp:'heart',atk:'fire',potion:'chalice',gold:'light',reroll:'river',luck:'burst',wisdom:'branch',dash:'dash',hope:'shield'};
+export function showUpgradeAltar(root,{options,talents,selected,onBuy}){
+  const altar=element('section','upgrade-altar');
+  const stones=element('div','altar-stones'),details=element('div','altar-details');
+  stones.setAttribute('role','group');stones.setAttribute('aria-label','성전 강화 각인');
+  let current=options.find(item=>item.id===selected)||options[0];
+  const entries=options.map(item=>{
+    const socket=button('altar-stone','',()=>{current=item;update()});
+    const icon=abilityIcon({behaviorIcon:altarMotifs[item.id]},'sword');
+    const slots=element('span','altar-ranks');
+    slots.setAttribute('aria-hidden','true');
+    for(let i=0;i<item.max;i++)slots.append(element('i',i<item.level?'earned':''));
+    socket.append(icon.image,element('span','',item.name),slots);
+    socket.setAttribute('aria-label',item.name+' '+item.level+'/'+item.max);
+    stones.append(socket);
+    return [item,socket];
+  });
+  const balance=element('small','altar-talents','보유 달란트 '+talents);
+  const name=element('h3',''),description=element('p','');
+  const confirm=button('primary altar-confirm','',()=>onBuy(current.id));
+  function update(){
+    for(const [item,socket] of entries)socket.setAttribute('aria-pressed',String(item===current));
+    name.textContent=current.name;description.textContent=current.description;
+    confirm.textContent=current.price===null?'최대 수련 완료':'각인 새기기 · '+current.price+' 달란트';
+    confirm.disabled=!current.canBuy;
+  }
+  details.append(balance,name,description,confirm);altar.append(stones,details);root.append(altar);update();
+}
+
+export function showChronicle(root,{churches,difficulty,promises,relics}){
+  const book=element('section','chronicle-book');
+  const route=element('div','chronicle-page'),collection=element('div','chronicle-page');
+  const clears=churches.filter(church=>church.cleared).length;
+  const itinerary=element('ul','chronicle-itinerary');
+  for(const church of churches){
+    const entry=element('li',church.cleared?'cleared':'');
+    entry.append(element('span','',church.name),element('small','',church.cleared?'정화':'미방문'));
+    itinerary.append(entry);
+  }
+  route.append(element('small','chronicle-summary',difficulty+' · '+clears+' / '+churches.length),element('h3','','일곱 교회'),itinerary);
+  for(const [title,items] of [['간직한 약속',promises],['현재 유물',relics]]){
+    collection.append(element('h3','',title));
+    const list=element('ul','chronicle-entries');
+    for(const item of items)list.append(element('li','',item));
+    if(!items.length)list.append(element('li','empty','아직 없음'));
+    collection.append(list);
+  }
+  book.append(route,collection);root.append(book);
 }

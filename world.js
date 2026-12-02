@@ -321,7 +321,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   const spawn={x:0,z:village?6.6:3.85};
   const approach=village?{x:-5.6,z:14.1}:null;
   const canal=village?{west:14.8,east:17.6,bridgeZ:-4.15,bridgeHalf:1.7}:null;
-  const obstacles=[], pits=[], doors=[], objects=[], hazards=[], surfaces=[], folk=[];
+  const obstacles=[], pits=[], doors=[], objects=[], hazards=[], surfaces=[], folk=[], wrathMarks=[];
   const rect=(x,z,w,d)=>obstacles.push({x,z,w,d});
   const disk=(x,z,r)=>obstacles.push({x,z,r});
   const segment=(x,z,u,v,r)=>obstacles.push(solidSegment(x,z,u,v,r));
@@ -833,7 +833,8 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         const z=event.id==='snare'?-2.45:-2.78;
         const x=event.id==='snare'?[-4.25,4.25,0].find(u=>canWalk(u,z,1)&&canWalk(u,z+.95,.60))??0:0;
         const traveller=event.id==='traveller',snare=event.id==='snare';
-        const cloth=traveller?'#576e7c':snare?'#6f483e':'#695475';
+        const ash=event.id==='ashAltar',sealedForge=event.id==='sealedForge';
+        const cloth=traveller?'#576e7c':snare||ash?'#6f483e':sealedForge?'#64614e':'#695475';
         g.box(x,.039,z+1.45,3.78,.023,4.12,cloth);
         for(const side of [-1,1]){
           g.box(x+side*1.78,.057,z+1.45,.048,.014,4.0,'#c5a478');
@@ -873,6 +874,22 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
           const lampRoom=event.id==='lamp';
           seal(g,x,z,p,1.34);
           if(lampRoom){lamp(x,z);}
+          else if(ash){
+            g.taper(x,.19,z,.75,.59,.33,'#614942',9);
+            g.taper(x,.48,z,.42,.57,.24,'#6e4e43',9);
+            g.taper(x,.60,z,.56,.61,.08,'#b57b5c',9);
+            g.taper(x,.67,z,.36,.27,.09,'#332739',9);
+            for(const [dx,dz] of [[-.25,-.05],[.14,-.16],[.19,.17]])
+              g.taper(x+dx,.74,z+dz,.16,.08,.18,'#a8654d',5);
+            lightSpots.push({x,y:.70,z,radius:4.1});disk(x,z,.51);
+          }else if(sealedForge){
+            g.box(x,.21,z,1.14,.42,.89,'#60574f');
+            g.taper(x,.55,z,.44,.29,.40,'#784f53',8);
+            g.box(x,.79,z,1.24,.16,.58,'#81796f');
+            g.box(x,.90,z,.53,.065,.44,'#d9ac67');
+            for(const side of [-1,1])g.beam(x+side*.28,.95,z,x,.46,z+side*.29,.038,'#be9c6a');
+            disk(x,z,.54);
+          }
           else{
             g.taper(x,.175,z,.58,.47,.30,p.edge,7);
             g.taper(x,.59,z,.42,.34,.53,p.stone,7);
@@ -905,6 +922,38 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   // displacement tests footprint contact with a pit and can cause a fall.
   function isPit(x,z,r=0){
     return pits.some(q=>Math.abs(x-q.x)<q.w/2+r&&Math.abs(z-q.z)<q.d/2+r);
+  }
+  if(wrath&&combat){
+    const scars=seedRandom(church+'/'+id+'/'+layoutSeed+'/scars');
+    for(let i=0;i<14&&wrathMarks.length<6;i++){
+      const a=(i+scars()*.55)*2.39996, radius=.30+scars()*.48;
+      const x=Math.sin(a)*halfX*radius,z=Math.cos(a)*halfZ*radius;
+      if(!canWalk(x,z,.47)||doors.some(d=>Math.hypot(d.x-x,d.z-z)<2.07)||
+        hazards.some(h=>Math.hypot(h.x-x,h.z-z)<h.r+.65)||
+        wrathMarks.some(mark=>Math.hypot(mark.x-x,mark.z-z)<2.2))continue;
+      const heading=a+scars()*Math.PI,length=1.45+scars()*1.25;
+      const direction=[Math.sin(heading),Math.cos(heading)], side=[direction[1],-direction[0]];
+      const trail=[[x,z]];
+      for(let n=1;n<=5;n++){
+        const distance=length*n/5,bend=(scars()-.5)*.64;
+        const px=x+direction[0]*distance+side[0]*bend,pz=z+direction[1]*distance+side[1]*bend;
+        if(!canWalk(px,pz,.24))break;
+        trail.push([px,pz]);
+      }
+      if(trail.length<2)continue;
+      for(let n=1;n<trail.length;n++){
+        const [px,pz]=trail[n-1],[qx,qz]=trail[n];
+        const width=.10*(1-(n-1)/6),sy=.027+n*.001;
+        g.tri([[px-side[0]*width,sy,pz-side[1]*width],[qx,sy,qz],[px+side[0]*width,sy,pz+side[1]*width]],'#2d2034');
+        g.tri([[px,sy+.004,pz],[qx,sy+.004,qz],[px+side[0]*width*.24,sy+.004,pz+side[1]*width*.24]],'#77505f');
+        if(n%2===1){
+          const reach=.22+scars()*.46;
+          const end=[px+side[0]*reach,sy,pz+side[1]*reach];
+          if(canWalk(end[0],end[2],.15))g.tri([[px,sy,pz],end,[qx,sy,qz]],'#3f2b40');
+        }
+      }
+      wrathMarks.push({x,z,angle:heading});
+    }
   }
   const enemySpawns=[];
   for(const [x,z] of [[-3.45,-4.6],[3.45,-4.6],[-6.6,.5],[6.6,-.5],[0,-5.6],[-3.1,5.3],[3.1,5.3],[-7,-5.2],[7,5.2],[-3.8,.45],[3.8,-.45],[0,5.7],[0,-9.1]]){
@@ -1148,5 +1197,5 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   }
   const waterBasins=pits.filter(pit=>pit.water);
   const dyeVats=(districtMotion||[]).filter(detail=>detail.form==='dye');
-  return {kind,church,id,cleared,omen,wrath:Boolean(wrath),court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},canWalk,isPit,findPath,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
+  return {kind,church,id,cleared,omen,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},canWalk,isPit,findPath,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
 }

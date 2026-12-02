@@ -8,10 +8,13 @@ const charge=(range,width,wind,turn=0)=>({kind:'rush',range,width,wind,turn});
 const marks=(radius,offsets,wind,fire=false)=>({kind:'rain',radius,offsets,wind,fire});
 const volley=(angles,wind,options={})=>({kind:'bolt',angles,wind,speed:6.8,range:9,...options});
 const hint=(beat,tell)=>({...beat,tell});
+const beams=(angles,range,width,wind,options={})=>({kind:'beam',angles,range,width,wind,...options});
+const breakSeals=(radius,offsets,wind,tell)=>({kind:'shatter',radius,offsets,wind,tell});
 const seal={kind:'summon',radius:1.25,wind:1.18};
 const center=[[0,0]], sides=[[-2.5,0],[2.5,0]];
 const hollow=(innerRadius,radius,wind)=>({...marks(radius,center,wind),innerRadius});
 const fork=[-.43,.43], fan=[-.40,0,.40];
+const cardinal=[0,pi/2,pi,3*pi/2];
 const crown=Array.from({length:5},(_,i)=>[2.8*Math.cos(2*pi*i/5),2.8*Math.sin(2*pi*i/5)]);
 const spokes=Array.from({length:6},(_,i)=>i*pi/3);
 const gates=volley([0,0],1,{lanes:[-1.65,1.65],tell:'두 줄 사이로 열린 문을 통과하세요'});
@@ -91,19 +94,24 @@ const mirroredFinal={
 const finales={
   nicolas:move(8,1.86,hint(marks(1.1,sides,1.12,true),'양옆의 불씨를 피하고 촛불 반경을 지키세요'),ember,
     hint({...cut(2.8,1.05,1.36),retarget:true},'니골라가 다시 겨눕니다 · 부채꼴 옆으로 빠지세요')),
-  congregation:move(6,1.85,seal,volley(spokes,1.2,{turn:pi/6,tell:'봉인 뒤 사슬이 퍼집니다 · 살 사이로 빠지세요'})),
+  congregation:move(6,1.85,seal,
+    beams(cardinal,6,.56,1.22,{at:'mark',tell:'처음 서 있던 자리에서 쇠사슬이 뻗습니다 · 대각선으로 피하세요'}),
+    beams(cardinal,6,.56,1.04,{at:'mark',turn:pi/4,tell:'사슬이 비스듬히 교차합니다 · 먼저 지나간 줄로 옮기세요'})),
   balak:move(4.8,1.68,charge(4.8,.82,1.16),hint(cut(2.85,1.24,1.22,pi),'발락이 등 뒤를 벱니다 · 돌진 끝의 양옆으로 피하세요')),
   balaam:move(8,1.7,hint(hollow(1.55,3.85,1.22),'저주의 고리 안이 안전합니다'),
     hint(marks(1.55,center,1.18),'저주가 안쪽을 덮습니다 · 가운데에서 나가세요'),thrust),
   jezebel:move(8,1.75,volley(fork,1.15,{tell:'두 불길 사이가 열려 있습니다'}),
-    hint(marks(1.8,center,1.21,true),'풀무가 가운데를 삼킵니다 · 옆으로 벗어나세요'),
+    breakSeals(3.4,[[-1.85,0],[1.85,0]],2.28,'불씨 둘을 공격해 풀무를 끄세요 · 불씨가 남으면 붉은 원 밖으로'),
     volley([0],1.18,{retarget:true,tell:'새로 겨눈 불길의 옆으로 피하세요'})),
   sardis:move(4,1.82,lunge,hint(hollow(1.7,4.15,1.24),'첫 종이 바깥을 울립니다 · 고리 안이 안전합니다'),
     hint(marks(1.45,center,1.11),'마지막 종은 안쪽에서 울립니다 · 옆으로 빠지세요')),
-  philadelphia:move(7,1.80,gates,hint({...charge(4.8,.72,1.3),retarget:true},'문지기가 새로 겨눈 돌진선 옆으로 피하세요'),
-    hint(cut(3.55,.65,1.14,pi),'문지기가 몸을 돌려 벱니다 · 옆으로 피하세요')),
+  philadelphia:move(7,1.80,
+    beams([0,0],8,.63,1.1,{lanes:[-1.65,1.65],tell:'빛의 문이 양옆을 닫습니다 · 가운데가 열려 있습니다'}),
+    beams([0,0],8,.68,1.12,{lanes:[0,3.2],tell:'문이 옆으로 밀려옵니다 · 지나간 줄로 옮기세요'}),
+    hint({...charge(4.8,.72,1.3),retarget:true},'문지기가 새로 겨눈 돌진선 옆으로 피하세요')),
   laodicea:move(8,1.78,hint(hollow(1.55,4.10,1.24),'잿더미의 바깥 고리가 일어납니다 · 중심이 안전합니다'),
-    hint(marks(1.58,center,1.15),'식은 재가 중심을 덮습니다 · 바깥으로 피하세요'),volley(fork,1.19,{retarget:true})),
+    hint(marks(1.58,center,1.15),'식은 재가 중심을 덮습니다 · 바깥으로 피하세요'),
+    beams([0,pi],5.5,.69,1.19,{at:'mark',retarget:true,tell:'증기가 현재 방향과 그 반대로 뻗습니다 · 옆으로 피하세요'})),
   harlot:move(8,1.82,hint(marks(1.35,crown,1.25),'왕관의 바깥 점 사이로 이동하세요'),
     hint(marks(1.8,center,1.19),'왕관이 닫힙니다 · 처음 자리를 비우세요'),volley(spokes,1.2,{turn:pi/6})),
   eighth_king:move(5,1.9,charge(5,.86,1.16),hint({...charge(4.55,.78,1.26),retarget:true},'왕이 방향을 바꿉니다 · 새 돌진선 옆으로 피하세요'),
@@ -113,8 +121,8 @@ const finales={
   serpent:move(4.8,1.82,charge(4.8,.70,1.14),hint({...cut(3.05,.85,1.25),retarget:true},'뱀이 고개를 돌립니다 · 새로운 부채꼴 밖으로 피하세요'),
     hint(cut(3.2,1.18,1.16,pi),'마지막 꼬리치기는 처음 돌진 방향의 반대를 덮습니다')),
   sin:move(8,2.05,volley(spokes,1.21,{turn:pi/6,tell:'별빛처럼 갈라지는 선 사이로 이동하세요'}),
-    hint(hollow(1.7,4.35,1.28),'바깥이 먼저 무너집니다 · 고리 안으로 들어가세요'),
-    hint(marks(1.62,center,1.19),'가운데가 무너집니다 · 고리 밖으로 빠지세요'))
+    breakSeals(4.25,[[-2.1,.4],[2.1,.4]],2.45,'두 균열을 공격해 붕괴를 막으세요 · 남아 있으면 바깥으로'),
+    beams(cardinal,7.4,.72,1.21,{at:'mark',turn:pi/4,tell:'균열이 대각선으로 갈라집니다 · 붉은 선 사이로 피하세요'}))
 };
 export function bossScore(role,area,weapon){
   if(role==='old_self')return {...(mirror[weapon]||mirror.sword),finale:mirroredFinal[weapon]||mirroredFinal.sword};
@@ -147,6 +155,13 @@ export function bossShapes(beat,origin,mark,angle,bodyRadius,heroRadius,clipLane
         const point=offsetPoint(origin,angle,beat.lanes?.[i]??0,0);
         return lane(point,angle+a,heroRadius+.23,.085);
       }).filter(p=>walkable(p.x,p.z,.085)&&p.range>0);
+    case 'beam':
+      return beat.angles.map((bearing,i)=>{
+        const point=offsetPoint(beat.at==='mark'?mark:origin,angle,beat.lanes?.[i]??0,0);
+        return lane(point,angle+bearing,beat.width,.085);
+      }).filter(p=>walkable(p.x,p.z,.085)&&p.range>.2);
+    case 'shatter':
+      return [{type:'dangerZone',...mark,radius:beat.radius,halfAngle:pi}];
     case 'summon':{
       const point=[-1.85,1.85,0].map(side=>offsetPoint(mark,angle,side,0))
         .find(p=>walkable(p.x,p.z,.40)&&freeLine(mark,p,heroRadius));
@@ -155,9 +170,21 @@ export function bossShapes(beat,origin,mark,angle,bodyRadius,heroRadius,clipLane
   }
 }
 
+export function bossSealPoints(beat,mark,angle,walkable,freeLine){
+  return beat.offsets.map(([right,forward])=>
+    [1,.72,.46].map(scale=>offsetPoint(mark,angle,right*scale,forward*scale))
+      .find(p=>walkable(p.x,p.z,.32)&&freeLine(mark,p,.20))
+  ).filter(Boolean);
+}
+
 export function bossTell(e){
-  const {beat,shapes,index,move}=e.cast;
+  const {beat,shapes,index,move,anchors}=e.cast;
   const label=move.beats.length>1?(index+1)+'/'+move.beats.length+'　':'';
+  if(beat.kind==='shatter'){
+    const remaining=anchors.filter(a=>a.hp>0).length;
+    if(!remaining)return label+'폭발을 막았습니다 · 보스의 빈틈을 노리세요';
+    if(remaining===1)return label+'보라색 표식 하나가 남았습니다 · 공격하거나 붉은 원 밖으로 피하세요';
+  }
   if(beat.tell)return label+beat.tell;
   switch(beat.kind){
     case 'summon':return label+'청록색 봉인 안에 서서 소환을 막으세요';

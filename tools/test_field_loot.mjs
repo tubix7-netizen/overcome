@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {claimGroundLoot,groundLootObjects,queueBrokenPropLoot,spawnEnemyLoot} from '../loot.js';
-import {compareGear,equipItem,gearStats,rollFieldGear} from '../equipment.js';
+import {compareGear,equipItem,gearQuality,gearStats,reforgeGear,rollFieldGear} from '../equipment.js';
 import {gearFamilies} from '../gear-builds.js';
 import {loadSlot,newGame,normalizeState,saveSlot,startChurch} from '../journey.js';
 import {createFight} from '../fight.js';
+import {roomRandom} from '../pilgrimage-economy.js';
 
 const point={x:3.14,z:-5.6};
 const nicolas={role:'nicolas',boss:true,rewardKey:'0/1'};
@@ -23,7 +24,9 @@ function game(church='ephesus'){
 const state=game(),r=state.run,room=combat(state,r.map.rooms.find(r=>r.kind==='boss'));
 assert(!r.celestialSaddle);
 const [nicolasDrop]=spawnEnemyLoot(state,room,nicolas,point);
-assert.equal(nicolasDrop.gear.legend,'brazier');
+assert.equal(nicolasDrop.gear.slot,'belt');
+assert.equal(nicolasDrop.gear.family,'kindler');
+assert.equal(nicolasDrop.gear.rar,gearQuality('boss',roomRandom(room.layoutSeed,'boss:nicolas')()));
 assert.deepEqual([nicolasDrop.x,nicolasDrop.z],[point.x,point.z]);
 assert.deepEqual(spawnEnemyLoot(state,room,nicolas,point),[]);
 const [saddle]=spawnEnemyLoot(state,room,incarnation,point);
@@ -50,23 +53,38 @@ const equipped=game(),spare=combat(equipped,equipped.run.map.rooms.find(r=>r.kin
 equipped.run.celestialSaddle=true;
 const [alternate]=spawnEnemyLoot(equipped,spare,incarnation,point);
 assert.equal(alternate.type,'fieldGear');
-assert.equal(alternate.gear.rar,'epic');
+assert.equal(alternate.gear.rar,gearQuality('mid',roomRandom(spare.layoutSeed,'boss:false-incarnation')()));
 assert.deepEqual(spawnEnemyLoot(equipped,spare,incarnation,point),[]);
 
 const groupA={role:'fallen_angel',boss:true,groupDefeated:false,rewardKey:'0/1'};
 const groupB={...groupA,groupDefeated:true,rewardKey:'0/4'};
 assert(spawnEnemyLoot(equipped,spare,groupA,point).every(d=>d.gear?.name!=='풀린 사슬의 인장'));
 const [groupTrophy]=spawnEnemyLoot(equipped,spare,groupB,point);
-assert.equal(groupTrophy.gear.name,'풀린 사슬의 인장');
+assert.equal(groupTrophy.gear.slot,'belt');
+assert.equal(groupTrophy.gear.family,'wayfarer');
 assert.deepEqual(spawnEnemyLoot(equipped,spare,groupB,point),[]);
 
+const trophy=game(),trophyRoom=combat(trophy,trophy.run.map.rooms.find(r=>r.kind==='boss'));
+let seed=1;
+while(gearQuality('boss',roomRandom(seed,'boss:nicolas')())!=='legend')seed++;
+trophyRoom.layoutSeed=seed;
+const [signature]=spawnEnemyLoot(trophy,trophyRoom,nicolas,point);
+assert.equal(signature.gear.rar,'legend');
+assert.equal(signature.gear.legend,'brazier');
+assert.equal(signature.gear.name,'니골라의 식어가는 등잔');
+
 const forager=game(),ordinary={role:'shade',rewardKey:'0/3'};
-let gearDrops=0,goldDrops=0,potions=0;
+let gearDrops=0,rareDrops=0,epicDrops=0,topDrops=0,goldDrops=0,potions=0;
 for(let seed=1;seed<=6000;seed++){
   const q={id:2,kind:'normal',layoutSeed:seed};
   forager.run.phase='combat';
   const [drop]=spawnEnemyLoot(forager,q,ordinary,point);
-  if(drop?.type==='fieldGear')gearDrops++;
+  if(drop?.type==='fieldGear'){
+    gearDrops++;
+    if(drop.gear.rar==='rare')rareDrops++;
+    if(drop.gear.rar==='epic')epicDrops++;
+    if(['legend','set'].includes(drop.gear.rar))topDrops++;
+  }
   if(drop?.type==='fieldGold')goldDrops++;
   if(seed<=120){
     const props=[{x:2,z:-2,id:2,material:'wood'}];
@@ -82,6 +100,7 @@ for(let seed=1;seed<=6000;seed++){
   }
 }
 assert(gearDrops>260&&gearDrops<450,'regular enemies occasionally drop equipment');
+assert(rareDrops>10&&rareDrops<60&&epicDrops<12&&topDrops<4,'field equipment is overwhelmingly common');
 assert(goldDrops>100&&potions>0);
 const rareRoom={id:2,kind:'normal',layoutSeed:15839};
 const [loneSaddle]=spawnEnemyLoot(forager,rareRoom,ordinary,point);
@@ -149,4 +168,12 @@ assert(bowComparison.length);
 assert(bowComparison.every(row=>row.key!=='bladeReach'&&row.key!=='watchman'));
 archer.run.weapon='greatsword';
 assert(compareGear(archer,coatedBow).some(row=>row.key==='bladeReach'));
+const standard=rollFieldGear(archer,()=>.999,{quality:'rare',family:'watchman',slot:'helm'});
+const greater=rollFieldGear(archer,()=>.999,{quality:'rare',family:'watchman',slot:'helm',greater:true});
+const greaterIndex=greater.aff.findIndex(affix=>affix.greater);
+assert(greaterIndex>=0&&greater.aff[greaterIndex].v>standard.aff[greaterIndex].v*1.45);
+archer.run.inventory.push(greater);
+archer.run.goldDust=5;
+assert(!reforgeGear(archer,greater.id,greaterIndex));
+assert.equal(archer.run.goldDust,5);
 console.log('Verified location, boss/formation trophies, pickup/rollback idempotence, saddle paths, prop drops, and gear differences.');

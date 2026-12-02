@@ -38,3 +38,11 @@ export const campWindowHalf=campWindow/2;
 export function campRecovery(maxHp,hits) {
   return Math.ceil(maxHp*(25+10*hits)/100);
 }
+
+export function campBenefits(maxHp,hits,choice) {
+  return {
+    heal:campRecovery(maxHp,choice==='provision'?0:hits),
+    dust:choice==='provision'?hits:0,
+    ward:hits===campRounds||(choice==='provision'&&hits>=2)
+  };
+}

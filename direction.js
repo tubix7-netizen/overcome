@@ -16,7 +16,7 @@ export const confrontations={
   babylon:confrontation('큰 성 바벨론','이 성의 영광을 보아라. 온 세상이 여기에 무릎 꿇는다.',scripture.babylonReply,['harlot'],'taunt','anger'),
   spirit:confrontation('범죄한 네 천사','마지막 인을 풀고 이곳까지 왔느냐?',scripture.spiritReply,['fallen_angel','fallen_angel'],'startled','anger')
 };
-const marked=new Set(['boss','elite','mid','rest','treasure','shop','workshop','forge','seal','event','potion','gold','card','gear','oil','talent']);
+const marked=new Set(['boss','elite','mid','rest','treasure','shop','workshop','forge','seal','event','potion','gold','shard','card','gear','oil','talent']);
 // The sign's own color, or null for doors that carry no sign.
 export function gateMarkColor(kind){
   if(!marked.has(kind))return null;
@@ -36,8 +36,9 @@ export function drawGateMark(g,d,kind,t){
     g.ball(0,-.035,0,.18,.20,.13,'#abdbbb');g.box(0,.16,0,.13,.12,.13,'#ebcc96');
   }else if(kind==='gold'){
     for(const x of [-.12,.10])g.taper(x,-.08,0,.16,.16,.13,'#e7ba67',8);
-  }else if(kind==='card'){
-    g.box(0,0,0,.31,.45,.06,'#c6b2df');g.beam(-.08,-.07,.045,.08,.07,.045,.02,'#685778');
+  }else if(kind==='shard'||kind==='card'){
+    g.taper(0,-.17,0,.014,.16,.18,'#b9eee3',4);
+    g.taper(0,.05,0,.16,.014,.18,'#fff2aa',4);
   }else if(kind==='gear'){
     g.beam(-.14,-.20,0,.17,.22,0,.044,'#b0dde5');g.beam(-.19,-.05,0,-.015,-.17,0,.038,'#e4ba87');
   }else if(kind==='seal'){

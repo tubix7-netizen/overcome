@@ -233,6 +233,7 @@ export function combatLights(fx,hero,time=0){
   const utility=hero?.utility;
   if(utility?.until>time){
     if(utility.kind==='sword')cast('imbue',hero,.98,2.7,utility.color,.43);
+    else if(utility.kind==='bow')cast('wind',hero,.47,2.8,utility.color,.34);
     else if(utility.radius)cast('field',utility,.38,utility.radius+1,utility.color,.40);
   }
   for(const f of Array.isArray(fx)?fx:[]){
@@ -249,7 +250,9 @@ export function combatLights(fx,hero,time=0){
       continue;
     }
     if(p>.94)continue;
-    if(brightSkills.has(f.type)){
+    if(f.type==='utilityCast'||f.type==='utilityBlock'){
+      cast(f,f,f.mounted?1.75:.79,4+Math.min(scale,3),color,.56*(1-p)**2);
+    }else if(brightSkills.has(f.type)){
       const pulse=f.type==='starfall'||f.type==='eruption'?1-Math.min(1,Math.abs(strikePhase(f,f.type==='starfall'?.73:.17))*1.88):1-p*.82;
       const y=f.type==='starfall'?1.94:f.type==='eruption'?1.24:.67;
       cast(f,f,y,3.65+Math.min(3.3,scale*.95),f.type==='radiance'?'#bfe0ff':color,pulse*(f.type==='summonSeal'?.44:.93));
@@ -374,12 +377,27 @@ function floorMap(c,world,run,left,top,w,h,project){
   const mx=Math.max(...v.map(p=>Math.abs(p[0]))),my=Math.max(...v.map(p=>Math.abs(p[1])));
   const scale=Math.min((w-8)/(2*mx),(h-7)/(2*my));
   const pt=(x,z)=>{const [a,b]=project(x,z);return[left+w*.5+a*scale,top+h*.5+b*scale];};
-  pointPath(c,[pt(-hx,-hz),pt(hx,-hz),pt(hx,hz),pt(-hx,hz)],'#15252c','#8b8876',.9);
-  c.fillStyle='#3e5150';c.beginPath();
+  const edges=world.court?.edges;
+  const outline=edges?.map(({x,z})=>pt(x,z))??[pt(-hx,-hz),pt(hx,-hz),pt(hx,hz),pt(-hx,hz)];
+  pointPath(c,outline,world.wrath?'#291e30':'#1b2c34',world.wrath?'#896477':'#78837b',.8);
+  const floor=c.createLinearGradient(0,top,0,top+h);
+  const tones=world.wrath?['#66515e','#3a2c47']:['#596866','#2e464c'];
+  floor.addColorStop(0,tones[0]);floor.addColorStop(1,tones[1]);
+  c.fillStyle=floor;c.beginPath();
   for(const [x,z,xx,zz] of runs){c.moveTo(...pt(x,z));c.lineTo(...pt(xx,z));c.lineTo(...pt(xx,zz));c.lineTo(...pt(x,zz));c.closePath();}
   c.fill();const village=world.kind==='village';
   if(village){
     line(c,[pt(0,-6.8),pt(0,10.2)],'#746c58',1);line(c,[pt(-12.7,-4.15),pt(12.7,-4.15)],'#746c58',1);
+  }else{
+    for(const pool of world.waterBasins||[]){
+      const {x,z,w,d}=pool;
+      pointPath(c,[pt(x-w/2,z-d/2),pt(x+w/2,z-d/2),pt(x+w/2,z+d/2),pt(x-w/2,z+d/2)],
+        world.wrath?'#63374c':pool.water?.warm?'#516967':'#204f61',world.wrath?'#916273':'#619c9a',.65);
+    }
+    for(const q of world.hazards||[]){
+      const r=q.r??.63;
+      pointPath(c,[pt(q.x-r,q.z),pt(q.x,q.z-r),pt(q.x+r,q.z),pt(q.x,q.z+r)],'#763e48','#f38672',.72);
+    }
   }
   const r=Math.max(2.5,Math.min(5.2,Math.min(w,h)*.051));
   for(const o of world.objects||[]){const [x,y]=pt(o.x,o.z);marker(c,o.type,x,y,r*.93,'#d1bd92');}
@@ -391,6 +409,7 @@ function floorMap(c,world,run,left,top,w,h,project){
       kind==='seal'?(room?.cleared?'#aad0b8':'#ffd580'):
       kind==='pergamum'||kind==='boss'||kind==='mid'?RED:
       kind==='ephesus'||kind==='rest'?CYAN:kind==='elite'?GOLD:'#dccda2';
+    line(c,[pt(d.x-d.dx*1.85,d.z-d.dz*1.85),[x,y]],col,.8);
     marker(c,village?'gate':kind==='normal'?'gate':kind||'gate',x,y,r*1.15,col);
   }
   return {pt,r:r*1.06};
@@ -417,8 +436,8 @@ function graphMap(c,map,left,top,w,h){
   for(const room of map.rooms){
     for(const id of room.neighbors||[]){
       const b=byId.get(id);if(!b||room.id>=id)continue;
-      const highlight=(room===current||b===current);
-      line(c,[node(room),node(b)],highlight?'#d3b679':'#566466',highlight?1.4:1);
+      const highlight=(room===current||b===current),litPath=room.cleared&&b.cleared;
+      line(c,[node(room),node(b)],highlight?'#d3b679':litPath?'#819e97':'#46545a',highlight?1.5:1);
     }
   }
   for(const room of map.rooms){
@@ -453,7 +472,10 @@ export function paintMap(canvas,run,world,hero,cameraDirection){
     layer.width=w;layer.height=h;
     const bg=layer.getContext('2d'),graphW=map?.rooms?.length?Math.round(width*.39):0;
     bg.setTransform(dpr,0,0,dpr,0,0);
-    bg.fillStyle='#15232bdd';bg.fillRect(0,0,width,height);
+    const chart=bg.createLinearGradient(0,0,width,height);
+    chart.addColorStop(0,world.wrath?'#241a29':'#192830');
+    chart.addColorStop(1,world.wrath?'#130f20':'#101c25');
+    bg.fillStyle=chart;bg.fillRect(0,0,width,height);
     const {pt,r}=floorMap(bg,world,run,0,0,width-graphW,height,projection(cameraDirection));
     if(graphW){
       line(bg,[[width-graphW,4],[width-graphW,height-4]],'#4a5351',1);

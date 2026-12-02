@@ -1,4 +1,4 @@
-import {claimFieldGear,ensureGear,rollFieldGear,validGearItem} from './equipment.js';
+import {claimFieldGear,ensureGear,gearQuality,rollFieldGear,validGearItem} from './equipment.js';
 import {preferredFamily} from './gear-builds.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {grantPotion,potions} from './potions.js';
@@ -62,6 +62,11 @@ function queue(room,source,p,drop){
 const alreadyDropped=(room,id)=>room.fieldLootClaims?.includes(id)||room.fieldLoot?.some(drop=>drop.id===id);
 const waitingSaddle=run=>run.map?.rooms.some(r=>r.fieldLoot?.some(drop=>drop.type==='fieldSaddle'));
 const gearReward=(state,random,options)=>({type:'fieldGear',gear:rollFieldGear(state,random,options)});
+function greaterRoll(run,seed,source,quality){
+  const base={rare:.012,epic:.045,legend:.12}[quality]||0;
+  const rate=Math.min(.27,base*(1+.09*(run.clearedChurches?.length||0)+.06*(run.tribulation||0)));
+  return rate>0&&roomRandom(seed,source+' greater affix')()<rate;
+}
 
 export function spawnEnemyLoot(state,room,enemy,point){
   if(state.run.phase!=='combat'||!room||!enemy||!physicalPoint(point)||!rewardKey.test(enemy.rewardKey))return [];
@@ -69,8 +74,11 @@ export function spawnEnemyLoot(state,room,enemy,point){
   if(enemy.falseIncarnation){
     const source='boss:false-incarnation';
     if(alreadyDropped(room,source))return [];
+    const random=roomRandom(seed,source);
+    const quality=gearQuality('mid',random(),run.tribulation);
     const result=run.celestialSaddle
-      ?gearReward(state,roomRandom(seed,source),{quality:'epic',name:'부서진 형상의 잔영',family:preferredFamily(run.weapon)})
+      ?gearReward(state,random,{quality,family:preferredFamily(run.weapon),
+        greater:greaterRoll(run,seed,source,quality)})
       :{type:'fieldSaddle'};
     const dropped=queue(room,source,point,result);
     if(dropped.length&&result.type==='fieldSaddle')run.celestialSaddle=true;
@@ -85,7 +93,10 @@ export function spawnEnemyLoot(state,room,enemy,point){
     const source='boss:'+trophyId;
     if(alreadyDropped(room,source))return [];
     const [name,slot,family,legend]=trophy;
-    return queue(room,source,point,gearReward(state,roomRandom(seed,source),{quality:'legend',family,slot,legend,name}));
+    const random=roomRandom(seed,source);
+    const quality=gearQuality('boss',random(),run.tribulation);
+    return queue(room,source,point,gearReward(state,random,{quality,family,slot,legend,name:quality==='legend'?name:undefined,
+      greater:greaterRoll(run,seed,source,quality)}));
   }
 
   const elite=Boolean(enemy.title)||enemy.boss&&room.kind==='mid';
@@ -97,12 +108,9 @@ export function spawnEnemyLoot(state,room,enemy,point){
   // Unclaimed saddles on the map also suppress that rare roll while exploring.
   if(!marked&&!run.celestialSaddle&&!waitingSaddle(run)&&roll<(elite?.012:.00045))return queue(room,source,point,{type:'fieldSaddle'});
   if(marked||elite||roll<(wisp?.015:.060)){
-    const rarityRoll=random();
-    let quality=elite?(rarityRoll<.08?'set':rarityRoll<.2?'legend':'epic'):
-      marked?(rarityRoll<.18?'epic':'rare'):(rarityRoll<.71?'common':rarityRoll<.94?'rare':'epic');
-    // The final difficulty lift is capped even with all tribulation tiers active.
-    if(run.tribulation&&quality!=='set'&&random()<Math.min(.24,.024*run.tribulation))quality='legend';
-    return queue(room,source,point,gearReward(state,random,{quality,family:marked?preferredFamily(run.weapon):undefined}));
+    const quality=gearQuality(enemy.boss&&room.kind==='mid'?'mid':elite?'elite':marked?'marked':'field',random(),run.tribulation);
+    return queue(room,source,point,gearReward(state,random,{quality,family:marked?preferredFamily(run.weapon):undefined,
+      greater:greaterRoll(run,seed,source,quality)}));
   }
   if(roll<.092&&!wisp)return queue(room,source,point,{type:'fieldGold',amount:1+Math.floor(random()*4)});
   if(roll<.101&&!wisp){
@@ -137,7 +145,9 @@ export function groundLootObjects(state,room){
     if(drop.type==='fieldPotion')label=potions[drop.potion].name;
     if(drop.type==='fieldGold')label='골드 '+drop.amount;
     if(drop.type==='fieldRelic')label=relics[drop.relic][0];
-    return {...drop,label:label+' 줍기',sourceLabel:label,rar:drop.gear?.rar||({fieldSaddle:'legend',fieldRelic:'rare'})[drop.type],
+    const greater=drop.gear?.aff.some(affix=>affix.greater===true);
+    if(greater)label='✦ '+label;
+    return {...drop,label:label+' 줍기',sourceLabel:label,greater,rar:drop.gear?.rar||({fieldSaddle:'legend',fieldRelic:'rare'})[drop.type],
       slot:drop.gear?.slot,weapon:state.run.weapon};
   });
 }

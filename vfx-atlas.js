@@ -12,7 +12,7 @@ const layout = {
   trail:[0,3,1], slash:[1,3,1], bolt:[2,3,1], fan:[3,3,1], comet:[4,3,1], tear:[5,3,1], mote:[6,3,1], lens:[7,3,1],
   seal:[0,4,2], halo:[2,4,2], sun:[4,4,2], rune:[6,4,2],
   chev:[0,6,1], lane:[1,6,1], zone:[2,6,1], warn:[3,6,1], liquid:[4,6,1], spark6:[5,6,1], bubble:[6,6,1], swirl:[7,6,1],
-  waterSheen:[0,7,1], waterRipple:[1,7,1]
+  waterSheen:[0,7,1], waterRipple:[1,7,1], wardPlate:[2,7,1], hourglass:[3,7,1], wardBloom:[4,7,1]
 };
 export const SPRITES = {};
 for (const [name, [c, r, span]] of Object.entries(layout)) {
@@ -279,6 +279,32 @@ function paintFunctions(out) {
     const a = Math.atan2(y,x), d = Math.hypot(x,y)+.023*Math.sin(4*a);
     const arc = gauss(d-.81,.057)*(.42+.58*Math.sin(a+1.30)**2);
     return [arc, arc*.20, 0];
+  });
+  paint(out, 'wardPlate', (x,y) => {
+    const ax=Math.abs(x);
+    const taper=.71*smooth(-.89,-.24,y);
+    const outer=Math.max(ax-taper,y-(.88-.28*ax),-.91-y);
+    const rim=gauss(outer,.042), inside=1-smooth(-.10,.005,outer);
+    const rimInner=gauss(outer+.11,.026)*inside;
+    const crest=Math.max(gauss(x,.025)*(1-smooth(.31,.52,Math.abs(y))),
+      gauss(y-.18,.028)*(1-smooth(.16,.28,ax)));
+    return [.58*rim+.32*rimInner+inside*(.105+.18*crest),.46*gauss(outer,.013)+.24*crest*inside,0];
+  });
+  paint(out, 'hourglass', (x,y) => {
+    const ax=Math.abs(x),ay=Math.abs(y);
+    const bar=gauss(ay-.70,.049)*(1-smooth(.48,.69,ax));
+    const sides=gauss(ax-(.060+.62*ay),.047)*(1-smooth(.63,.72,ay));
+    const sand=gauss(ay-.50,.14)*(1-smooth(.03,.31,ax+.32*Math.max(0,y)));
+    const stream=gauss(x,.043)*(1-smooth(.13,.52,ay));
+    return [bar*.9+sides+sand*.63+stream*.46,bar*.6+sides*.5+stream*.3,0];
+  });
+  paint(out, 'wardBloom', (x,y) => {
+    const a=Math.atan2(y,x), d=Math.hypot(x,y);
+    const petal=.54+.15*Math.cos(5*a);
+    const line=gauss(d-petal,.043), inner=gauss(d-.29,.034);
+    const veins=Math.abs(Math.cos(2.5*a))**52*smooth(.16,.36,d)*(1-smooth(petal-.03,petal+.03,d));
+    const heart=Math.exp(-34*d*d);
+    return [line+.55*inner+.71*veins+.63*heart,.53*line+.64*heart,0];
   });
   paint(out, 'bolt', (x, y) => [gauss(y, .42)+.25*gauss(y, .9), gauss(y, .09), 0]);
   paint(out, 'slash', (x, y) => {
