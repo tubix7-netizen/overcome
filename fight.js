@@ -677,7 +677,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       shoot(hero,a,'hero',13,amount*1.4,6+pattern*1.2,GOLD,'crescent',.78).evolved=evolved;
     }else if(w==='sword'){
       const radius=3.75+pattern*.37;
-      arcStrike(hero,radius,.37,GOLD,{sweep:TAU,weight:1});
+      effect('radiance',hero.x,hero.z,radius,.62,'#d6ecff',{angle:a,evolved});
       blast(hero,radius,amount*1.48,GOLD,.72,null,true);
     }else if(w==='greatsword'&&!i){
       if(rune(0))for(const off of [-.82,.82]){

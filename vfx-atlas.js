@@ -10,7 +10,8 @@ const layout = {
   flame:[0,1,1], feather:[1,1,1], flare:[2,1,1], dot:[3,1,1], shard:[4,1,1], crescent:[5,1,1], ray:[6,1,1], wisp:[7,1,1],
   hex:[0,2,1], snow:[1,2,1], debris:[2,2,1], drop:[3,2,1], cross:[4,2,1], scorch:[5,2,1], petal:[6,2,1], burst:[7,2,1],
   trail:[0,3,1], slash:[1,3,1], bolt:[2,3,1], fan:[3,3,1], comet:[4,3,1], tear:[5,3,1], mote:[6,3,1], lens:[7,3,1],
-  seal:[0,4,2], halo:[2,4,2], sun:[4,4,2], rune:[6,4,2]
+  seal:[0,4,2], halo:[2,4,2], sun:[4,4,2], rune:[6,4,2],
+  chev:[0,6,1], lane:[1,6,1], zone:[2,6,1], warn:[3,6,1], spark6:[5,6,1], bubble:[6,6,1], swirl:[7,6,1]
 };
 export const SPRITES = {};
 for (const [name, [c, r, span]] of Object.entries(layout)) {
@@ -215,6 +216,51 @@ function paintFunctions(out) {
     return [spread*front, gauss(d-.88, .04)*spread, spread*front];
   });
   paint(out, 'trail', (x, y) => [gauss(y, .55), .9*gauss(y, .12), gauss(y, .55)]);
+  paint(out, 'chev', (x, y) => {
+    // A chevron pointing toward +y: two thick strokes meeting at the tip.
+    const ax = Math.abs(x), d = Math.abs((y - .25) + ax*.95)/1.38;
+    const stroke = 1 - smooth(.1, .2, d), span = 1 - smooth(.7, .85, ax);
+    const mask = stroke*span*smooth(-.9, -.7, y);
+    return [mask, .8*(1 - smooth(.02, .09, d))*span, mask];
+  });
+  paint(out, 'lane', (x, y) => {
+    // Across a lane: bright banks at both edges, a faint floor between them.
+    const a = Math.abs(y), edge = Math.exp(-(1 - a)*5.5);
+    const body = .32 + .68*edge;
+    return [body, 0, body];
+  });
+  paint(out, 'zone', (x, y) => {
+    // From a rim (y = +1) toward the center: strong edge, faint rings inside.
+    const v = (1 - y)/2;
+    const body = .3 + .7*Math.exp(-v*6) + .22*gauss(v - .36, .02) + .18*gauss(v - .68, .02);
+    return [body, 0, Math.min(1, body)];
+  });
+  paint(out, 'warn', (x, y) => {
+    // A rounded warning triangle with an exclamation mark cut out of it.
+    const tri = Math.max(Math.abs(x)*1.08 + y*.62 - .62, -y - .62);
+    const mask = 1 - smooth(-.06, .02, tri);
+    const bar = Math.abs(x) < .075 && y > -.22 && y < .34 ? 1 : 0;
+    const dot = Math.hypot(x, y + .42) < .09 ? 1 : 0;
+    const cut = Math.max(bar, dot);
+    return [mask*(1 - cut), (1 - smooth(-.02, .03, Math.abs(tri + .03)))*.7, mask*(1 - cut)];
+  });
+  paint(out, 'spark6', (x, y) => {
+    const d = Math.hypot(x, y), a = Math.atan2(y, x);
+    const rays = Math.pow(Math.abs(Math.cos(3*a)), 60)*Math.pow(clamp01(1 - d), 1.5);
+    return [rays + .5*Math.exp(-10*d*d), Math.exp(-60*d*d) + .4*rays*Math.exp(-3*d), 0];
+  });
+  paint(out, 'bubble', (x, y) => {
+    // A soap-thin sphere: bright rim, clear middle, a highlight up and to the left.
+    const d = Math.hypot(x, y);
+    const rim = Math.pow(smooth(.4, .9, d), 3)*(1 - smooth(.9, .98, d));
+    const spec = Math.exp(-((x + .35)**2 + (y - .4)**2)*40);
+    return [rim + .06*(1 - smooth(.9, .98, d)), spec, rim];
+  });
+  paint(out, 'swirl', (x, y) => {
+    const d = Math.hypot(x, y), a = Math.atan2(y, x);
+    const arm = Math.pow(.5 + .5*Math.cos(3*a + d*7), 6)*Math.pow(clamp01(1 - d), 1.2)*smooth(.05, .25, d);
+    return [arm, .3*arm*arm, arm];
+  });
   paint(out, 'bolt', (x, y) => [gauss(y, .42)+.25*gauss(y, .9), gauss(y, .09), 0]);
   paint(out, 'slash', (x, y) => {
     // y = +1 is the cutting edge; light falls away toward the inner radius.

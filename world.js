@@ -974,17 +974,6 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         renderer.ball(o.x+radius*Math.sin(angle),.12,o.z+radius*Math.cos(angle),.076,.087,.076,glow);
       }
     }
-    for(const l of lightSpots){
-      if(l.extinguished||renderer.inView&&!renderer.inView(l.x,l.z,1.5))continue;
-      const flicker=.09*Math.sin(t*8+l.x)+.035*Math.sin(t*17+l.z);
-      const lean=.046*Math.sin(t*5.2+l.z);
-      renderer.taper(l.x+lean,.91+flicker*.5,l.z,.195,.007,.39+flicker,'#e0814b',8);
-      renderer.taper(l.x-lean*.36,.85+flicker*.24,l.z,.117,.005,.28+flicker,'#ffe4af',8);
-      renderer.taper(l.x-lean*1.2,.837,l.z+.093,.072,.008,.18,'#ffc27b',7);
-      const drift=(t*.63+Math.abs(l.x*.23))%1;
-      const x=l.x+.13*Math.sin(t*2.1+l.z)+drift*.11;
-      renderer.taper(x,1.01+drift*.52,l.z,.027*(1-drift)+.008,0,.08,'#ffd38b',4);
-    }
     for(const pit of pits){
       const wave=.5+.5*Math.sin(t*1.6+pit.z);
       renderer.box(pit.x+.21*Math.sin(t*.85+pit.x),pit.water?-.36:-.48,pit.z+.29*wave,

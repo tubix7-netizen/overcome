@@ -1,18 +1,19 @@
 import {relics,legends,drawRelics} from './treasures.js';
 import {travelMap} from './travel.js';
-import {coinsAt,updateCoins,drawCoins,drawCollect,drawCollectLight,drawGear} from './collection.js';
+import {coinsAt,updateCoins,drawCoins,drawGear} from './collection.js';
 import {createRenderer} from './renderer.js';
 import {fieldFrame,fieldSize} from './field-camera.js';
 import {drawModel} from './models.js';
 import {makeWorld} from './world.js';
 import {drawScenery} from './scenery.js';
 import {createFight} from './fight.js';
-import {drawFx,drawLightFx,drawWarningFill,combatLights,shadow,drawLoot,paintMap,mapDestination,stepFx,drawFxSprites,screenFlash,resetFx,resetCombatLights} from './effects.js';
+import {drawFx,drawTelegraphs,combatLights,shadow,drawLoot,paintMap,mapDestination,stepFx,drawFxSprites,screenFlash,resetFx,resetCombatLights} from './effects.js';
 import {stepAfterimages,drawAfterimages,resetAfterimages} from './afterimage.js';
+import {stepWorldFx,drawWorldSprites} from './world-vfx.js';
 import {introLength,renderIntro} from './cinema.js';
 import {bellLength,renderThirdBell} from './third-bell.js';
 import {endingLength,renderEnding} from './ending.js';
-import {confrontations,drawGateMark,drawHealth} from './direction.js';
+import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.js';
 import {migrateLegacySlots} from './legacy.js';
 import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumePotion,OMENS} from './growth.js';
 import {ensureGear,gearStats,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear} from './equipment.js';
@@ -1033,6 +1034,17 @@ function redraw(dt){
   const motion=reducedMotion.matches?0:1;
   const j=motion*Math.sin(clock*104)*shake;
   const effects=sim.fx,fightTime=sim.elapsed;
+  // Signs over doors and the object the pilgrim can use right now share the light layer.
+  const marks=[];
+  if(place==='church'&&!sim.locked)for(const d of world.doors){
+    const n=r().map?.rooms.find(q=>q.id===d.target),seal=bossSealStatus(s);
+    if(!n)continue;
+    const kind=seal.locked&&n.id===seal.roomId?'seal':(!n.cleared&&n.doorReward)||n.kind,color=gateMarkColor(kind);
+    if(color)marks.push({d,kind,color,x:d.x-d.dx*.5,z:d.z-d.dz*.5});
+  }
+  const focus=mode==='world'&&!pendingPickup?contextualPickup()||contextualAction():null;
+  const scene={hero,drops:ctxObj,coins,shards,bursts:collectBursts,actors,locked:sim.locked,marks,focus,quality:fxQuality};
+  stepWorldFx(world,fightTime,scene);
   stepFx(effects,fightTime,hero,actors,fxQuality);stepAfterimages(fightTime,hero,actors);
   gl.render({...cam,x:cam.x+j*Math.sin(shakeAngle+.38),z:cam.z+j*Math.cos(shakeAngle+.38),size:cam.size-kick*motion,setting:place==='village'?1:world.wrath?3:2,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
     epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);drawScenery(g,world)},g=>{
@@ -1046,10 +1058,7 @@ function redraw(dt){
     if(bossShot>0)confrontations[r().church][3].forEach((role,i)=>{
       const e=world.enemySpawns[i]||{x:i*2,z:-2};npc(g,role,e.x,e.z,i?-.75:.2,clock,0,role==='seer'?1:1.38)
     });
-    if(place==='church'&&!sim.locked)for(const d of world.doors){
-      const n=r().map?.rooms.find(q=>q.id===d.target),seal=bossSealStatus(s);
-      if(n)drawGateMark(g,d,seal.locked&&n.id===seal.roomId?'seal':(!n.cleared&&n.doorReward)||n.kind,clock);
-    }
+    for(const m of marks)drawGateMark(g,m.d,m.kind,clock);
     for(const o of ctxObj){
       if(o.type==='promise'){g.taper(o.x,.145,o.z,.52,.45,.27,'#886e55',8);g.taper(o.x,.30,o.z,.47,.44,.06,'#d4b579',8)}
       if(o.type==='gear')drawGear(g,o,clock);else drawLoot(g,o.x,o.z,o.id,clock);
@@ -1059,17 +1068,17 @@ function redraw(dt){
       shadow(g,a);
       if(a===hero||a.boss||a.title)g.silhouette(a===hero,()=>drawModel(g,a,clock));
       else drawModel(g,a,clock);
-      if(a!==hero&&!a.ally)drawHealth(g,a);
+      if(a!==hero&&!a.ally)drawHealth(g,a,clock);
     }
     for(const shard of shards){
       const y=.24+.075*Math.sin(shard.age*5);
       g.taper(shard.x,y,shard.z,.01,.12,.19,'#7bbac7',4);
       g.taper(shard.x,y+.16,shard.z,.12,.012,.17,'#c9f4ed',4);
     }
-    drawCoins(g,coins);drawCollect(g,collectBursts);
+    drawCoins(g,coins);
     drawFx(g,effects,clock)
-  },g=>{drawLightFx(g,effects);drawCollectLight(g,coins,collectBursts)},g=>drawWarningFill(g,effects),
-    {sprites:b=>drawFxSprites(b,effects,clock,hero),ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns()
+  },null,null,
+    {sprites:b=>{drawWorldSprites(b,world,clock,fightTime,scene);drawTelegraphs(b,effects,clock);drawFxSprites(b,effects,clock,hero)},ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns()
 }
 function loop(ts){
   const dt=Math.min(.055,Math.max(0,(ts-(prev||ts))/1000));prev=ts;

@@ -15,6 +15,8 @@ function shade(hex, coverage) {
   return packColor(c[0]*a, c[1]*a, c[2]*a, a);
 }
 const FIRE = palettes.fire, GOLD = palettes.gold, CYAN = palettes.cyan, VIOLET = palettes.violet, RED = palettes.red;
+// The aureole of the second sword art is dawn light, apart from the gold of a charged swing.
+const DAWN = ['#1d2b4a', '#3f6fb5', '#8ec5ff', '#d6ecff', '#ffffff'];
 const weaponLight = {sword:GOLD, greatsword:FIRE, bow:CYAN, scales:VIOLET, wand:CYAN};
 const isFire = f => /^#ff9/i.test(f.color || '') || /^#ff[89a]/i.test(f.color || '') && f.side !== 'enemy';
 
@@ -153,6 +155,26 @@ function begin(f) {
       } else if ((f.charge || 0) >= 2 || f.dash) {
         ringWave(x, z, .4, r*1.3, pal[2], .25, .8);
       }
+      break;
+    }
+    case 'radiance': {
+      // A saint's halo opens over the pilgrim and a wheel of light blades turns outward.
+      const P = DAWN, y = f.mounted ? 2.9 : 2.05;
+      spawn({x, y, z, size:.7, end:1.9, sprite:'ring', aspect:.34, color:'#fff6d8', to:'#ffcf73', k:1.25, life:.7, fadeIn:.08, fade:1.1, rot:0});
+      spawn({x, y, z, size:1.4, end:2.2, sprite:'glow', aspect:.4, color:'#fff2c8', k:.3, life:.55, fadeIn:.08, rot:0});
+      spawn({x, y:1.1, z, size:2, end:1, sprite:'cross', color:P[4], to:P[2], k:.55, life:.26, fadeIn:.01, rot:0});
+      spawn({x, y:.8, z, size:Math.min(6, r*1.4), end:Math.min(8, r*2), sprite:'sun', color:P[3], to:P[2], k:.24, life:.36, fadeIn:.02, spin:.8});
+      spawn({x, y:.165, z, size:1, end:r*2.15, sprite:'halo', mode:'d', color:P[4], to:P[2], k:.85, life:.55, fadeIn:.02, fade:1.3, spin:1.4});
+      ringWave(x, z, .5, r*2.3, P[2], .4, .9);
+      spawn({x, y:.05, z, size:1.3, end:.5, sprite:'ray', mode:'r', aspect:4.6, color:P[4], to:P[2], k:.3, life:.45, fadeIn:.02, fade:1.4});
+      for (let i = 0; i < 16*budget; i++) {
+        // Sunburst lances race out to the edge of the strike and stop there.
+        const a = i/16*TAU + rand(-.08, .08), speed = r*rand(5.2, 6.2);
+        spawn({x:x+Math.sin(a)*.8, y:rand(.45, .9), z:z+Math.cos(a)*.8, vx:Math.sin(a)*speed, vy:0, vz:Math.cos(a)*speed,
+          life:rand(.26, .34), size:rand(.16, .24), end:.04, sprite:'streak', mode:'s', stretch:.07, color:P[4], to:P[2], k:1.1, drag:6.5});
+      }
+      motes(x, .3, z, 14, {sprite:'spark4', color:P[4], to:P[2], radius:[.5, r*.8], rise:[1.5, 3.5], size:[.2, .34], life:[.5, .8], spin:4, k:.9});
+      flashScreen(P[3], .05);
       break;
     }
     case 'bladeWind': {
@@ -665,12 +687,6 @@ function drawOne(sb, f, t) {
   switch (f.type) {
     case 'slash': slashBand(sb, f); break;
     case 'shock': lightning(sb, f, t); break;
-    case 'ring': {
-      if (f.side === 'enemy') break;
-      const k = .35 + .45*p;
-      sb.decal(x, .16, z, r*2/.82, 'ring', lit(f.color || GOLD[2], k*.8), 0);
-      break;
-    }
     case 'starfall': {
       const remaining = strikePhase(f, .73), after = Math.max(0, -remaining);
       const open = clamp(p*4), close = clamp(1 - after*3.2);
@@ -738,6 +754,20 @@ function drawOne(sb, f, t) {
       break;
     }
     case 'burst': sb.decal(x, .15, z, r*2.4, 'glow', lit(pal[2], .45*(1 - p)**1.5), 0); break;
+    case 'radiance': {
+      // Eight blades of light lengthen and wheel once around the pilgrim.
+      const P = DAWN, grow = 1 - Math.pow(1 - clamp(p*2.2), 3), fade = Math.pow(1 - p, 1.3);
+      const turn = (f.angle || 0) + TAU*.85*(1 - Math.pow(1 - p, 2)), inner = .75, len = .4 + (r - inner - .4)*grow;
+      for (let k = 0; k < 8; k++) {
+        const a = turn + k*TAU/8, dx = Math.sin(a), dz = Math.cos(a), px = Math.cos(a), pz = -Math.sin(a);
+        const cx = x + dx*(inner + len*.5), cz = z + dz*(inner + len*.5), y = .5 + .12*Math.sin(k*1.7);
+        sb.plane(cx, y, cz, dx*len*.5, 0, dz*len*.5, px*.46, .12, pz*.46, 'lens', lit(P[2], .7*fade));
+        sb.plane(cx, y + .01, cz, dx*len*.47, 0, dz*len*.47, px*.16, .04, pz*.16, 'lens', lit(P[4], .9*fade));
+      }
+      sb.decal(x, .15, z, r*2.5, 'glow', lit(P[2], .22*fade), 0);
+      sb.decal(x, .17, z, r*1.25, 'rune', lit(P[3], .45*fade), -t*2.2);
+      break;
+    }
     case 'fire': {
       const flicker = .85 + .15*Math.sin(t*17 + x*3) + .08*Math.sin(t*31 + z);
       sb.decal(x, .15, z, r*2.7, 'glow', lit(FIRE[2], (f.persistent ? .3 : .45*(1 - p))*flicker), 0);

@@ -3,6 +3,7 @@ import {drawArrowModel} from './spell-model.js';
 import {drawFaultModel} from './earth-model.js';
 import {TAU,GOLD,CREAM,CYAN,RED,clamp,sat,splitmix,palettes,colors,point,strokeShape,strikePhase} from './fx-shape.js';
 export {drawFxSprites,stepFx,screenFlash,resetFx} from './skill-vfx.js';
+export {drawTelegraphs} from './telegraph.js';
 // World-space combat cues share the movement plane and the actual hit radii.
 // Opaque geometry here carries the readable silhouettes: warnings, numbers,
 // arrows, ice and stone. Light, sparks and smoke live in skill-vfx.js.
@@ -102,23 +103,6 @@ function slash(g,f){
     quad(g,lipA,lipB,blade(b,rb-wb,-wb*.30),blade(a,ra-wa,-wa*.30),pal[q.p>.64?0:2]);
   }
 }
-const edgeLevels=[1,1,0,0,0,1];
-// A unit ring mesh keeps warning light independent of hazard size.
-function ringMesh(inner,segments){
-  const points=[],levels=[];
-  for(let i=0;i<segments;i++){
-    const a=TAU*i/segments,b=TAU*(i+1)/segments;
-    const outer=point(0,0,0,1,a),next=point(0,0,0,1,b),left=point(0,0,0,inner,a),right=point(0,0,0,inner,b);
-    points.push(outer,next,right,right,left,outer);levels.push(...edgeLevels);
-  }
-  return {points,levels};
-}
-const warningRim=ringMesh(.89,32);
-function halo(g,x,y,z,r,col,power,mesh=warningRim){
-  if(power<=.005||r<=0)return;
-  g.push();g.translate(x,y,z);g.scale(r,1,r);
-  g.glowMesh(mesh.points,mesh.levels,col,power);g.pop();
-}
 function ripple(g,f,t){
   const r=sat(f.radius||.6,.18,6),p=clamp(f.progress),phase=(t*.63+f.x*.21+f.z*.35)%1;
   const isWater=f.type==='water',a=isWater?['#568d9c','#8ac2cf']:['#9c7555','#c89f67'];
@@ -175,101 +159,13 @@ function spell(g,f){
   if(f.type==='arrowfall'){fallingArrows(g,f,p,pal);return}
   if(f.type==='aegis'){g.push();g.translate(f.x,0,f.z);drawAegisModel(g,f.radius,pal,p);g.pop()}
 }
-export function drawWarningFill(g,effects){
-  for(const f of effects){
-    if(f.type==='dangerZone'||f.interruptible){
-      const center=[f.x,.13,f.z],half=f.halfAngle??Math.PI,start=(f.angle||0)-half;
-      const color=f.interruptible?'#47cdb3':'#ea424d';
-      for(let i=0;i<32;i++)tri(g,center,point(f.x,.13,f.z,f.radius,start+2*half*i/32),point(f.x,.13,f.z,f.radius,start+2*half*(i+1)/32),color);
-    }else if(f.type==='dangerLane'){
-      flatLine(g,f.x,f.z,f.x+Math.sin(f.angle)*f.range,f.z+Math.cos(f.angle)*f.range,.13,2*f.radius,'#ea424d');
-    }
-  }
-}
-// Keep the opaque boundary above floor bloom so it retains contrast during a blast.
-const warningHeight=.205;
-function bindingSeal(g,f){
-  const {x,z,radius:r}=f,p=clamp(f.progress),y=warningHeight;
-  arc(g,x,y,z,r,.13,0,TAU,'#245757',32);
-  arc(g,x,y+.003,z,r,.054,0,TAU,'#b1f3d9',32);
-  arc(g,x,y+.008,z,r-.09,.062,-Math.PI/2,-Math.PI/2+TAU*p,'#fff3c5',Math.max(1,Math.ceil(28*p)));
-  for(let i=0;i<4;i++){
-    const a=TAU*i/4,tip=point(x,y+.013,z,r*(.43-.15*p),a);
-    for(const sign of [-1,1]){
-      const end=point(x,y,z,r*.70,a+sign*.30);
-      flatLine(g,tip[0],tip[2],end[0],end[2],y+.013,.065,'#b1f3d9');
-    }
-  }
-}
-function warningGlow(g,f){
-  const {x,z,radius:r}=f,y=warningHeight+.014,a=f.angle||0,power=.14+.12*clamp(f.progress)**2;
-  const color='#ff6465';
-  const edge=(a,b,innerA,innerB)=>g.glowMesh([a,b,innerB,innerB,innerA,a],edgeLevels,color,power);
-  if(f.type==='dangerLane'){
-    const end=point(x,y,z,f.range,a),sideX=Math.cos(a),sideZ=-Math.sin(a);
-    const at=(origin,d)=>[origin[0]+sideX*d,y,origin[2]+sideZ*d];
-    const start=[x,y,z],inside=Math.max(0,r-Math.min(.23,r*.36));
-    for(const sign of [-1,1])edge(at(start,sign*r),at(end,sign*r),at(start,sign*inside),at(end,sign*inside));
-    const back=point(x,y,z,Math.max(0,f.range-.16),a);
-    edge(at(end,-r),at(end,r),at(back,-r),at(back,r));
-    return;
-  }
-  const half=f.halfAngle??Math.PI;
-  if(half>=Math.PI){halo(g,x,y,z,r,color,power,warningRim);return}
-  const start=a-half,end=a+half,steps=20;
-  let outer=point(x,y,z,r,start),inner=point(x,y,z,r*.89,start);
-  for(let i=1;i<=steps;i++){
-    const angle=start+(end-start)*i/steps;
-    const next=point(x,y,z,r,angle),inside=point(x,y,z,r*.89,angle);
-    edge(outer,next,inner,inside);outer=next;inner=inside;
-  }
-  for(const sign of [-1,1]){
-    const angle=a+sign*half,corner=point(x,y,z,r,angle);
-    edge([x,y,z],corner,[x,y,z],point(x,y,z,r,angle-sign*Math.min(half,.10)));
-  }
-}
-function danger(g,f){
-  const {x,z,radius:r}=f,p=clamp(f.progress),y=warningHeight;
-  const core=p>.80?'#f39a97':'#cd676a',ink='#703747';
-  if(f.type==='dangerZone'){
-    if(f.halfAngle<Math.PI){
-      const a=f.angle-f.halfAngle,b=f.angle+f.halfAngle;
-      for(const edge of [a,b])flatLine(g,x,z,x+r*Math.sin(edge),z+r*Math.cos(edge),y,.065,core);
-      arc(g,x,y,z,r,.09,a,b,core,20);
-      arc(g,x,y+.006,z,r-.10,.048,a,a+(b-a)*p,'#ef9293',18);
-      return;
-    }
-    for(let i=0;i<4;i++){
-      const a=i*TAU/4;
-      arc(g,x,y,z,r*.87,.036,a-.15,a+.15,'#be959a',3);
-    }
-    arc(g,x,y,z,r,.17,0,TAU,ink,32);
-    arc(g,x,y+.003,z,r,.085,0,TAU,core,32);
-    arc(g,x,y+.007,z,r-.105,.055,-Math.PI/2,-Math.PI/2+TAU*p,'#ef9293',Math.ceil(24*p)||1);
-    return;
-  }
-  const sx=Math.sin(f.angle),sz=Math.cos(f.angle),tx=x+sx*f.range,tz=z+sz*f.range;
-  const px=sz*r,pz=-sx*r;
-  for(const sign of [-1,1])flatLine(g,x+sign*px,z+sign*pz,tx+sign*px,tz+sign*pz,y,.17,ink);
-  flatLine(g,tx-px,tz-pz,tx+px,tz+pz,y+.005,.038,core);
-  flatLine(g,x+px,z+pz,tx+px,tz+pz,y+.005,.078,core);
-  flatLine(g,x-px,z-pz,tx-px,tz-pz,y+.005,.078,core);
-  const leadX=x+(tx-x)*p,leadZ=z+(tz-z)*p;
-  flatLine(g,leadX-px,leadZ-pz,leadX+px,leadZ+pz,y+.008,.10,'#ef9293');
-}
 const isDanger=f=>f.type==='dangerLane'||f.type==='dangerZone';
 function oneFx(g,f,t){
-  const x=f.x,z=f.z,ang=f.angle||0,r=f.radius||.5,p=clamp(f.progress),col=f.color||GOLD;
+  const x=f.x,z=f.z,ang=f.angle||0,r=f.radius||.5,col=f.color||GOLD;
   if(!Number.isFinite(x)||!Number.isFinite(z))return;
-  if(f.interruptible){bindingSeal(g,f);return}
+  // Warnings and delayed-blast rings are drawn as floor light in telegraph.js.
+  if(f.interruptible)return;
   switch(f.type){
-    case 'dangerLane':case 'dangerZone':danger(g,f);break;
-    case 'ring':{
-      // Outer line holds the exact hazard boundary through the entire warning.
-      arc(g,x,.104,z,r,Math.min(.081,r*.12),0,TAU,col,26);
-      arc(g,x,.110,z,r-.015,.074,-Math.PI/2,-Math.PI/2+TAU*p,'#ffe3ab',Math.max(1,Math.ceil(24*p)));
-      break;
-    }
     case 'eruption': case 'arrowfall': case 'aegis':spell(g,f);break;
     case 'slash':slash(g,f);break;
     case 'bolt':
@@ -333,7 +229,7 @@ function visibleEffects(fx){
   return warnings.concat(attacks.slice(attacks.length-n),details.slice(Math.max(0,details.length-(slots-n))));
 }
 export function drawFx(g,fx,t=0){for(const f of visibleEffects(fx))oneFx(g,f,t);}
-const spells=new Set(['arrowfall','aegis','summonSeal','eruption','judgment','crescent','bladeWind','starfall']);
+const spells=new Set(['arrowfall','aegis','summonSeal','eruption','judgment','crescent','bladeWind','starfall','radiance']);
 const brightSkills=new Set([...spells,'shock','burst']);
 // Effect lights rise fast and fall smoothly, so lamps never pop as the
 // brightest few sources change from frame to frame.
@@ -368,7 +264,7 @@ export function combatLights(fx,hero,time=0){
     if(brightSkills.has(f.type)){
       const pulse=f.type==='starfall'||f.type==='eruption'?1-Math.min(1,Math.abs(strikePhase(f,f.type==='starfall'?.73:.17))*1.88):1-p*.82;
       const y=f.type==='starfall'?1.94:f.type==='eruption'?1.24:.67;
-      cast(f,f,y,3.65+Math.min(3.3,scale*.95),color,pulse*(f.type==='summonSeal'?.44:.93));
+      cast(f,f,y,3.65+Math.min(3.3,scale*.95),f.type==='radiance'?'#bfe0ff':color,pulse*(f.type==='summonSeal'?.44:.93));
     }else if(f.type==='slash'){
       const amid=(f.angle||0)+.42*p*(f.direction||1);
       const swing={x:f.x+Math.sin(amid)*scale*.51,z:f.z+Math.cos(amid)*scale*.51};
@@ -397,13 +293,6 @@ export function combatLights(fx,hero,time=0){
   return lights.sort((a,b)=>score(b)-score(a)).slice(0,6);
 }
 
-export function drawLightFx(g,fx){
-  if(!g.glowMesh)return;
-  for(const f of visibleEffects(fx)){
-    if(isDanger(f))warningGlow(g,f);
-    if(f.interruptible)halo(g,f.x,warningHeight+.02,f.z,f.radius,'#7ef2d5',.42+.25*clamp(f.progress));
-  }
-}
 const itemColors={echo:'#c3a5eb',prism:'#abeee1',cinder:'#ffa46b',white_stone:'#f6efda',wings:'#daeede',fruit:'#e9ab75',manna:'#f3da9e',treasure:GOLD};
 export function drawLoot(g,x,z,id,t=0){
   const key=typeof id==='object'?id.id:id, col=itemColors[key]||GOLD;

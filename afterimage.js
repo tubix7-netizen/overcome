@@ -28,7 +28,7 @@ export function stepAfterimages(time, hero, actors = []) {
     const moved = !heroLast || Math.hypot(hero.x - heroLast.x, hero.z - heroLast.z) > .22 ||
       Math.abs(Math.atan2(Math.sin(hero.angle - heroLast.angle), Math.cos(hero.angle - heroLast.angle))) > .6;
     if ((dashing || skill || heavy) && time >= heroNext && moved) {
-      const tint = dashing && !hero.mounted ? '#a6f2ec' : tints[hero.weapon] || tints.sword;
+      const tint = dashing && !hero.mounted ? '#a6f2ec' : skill && hero.weapon === 'sword' && hero.skillPose === 2 ? '#cfe6ff' : tints[hero.weapon] || tints.sword;
       keep(hero, time, tint, dashing ? .3 : .34, (dashing ? .55 : .45)*(hero.mounted ? .6 : 1));
       heroNext = time + (dashing ? .03 : .05);
       heroLast = {x:hero.x, z:hero.z, angle:hero.angle || 0};

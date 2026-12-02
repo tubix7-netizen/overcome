@@ -11,11 +11,16 @@ export const confrontations={
   babylon:['큰 성 바벨론','이 성의 영광을 보아라. 온 세상이 여기에 무릎 꿇는다.','내 백성아, 그곳에서 나오라.',['harlot']],
   spirit:['범죄한 네 천사','마지막 인을 풀고 이곳까지 왔느냐?','끝까지 이기는 자가 되어라.',['fallen_angel','fallen_angel']]
 };
+const marked=new Set(['boss','elite','mid','rest','treasure','shop','workshop','forge','seal','event','potion','gold','card','gear','oil','talent']);
+// The sign's own color, or null for doors that carry no sign.
+export function gateMarkColor(kind){
+  if(!marked.has(kind))return null;
+  return ['boss','elite','mid'].includes(kind)?'#ff9a7d':kind==='rest'?'#b0e2a5':kind==='shop'||kind==='workshop'||kind==='forge'?'#d8c1f8':'#ffd98a';
+}
 export function drawGateMark(g,d,kind,t){
-  const special=['boss','elite','mid','rest','treasure','shop','workshop','forge','seal','event','potion','gold','card','gear','oil','talent'].includes(kind);
-  if(!special)return;
+  const paint=gateMarkColor(kind);
+  if(!paint)return;
   const danger=['boss','elite','mid'].includes(kind),rest=kind==='rest',shop=kind==='shop'||kind==='workshop'||kind==='forge';
-  const paint=danger?'#ff9a7d':rest?'#b0e2a5':shop?'#d8c1f8':'#ffd98a';
   g.push();g.translate(d.x-d.dx*.50,2.32+.04*Math.sin(t*2.0),d.z-d.dz*.50);
   g.rotateY(.52);g.scale(.9,.9,.9);
   if(kind==='oil'){
@@ -50,9 +55,21 @@ export function drawGateMark(g,d,kind,t){
   }
   g.pop();
 }
-export function drawHealth(g,a){
+// Recent damage lingers as a pale segment that drains after the hit.
+const healthShown=new WeakMap();
+export function drawHealth(g,a,t=0){
   if(a.hp>=a.maxHp||a.hp<=0||!a.maxHp)return;
-  const fill=Math.max(0,Math.min(1,a.hp/a.maxHp)),w=a.boss?1.05:.62;
+  const fill=Math.max(0,Math.min(1,a.hp/a.maxHp)),w=a.boss?1.05:a.title?.78:.62;
+  const shown=healthShown.get(a)||{lag:1,at:t};
+  const dt=Math.max(0,Math.min(.1,t-shown.at));shown.at=t;
+  shown.lag=shown.lag<fill?fill:Math.max(fill,shown.lag-dt*.55*(shown.lag-fill<.02?3:1));
+  healthShown.set(a,shown);
+  const frame=a.title?'#d9b26a':a.boss?'#7a3b3e':'#1d1c27',bar=a.boss?'#ff8a62':a.title?'#e87ad0':'#e5675e';
   g.push();g.translate(a.x,a.boss?3.47*(a.modelScale||1):a.role==='wisp'?.86:a.role==='shade'?1.26:2.53,a.z);g.rotateY(.525);
-  g.box(0,0,0,w+.06,.07,.03,'#262734');g.box((fill-1)*w/2,0,.018,w*fill,.043,.026,a.boss?'#ff9b70':'#e68072');g.pop();
+  g.box(0,0,-.006,w+.1,.105,.024,frame);
+  g.box(0,0,0,w+.04,.066,.03,'#2a2533');
+  if(shown.lag>fill)g.box((fill+shown.lag)*w/2-w/2,0,.012,w*(shown.lag-fill),.046,.026,'#fff0d6');
+  g.box((fill-1)*w/2,0,.016,w*fill,.046,.026,bar);
+  g.box((fill-1)*w/2,.012,.02,w*fill,.014,.026,a.boss?'#ffc2a2':'#ffa59a');
+  g.pop();
 }
