@@ -9,7 +9,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="icon" href="./icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=forge1">
+<link rel="stylesheet" href="style.css?v=visual-dawn1">
 <link rel="stylesheet" href="pilgrimage-economy.css?v=forge1">
 <link rel="stylesheet" href="journey-panels.css?v=atlas12">
 <link rel="stylesheet" href="dialogue-stage.css?v=daybreak7">
@@ -69,7 +69,7 @@
 <div id="vitalsFx" aria-hidden="true" hidden></div>
 <section id="title" aria-label="타이틀">
 <div class="cover" aria-hidden="true">
-<img src="art/pilgrim-gate.webp" alt="" width="1440" height="810" decoding="async" fetchpriority="high">
+<img src="art/pilgrim-dawn.webp" alt="" width="1672" height="941" decoding="async" fetchpriority="high">
 </div>
 <div class="title-vignette"></div>
 <div class="title-framing" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -88,8 +88,11 @@
 <div class="hero-status"><div class="location-line"><small class="location-gem" aria-hidden="true">◆</small><strong id="area"></strong></div>
 <div class="hp-line"><div class="health-meter"><i id="hpFill"></i></div><span id="hpText"></span><small id="criticalHp" role="status" hidden>위험</small></div>
 <div id="manaLine" class="mana-line" hidden><div id="manaMeter" class="mana-meter" role="meter" aria-label="마나" aria-valuemin="0"><i id="manaFill"></i></div><span id="manaText"></span></div><span id="status"></span>
-<div id="bossVital" hidden aria-hidden="true"><i></i></div></div>
-<div id="guidance"><p id="objective"></p></div>
+</div>
+<div id="guidance">
+<div id="bossPlate" hidden><div id="bossIdentity"><strong id="bossTitle"></strong><span id="bossPhase"></span></div>
+<div id="bossVital" role="meter" aria-label="보스 생명" aria-valuemin="0"><i></i></div></div>
+<p id="objective"></p></div>
 <div class="navigation"><canvas id="mapMini" width="116" height="80" role="button" tabindex="0" aria-label="지도 펼치기"></canvas>
 <button id="bag" class="screen-action" aria-label="인벤토리" title="인벤토리"><svg class="icon"><use href="#ico-slots"/></svg></button>
 <button id="pause" class="screen-action" aria-label="일시 정지"><svg class="icon"><use href="#ico-pause"/></svg></button></div>
@@ -131,39 +134,39 @@ document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='En
     "./afterimage.js": "./afterimage.js?v=atlas12",
     "./antipas-geometry.js": "./antipas-geometry.js?v=atlas12",
     "./antipas-record.js": "./antipas-record.js?v=atlas12",
-    "./arts.js": "./arts.js?v=loom3",
+    "./arts.js": "./arts.js?v=pilgrimage-balance1",
     "./bazaar-art.js": "./bazaar-art.js?v=atlas12",
     "./biblical-loot.js": "./biblical-loot.js?v=loom3",
-    "./boss-moves.js": "./boss-moves.js?v=atlas12",
-    "./travel.js": "./travel.js?v=clearfield1",
+    "./boss-moves.js": "./boss-moves.js?v=pilgrimage-balance1",
+    "./travel.js": "./travel.js?v=route-map1",
     "./campaign.js": "./campaign.js?v=atlas12",
     "./campaign.js?v=krv1961": "./campaign.js?v=atlas12",
     "./church-environment.js": "./church-environment.js?v=atlas12",
     "./church-geometry.js": "./church-geometry.js?v=atlas12",
-    "./collection.js": "./collection.js?v=loom3",
+    "./collection.js": "./collection.js?v=pilgrimage-balance1",
     "./combat-builds.js": "./combat-builds.js?v=atlas12",
     "./dialogue-stage.js": "./dialogue-stage.js?v=atlas12",
     "./direction.js": "./direction.js?v=atlas12",
-    "./effects.js": "./effects.js?v=rise1",
-    "./encounters.js": "./encounters.js?v=forge1",
-    "./equipment.js": "./equipment.js?v=forge1",
+    "./effects.js": "./effects.js?v=route-map1",
+    "./encounters.js": "./encounters.js?v=pilgrimage-balance1",
+    "./equipment.js": "./equipment.js?v=pilgrimage-balance1",
     "./field-enemies.js": "./field-enemies.js?v=forge1",
-    "./fight.js": "./fight.js?v=forge1",
-    "./first-guide.js": "./first-guide.js?v=clearfield1",
+    "./fight.js": "./fight.js?v=pilgrimage-balance1",
+    "./first-guide.js": "./first-guide.js?v=pilgrimage-balance1",
     "./gear-builds.js": "./gear-builds.js?v=atlas12",
-    "./growth.js": "./growth.js?v=atlas12",
+    "./growth.js": "./growth.js?v=pilgrimage-balance1",
     "./hidden-missions.js": "./hidden-missions.js?v=loom3",
     "./hunt.js": "./hunt.js?v=atlas12",
     "./inventory-menu.js": "./inventory-menu.js?v=atlas12",
     "./item-lore.js": "./item-lore.js?v=atlas12",
     "./journey-panels.js": "./journey-panels.js?v=atlas12",
-    "./journey.js": "./journey.js?v=forge1",
+    "./journey.js": "./journey.js?v=pilgrimage-balance1",
     "./landscape.js": "./landscape.js?v=rise1",
     "./loot.js": "./loot.js?v=forge1",
     "./major-graces.js": "./major-graces.js?v=atlas12",
     "./models.js": "./models.js?v=atlas12",
     "./pergamum-trial.js": "./pergamum-trial.js?v=loom3",
-    "./pilgrimage-economy.js": "./pilgrimage-economy.js?v=atlas12",
+    "./pilgrimage-economy.js": "./pilgrimage-economy.js?v=pilgrimage-balance1",
     "./pilgrimage-market.js": "./pilgrimage-market.js?v=forge1",
     "./portrait.js": "./portrait.js?v=atlas12",
     "./potions.js": "./potions.js?v=atlas12",
@@ -171,21 +174,22 @@ document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='En
     "./reward-icons.js": "./reward-icons.js?v=loom3",
     "./scenery.js": "./scenery.js?v=atlas12",
     "./scripture.js": "./scripture.js?v=rise1",
-    "./sculpt.js": "./sculpt.js?v=atlas12",
+    "./sculpt.js": "./sculpt.js?v=visual-dawn1",
     "./sealed-chest.js": "./sealed-chest.js?v=atlas12",
-    "./service-route.js": "./service-route.js?v=atlas12",
-    "./skill-vfx.js": "./skill-vfx.js?v=clearfield1",
+    "./service-route.js": "./service-route.js?v=route-map1",
+    "./skill-vfx.js": "./skill-vfx.js?v=visual-dawn1",
     "./sound.js": "./sound.js?v=score2",
-    "./telegraph.js": "./telegraph.js?v=clearfield1",
+    "./telegraph.js": "./telegraph.js?v=visual-dawn1",
     "./treasures.js": "./treasures.js?v=atlas12",
     "./utility-vfx.js": "./utility-vfx.js?v=clearfield1",
     "./vfx-atlas.js": "./vfx-atlas.js?v=clearfield1",
     "./world-vfx.js": "./world-vfx.js?v=clearfield1",
-    "./world.js": "./world.js?v=clearfield1",
+    "./visual-meshes.js": "./visual-meshes.js?v=visual-dawn1",
+    "./world.js": "./world.js?v=visual-dawn1",
     "./ground-cues.js": "./ground-cues.js?v=clearfield1",
     "./reactions.js": "./reactions.js?v=clearfield1"
   }
 }
 </script>
-<script type="module" src="./app.js?v=forge1"></script>
+<script type="module" src="./app.js?v=visual-dawn1"></script>
 </body></html>

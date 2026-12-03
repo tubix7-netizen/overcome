@@ -38,7 +38,7 @@ const fruitRank=(run,id)=>(run.graces||[]).filter(value=>value===id).length;
 const gifts=new Map(GRACES.map(g=>[g.id,g]));
 const nonnegative=n=>Math.max(0,Math.floor(Number(n)||0));
 const rank=(state,id)=>Math.min(UPGRADES.find(u=>u.id===id)?.max||0,nonnegative(state.upgrades?.[id]));
-const xpGoal=level=>level===1?9:Math.min(54,18+8*(level-1))+Math.min(96,Math.max(0,level-8)*6);
+const xpGoal=level=>240+Math.min(18,level-1)*76;
 const roomStudyBonus=10;
 export const OMENS={
   fire_rain:{name:'불비',description:'타오르는 바닥이 나타납니다.'},
@@ -112,6 +112,7 @@ export function grantExperience(state,amount){
   const run=state.run;
   if(!(amount>0))return;
   run.graceSeed??=Math.random().toString(36).slice(2);
+  run.nextXp=xpGoal(run.level);
   run.xp+=amount;
   while(run.xp>=run.nextXp){
     run.xp-=run.nextXp;run.level++;run.nextXp=xpGoal(run.level);run.gracePending++;

@@ -6,6 +6,7 @@ import {convertLegacySlot,importBackup,exportBackup} from '../legacy.js';
 import {buyOffer,claimLoot,compareGear,earnLoot,ensureGear,equipItem,gearStats,inventoryItems,sellItem,shopOffers,upgradeItem,upgradePreview,workshopOffers} from '../equipment.js';
 import {bladeReach,fullChargeSeconds,skillCooldownSeconds,gearFamilies,preferredFamily} from '../gear-builds.js';
 import {growthHero,upgradeOptions,buyUpgrade} from '../growth.js';
+import {pathToService} from '../service-route.js';
 
 const close=(a,b)=>assert(Math.abs(a-b)<1e-6,`${a} != ${b}`);
 const arena={canWalk:()=>true,hazards:[],enemySpawns:[]};
@@ -38,7 +39,9 @@ function randomSeed(n){return ()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/2**
 function visitMerchant(s){
   assert(startChurch(s,'ephesus',()=>.21));
   assert.deepEqual(shopOffers(s),[]);
-  for(const id of [1,2,3,7]){
+  const route=pathToService(s.run.map,'shop');
+  assert(route);
+  for(const id of route.path.slice(1)){
     assert(visitRoom(s,id));
     if(s.run.phase==='combat')assert(clearRoom(s,s.run.hp));
   }

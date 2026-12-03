@@ -66,13 +66,13 @@ export function campWarmth(camp){
 }
 
 export function campRecovery(maxHp,hits) {
-  return Math.ceil(maxHp*(25+10*hits)/100);
+  return Math.ceil(maxHp*(65+10*hits)/100);
 }
 
 export function campBenefits(maxHp,hits,choice) {
   return {
-    heal:campRecovery(maxHp,choice==='provision'?0:hits),
-    dust:choice==='provision'?hits:0,
-    ward:hits===campRounds||(choice==='provision'&&hits>=2)
+    heal:choice==='provision'?Math.ceil(maxHp*(55+5*hits)/100):campRecovery(maxHp,hits),
+    dust:choice==='provision'&&hits>0?2+hits:0,
+    ward:choice==='rest'||hits>=2
   };
 }

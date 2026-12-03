@@ -1543,7 +1543,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     e.aim=(beat.retarget?facing(origin,hero):cast.angle)+(beat.turn||0);
     e.angle=e.aim;e.combo=(e.actions+cast.index-1)%3+1;
     cast.beat=beat;
-    cast.shapes=bossShapes(beat,origin,cast.mark,e.aim,cast.projection ? .085 : e.radius,
+    const mark=beat.kind==='refuge'?{x:hero.x,z:hero.z}:cast.mark;
+    cast.shapes=bossShapes(beat,origin,mark,e.aim,cast.projection ? .085 : e.radius,
       hero.radius,dangerLane,walkable,freeLine);
     if(beat.kind==='shatter'){
       cast.anchors=bossSealPoints(beat,cast.mark,e.aim,walkable,freeLine).map(point=>{
@@ -1558,19 +1559,22 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const pace=e.stage>=3?.79:e.stage===2?.90:1;
     e.windDuration=beat.kind==='shatter'
       ?Math.max(1.58,beat.wind*bossRules.pace)
-      :Math.max(repositioned ? .95 : .68,e.wind*beat.wind*pace*bossRules.pace);
+      :Math.max(beat.kind==='refuge'?beat.wind:repositioned?.95:.68,e.wind*beat.wind*pace*bossRules.pace);
     e.windLeft=e.windDuration;e.windup=0;
-    cue(['bolt','beam','summon','shatter'].includes(beat.kind)?'warning':'windup',.64,origin,e.aim,beat.kind);
+    cue(['bolt','beam','refuge','summon','shatter'].includes(beat.kind)?'warning':'windup',.64,origin,e.aim,beat.kind);
   }
   function finishBossBeat(e){
     const cast=e.cast;
     if(++cast.index<cast.move.beats.length){prepareBossBeat(e);return}
     clearBossCast(e);
     e.recover=e.recovery*(precisionFinal && !cast.clean ? .72 : 1)*(e.stage>=3?.78:e.stage===2?.88:1);
-    if(cast.clean&&cast.engaged&&cast.move.opening){
+    const challenge=cast.move.beats.some(beat=>beat.counterOnly||beat.kind==='refuge');
+    const answered=cast.parried||cast.refuges>=2;
+    if(cast.engaged&&cast.move.opening&&(challenge?answered:cast.clean)){
       e.exposedUntil=Math.max(e.exposedUntil||0,time+cast.move.opening);
       ring(e,e.radius*1.9,TEAL,.55);
-      recoverMana(4);
+      recoverMana(answered?12:4);
+      if(answered)effect('text',e.x,e.z,1,.88,TEAL,{text:cast.parried?'응징탄 되받기 · 빈틈':'두 표식 통과 · 빈틈'});
     }
     completePattern(e,cast);
   }
@@ -1593,7 +1597,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     for(const p of shapes){
       if(beat.kind==='bolt'){
-        const shot=shoot(p,p.angle,'enemy',beat.speed,e.damage,p.range,e.role==='sin'?VIOLET:RED);
+        const shot=shoot(p,p.angle,'enemy',beat.speed,e.damage,p.range,beat.counterOnly?GOLD:e.role==='sin'?VIOLET:RED);
         shot.cast=cast;shot.lane=p;
       }else if(beat.kind==='rush'){
         cast.travel=0;cast.rushHit=false;
@@ -1620,6 +1624,15 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
           }
         }
         for(const anchor of anchors)anchor.hp=0;
+      }else if(beat.kind==='refuge'){
+        if(dist(p,hero)<=p.radius){
+          cast.refuges=(cast.refuges||0)+1;
+          ring(p,p.radius,TEAL,.36);cue('block',.75,p);
+        }else{
+          cast.clean=false;
+          ring(hero,1.15,RED,.36,'enemy');
+          damageHero(e.damage*.72,false,facing(origin,hero),2.0);
+        }
       }else if(beat.kind==='summon'){
         if(dist(p,hero)<=p.radius&&freeLine(p,hero)){
           effect('block',p.x,p.z,p.radius,.36,TEAL);cue('block',.85,p);
@@ -1964,6 +1977,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         const returnAngle=p.angle+Math.PI;
         if(time<=deflectUntil&&Math.abs(delta(dashAngle,returnAngle))<=Math.PI/3){
           deflectUntil=-1;
+          if(p.cast?.beat.counterOnly)p.cast.parried=true;
           Object.assign(p,{
             side:'hero',deflected:true,color:TEAL,lane:null,cast:null,
             angle:returnAngle,speed:13,damage:p.damage*2,travel:0
@@ -2156,7 +2170,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     },
     hud(){
       const boss=locked&&enemies.find(e=>e.boss&&e.hp>0);
-      const tells=enemies.filter(e=>e.hp>0&&e.cast&&(e.windLeft>0||e.cast.motion)&&e.cast.shapes.length);
+      const tells=enemies.filter(e=>e.hp>0&&e.cast&&(e.windLeft>0||e.cast.motion||e.cast.beat.counterOnly)&&e.cast.shapes.length);
       const tell=tells.find(e=>e.cast.beat.kind==='summon')||tells.sort((a,b)=>a.windLeft-b.windLeft)[0];
       const loadout=combatLoadout(hero);
       return {linkHint:locked&&armedLink?.until>time?armedLink.link.name+' · '+armedLink.link.next+' '+Math.ceil(armedLink.until-time)+'초':'',bossTell:tell?bossTell(tell):'',stage:boss?.stage||1,poise:Math.floor(boss?.poise||0),lamp:!!sanctuary,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,

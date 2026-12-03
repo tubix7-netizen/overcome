@@ -225,7 +225,6 @@ function makeMap(rank, seed) {
   const sealRoomId=spine[Math.max(join,2+Math.floor(random()*2))];
   kinds.set(sealRoomId,'elite');
   if(rank>0)kinds.set(spine[5],'mid');
-  if(random()<.32&&!kinds.has(spine[4]))kinds.set(spine[4],'event');
   const pool=shuffle([...graph.keys()].filter(id=>!kinds.has(id)&&!spine.includes(id)),random);
   function place(kind, condition) {
     if (!pool.length) return;
@@ -235,24 +234,25 @@ function makeMap(rank, seed) {
     return id;
   }
   const depth = id => id % 4 + Math.floor(id / 4);
-  if(random()<.54)place('event', id => depth(id) >= 2);
-  place('rest', id => depth(id) >= 3);
-  place('treasure', id => depth(id) >= 2);
   place('shop', id => depth(id) >= 2);
   place('workshop', id => depth(id) >= 2);
-  const eventDeck=shuffle(encounterIds.filter(id=>!encounterDetails(id).rare),random);
-  const rareRandom=roomRandom(seed,'special events');
+  // Every map offers a detour, with no fixed room type. Extra detours share the map's spare branches.
+  const detour=roomRandom(seed,'special room count');
+  const extra=detour();
+  const specialCount=extra<.09?3:extra<.35?2:1;
+  const specialKinds=shuffle(['event','rest','treasure'],detour);
+  for(const kind of specialKinds.slice(0,specialCount)){
+    place(kind,id=>depth(id)>=(kind==='rest'?3:2));
+  }
+  const eventDeck=encounterIds.filter(id=>!encounterDetails(id).rare);
   const rareDeck=encounterIds.filter(id=>encounterDetails(id).rare);
-  const detour=roomRandom(seed,'secluded encounter');
-  const hiddenEvent=pool.length&&detour()<.08?place('event',id=>depth(id)>=3):null;
-  let rarePlaced=false;
+  const eventRandom=roomRandom(seed,'special events');
   const rooms=[...graph.keys()].sort((a,b)=>a-b).map(id=>{
     const kind=kinds.get(id)||'normal';
     let event;
     if(kind==='event'){
-      const rare=hiddenEvent!==null?id===hiddenEvent:!rarePlaced&&rareRandom()<.16;
-      if(rare)rarePlaced=true;
-      event={id:rare?rareDeck[Math.floor(rareRandom()*rareDeck.length)]:eventDeck.pop(),status:'ready'};
+      const deck=eventRandom()<.52?rareDeck:eventDeck;
+      event={id:deck[Math.floor(eventRandom()*deck.length)],status:'ready'};
     }
     return {
       id,x:id%4,y:Math.floor(id/4),kind,omen:rollOmen(kind,random),

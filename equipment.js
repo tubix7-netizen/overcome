@@ -1,5 +1,5 @@
 import {pilgrimBuild} from './campaign.js';
-import {legends,relics,drawRelic} from './treasures.js';
+import {legends,relics,drawRelic,stockRelicChest,claimRelicChest} from './treasures.js';
 import {grantPotion,potions} from './potions.js';
 import {equipmentLore,familyLore,setLore,sourceNote,supplyLore,trophyFromName,trophyLore} from './item-lore.js';
 import {roomRandom} from './pilgrimage-economy.js';
@@ -359,6 +359,20 @@ export function rollFieldGear(state,random,{quality,family,slot,legend,name,trop
   }else if(name)item.name=name;
   return item;
 }
+export function claimTreasureRoom(state,room){
+  if(room?.kind!=='treasure'||!room.offeringAvailable)return null;
+  const run=ensureGear(state),random=roomRandom(room.layoutSeed??run.map?.seed,'treasure room reward');
+  const quality=random()<Math.min(.3,.16+.014*(run.tribulation||0))?'legend':'epic';
+  const gear=rollFieldGear(state,random,{quality,family:preferredFamily(run.weapon),greater:random()<.25});
+  const gold=75+(run.items?.includes('pearl')?20:0);
+  stockRelicChest(run,room,random);
+  const relic=claimRelicChest(run,room);
+  run.gold+=gold;
+  room.offeringAvailable=false;
+  room.gearClaimed=true;
+  return {item:claimFieldGear(state,gear),relic:relic?.id,gold:gold+(relic?.gold||0)};
+}
+
 // Event gear reaches the same inventory/drop pipeline as combat gear.
 export function grantEventGear(state,room,quality,{defer=false,slot,greater=false,name}={}){
   const run=ensureGear(state);

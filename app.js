@@ -4,7 +4,7 @@ import {pathToService} from './service-route.js';
 import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest} from './treasures.js';
 import {relicIcon,gearIcon,abilityIcon,skillArt} from './reward-icons.js';
 import {travelMap} from './travel.js';
-import {coinsAt,updateCoins,drawCoins,drawGear,drawChest,drawFieldLoot} from './collection.js';
+import {coinsAt,updateCoins,pullFieldGold,drawCoins,drawGear,drawChest,drawFieldLoot} from './collection.js';
 import {createRenderer} from './renderer.js';
 import {fieldFrame,fieldSize} from './field-camera.js';
 import {drawModel} from './models.js';
@@ -23,7 +23,7 @@ import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.
 import {migrateLegacySlots} from './legacy.js';
 import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,OMENS} from './growth.js';
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
-import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost} from './equipment.js';
+import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,claimTreasureRoom,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost} from './equipment.js';
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
 import {skillCost} from './combat-builds.js';
@@ -80,6 +80,7 @@ let shards=[],lootSlow=0;
 let frameCost=1/60,fxQuality=1;
 const renderScales=[1,.88,.75,.64];
 let renderLevel=0,slowRender=0,fastRender=0;
+const goldFlights=new Map();
 let coins=[],collectBursts=[],pendingPickup=null,pickupQueue=[],fieldChanged=false;
 let trial=null;
 let interactionPress=null,bridgeMapOpened=false;
@@ -242,7 +243,7 @@ function guide(ret){
   for(const [heading,copy] of [
     ['이동과 대시','왼쪽 화면을 누르고 밀어 이동하세요. 이동기 버튼을 짧게 누르면 대시하고 길게 누르면 달립니다. 날아오는 탄환을 향해 대시하면 되받을 수 있습니다.'],
     ['기본 공격과 고유기','공격 버튼을 짧게 누르면 베고, 길게 눌렀다 놓으면 3단계까지 모아칩니다. 회복 동작이 끝나기 직전에 다시 눌러 연계하세요. 고유기에 마나를 쓰고, 명중과 되받아치기로 회복합니다.'],
-    ['은사와 각성','레벨업하거나 중간보스 이상을 쓰러뜨리면 은사 카드를 고릅니다. 첫 카드에서 공격 고유기를, 레벨 3부터 유틸기를 해금할 수 있습니다. 전투 각성은 대시·유틸기·최대 모아치기·정확한 회피에 새로운 동작을 더합니다.'],
+    ['은사와 각성','레벨업하거나 중간보스 이상을 쓰러뜨리면 은사 카드를 고릅니다. 첫 카드에서 공격 고유기를, 첫 교회 정화 후 또는 레벨 3부터 유틸기를 해금할 수 있습니다. 전투 각성은 대시·유틸기·최대 모아치기·정확한 회피에 새로운 동작을 더합니다.'],
     ['원소 반응','서리에 언 적을 번개로 치면 깨뜨림(피해 60% 증가), 불로 녹이면 녹아내림(잠시 약점 노출)이 일어납니다. 불에 그을린 적이 쓰러지면 불길이 이웃에게 번집니다.'],
     ['빌드와 파밍','브살렐의 공방에서 전설 장비를 분해하면 그 능력이 추출됩니다. 추출한 능력은 정금 6개로 일반·희귀·영웅 장비에 새길 수 있고, 옵션 하나는 정금으로 다시 재련할 수 있습니다. 보스마다 이름 붙은 전리품이 있으며 얻지 못할수록 다음 확률이 오릅니다. 환난 단계가 높을수록 희귀한 장비가 잘 나옵니다.'],
     ['순례와 전리품','동쪽 다리를 건너 교회를 고르세요. 열린 문은 걸어서 지나갑니다. 일반 장비·골드·물약·빛 조각은 가까이 가면 줍습니다. 희귀 이상은 줍기 버튼을 누르고, 봉인 상자는 가까이서 살펴보세요. 가방에서 물약 퀵슬롯을 고를 수 있습니다.']
@@ -453,7 +454,7 @@ function safePoint(w,base,angle=0,distance=0){
   }return w.spawn
 }
 function scene(w,where,kind,pos,face=0,training=false){
-  bridgeMapOpened=false;
+  bridgeMapOpened=false;goldFlights.clear();
   world=w;place=where;practice=training;bossShot=0;epoch++;resetFx();resetCombatLights();resetAfterimages();doorGrace=.36;pendingPickup=null;pickupQueue=[];collectBursts=[];coins=[];shards=[];lootSlow=0;fieldChanged=false;hero=makeHero(pos||world.spawn);hero.angle=face;
   if(training){hero.hp=trial?.hp??hero.maxHp;hero.mana=undefined;hero.mountCharge=hero.mountUnlocked?100:0}
   const campaignRoom=where==='church'&&!training;
@@ -745,12 +746,25 @@ function approachBridge(){
 function openTravel(){
   if(r().phase==='complete'){toast('기록대에서 다음 여정을 시작할 수 있습니다.');return}
   const allowed=availableAreas(s);
-  const status=id=>r().map&&r().church===id?'active':allowed.includes(id)?(r().clearedChurches.includes(id)?'revisit':'open'):r().clearedChurches.includes(id)?'cleared':'sealed';
+  const run=r();
+  const stops=Object.fromEntries(CHURCH_IDS.map(id=>{
+    const cleared=run.clearedChurches.includes(id);
+    const state=run.map&&run.church===id?'active':allowed.includes(id)?(cleared?'revisit':'open'):cleared?'cleared':'sealed';
+    const gifts=PROMISES[id].map(gift=>({...gift,owned:s.promises.includes(gift.id)}));
+    return [id,{state,gifts}];
+  }));
   panel('로마령 아시아','일곱 교회 순례 지도','',returnWorld,'travel');
-  $('panelBody').append(travelMap(churchNames,status,id=>{
-    if(status(id)==='cleared'){toast(churchNames[id]+' 정화를 마쳤습니다.');return}
-    confirmTravel(id,openTravel);
-  },id=>churchBlessings(s,id).length,id=>PROMISES[id].length,r().clearedChurches.length));
+  $('panelBody').append(travelMap(CAMPAIGN,stops,id=>{unlockSound();sound('interact');enterTravel(id)},run.clearedChurches.length,run.clearedChurches.length>=3));
+}
+function enterTravel(target){
+  const resuming=r().map&&r().church===target;
+  if((r().map&&!resuming)||(!resuming&&!availableAreas(s).includes(target)))return;
+  fade(()=>{
+    rememberCombatResources();
+    if(!r().map&&!startChurch(s,target)){returnWorld();return}
+    r().visitingVillage=false;save();
+    loadRoom(null,!resuming);sound('travel');
+  });
 }
 function confirmTravel(target,backTo){
   const name=churchNames[target],resuming=r().map&&r().church===target;
@@ -761,23 +775,7 @@ function confirmTravel(target,backTo){
     hint.textContent='교회의 복 '+churchBlessings(s).length+' / 12 · 여덟 번째 복부터 하나마다 마지막 세 지역의 보스에게 주는 피해가 4% 증가합니다.';
     $('panelBody').append(hint);
   }
-  const churchIndex=CHURCH_IDS.indexOf(target);
-  if(churchIndex>=0){
-    const preview=document.createElement('div');
-    preview.className='court-preview';preview.setAttribute('aria-hidden','true');
-    const wrath=r().clearedChurches.length>=3;
-    preview.style.backgroundPosition=(wrath?'100%':'0%')+' '+(100*churchIndex/(CHURCH_IDS.length-1))+'%';
-    $('panelBody').prepend(preview);
-    const list=document.createElement('p');list.className='travel-gifts';
-    list.textContent=PROMISES[target].map(g=>(s.promises.includes(g.id)?'✦ ':'◇ ')+g.label).join('　');
-    $('panelBody').append(list);
-  }
-  action('입장하기',()=>fade(()=>{
-    rememberCombatResources();
-    if(!r().map&&!startChurch(s,target)){returnWorld();return}
-    r().visitingVillage=false;save();
-    loadRoom(null,!resuming);sound('travel');
-  }));
+  action('입장하기',()=>enterTravel(target));
   action('돌아가기',backTo,'secondary');
 }
 function startCoins(){
@@ -822,7 +820,14 @@ function stepShards(dt){
 }
 function stepCollection(dt){
   stepShards(dt);
-  const automatic=ctxObj.filter(o=>autoFieldDrop(o)&&dist(o,hero)<1.22);
+  const automatic=ctxObj.filter(o=>{
+    if(o.type!=='fieldGold')return autoFieldDrop(o)&&dist(o,hero)<1.22;
+    const flight=pullFieldGold(o,hero,dt);
+    if(!flight)return false;
+    Object.assign(o,flight);
+    goldFlights.set(o.id,flight);
+    return flight.caught;
+  });
   for(const drop of automatic)pickupField(drop,true);
   if(automatic.length)updateFieldLoot();
   if(!pendingPickup){
@@ -863,6 +868,7 @@ function relicChestAt(q,anchor=q.dropAnchor||world.spawn){
 function ensureDrops(){
   if(place!=='church'||practice)return [];
   const q=here(),out=groundLootObjects(s,q);
+  for(const drop of out)if(drop.type==='fieldGold')Object.assign(drop,goldFlights.get(drop.id));
   const anchor=q.dropAnchor||world.spawn;
   if(q.wingDrop&&!r().wings)out.push({...safePoint(world,anchor,-1.5,.85),type:'wing',id:'wings',label:'독수리 날개 줍기'});
   if(q.kind!=='treasure'&&hasRelicChest(q))out.push(relicChestAt(q,anchor));
@@ -917,6 +923,7 @@ function updateFieldLoot(){
 function pickupField(object,automatic=false){
   const reward=claimGroundLoot(s,here(),object.id);
   if(!reward)return;
+  goldFlights.delete(object.id);
   fieldChanged=true;
   collectBurst(object,object.rar==='legend'||object.greater?'event':'pickup');
   if(reward.type==='fieldSaddle'){
@@ -1074,20 +1081,19 @@ function beginChest(o){
 function openRewardChest(o){
   const q=here();
   if(!q||!visibleObject(o))return;
-  let item;
-  if(o.type==='treasure'&&q.offeringAvailable){
-    q.offeringAvailable=false;q.dropAnchor={x:o.x,z:o.z};
-    const relic=stockRelicChest(r(),q,Math.random,false);
-    earnLoot(s,q,{deferItem:true,deferGold:true,skipItem:relic});
-    if(!relic)item=claimLoot(s,q);
-    if(r().items?.includes('pearl'))q.goldDrop=(q.goldDrop||0)+20;
-    startCoins();
-  }
-  const relic=claimRelicChest(r(),q);
+  const treasure=o.type==='treasure'?claimTreasureRoom(s,q):null;
+  const relic=treasure?null:claimRelicChest(r(),q);
+  if(!treasure&&!relic)return;
   hero.items=r().items||[];
-  collectBurst(o,'event');save();setupSigns();dropCue(item);
+  collectBurst(o,'event');save();setupSigns();dropCue(treasure?.item);
   redraw(0);
-  if(item){comparePickup(item);return}
+  if(treasure){
+    comparePickup(treasure.item);
+    const reward=document.createElement('p');
+    reward.textContent='함께 획득 · 골드 '+treasure.gold+(treasure.relic?' · '+relics[treasure.relic][0]:'');
+    $('panelBody').append(reward);
+    return;
+  }
   if(relic){
     const [title,description,reference]=relic.id?relics[relic.id]:['골드 '+relic.gold,'상자 안의 골드를 챙겼습니다.'];
     panel('보물 상자','획득한 보물','',returnWorld,'loot');
@@ -1605,8 +1611,8 @@ function doorPreview(room){
   if(room.kind==='antipasTrial')return room.cleared?'피난처를 지켰습니다':'8파도 · 전설 장비 한 점';
   if(room.kind==='shop')return room.relicSold?'장비 거래':'장비 · 유물 거래';
   if(room.kind==='workshop')return '장비 강화';
-  if(room.kind==='rest')return room.cleared&&!room.offeringAvailable?'휴식 완료':'불씨길 · 휴식';
-  if(room.kind==='treasure')return room.cleared&&!room.offeringAvailable?'빈 보물 창고':'보물 상자';
+  if(room.kind==='rest')return room.cleared&&!room.offeringAvailable?'휴식 완료':'생명 65% 이상 회복 · 보급';
+  if(room.kind==='treasure')return room.cleared&&!room.offeringAvailable?'빈 보물 창고':'영웅 이상 장비 · 유물 · 골드';
   if(room.kind==='event')return room.event?.status==='spent'?'마친 사건':'길 위의 사건';
   if(room.cleared)return '지나온 길';
   const target=huntTarget(r().map,room);
@@ -1714,14 +1720,21 @@ function updateHUD(){
   $('manaText').textContent=mana+' / '+maxMana;
   $('manaFill').style.width=100*mana/maxMana+'%';
   $('manaMeter').setAttribute('aria-valuenow',String(mana));$('manaMeter').setAttribute('aria-valuemax',String(maxMana));
-  $('status').textContent=h.bossName?h.bossName+' · '+h.stage+'단계　'+Math.ceil(h.bossHp)+' / '+h.bossMax:h.wave?'파도 '+h.wave+' / '+h.waves+(q?.combo>1&&clock-q.lastKillTime<2.2?' · '+q.combo+'연속':''):((hero.evolved?'진화한 ':'')+names[hero.weapon]+'　·　'+(hero.mounted?'기마 강림':hero.wings?'독수리 날개':'도보'));
-  if(q?.kind==='antipasTrial'&&h.wave)$('status').textContent='파도 '+h.wave+' / '+h.waves+(h.antipasJoined?' · 안디바 동행':' · 홀로 버티기')+(h.bossName?' · '+h.bossName:'');
-  const vital=$('bossVital');
-  vital.hidden=!h.bossName||h.bossHp<=0;
-  updateBossPortrait($('status'),vital.hidden?'':h.bossName);
-  if(!vital.hidden){
+  $('status').textContent=h.wave?'파도 '+h.wave+' / '+h.waves+(q?.combo>1&&clock-q.lastKillTime<2.2?' · '+q.combo+'연속':''):
+    (hero.evolved?'진화한 ':'')+names[hero.weapon]+' · '+(hero.mounted?'기마 강림':hero.wings?'독수리 날개':'도보');
+  if(q?.kind==='antipasTrial'&&h.wave)$('status').textContent='파도 '+h.wave+' / '+h.waves+(h.antipasJoined?' · 안디바 동행':' · 홀로 버티기');
+  const plate=$('bossPlate'),vital=$('bossVital');
+  plate.hidden=!h.bossName||h.bossHp<=0;
+  const tipHost=plate.hidden?$('guidance'):$('hud');
+  if(fieldTip.parentElement!==tipHost)tipHost.append(fieldTip);
+  if(!plate.hidden){
+    $('bossTitle').textContent=h.bossName;
+    $('bossPhase').textContent=h.stage+'단계';
+    updateBossPortrait($('bossTitle'),h.bossName);
     vital.firstElementChild.style.transform='scaleX('+Math.min(1,h.bossHp/h.bossMax)+')';
-    vital.classList.toggle('exposed',h.exposed);
+    vital.setAttribute('aria-valuemax',String(h.bossMax));
+    vital.setAttribute('aria-valuenow',String(Math.min(h.bossMax,Math.ceil(h.bossHp))));
+    plate.classList.toggle('exposed',h.exposed);
   }
   $('mobilityLabel').textContent='대시 '+h.dashCharges;
   updateDashMeter();
@@ -1779,7 +1792,8 @@ function updateHUD(){
   else if(place==='church'&&!sim.locked&&r().phase==='map'&&hero.hp<hero.maxHp*.35&&!r().map.routeService&&r().map.rooms.some(room=>room.kind==='rest'&&(!room.cleared||room.offeringAvailable)))objective.textContent='생명이 낮습니다 · 지도에서 휴식처 경로 확인';
   else if(sim.locked)objective.textContent=h.exposed?'빈틈 · 모아치기 +35% · 고유기 +25%':h.counterPending?'반격 예고 · 반격 후 누적 피해 적용':h.lamp?'촛불이 줄어듭니다 · 금빛 원 안으로':h.bossName?'보스 경직 '+h.poise+' / 100':'적의 예고 동작을 살피세요';
   else objective.textContent=r().phase==='reward'?(hasRelicChest(q)?'제단에서 약속을 받거나 봉인 상자를 살피세요':'제단에서 약속을 받으세요'):bossSealStatus(s).locked?'지도에서 봉인의 수호자를 찾으세요':'성소로 이어지는 문을 찾으세요';
-  paintMap($('mapMini'),r(),world,hero);
+  const villageGate=place==='village'&&r().phase!=='complete'?(finalTarget()?'finale':'journey'):null;
+  paintMap($('mapMini'),practice?null:r(),world,hero,null,{compact:true,destination:villageGate});
   updateActionHints();
 }
 function inputVector(){
@@ -2106,8 +2120,13 @@ function largeMap(){
   if(mode!=='world'||!sim||transitionAction)return;
   panel('지도',place==='village'?'마을의 길':churchNames[r().church]||'수련장','',returnWorld,'atlas');
   const map=document.createElement('canvas');map.width=420;map.height=225;
-  map.className='atlas-chart';$('panelBody').append(map);paintMap(map,r(),world,hero);
-  if(bossSealStatus(s).locked){const legend=document.createElement('p');legend.className='map-legend';legend.textContent='금빛 마름모 · 봉인의 수호자';$('panelBody').append(legend)}
+  map.className='atlas-chart';$('panelBody').append(map);paintMap(map,practice?null:r(),world,hero);
+  const legend=document.createElement('p');legend.className='map-legend';
+  legend.textContent='화살표 · 내 위치';
+  if(place==='church'&&!practice&&r().map){
+    legend.textContent+='　 금빛 길 · '+(bossSealStatus(s).locked?'봉인의 수호자':'보스 성소')+'　 민트색 길 · 선택한 시설';
+  }
+  $('panelBody').append(legend);
   if(place==='church'&&!practice&&r().map){
     const atlas=r().map,nav=document.createElement('div'),note=document.createElement('p');
     nav.className='atlas-routes';note.className='atlas-route-note';note.setAttribute('role','status');

@@ -149,6 +149,15 @@ function seal(sb, f, t) {
   sb.decal(x, Y, z, r*2.05, 'seal', lit(palette[2], .75*appear), t*.6);
   sb.decal(x, Y + .004, z, r*1.2, 'halo', lit(palette[3], .4*appear), -t*.9);
   rim(sb, x, z, r, 0, TAU, 40, .85*appear, palette[3]);
+  const inside=r*.66;
+  sector(sb,x,z,inside+.024,inside-.024,0,TAU,lit(palette[2],.45*appear),'trail',32,Y+.007);
+  for(let i=0;i<4;i++){
+    const angle=i*TAU/4;
+    const notch=point(x,Y+.015,z,r*.88,angle);
+    const filled=p>=i/4;
+    sb.decal(notch[0],notch[1],notch[2],r*.32,'chev',
+      lit(filled?palette[4]:palette[2],appear*(filled?.86:.34)),angle+Math.PI);
+  }
   const start = -Math.PI/2;
   sector(sb, x, z, r - .1, r - .32, start, start + TAU*p, lit(palette[4], .8*appear), 'trail', Math.max(2, Math.ceil(40*p)), Y + .008);
 }

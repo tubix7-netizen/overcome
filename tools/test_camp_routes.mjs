@@ -29,6 +29,7 @@ for(let seed=0;seed<256;seed++){
 }
 assert.equal(seen.size,16);
 assert.equal(campWarmth(campProgress({campTending:{turns:2,hits:2}},42)),2);
-assert.deepEqual(campBenefits(101,3,'rest'),{heal:56,dust:0,ward:true});
-assert.deepEqual(campBenefits(101,3,'provision'),{heal:26,dust:3,ward:true});
+assert.deepEqual(campBenefits(101,0,'rest'),{heal:66,dust:0,ward:true});
+assert.deepEqual(campBenefits(101,3,'rest'),{heal:96,dust:0,ward:true});
+assert.deepEqual(campBenefits(101,3,'provision'),{heal:71,dust:5,ward:true});
 console.log('All camp boards have four reward routes, and saved routes replay safely.');

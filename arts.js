@@ -208,7 +208,8 @@ function forecast(target,behavior,behaviorIcon,before,after,targetLabel=targetLa
   return {target,targetLabel,behavior,behaviorIcon,before,after};
 }
 export function nextArtUnlock(run){
-  const index=!artUnlocked(run,0)?0:run.level>=3&&!artUnlocked(run,1)?1:-1;
+  const utilityReady=run.level>=3||run.clearedChurches?.length>0;
+  const index=!artUnlocked(run,0)?0:utilityReady&&!artUnlocked(run,1)?1:-1;
   if(index<0)return null;
   const target=artPaths[index],weapon=run.weapon||'sword';
   return {path:'unlock-'+target,unlock:true,rank:1,maxRank:1,

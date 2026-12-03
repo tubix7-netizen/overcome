@@ -107,9 +107,15 @@ assert.equal(lightCard.art.after,'7명');
 assert(chooseGrace(elements,lightCard.id));
 assert.deepEqual(elementalTraining(normalizeState(JSON.parse(JSON.stringify(elements))).run,0),{element:'light',rank:5});
 let levels=[];
+const specialCounts=[0,0,0,0],specialKinds=new Map();
 for(let i=1;i<=250;i++){
   const game=newGame();startChurch(game,'ephesus',()=>i/251);
   const r=game.run,m=r.map,by=new Map(m.rooms.map(q=>[q.id,q]));
+  for(const kind of ['shop','workshop'])assert.equal(m.rooms.filter(q=>q.kind===kind).length,1);
+  const special=m.rooms.filter(q=>['rest','treasure','event'].includes(q.kind));
+  assert(special.length>=1&&special.length<=3);
+  specialCounts[special.length]++;
+  for(const {kind} of special)specialKinds.set(kind,(specialKinds.get(kind)||0)+1);
   const path=(start,goal,blocked=[])=>{
     const queue=[[start]],seen=new Set([start,...blocked]);
     for(const trail of queue){
@@ -132,7 +138,9 @@ for(let i=1;i<=250;i++){
   levels.push(r.level-1);
 }
 const average=levels.reduce((n,v)=>n+v,0)/levels.length;
-assert(average>=6&&average<=8,'shortest-route mean levels '+average);
+assert(average>=.75&&average<=1.25,'shortest-route mean levels '+average);
+assert(specialCounts[1]>specialCounts[2]&&specialCounts[2]>specialCounts[3]&&specialCounts[3]>0);
+for(const kind of ['rest','treasure','event'])assert(specialKinds.get(kind)>0&&specialKinds.get(kind)<180,kind);
 const comparison=newGame();
 const mantle={id:'gear-1',name:'엘리야의 겉옷',slot:'helm',aff:[{k:'hp',v:12}],rar:'legend',legend:'mantle',level:0};
 const silver={...mantle,id:'gear-2',name:'은 투구',rar:'rare',legend:undefined};

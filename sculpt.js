@@ -1,3 +1,4 @@
+import {pilgrimFace as face,pilgrimMantle,mantleGrid,guardianVisor,guardianPlate} from './visual-meshes.js';
 // Closed, smooth-shaded surfaces for the common combat actors. The loft rings
 // follow anatomical landmarks so the geometry can deform between joint poses.
 const tau = Math.PI * 2;
@@ -128,17 +129,6 @@ const bevel=loft([[-.10,.60,.60],[-.066,.89,.87],[-.018,1,.98],[.020,1,1],[.064,
 const mantle=loft([[-.073,.81,.74],[-.039,1,.97],[.030,1,1],[.102,.79,.82],[.149,.40,.43],[.170,.01,.01]],12);
 const pouch=loft([[-.11,.051,.037],[-.080,.075,.060],[.033,.081,.063],[.085,.059,.051],[.105,.048,.036]],10);
 const neck=loft([[-.015,.089,.085],[.051,.083,.079],[.122,.088,.081],[.143,.104,.093]],10);
-const face=loft([
-  [.117,.041,.047,.032],[.132,.080,.079,.030],[.170,.120,.111,.026],
-  [.219,.144,.131,.020],[.270,.161,.147,.006],[.315,.160,.137,-.003],
-  [.369,.158,.137,-.005],[.422,.140,.118,-.012],[.464,.093,.085,-.017],[.478,.031,.033,-.012]
-],20,(p,a,i)=>{
-  const front=Math.max(0,Math.cos(a));
-  const nose=[0,.004,.008,.011,.045,.022,.008,.005,0,0][i];
-  p[2]+=nose*front**11;
-  p[2]+=(i===3||i===4?.013:0)*front*(1-front)*4;
-  return p;
-});
 // One sculpted hair mass supplies the silhouette. The angular crescents only
 // separate two sweeping clumps rather than crossing the brow with many spikes.
 const hair=loft([
@@ -201,8 +191,8 @@ const bossColors=Object.fromEntries(Object.entries(leaderPalettes).map(([id,tint
 const rarityMetal={common:['#8f6c48','#c49c6c'],rare:['#9fb0bb','#e6eef2'],epic:['#8193e0','#d6deff'],
   legend:['#e0ad52','#fff0bd'],set:['#efcd78','#fffbea']};
 const homespun={coat:'#6b5d4c',sleeve:'#7a6b58',pants:'#38342f',hide:'#4b3d33',belt:'#4b3d33',wrapping:'#9d9483',
-  gold:'#7d6a52',goldLight:'#a89275',metal:'#6f6e69',dark:'#2b2622',mantle:'#6a5643',scarf:'#7d5649',
-  edge:'#b3a385',cloth:'#a39478',inner:'#5e5145'};
+  gold:'#9d7954',goldLight:'#c5a074',metal:'#7a817b',dark:'#2b2825',mantle:'#517678',scarf:'#c5996a',
+  edge:'#c8a576',cloth:'#4d8884',inner:'#355754'};
 const garb={
   watchman:{coat:'#38536a',sleeve:'#4d6a80',pants:'#232c3c',dark:'#1a2634',scarf:'#8f3d3a',cloth:'#d9c9a6',mantle:'#7a5a44',inner:'#806558'},
   scout:{coat:'#3f5f43',sleeve:'#56785a',pants:'#2e3326',dark:'#1f2a1e',scarf:'#b0743c',cloth:'#9fae86',mantle:'#6c5034',inner:'#6d5a3e'},
@@ -534,24 +524,18 @@ const collar=loft([[-.047,.144,.114],[-.022,.154,.124],[.027,.167,.136],[.049,.1
     (p,a,i)=>[p[0],p[1]+.017*Math.sin(a*2+i*.8),p[2]]);
 const chestLeather=loft([[-.081,.210,.157],[-.052,.208,.160],[.016,.216,.166],[.047,.200,.159]],14,
     (p,a)=>[p[0],p[1]+.030*Math.sin(a),p[2]]);
-const capeRings=[
-  [-.54,.24,.022,-.33,-.015],[-.46,.245,.044,-.29,-.04],[-.25,.24,.049,-.255,-.035],
-  [-.02,.25,.040,-.245,-.02],[.19,.265,.046,-.214],[.35,.26,.055,-.185],
-  [.47,.255,.046,-.151],[.55,.26,.038,-.116],[.585,.21,.024,-.094]
-];
 const sashRings=[
   [-.73,.032,.005,-.27],[-.58,.060,.012,-.237],[-.38,.081,.015,-.188],
   [-.24,.088,.019,-.137],[-.12,.072,.022,-.085],[.025,.060,.025,-.044]
 ];
 // The cloth reuses its rest surface and topology. Refit positions and tangent
 // normals in place as the shoulders and lower hem move at different rates.
-function cloth(profile,sides){
-  const rest=loft(profile,sides);
-  return {rest,sides,rings:profile.length,positions:new Float32Array(rest.positions.length),
+function cloth(rest,sides,rings){
+  return {rest,sides,rings,positions:new Float32Array(rest.positions.length),
     normals:new Float32Array(rest.normals.length)};
 }
-const capeSurface=cloth(capeRings,12);
-const scarfSurface=cloth(sashRings,9);
+const capeSurface=cloth(pilgrimMantle,mantleGrid.sides,mantleGrid.rings);
+const scarfSurface=cloth(loft(sashRings,9),9,sashRings.length);
 function flex(surface,t,drift,curl,m,dash,side=0) {
   const {rest,sides,rings,positions,normals}=surface;
   for(let i=0;i<rings;i++){
@@ -590,12 +574,16 @@ function mantleCloth(g,p,a,t,m,dash,pose){
   node(g,[0,.44*(1-cut[1]),0],()=>{
     g.scale(cut[0]*(1+.035*grade),cut[1],1);
     g.mesh(capeSurface.positions,capeSurface.normals,capeSurface.rest.indices,p.cloth,'cloth');
-    if(mantle){
+    if(a.role==='hero'){
       const edge=column=>{
-        const k=3*(capeSurface.sides+column);
-        return [capeSurface.positions[k],capeSurface.positions[k+1],capeSurface.positions[k+2]-.012];
+        const k=3*column;
+        return [capeSurface.positions[k],capeSurface.positions[k+1]+.012,capeSurface.positions[k+2]];
       };
-      for(let i=3;i<9;i++)g.beam(...edge(i),...edge(i+1),.015,'#e3b676');
+      const hemColor=mantle?'#efca84':p.edge||p.gold;
+      for(let i=0;i<capeSurface.sides;i+=2){
+        g.beam(...edge(i),...edge(i+1),.012,hemColor);
+        g.beam(...edge(i+1),...edge((i+2)%capeSurface.sides),.012,hemColor);
+      }
     }
   });
   const hem=.18+.11*Math.abs(curl);
@@ -1053,16 +1041,6 @@ const guardBody=loft([
   [-.17,.304,.215],[-.09,.304,.223],[.09,.337,.222],[.34,.45,.276,.018],
   [.54,.492,.286,.016],[.635,.393,.242,-.008],[.72,.298,.229,-.008],[.755,.134,.142,.005]
 ],12);
-const guardPlate=loft([
-  [.175,.033,.023,.266],[.212,.124,.043,.284],[.289,.267,.045,.263],
-  [.440,.393,.082,.213],[.535,.380,.078,.209],[.575,.260,.047,.202],
-  [.605,.120,.012,.185]
-],14,(p,a,i)=>{
-  p[1]+=.042*(i/6)*Math.sin(a)**2;
-  p[2]+=.021*Math.cos(a*(i<4?1:3));
-  return p;
-});
-const guardHelm=loft([[.015,.130,.133],[.046,.186,.170],[.192,.221,.189],[.309,.210,.188,-.016],[.392,.181,.164,-.022],[.429,.096,.094,-.024]],12);
 const gauntlet=loft([
   [-.44,.078,.086,.041],[-.390,.135,.124,.031],[-.298,.149,.128,.012],
   [-.223,.139,.126,.006],[-.17,.121,.105],[-.025,.103,.092]
@@ -1120,7 +1098,7 @@ export function drawStoneGuard(g,a,t){
     }
     node(g,[0,y,.0],()=>{
       draw(g,guardBody,p.rock);
-      draw(g,guardPlate,p.silver,0,0,.023,1,1,1,'metal');
+      draw(g,guardianPlate,p.silver,0,0,.023,1,1,1,'metal');
       for(const s of [-1,1]){
         const seam=[[s*.033,.445,.332],[s*.074,.472,.339],[s*.148,.46,.320],[s*.20,.51,.313],[s*.276,.52,.285]];
         for(let i=1;i<seam.length;i++)g.beam(...seam[i-1],...seam[i],.007,i%2?p.dark:p.bronze);
@@ -1143,10 +1121,10 @@ export function drawStoneGuard(g,a,t){
         guardInsignia(g,a.church,p,t);
       });
       node(g,[0,.645,.031],()=>{
-        draw(g,guardHelm,p.dark);
-        draw(g,guardHelm,p.silver,0,.013,-.030,1.02,1.02,.85,'metal');
-        draw(g,eyeShape,p.rune,0,.214+mood.brow*.4,.173,2.94,1.12*mood.eyes,1.28);
-        draw(g,eyeShape,p.ion,0,.218+mood.brow*.4,.186,2.08,.72*mood.eyes,.71);
+        draw(g,guardianVisor,p.silver,0,0,0,1,1,1,'metal');
+        draw(g,eyeShape,p.dark,0,.217,.174,3.14,1.44,.95,'metal');
+        draw(g,eyeShape,p.rune,0,.214+mood.brow*.4,.185,2.73,.71*mood.eyes,.86);
+        draw(g,eyeShape,p.ion,0,.218+mood.brow*.4,.194,1.97,.47*mood.eyes,.71);
         for (const s of [-1,1]){
           if(a.church==='sardis'){
             g.beam(s*.045,.354,.096,s*.143,.194,.125,.026,p.bronze);

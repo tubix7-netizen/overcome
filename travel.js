@@ -1,8 +1,8 @@
 const cities=[
-  ['ephesus',31,76],['smyrna',31,46],['pergamum',36,16],['thyatira',54,27],
-  ['sardis',55,55],['philadelphia',79,57],['laodicea',80,85]
+  ['ephesus',28,77],['smyrna',26,48],['pergamum',31,16],['thyatira',59,28],
+  ['sardis',51,55],['philadelphia',71,66],['laodicea',64,88]
 ];
-// A single Aegean coastline keeps the seven locations legible at phone scale.
+// Schematic coastline and route between the churches in the order of the letters.
 function drawCoast(canvas){
   const ctx=canvas.getContext('2d');
   if(!ctx)return;
@@ -22,44 +22,105 @@ function drawCoast(canvas){
     Q 104 383 107 390 L 120 405 L 1004 405 L 1004 -4 Z
   `);
   ctx.scale(canvas.width/1000,canvas.height/400);
-  ctx.fillStyle='#f2eee2';
-  ctx.fill(land);
-  ctx.strokeStyle='#91a79e';
-  ctx.lineWidth=2;
-  ctx.lineJoin='round';
-  ctx.stroke(land);
+  const sea=ctx.createLinearGradient(0,0,420,400);
+  sea.addColorStop(0,'#233f49');sea.addColorStop(1,'#3b6466');
+  ctx.fillStyle=sea;ctx.fillRect(0,0,1000,400);
+  const paper=ctx.createLinearGradient(0,0,1000,400);
+  paper.addColorStop(0,'#eadcb4');paper.addColorStop(1,'#cdb88b');
+  ctx.fillStyle=paper;ctx.fill(land);
+  ctx.strokeStyle='#9aa285';ctx.lineWidth=4;ctx.lineJoin='round';ctx.stroke(land);
+
+  ctx.save();ctx.clip(land);
+  ctx.strokeStyle='#7b694f24';ctx.lineWidth=1.25;
+  for(let offset=-90;offset<120;offset+=12){
+    ctx.beginPath();
+    ctx.moveTo(1020,55+offset);
+    ctx.bezierCurveTo(850,20+offset,775,245+offset,654,203+offset);
+    ctx.bezierCurveTo(566,174+offset,488,188+offset,412,272+offset);
+    ctx.bezierCurveTo(329,364+offset,214,317+offset,96,404+offset);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.strokeStyle='#a8c6b52c';ctx.lineWidth=1;
+  for(let i=1;i<=9;i++){
+    ctx.beginPath();ctx.moveTo(0,i*40);ctx.lineTo(118-i*6,i*40);ctx.stroke();
+  }
+  ctx.beginPath();ctx.lineWidth=2.5;ctx.setLineDash([6,8]);
+  ctx.strokeStyle='#7f603f';
+  cities.forEach(([,x,y],i)=>i===0?ctx.moveTo(x*10,y*4):ctx.lineTo(x*10,y*4));
+  ctx.stroke();
 }
-export function travelMap(names,status,select,collected,total,cleared){
-  const sheet=document.createElement('div'),map=document.createElement('div');
-  map.className='travel-map';
+
+const element=(tag,className,value='')=>{
+  const node=document.createElement(tag);node.className=className;node.textContent=value;return node;
+};
+const labels={
+  open:'순례 가능',active:'순례 중',revisit:'재방문 가능',cleared:'정화 완료',sealed:'순례 중인 교회가 있습니다'
+};
+const canEnter=state=>state==='open'||state==='active'||state==='revisit';
+
+export function travelMap(campaign,stops,enter,cleared,wrath){
+  const sheet=element('div','travel-sheet'),map=element('div','travel-map');
+  map.setAttribute('role','group');map.setAttribute('aria-label','교회 선택');
   const coast=document.createElement('canvas');coast.width=1500;coast.height=600;
   coast.setAttribute('aria-hidden','true');map.append(coast);
   drawCoast(coast);
-  const labels={open:'순례 가능',active:'순례 중',revisit:'남은 복',cleared:'정화 완료',sealed:'봉인'};
+  map.append(element('span','atlas-sea','에게해'));
+  const compass=element('span','atlas-north','↑ N');compass.setAttribute('aria-hidden','true');map.append(compass);
+
+  const ledger=element('div','atlas-ledger');
+  const gifts=cities.reduce((n,[id])=>n+stops[id].gifts.filter(gift=>gift.owned).length,0);
+  const giftTotal=cities.reduce((n,[id])=>n+stops[id].gifts.length,0);
+  for(const [label,value] of [['정화',cleared+' / '+cities.length],['모은 복',gifts+' / '+giftTotal]]){
+    const item=element('span','',label+' ');
+    item.append(element('b','',value));ledger.append(item);
+  }
+
+  map.append(ledger);
+
+  const detail=element('section','atlas-destination');
+  const preview=element('div','court-preview atlas-court');preview.setAttribute('aria-hidden','true');
+  const header=element('div','atlas-destination-header');
+  const title=element('h3','atlas-destination-name');
+  const status=element('span','atlas-destination-status');
+  const summary=element('p','atlas-destination-summary');
+  const giftsList=element('ul','atlas-gifts');
+  const button=element('button','atlas-enter primary');
+  button.type='button';
+  header.append(title,status);
+  detail.append(preview,header,summary,giftsList,button);
+  sheet.append(map,detail);
+
+  const pins=new Map();
+  function select(id){
+    const {state,gifts}=stops[id],area=campaign[id];
+    const index=cities.findIndex(([key])=>key===id);
+    pins.forEach((pin,key)=>pin.setAttribute('aria-pressed',String(key===id)));
+    preview.style.backgroundPosition=(wrath?'100%':'0%')+' '+(100*index/(cities.length-1))+'%';
+    title.textContent=area.name;
+    status.textContent=labels[state];status.dataset.status=state;
+    summary.textContent=area.reference+' · '+area.foe;
+    giftsList.replaceChildren(...gifts.map(gift=>{
+      const line=element('li','');
+      const icon=element('span','atlas-gift-icon',gift.owned?'✓':'◇');
+      icon.setAttribute('aria-hidden','true');line.dataset.owned=String(gift.owned);
+      line.append(icon,element('span','',gift.label+(gift.owned?' · 획득':'')));
+      return line;
+    }));
+    button.disabled=!canEnter(state);
+    button.textContent=state==='active'?'순례 계속하기':state==='revisit'?'다시 입장하기':
+      state==='cleared'?'정화 완료':state==='sealed'?'입장 불가':'입장하기';
+    button.onclick=()=>enter(id);
+  }
   for(const [id,x,y] of cities){
-    const state=status(id),have=collected(id),count=total(id);
-    const button=document.createElement('button');button.type='button';button.className='travel-pin';
-    button.style.left=x+'%';button.style.top=y+'%';button.dataset.status=state;
-    button.disabled=state==='sealed';
-    const name=document.createElement('span');
-    name.className='church-name';name.textContent=names[id];button.append(name);
-    if(state!=='open'){
-      const detail=document.createElement('small');
-      const showGifts=state==='revisit'||state==='cleared';
-      const stateText=state==='revisit'?'재방문':labels[state];
-      detail.textContent=showGifts?stateText+' · '+have+'/'+count:stateText;
-      button.append(detail);
-    }
-    const description=names[id]+' · '+labels[state]+' · 복 '+have+' / '+count;
-    button.setAttribute('aria-label',description);button.title=description;
-    button.onclick=()=>select(id);map.append(button);
+    const {state}=stops[id];
+    const pin=element('button','travel-pin');
+    pin.type='button';pin.style.left=x+'%';pin.style.top=y+'%';pin.dataset.status=state;
+    pin.setAttribute('aria-label',campaign[id].name+' · '+labels[state]);
+    pin.append(element('span','church-name',campaign[id].name));
+    pin.onclick=()=>select(id);pins.set(id,pin);map.append(pin);
   }
-  const ledger=document.createElement('div');ledger.className='atlas-ledger';
-  const gifts=cities.reduce((n,[id])=>n+collected(id),0);
-  const giftTotal=cities.reduce((n,[id])=>n+total(id),0);
-  for(const [label,value] of [['정화한 교회',cleared+' / '+cities.length],['모은 복',gifts+' / '+giftTotal]]){
-    const item=document.createElement('span'),number=document.createElement('b');
-    number.textContent=value;item.append(label+' ',number);ledger.append(item);
-  }
-  sheet.append(map,ledger);return sheet;
+  const preferred=cities.find(([id])=>stops[id].state==='active')??cities.find(([id])=>canEnter(stops[id].state));
+  select(preferred?.[0]??cities[0][0]);
+  return sheet;
 }

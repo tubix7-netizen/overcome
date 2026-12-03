@@ -1,3 +1,4 @@
+import {templeBrazier} from './visual-meshes.js';
 // The walkable floor and its model are built from the same room description.
 // Y is vertical. Doors, actors, routes and interaction points use X/Z.
 import {encounterDetails} from './encounters.js';
@@ -59,7 +60,7 @@ function seedRandom(seed) {
 function recorder() {
   const commands=[];
   const result={play(g){ for (const [method,args] of commands) g[method](...args); }};
-  for (const fn of ['push','pop','translate','rotateY','rotateZ','box','ball','taper','tri','beam']) {
+  for (const fn of ['push','pop','translate','rotateY','rotateZ','box','ball','taper','tri','beam','mesh']) {
     result[fn]=(...args)=>commands.push([fn,args]);
   }
   return result;
@@ -206,14 +207,13 @@ function lowTree(g,x,z,h,p) {
 }
 
 function brazier(g,x,z,p) {
-  g.taper(x,.058,z,.46,.43,.09,p.edge,8);
-  g.taper(x,.16,z,.36,.28,.12,p.shade,8);
-  g.taper(x,.34,z,.24,.16,.26,p.metal,9);
-  g.taper(x,.50,z,.19,.35,.16,p.edge,10);
-  g.taper(x,.63,z,.35,.48,.14,p.metal,10);
-  g.taper(x,.699,z,.466,.435,.039,p.edge,10);
-  g.taper(x,.726,z,.32,.32,.025,'#763e38',9);
-  g.taper(x,.748,z,.19,.13,.047,'#db8e54',8);
+  g.push();g.translate(x,0,z);
+  g.mesh(templeBrazier.positions,templeBrazier.normals,templeBrazier.indices,p.metal,'metal');
+  g.taper(0,.073,0,.470,.456,.029,p.edge,24);
+  g.taper(0,.713,0,.502,.502,.024,p.edge,24);
+  g.taper(0,.591,0,.236,.212,.032,'#572e2b',15);
+  g.taper(0,.621,0,.171,.107,.033,'#db8e54',12);
+  g.pop();
 }
 function inlayBand(g,x,z,r,w,color,n=12,offset=.13){
   const at=(a,rr)=>[x+rr*Math.sin(a),.065,z+rr*Math.cos(a)];

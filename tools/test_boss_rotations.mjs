@@ -276,6 +276,64 @@ for(const inLane of [true,false]){
   assert(Math.abs(Math.hypot(beam.toX-beam.x,beam.toZ-beam.z)-lane.range)<1e-6);
 }
 
+// Standing in both timed refuges is a stronger opening than evasion alone.
+for(const church of ['philadelphia','babylon']){
+  for(const succeeds of [true,false]){
+    const hero={x:0,z:0,weapon:'sword',maxHp:50000};
+    const fight=createFight({hero,kind:'boss',church,room:arena});
+    const role=church==='babylon'?'eighth_king':'warden';
+    let boss;
+    for(let frame=0;frame<60*80&&!boss;frame++){
+      hero.attackBonus=20000;
+      const target=fight.actors.find(e=>e!==hero&&e.hp>0);
+      if(target){hero.x=target.x;hero.z=target.z-1;hero.angle=0}
+      burst(fight,frame);tick(fight);
+      boss=fight.actors.find(e=>e.role===role&&e.boss&&e.hp>0);
+    }
+    assert(boss,role);
+    hero.attackBonus=0;
+    fight.cancelInput();
+    for(const support of fight.actors.filter(e=>e!==boss&&e!==hero))Object.assign(support,{x:9,z:9,speed:0,recover:100});
+    Object.assign(boss,{stage:3,phaseAnswered:false,recover:0});
+    until(fight,()=>boss.cast?.beat.kind==='refuge','first refuge',25);
+    const cast=boss.cast;
+    for(let beat=0;beat<2;beat++){
+      const [mark]=cast.shapes;
+      const hp=hero.hp;
+      if(succeeds||beat===0){
+        walk(fight,hero,mark.x-hero.x,mark.z-hero.z,p=>Math.hypot(mark.x-p.x,mark.z-p.z)<.65);
+      }else{
+        hero.x=mark.x+2;hero.z=mark.z;hero.vx=hero.vz=0;
+      }
+      until(fight,()=>boss.cast!==cast||cast.shapes[0]!==mark,'refuge pulse');
+      assert.equal(hero.hp===hp,succeeds||beat===0);
+    }
+    assert.equal(cast.refuges,succeeds?2:1);
+    assert.equal(fight.hud().exposed,succeeds);
+  }
+}
+
+// Evading the gold projectile ends the pattern. Returning it earns a longer opening.
+for(const deflect of [true,false]){
+  const {fight,hero,boss}=duel('sword',{church:'smyrna'});
+  for(const support of fight.actors.filter(e=>e!==boss&&e!==hero))Object.assign(support,{x:9,z:9,speed:0,recover:100});
+  boss.rotation=['fan'];
+  until(fight,()=>boss.cast?.beat.counterOnly,'gold projectile');
+  const cast=boss.cast,[lane]=cast.shapes,dx=Math.sin(lane.angle),dz=Math.cos(lane.angle);
+  assert.match(fight.hud().bossTell,/응징탄/);
+  if(deflect){
+    hero.x=lane.x+dx*2;hero.z=lane.z+dz*2;hero.vx=hero.vz=0;
+    until(fight,()=>fight.fx.some(p=>p.shot&&p.side==='enemy'&&Math.hypot(p.x-hero.x,p.z-hero.z)<1.65),'projectile approaches');
+    fight.move(-dx,-dz);fight.mobilityDown();fight.mobilityUp();fight.move(0,0);
+  }else{
+    hero.x=lane.x+dx*2+dz*2;hero.z=lane.z+dz*2-dx*2;hero.vx=hero.vz=0;
+  }
+  until(fight,()=>boss.cast!==cast,'counter pattern completes');
+  // Health-gated bosses may finish the first signature without a successful parry.
+  assert.equal(Boolean(cast.parried),deflect);
+  assert.equal(fight.hud().exposed,deflect);
+}
+
 // Exercise the complete move lists in actual campaign wave order. The fixture
 // starts bosses just above the second-stage threshold, then one normal player
 // attack unlocks the extended rotation. All damage, gating and releases are live.

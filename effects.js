@@ -1,5 +1,5 @@
 import {dangerGroundColor,playerGroundColor} from './ground-cues.js';
-import {pathToService} from './service-route.js';
+import {pathToObjective,pathToService} from './service-route.js';
 import {drawAegisModel} from './blade-model.js';
 import {drawArrowModel} from './spell-model.js';
 import {drawFaultModel} from './earth-model.js';
@@ -368,16 +368,18 @@ function floorTiles(world){
   }
   f={runs,hx,hz};floors.set(world,f);return f;
 }
-function heroArrow(c,at,look,r){
+function heroArrow(c,at,look,r,compact){
   const dx=look[0]-at[0],dy=look[1]-at[1],n=Math.hypot(dx,dy)||1,ux=dx/n,uy=dy/n;
   const v=(d,s)=>[at[0]+(ux*d-uy*s)*r,at[1]+(uy*d+ux*s)*r];
-  pointPath(c,[v(1.28,0),v(-.8,-.82),v(-.32,0),v(-.8,.82)],'#fff6ca','#273538',1.1);
+  if(compact)dot(c,...at,r*1.13,'#092a36','#79dbeb');
+  pointPath(c,[v(1.28,0),v(-.8,-.82),v(-.32,0),v(-.8,.82)],compact?'#cefbff':'#fff6ca','#142730',1.2);
 }
-function floorMap(c,world,run,left,top,w,h,project){
+function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,routeColor){
   const {runs,hx,hz}=floorTiles(world);
   const v=[[-hx,-hz],[hx,-hz],[hx,hz],[-hx,hz]].map(([x,z])=>project(x,z));
   const mx=Math.max(...v.map(p=>Math.abs(p[0]))),my=Math.max(...v.map(p=>Math.abs(p[1])));
-  const scale=Math.min((w-8)/(2*mx),(h-7)/(2*my));
+  const inset=compact?16:8;
+  const scale=Math.min((w-inset)/(2*mx),(h-inset)/(2*my));
   const pt=(x,z)=>{const [a,b]=project(x,z);return[left+w*.5+a*scale,top+h*.5+b*scale];};
   const edges=world.court?.edges;
   const outline=edges?.map(({x,z})=>pt(x,z))??[pt(-hx,-hz),pt(hx,-hz),pt(hx,hz),pt(-hx,hz)];
@@ -401,22 +403,29 @@ function floorMap(c,world,run,left,top,w,h,project){
       pointPath(c,[pt(q.x-r,q.z),pt(q.x,q.z-r),pt(q.x+r,q.z),pt(q.x,q.z+r)],'#763e48','#f38672',.72);
     }
   }
-  const r=Math.max(2.5,Math.min(5.2,Math.min(w,h)*.051));
+  const r=compact?4.2:Math.max(2.5,Math.min(5.2,Math.min(w,h)*.051));
   for(const o of world.objects||[]){
     if(o.type==='antipasClue')continue;
-    const [x,y]=pt(o.x,o.z);marker(c,o.type,x,y,r*.93,'#d1bd92');
+    const [x,y]=pt(o.x,o.z);marker(c,o.type,x,y,r*(compact?.65:.93),compact?'#a6aca1':'#d1bd92');
   }
   for(const d of world.doors||[]){
     const [x,y]=pt(d.x,d.z),isSeal=run?.map?.sealRoomId===d.target;
     const room=run?.map?.rooms?.find(a=>a.id===d.target);
     const target=huntTarget(run?.map,room),cache=room?.surveyedCache&&!room.cleared;
     const kind=village?d.target:d.antipas?'antipasTrial':isSeal||target?'seal':cache?'treasure':room?.kind;
-    const col=d.sealed?'#a45e62':target?'#8ff1ed':cache||kind==='antipasTrial'?'#d5bbfa':kind==='event'?'#d9a3e8':
+    const goal=d.target!==undefined&&d.target===(village?destination:route?.path[1]);
+    const col=goal?routeColor:d.sealed?'#a45e62':target?'#8ff1ed':cache||kind==='antipasTrial'?'#d5bbfa':kind==='event'?'#d9a3e8':
       kind==='seal'?(room?.cleared?'#aad0b8':'#ffd580'):
       kind==='pergamum'||kind==='boss'||kind==='mid'?RED:
       kind==='ephesus'||kind==='rest'?CYAN:kind==='elite'?GOLD:'#dccda2';
-    line(c,[pt(d.x-d.dx*1.85,d.z-d.dz*1.85),[x,y]],col,.8);
-    marker(c,village?'gate':kind==='normal'?'gate':kind||'gate',x,y,r*1.15,col);
+    if(compact){
+      if(goal)dot(c,x,y,r*1.65,'#232d33',col);
+      const gateColor=goal?col:d.sealed?'#ee8d91':d.target==='village'?'#a2d5bd':'#f2edda';
+      marker(c,'gate',x,y,r*(goal?1.16:.98),gateColor);
+    }else{
+      line(c,[pt(d.x-d.dx*1.85,d.z-d.dz*1.85),[x,y]],col,goal?1.6:.8);
+      marker(c,village?'gate':kind==='normal'?'gate':kind||'gate',x,y,r*1.15,col);
+    }
   }
   // The large map has room for words: name the services and where each door leads.
   if(w>=230){
@@ -438,7 +447,12 @@ function floorMap(c,world,run,left,top,w,h,project){
     }
     c.restore();
   }
-  return {pt,r:r*1.06};
+  if(compact){
+    c.save();c.font='bold 9px system-ui,sans-serif';c.fillStyle='#e8e6d8';
+    c.fillText('N',5,13);c.restore();
+    line(c,[[8,17],[8,22]],'#9cabae',1);
+  }
+  return {pt,r:compact?5.6:r*1.06};
 }
 function graphPoint(room,left,top,w,h){
   // Rooms sit on the same square 4 x 4 grid the doors use: east is right, deeper rooms are higher.
@@ -456,7 +470,7 @@ export function mapDestination(canvas,map,x,y){
   }
   return nearest;
 }
-function graphMap(c,map,left,top,w,h){
+function graphMap(c,map,left,top,w,h,route,routeColor){
   const node=room=>graphPoint(room,left,top,w,h);
   const byId=new Map(map.rooms.map(r=>[r.id,r])), current=byId.get(map.current);
   const seal=byId.get(map.sealRoomId),sealed=seal&&!seal.cleared;
@@ -470,8 +484,7 @@ function graphMap(c,map,left,top,w,h){
       }else line(c,[node(room),node(b)],highlight?'#d3b679':litPath?'#819e97':'#46545a',highlight?1.5:1);
     }
   }
-  const route=pathToService(map,map.routeService);
-  if(route?.path.length>1)line(c,route.path.map(id=>node(byId.get(id))),'#92e1c7',Math.max(1.7,dotR*.74));
+  if(route?.path.length>1)line(c,route.path.map(id=>node(byId.get(id))),routeColor,Math.max(1.7,dotR*.74));
   for(const room of map.rooms){
     const [x,y]=node(room),active=room===current;
     if(active)dot(c,x,y,dotR+1.9,'#273a3d','#f5db91');
@@ -488,7 +501,7 @@ function graphMap(c,map,left,top,w,h){
   }
 }
 const mapBackdrops=new WeakMap();
-export function paintMap(canvas,run,world,hero,cameraDirection){
+export function paintMap(canvas,run,world,hero,cameraDirection,{compact=false,destination}={}){
   if(!canvas||!world)return;
   const width=canvas.clientWidth||canvas.width||144,height=canvas.clientHeight||canvas.height||96;
   if(width<2||height<2)return;const dpr=Math.min(2,globalThis.devicePixelRatio||1);
@@ -502,23 +515,26 @@ export function paintMap(canvas,run,world,hero,cameraDirection){
   const survey=map?.rooms?.reduce((bits,room)=>bits|(room.surveyedCache?1<<room.id:0),0)??0;
   let backdrop=mapBackdrops.get(canvas);
   const changed=!backdrop||backdrop.world!==world||backdrop.map!==map||backdrop.width!==width||backdrop.height!==height||
-    backdrop.dpr!==dpr||backdrop.direction!==direction||backdrop.progress!==progress||
+    backdrop.dpr!==dpr||backdrop.compact!==compact||backdrop.destination!==destination||backdrop.direction!==direction||backdrop.progress!==progress||
     backdrop.routeService!==map?.routeService||backdrop.current!==map?.current||backdrop.seal!==map?.sealRoomId||backdrop.hunt!==map?.hunt||backdrop.survey!==survey||backdrop.witness!==witness;
   if(changed){
     const layer=backdrop?.layer??canvas.ownerDocument.createElement('canvas');
     layer.width=w;layer.height=h;
-    const bg=layer.getContext('2d'),graphW=map?.rooms?.length?Math.round(width*.39):0;
+    const bg=layer.getContext('2d'),graphW=!compact&&map?.rooms?.length?Math.round(width*.39):0;
     bg.setTransform(dpr,0,0,dpr,0,0);
     const chart=bg.createLinearGradient(0,0,width,height);
     chart.addColorStop(0,world.wrath?'#241a29':'#192830');
     chart.addColorStop(1,world.wrath?'#130f20':'#101c25');
     bg.fillStyle=chart;bg.fillRect(0,0,width,height);
-    const {pt,r}=floorMap(bg,world,run,0,0,width-graphW,height,projection(cameraDirection));
+    const service=pathToService(map,map?.routeService);
+    const route=service?.path.length>1?service:pathToObjective(map);
+    const routeColor=route&&route===service?'#92e1c7':'#ffdf8d';
+    const {pt,r}=floorMap(bg,world,run,0,0,width-graphW,height,projection(cameraDirection),compact,destination,route,routeColor);
     if(graphW){
       line(bg,[[width-graphW,4],[width-graphW,height-4]],'#4a5351',1);
-      graphMap(bg,map,width-graphW+1,1,graphW-2,height-2);
+      graphMap(bg,map,width-graphW+1,1,graphW-2,height-2,route,routeColor);
     }
-    backdrop={layer,world,map,width,height,dpr,direction,progress,routeService:map?.routeService,current:map?.current,seal:map?.sealRoomId,hunt:map?.hunt,survey,witness,pt,r};
+    backdrop={layer,world,map,width,height,dpr,direction,compact,destination,progress,routeService:map?.routeService,current:map?.current,seal:map?.sealRoomId,hunt:map?.hunt,survey,witness,pt,r};
     mapBackdrops.set(canvas,backdrop);
   }
   const hx=hero?.x,hz=hero?.z,angle=hero?.angle||0;
@@ -528,6 +544,6 @@ export function paintMap(canvas,run,world,hero,cameraDirection){
   if(Number.isFinite(hx)&&Number.isFinite(hz)){
     c.setTransform(dpr,0,0,dpr,0,0);
     const {pt,r}=backdrop;
-    heroArrow(c,pt(hx,hz),pt(hx+Math.sin(angle),hz+Math.cos(angle)),r);
+    heroArrow(c,pt(hx,hz),pt(hx+Math.sin(angle),hz+Math.cos(angle)),r,compact);
   }
 }

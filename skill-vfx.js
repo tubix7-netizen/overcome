@@ -628,6 +628,7 @@ function slashBand(sb, f) {
   const q = strokeShape(f), pal = lightPalette(f);
   if (q.head <= q.tail) return;
   const spin = (f.sweep || 0) >= 6, enemy = !q.hero;
+  const strong=Boolean(f.skill||q.charge||f.dash);
   const tail = spin ? Math.max(0, q.head - .55) : q.tail, section = q.head - tail;
   if (section <= .002) return;
   const steps = spin ? 30 : 20;
@@ -652,6 +653,22 @@ function slashBand(sb, f) {
   sb.band(outer, inner, dim, 'slash');
   sb.band(outer, inner, glow, 'slash');
   sb.band(edge, edgeIn, hot, 'trail');
+  if (strong && !enemy) {
+    const filament = [], filamentIn = [], shine = [];
+    for(let i=0;i<=steps;i++){
+      const v=i/steps,u=tail+section*v,flow=Math.sin(v*Math.PI)*fade;
+      const radius=reach-wide*(.24+.13*Math.sin(10*u+q.p*4));
+      filament.push(slashPoint(f,q,u,radius,.03));
+      filamentIn.push(slashPoint(f,q,u,radius-.075,-.025));
+      shine.push(lit(pal[4],.87*flow*power));
+    }
+    sb.band(filament,filamentIn,shine,'trail');
+    for(let i=0;i<6;i++){
+      const lag=(i+1)/7,u=tail+section*lag,fall=q.p*(.053+i*.024);
+      const at=slashPoint(f,q,u,reach-fall,-fall*.47);
+      sb.billboard(...at,.093+power*.058,'spark4',lit(pal[4],fade*lag),u*3);
+    }
+  }
   if (spin) {
     // A faint outer wake and a floor arc complete the turn.
     const wake = [], wakeIn = [], cols = [];

@@ -19,6 +19,14 @@ export function updateCoins(coins,hero,dt){
   }
   return coins.filter(coin=>!coin.caught);
 }
+const fieldGoldRange=3.4;
+export function pullFieldGold(gold,hero,dt){
+  const dx=hero.x-gold.x,dz=hero.z-gold.z,distance=Math.hypot(dx,dz);
+  if(!gold.pulling&&distance>fieldGoldRange)return null;
+  const speed=9+(1-Math.min(1,distance/fieldGoldRange))*9;
+  const step=Math.min(1,dt*speed/Math.max(.01,distance));
+  return {x:gold.x+dx*step,z:gold.z+dz*step,pulling:true,caught:distance*(1-step)<=.34};
+}
 export function drawCoins(g,coins){
   for(const {x,z,age,delay} of coins){
     const t=Math.max(0,age-delay),y=.21+.77*Math.sin(Math.PI*Math.min(1,t/.48));

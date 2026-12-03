@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import {celestialSaddleName,claimGroundLoot,groundLootObjects,queueBrokenPropLoot,spawnEnemyLoot} from '../loot.js';
-import {compareGear,equipItem,gearQuality,gearStats,inventoryItems,reforgeGear,rollFieldGear} from '../equipment.js';
+import {claimTreasureRoom,compareGear,equipItem,gearQuality,gearStats,inventoryItems,reforgeGear,rollFieldGear} from '../equipment.js';
 import {gearFamilies} from '../gear-builds.js';
-import {loadSlot,newGame,normalizeState,saveSlot,startChurch} from '../journey.js';
+import {abandonChurch,loadSlot,newGame,normalizeState,saveSlot,startChurch} from '../journey.js';
 import {createFight} from '../fight.js';
 import {roomRandom} from '../pilgrimage-economy.js';
+import {pullFieldGold} from '../collection.js';
+import {relics} from '../treasures.js';
 
 const point={x:3.14,z:-5.6};
 const nicolas={role:'nicolas',boss:true,rewardKey:'0/1'};
@@ -206,3 +208,36 @@ console.log('Verified location, boss/formation trophies, pickup/rollback idempot
   assert(farm.trophies.includes('nicolas'));
 }
 
+
+
+{
+  const hero={x:0,z:0},outOfRange={x:3.6,z:0},drop={x:3.1,z:0};
+  assert.equal(pullFieldGold(outOfRange,hero,1/60),null);
+  let flight=pullFieldGold(drop,hero,1/60);
+  assert(flight.x<drop.x&&!flight.caught);
+  for(let i=0;i<50&&!flight.caught;i++)flight=pullFieldGold(flight,hero,1/60);
+  assert(flight.caught);
+  assert.equal(drop.x,3.1,'saved drop does not move before its single claim');
+}
+for(const allOwned of [false,true]){
+  const state=newGame();
+  for(let seed=1;seed<100;seed++){
+    assert(startChurch(state,'ephesus',()=>seed/100));
+    if(state.run.map.rooms.some(room=>room.kind==='treasure'))break;
+    assert(abandonChurch(state));
+  }
+  const room=state.run.map.rooms.find(room=>room.kind==='treasure');
+  room.offeringAvailable=true;
+  state.run.map.current=state.run.map.checkpoint=room.id;
+  state.run.items=allOwned?Object.keys(relics):[];
+  const preGold=state.run.gold,reward=claimTreasureRoom(state,room);
+  assert(['epic','legend'].includes(reward.item.rar));
+  assert.equal(state.run.gold-preGold,reward.gold);
+  assert.equal(reward.gold,allOwned?135:75);
+  assert.equal(Boolean(reward.relic),!allOwned);
+  assert.equal(claimTreasureRoom(state,room),null);
+  saveSlot(1,state);
+  const resumed=loadSlot(1),savedRoom=resumed.run.map.rooms.find(r=>r.id===room.id);
+  assert.equal(claimTreasureRoom(resumed,savedRoom),null);
+  assert.equal(resumed.run.inventory.filter(i=>i.id===reward.item.id).length,1);
+}
