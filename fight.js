@@ -1377,8 +1377,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     if(leader)for(const guard of enemies.filter(e=>e.role==='shade').slice(0,3)){guard.captain=leader;guard.tint??='#b6afda'}
     if(trial){
-      if(wave===2)joinAntipas();
-      onEncounter?.(antipasWaveMessage(wave));
+      const message=antipasWaveMessage(wave);
+      if(message.antipasJoined)joinAntipas();
+      onEncounter?.(message);
     }
     const bosses=enemies.filter(e=>e.boss);
     if(bosses.length){

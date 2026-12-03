@@ -107,7 +107,7 @@ function firstGuide(key,node=fieldTip){
   }else guideUntil=clock+9;
   save();
 }
-function witnessDialogue(lines,then,cancel){
+function witnessDialogue(lines,then){
   const show=dialogueLine($('panelBody'),'witness-dialogue');
   function page(index){
     const [voice,line]=lines[index],isHero=voice==='hero';
@@ -117,10 +117,7 @@ function witnessDialogue(lines,then,cancel){
     const actions=$('panelActions'),focus=actions.contains(document.activeElement);
     actions.replaceChildren();
     if(index===lines.length-1)then();
-    else{
-      action('다음 대화',()=>page(index+1));
-      if(cancel)action('길에 남기',cancel,'secondary');
-    }
+    else action('다음 대화',()=>page(index+1));
     if(focus)actions.firstElementChild?.focus({preventScroll:true});
   }
   page(0);
@@ -435,7 +432,7 @@ function scene(w,where,kind,pos,face=0,training=false){
     onEncounter(event){
       if(event.trialWave){
         if(event.antipasJoined){
-          sound('horn');announce('안디바','기다려 주었군. 왼쪽은 내게 맡기게!',2.6,{next:{
+          sound('horn');announce(event.speaker,event.line,3.2,{next:{
             name:pilgrimName(s),line:'그럼 저는 궁수 쪽으로 가겠습니다!',duration:2.3,whileLocked:true,
             cue:{heroSpeaking:true,partner:'안디바',hero:'resolved'}
           }});
@@ -602,7 +599,7 @@ function paintTalkers(left,right,name,cue={}){
   setPilgrimPortraitExpression(left,gender,cue.hero);
   try{
     const who=speakerPortrait(name),speaking=cue.heroSpeaking??!!who?.hero;
-    const other=cue.partner?speakerPortrait(cue.partner):who&&!who.hero?who:null;
+    const other=cue.partner?speakerPortrait(cue.partner):!speaking&&who&&!who.hero?who:null;
     const reacting=!!other&&speaking;
     const image=right.nextElementSibling;
     const source=other?.art&&$('villagePortraits').content.querySelector('[data-npc="'+other.art+'"]')?.getAttribute('src');
@@ -667,11 +664,12 @@ function enterRoom(id){
   save();fade(()=>{loadRoom(old);sound('open')});
 }
 function witnessGate(destination){
-  panel('버가모 · 요한계시록 2:13','증인의 피난처','석판 뒤로 난 계단 아래에서 발소리가 들립니다. 여덟 번의 습격을 끝까지 버티면 전설 장비 한 점을 얻습니다.',returnWorld,'witness');
-  witnessDialogue([['hero','돌 틈 사이로 발소리가 들려요. 안에 누가 있습니까?'],['guide','이곳에 피한 이들이 있네. 앞의 두 파도를 막아 주게. 내가 뒤를 따라가겠네.']],()=>{
-    action('피난처로 들어가기',()=>{returnWorld();enterRoom(destination.id)});
-    action('길에 남기',returnWorld,'secondary');
-  },returnWorld);
+  panel('버가모 · 요한계시록 2:13','증인의 피난처','석판이 밀려나고 어두운 계단이 드러납니다. 여덟 번의 습격을 끝까지 버티면 전설 장비 한 점을 얻습니다.',returnWorld,'witness');
+  const speaker=pilgrimName(s);
+  dialogueLine($('panelBody'),'witness-dialogue')(speaker,'등잔이 아직 따뜻해. 누군가 이 계단으로 내려갔나 봐.',true);
+  converse(speaker,{heroSpeaking:true,hero:'alert'});
+  action('피난처로 들어가기',()=>{returnWorld();enterRoom(destination.id)});
+  action('길에 남기',returnWorld,'secondary');
 }
 function approachBridge(){
   if(place!=='village'||!world.canal)return;
@@ -824,7 +822,7 @@ function wonRoom(at){
     if(item){
       collectBurst(q.dropAnchor,'event');dropCue(item);
       panel('버가모 · 여덟 번째 파도','피난처를 지켰습니다','안디바와 함께 마지막 파도를 견뎠습니다. 전설 장비가 가방에 담겼습니다.',returnWorld,'witness');
-      witnessDialogue([['guide','마지막 사람까지 무사히 빠져나갔네. 자네가 길을 열어 준 덕분이야.'],['hero','세 번째 파도 때 제 곁에 서 주신 걸 기억하겠습니다.']],()=>{
+      witnessDialogue([['guide','마지막 사람까지 무사히 빠져나갔네. 자네가 길을 열어 준 덕분이야.'],['hero','두 번째 습격 때 왼쪽 길을 맡아 주셨잖아요. 덕분에 사람들을 지킬 수 있었어요.']],()=>{
         lootBody(item.name,item.description,gearIcon(item.slot,r().weapon,item),item.source);
         action('장비 살펴보기',()=>comparePickup(item));action('순례 계속하기',returnWorld,'secondary');
       });

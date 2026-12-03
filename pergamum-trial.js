@@ -2,9 +2,9 @@
 export const antipasTrialStages=[
   {title:'닫힌 청동문',line:'사냥개를 먼저 떼어 내고 문 앞의 궁수에게 접근하세요.',
     foes:['chain_hound','spring_archer','shade','shade','wisp','wisp']},
-  {title:'양편의 매복',line:'샘의 궁수 둘이 번갈아 길을 막습니다. 한쪽부터 돌파하세요.',
+  {title:'양편의 매복',antipasJoins:true,line:'나는 안디바일세. 왼쪽 길은 내가 막겠네!',
     foes:['spring_archer','spring_archer','gate_lancer','shade','wisp','wisp','seer']},
-  {title:'충성된 증인',line:'안디바가 검을 들고 곁에 섭니다. 세 번째 검격은 넓게 휘두릅니다.',
+  {title:'황금 방패와 창병',line:'안디바가 세 번째 검격으로 넓게 벱니다. 방패병 옆으로 돌아 궁수에게 접근하세요.',
     foes:['gate_lancer','gilded_guard','chain_hound','spring_archer','shade','wisp','seer']},
   {title:'울리는 모루',line:'뒤의 망치지기가 지면에 찍는 세 번의 불길을 살피세요.',
     foes:['furnace_keeper','bell_keeper','gate_lancer','spring_archer','shade','shade','seer','wisp']},
@@ -19,7 +19,7 @@ export const antipasTrialStages=[
 ];
 
 export function antipasWaveMessage(index){
-  const stage=antipasTrialStages[index],join=index===2;
+  const stage=antipasTrialStages[index],join=stage.antipasJoins===true;
   return {trialWave:index+1,antipasJoined:join,speaker:join?'안디바':stage.title,
     line:stage.line,expression:join?{hero:'resolved',other:'resolved'}:{}};
 }

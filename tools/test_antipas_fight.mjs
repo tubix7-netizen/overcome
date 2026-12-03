@@ -11,20 +11,26 @@ let wins=0,loses=0;
 const hero={x:0,z:0,weapon:'wand',hp:800,maxHp:800,attackBonus:42,mana:90};
 const sim=createFight({...settings,hero,onEncounter:e=>events.push(e),onHit:h=>hits.push(h),
   onKill:e=>deaths.push(e.role),onWin:()=>wins++,onLose:()=>loses++});
+assert.equal(sim.hud().antipasJoined,false);
+assert(!sim.actors.some(a=>a.role==='antipas'));
 let companion;
 for(let wave=1;wave<=8;wave++){
   for(let i=0;i<200&&events.length<wave;i++)step(sim);
   assert.equal(events.length,wave);
   assert.equal(events.at(-1).trialWave,wave);
-  assert.equal(events.at(-1).antipasJoined,wave===3);
+  assert.equal(events.at(-1).antipasJoined,wave===2);
   const hud=sim.hud();
   assert.equal(hud.wave,wave);
   assert.equal(hud.waves,8);
-  assert.equal(hud.antipasJoined,wave>=3);
+  assert.equal(hud.antipasJoined,wave>=2);
   const foes=sim.actors.filter(a=>!a.ally&&a!==hero&&a.hp>0);
   assert.deepEqual(foes.map(a=>a.role),antipasTrialStages[wave-1].foes);
-  if(wave<=2)assert(!sim.actors.some(a=>a.role==='antipas'));
-  if(wave===3){
+  if(wave===1){
+    step(sim,60);
+    assert(!sim.actors.some(a=>a.role==='antipas'));
+    assert(!hits.some(h=>h.kind==='companion'));
+  }
+  if(wave===2){
     companion=sim.actors.find(a=>a.role==='antipas');
     assert(companion.ally&&companion.companion&&hud.companionName==='안디바');
     assert.equal(events.at(-1).speaker,'안디바');
@@ -41,7 +47,7 @@ for(let wave=1;wave<=8;wave++){
     }
     assert(familiarIds.size>3,'test exercises familiar replacement at the cap');
   }
-  if(wave>=3)assert.equal(sim.actors.find(a=>a.role==='antipas'),companion);
+  if(wave>=2)assert.deepEqual(sim.actors.filter(a=>a.role==='antipas'),[companion]);
   if(wave===8){
     const leader=foes.find(a=>a.boss);
     assert.equal(leader.variantName,'놋풀무의 집행관');
@@ -81,4 +87,4 @@ assert.deepEqual(waves,[1,2,3,4,5,6,7,8]);
 assert.equal(kills.length,antipasTrialStages.reduce((n,s)=>n+s.foes.length,0));
 assert(kills.some(e=>e.boss&&e.variantName==='놋풀무의 집행관'));
 assert.equal(new Set(kills.map(e=>e.rewardKey)).size,kills.length);
-console.log('Eight escalating trial waves, ally arrival at wave three, real companion attacks, familiar eviction, defeat and full combat victory passed.');
+console.log('Eight escalating trial waves, ally arrival at wave two, real companion attacks, familiar eviction, defeat and full combat victory passed.');
