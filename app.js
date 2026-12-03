@@ -28,7 +28,7 @@ import {arts,artNames,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
 import {skillCost} from './combat-builds.js';
 import {skillCooldownSeconds} from './gear-builds.js';
 import {showInventory,showSkillReference} from './inventory-menu.js';
-import {paintSealedChest} from './sealed-chest.js';
+import {showChestView,stopChestView} from './sealed-chest.js';
 import {showClassSelection,showGearComparison,showUpgradeAltar,showChronicle} from './journey-panels.js';
 import {spawnEnemyLoot,queueBrokenPropLoot,groundLootObjects,claimGroundLoot,celestialSaddleName,trophyCatalog} from './loot.js';
 import {showBazaar,showCamp,showPilgrimEvent,showWorkshop,showHunt} from './pilgrimage-market.js';
@@ -144,6 +144,7 @@ function resetInput(){
 function display(next){
   if(next!==mode){resetInput();panelTip.hidden=true;delete panelTip.dataset.topic;fieldTip.hidden=true}
   mode=next;
+  if(next!=='panel')stopChestView();
   const toastHost=next==='world'?$('guidance'):game;
   if($('toast').parentNode!==toastHost)toastHost.append($('toast'));
   const cinema=['film','arrival','ending','third-bell'].includes(mode);
@@ -159,7 +160,7 @@ function action(txt,fn,cls='primary',desc=''){
   b.onclick=()=>{unlockSound();sound('interact');fn()};$('panelActions').append(b);return b
 }
 function panel(kicker,title,text,goBack,tone='default',topic=tone){
-  display('panel');$('panel').classList.remove('conversing','creating','resident-dialogue');$('panel').dataset.tone=tone;delete $('panel').dataset.voice;back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
+  stopChestView();display('panel');$('panel').classList.remove('conversing','creating','resident-dialogue');$('panel').dataset.tone=tone;delete $('panel').dataset.voice;back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
   $('panelBody').textContent=text;$('panelActions').replaceChildren();document.querySelector('.panel-card').scrollTop=0;
   if(panelTip.dataset.topic!==topic){panelTip.hidden=true;delete panelTip.dataset.topic;firstGuide(topic,panelTip)}
 }
@@ -814,7 +815,7 @@ const fieldDrop=o=>typeof o?.type==='string'&&o.type.startsWith('field');
 const autoFieldDrop=o=>o.type==='fieldGold'||o.type==='fieldPotion'||o.type==='fieldGear'&&o.rar==='common';
 const physicalDrop=o=>fieldDrop(o)||['wing','gear','promise'].includes(o.type);
 const isChest=o=>o?.type==='chest'||o?.type==='treasure';
-const chestOpenTime=.42;
+const chestOpenTime=.62;
 function startPickup(o){
   pendingPickup={object:o,age:0};
   if(dist(hero,o)>.12)hero.angle=Math.atan2(o.x-hero.x,o.z-hero.z);
@@ -1100,8 +1101,8 @@ function claimWings(q){
 function beginChest(o){
   if(!controlsAvailable()||doorGrace>0||dist(o,hero)>1.7||!visibleObject(o))return;
   const q=here();
-  panel('발견한 보물','봉인된 상자','',returnWorld,'sealed-chest');
-  paintSealedChest($('panelBody'));
+  panel('발견한 보물','봉인된 상자','',returnWorld,'sealed-chest',null);
+  showChestView($('panelBody'),{type:o.type});
   action('봉인 열기',()=>{
     if(mode!=='panel'||$('panel').dataset.tone!=='sealed-chest'||here()!==q||!visibleObject(o))return;
     returnWorld();
@@ -1120,19 +1121,20 @@ function openRewardChest(o){
   hero.items=r().items||[];
   collectBurst(o,'event');save();setupSigns();dropCue(treasure?.item);
   redraw(0);
-  if(treasure){
-    comparePickup(treasure.item);
-    const reward=document.createElement('p');
-    reward.textContent='함께 획득 · 골드 '+treasure.gold+(treasure.relic?' · '+relics[treasure.relic][0]:'');
-    $('panelBody').append(reward);
-    return;
+  const relicId=treasure?.relic||relic?.id;
+  const [name,description,reference]=relicId?relics[relicId]:[];
+  const gear=treasure?.item,gold=treasure?.gold??relic?.gold??0;
+  function showRewards(){
+    panel('봉인 해제','상자의 보물','',returnWorld,'chest-reward',null);
+    showChestView($('panelBody'),{type:o.type,opened:true,gear,gold,weapon:r().weapon,
+      relic:relicId?{id:relicId,name,description:description+' '+sourceNote(reference)}:null});
+    if(gear){
+      action('바로 착용',()=>{wearPickup(gear);returnWorld();updateHUD()});
+      action('장비 비교',()=>comparePickup(gear,returnWorld,showRewards),'secondary');
+    }
+    action(gear?'가방에 보관':'계속하기',returnWorld,gear?'secondary':'primary');
   }
-  if(relic){
-    const [title,description,reference]=relic.id?relics[relic.id]:['골드 '+relic.gold,'상자 안의 골드를 챙겼습니다.'];
-    panel('보물 상자','획득한 보물','',returnWorld,'loot');
-    lootBody(title,description,relicIcon(relic.id||'gold'),sourceNote(reference));
-    action('계속하기',returnWorld);
-  }
+  showRewards();
 }
 function finishSanctuary(id){
   if(!rewardOptions(s).some(o=>o.id===id))return;
@@ -1180,13 +1182,16 @@ function lootBody(title,description,icon,source){
   item.append(art,copy);$('panelBody').append(item);
   return copy;
 }
-function comparePickup(item,done=returnWorld){
+function wearPickup(item){
+  if(!equipItem(s,item.id))return;
+  Object.assign(hero,heroStats());hero.hp=Math.min(hero.hp,hero.maxHp);save();
+}
+function comparePickup(item,done=returnWorld,goBack=done){
   const worn=inventoryItems(s).find(i=>r().equipment[item.slot]===i.id);
-  panel((item.greater?'✦ 정금 · ':'')+item.rarity+' · '+item.slotName,'장비 획득','',done,'loot');
+  panel((item.greater?'✦ 정금 · ':'')+item.rarity+' · '+item.slotName,'장비 획득','',goBack,'loot');
   showGearComparison($('panelBody'),{weapon:r().weapon,current:worn,item,changes:compareGear(s,item),acquired:true});
   action('바로 착용',()=>{
-    if(equipItem(s,item.id)){Object.assign(hero,heroStats());hero.hp=Math.min(hero.hp,hero.maxHp);save()}
-    done();updateHUD();
+    wearPickup(item);done();updateHUD();
   });
   action('가방에 보관',done,'secondary');
 }
@@ -1333,7 +1338,7 @@ function openHunt(onBack){
     save();sound('gift');openHunt(onBack);
   }});
 }
-function trade(type,receipt='',selected){
+function trade(type,receipt='',selected,job='gear'){
   if(type==='shop'){openMarket(receipt);return}
   if(place!=='church'||here()?.kind!=='workshop'||r().phase!=='map')return;
   panel('순례길','브살렐의 공방','',returnWorld,'workshop');
@@ -1347,13 +1352,13 @@ function trade(type,receipt='',selected){
   ].map(([id,name,description])=>({
     id,name,description,owned:repairs.includes(id),disabled:repairs.length>=2||repairs.includes(id)||run.gold<45
   }));
-  function updateWorkshop(note,item){
+  function updateWorkshop(note,item,nextJob=job){
     Object.assign(hero,heroStats(),{hp:run.hp});
-    save();sound('gift');trade(type,note,item);
+    save();sound('gift');trade(type,note,item,nextJob);
   }
   showWorkshop($('panelBody'),{
     weapon:run.weapon,gold:run.gold,dust:run.goldDust||0,
-    items:inventoryItems(s),offers:workshopOffers(s),patterns,selected,receipt,imprints:imprintOptions(s),imprintCost,
+    items:inventoryItems(s),offers:workshopOffers(s),patterns,selected,receipt,job,imprints:imprintOptions(s),imprintCost,
     onImprint(id,legend){
       if(!atForge()||!imprintGear(s,id,legend))return;
       const item=inventoryItems(s).find(entry=>entry.id===id);
@@ -1378,10 +1383,10 @@ function trade(type,receipt='',selected){
       const pattern=patterns.find(option=>option.id===id);
       if(!atForge()||!pattern||pattern.disabled)return;
       run.gold-=45;run.modifications=[...repairs,id];
-      updateWorkshop(pattern.name+' 적용 완료',selected);
+      updateWorkshop(pattern.name+' 적용 완료',selected,'techniques');
     }
   });
-  action('수색 의뢰',()=>openHunt(()=>trade(type,'',selected)),'secondary');
+  action('수색 의뢰',()=>openHunt(()=>trade(type,'',selected,job)),'secondary');
 }
 function inventory(){
   if(mode!=='world'||!sim||bossShot>0||transitionAction||pendingPickup)return;

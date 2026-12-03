@@ -10,6 +10,7 @@ import {potionCount,potionDescription,potions,selectedPotion} from './potions.js
 import {gearIcon,relicIcon,skillArt} from './reward-icons.js';
 import {showGearComparison} from './journey-panels.js';
 
+const packPageSize=6;
 const quality=['legend','set','epic','rare','common'];
 function node(tag,className='',text=''){
   const el=document.createElement(tag);
@@ -86,7 +87,7 @@ function inspect(state,items,item,filter,locked,move){
 
 export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
   let items,selectedId,slotFilter=null,dragged=null;
-  let grid,details,bagScroll=0;
+  let details,bagPage=0;
   const shell=node('div','kit'),bar=node('div','kit-bar'),layout=node('div','kit-layout');
   const worn=section('착용 장비'),bag=section('배낭');
   worn.classList.add('kit-wardrobe');bag.classList.add('kit-bag');
@@ -94,8 +95,9 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
   const portrait=node('div','kit-portrait'),preview=node('img');
   preview.draggable=false;
   portrait.append(preview);
-  const families=node('div','kit-compare');
-  worn.append(sockets,setCount,families);
+  const families=node('div','kit-family-lines'),familyLedger=node('details','kit-compare kit-family');
+  familyLedger.append(node('summary','kit-heading','세트·계열 효과'),setCount,families);
+  worn.append(sockets,familyLedger);
   const resource=node('span','kit-resources');
   const potionSlot=node('div','kit-potion-slot');
   potionSlot.setAttribute('role','group');potionSlot.setAttribute('aria-label','물약 퀵슬롯');
@@ -138,17 +140,17 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
     families.replaceChildren();
     const active=Object.keys(gearFamilies).filter(id=>stats.familyCounts[id]);
     families.hidden=!active.length;
+    familyLedger.hidden=setCount.hidden&&!active.length;
     for(const id of active)families.append(node('p','kit-meta',familyStatus(id,stats)));
   }
   function select(item,filter){
-    bagScroll=filter===slotFilter?grid.scrollTop:0;
+    if(filter!==slotFilter)bagPage=0;
     selectedId=item?.id;
     slotFilter=filter;
     render(true);
   }
   function move(item,wear){
     if(!item||locked()||item.equipped===wear||!change(item.id,wear))return;
-    bagScroll=grid.scrollTop;
     read();
     selectedId=item.id;
     if(slotFilter&&slotFilter!==item.slot)slotFilter=null;
@@ -157,6 +159,9 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
   function render(focus){
     const selected=items.find(i=>i.id===selectedId);
     const packed=items.filter(i=>!i.equipped&&(!slotFilter||i.slot===slotFilter));
+    const pages=Math.max(1,Math.ceil(packed.length/packPageSize));
+    bagPage=Math.min(bagPage,pages-1);
+    const start=bagPage*packPageSize,visiblePack=packed.slice(start,start+packPageSize);
     const run=state.run;
     resource.textContent='골드 '+run.gold+'　·　정금 조각 '+(run.goldDust||0);
     syncPotionSlot();
@@ -172,22 +177,36 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
     const bagHeader=node('div','kit-bag-head');
     bagHeader.append(node('h3','kit-heading',(slotFilter?gearSlotNames[slotFilter]+' · ':'')+'배낭 '+packed.length));
     if(slotFilter)bagHeader.append(button('kit-link','전체 보기',()=>select(selected,null)));
-    grid=node('div','kit-pack');
-    for(const item of packed){
+    const grid=node('div','kit-pack');
+    for(const item of visiblePack){
       const cell=gearCell(item.slot,item,false,item===selected,()=>select(item,slotFilter),locked(),run.weapon);
       grid.append(cell);
       if(item===selected)target=cell;
     }
-    for(let count=packed.length;count<12;count++){
+    for(let count=visiblePack.length;count<packPageSize;count++){
       const empty=node('span','kit-empty-cell');
       empty.setAttribute('aria-hidden','true');grid.append(empty);
     }
     bag.replaceChildren(bagHeader,grid);
-    if(!packed.length)bag.append(node('p','kit-empty',slotFilter?'이 부위의 예비 장비가 없습니다.':'배낭이 비어 있습니다.'));
+    if(pages>1){
+      const pager=node('div','kit-pagination');
+      const pageButton=(step,label,glyph)=>{
+        const control=button('kit-link',glyph,()=>{
+          bagPage+=step;render(false);
+          (bag.querySelector('[data-step="'+step+'"]:enabled')||bag.querySelector('[data-step]:enabled'))?.focus({preventScroll:true});
+        });
+        control.dataset.step=String(step);control.setAttribute('aria-label',label);
+        control.disabled=bagPage+step<0||bagPage+step>=pages;
+        return control;
+      };
+      const count=node('span','',String(bagPage+1)+' / '+pages);
+      count.setAttribute('aria-live','polite');
+      pager.append(pageButton(-1,'이전 배낭 페이지','‹'),count,pageButton(1,'다음 배낭 페이지','›'));
+      bag.append(pager);
+    }
     const next=inspect(state,items,selected,slotFilter,locked(),move);
     if(details)details.replaceWith(next);else layout.append(next);
     details=next;
-    grid.scrollTop=bagScroll;
     if(focus)target?.focus({preventScroll:true});
   }
 

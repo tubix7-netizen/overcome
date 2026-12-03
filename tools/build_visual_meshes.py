@@ -1,6 +1,7 @@
 """Bake WAO's authored meshes with Blender. Run blender -b -t 2 -P tools/build_visual_meshes.py."""
-import json
+import base64
 import math
+import struct
 from pathlib import Path
 
 import bpy
@@ -198,12 +199,111 @@ ceramics = {
 for name, profile in ceramics.items():
     profile_mesh(name, [(y, r, r, 0) for y, r in profile], 20, clay_contour)
 
+
+def bake_parts(name, parts):
+    """Bake a material group. Parts are beveled timbers in game coordinates."""
+    positions, normals, triangles = [], [], []
+    for (x, y, z), (w, h, d), bevel, angle in parts:
+        bpy.ops.mesh.primitive_cube_add()
+        obj = bpy.context.object
+        obj.dimensions = (w, d, h)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        modifier = obj.modifiers.new("Rounded tooling", "BEVEL")
+        modifier.width = bevel
+        modifier.segments = 3
+        modifier.harden_normals = True
+        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        mesh = evaluated.to_mesh()
+        mesh.calc_loop_triangles()
+        offset = len(positions) // 3
+        cos, sin = math.cos(angle), math.sin(angle)
+        for vertex in mesh.vertices:
+            px, pz, py = vertex.co.x, -vertex.co.y, vertex.co.z
+            nx, nz, ny = vertex.normal.x, -vertex.normal.y, vertex.normal.z
+            positions.extend(round(n, 5) for n in (x + px, y + py * cos - pz * sin, z + py * sin + pz * cos))
+            normals.extend(round(n, 5) for n in (nx, ny * cos - nz * sin, ny * sin + nz * cos))
+        triangles.extend(offset + vertex for tri in mesh.loop_triangles for vertex in tri.vertices)
+        evaluated.to_mesh_clear()
+        bpy.data.objects.remove(obj, do_unlink=True)
+    BAKED[name] = {"positions": positions, "normals": normals, "indices": triangles}
+
+
+def timber(x, y, z, w, h, d, bevel=.013, angle=0):
+    return (x, y, z), (w, h, d), bevel, angle
+
+
+# Hollow cedar chest. The vaulted lid and its straps share the rear hinge.
+bake_parts("cedarChest", [
+    timber(0,.063,0,1.13,.126,.76,.026),
+    *[timber(0,y,z,1.14,.107,.078,.013) for y in (.143,.257,.371) for z in (-.333,.333)],
+    *[timber(x,y,0,.082,.107,.65,.013) for y in (.143,.257,.371) for x in (-.525,.525)],
+])
+bake_parts("chestBrass", [
+    *[timber(0,.423,z,1.17,.064,.075,.015) for z in (-.345,.345)],
+    *[timber(x,.423,0,.075,.064,.64,.015) for x in (-.55,.55)],
+    *[timber(x,.22,z,.061,.376,.084,.012) for x in (-.484,.484) for z in (-.345,.345)],
+    *[timber(x,.054,z,.183,.105,.136,.025) for x in (-.48,.48) for z in (-.284,.284)],
+])
+bake_parts("vaultedLid", [
+    timber(0,.037,.36,1.15,.078,.738,.020),
+    *[timber(0,.092 + .103*math.sin(math.pi*(i+.5)/7),.045+i*.105,1.12,.063,.125,.013,
+             -.37*math.cos(math.pi*(i+.5)/7)) for i in range(7)],
+])
+bake_parts("lidBrass", [
+    *[timber(x,.118+.106*math.sin(math.pi*(i+.5)/7),.045+i*.105,.073,.044,.129,.010,
+             -.37*math.cos(math.pi*(i+.5)/7)) for x in (-.408,.408) for i in range(7)],
+    timber(0,.003,.737,.181,.162,.055,.034),
+    timber(0,.041,.766,.082,.051,.019,.010),
+])
+bake_parts("carvedChestStand", [
+    timber(0,.073,0,1.86,.146,1.42,.057), timber(0,.177,0,1.66,.076,1.24,.029),
+    timber(0,.228,0,1.47,.073,1.10,.036),
+])
+
+# Rounded flutes on intact columns catch the temple's lighting as the camera moves.
+def stone_flute(x, y, z, angle, _row):
+    groove = 1 - .085 * (.5 - .5 * math.cos(10 * angle)) ** 2
+    return x * groove, y, z * groove
+
+
+profile_mesh("templeColumnShaft", [
+    (0,.39,.39,0), (.019,.39,.39,0), (.047,.366,.366,0),
+    (.20,.361,.361,0), (.49,.346,.346,0), (.78,.316,.316,0),
+    (.949,.290,.290,0), (.978,.290,.290,0), (1,.310,.310,0),
+], 60, stone_flute)
+bake_parts("templeColumnCapital", [
+    timber(0,.057,0,.86,.111,.86,.036),
+    timber(0,.141,0,.992,.083,.992,.026),
+    timber(0,.225,0,1.07,.104,1.07,.026),
+])
+
+
+def pack_mesh(mesh):
+    positions = [round(value * 16384) for value in mesh["positions"]]
+    normals = [round(value * 32767) for value in mesh["normals"]]
+    indices = mesh["indices"]
+    data = struct.pack(f"<{len(positions) + len(normals)}h{len(indices)}H",
+                       *positions, *normals, *indices)
+    return base64.b64encode(data).decode("ascii")
+
+
 output = ROOT / "visual-meshes.js"
 with output.open("w", encoding="utf-8") as file:
-    file.write("// Baked by tools/build_visual_meshes.py. Edit the Blender generator to change the meshes.\n")
-    file.write("const mesh=(p,n,i)=>({positions:Float32Array.from(p),normals:Float32Array.from(n),indices:Uint16Array.from(i)});\n")
+    file.write("""// Baked by tools/build_visual_meshes.py. Edit the Blender generator to change the meshes.
+function mesh(componentCount, payload){
+  const bytes=Uint8Array.from(atob(payload), character=>character.charCodeAt(0));
+  const data=new DataView(bytes.buffer);
+  const positions=new Float32Array(componentCount),normals=new Float32Array(componentCount);
+  const indices=new Uint16Array(bytes.length/2-componentCount*2);
+  for(let i=0;i<componentCount;i++){
+    positions[i]=data.getInt16(i*2,true)/16384;
+    normals[i]=data.getInt16((componentCount+i)*2,true)/32767;
+  }
+  for(let i=0;i<indices.length;i++)indices[i]=data.getUint16((componentCount*2+i)*2,true);
+  return {positions,normals,indices};
+}
+""")
     file.write(f"export const mantleGrid={{sides:{CLOAK_SIDES},rings:{len(CLOAK_PROFILE)}}};\n")
     for name, mesh in BAKED.items():
-        arrays = ",\n".join(json.dumps(mesh[key], separators=(",", ":")) for key in ("positions", "normals", "indices"))
-        file.write(f"export const {name}=mesh(\n{arrays}\n);\n")
-print("Baked", output)
+        file.write(f'export const {name}=mesh({len(mesh["positions"])},"{pack_mesh(mesh)}");\n')
+print(f"Baked {output}")

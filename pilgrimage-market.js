@@ -88,11 +88,7 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
       confirm.disabled=!!commit.disabled;
       detail.append(confirm);
     }
-    requestAnimationFrame(()=>{
-      if(!detail.isConnected)return;
-      const below=detail.getBoundingClientRect().bottom-root.getBoundingClientRect().bottom;
-      if(below>0)root.scrollTop+=below+6;
-    });
+
   }
   function goodsRow(pane,icon,title,summary,price,rarity,handler,{greater,equipped,count,id}={}){
     const row=button('bazaar-row','',()=>handler(row));
@@ -165,9 +161,9 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
   displayShelf(stockView==='buyback'&&soldGoods.length?'buyback':'stock',selection);
   shop.append(divider);
   if(receipt){
-    const notice=element('p','bazaar-receipt',receipt);notice.setAttribute('role','status');shop.append(notice);
+    const notice=element('p','bazaar-receipt',receipt);notice.setAttribute('role','status');totals.append(notice);
   }
-  shop.append(detail);
+  divider.append(detail);
   root.append(shop);
 }
 
@@ -282,7 +278,7 @@ export function showCamp(root,{progress,maxHp,damage,onStep,onUndo,onFinish,onSo
   render();
 }
 
-export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,selected,receipt,imprints=[],imprintCost=6,onUpgrade,onSalvage,onReforge,onPattern,onImprint}){
+export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,selected,receipt,job,imprints=[],imprintCost=6,onUpgrade,onSalvage,onReforge,onPattern,onImprint}){
   const workshop=element('section','workshop');
   const resources=element('div','workshop-resources');
   const purse=element('span','bazaar-purse');
@@ -363,7 +359,9 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
         engrave.append(list);
       }else engrave.append(element('small','workshop-imprint-hint','전설 장비를 분해하면 그 능력을 추출해 이곳에서 다른 장비에 새길 수 있습니다.'));
     }
-    detail.replaceChildren(title,choices,affixes,engrave);
+    const options=element('div','workshop-extra');
+    options.append(affixes,engrave);
+    detail.replaceChildren(title,choices,options);
   }
   for(const item of items){
     const row=button('workshop-rack-item','',()=>inspect(item,row));
@@ -387,7 +385,18 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
     modify.append(element('strong','',pattern.name+(pattern.owned?' · 적용 중':' · 45 골드')),element('small','',pattern.description));
     modify.disabled=pattern.disabled;techniques.append(modify);
   }
+  const workshopTabs=element('div','workshop-tabs');
+  workshopTabs.setAttribute('role','group');workshopTabs.setAttribute('aria-label','공방 작업');
+  const gearTab=button('bazaar-soft','장비 작업',()=>selectTask(false));
+  const techniqueTab=button('bazaar-soft','전투 개조',()=>selectTask(true));
+  function selectTask(modifying){
+    room.hidden=modifying;techniques.hidden=!modifying;
+    gearTab.setAttribute('aria-pressed',String(!modifying));
+    techniqueTab.setAttribute('aria-pressed',String(modifying));
+  }
+  workshopTabs.append(gearTab,techniqueTab);resources.append(workshopTabs);
   workshop.append(resources,room,techniques);
+  selectTask(job==='techniques');
   root.append(workshop);
 }
 

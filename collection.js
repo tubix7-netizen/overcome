@@ -1,3 +1,4 @@
+import {cedarChest,chestBrass,vaultedLid,lidBrass,carvedChestStand} from './visual-meshes.js';
 // Short world-space bursts and coin flight follow the hero independently of combat effects.
 import {drawRelicModel,gearRelicMotif,gearWeaponShape} from './biblical-loot.js';
 const gold='#ffd683',cream='#fff5ce';
@@ -125,24 +126,29 @@ export function drawFieldLoot(g,drop,t){
 }
 export function drawChest(g,{x,z,type},opening=0){
   const stand=type==='treasure'?.26:0;
-  const gold='#bd9158',wood='#885340',dark='#482f30';
-  g.push();g.translate(x,stand,z);
-  g.box(0,.215,0,1.12,.42,.72,wood);
-  g.box(0,.428,0,1.12,.023,.72,dark);
+  const mesh=(part,color,material)=>g.mesh(part.positions,part.normals,part.indices,color,material);
+  g.push();g.translate(x,0,z);
+  if(stand)mesh(carvedChestStand,'#52666c','cloth');
+  g.translate(0,stand,0);
+  mesh(cedarChest,'#945943','leather');
+  mesh(chestBrass,'#c6a05d','metal');
   for(const side of [-1,1]){
-    g.box(side*.36,.21,0,.09,.431,.749,gold);
-    g.box(side*.36,.047,0,.14,.10,.76,'#795744');
+    for(const height of [.157,.275,.38]){
+      g.ball(side*.484,height,.392,.020,.019,.010,'#f1d48b');
+    }
   }
-  if(opening>.04){
-    g.box(0,.437,0,.81,.015,.49,opening<1?'#f4b35e':dark);
-    if(opening<1)g.box(0,.44,0,.46,.019,.30,'#fff1bd');
+  if(opening>0){
+    g.taper(-.17,.15,.09,.17,.14,.067,'#ecbb62',12);
+    g.taper(.17,.16,-.04,.14,.11,.09,'#edc872',12);
+    g.ball(.105,.215,.045,.076,.06,.095,'#7dd5be');
   }
-  g.translate(0,.44,-.36);
-  g.rotateX(-opening*1.40);
-  g.box(0,.065,.36,1.15,.13,.76,'#9d6145');
-  g.box(0,.13,.36,1.10,.04,.71,'#b77952');
-  for(const side of [-1,1])g.box(side*.36,.083,.36,.096,.185,.78,gold);
-  g.box(0,.005,.755,.18,.158,.036,'#e7be75');
-  g.box(0,.006,.776,.040,.063,.018,dark);
+  g.translate(0,.444,-.365);
+  g.rotateX(-opening*1.48);
+  mesh(vaultedLid,'#a76b4e','leather');
+  mesh(lidBrass,'#cfaa64','metal');
+  if(opening<.1){
+    g.ball(0,0,.799,.051,.052,.018,'#61b5b1');
+    g.box(0,0,.816,.016,.035,.010,'#18383c');
+  }
   g.pop();
 }

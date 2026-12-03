@@ -39,7 +39,7 @@
 }
 .bazaar-purse .reward-icon{width:18px;height:18px}
 .bazaar-purse strong{font-size:16px;font-variant-numeric:tabular-nums}
-.bazaar-sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(6px,1.6cqw,14px)}
+.bazaar-sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.03fr);gap:clamp(6px,1.6cqw,14px)}
 .bazaar-pane{
   min-width:0;border:1px solid #87674b;border-radius:7px 7px 3px 3px;
   background:linear-gradient(145deg,#2e3735,#1b222b 67%);overflow:hidden;
@@ -58,7 +58,7 @@
 .bazaar-heading>span{color:#d6c1a5;font-size:11px;white-space:nowrap}
 .bazaar-heading:has(.bazaar-soft)>span{margin-right:auto}
 .bazaar-list{
-  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-content:start;gap:5px;min-height:78px;max-height:clamp(88px,35cqh,254px);
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-content:start;gap:5px;min-height:68px;max-height:clamp(82px,33cqh,226px);
   overflow:auto;padding:6px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ae936e #26222a;
 }
 .bazaar-shelves{display:flex;gap:4px;padding:3px 5px;border-bottom:1px solid #b29b7241}
@@ -111,12 +111,16 @@
 .bazaar-soft{min-height:27px;padding:3px 5px;color:#f3d3a4;background:#31262b;border-color:#927552}
 .bazaar-hunt{white-space:nowrap;padding-inline:8px;background:#373b37;border-color:#ad9a6b}
 .bazaar-detail{
-  min-height:42px;margin-top:7px;padding:clamp(6px,1.7cqh,10px);
-  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 9px;
+  min-width:0;min-height:42px;padding:clamp(5px,1.7cqh,10px);
+  display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;align-items:start;gap:5px;
   border:1px solid #b5835063;border-radius:4px;background:linear-gradient(110deg,#201921,#131821);
 }
 .bazaar-guidance{grid-column:1/-1}
-#panelBody .bazaar-receipt{margin:6px 0 0;padding:3px 6px;border-left:2px solid #c0915d;background:#29232a;color:#ffde97}
+.bazaar-detail-copy{max-height:clamp(77px,36cqh,220px);overflow:auto;scrollbar-width:thin}
+.bazaar-detail .bazaar-commit{grid-column:1/-1;min-height:32px}
+.bazaar-heading:has(.bazaar-soft){flex-wrap:wrap}
+.bazaar-receipt{flex:1;min-width:0}
+#panelBody .bazaar-receipt{margin:0;padding:3px 6px;border-left:2px solid #c0915d;background:#29232a;color:#ffde97}
 .bazaar-detail-mark{width:clamp(27px,8cqh,45px);aspect-ratio:1;background:radial-gradient(#ebc4873c,transparent 72%)}
 .bazaar-detail-mark .reward-icon{width:86%;height:86%}
 .bazaar-detail-copy :is(h3,p,small){margin:0;font:inherit}
@@ -208,6 +212,9 @@
 }
 #panel[data-tone="workshop"] #panelTitle{margin-block:2px 7px;font-size:clamp(22px,6cqh,37px)}
 .workshop{display:grid;gap:7px}
+.workshop-tabs{display:flex;gap:4px;margin-left:auto}
+.workshop>[hidden]{display:none}
+.workshop-detail{max-height:clamp(104px,51cqh,330px);overflow:auto;scrollbar-width:thin}
 .workshop-resources{display:flex;align-items:center;gap:6px;justify-content:flex-start;flex-wrap:wrap}
 .workshop-dust{border-color:#d7a5e56a;color:#e3b4f4}
 #panelBody .workshop-resources .forge-receipt{margin:0;color:#ffdaa2;font-size:clamp(9px,2.6cqh,13px)}
@@ -284,29 +291,43 @@
   #panel:is([data-tone="market"],[data-tone="camp"],[data-tone="event"],[data-tone="rare-event"]) .panel-card{padding-block:8px}
   .bazaar-heading{min-height:28px}
   .bazaar-illustration{height:clamp(34px,11.5cqh,57px)}
-  .bazaar-list{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:4px}
-}
-/* Phone held sideways: the appraisal becomes a third column, so choosing and confirming never needs a scroll. */
-@media (orientation:landscape) and (max-height:500px) and (min-width:700px){
-  .bazaar:has(> .bazaar-detail){
-    display:grid;grid-template-columns:minmax(0,1fr) clamp(190px,27cqw,250px);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"totals totals" "sides detail" "sides receipt";
-    column-gap:clamp(6px,1.4cqw,12px);align-items:stretch
+  #panel[data-tone="market"] #panelBody,.bazaar{display:flex;flex:1;flex-direction:column;min-height:0}
+  .bazaar-totals{flex:none;margin-bottom:5px}
+  .bazaar-sides{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
+  .bazaar-pane{display:flex;flex-direction:column;min-height:0}
+  .bazaar-pane>header,.bazaar-shelves{flex:none}
+  .bazaar-list{min-height:0;max-height:none;flex:1;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:4px}
+  .bazaar-detail{min-height:0}
+  .bazaar-detail-copy{max-height:100%}
+  .bazaar-detail .bazaar-commit{align-self:end}
+  #panel[data-tone="workshop"] .panel-card{
+    display:flex;flex-direction:column;min-height:0;overflow:hidden
   }
-  .bazaar>.bazaar-totals{grid-area:totals}
-  .bazaar>.bazaar-sides{grid-area:sides;gap:6px}
-  #panelBody .bazaar>.bazaar-receipt{grid-area:receipt;margin:5px 0 0;font-size:12px;line-height:1.35}
-  .bazaar>.bazaar-detail{
-    grid-area:detail;margin-top:0;grid-template-columns:auto minmax(0,1fr);align-content:start;align-items:start;
-    overflow:auto;scrollbar-width:thin
+  #panel[data-tone="workshop"] #panelBody,.workshop{
+    display:flex;flex:1;flex-direction:column;min-height:0
   }
-  .bazaar>.bazaar-detail>:is(.bazaar-commit,button){grid-column:1/-1;width:100%;min-height:40px}
-  .bazaar>.bazaar-detail .bazaar-guidance{align-self:center;color:#d6c1a5;font-size:12px;line-height:1.45}
-  .bazaar-list{grid-template-columns:repeat(5,minmax(0,1fr))}
+  #panel[data-tone="workshop"] #panelActions,.workshop-resources{flex:none}
+  .workshop-bench{flex:1;min-height:0}
+  .workshop-rack,.workshop-anvil{min-height:0;max-height:none}
+  .workshop-anvil{align-items:stretch}
+  .workshop-slot{align-self:start}
+  .workshop-detail{display:flex;flex-direction:column;max-height:none;min-height:0;overflow:visible}
+  .workshop-extra{min-height:0;overflow:auto;scrollbar-width:thin}
+  .workshop-piece,.workshop-actions{flex:none}
+  .workshop .workshop-techniques[hidden],.workshop .workshop-bench[hidden]{display:none}
+  #panel[data-tone="camp"] .panel-card{padding-block:6px}
+  #panel[data-tone="camp"] #panelTitle{margin-block:1px 5px;padding-bottom:4px}
+  #panel[data-tone="camp"] .first-guide{margin-bottom:5px;padding-block:3px}
+  .camp-board{gap:3px}
+  .camp-cell{min-height:clamp(25px,9cqh,43px)}
+  .camp-hearth{height:clamp(38px,15cqh,88px)}
+
+
 }
 @container (max-width:630px){
   .bazaar-heading{gap:3px;padding-inline:4px}
   .bazaar-list{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding-inline:4px}
-  .bazaar-heading .bazaar-soft{max-width:58px}
+  .bazaar-heading .bazaar-soft{max-width:none}
   .workshop-rack{grid-template-columns:repeat(3,minmax(0,1fr))}
   .encounter-options-three{grid-template-columns:repeat(2,minmax(0,1fr))}
 }

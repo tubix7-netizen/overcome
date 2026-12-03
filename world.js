@@ -1,4 +1,4 @@
-import {templeBrazier,oliveCrown,waterAmphora,dyersVat,saltUrn,clayJar} from './visual-meshes.js';
+import {templeColumnCapital,templeColumnShaft,templeBrazier,oliveCrown,waterAmphora,dyersVat,saltUrn,clayJar} from './visual-meshes.js';
 // The walkable floor and its model are built from the same room description.
 // Y is vertical. Doors, actors, routes and interaction points use X/Z.
 import {encounterDetails} from './encounters.js';
@@ -136,22 +136,18 @@ function arch(g,x,z,dx,dz,p,large=false) {
 
 function column(g,x,z,height,p,broken=false) {
   hardShadow(g,x,z,.68,.68,height,p);
-  g.taper(x,.08,z,.60,.59,.16,p.edge,8);
-  g.taper(x,.195,z,.54,.51,.09,p.shade,8);
-  g.taper(x,.31,z,.49,.40,.18,p.stone,10);
-  g.taper(x,height/2+.2,z,.385,.285,height-.38,p.stone,12);
-  for(let i=0;i<5;i++){
-    const a=(i-2)*.74;
-    const start=.368,end=.291;
-    g.beam(x+Math.sin(a)*start,.43,z+Math.cos(a)*start,
-      x+Math.sin(a)*end,height-.05,z+Math.cos(a)*end,.025,p.shade);
-  }
-  g.taper(x,.465,z,.40,.375,.065,p.tile,12);
+  g.taper(x,.08,z,.60,.59,.16,p.edge,24);
+  g.taper(x,.195,z,.54,.51,.09,p.shade,24);
+  g.taper(x,.31,z,.49,.40,.18,p.stone,24);
+  g.push();g.translate(x,.40,z);g.scale(1,height-.41,1);
+  g.mesh(templeColumnShaft.positions,templeColumnShaft.normals,templeColumnShaft.indices,p.stone,'cloth');
+  g.pop();
+  g.taper(x,.465,z,.40,.375,.065,p.tile,24);
   if (!broken) {
-    g.taper(x,height-.075,z,.30,.32,.095,p.shade,10);
-    g.taper(x,height+.03,z,.32,.53,.17,p.tile,8);
-    g.box(x,height+.15,z,1.02,.105,1.02,p.edge);
-    g.box(x,height+.23,z,1.07,.102,1.07,p.stone);
+    g.taper(x,height-.036,z,.311,.36,.079,p.shade,24);
+    g.push();g.translate(x,height-.025,z);
+    g.mesh(templeColumnCapital.positions,templeColumnCapital.normals,templeColumnCapital.indices,p.tile,'cloth');
+    g.pop();
   } else {
     g.taper(x,height+.038,z,.301,.28,.089,p.shade,7);
     const ridge=[x-.18,height+.144,z+.11,x+.233,height+.096,z+.05,x+.058,height+.10,z-.24];
@@ -861,7 +857,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       }
       objects.push({x:0,z:-.88,type:kind,label:shop?'상인과 거래':'브살렐의 공방'});
     }else if(kind==='treasure'){
-      g.taper(0,.13,-2,1.30,1.2,.26,p.stone,8);
+      pavementPatch(g,0,-2,1.30,1.12,.042,p.stone,26);
       disk(0,-2,.43);
       objects.push({x:0,z:-2,type:'treasure',label:'보물 상자'});
     }else if(kind==='event'){
