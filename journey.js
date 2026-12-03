@@ -1,4 +1,4 @@
-import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, EVOLUTION, PROMISES, weaponLabels } from './campaign.js';
+import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION, PROMISES, weaponLabels } from './campaign.js';
 import { applyStartingGrowth, grantRoomGrowth, rollOmen } from './growth.js';
 import { grantPotion, roomPotion } from './potions.js';
 import {grantEventGear} from './equipment.js';
@@ -11,7 +11,7 @@ import {antipasComplete} from './antipas-record.js';
 import { awardAmbush, chooseEncounter, committedEncounterChoice, encounterDetails, encounterIds, encounterOptions } from './encounters.js';
 export { PROMISES };
 
-const hpGifts = {fruit:10,crown:15,white_robe:12,pillar:18,new_person:15};
+const hpGifts = {second_life:12,fruit:10,crown:15,white_robe:12,pillar:18,new_person:15};
 const powerGifts = {seal:3,throne:5};
 const allGifts = new Set(Object.values(PROMISES).flat().map(g => g.id));
 const sumGifts = (promises, values) => promises.reduce((n,id) => n+(values[id] || 0),0);
@@ -55,10 +55,17 @@ function rememberFinds(state){
     state[book]=[...new Set([...(state[book]||[]),...(values||[])])];
   }
 }
+function applyBuildHealth(run,gender){
+  if(!gender||run.pilgrimBuild===gender)return;
+  const difference=pilgrimBuild(gender).health-pilgrimBuild(run.pilgrimBuild).health;
+  run.maxHp=Math.max(1,run.maxHp+difference);
+  if(run.hp>0)run.hp=Math.min(run.maxHp,Math.max(1,run.hp+difference));
+  run.pilgrimBuild=gender;
+}
 function freshRun(state) {
-  const maxHp = 100 + 12 * state.upgradeLevel + sumGifts(state.promises,hpGifts);
+  const maxHp = 100 + pilgrimBuild(state.pilgrim?.gender).health + 12 * state.upgradeLevel + sumGifts(state.promises,hpGifts);
   return {
-    hp: maxHp, maxHp, attackBonus: 2 * state.upgradeLevel + sumGifts(state.promises,powerGifts),
+    pilgrimBuild:state.pilgrim?.gender,hp: maxHp, maxHp, attackBonus: 2 * state.upgradeLevel + sumGifts(state.promises,powerGifts),
     wings: false, weapon: 'sword', evolved: false, mounted: false, celestialSaddle:false,
     clearedChurches: [], clearedFinals: [], ending: null, church: null, map: null, phase: 'hub',
     extracted:[...(state.extracted||[])],artTraining:state.totalKills>=1000?{focus:1}:{},
@@ -83,6 +90,7 @@ export function setPilgrim(state,{gender,name}){
   const pilgrim=normalizePilgrim({gender,name,written:state.pilgrim?.written===true});
   if(!pilgrim)return false;
   state.pilgrim=pilgrim;
+  applyBuildHealth(state.run,pilgrim.gender);
   return true;
 }
 // The name others use: '성도' until the name is written in the book of life.
@@ -269,11 +277,20 @@ function makeMap(rank, seed) {
   return {seed,rooms,sealRoomId,current:0,checkpoint:0};
 }
 
+export function churchBlessings(state,id){
+  const gifts=id?PROMISES[id]:CHURCH_IDS.flatMap(church=>PROMISES[church]);
+  return gifts.filter(gift=>state.promises.includes(gift.id));
+}
+
 export function availableAreas(state) {
   const run = state.run;
   if (run.phase !== 'hub') return [];
   const churches = CHURCH_IDS.filter(id => !run.clearedChurches.includes(id));
   if (churches.length) return churches;
+  if(state.difficulty!=='normal'){
+    const unfinished=CHURCH_IDS.filter(id=>churchBlessings(state,id).length<PROMISES[id].length);
+    if(unfinished.length)return unfinished;
+  }
   const next = FINAL_IDS.find(id => !run.clearedFinals.includes(id));
   return next ? [next] : [];
 }
@@ -426,10 +443,12 @@ export function claimPromise(state, id) {
   rememberFinds(state);
   const area = run.church;
   const isChurch = CHURCH_IDS.includes(area);
-  if(isChurch)state.letters=(state.letters||0)+1;
+  const firstClear=isChurch&&!run.clearedChurches.includes(area);
+  if(firstClear)state.letters=(state.letters||0)+1;
   if(area==='inner'&&state.pilgrim&&!state.pilgrim.written){state.pilgrim.written=true;run.nameRevealPending=true;}
-  (isChurch ? run.clearedChurches : run.clearedFinals).push(area);
-  if(isChurch && run.clearedChurches.length===3)run.thirdBellPending=true;
+  if(firstClear)run.clearedChurches.push(area);
+  if(!isChurch)run.clearedFinals.push(area);
+  if(firstClear && run.clearedChurches.length===3)run.thirdBellPending=true;
   run.church = null;
   run.map = null;
   run.visitingVillage = false;
@@ -598,6 +617,12 @@ export function normalizeState(raw) {
       run.entryLoadout=JSON.parse(JSON.stringify({...run,entryLoadout:undefined,map:null,church:null,phase:'hub'}));
     }else run.entryLoadout={...run.entryLoadout,celestialSaddle:ownsSaddle(run.entryLoadout)};
   } else {run.church=null;run.map=null;delete run.entryLoadout;}
+  run.pilgrimBuild=old.pilgrimBuild;
+  applyBuildHealth(run,state.pilgrim?.gender);
+  if(run.entryLoadout){
+    run.entryLoadout.pilgrimBuild=old.entryLoadout?.pilgrimBuild;
+    applyBuildHealth(run.entryLoadout,state.pilgrim?.gender);
+  }
   return state;
 }
 

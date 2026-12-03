@@ -1,3 +1,4 @@
+import {pilgrimBuild} from './campaign.js';
 import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,nextArtUnlock,applyTrainingCard} from './arts.js';
 import {baseMana} from './combat-builds.js';
 import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
@@ -276,7 +277,7 @@ export function growthHero(state){
     artTraining:run.artTraining||{},
     artUnlocks:run.artUnlocks,
     mountTier:Math.min(maxSaddleRank,trainingRank(run,'saddle')),
-    maxMana:baseMana(run.level),
+    maxMana:baseMana(run.level)+pilgrimBuild(state.pilgrim?.gender).mana,
     damageMultiplier:1+.05*rank(state,'atk')+(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.attack||0),0),
     maxDashes:rank(state,'dash')?2:1,
     reviveAvailable:rank(state,'hope')>0&&!run.reviveUsed

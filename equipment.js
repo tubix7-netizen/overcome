@@ -1,3 +1,4 @@
+import {pilgrimBuild} from './campaign.js';
 import {legends,relics,drawRelic} from './treasures.js';
 import {grantPotion,potions} from './potions.js';
 import {equipmentLore,familyLore,setLore,sourceNote,supplyLore,trophyFromName,trophyLore} from './item-lore.js';
@@ -252,9 +253,9 @@ function gearChanges(run,before,after){
   const total=(stats,key)=>{
     const fruit=run.fruitPower||{};
     if(key==='maxHpBonus')return run.maxHp-run.gearHealth+stats[key];
-    if(key==='manaCapacity')return baseMana(run.level)+stats[key];
-    if(key==='attackBonus')return (run.attackBonus||0)+stats[key];
-    if(key==='speedBonus')return stats[key]+.06*(fruit.goodness||0);
+    if(key==='manaCapacity')return baseMana(run.level)+pilgrimBuild(run.pilgrimBuild).mana+stats[key];
+    if(key==='attackBonus')return (run.attackBonus||0)+pilgrimBuild(run.pilgrimBuild).attack+stats[key];
+    if(key==='speedBonus')return stats[key]+pilgrimBuild(run.pilgrimBuild).speed+.06*(fruit.goodness||0);
     if(key==='critChance')return Math.min(.8,stats[key]+.05*(fruit.gentle||0));
     if(key==='critDamage')return 1.5+stats[key];
     return stats[key];

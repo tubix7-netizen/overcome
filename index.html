@@ -9,10 +9,10 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="icon" href="./icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=witness2">
-<link rel="stylesheet" href="pilgrimage-economy.css?v=witness2">
-<link rel="stylesheet" href="journey-panels.css?v=witness2">
-<link rel="stylesheet" href="dialogue-stage.css?v=witness2">
+<link rel="stylesheet" href="style.css?v=atlas12">
+<link rel="stylesheet" href="pilgrimage-economy.css?v=atlas12">
+<link rel="stylesheet" href="journey-panels.css?v=atlas12">
+<link rel="stylesheet" href="dialogue-stage.css?v=atlas12">
 </head>
 <body>
 <svg class="definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -51,6 +51,12 @@
 </template>
 
 <template id="villagePortraits">
+<img data-npc="antipas" src="art/speaker-antipas.webp" width="480" height="600" alt="" decoding="async">
+<img data-npc="lamp" src="art/speaker-lamp.webp" width="480" height="600" alt="" decoding="async">
+<img data-npc="water" src="art/speaker-water.webp" width="480" height="600" alt="" decoding="async">
+<img data-npc="silver" src="art/speaker-silver.webp" width="480" height="600" alt="" decoding="async">
+<img data-npc="elymas" src="art/speaker-elymas.webp" width="480" height="600" alt="" decoding="async">
+<img data-npc="mirror" src="art/speaker-mirror.webp" width="480" height="600" alt="" decoding="async">
 <img data-npc="john" src="art/patmos-john.webp" width="480" height="600" alt="" decoding="async">
 <img data-npc="ezra" src="art/village-ezra.webp" width="480" height="600" alt="" decoding="async">
 <img data-npc="uri" src="art/village-uri.webp" width="480" height="600" alt="" decoding="async">
@@ -122,60 +128,61 @@ document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='En
 <script id="wao-deployment" type="importmap">
 {
   "imports": {
-    "./afterimage.js": "./afterimage.js?v=witness2",
-    "./antipas-geometry.js": "./antipas-geometry.js?v=witness2",
-    "./antipas-record.js": "./antipas-record.js?v=witness2",
-    "./arts.js": "./arts.js?v=witness2",
-    "./bazaar-art.js": "./bazaar-art.js?v=witness2",
-    "./biblical-loot.js": "./biblical-loot.js?v=witness2",
-    "./boss-moves.js": "./boss-moves.js?v=witness2",
-    "./campaign.js": "./campaign.js?v=witness2",
-    "./campaign.js?v=krv1961": "./campaign.js?v=witness2",
-    "./church-environment.js": "./church-environment.js?v=witness2",
-    "./church-geometry.js": "./church-geometry.js?v=witness2",
-    "./collection.js": "./collection.js?v=witness2",
-    "./combat-builds.js": "./combat-builds.js?v=witness2",
-    "./dialogue-stage.js": "./dialogue-stage.js?v=witness2",
-    "./direction.js": "./direction.js?v=witness2",
-    "./effects.js": "./effects.js?v=witness2",
-    "./encounters.js": "./encounters.js?v=witness2",
-    "./equipment.js": "./equipment.js?v=witness2",
-    "./field-enemies.js": "./field-enemies.js?v=witness2",
-    "./fight.js": "./fight.js?v=witness2",
-    "./first-guide.js": "./first-guide.js?v=witness2",
-    "./gear-builds.js": "./gear-builds.js?v=witness2",
-    "./growth.js": "./growth.js?v=witness2",
-    "./hidden-missions.js": "./hidden-missions.js?v=witness2",
-    "./hunt.js": "./hunt.js?v=witness2",
-    "./inventory-menu.js": "./inventory-menu.js?v=witness2",
-    "./item-lore.js": "./item-lore.js?v=witness2",
-    "./journey-panels.js": "./journey-panels.js?v=witness2",
-    "./journey.js": "./journey.js?v=witness2",
-    "./landscape.js": "./landscape.js?v=witness2",
-    "./loot.js": "./loot.js?v=witness2",
-    "./major-graces.js": "./major-graces.js?v=witness2",
-    "./models.js": "./models.js?v=witness2",
-    "./pergamum-trial.js": "./pergamum-trial.js?v=witness2",
-    "./pilgrimage-economy.js": "./pilgrimage-economy.js?v=witness2",
-    "./pilgrimage-market.js": "./pilgrimage-market.js?v=witness2",
-    "./portrait.js": "./portrait.js?v=patmos3",
-    "./potions.js": "./potions.js?v=witness2",
-    "./renderer.js": "./renderer.js?v=witness2",
-    "./reward-icons.js": "./reward-icons.js?v=witness2",
-    "./scenery.js": "./scenery.js?v=witness2",
-    "./sculpt.js": "./sculpt.js?v=witness2",
-    "./sealed-chest.js": "./sealed-chest.js?v=witness2",
-    "./service-route.js": "./service-route.js?v=witness2",
-    "./skill-vfx.js": "./skill-vfx.js?v=witness2",
-    "./sound.js": "./sound.js?v=witness2",
-    "./telegraph.js": "./telegraph.js?v=witness2",
-    "./treasures.js": "./treasures.js?v=witness2",
-    "./utility-vfx.js": "./utility-vfx.js?v=witness2",
-    "./vfx-atlas.js": "./vfx-atlas.js?v=witness2",
-    "./world-vfx.js": "./world-vfx.js?v=witness2",
-    "./world.js": "./world.js?v=witness2"
+    "./afterimage.js": "./afterimage.js?v=atlas12",
+    "./antipas-geometry.js": "./antipas-geometry.js?v=atlas12",
+    "./antipas-record.js": "./antipas-record.js?v=atlas12",
+    "./arts.js": "./arts.js?v=atlas12",
+    "./bazaar-art.js": "./bazaar-art.js?v=atlas12",
+    "./biblical-loot.js": "./biblical-loot.js?v=atlas12",
+    "./boss-moves.js": "./boss-moves.js?v=atlas12",
+    "./travel.js": "./travel.js?v=atlas12",
+    "./campaign.js": "./campaign.js?v=atlas12",
+    "./campaign.js?v=krv1961": "./campaign.js?v=atlas12",
+    "./church-environment.js": "./church-environment.js?v=atlas12",
+    "./church-geometry.js": "./church-geometry.js?v=atlas12",
+    "./collection.js": "./collection.js?v=atlas12",
+    "./combat-builds.js": "./combat-builds.js?v=atlas12",
+    "./dialogue-stage.js": "./dialogue-stage.js?v=atlas12",
+    "./direction.js": "./direction.js?v=atlas12",
+    "./effects.js": "./effects.js?v=atlas12",
+    "./encounters.js": "./encounters.js?v=atlas12",
+    "./equipment.js": "./equipment.js?v=atlas12",
+    "./field-enemies.js": "./field-enemies.js?v=atlas12",
+    "./fight.js": "./fight.js?v=atlas12",
+    "./first-guide.js": "./first-guide.js?v=atlas12",
+    "./gear-builds.js": "./gear-builds.js?v=atlas12",
+    "./growth.js": "./growth.js?v=atlas12",
+    "./hidden-missions.js": "./hidden-missions.js?v=atlas12",
+    "./hunt.js": "./hunt.js?v=atlas12",
+    "./inventory-menu.js": "./inventory-menu.js?v=atlas12",
+    "./item-lore.js": "./item-lore.js?v=atlas12",
+    "./journey-panels.js": "./journey-panels.js?v=atlas12",
+    "./journey.js": "./journey.js?v=atlas12",
+    "./landscape.js": "./landscape.js?v=atlas12",
+    "./loot.js": "./loot.js?v=atlas12",
+    "./major-graces.js": "./major-graces.js?v=atlas12",
+    "./models.js": "./models.js?v=atlas12",
+    "./pergamum-trial.js": "./pergamum-trial.js?v=atlas12",
+    "./pilgrimage-economy.js": "./pilgrimage-economy.js?v=atlas12",
+    "./pilgrimage-market.js": "./pilgrimage-market.js?v=atlas12",
+    "./portrait.js": "./portrait.js?v=atlas12",
+    "./potions.js": "./potions.js?v=atlas12",
+    "./renderer.js": "./renderer.js?v=atlas12",
+    "./reward-icons.js": "./reward-icons.js?v=atlas12",
+    "./scenery.js": "./scenery.js?v=atlas12",
+    "./sculpt.js": "./sculpt.js?v=atlas12",
+    "./sealed-chest.js": "./sealed-chest.js?v=atlas12",
+    "./service-route.js": "./service-route.js?v=atlas12",
+    "./skill-vfx.js": "./skill-vfx.js?v=atlas12",
+    "./sound.js": "./sound.js?v=atlas12",
+    "./telegraph.js": "./telegraph.js?v=atlas12",
+    "./treasures.js": "./treasures.js?v=atlas12",
+    "./utility-vfx.js": "./utility-vfx.js?v=atlas12",
+    "./vfx-atlas.js": "./vfx-atlas.js?v=atlas12",
+    "./world-vfx.js": "./world-vfx.js?v=atlas12",
+    "./world.js": "./world.js?v=atlas12"
   }
 }
 </script>
-<script type="module" src="./app.js?v=patmos3"></script>
+<script type="module" src="./app.js?v=atlas12"></script>
 </body></html>

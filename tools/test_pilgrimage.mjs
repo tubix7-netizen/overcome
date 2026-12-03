@@ -1,6 +1,6 @@
 // Run with node tools/test_pilgrimage.mjs. Encounters use the same fixed-step combat as the game.
 import assert from 'node:assert/strict';
-import {newGame,startChurch,claimPromise,chooseClass,rewardOptions,normalizeState,abandonChurch,saveSlot,loadSlot,clearRoom,setVow,setTribulation,die} from '../journey.js';
+import {churchBlessings,availableAreas,setPilgrim,newGame,startChurch,claimPromise,chooseClass,rewardOptions,normalizeState,abandonChurch,saveSlot,loadSlot,clearRoom,setVow,setTribulation,die} from '../journey.js';
 import {createFight} from '../fight.js';
 import {makeWorld} from '../world.js';
 import {grantShards,graceOptions,chooseGrace,consumePotion,growthHero} from '../growth.js';
@@ -251,4 +251,41 @@ for(const [index,area] of ['thyatira','laodicea','smyrna','pergamum'].entries())
   const resumed=normalizeState(JSON.parse(JSON.stringify(itinerary)));
   assert.equal(!!resumed.run.thirdBellPending,index===2);
   delete itinerary.run.thirdBellPending;
+}
+
+for(const difficulty of ['normal','hard','truth']){
+  const state=newGame();state.difficulty=difficulty;
+  const churches=availableAreas(state);
+  const clear=id=>{
+    assert(startChurch(state,id));state.run.phase='reward';
+    assert(claimPromise(state,rewardOptions(state)[0].id));
+    if(state.run.phase==='class')assert(chooseClass(state,'wand'));
+  };
+  churches.forEach(clear);
+  assert.equal(churchBlessings(state).length,7);
+  if(difficulty!=='normal'){
+    assert(!startChurch(state,'inner'));
+    const remaining=availableAreas(state);
+    assert.equal(remaining.length,5);
+    remaining.forEach(clear);
+    assert.equal(churchBlessings(state).length,12);
+    assert.equal(state.letters,7);
+    assert.equal(state.run.clearedChurches.length,7);
+  }
+  assert.deepEqual(availableAreas(state),['inner']);
+}
+for(const [gender,delta] of [['female',-6],['male',10]]){
+  const state=newGame(),hp=state.run.maxHp;
+  setPilgrim(state,{name:'빛',gender});
+  assert.equal(state.run.maxHp,hp+delta);
+  assert.equal(normalizeState(state).run.maxHp,hp+delta);
+  assert(startChurch(state,'ephesus'));
+  const legacy=structuredClone(state);
+  for(const run of [legacy.run,legacy.run.entryLoadout]){
+    delete run.pilgrimBuild;run.maxHp-=delta;run.hp-=delta;
+  }
+  const recovered=normalizeState(legacy);
+  assert.equal(recovered.run.maxHp,hp+delta);
+  assert(abandonChurch(recovered));
+  assert.equal(recovered.run.maxHp,hp+delta);
 }

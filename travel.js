@@ -1,41 +1,32 @@
-// Schematic route across the western coast of Roman Asia.
-const cities={
-  pergamum:[38,14],thyatira:[51,28],smyrna:[34,43],sardis:[60,47],
-  ephesus:[40,69],philadelphia:[73,62],laodicea:[88,83]
-};
-const route=['ephesus','smyrna','pergamum','thyatira','sardis','philadelphia','laodicea'];
-export function travelMap(names, status, select){
-  const map=document.createElement('div');
+// Pins stay in map coordinates as the painted plate scales on rotated phones.
+const cities=[
+  ['ephesus',39,78],['smyrna',32,48],['pergamum',38,16],['thyatira',55,30],
+  ['sardis',64,55],['philadelphia',79,69],['laodicea',88,86]
+];
+export function travelMap(names,status,select,collected,total,cleared){
+  const sheet=document.createElement('div'),map=document.createElement('div');
   map.className='travel-map';
-  const canvas=document.createElement('canvas');
-  canvas.width=960;canvas.height=400;canvas.setAttribute('aria-hidden','true');
-  map.append(canvas);
-  const ink=canvas.getContext('2d');
-  const px=9.6, py=4;
-  const coast=[[33,0],[34,10],[28,17],[30,25],[24,31],[26,37],[29,41],[21,43],[23,48],[28,50],[26,58],[32,63],[30,67],[34,72],[29,76],[32,82],[26,87],[23,100]];
-  const paper=ink.createLinearGradient(0,0,960,400);paper.addColorStop(0,'#1c3743');paper.addColorStop(1,'#172935');
-  ink.fillStyle=paper;ink.fillRect(0,0,960,400);
-  ink.beginPath();ink.moveTo(coast[0][0]*px,0);for(const [x,y] of coast.slice(1))ink.lineTo(x*px,y*py);
-  ink.lineTo(960,400);ink.lineTo(960,0);ink.closePath();
-  const land=ink.createLinearGradient(290,0,920,390);land.addColorStop(0,'#817657');land.addColorStop(.6,'#554f3c');land.addColorStop(1,'#363129');
-  ink.fillStyle=land;ink.fill();ink.strokeStyle='#b89d69';ink.lineWidth=2;ink.stroke();
-  for(let i=0;i<16;i++){
-    const y=20+i*24, x=35+(i%4)*32;
-    ink.beginPath();ink.moveTo(x,y);ink.quadraticCurveTo(x+11,y-5,x+24,y);
-    ink.strokeStyle='#9dc2bf43';ink.lineWidth=1;ink.stroke();
-    const hx=500+(i*91)%412,hy=26+(i*39)%335;
-    ink.beginPath();ink.moveTo(hx-16,hy+12);ink.lineTo(hx,hy-10);ink.lineTo(hx+6,hy-4);ink.lineTo(hx+12,hy-13);ink.lineTo(hx+28,hy+12);
-    ink.strokeStyle='#d2bc8960';ink.stroke();
-  }
-  ink.fillStyle='#b5c7bb';ink.font='19px serif';ink.fillText('에게해',49,90);
-  for(const id of route){
-    const [x,y]=cities[id],state=status(id);
+  const track=document.createElement('canvas');track.width=1200;track.height=500;
+  track.setAttribute('aria-hidden','true');map.append(track);
+  const ink=track.getContext('2d');
+  ink.lineCap='round';ink.lineJoin='round';ink.beginPath();
+  cities.forEach(([,x,y],i)=>i?ink.lineTo(x*12,y*5):ink.moveTo(x*12,y*5));
+  ink.lineWidth=5;ink.strokeStyle='#553c30';ink.stroke();
+  ink.lineWidth=2.8;ink.strokeStyle='#ffdf9a';ink.setLineDash([7,8]);ink.stroke();
+  const labels={open:'순례 가능',active:'순례 중',revisit:'남은 복',cleared:'정화 완료',sealed:'봉인'};
+  for(const [id,x,y] of cities){
+    const state=status(id),have=collected(id),count=total(id);
     const button=document.createElement('button');button.type='button';button.className='travel-pin';
-    button.style.left=x+'%';button.style.top=y+'%';button.textContent=names[id];
-    button.dataset.status=state;button.disabled=state==='sealed';
-    if(state==='cleared')button.setAttribute('aria-label',names[id]+' · 정화 완료');
-    button.onclick=()=>select(id);
-    map.append(button);
+    button.style.left=x+'%';button.style.top=y+'%';button.dataset.status=state;
+    button.disabled=state==='sealed';
+    const gems=document.createElement('small');gems.setAttribute('aria-hidden','true');
+    gems.textContent=(state==='revisit'?'재방문 ':'')+'◆'.repeat(have)+'◇'.repeat(count-have);
+    button.append(names[id],gems);
+    button.setAttribute('aria-label',names[id]+' · '+labels[state]+' · 복 '+have+' / '+count);
+    button.onclick=()=>select(id);map.append(button);
   }
-  return map;
+  const ledger=document.createElement('div');ledger.className='atlas-ledger';
+  const seal=document.createElement('b');seal.textContent='순례 인장　'+cleared+' / 7';
+  const gifts=document.createElement('span');gifts.textContent='◆　모은 복　'+cities.reduce((n,[id])=>n+collected(id),0)+' / 12';
+  ledger.append(seal,gifts);sheet.append(map,ledger);return sheet;
 }

@@ -584,10 +584,16 @@ html,body{touch-action:manipulation}
 
 #mount{pointer-events:auto;touch-action:none;font-size:clamp(10px,1.95cqh,13px);color:#ffedbd;border-color:#a5895c;background:linear-gradient(145deg,#584632,#272a2f)}
 #mount[aria-pressed=true]{border-color:#f3ce86;color:#fff4d9;box-shadow:inset 0 0 12px #d59d4f50}
-.travel-map{position:relative;isolation:isolate;width:100%;height:clamp(164px,54cqh,270px);border:1px solid #b797655c;border-radius:4px;overflow:hidden}
-.travel-map canvas{position:absolute;inset:0;width:100%;height:100%}
-.travel-pin{position:absolute;transform:translate(-50%,-50%);min-height:26px;max-width:25%;padding:3px 6px;border:1px solid #ba9963;border-radius:5px;background:#231e18e8;color:#f8dfab;font-size:clamp(10px,2.85cqh,15px);white-space:nowrap;box-shadow:0 2px 6px #121719a0}
-.travel-pin[data-status=cleared]{color:#c5f0c6;border-color:#72856a;background:#283629}
+.travel-map{position:relative;isolation:isolate;width:100%;height:clamp(166px,49cqh,350px);overflow:hidden;border:2px solid #bc9a64;border-radius:6px 6px 0 0;background:#ae925f url("art/pilgrimage-atlas.webp") center/100% 100% no-repeat;box-shadow:inset 0 0 22px #503b2770}
+.travel-map canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.travel-pin{position:absolute;transform:translate(-50%,-50%);min-height:30px;padding:3px 7px;border:1px solid #f1cb85;border-radius:8px 2px;background:#29251ff5;color:#fff0cc;font:600 clamp(10px,2.55cqh,15px)/1.1 serif;white-space:nowrap;box-shadow:0 2px 4px #231c16}
+.travel-pin small{display:block;color:#f5cf84;font:9px/1 sans-serif;margin-top:2px}
+.travel-pin[data-status=cleared]{background:#29473d}
+.travel-pin[data-status=revisit],.travel-pin[data-status=active]{background:#743f29;outline:2px solid #ffe1a0}
+.travel-pin:focus-visible{outline:3px solid white}
+.atlas-ledger{display:flex;justify-content:space-between;gap:8px;align-items:center;background:#233c36;border:1px solid #ab8858;border-top:0;color:#ffdfa6;font:600 clamp(10px,2.7cqh,15px)/1.2 serif;padding:5px 12px}
+.travel-gifts{color:#f5d295}
+
 .pickup-button{
   display:flex;align-items:center;justify-content:center;gap:.45em;
   min-width:74px;min-height:44px;padding:6px 13px;border:1px solid #e5cc9a;
@@ -1040,3 +1046,24 @@ html,body{touch-action:manipulation}
 @container (max-width:520px){
   .guide-notebook{grid-template-columns:1fr}
 }
+
+/* Painted chapter plates share the folio frame; the controls keep their own layout. */
+#panel{--folio-art:url("art/folio-record.webp")}
+#panel:is([data-tone="travel"],[data-tone="camp"],[data-tone="route"]){--folio-art:url("art/folio-coast.webp")}
+#panel:is([data-tone="inventory"],[data-tone="loot"],[data-tone="sealed-chest"],[data-tone="market"]){--folio-art:url("art/folio-armor.webp")}
+#panel:is([data-tone="calling"],[data-tone="grace"],[data-tone="arts"],[data-tone="skill-reference"]){--folio-art:url("art/folio-book.webp")}
+#panel:is([data-tone="forge"],[data-tone="workshop"],[data-tone="trade"]){--folio-art:url("art/folio-forge.webp")}
+#panel:is([data-tone="danger"],[data-tone="witness"],[data-tone="side-mission"],[data-tone="rare-event"]){--folio-art:url("art/folio-gate.webp")}
+#panel:not(.conversing) #panelTitle:not(:empty){
+  padding:clamp(6px,1.5cqh,12px) clamp(9px,2cqw,20px);
+  border:1px solid #bea26a88;border-left:3px solid var(--panel-accent);border-radius:1px 8px 1px 1px;
+  background:linear-gradient(90deg,#0d2027f2 5%,#17252ac9 45%,#17252a14 90%),var(--folio-art) right 58%/cover;
+  color:#fff0ce;text-shadow:0 2px 4px #061015;box-shadow:inset 0 -1px #d1a65352
+}
+#panel[data-tone="travel"] .panel-frame{width:min(900px,95cqw)}
+#panel[data-tone="travel"] .panel-card{padding-block:clamp(9px,2.4cqh,19px)}
+#panel[data-tone="travel"] #panelTitle{margin-bottom:6px}
+#panel .panel-frame{filter:drop-shadow(0 8px 20px #020a10ce)}
+#panel .panel-top{color:#e2c79b}
+#panel #panelBack{background:linear-gradient(145deg,#354347,#17232a);border-color:#b39360}
+#panel .pilgrim-traits{margin:5px 0 0;padding-left:7px;border-left:2px solid #c69b57;color:#ffdda5;font:600 clamp(10px,2.4cqh,14px)/1.4 var(--serif)}

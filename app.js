@@ -37,12 +37,12 @@ import {commissionHunt,huntOptions,huntTarget} from './hunt.js';
 import {campBenefits,campProgress,campWarmth,roomRandom,stepCamp} from './pilgrimage-economy.js';
 import {saddleLore,sourceNote} from './item-lore.js';
 import {encounterDetails} from './encounters.js';
-import {CAMPAIGN,CHURCH_IDS,weaponLabels,EVOLUTION} from './campaign.js?v=krv1961';
+import {CAMPAIGN,CHURCH_IDS,pilgrimBuild,weaponLabels,EVOLUTION} from './campaign.js?v=krv1961';
 import {scripture,scriptureAttribution} from './scripture.js';
 import {bindPointerControl,requestLandscape,scenePoint,stickMotion,fitStage,guardStageSelection} from './landscape.js';
 import {paintPortrait,pilgrimPortraitImage,setPilgrimPortraitImage,setPilgrimPortraitExpression,speakerPortrait,updateBossPortrait} from './portrait.js';
 import {dialogueLine} from './dialogue-stage.js';
-import {loadSlot,saveSlot,deleteSlot,newGame,setPilgrim,pilgrimName,cleanPilgrimName,PILGRIM_NAME_LIMIT,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,selectDifficulty,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,clearedTravel,discoverAntipas,antipasExit} from './journey.js';
+import {loadSlot,saveSlot,deleteSlot,newGame,setPilgrim,pilgrimName,cleanPilgrimName,PILGRIM_NAME_LIMIT,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,churchBlessings,selectDifficulty,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,clearedTravel,discoverAntipas,antipasExit} from './journey.js';
 
 const $=id=>document.getElementById(id);
 const screenShape=matchMedia('(orientation: portrait)');
@@ -193,8 +193,8 @@ function trueUnlocked(){
 function chooseStartDifficulty(n){
   const unlocked=trueUnlocked();
   panel('새로 하기','난이도 선택','기록 '+n+'에서 시작할 여정입니다.',()=>selectSlot(true),'difficulty');
-  const descriptions={hard:'추천 · 공격 예고를 읽고 장비와 각성을 조합하는 순례',normal:'교회의 길과 전투에 익숙해지는 순례',
-    truth:unlocked?'영계에서 마지막 싸움과 별도의 결말':'하드 최종 클리어로 해금'};
+  const descriptions={hard:'일곱 교회의 복 12가지를 모두 모아 내면에 도전',normal:'일곱 교회를 한 번씩 정화하면 내면에 도전',
+    truth:unlocked?'복 12가지 · 마지막 전투는 회피 뒤 반격이 강력합니다':'하드 최종 클리어로 해금'};
   for(const id of ['hard','normal','truth']){
     const button=action(difficulties[id],()=>start(n,true,id),'choice',descriptions[id]);
     button.dataset.difficulty=id;
@@ -335,7 +335,8 @@ function createPilgrim(done){
   input.setAttribute('enterkeyhint','done');
   const help=make('p','creation-note','생명책에 기록되면 대화에서 이 이름으로 불립니다.');
   help.id='pilgrimNameHelp';input.setAttribute('aria-describedby',help.id);
-  field.append(label,input,help);
+  const traits=make('p','pilgrim-traits','');traits.setAttribute('aria-live','polite');
+  field.append(label,input,traits,help);
   body.append(preview,figures,field);
   const go=action('생성하고 시작하기',()=>{
     if(!setPilgrim(s,{gender,name:input.value}))return;
@@ -346,6 +347,7 @@ function createPilgrim(done){
     for(const c of choices){c.button.classList.toggle('selected',c.id===gender);c.button.setAttribute('aria-pressed',String(c.id===gender))}
     const selected=choices.find(c=>c.id===gender),source=pilgrimPortraitImage(gender).getAttribute('src');
     if(portrait.getAttribute('src')!==source)portrait.src=source;
+    traits.textContent=pilgrimBuild(gender).description;
     previewName.textContent=cleanPilgrimName(input.value)||selected.label;
     go.disabled=!cleanPilgrimName(input.value);
   }
@@ -397,11 +399,11 @@ function resumeSlot(){
   goVillage(s.villageArrivalPending===true)
 }
 function heroStats(){
-  const gear=gearStats(s),fruit=r().fruitPower||{};
+  const gear=gearStats(s),fruit=r().fruitPower||{},build=pilgrimBuild(s.pilgrim?.gender);
   return {...growthHero(s),...gear,fruit,items:r().items||[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
     aspect:r().aspects?.[r().weapon]||'origin',modifications:r().modifications||[],vows:r().vows||{},tribulation:r().tribulation||0,
-    attackBonus:r().attackBonus+gear.attackBonus,maxHp:r().maxHp,mountUnlocked:!!r().celestialSaddle,
-    speedBonus:gear.speedBonus+.06*(fruit.goodness||0),cooldownReduction:gear.cooldownReduction+.05*(fruit.love||0),
+    attackBonus:r().attackBonus+gear.attackBonus+build.attack,maxHp:r().maxHp,mountUnlocked:!!r().celestialSaddle,
+    speedBonus:gear.speedBonus+build.speed+.06*(fruit.goodness||0),cooldownReduction:gear.cooldownReduction+.05*(fruit.love||0),
     critChance:Math.min(.8,gear.critChance+.05*(fruit.gentle||0))};
 }
 function makeHero(pos){return {role:'hero',modelScale:.78,...pos,...heroStats(),angle:Math.PI,phase:0,hp:r().hp,weapon:r().weapon,mana:r().mana,
@@ -673,7 +675,7 @@ function through(d){
   if(practice||sim.locked||r().phase==='reward')return;
   if(place==='village'){
     const target=finalTarget();
-    if(!target){toast('일곱 교회의 약속을 모으면 마지막 문이 열립니다.');return}
+    if(!target){toast(s.difficulty==='normal'?'일곱 교회를 정화하면 내면의 문이 열립니다.':'일곱 교회를 정화하고 복을 모두 모으세요. 현재 '+churchBlessings(s).length+' / 12');return}
     confirmTravel(target,returnWorld);
   }else if(d.target==='village'){
     confirmAbandon(returnWorld);
@@ -712,12 +714,12 @@ function approachBridge(){
 function openTravel(){
   if(r().phase==='complete'){toast('기록대에서 다음 여정을 시작할 수 있습니다.');return}
   const allowed=availableAreas(s);
-  const status=id=>r().clearedChurches.includes(id)?'cleared':(r().map?r().church===id:allowed.includes(id))?'open':'sealed';
+  const status=id=>r().map&&r().church===id?'active':allowed.includes(id)?(r().clearedChurches.includes(id)?'revisit':'open'):r().clearedChurches.includes(id)?'cleared':'sealed';
   panel('로마령 아시아','일곱 교회 순례 지도','',returnWorld,'travel');
   $('panelBody').append(travelMap(churchNames,status,id=>{
     if(status(id)==='cleared'){toast(churchNames[id]+' 정화를 마쳤습니다.');return}
     confirmTravel(id,openTravel);
-  }));
+  },id=>churchBlessings(s,id).length,id=>PROMISES[id].length,r().clearedChurches.length));
 }
 function confirmTravel(target,backTo){
   const name=churchNames[target],resuming=r().map&&r().church===target;
@@ -730,6 +732,9 @@ function confirmTravel(target,backTo){
     const wrath=r().clearedChurches.length>=3;
     preview.style.backgroundPosition=(wrath?'100%':'0%')+' '+(100*churchIndex/(CHURCH_IDS.length-1))+'%';
     $('panelBody').prepend(preview);
+    const list=document.createElement('p');list.className='travel-gifts';
+    list.textContent=PROMISES[target].map(g=>(s.promises.includes(g.id)?'✦ ':'◇ ')+g.label).join('　');
+    $('panelBody').append(list);
   }
   action('입장하기',()=>fade(()=>{
     rememberCombatResources();
@@ -1663,7 +1668,7 @@ function updateHUD(){
   if(h.bossTell)objective.textContent=h.bossTell;
   else if(h.linkHint)objective.textContent=h.linkHint;
   else if(h.charge)objective.textContent='모으기　'+h.charge+'단계';
-  else if(place==='village')objective.textContent=r().phase==='complete'?'기록대에서 다음 여정 준비':finalTarget()?'남쪽 마지막 문 · '+churchNames[finalTarget()]:'동쪽 다리 · 순례 출발 · '+r().clearedChurches.length+' / 7';
+  else if(place==='village')objective.textContent=r().phase==='complete'?'기록대에서 다음 여정 준비':finalTarget()?'남쪽 마지막 문 · '+churchNames[finalTarget()]:r().clearedChurches.length===7?'동쪽 다리 · 남은 복 수집 · '+churchBlessings(s).length+' / 12':'동쪽 다리 · 순례 출발 · '+r().clearedChurches.length+' / 7';
   else if(place==='church'&&!sim.locked&&r().phase==='map'&&hero.hp<hero.maxHp*.35&&!r().map.routeService&&r().map.rooms.some(room=>room.kind==='rest'&&(!room.cleared||room.offeringAvailable)))objective.textContent='생명이 낮습니다 · 지도에서 휴식처 경로 확인';
   else if(q?.hiddenMission?.active&&world.sideMission)objective.textContent=sideMissionHint(q,world.sideMission);
   else if(sim.locked)objective.textContent=h.exposed?'빈틈 · 모아치기 +35% · 고유기 +25%':h.counterPending?'반격 예고 · 반격 후 누적 피해 적용':h.lamp?'촛불이 줄어듭니다 · 금빛 원 안으로':h.bossName?'보스 경직 '+h.poise+' / 100':'적의 예고 동작을 살피세요';
