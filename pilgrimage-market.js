@@ -27,73 +27,114 @@ function offerIcon(offer,weapon){
   return relicIcon(offer.relic||supplyIcons[offer.id]);
 }
 
-export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,stockView='stock',selection,onBuy,onSell,onBulkSell,onHunt}){
+export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,stockView='stock',selection,pageIndex=0,
+  recommendedFamily,buildLabel,onBuy,onSell,onBulkSell,onHunt}){
   const shop=element('section','bazaar');
   const totals=element('div','bazaar-totals');
-  const caption=element('div','bazaar-merchant');
-  const merchandise=element('div','bazaar-merchant-copy');
-  if(onHunt)merchandise.append(button('bazaar-soft bazaar-hunt','수색 의뢰 ↗',onHunt));
-  caption.append(bazaarArt(),merchandise);
+  const shelves=element('div','bazaar-shelves');
+  shelves.setAttribute('role','group');
+  shelves.setAttribute('aria-label','거래 종류');
   const purse=element('span','bazaar-purse');
   purse.setAttribute('aria-label','보유 골드 '+gold);
-  purse.append(relicIcon('gold'),element('strong','',''+gold),element('span','','골드'));
-  totals.append(caption,purse);shop.append(totals);
+  purse.append(relicIcon('gold'),element('strong','',String(gold)),element('span','','골드'));
+  totals.append(bazaarArt(),shelves);
+  if(onHunt)totals.append(button('bazaar-soft bazaar-hunt','수색 의뢰',()=>onHunt(activeShelf,pages[activeShelf])));
+  totals.append(purse);
+  shop.append(totals);
+
+  const sorted=[...inventory].sort((a,b)=>Number(a.equipped)-Number(b.equipped));
+  const common=sorted.filter(item=>!item.equipped&&item.rar==='common');
+  const views={
+    stock:{label:'구매',title:'상인의 진열대',items:offers.filter(item=>item.kind!=='buyback'),empty:'진열대에 남은 물건이 없습니다.'},
+    sell:{label:'판매',title:'내 가방',items:sorted,empty:'가방에 장비가 없습니다.'},
+    buyback:{label:'되사기',title:'판매한 물건',items:offers.filter(item=>item.kind==='buyback'),empty:'상인에게 판매한 물건이 없습니다.'}
+  };
+  const tabs=Object.entries(views).map(([view,{label}])=>{
+    const tab=button('bazaar-soft',label,()=>displayShelf(view));
+    tab.dataset.shelf=view;
+    shelves.append(tab);
+    return tab;
+  });
+  const initial=Object.hasOwn(views,stockView)?stockView:'stock';
+  const pages={stock:0,sell:0,buyback:0,[initial]:pageIndex};
+  const pageSize=4;
+  let activeShelf=initial,selectedRow;
+  const equippedFamily=recommendedFamily?inventory.filter(item=>item.equipped&&item.family===recommendedFamily).length:0;
 
   const divider=element('div','bazaar-sides');
-  const listButtons=[];
-  const detail=element('div','bazaar-detail');
-  const side=(theme,title,count)=>{
-    const pane=element('section','bazaar-pane '+theme);
-    const top=element('header','bazaar-heading');
-    top.append(element('h2','',title),element('span','',count));
-    const list=element('div','bazaar-list');list.setAttribute('role','group');list.setAttribute('aria-label',title);
-    pane.append(top,list);divider.append(pane);
-    return {top,list};
-  };
-  const bag=side('bazaar-bag','내 가방',inventory.filter(item=>!item.equipped).length+'개 판매 가능');
-  const newGoods=offers.filter(item=>item.kind!=='buyback');
-  const soldGoods=offers.filter(item=>item.kind==='buyback');
-  const stock=side('bazaar-stock','상인의 진열대',newGoods.filter(item=>item.remaining).length+'종');
-  const shelves=element('div','bazaar-shelves');
-  shelves.setAttribute('role','group');shelves.setAttribute('aria-label','상인 물품');
-  const stockButton=button('bazaar-soft','진열대',()=>displayShelf('stock'));
-  const soldButton=button('bazaar-soft','되사기 '+soldGoods.length,()=>displayShelf('buyback'));
-  soldButton.disabled=!soldGoods.length;
-  shelves.append(stockButton,soldButton);
-  stock.top.after(shelves);
-  const bagShelf=element('div','bazaar-shelves bazaar-bag-shelf');
-  bagShelf.append(element('span','','판매할 장비 선택'));
-  bag.top.after(bagShelf);
-  let activeShelf='stock';
+  const pane=element('section','bazaar-pane');
+  const list=element('div','bazaar-list');
+  list.setAttribute('role','group');
+  const footer=element('div','bazaar-footer');
+  const pager=element('div','bazaar-pager');
+  pager.setAttribute('role','group');
+  pager.setAttribute('aria-label','상품 페이지');
+  const previous=button('bazaar-soft','‹',()=>changePage(-1));
+  previous.setAttribute('aria-label','이전 상품 페이지');
+  const next=button('bazaar-soft','›',()=>changePage(1));
+  next.setAttribute('aria-label','다음 상품 페이지');
+  const pageNumber=element('span','bazaar-page-number');
+  pageNumber.setAttribute('aria-live','polite');
+  pager.append(previous,pageNumber,next);
+  footer.append(pager);
+  const bulk=button('bazaar-soft bazaar-bulk','일반 일괄판매',()=>{
+    const sum=common.reduce((total,item)=>total+item.saleValue,0);
+    displayItem(bulk,relicIcon('gold'),'미착용 일반 장비 '+common.length+'개','한꺼번에 판매',common.map(itemName).join(' · '),
+      sum+' 골드에 판매',{fn:()=>onBulkSell(common.map(item=>item.id),activeShelf,pages[activeShelf])});
+  });
+  footer.append(bulk);
+  pane.append(list,footer);
+  const detail=element('section','bazaar-detail');
+  detail.setAttribute('aria-label','선택한 물건');
+  divider.append(pane,detail);
+  shop.append(divider);
+  if(receipt){
+    const notice=element('p','bazaar-receipt',receipt);
+    notice.setAttribute('role','status');notice.title=receipt;shop.append(notice);
+  }
 
   function select(row){
-    for(const candidate of listButtons)candidate.setAttribute('aria-pressed',String(candidate===row));
+    selectedRow?.setAttribute('aria-pressed','false');
+    selectedRow=row;
+    selectedRow?.setAttribute('aria-pressed','true');
   }
   function displayItem(row,icon,title,tag,description,price,commit,item,changes,source){
     select(row);
-    const heading=element('div','bazaar-detail-copy');
-    heading.append(element('small','bazaar-tag',tag),element('h3','',title),element('p','',description));
+    const mark=element('span','bazaar-detail-mark');
+    mark.append(icon);
+    const identity=element('div','bazaar-item-identity');
+    identity.append(element('small','bazaar-tag',tag),element('h3','',title));
+    const heading=element('header','bazaar-detail-title');
+    heading.append(mark,identity);
+    const copy=element('div','bazaar-detail-copy');
+    const current=item&&inventory.find(gear=>gear.equipped&&gear.slot===item.slot);
+    copy.append(element('p','bazaar-description',description));
+    if(recommendedFamily&&activeShelf!=='sell'&&item?.family===recommendedFamily){
+      const projected=equippedFamily+Number(current?.family!==recommendedFamily);
+      const fit=projected!==equippedFamily?`계열 ${equippedFamily} → ${projected}부위`:`계열 ${equippedFamily}부위`;
+      copy.append(element('p','bazaar-fit',(buildLabel||'추천 계열')+' · '+fit));
+    }
+    detail.replaceChildren(heading,copy);
     if(item&&changes){
       const comparison=element('details','bazaar-comparison');
       comparison.append(element('summary','','착용 시 능력치 비교'));
-      showGearComparison(comparison,{weapon,item,current:inventory.find(gear=>gear.equipped&&gear.slot===item.slot),changes});
-      heading.append(comparison);
-    }
-    if(source)heading.append(element('small','bazaar-tag',source));
-    const mark=element('span','bazaar-detail-mark');
-    mark.append(icon);
-    detail.replaceChildren(mark,heading);
+      const full=element('div','bazaar-comparison-body');
+      showGearComparison(full,{weapon,item,current,changes});
+      full.append(element('p','',description));
+      if(source)full.append(element('small','bazaar-tag',source));
+      comparison.append(full);
+      detail.append(comparison);
+    }else if(source)copy.append(element('small','bazaar-tag',source));
     if(commit){
       const confirm=button('bazaar-commit',price,commit.fn);
       confirm.disabled=!!commit.disabled;
       detail.append(confirm);
     }
-
   }
-  function goodsRow(pane,icon,title,summary,price,rarity,handler,{greater,equipped,count,id}={}){
+  function goodsRow(icon,title,summary,price,rarity,handler,{greater,equipped,count,id}={}){
     const row=button('bazaar-row','',()=>handler(row));
     row.setAttribute('aria-pressed','false');
-    row.setAttribute('aria-label',[title,summary,price].join(' · '));
+    row.setAttribute('aria-label',[title,summary,price,count>1?'재고 '+count:null].filter(Boolean).join(' · '));
     row.title=title;
     row.dataset.rarity=rarity;
     if(id)row.dataset.offer=id;
@@ -101,69 +142,67 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
     row.toggleAttribute('data-greater',!!greater);
     row.toggleAttribute('data-equipped',!!equipped);
     const art=element('span','bazaar-row-art');art.append(icon);
-    row.append(art,element('span','bazaar-price',price));
-    if(count>1)row.append(element('span','bazaar-count','×'+count));
-    pane.append(row);listButtons.push(row);
+    const copy=element('span','bazaar-row-copy');
+    const meta=element('span','bazaar-row-meta');
+    meta.append(element('span','bazaar-price',price));
+    if(count>1)meta.append(element('span','bazaar-count','×'+count));
+    copy.append(element('span','bazaar-row-name',title),meta);
+    row.append(art,copy);
     return row;
   }
-  function fillRack(list,total){
-    for(let i=total;i<6;i++){
-      const vacant=element('span','bazaar-vacant');vacant.setAttribute('aria-hidden','true');list.append(vacant);
-    }
-  }
-  const sorted=[...inventory].sort((a,b)=>Number(a.equipped)-Number(b.equipped));
-  for(const item of sorted){
+  function sellRow(item){
     const title=(item.greater?'✦ ':'')+itemName(item);
-    const chip=item.equipped?'착용 중':item.saleValue+' G';
-    goodsRow(bag.list,gearIcon(item.slot,weapon,item),title,item.slotName+' · '+item.rarity,chip,item.rar,row=>{
+    const price=item.equipped?'착용 중':item.saleValue+' 골드';
+    return goodsRow(gearIcon(item.slot,weapon,item),title,item.slotName+' · '+item.rarity,price,item.rar,row=>{
       displayItem(row,gearIcon(item.slot,weapon,item),title,item.rarity+' · '+item.slotName,
-        item.equipped?item.description+' · 가방에서 해제하면 판매할 수 있습니다.':item.description,
-        item.saleValue+' 골드에 판매',item.equipped?null:{fn:()=>onSell(item.id,activeShelf)},item,null,item.source);
+        item.equipped?item.description+' · 장비를 해제하면 판매할 수 있습니다.':item.description,
+        item.saleValue+' 골드에 판매',item.equipped?null:{fn:()=>onSell(item.id,activeShelf,pages[activeShelf])},item,null,item.source);
     },{greater:item.greater,equipped:item.equipped});
   }
-  fillRack(bag.list,sorted.length);
-  const common=sorted.filter(i=>!i.equipped&&i.rar==='common');
-  if(common.length>1){
-    const sum=common.reduce((total,item)=>total+item.saleValue,0);
-    const bulk=button('bazaar-soft','일반 장비 정리',()=>{
-      displayItem(bulk,relicIcon('gold'),'미착용 일반 장비 '+common.length+'개','한꺼번에 판매',
-        common.map(itemName).join(' · '),sum+' 골드에 판매',{fn:()=>onBulkSell(common.map(item=>item.id),activeShelf)});
-    });
-    bulk.setAttribute('aria-pressed','false');
-    bag.top.append(bulk);listButtons.push(bulk);
-  }
-  function addOffer(offer){
+  function offerRow(offer){
     const rarity=offer.item?.rar||(offer.relic?'legend':offer.kind==='sealed'?'sealed':'supply');
     const tag=rarityNames[offer.kind]+(offer.kind==='supply'?' · 재고 '+offer.remaining:'');
     const sold=!offer.remaining,full=offer.id==='bread'&&!canEat;
-    const price=sold?'매진':offer.cost+' G';
+    const price=sold?'매진':offer.cost+' 골드';
     const name=(offer.item?.greater?'✦ ':'')+(offer.item?itemName(offer.item):offer.name);
-    return goodsRow(stock.list,offerIcon(offer,weapon),name,offer.item?.rarity||tag,price,rarity,row=>{
-      const copy=full?'현재 생명이 가득 차 있습니다.':offer.description;
-      displayItem(row,offerIcon(offer,weapon),name,offer.item?offer.item.rarity+' · '+offer.item.slotName:tag,copy,
-        sold?'매진':gold<offer.cost?'골드 부족':offer.cost+(offer.kind==='buyback'?' 골드로 되사기':' 골드로 구매'),
-        {disabled:sold||full||gold<offer.cost,fn:()=>onBuy(offer.id,offer.kind)},offer.item,offer.comparison||offer.changes,offer.source||offer.item?.source);
+    return goodsRow(offerIcon(offer,weapon),name,offer.item?.rarity||tag,price,rarity,row=>{
+      const description=full?'현재 생명이 가득 차 있습니다.':offer.description;
+      displayItem(row,offerIcon(offer,weapon),name,offer.item?offer.item.rarity+' · '+offer.item.slotName:tag,description,
+        sold?'매진':full?'생명 가득 참':gold<offer.cost?'골드 부족':offer.cost+(offer.kind==='buyback'?' 골드로 되사기':' 골드로 구매'),
+        {disabled:sold||full||gold<offer.cost,fn:()=>onBuy(offer.id,offer.kind,pages[activeShelf])},offer.item,offer.comparison||offer.changes,offer.source||offer.item?.source);
     },{greater:offer.item?.greater,count:offer.remaining,id:offer.id});
+  }
+  function changePage(direction){
+    pages[activeShelf]+=direction;
+    displayShelf(activeShelf);
   }
   function displayShelf(view,restore){
     activeShelf=view;
-    stockButton.setAttribute('aria-pressed',String(view==='stock'));
-    soldButton.setAttribute('aria-pressed',String(view==='buyback'));
-    for(let i=listButtons.length-1;i>=0;i--)if(stock.list.contains(listButtons[i]))listButtons.splice(i,1);
-    stock.list.replaceChildren();
-    const goods=view==='buyback'?soldGoods:newGoods;
-    const buttons=goods.map(addOffer);
-    fillRack(stock.list,goods.length);
+    const {title,items,empty}=views[view];
+    pane.dataset.shelf=view;
+    pane.classList.toggle('bazaar-stock',view!=='sell');
+    pane.classList.toggle('bazaar-bag',view==='sell');
+    list.setAttribute('aria-label',title);
+    for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.shelf===view));
+    const restored=restore?items.findIndex(item=>item.id===restore):-1;
+    const pageCount=Math.max(1,Math.ceil(items.length/pageSize));
+    const page=restored>=0?Math.floor(restored/pageSize):Math.max(0,Math.min(pageCount-1,pages[view]));
+    pages[view]=page;
+    const buttons=items.slice(page*pageSize,(page+1)*pageSize).map(view==='sell'?sellRow:offerRow);
+    list.replaceChildren(...buttons);
+    pager.hidden=pageCount===1;
+    bulk.hidden=view!=='sell'||common.length<2;
+    footer.hidden=pager.hidden&&bulk.hidden;
+    previous.disabled=page===0;
+    next.disabled=page===pageCount-1;
+    pageNumber.textContent=`${page+1} / ${pageCount}`;
     select(null);
-    detail.replaceChildren(element('p','bazaar-guidance','가방이나 진열대에서 물건을 고르세요.'));
-    if(restore)buttons.find(row=>row.dataset.offer===restore)?.click();
+    const choice=restored>=0?buttons[restored%pageSize]:buttons[0];
+    if(choice){choice.click();return;}
+    list.append(element('p','bazaar-empty',empty));
+    detail.replaceChildren();
   }
-  displayShelf(stockView==='buyback'&&soldGoods.length?'buyback':'stock',selection);
-  shop.append(divider);
-  if(receipt){
-    const notice=element('p','bazaar-receipt',receipt);notice.setAttribute('role','status');totals.append(notice);
-  }
-  divider.append(detail);
+  displayShelf(initial,selection);
   root.append(shop);
 }
 

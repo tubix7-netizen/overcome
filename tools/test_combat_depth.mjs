@@ -15,6 +15,30 @@ function fixture(weapon,extra={},settings={}){
 }
 
 {
+  const {fight}=fixture('scales',{artTraining:{'second-frost':1}},{kind:'normal'});
+  tick(fight,26);
+  const foes=fight.actors.slice(1);
+  assert(foes.length);
+  for(const [index,foe] of foes.entries()){
+    Object.assign(foe,{x:index*.75,z:3,recover:10,speed:0,hp:1400,maxHp:1400});
+  }
+  assert(fight.useSkill(1));tick(fight,32);
+  assert(foes[0].chill>0,'frost utility prepares chilled targets');
+  assert(fight.useSkill(0));tick(fight,16);
+  assert.equal(foes[0].chill,0);
+  assert(fight.fx.some(effect=>effect.text==='깨뜨림'),'scales lightning shatters a chilled target');
+}
+
+{
+  const {fight}=fixture('sword',{artTraining:{'discipline-script':1}},{kind:'normal'});
+  tick(fight,24);
+  assert(fight.useSkill(1));tick(fight,29);
+  assert.match(fight.hud().linkHint,/두루마리의 불 · 공격 고유기/);
+  assert(fight.useSkill(0));tick(fight,18);
+  assert.equal(fight.hud().linkHint,'');
+}
+
+{
   const {fight,hero,cues}=fixture('sword',{mana:0,manaCapacity:12,manaRegen:1.4});
   assert.equal(fight.hud().maxMana,82);
   assert(!fight.useSkill(0));

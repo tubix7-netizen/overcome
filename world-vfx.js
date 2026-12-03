@@ -165,15 +165,16 @@ function doors(sb, world, t, locked, inView) {
     }
   }
 }
-export function drawHazardCues(sb, world, time, locked) {
+export function drawHazardCues(sb, world, time, locked, inView) {
   for (const h of world.hazards || []) {
     // Timed grates keep cycling after a fight. Omen hazards stop with the encounter.
     const phase = h.period ? hazardPhase(h, time) : 1;
     if (phase < .44 || (!h.period && !locked)) continue;
+    if (inView&&!inView(h.x,h.z,h.r+.7,.38))continue;
     const warning = phase < .64;
     const strength = warning ? .42 + .52*clamp((phase - .44)/.20) : 1;
     const fire=h.type==='embers';
-    sb.decal(h.x, .133, h.z, h.r*2, 'glow', lit(dangerGroundColor, (fire?.14:.24)*strength));
+    if(!fire)sb.decal(h.x, .133, h.z, h.r*1.72, 'glow', lit(dangerGroundColor, .14*strength));
     drawDangerRim(sb, h.x, h.z, h.r, strength, .146, fire);
     if (warning) sb.billboard(h.x, .77, h.z, .43, 'warn', lit(dangerGroundColor, strength));
   }

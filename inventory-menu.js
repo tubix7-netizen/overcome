@@ -1,6 +1,7 @@
 import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,upgradePreview} from './equipment.js';
 import {gearFamilies,familyStatus,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
-import {artReference,artUnlocked,weaponAspects} from './arts.js';
+import {artNames,artReference,artUnlocked,elementCardName,elementalTraining,nextArtUnlock,trainingRank,weaponAspects,weaponDeck} from './arts.js';
+import {buildChoices,learnedSteps,recommendedBuild} from './build-guide.js';
 import {combatLoadout,horseLoadout,maxMana} from './combat-builds.js';
 import {weaponLabels} from './campaign.js';
 import {legends,relics} from './treasures.js';
@@ -113,7 +114,7 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
     pick.append(svg,qty);potionSlot.append(pick);
     return {id,potion,pick,qty};
   });
-  bar.append(resource,potionSlot,button('kit-link','기술 도감 ›',openSkills));
+  bar.append(resource,potionSlot,button('kit-link','기술·빌드 ›',openSkills));
   layout.append(worn,bag);
   shell.append(bar,layout);
 
@@ -241,61 +242,122 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
   return open;
 }
 
-export function showSkillReference(root,state,hero,cooldowns){
-  const run=state.run,reference=artReference(run);
-  const loadout=combatLoadout({...hero,mounted:false});
+function buildReference(run,gear){
+  const options=buildChoices(run),recommended=recommendedBuild(run,gear.familyCounts);
+  const cards=new Map(weaponDeck(run,true).map(card=>[card.path,card]));
+  const names=artNames(run.weapon,run.evolved);
+  const layout=node('div','build-overview'),choices=node('div','build-choices'),detail=node('section','kit-section build-route');
+  choices.setAttribute('role','group');choices.setAttribute('aria-label',weaponLabels[run.weapon]+' 추천 빌드');
+  const pickers=options.map(build=>{
+    const pick=button('build-choice','',()=>showRoute(build));
+    pick.append(node('strong','',build.name),node('span','',build.focus),
+      node('small','',`추천 수련 ${learnedSteps(run,build)}/${build.paths.length}`));
+    choices.append(pick);
+    return pick;
+  });
+  function showRoute(build){
+    for(const [index,pick] of pickers.entries())pick.setAttribute('aria-pressed',String(options[index]===build));
+    const combo=node('ol','build-sequence');
+    for(const step of build.steps)combo.append(node('li','',typeof step==='number'?names[step]:step));
+    const checklist=node('ul','build-milestones');
+    const milestones=build.paths.map(path=>{
+      const rank=trainingRank(run,path),card=cards.get(path);
+      if(card)return {name:card.name,rank};
+      const [base,element]=path.split('-'),slot=base==='second'?1:0;
+      const prerequisite=trainingRank(run,base)||elementalTraining(run,slot).rank?null:cards.get(base)?.name;
+      return {name:elementCardName(run.weapon,run.evolved,slot,element),rank,prerequisite};
+    });
+    for(const {name,rank,prerequisite} of milestones){
+      const item=node('li','');item.dataset.learned=String(rank>0);
+      item.append(node('span','',name),node('small','',rank?rank+'단계':prerequisite?'기본 수련 필요':'미습득'));
+      checklist.append(item);
+    }
+    const family=gearFamilies[build.family],count=gear.familyCounts[build.family]||0;
+    const equipment=node('div','build-gear');
+    equipment.append(node('strong','',family.name+' '+Math.min(count,2)+'/2부위'),node('span','',family.effect));
+    const nextMilestone=milestones.find(step=>!step.rank);
+    const unlock=nextArtUnlock(run);
+    const next=unlock?'다음 은사 카드 · '+unlock.name:
+      !artUnlocked(run,1)?'유틸기 · 첫 교회 정화 또는 레벨 3 이후 카드에서 해금':
+      nextMilestone?(nextMilestone.prerequisite?'먼저 수련 · '+nextMilestone.prerequisite:'카드에서 찾기 · '+nextMilestone.name):
+      count<2?'장비 목표 · '+family.name+' '+(2-count)+'부위 더 착용':'추천 수련과 계열 장비를 갖췄습니다.';
+    detail.replaceChildren(combo,node('p','build-next',next),equipment,checklist,node('p','build-why',build.why));
+  }
+  showRoute(recommended);
+  layout.append(choices,detail);
+  return layout;
+}
+
+function skillDetails(state,hero,loadout,reference,gear,cooldowns){
+  const run=state.run,pane=node('div','build-pane');
   const aspects=weaponAspects(state),aspect=aspects.find(a=>a.id===hero.aspect)||aspects[0];
-  const summary=section(weaponLabels[run.weapon]+' · '+aspect.name);
-  summary.append(node('div','kit-meta',(run.evolved?'진화':run.weapon==='sword'?'기본':'전직')+' · 고유기 '+hero.skillTier+'단계'),node('p','',aspect.description));
-  summary.append(node('small','kit-meta','최대 마나 '+Math.floor(maxMana(hero))+' · 기본 공격 명중과 탄환 되받기로 회복'));
-  if(loadout.discipline)summary.append(node('h4','',loadout.discipline.name+' · '+loadout.discipline.rank+'단계'),node('p','',loadout.discipline.description));
-  if(reference.evolution)summary.append(node('p','kit-power',reference.evolution));
-  const gear=gearStats(state);
-  if(gear.skillDamage)summary.append(node('small','kit-meta','장비 기술 피해 +'+Number((100*gear.skillDamage).toFixed(1))+'%'));
+  const summary=node('div','build-skill-status');
+  summary.append(node('strong','',aspect.name),node('span','','최대 마나 '+Math.floor(maxMana(hero))+' · 명중·되받기로 회복'));
+  if(aspect.id!=='origin')summary.append(node('span','',aspect.description));
+  if(loadout.discipline)summary.append(node('span','',loadout.discipline.name+' '+loadout.discipline.rank+'단계'));
+  if(gear.skillDamage)summary.append(node('span','','기술 피해 +'+Number((100*gear.skillDamage).toFixed(1))+'%'));
   const cards=node('div','kit-arts');
   for(const [index,skill] of reference.skills.entries()){
     const card=section(loadout.artNames[index]);
     card.querySelector('h3').prepend(skillArt(run.weapon,index));
     const unlocked=artUnlocked(run,index);
-    card.prepend(node('div','kit-meta',(index===0?'공격 고유기':'유틸기')+(unlocked?' · 수련 '+skill.rank+'단계':' · 봉인 중')));
+    card.prepend(node('div','kit-meta',(index===0?'공격 고유기':'유틸기')+
+      (unlocked?skill.rank?' · 수련 '+skill.rank+'단계':' · 사용 가능':' · 봉인 중')));
     const seconds=Math.ceil(cooldowns[index]||0);
-    const duration=Number(skillCooldownSeconds({...hero,mounted:false},index).toFixed(2));
-    card.append(node('p','',skill.description),node('small','kit-ready',unlocked?
-      '마나 '+loadout.skillCosts[index]+' · 재사용 '+duration+'초'+(seconds?' · 남은 시간 '+seconds+'초':''):'능력 카드로 봉인을 풀 수 있습니다.'));
+    const duration=Number(skillCooldownSeconds(hero,index).toFixed(2));
+    const [main,...details]=skill.description.split('. ');
+    card.append(node('p','build-skill-effect',details.length?main+'.':main),node('small','kit-ready',unlocked?
+      '마나 '+loadout.skillCosts[index]+' · 재사용 '+duration+'초'+(seconds?' · 대기 '+seconds+'초':''):
+      index===0?'첫 은사 카드에서 해금':'첫 교회 정화 또는 레벨 3 이후 은사 카드에서 해금'));
+    const additions=node('details','kit-compare');
+    additions.append(node('summary','kit-heading','세부 효과와 각인'));
+    if(details.length)additions.append(node('p','',details.join('. ')));
     if(skill.motif){
       const [reference,image]=skill.motif;
-      card.append(node('small','kit-scripture','본문 모티프 · '+reference),node('p','kit-motif',image));
+      additions.append(node('small','kit-scripture','본문 모티프 · '+reference),node('p','kit-motif',image));
     }
-    if(gear.skillRefund)card.append(node('p','kit-meta','시전하면 다른 고유기의 남은 대기 −'+Number(gear.skillRefund.toFixed(2))+'초'));
-    if(index===1&&gear.familyCounts.cantor>=2)card.append(node('p','kit-power',gearFamilies.cantor.technique+' · '+gearFamilies.cantor.effect));
-    if(skill.inscriptionPower>1)card.append(node('small','kit-meta',index===0?
+    if(gear.skillRefund)additions.append(node('p','kit-meta','시전하면 다른 고유기의 남은 대기 −'+Number(gear.skillRefund.toFixed(2))+'초'));
+    if(index===1&&gear.familyCounts.cantor>=2)additions.append(node('p','kit-power',gearFamilies.cantor.technique+' · '+gearFamilies.cantor.effect));
+    if(skill.inscriptionPower>1)additions.append(node('small','kit-meta',index===0?
       '각인 위력 +'+Math.round(100*(skill.inscriptionPower-1))+'%':'각인으로 지속 시간 증가'));
     for(const rune of skill.inscriptions){
-      card.append(node('h4','',rune.name+' · '+rune.rank+'단계'),node('p','',rune.description));
-      if(rune.awakening)card.append(node('p','kit-power','각성 · '+rune.awakening));
+      additions.append(node('h4','',rune.name+' · '+rune.rank+'단계'),node('p','',rune.description));
+      if(rune.awakening)additions.append(node('p','kit-power','각성 · '+rune.awakening));
     }
+    if(additions.childElementCount>1)card.append(additions);
     cards.append(card);
   }
-  const page=node('div','kit kit-reference');
-  page.append(summary,cards);
+  pane.append(summary,cards);
+  return pane;
+}
+
+function combatEffects(run,hero,reference,gear){
+  const pane=node('div','build-pane');
+  if(reference.evolution){
+    const evolution=node('details','kit-section');
+    evolution.append(node('summary','kit-heading','진화 효과'),node('p','kit-power',reference.evolution));
+    pane.append(evolution);
+  }
+  if(reference.shared.length){
+    const shared=node('details','kit-section');
+    shared.append(node('summary','kit-heading','공통 수련과 조합 · '+reference.shared.length));
+    for(const entry of reference.shared){
+      shared.append(node('h4','',entry.name+(entry.rank?' · '+entry.rank+'단계':'')),node('p','',entry.description));
+    }
+    pane.append(shared);
+  }
   if(horseLoadout(run.weapon)){
     const mounted=combatLoadout({...hero,mounted:true});
-    const ultimate=section(mounted.mountName);
+    const ultimate=node('details','kit-section');
+    ultimate.append(node('summary','kit-heading',mounted.mountName+(hero.mountUnlocked?' · 사용 가능':' · 봉인 중')));
     ultimate.append(node('p','',hero.mountUnlocked?mounted.mountDescription:'다섯 번째 교회의 거짓 현신이나 드문 전리품에서 '+saddleLore.name+'을 얻으면 해금됩니다.'));
     ultimate.append(node('small','kit-meta',saddleLore.name+' · '+sourceNote(saddleLore.reference)));
     for(let i=0;i<mounted.artNames.length;i++){
       ultimate.append(node('h4','',mounted.artNames[i]+' · 마나 '+mounted.skillCosts[i]),node('p','',mounted.artDescriptions[i]));
     }
-    page.append(ultimate);
+    pane.append(ultimate);
   }
-  if(reference.shared.length){
-    const shared=section('공통 수련과 조합');
-    for(const entry of reference.shared){
-      shared.append(node('h4','',entry.name+(entry.rank?' · '+entry.rank+'단계':'')),node('p','',entry.description));
-    }
-    page.append(shared);
-  }
-  const powers=[...new Set(gear.legendPowers)].map(id=>legends[id]);
+  const powers=[...new Set(gear.legendPowers)].map(id=>legends[id]).filter(Boolean);
   const carried=(run.items||[]).filter(id=>Object.hasOwn(relics,id));
   if(powers.length||carried.length){
     const effects=node('details','kit-section');
@@ -305,7 +367,26 @@ export function showSkillReference(root,state,hero,cooldowns){
       const [name,description,reference]=relics[id],heading=node('h4','kit-relic-heading',name);
       heading.prepend(relicIcon(id));effects.append(heading,node('p','',description),node('small','kit-meta',sourceNote(reference)));
     }
-    page.append(effects);
+    pane.append(effects);
   }
+  if(!pane.firstElementChild)pane.append(node('p','kit-empty','아직 기록할 추가 효과가 없습니다. 은사나 전설 장비를 얻으면 여기에 표시됩니다.'));
+  return pane;
+}
+
+export function showSkillReference(root,state,hero,cooldowns){
+  const run=state.run,gear=gearStats(state),reference=artReference(run);
+  const groundHero={...hero,mounted:false},loadout=combatLoadout(groundHero);
+  const page=node('div','kit kit-reference'),tabs=node('div','build-tabs'),content=node('div','build-content');
+  tabs.setAttribute('role','group');tabs.setAttribute('aria-label','기술과 빌드 메뉴');
+  const views=[['추천 빌드',()=>buildReference(run,gear)],['내 기술',()=>skillDetails(state,groundHero,loadout,reference,gear,cooldowns)],
+    ['추가 효과',()=>combatEffects(run,groundHero,reference,gear)]];
+  const picks=views.map(([label],index)=>button('build-tab',label,()=>view(index)));
+  function view(index){
+    for(const [i,pick] of picks.entries())pick.setAttribute('aria-pressed',String(i===index));
+    content.replaceChildren(views[index][1]());
+    root.closest('.panel-card')?.scrollTo(0,0);
+  }
+  tabs.append(...picks);page.append(tabs,content);
   root.replaceChildren(page);
+  view(0);
 }

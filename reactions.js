@@ -69,14 +69,23 @@ export function createReactions(room, {effect, cue, hurt}) {
         announce('frost', patch, patch.r, .62, .56);
       }
     } else if (type === 'shock') {
-      const chain = nearby.filter(s => s.type === 'water' && s.quiet <= time);
+      const carriesShock = pool => pool.type === 'water' && pool.until > time && pool.quiet <= time;
+      const chain = nearby.filter(carriesShock);
       if (!chain.length) return;
-      for (const pool of patches) if (pool.type === 'water' && pool.quiet <= time && !chain.includes(pool) &&
-        chain.some(s => reach(s,pool))) chain.push(pool);
+      const conductive = patches.filter(carriesShock);
+      const from = new Map(chain.map(pool => [pool,point]));
+      // Follow each connected pool once, regardless of the order the room listed them.
+      for (let i=0; i<chain.length; i++) {
+        const pool=chain[i];
+        for (const neighbor of conductive) if (!from.has(neighbor) && reach(pool,neighbor)) {
+          from.set(neighbor,pool);
+          chain.push(neighbor);
+        }
+      }
       const touched = new Set();
       for (const pool of chain) {
         pool.quiet = time + .36;
-        announce('shock', pool, pool.r * 1.25, .45, .75, side, pool === chain[0] ? point : chain[0]);
+        announce('shock', pool, pool.r * 1.25, .45, .75, side, from.get(pool));
         hurt(pool, side, power * 7.6, 'shock', touched);
       }
     }

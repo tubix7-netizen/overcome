@@ -22,6 +22,19 @@ for(const side of ['hero','enemy']){
   assert(hits.some(([x,who])=>x===1.7&&who===side));
 }
 
+for(const order of [[0,1.7,3.4],[3.4,1.7,0]]){
+  const surfaces=order.map(x=>({type:'water',x,z:0,r:1}));
+  const hits=[],arcs=[];
+  const reactions=createReactions({canWalk:()=>true,surfaces},{
+    effect:(type,x,z,r,life,color,options)=>arcs.push([type,x,options.toX]),
+    cue:()=>{},hurt:(pool,side,amount,type,touched)=>hits.push({x:pool.x,side,touched})
+  });
+  reactions.expose('shock',{x:3.4,z:0},.25,'hero');
+  assert.deepEqual(arcs,[['shock',3.4,3.4],['shock',1.7,3.4],['shock',0,1.7]]);
+  assert.equal(hits.length,3);
+  assert(hits.every(hit=>hit.side==='hero'&&hit.touched===hits[0].touched));
+}
+
 const hazard={type:'fire',persistent:true,x:0,z:0,radius:1.27};
 const bands=[];
 const batch={band:(outer,inner,color,texture)=>bands.push({outer,inner,color,texture})};

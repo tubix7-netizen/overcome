@@ -25,6 +25,7 @@ import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,
 import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,claimTreasureRoom,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost} from './equipment.js';
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
+import {buildCardHint,recommendedBuild} from './build-guide.js';
 import {skillCost} from './combat-builds.js';
 import {skillCooldownSeconds} from './gear-builds.js';
 import {showInventory,showSkillReference} from './inventory-menu.js';
@@ -1297,22 +1298,24 @@ function resting(q){
     }
   });
 }
-function openMarket(receipt='',stockView='stock',selection){
+function openMarket(receipt='',stockView='stock',selection,pageIndex=0){
   const q=here(),run=r();
   if(place!=='church'||run.phase!=='map'||q?.kind!=='shop')return;
   run.hp=hero.hp;
   const unstocked=!q.merchantSupplies||!Array.isArray(q.merchantRelics)||!Object.hasOwn(run.gearVendors||{},run.church+'/'+q.id);
   const goods=shopOffers(s);
+  const build=recommendedBuild(run,gearStats(s).familyCounts);
   if(unstocked)save();
   panel('순례길 · 교역소','길 위의 상인','',returnWorld,'market');
   const atMarket=()=>place==='church'&&here()===q&&mode==='panel'&&$('panel').dataset.tone==='market';
-  function receiptAfter(cue,note,view,selected){
-    Object.assign(hero,heroStats(),{hp:run.hp});save();sound(cue);openMarket(note,view,selected);
+  function receiptAfter(cue,note,view,selected,page){
+    Object.assign(hero,heroStats(),{hp:run.hp});save();sound(cue);openMarket(note,view,selected,page);
   }
   showBazaar($('panelBody'),{
-    weapon:run.weapon,gold:run.gold,inventory:inventoryItems(s),offers:goods,canEat:run.hp<run.maxHp,receipt,stockView,selection,
-    onHunt:()=>openHunt(()=>openMarket('',stockView)),
-    onBuy(id,kind){
+    weapon:run.weapon,gold:run.gold,inventory:inventoryItems(s),offers:goods,canEat:run.hp<run.maxHp,receipt,stockView,selection,pageIndex,
+    recommendedFamily:build?.family,buildLabel:build?.name,
+    onHunt:(view,page)=>openHunt(()=>openMarket('',view,undefined,page),build?.family),
+    onBuy(id,kind,page){
       if(!atMarket())return;
       unlockSound();
       const offer=goods.find(item=>item.id===id);
@@ -1322,34 +1325,35 @@ function openMarket(receipt='',stockView='stock',selection){
           // The seal breaks at the counter: name the piece and let rarer finds ring out.
           const opened=inventoryItems(s).find(item=>item.id===q.lastSealed);
           const cue={legend:'dropLegend',set:'dropSet',epic:'dropEpic',rare:'dropRare'}[opened?.rar]||'buy';
-          receiptAfter(cue,'봉인을 뜯었습니다 · '+(opened?opened.rarity+' '+opened.name:offer.name)+' · −'+offer.cost+' 골드','stock');
+          receiptAfter(cue,'봉인을 뜯었습니다 · '+(opened?opened.rarity+' '+opened.name:offer.name)+' · −'+offer.cost+' 골드','stock',undefined,page);
           return;
         }
-        receiptAfter('buy',offer.name+(buyback?' 되사기':' 구매')+' · −'+offer.cost+' 골드',buyback?'buyback':'stock',offer.kind==='supply'?id:undefined);
+        receiptAfter('buy',offer.name+(buyback?' 되사기':' 구매')+' · −'+offer.cost+' 골드',buyback?'buyback':'stock',offer.kind==='supply'?id:undefined,page);
       }
     },
-    onSell(id,view){
+    onSell(id,view,page){
       if(!atMarket())return;
       unlockSound();
       const item=inventoryItems(s).find(entry=>entry.id===id);
-      if(item&&sellItem(s,id))receiptAfter('sell',item.name+' 판매 · +'+item.saleValue+' 골드',view);
+      if(item&&sellItem(s,id))receiptAfter('sell',item.name+' 판매 · +'+item.saleValue+' 골드',view,undefined,page);
     },
-    onBulkSell(ids,view){
+    onBulkSell(ids,view,page){
       if(!atMarket())return;
       unlockSound();
       const selected=new Set(ids),before=run.gold;
       const count=inventoryItems(s).filter(item=>selected.has(item.id)&&item.rar==='common'&&!item.equipped&&sellItem(s,item.id)).length;
-      if(count)receiptAfter('sell','일반 장비 '+count+'개 판매 · +'+(run.gold-before)+' 골드',view);
+      if(count)receiptAfter('sell','일반 장비 '+count+'개 판매 · +'+(run.gold-before)+' 골드',view,undefined,page);
     }
   });
 }
-function openHunt(onBack){
+function openHunt(onBack,family){
   const offer=huntOptions(s);
   if(!offer)return;
   panel('순례길','장비 수색 의뢰','',onBack,'hunt');
-  showHunt($('panelBody'),{weapon:r().weapon,offer,onCommission(family,slot){
+  const choice=offer.families?.some(option=>option.id===family)?{...offer,preferred:family}:offer;
+  showHunt($('panelBody'),{weapon:r().weapon,offer:choice,onCommission(family,slot){
     if(mode!=='panel'||$('panel').dataset.tone!=='hunt'||!commissionHunt(s,family,slot))return;
-    save();sound('gift');openHunt(onBack);
+    save();sound('gift');openHunt(onBack,family);
   }});
 }
 function trade(type,receipt='',selected,job='gear'){
@@ -1422,7 +1426,7 @@ function inventory(){
   });
 }
 function skillReference(ret){
-  panel('수련 기록','기술 도감','',ret,'skill-reference');
+  panel(names[r().weapon]+' · 수련 기록','기술과 빌드','',ret,'skill-reference');
   showSkillReference($('panelBody'),s,hero,sim?.hud().skillCooldowns||[]);
 }
 function forge(selected){
@@ -1534,7 +1538,7 @@ function vowPanel(){
     }
   }
 }
-function abilityCard(choice,tier,select){
+function abilityCard(choice,tier,build,select){
   const card=choice.art||choice,weapon=r().weapon;
   const {image,tone}=abilityIcon(choice,weapon);
   const quality=choice.quality>0?' · 기본 효과 ×'+[1,1.3,1.6,2][choice.quality]:'';
@@ -1583,15 +1587,21 @@ function abilityCard(choice,tier,select){
   if(card.completesPair){
     const note=document.createElement('small');note.className='art-synergy ready';
     note.textContent=card.synergy.split(' — ')[0];b.append(note);
+  }else{
+    const hint=buildCardHint(r(),card,build);
+    if(hint){
+      const note=document.createElement('small');note.className='art-synergy';note.textContent=hint;b.append(note);
+    }
   }
 }
 function graces(){
   const choices=graceOptions(s);if(!choices.length)return;
+  const build=recommendedBuild(r(),gearStats(s).familyCounts);
   panel(r().bossGracePending?'수호자 격파 · 남은 선택 '+r().gracePending:'순례 레벨 '+r().level,'능력 선택','',null,'arts');
   for(const u of choices){
     const card=u.art||u;
     const tier=card.linked?'결합 각성':card.major?'전투 각성':card.unlock?'봉인 해제':u.art?'수련 '+card.rank+'단계':(u.tier+' · '+(u.fruit?'성령의 열매':'은혜'));
-    abilityCard(u,tier,()=>{
+    abilityCard(u,tier,build,()=>{
       const hadFirst=artUnlocked(r(),0),hadUtility=artUnlocked(r(),1);
       if(!chooseGrace(s,u.id))return;
       save();Object.assign(hero,heroStats(),{hp:r().hp});sound('gift');returnWorld();
@@ -1600,7 +1610,10 @@ function graces(){
       toast(card.name+' · '+tier,1.6);
     });
   }
-  if(r().rerolls>0)action('다시 묵상하기',()=>{if(rerollGrace(s)){save();graces()}},'secondary');
+  const tools=document.createElement('div');tools.className='art-options';
+  tools.append(action('빌드 참고',()=>skillReference(graces),'secondary'));
+  if(r().rerolls>0)tools.append(action('다시 묵상하기',()=>{if(rerollGrace(s)){save();graces()}},'secondary'));
+  $('panelActions').append(tools);
 }
 // The pilgrim who falls in a room is met with Proverbs 24:16 and carried back to rest, never told they lost.
 function defeat(){
@@ -1642,7 +1655,7 @@ function pauseScreen(){
   action('계속하기',returnWorld);
   action('설정',()=>settings(pauseScreen),'secondary');
   action('게임 방법',()=>guide(pauseScreen),'secondary');
-  action('기술 도감',()=>skillReference(pauseScreen),'secondary');
+  action('기술과 빌드',()=>skillReference(pauseScreen),'secondary');
   if(place==='church'&&!practice)action('쉼터로 돌아가기',()=>confirmAbandon(pauseScreen),'secondary');
   if(practice)action('수련 마치기',goVillage,'secondary');
   action('타이틀로',()=>{if(!practice){recordBroken();if(!sim?.locked)rememberCombatResources();save()}startTitle()},'secondary');
@@ -1835,9 +1848,11 @@ function updateHUD(){
   potionButton.setAttribute('aria-label',bottle.name+' '+stock+'개');
   potionButton.title=bottle.name+' · '+potionDescription(r(),slotId);
   const objective=$('objective');
+  const combo=$('combatLink');
+  combo.hidden=!h.linkHint;
+  if(combo.textContent!==h.linkHint)combo.textContent=h.linkHint;
   objective.classList.toggle('boss-tell',!!h.bossTell);
   if(h.bossTell)objective.textContent=h.bossTell;
-  else if(h.linkHint)objective.textContent=h.linkHint;
   else if(h.charge)objective.textContent='모으기　'+h.charge+'단계';
   else if(place==='village')objective.textContent=r().phase==='complete'?'기록대에서 다음 여정 준비':finalTarget()?'남쪽 마지막 문 · '+churchNames[finalTarget()]:r().map?'동쪽 다리 · '+churchNames[r().church]+' 순례 계속':'동쪽 다리 · 순례 출발 · '+r().clearedChurches.length+' / 7';
   else if(q?.hiddenMission?.active&&world.sideMission)objective.textContent=sideMissionHint(q,world.sideMission);
@@ -2062,9 +2077,9 @@ function redraw(dt){
   },null,null,
     {sprites:b=>{
       drawWorldSprites(b,world,clock,scene);
-      drawFxSprites(b,effects,clock,hero,actors);
-      drawTelegraphs(b,effects,clock);
-      drawHazardCues(b,world,fightTime,scene.locked);
+      drawFxSprites(b,effects,clock,hero,actors,scene.inView);
+      drawTelegraphs(b,effects,clock,scene.inView);
+      drawHazardCues(b,world,fightTime,scene.locked,scene.inView);
     },ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns(width,height)
 }
 function updateDamageFeedback(dt){
@@ -2312,11 +2327,13 @@ document.addEventListener('keyup',e=>{if(!keys.delete(e.code))return;if(e.code==
 window.addEventListener('blur',()=>{if(mode==='world')pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='world')pause()});
 // Keep menu activation, keyboard focus and scrolling native. Only the held appearance is delegated.
 let menuPress=null;
+let pressedWorldControl=false;
 function clearMenuPress(){
   menuPress?.button.classList.remove('pressed');
   menuPress=null;
 }
 game.addEventListener('pointerdown',event=>{
+  if(event.isPrimary)pressedWorldControl=!!event.target.closest?.('#controls');
   const button=event.target.closest?.('button:enabled');
   if(!button)return;
   if(event.pointerType==='touch')tapPulse();
@@ -2325,6 +2342,12 @@ game.addEventListener('pointerdown',event=>{
   menuPress={button,id:event.pointerId,x:event.clientX,y:event.clientY};
   button.classList.add('pressed');
 },{capture:true,passive:true});
+game.addEventListener('click',event=>{
+  // A world action can hide the pressed control before the browser sends its click.
+  if(!pressedWorldControl||!event.detail||!event.target.closest?.('#panel'))return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+},{capture:true});
 window.addEventListener('pointermove',event=>{
   if(menuPress?.id===event.pointerId&&Math.hypot(event.clientX-menuPress.x,event.clientY-menuPress.y)>8)clearMenuPress();
 },{capture:true,passive:true});

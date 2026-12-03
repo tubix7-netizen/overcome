@@ -50,13 +50,19 @@ export function stepParticles(dt) {
   }
 }
 
-export function drawParticles(sb) {
+export function drawParticles(sb,inView) {
   for (const p of pool) {
     const f = p.age/p.life;
     const env = Math.min(1, f/Math.max(.001, p.fadeIn)) * Math.pow(1-f, p.fade) *
       (p.flicker ? 1 - p.flicker*(.5 + .5*Math.sin(p.seed + p.age*38)) : 1);
     if (env <= .003) continue;
     const ease = 1-(1-f)*(1-f), size = p.size + (p.end-p.size)*ease;
+    const speed=p.mode==='s'?Math.hypot(p.vx,p.vy,p.vz):0;
+    if(inView){
+      const bound=p.mode==='s'?Math.max(size*.8,speed*p.stretch)+size*.5
+        :size*(p.mode==='r'?p.aspect+.5:(1+p.aspect)*.5);
+      if(!inView(p.x,p.z,bound+.12,p.y))continue;
+    }
     const r = p.r0 + (p.r1-p.r0)*f, g = p.g0 + (p.g1-p.g0)*f, b = p.b0 + (p.b1-p.b0)*f;
     let color;
     if (p.cover > 0) {
@@ -67,7 +73,6 @@ export function drawParticles(sb) {
       color = packColor(r*k, g*k, b*k, 0);
     }
     if (p.mode === 's') {
-      const speed = Math.hypot(p.vx, p.vy, p.vz);
       if (speed < .05) { sb.billboard(p.x, p.y, p.z, size, 'mote', color); continue; }
       const len = Math.max(size*.8, speed*p.stretch), dx = p.vx/speed, dy = p.vy/speed, dz = p.vz/speed;
       sb.axial(p.x - dx*len*.5, p.y - dy*len*.5, p.z - dz*len*.5, dx, dy, dz, len*.5, size*.5, p.sprite, color);

@@ -1289,11 +1289,16 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }else{
       let from=hero;const touched=new Set();
       for(let j=0;j<3+level+pattern+(evolved?2:0);j++){
-        const e=enemies.filter(v=>v.hp>0&&!touched.has(v)&&dist(v,from)<8&&freeLine(v,from)).sort((l,r)=>dist(l,from)-dist(r,from))[0];
+        let e=null,reach=8;
+        for(const candidate of enemies){
+          if(candidate.hp<=0||touched.has(candidate))continue;
+          const distance=dist(candidate,from);
+          if(distance<reach&&freeLine(candidate,from)){e=candidate;reach=distance}
+        }
         if(!e)break;
         effect('shock',from.x,from.z,.58,.38,VIOLET,{side:'hero',toX:e.x,toZ:e.z,link:j});
         if(evolved)flourish('starfall',e,.9,VIOLET,.31);
-        damageEnemy(e,amount*Math.max(.56,1-j*.065),facing(from,e),.17,true,'skill');
+        damageEnemy(e,amount*Math.max(.56,1-j*.065),facing(from,e),.17,true,'skill',false,{element:'shock'});
         mechanics.expose('shock',e,1.34,'hero');touched.add(e);from=e;
       }
       if(touched.size&&rune(2))aftershock(from,2,rune(2),amount,VIOLET);
@@ -2173,7 +2178,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const tells=enemies.filter(e=>e.hp>0&&e.cast&&(e.windLeft>0||e.cast.motion||e.cast.beat.counterOnly)&&e.cast.shapes.length);
       const tell=tells.find(e=>e.cast.beat.kind==='summon')||tells.sort((a,b)=>a.windLeft-b.windLeft)[0];
       const loadout=combatLoadout(hero);
-      return {linkHint:locked&&armedLink?.until>time?armedLink.link.name+' · '+armedLink.link.next+' '+Math.ceil(armedLink.until-time)+'초':'',bossTell:tell?bossTell(tell):'',stage:boss?.stage||1,poise:Math.floor(boss?.poise||0),lamp:!!sanctuary,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,
+      const discipline=loadout.discipline;
+      const comboUntil=discipline?.id==='script'?runeReadyUntil:comboReadyUntil;
+      let linkHint='';
+      if(locked&&armedLink?.until>time)linkHint=armedLink.link.name+' · '+armedLink.link.next+' '+Math.ceil(armedLink.until-time)+'초';
+      else if(locked&&discipline&&comboUntil>time)linkHint=discipline.name+' · 공격 고유기 '+Math.ceil(comboUntil-time)+'초';
+      return {linkHint,bossTell:tell?bossTell(tell):'',stage:boss?.stage||1,poise:Math.floor(boss?.poise||0),lamp:!!sanctuary,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,
       antipasJoined:!!antipas,companionName:antipas?.name||'',waves:waves.length,skillCooldowns:skillReady.map((ready,i)=>Math.max(0,ready-time,(hero.skillPose===i+1&&attackMotion?.resolve)?.12:0)),dashCharges,charge:chargeLevel(),
       mana:availableMana(),maxMana:maxMana(hero),mountUnlocked:hasMount(),mountCharge:hero.mountCharge,mountTime:hero.mountTime,mountDuration:mountDuration(hero),
       skillCosts:loadout.skillCosts,skillNames:loadout.artNames,skillDescriptions:loadout.artDescriptions,mountName:loadout.mountName,mountDescription:loadout.mountDescription,

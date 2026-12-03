@@ -82,6 +82,9 @@ export function combatDiscipline(run){
   return id?{id,rank:Math.min(3,trainingRank(run,'discipline-'+id)),...disciplines[id]}:null;
 }
 const elementNames={light:'빛',frost:'서리',fire:'불'};
+export function elementCardName(weapon,evolved,slot,element){
+  return artNames(weapon,evolved)[slot]+' · '+elementNames[element];
+}
 export const maxElementRank=5;
 export function elementalTraining(run,slot){
   const path=artPaths[slot];
@@ -356,7 +359,7 @@ export function weaponDeck(run,includeMastered=false){
       const description=slot&&element==='frost'&&run.weapon==='sword'?'얼음검으로 바꿔 베기에 맞은 적을 냉각합니다.':
         slot&&element==='light'&&run.weapon==='greatsword'?'광야의 불기둥이 더 오래 지속됩니다.':
         (slot?secondForms:firstForms)[element];
-      cards.push({path:path+'-'+element,rank,maxRank:maxElementRank,name:artNames(run.weapon,run.evolved)[slot]+' · '+label,
+      cards.push({path:path+'-'+element,rank,maxRank:maxElementRank,name:elementCardName(run.weapon,run.evolved,slot,element),
         description,switchLabel,...forecast(path,behavior,behaviorIcon,before,after)});
     }
   }

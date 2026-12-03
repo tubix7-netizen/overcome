@@ -236,9 +236,9 @@ function paintFunctions(out) {
     return [body, 0, body];
   });
   paint(out, 'zone', (x, y) => {
-    // From a rim (y = +1) toward the center: strong edge, faint rings inside.
+    // Soft fill below the separately drawn strike boundary.
     const v = (1 - y)/2;
-    const body = .3 + .7*Math.exp(-v*6) + .22*gauss(v - .36, .02) + .18*gauss(v - .68, .02);
+    const body = .43 + .22*Math.exp(-v*4.5);
     return [body, 0, Math.min(1, body)];
   });
   paint(out, 'warn', (x, y) => {
