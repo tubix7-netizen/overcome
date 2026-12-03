@@ -287,12 +287,9 @@ export function availableAreas(state) {
   if (run.phase !== 'hub') return [];
   const churches = CHURCH_IDS.filter(id => !run.clearedChurches.includes(id));
   if (churches.length) return churches;
-  if(state.difficulty!=='normal'){
-    const unfinished=CHURCH_IDS.filter(id=>churchBlessings(state,id).length<PROMISES[id].length);
-    if(unfinished.length)return unfinished;
-  }
   const next = FINAL_IDS.find(id => !run.clearedFinals.includes(id));
-  return next ? [next] : [];
+  const revisits = CHURCH_IDS.filter(id => churchBlessings(state,id).length < PROMISES[id].length);
+  return next ? [next,...revisits] : revisits;
 }
 
 export function startChurch(state, church, random = Math.random) {

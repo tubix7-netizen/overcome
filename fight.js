@@ -112,7 +112,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const challenge=difficulty==='truth'?2.00:difficulty==='hard'?1.63:1.28;
   const innerPractice=area==='inner'&&difficulty==='normal';
   const bossRules=innerPractice?{endurance:1.12,lateEndurance:0,damage:.82,pace:1.18}:bossBalance[difficulty]||bossBalance.normal;
-  const precisionFinal=difficulty==='truth'&&['inner','babylon','spirit'].includes(area)&&kind==='boss';
+  const finalBattle=kind==='boss'&&['inner','babylon','spirit'].includes(area);
+  const precisionFinal=difficulty==='truth'&&finalBattle;
+  const blessingPower=difficulty==='hard'&&finalBattle?1+.04*clamp((hero.churchBlessingCount||0)-7,0,5):1;
   const frenzy=room.omen==='frenzy'?1.22:1;
   const heavyWarnings=(difficulty==='truth'?5:difficulty==='hard'?4:3)+Number(wrath);
   const allies=[], delayed=[],skillReady=[0,0],skillMarks=new Set();
@@ -329,7 +331,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       ?charged?1.35:kind==='skill'?1.25:kind==='deflect'?1.30:kind==='weapon'?1.12:1
       :1;
     const multiplier=(trait(e,'bond')&&enemies.some(g=>g.hp>0&&g.captain===e&&dist(g,e)<4)?.72:1)*(e.chill>0?1+(hero.frostStrike||0):1)*(charged?1+(hero.finisher||0):1)*(e.captain?.hp>0&&dist(e,e.captain)<4?.78:1)*exposed*(critical?1.5+(hero.critDamage||0):1)*(trait(e,'plated')?.77:1);
-    const damage=Math.max(1,Math.round(points*multiplier*(precisionFinal&&e.boss?(exposed>1?1.65:.82):1)));
+    const bossPower=precisionFinal?(exposed>1?1.65:.82):blessingPower;
+    const damage=Math.max(1,Math.round(points*multiplier*(e.boss?bossPower:1)));
     if(critical&&kind==='weapon'&&trainingRank(hero,'brand'))zone(e,1.5,points*.32,.25,FIRE,'fire');
     if(critical&&item('linen'))healingCredit++;
     if(kind!=='companion')healingCredit+=Math.min(damage,remaining)*Math.max(0,hero.lifeSteal||0);

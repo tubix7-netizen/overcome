@@ -35,7 +35,7 @@ def register_module(path):
 def resource(path):
     if path.startswith(("#", "data:")):
         return path
-    file = (ROOT / path).resolve()
+    file = (ROOT / path.partition("?")[0]).resolve()
     if not file.is_relative_to(ROOT):
         raise ValueError(f"Resource outside game root: {path}")
     return data_url(file.read_bytes(), mimetypes.guess_type(file)[0] or "application/octet-stream")

@@ -261,18 +261,21 @@ for(const difficulty of ['normal','hard','truth']){
     assert(claimPromise(state,rewardOptions(state)[0].id));
     if(state.run.phase==='class')assert(chooseClass(state,'wand'));
   };
-  churches.forEach(clear);
+  churches.slice(0,6).forEach(clear);
+  assert(!startChurch(state,'inner'));
+  clear(churches[6]);
   assert.equal(churchBlessings(state).length,7);
-  if(difficulty!=='normal'){
-    assert(!startChurch(state,'inner'));
-    const remaining=availableAreas(state);
-    assert.equal(remaining.length,5);
-    remaining.forEach(clear);
-    assert.equal(churchBlessings(state).length,12);
-    assert.equal(state.letters,7);
-    assert.equal(state.run.clearedChurches.length,7);
-  }
-  assert.deepEqual(availableAreas(state),['inner']);
+  const remaining=availableAreas(state).filter(area=>area!=='inner');
+  assert.equal(remaining.length,5);
+  assert(startChurch(state,'inner'));
+  assert(abandonChurch(state));
+  clear('inner');
+  assert(availableAreas(state).includes('babylon'));
+  remaining.forEach(clear);
+  assert.equal(churchBlessings(state).length,12);
+  assert.equal(state.letters,7);
+  assert.equal(state.run.clearedChurches.length,7);
+  assert.deepEqual(availableAreas(state),['babylon']);
 }
 for(const [gender,delta] of [['female',-6],['male',10]]){
   const state=newGame(),hp=state.run.maxHp;

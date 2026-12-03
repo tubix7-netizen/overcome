@@ -193,8 +193,8 @@ function trueUnlocked(){
 function chooseStartDifficulty(n){
   const unlocked=trueUnlocked();
   panel('새로 하기','난이도 선택','기록 '+n+'에서 시작할 여정입니다.',()=>selectSlot(true),'difficulty');
-  const descriptions={hard:'일곱 교회의 복 12가지를 모두 모아 내면에 도전',normal:'일곱 교회를 한 번씩 정화하면 내면에 도전',
-    truth:unlocked?'복 12가지 · 마지막 전투는 회피 뒤 반격이 강력합니다':'하드 최종 클리어로 해금'};
+  const descriptions={hard:'7교회 정화로 내면 개방 · 복 12가지를 모으면 마지막 보스전에서 유리',normal:'일곱 교회를 한 번씩 정화하면 내면에 도전',
+    truth:unlocked?'7교회 정화로 내면 개방 · 보스의 빈틈에 맞춘 회피와 반격':'하드 최종 클리어로 해금'};
   for(const id of ['hard','normal','truth']){
     const button=action(difficulties[id],()=>start(n,true,id),'choice',descriptions[id]);
     button.dataset.difficulty=id;
@@ -401,6 +401,7 @@ function resumeSlot(){
 function heroStats(){
   const gear=gearStats(s),fruit=r().fruitPower||{},build=pilgrimBuild(s.pilgrim?.gender);
   return {...growthHero(s),...gear,fruit,items:r().items||[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
+    churchBlessingCount:churchBlessings(s).length,
     aspect:r().aspects?.[r().weapon]||'origin',modifications:r().modifications||[],vows:r().vows||{},tribulation:r().tribulation||0,
     attackBonus:r().attackBonus+gear.attackBonus+build.attack,maxHp:r().maxHp,mountUnlocked:!!r().celestialSaddle,
     speedBonus:gear.speedBonus+build.speed+.06*(fruit.goodness||0),cooldownReduction:gear.cooldownReduction+.05*(fruit.love||0),
@@ -675,7 +676,7 @@ function through(d){
   if(practice||sim.locked||r().phase==='reward')return;
   if(place==='village'){
     const target=finalTarget();
-    if(!target){toast(s.difficulty==='normal'?'일곱 교회를 정화하면 내면의 문이 열립니다.':'일곱 교회를 정화하고 복을 모두 모으세요. 현재 '+churchBlessings(s).length+' / 12');return}
+    if(!target){toast(r().map?'지금 진행 중인 순례를 마친 뒤 마지막 문으로 오세요.':'일곱 교회를 한 번씩 정화하면 내면의 문이 열립니다. 현재 '+r().clearedChurches.length+' / 7');return}
     confirmTravel(target,returnWorld);
   }else if(d.target==='village'){
     confirmAbandon(returnWorld);
@@ -725,6 +726,11 @@ function confirmTravel(target,backTo){
   const name=churchNames[target],resuming=r().map&&r().church===target;
   if(r().map&&!resuming){toast(churchNames[r().church]+' 순례가 진행 중입니다.');return}
   panel(resuming?'순례 계속':'순례 출발',name+'에 입장할까요?',resuming?'마지막으로 머문 방에서 이어갑니다.':'중도에 포기하면 이번 입장에서 얻은 보상을 잃습니다.',backTo);
+  if(s.difficulty==='hard'&&finaleIds.includes(target)){
+    const hint=document.createElement('p');
+    hint.textContent='교회의 복 '+churchBlessings(s).length+' / 12 · 여덟 번째 복부터 하나마다 마지막 세 지역의 보스에게 주는 피해가 4% 증가합니다.';
+    $('panelBody').append(hint);
+  }
   const churchIndex=CHURCH_IDS.indexOf(target);
   if(churchIndex>=0){
     const preview=document.createElement('div');
@@ -1668,7 +1674,7 @@ function updateHUD(){
   if(h.bossTell)objective.textContent=h.bossTell;
   else if(h.linkHint)objective.textContent=h.linkHint;
   else if(h.charge)objective.textContent='모으기　'+h.charge+'단계';
-  else if(place==='village')objective.textContent=r().phase==='complete'?'기록대에서 다음 여정 준비':finalTarget()?'남쪽 마지막 문 · '+churchNames[finalTarget()]:r().clearedChurches.length===7?'동쪽 다리 · 남은 복 수집 · '+churchBlessings(s).length+' / 12':'동쪽 다리 · 순례 출발 · '+r().clearedChurches.length+' / 7';
+  else if(place==='village')objective.textContent=r().phase==='complete'?'기록대에서 다음 여정 준비':finalTarget()?'남쪽 마지막 문 · '+churchNames[finalTarget()]:r().map?'동쪽 다리 · '+churchNames[r().church]+' 순례 계속':'동쪽 다리 · 순례 출발 · '+r().clearedChurches.length+' / 7';
   else if(place==='church'&&!sim.locked&&r().phase==='map'&&hero.hp<hero.maxHp*.35&&!r().map.routeService&&r().map.rooms.some(room=>room.kind==='rest'&&(!room.cleared||room.offeringAvailable)))objective.textContent='생명이 낮습니다 · 지도에서 휴식처 경로 확인';
   else if(q?.hiddenMission?.active&&world.sideMission)objective.textContent=sideMissionHint(q,world.sideMission);
   else if(sim.locked)objective.textContent=h.exposed?'빈틈 · 모아치기 +35% · 고유기 +25%':h.counterPending?'반격 예고 · 반격 후 누적 피해 적용':h.lamp?'촛불이 줄어듭니다 · 금빛 원 안으로':h.bossName?'보스 경직 '+h.poise+' / 100':'적의 예고 동작을 살피세요';

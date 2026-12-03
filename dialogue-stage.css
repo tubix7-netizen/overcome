@@ -131,3 +131,18 @@
 @media(prefers-reduced-motion:reduce){
   #caption .talk-portrait,#panel.conversing .talker{animation:none;transition:none}
 }
+
+/* A single small nod gives a speaker the floor as the dialogue changes hands. */
+@media(prefers-reduced-motion:no-preference){
+  #panel.conversing .talker.npc-portrait.speaking,
+  #panel.conversing .hero-portrait:has(> .speaking),
+  #caption:is([data-presentation="field"],[data-presentation="cinematic"]) .npc-portrait.speaking{
+    transform-origin:50% 88%;
+    animation:speaker-greeting 270ms ease-out both;
+  }
+}
+@keyframes speaker-greeting{
+  0%{translate:0 2px;rotate:-.45deg}
+  56%{translate:0 -1px;rotate:.2deg}
+  100%{translate:0 0;rotate:0deg}
+}
