@@ -58,7 +58,7 @@ export function stepWorldFx(world, time, scene = {}) {
       life:rand(.85,1.46),size:rand(.11,.21),end:.052,sprite:'mote',color:'#f5a37d',to:'#8c5673',k:.57,drag:.7,fadeIn:.22});
   }
   for (const l of world.lights || []) {
-    if (l.extinguished || !chance(1.6)) continue;
+    if (l.extinguished || (hero&&((l.x-hero.x)**2+(l.z-hero.z)**2)>484) || !chance(1.6)) continue;
     spawn({x:l.x + rand(-.08, .08), y:(l.y ?? .95) + .35, z:l.z + rand(-.08, .08), vx:rand(-.25, .25), vy:rand(.8, 1.6), vz:rand(-.25, .25),
       life:rand(.6, 1.1), size:rand(.05, .08), end:.02, sprite:'streak', mode:'s', stretch:.05, color:'#ffe2a0', to:'#ff6a2a',
       k:1.2, drag:1.2, gravity:-.2, flicker:.4});
@@ -114,11 +114,11 @@ export function stepWorldFx(world, time, scene = {}) {
 }
 
 // Lamp flames: a tall outer tongue, a hot core and a soft halo, all breathing.
-function lamps(sb, world, t) {
+function lamps(sb, world, t, inView) {
   const daylight=world.kind==='village';
   const glow=daylight?.61:1, flame=daylight?.84:1;
   for (const l of world.lights || []) {
-    if (l.extinguished) continue;
+    if (l.extinguished || inView&&!inView(l.x,l.z,1.25,l.y??.95)) continue;
     const y=(l.y ?? .95) - .05;
     const flicker=.5+.32*Math.sin(t*7.2+l.x*2.1)+.18*Math.sin(t*17+l.z*3);
     const lean = .05*Math.sin(t*5.2 + l.z);
@@ -137,9 +137,10 @@ function lamps(sb, world, t) {
     sb.billboard(l.x,y+.077,l.z,.204,'orb',lit('#fff0c0',(.50+.10*flicker)*glow));
   }
 }
-function doors(sb, world, t, locked) {
+function doors(sb, world, t, locked, inView) {
   if (world.kind === 'village') return;
   for (const d of world.doors || []) {
+    if(inView&&!inView(d.x,d.z,2.1,1))continue;
     const alongX = d.dx === 0, ax = alongX ? 1 : 0, az = alongX ? 0 : 1;
     const blocked = locked || d.sealed;
     const pulse = .5 + .5*Math.sin(t*(blocked ? 4.5 : 1.6) + d.x);
@@ -177,11 +178,12 @@ export function drawHazardCues(sb, world, time, locked) {
     if (warning) sb.billboard(h.x, .77, h.z, .43, 'warn', lit(dangerGroundColor, strength));
   }
 }
-function drops(sb, list, t) {
+function drops(sb, list, t, inView) {
   for (const drop of list || []) {
     const color=dropLight(drop);
     if (color) {
       const rar=dropQuality(drop),h=beamHeight[rar];
+      if(inView&&!inView(drop.x,drop.z,1.3+h*.5,h*.5))continue;
       sb.decal(drop.x, .15, drop.z, 2, 'glow', lit(color, .38), 0);
       // Rarity beams: taller and brighter for better finds, with a turning seal at the foot.
       const pulse = .85 + .15*Math.sin(t*3 + drop.x);
@@ -197,10 +199,11 @@ function drops(sb, list, t) {
     }
   }
 }
-function auras(sb, actors, t) {
+function auras(sb, actors, t, inView) {
   for (const a of actors || []) {
     if (!(a.hp > 0) || a.ally || a.role === 'hero') continue;
     const r = (a.radius || .5)*(a.modelScale || 1);
+    if(inView&&!inView(a.x,a.z,r*2.75+.5,.15))continue;
     if (a.title) {
       sb.decal(a.x, .155, a.z, r*4.2 + .8, 'rune', lit('#c58cff', .42), t*1.1);
       sb.decal(a.x, .15, a.z, r*5, 'glow', lit('#9b5cff', .2), 0);
@@ -218,8 +221,9 @@ function focusRing(sb, focus, t) {
   sb.billboard(focus.x, 2.45 + .1*Math.sin(t*3), focus.z, .42, 'spark4', lit('#fff6dc', .8), t);
 }
 // Glow behind the reward sign that floats over each doorway.
-function marks(sb, list, t) {
+function marks(sb, list, t, inView) {
   for (const {x, z, color} of list || []) {
+    if(inView&&!inView(x,z,1.2,2.32))continue;
     const y = 2.32 + .04*Math.sin(t*2);
     sb.billboard(x, y, z, 1.25, 'glow', lit(color, .4));
     sb.billboard(x, y, z, .95, 'spark4', lit(color, .35), t*.6);
@@ -229,8 +233,9 @@ function marks(sb, list, t) {
 const liquidColors={
   water:['#326476','#a4d9dc'],wine:['#693247','#d7999f'],oil:['#825c38','#caae79'],frost:['#64889b','#c9e1e8']
 };
-function liquids(sb,world,fx,t){
+function liquids(sb,world,fx,t,inView){
   for(const {x,z,w,d,water} of world.waterBasins||[]){
+    if(inView&&!inView(x,z,Math.hypot(w,d)/2+.4,-.3))continue;
     for(let i=0;i<3;i++){
       const wave=(t*.42+i/3)%1;
       const u=x+Math.sin(i*1.77+t*.38)*w*.12,v=z+d*(.69*wave-.345);
@@ -241,6 +246,7 @@ function liquids(sb,world,fx,t){
     }
   }
   for(const {x,y,z,radius} of world.dyeVats||[]){
+    if(inView&&!inView(x,z,radius*1.2,y))continue;
     const phase=((t*.45+x*.23+z*.19)%1+1)%1;
     const glow=world.wrath?'#ddb19a':'#d1a2c4';
     sb.decal(x,y,z,radius*(.77+.81*phase),'waterRipple',lit(glow,.12*(1-phase)),0);
@@ -252,6 +258,7 @@ function liquids(sb,world,fx,t){
     const [body,shine]=liquidColors[material]||liquidColors.water;
     const age=clamp((f.surfaceAge??1)/.49),growth=.31+.69*(1-(1-age)**2);
     const {x,z,radius}=f,heading=(x*1.91+z*.89)%TAU,size=radius*2.13*growth;
+    if(inView&&!inView(x,z,size*.78,.08))continue;
     sb.decal(x,.082,z,size,'liquid',paint(body,f.type==='frost'?.78:.68),heading,size*.9);
     const phase=((t*.61+x*.36-z*.23)%1+1)%1;
     sb.decal(x+.09*size*Math.sin(phase*TAU),.086,z-.12*size,size*.74,'waterSheen',lit(shine,.105),heading,size*.42);
@@ -264,17 +271,19 @@ function liquids(sb,world,fx,t){
 
 export function drawWorldSprites(sb, world, t, scene = {}) {
   if (!world) return;
-  liquids(sb, world, scene.effects, t);
+  const inView=scene.inView;
+  liquids(sb, world, scene.effects, t, inView);
   for(const {x,z,angle} of world.wrathMarks||[]){
+    if(inView&&!inView(x,z,1.6,.09))continue;
     const phase=.5+.5*Math.sin(t*1.38+x*1.95+z*.37);
     sb.decal(x,.09,z,1.74,'scorch',paint('#150e24',.27+.14*phase),angle,2.9);
     sb.decal(x,.095,z,.78,'glow',lit('#8c4d70',.09+.13*phase),angle,2.09);
   }
-  lamps(sb, world, t);
-  doors(sb, world, t, scene.locked);
-  drops(sb, scene.drops, t);
-  auras(sb, scene.actors, t);
-  marks(sb, scene.marks, t);
+  lamps(sb, world, t, inView);
+  doors(sb, world, t, scene.locked, inView);
+  drops(sb, scene.drops, t, inView);
+  auras(sb, scene.actors, t, inView);
+  marks(sb, scene.marks, t, inView);
   const focus=scene.focus;
   if(!focus||!scene.drops?.includes(focus)||dropLight(focus))focusRing(sb,focus,t);
 }

@@ -149,17 +149,8 @@ function oldStoneRoad(g,x,z,w,d,r){
   }
 }
 function villageLand(g,r,altitude,{bounds,canal}) {
-  // Ochre paving survives on raised roads; the ground between them is cool earth.
-  const dirt=['#4e6764','#56706a','#5d7370','#677d76','#6c8277','#748779'];
-  const tint=(x,z)=>{
-    const v=Math.sin(x*.28+z*.17)+.7*Math.sin(z*.51-x*.10);
-    return dirt[clamp(Math.round((v+1.70)*1.42),0,5)];
-  };
-  const {halfX,halfZ}=bounds;
-  const banks=canal?[[-halfX,canal.west],[canal.east,halfX]]:[[-halfX,halfX]];
-  for(const [from,to] of banks){
-    gridSurface(g,range(from,to,2.15),range(-halfZ,halfZ,2.05),()=>.010,tint,r,.49);
-  }
+  // Keep the stone on paths and let the outdoor earth material show between them.
+  const {halfX}=bounds;
   oldStoneRoad(g,0,-1.45,3.40,32.6,r);
   const crossing=canal.east+2.85;
   oldStoneRoad(g,(crossing-17)/2,-4.15,crossing+17,3.03,r);
@@ -173,7 +164,7 @@ function villageLand(g,r,altitude,{bounds,canal}) {
     patch(g,x,.068,z,.15,.12,i%5===0?'#c39d62':'#84938a',r,4,.05);
   }
   for(const [x,z,rx,rz] of [[-4.2,-.3,2.3,1.36],[-11,6.5,3.1,2.6],[7.5,9,2.8,1.95],[12.5,4.3,2.7,2.45],[-10,-9.5,3.7,1.7],[-14,9,1.84,1.03],[13,-10,2.8,1.92],[-7,-8.6,1.52,1.16],[-21.7,-14.4,2.85,2.8],[-21.3,14.6,2.5,2.3],[7.2,16.2,3.4,2.05],[20.2,-10.0,2.7,2.05],[15.7,-17,2.38,1.7]]){
-    patch(g,x,.02,z,rx,rz,'#51665b',r,13,.35);
+    patch(g,x,.02,z,rx,rz,'#647752',r,11,.38);
     for(let j=0;j<6;j++){
       const a=r()*TAU,u=x+Math.sin(a)*rx*.90,v=z+Math.cos(a)*rz*.85;
       herbs(g,u,.035,v,r,4,herb,.65+r()*.4);
@@ -181,7 +172,7 @@ function villageLand(g,r,altitude,{bounds,canal}) {
   }
   // Two planting beds break up the empty space on either side of the long avenue.
   for(const [x,z] of [[-3.8,7.65],[3.8,6.35],[-10.3,-1.8],[8,-6.5]]){
-    patch(g,x,.027,z,1.65,.69,'#4e6054',r,12,.28);
+    patch(g,x,.027,z,1.65,.69,'#606d4b',r,12,.28);
     for(let j=0;j<9;j++){
       const u=x+(r()-.5)*2.90,v=z+(r()-.5)*.97;
       herbs(g,u,.034,v,r,5,['#718061','#879976','#929b73'],.67);

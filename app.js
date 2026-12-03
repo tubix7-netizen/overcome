@@ -39,7 +39,7 @@ import {encounterDetails} from './encounters.js';
 import {CAMPAIGN,CHURCH_IDS,pilgrimBuild,weaponLabels,EVOLUTION} from './campaign.js?v=krv1961';
 import {scripture,scriptureAttribution} from './scripture.js';
 import {bindPointerControl,requestLandscape,scenePoint,stickMotion,fitStage,guardStageSelection} from './landscape.js';
-import {paintPortrait,setPilgrimModelImage,setPilgrimPortraitImage,setPilgrimPortraitExpression,speakerPortrait,updateBossPortrait} from './portrait.js';
+import {paintPortrait,setPilgrimPortraitImage,setPilgrimPortraitExpression,speakerPortrait,updateBossPortrait} from './portrait.js';
 import {dialogueLine} from './dialogue-stage.js';
 import {loadSlot,saveSlot,deleteSlot,newGame,setPilgrim,pilgrimName,cleanPilgrimName,PILGRIM_NAME_LIMIT,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,churchBlessings,selectDifficulty,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,clearedTravel,discoverAntipas,antipasExit} from './journey.js';
 
@@ -355,7 +355,7 @@ function createPilgrim(done){
     const button=make('button','figure-choice');button.type='button';
     const miniature=make('img');
     miniature.alt='';
-    setPilgrimModelImage(miniature,id);
+    setPilgrimPortraitImage(miniature,id);
     button.append(miniature,make('span','',label));
     button.onclick=()=>{unlockSound();sound('interact');gender=id;refresh()};
     figures.append(button);
@@ -378,7 +378,7 @@ function createPilgrim(done){
   function refresh(){
     for(const c of choices){c.button.classList.toggle('selected',c.id===gender);c.button.setAttribute('aria-pressed',String(c.id===gender))}
     const selected=choices.find(c=>c.id===gender);
-    setPilgrimModelImage(portrait,gender);
+    setPilgrimPortraitImage(portrait,gender);
     traits.textContent=pilgrimBuild(gender).description;
     previewName.textContent=cleanPilgrimName(input.value)||selected.label;
     go.disabled=!cleanPilgrimName(input.value);
@@ -678,7 +678,7 @@ function paintTalkers(left,right,name,cue={}){
     if(left.getAttribute('src')!==source)left.src=source;
   }else paintHero();
   try{
-    const who=speakerPortrait(name),speaking=cue.heroSpeaking??!!who?.hero;
+    const who=speakerPortrait(name,pilgrimName(s)),speaking=cue.heroSpeaking??!!who?.hero;
     const other=cue.partner?speakerPortrait(cue.partner):!speaking&&who&&!who.hero?who:null;
     const reacting=!!other&&speaking;
     const image=right.nextElementSibling;
@@ -717,8 +717,9 @@ function paintTalkers(left,right,name,cue={}){
   }catch{}
 }
 function converse(name,cue){
-  const stage=$('panel');stage.classList.add('conversing');stage.dataset.voice=cue?.heroSpeaking?'hero':'other';
-  paintTalkers($('panelHero'),$('panelOther'),name,{...cue,stage:true});
+  const heroSpeaking=cue?.heroSpeaking??!!speakerPortrait(name,pilgrimName(s))?.hero;
+  const stage=$('panel');stage.classList.add('conversing');stage.dataset.voice=heroSpeaking?'hero':'other';
+  paintTalkers($('panelHero'),$('panelOther'),name,{...cue,heroSpeaking,stage:true});
 }
 // Korean particles follow the last syllable of the chosen name.
 function josa(word,withFinal,without){
@@ -939,9 +940,12 @@ function wonRoom(at){
   toast(notice+'　처치 '+(q.shardClaims?.length||0)+' · 최대 일격 '+(q.maxHit||0),2.3)
 }
 function recordBroken(){
-  if(practice||place!=='church'||!here()||!world.props?.length)return;
-  const q=here(),broken=world.brokenProps,previous=Array.isArray(q.brokenProps)?q.brokenProps:[];
-  if(broken.length<=previous.length)return;
+  if(practice||place!=='church'||!world.brokenPropCount)return;
+  const q=here();
+  if(!q)return;
+  const previous=Array.isArray(q.brokenProps)?q.brokenProps:[];
+  if(world.brokenPropCount<=previous.length)return;
+  const broken=world.brokenProps;
   const prop=world.props.find(o=>broken.includes(o.id)&&!previous.includes(o.id));
   if(queueBrokenPropLoot(s,q,world.props,broken).length){fieldChanged=true;sound(prop?.material==='wood'?'barrel':'vase')}
 }
@@ -1700,12 +1704,12 @@ function positionSign(node,x,y){
   if(node.style.left!==left)node.style.left=left;
   if(node.style.top!==top)node.style.top=top;
 }
-function updateSigns(){
+function updateSigns(width,height){
   if(!gl)return;
   const hidden=mode!=='world'||bossShot>0;
   if(stage.hidden!==hidden)stage.hidden=hidden;
   if(hidden)return;
-  const width=game.clientWidth,height=game.clientHeight,range=place==='village'?16:8,locked=sim?.locked;
+  const range=place==='village'?16:8,locked=sim?.locked;
   const elite=sim?.elite;
   if(elite){
     const p=gl.project(elite.x,2.95,elite.z);
@@ -1898,14 +1902,15 @@ function actionName(object){
   return {antipasClue:'석판 읽기',resident:'대화',lore:'살피기',forge:'강화',journal:'기록 보기',shop:'거래',workshop:'강화',
     training:'수련',rest:'쉬기',chest:'봉인 살피기',treasure:'봉인 살피기',event:'살피기','event-trigger':'창고 열기'}[object.type]||'상호작용';
 }
-function updateActionHints(){
-  const action=contextualAction(),loot=contextualPickup();
+function updateActionHints(action=contextualAction(),loot=contextualPickup()){
   if(mode==='world'&&fieldTip.hidden&&loot?.rar&&loot.rar!=='common')firstGuide('groundLoot');
   const name=action?actionName(action):'공격';
   const attack=$('attack'),pickupButton=$('pickup'),hint=$('actionHint');
-  attack.toggleAttribute('data-interaction',!!action);
+  if(attack.hasAttribute('data-interaction')!==!!action)attack.toggleAttribute('data-interaction',!!action);
   if($('attackLabel').textContent!==name){$('attackLabel').textContent=name;attack.setAttribute('aria-label',name)}
-  pickupButton.hidden=!loot;hint.hidden=!action&&!loot;
+  if(pickupButton.hidden===!!loot)pickupButton.hidden=!loot;
+  const noHint=!action&&!loot;
+  if(hint.hidden!==noHint)hint.hidden=noHint;
   if(loot){
     const label=loot.type==='promise'?'받기':!sim.locked&&nearbyLoot().length>1?'모두 줍기':'줍기';
     const accessibleName=label==='모두 줍기'?label:loot.label;
@@ -1953,7 +1958,6 @@ function logic(dt){
   doorGrace=Math.max(0,doorGrace-dt);
   walkThroughDoor(v);
   approachBridge();
-  if(mode==='world')updateActionHints();
 }
 function npc(g,role,x,z,dir,t,move=0,modelScale=1,appearance={}){
   if(g.inView&&!g.inView(x,z,3))return;
@@ -1964,7 +1968,8 @@ function redraw(dt){
   const areaRoom=place==='church'&&!practice?here():null;
   const opening=isChest(pendingPickup?.object)?Math.min(1,pendingPickup.age/chestOpenTime):0;
   const actors=sim.actors;
-  const aspect=game.clientWidth/Math.max(1,game.clientHeight);
+  const width=game.clientWidth,height=game.clientHeight;
+  const aspect=width/Math.max(1,height);
   const field=fieldFrame(hero,sim.locked&&!bossShot?actors:[],world.kind,aspect);
   const speaker=bossShot>2.6&&world.enemySpawns[0];
   const framing=mode==='arrival'?1-arrivalTime/arrivalLength:0;
@@ -1977,29 +1982,37 @@ function redraw(dt){
   const motion=reducedMotion.matches?0:1;
   hero.reducedMotion=!motion;
   const j=motion*Math.sin(clock*104)*shake;
+  // At normal travel zoom a figure's tiny hardware and face planes share a
+  // handful of pixels. The full meshes return for closer cameras and portraits.
+  const fieldDetail=!bossShot&&height*2.2/cam.size*renderScales[renderLevel]<85?'field':undefined;
   const effects=sim.fx,fightTime=sim.elapsed;
   // Signs over doors and the object the pilgrim can use right now share the light layer.
   const marks=[];
-  if(place==='church'&&!sim.locked)for(const d of world.doors){
-    const n=r().map?.rooms.find(q=>q.id===d.target),seal=bossSealStatus(s);
-    if(!n)continue;
-    const kind=seal.locked&&n.id===seal.roomId?'seal':(!n.cleared&&n.doorReward)||n.kind,color=gateMarkColor(kind);
-    if(color)marks.push({d,kind,color,x:d.x-d.dx*.5,z:d.z-d.dz*.5});
+  if(place==='church'&&!sim.locked&&world.doors.length){
+    const seal=bossSealStatus(s),rooms=r().map?.rooms;
+    for(const d of world.doors){
+      const n=rooms?.find(q=>q.id===d.target);
+      if(!n)continue;
+      const kind=seal.locked&&n.id===seal.roomId?'seal':(!n.cleared&&n.doorReward)||n.kind,color=gateMarkColor(kind);
+      if(color)marks.push({d,kind,color,x:d.x-d.dx*.5,z:d.z-d.dz*.5});
+    }
   }
-  const focus=mode==='world'&&!pendingPickup?contextualPickup()||contextualAction():null;
-  const scene={hero,drops:ctxObj,bursts:collectBursts,actors,locked:sim.locked,marks,focus,effects,quality:fxQuality};
+  const action=contextualAction(),loot=contextualPickup();
+  if(mode==='world')updateActionHints(action,loot);
+  const scene={hero,drops:ctxObj,bursts:collectBursts,actors,locked:sim.locked,marks,focus:loot||action,effects,quality:fxQuality};
   stepWorldFx(world,fightTime,scene);
   stepFx(effects,fightTime,hero,actors,fxQuality);stepAfterimages(fightTime,hero,actors);
   gl.render({...cam,x:cam.x+j*Math.sin(shakeAngle+.38),z:cam.z+j*Math.cos(shakeAngle+.38),size:cam.size-kick*motion,pixelScale:renderScales[renderLevel],setting:place==='village'?1:world.wrath?3:2,outdoors:place==='village',region:world.church,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
     epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);drawScenery(g,world)},g=>{
+    scene.inView=g.inView;
     world.drawDynamic?.(g,clock,sim.locked,sim.elapsed,!motion);
     if(place==='village'){
       const z=.5+2.0*Math.sin(clock*.35);
-      npc(g,'villager',3.85,z,Math.cos(clock*.35)>0?0:Math.PI,clock,.52,1,{appearance:'traveller'});
+      npc(g,'villager',3.85,z,Math.cos(clock*.35)>0?0:Math.PI,clock,.52,1,{appearance:'traveller',detail:fieldDetail});
     }
     for(const person of world.folk||[])if(!person.event||here()?.event?.status!=='spent'){
       npc(g,person.role,person.x,person.z,person.angle,clock,0,person.modelScale||1,
-        {appearance:person.appearance,peaceful:true,church:world.church});
+        {appearance:person.appearance,peaceful:true,church:world.church,detail:fieldDetail});
     }
     const staged=bossShot>0&&confrontations[r().church];
     if(staged)staged.actors.forEach((role,i)=>{
@@ -2008,12 +2021,17 @@ function redraw(dt){
         expression:bossShot>2.6?staged.opening:staged.reaction,
         ...(role==='old_self'?{gender:hero.gender,weapon:hero.weapon}:{})});
     });
-    for(const m of marks)drawGateMark(g,m.d,m.kind,clock);
+    for(const m of marks)if(g.inView(m.x,m.z,1.8,2.32))drawGateMark(g,m.d,m.kind,clock);
     if(areaRoom&&world.sideMission)drawSideMission(g,s,areaRoom,world.sideMission,hero,sim.elapsed);
     const treasure=areaRoom&&world.objects.find(o=>o.type==='treasure');
-    if(treasure)drawChest(g,treasure,visibleObject(treasure)?opening:1);
-    else if(areaRoom?.relicChestOpened)drawChest(g,relicChestAt(areaRoom),1);
+    if(treasure){
+      if(g.inView(treasure.x,treasure.z,2.3,1))drawChest(g,treasure,visibleObject(treasure)?opening:1);
+    }else if(areaRoom?.relicChestOpened){
+      const chest=relicChestAt(areaRoom);
+      if(g.inView(chest.x,chest.z,2.3,1))drawChest(g,chest,1);
+    }
     for(const o of ctxObj){
+      if(!g.inView(o.x,o.z,1.4,.55))continue;
       if(o.type==='promise'){g.taper(o.x,.145,o.z,.52,.45,.27,'#886e55',8);g.taper(o.x,.30,o.z,.47,.44,.06,'#d4b579',8)}
       if(o.type==='chest')drawChest(g,o,opening);
       else if(o.type==='gear')drawGear(g,o,clock);
@@ -2023,7 +2041,9 @@ function redraw(dt){
     for(const a of actors){
       if(a!==hero&&!g.inView(a.x,a.z,a.boss?7:3.5))continue;
       shadow(g,a);
-      const figure=a!==hero&&!a.church&&world.church?{...a,church:world.church}:a;
+      const detail=a.boss||a===hero&&renderLevel<2?undefined:fieldDetail;
+      const church=a===hero?a.church:a.church||world.church;
+      const figure=detail||church!==a.church?{...a,church,detail}:a;
       if(a===hero||a.boss||a.title){
         const model=a===hero&&staged?{...figure,expression:bossShot>2.6?'alert':'resolved'}:figure;
         g.silhouette(a===hero,()=>drawModel(g,model,clock));
@@ -2032,6 +2052,7 @@ function redraw(dt){
       if(a!==hero&&!a.ally)drawHealth(g,a,clock);
     }
     for(const shard of shards){
+      if(!g.inView(shard.x,shard.z,1,.24))continue;
       const y=.24+.075*Math.sin(shard.age*5);
       g.taper(shard.x,y,shard.z,.01,.12,.19,'#7bbac7',4);
       g.taper(shard.x,y+.16,shard.z,.12,.012,.17,'#c9f4ed',4);
@@ -2044,7 +2065,7 @@ function redraw(dt){
       drawFxSprites(b,effects,clock,hero,actors);
       drawTelegraphs(b,effects,clock);
       drawHazardCues(b,world,fightTime,scene.locked);
-    },ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns()
+    },ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns(width,height)
 }
 function updateDamageFeedback(dt){
   const active=mode==='world'&&!document.hidden&&hero?.hp>0;

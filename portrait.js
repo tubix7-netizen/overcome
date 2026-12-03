@@ -6,7 +6,7 @@ import {paintIllustratedPortrait} from './vision-art.js';
 let stage = null, renderer = null, failed = false;
 const W = 240, H = 300;
 
-export function pilgrimPortraitImage(gender, look) {
+function pilgrimPortraitImage(gender, look) {
   const id = gender === 'female' ? 'female' : 'male';
   const portraits = document.getElementById('pilgrimPortraits').content;
   const selector = `[data-pilgrim="${id}"]`;
@@ -23,30 +23,25 @@ export function pilgrimPortraitImage(gender, look) {
 export function setPilgrimPortraitImage(target, gender, look) {
   const image = pilgrimPortraitImage(gender, look);
   const source = image.getAttribute('src');
-  if (target.getAttribute('src') === source) return;
   const outfit = image.dataset.outfit;
   if (outfit) target.dataset.outfit = outfit;
   else delete target.dataset.outfit;
-  target.onerror = outfit ? () => setPilgrimPortraitImage(target, gender) : null;
-  target.src = source;
-}
-
-const modelPortraits=new Map();
-export function setPilgrimModelImage(target,gender,look,weapon='sword'){
-  const key=JSON.stringify([gender,look,weapon]);
-  if(!modelPortraits.has(key)){
-    const canvas=document.createElement('canvas');
-    const tone=gender==='female'?'#458791':'#ad8559';
-    if(!paintPortrait(canvas,{role:'hero',gender,look,weapon,peaceful:true,reducedMotion:true},tone)){
-      setPilgrimPortraitImage(target,gender,look);return;
+  target.onerror = () => {
+    if (outfit) {
+      setPilgrimPortraitImage(target, gender);
+      return;
     }
-    if(modelPortraits.size>=16)modelPortraits.delete(modelPortraits.keys().next().value);
-    modelPortraits.set(key,canvas.toDataURL('image/webp',.94));
-  }
-  const source=modelPortraits.get(key);
-  if(target.getAttribute('src')!==source)target.src=source;
-  target.onerror=null;
-  delete target.dataset.outfit;
+    const id = gender === 'female' ? 'female' : 'male';
+    const backup = document.getElementById('dialoguePortraits')?.content.querySelector(`[data-stage-pilgrim="${id}"]`);
+    const clear = () => {
+      target.onerror = null;
+      target.removeAttribute('src');
+    };
+    if (!backup) return clear();
+    target.onerror = clear;
+    target.src = backup.getAttribute('src');
+  };
+  if (target.getAttribute('src') !== source) target.src = source;
 }
 
 export function setPilgrimPortraitExpression(target, gender, expression) {
@@ -110,15 +105,16 @@ const cast = {
 };
 // Framing: [center height, frame height, yaw] at model scale 1.
 const framing = {
-  default:[1.66, 1.4, .32], hero:[1.13,2.55,.04], old_self:[1.74, 1.22, .3], seer:[1.7, 1.4, .32],
+  default:[1.66, 1.4, .32], old_self:[1.74, 1.22, .3], seer:[1.7, 1.4, .32],
   radiant:[1.82, 1.7, .25], john:[1.65, 1.55, .3], elder:[1.6, 1.5, .3], smith:[1.62, 1.55, .3], villager:[1.6, 1.5, .3],
   nicolas:[1.78, 1.55, .3], balaam:[1.78, 1.55, .3], warden:[1.45, 2.1, .35], congregation:[1.4, 2.4, .2],
   jezebel:[1.85, 1.7, .3], harlot:[1.3, 2.0, .25], fallen_angel:[1.5, 2.1, .25], sin:[1.4, 2.8, 0]
 };
 export function speakerPortrait(name, pilgrim) {
   if (!name) return null;
-  if (name === '성도' || name === '이름 없는 성도' || pilgrim && name === pilgrim) return {hero:true};
+  if (name === '성도' || name === '이름 없는 성도') return {hero:true};
   for (const [key, value] of Object.entries(cast)) if (name === key || name.startsWith(key)) return value;
+  if (pilgrim && name === pilgrim) return {hero:true};
   if (/편지|교회의 사자/.test(name)) return cast['인자 같은 이'];
   return null;
 }

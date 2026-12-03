@@ -88,6 +88,7 @@ class Builder{
     this.m=new Float64Array(identity);this.stack=[this.m];this.depth=0;this.n=0;
     this.a=new Float32Array(16384);this.bytes=new Uint32Array(this.a.buffer);
     this.shadows=[];this.silhouettes=[];this.inkRanges=[];this.inkStart=null;this.illustration=0;
+    this.indexing=false;this.indexCount=0;this.indices=null;
   }
   reserve(need){
     if(need<=this.a.length)return;
@@ -96,21 +97,29 @@ class Builder{
     const bytes=new Uint32Array(next.buffer);bytes.set(this.bytes);
     this.a=next;this.bytes=bytes;
   }
-  reset(){
+  reserveIndices(need){
+    if(this.indices?.length>=need)return;
+    const next=new Uint32Array(Math.max((this.indices?.length||8192)*2,need));
+    if(this.indices)next.set(this.indices);
+    this.indices=next;
+  }
+  get drawCount(){return this.indexing?this.indexCount:this.n/stride}
+  reset(indexing=false){
     this.n=0;this.depth=0;this.m=this.stack[0];this.m.set(identity);this.shadows.length=0;
     this.inkRanges.length=0;this.inkStart=null;this.silhouettes.length=0;this.illustration=0;
+    this.indexing=indexing;this.indexCount=0;
   }
   silhouette(player,draw){
-    const start=this.n/stride;draw();
-    this.silhouettes.push({start,n:this.n/stride-start,player});
+    const start=this.drawCount;draw();
+    this.silhouettes.push({start,n:this.drawCount-start,player});
   }
   finishInkRange(){
-    const n=(this.n-this.inkStart)/stride;
-    if(n>0)this.inkRanges.push({start:this.inkStart/stride,n});
+    const n=this.drawCount-this.inkStart;
+    if(n>0)this.inkRanges.push({start:this.inkStart,n});
   }
   ink(draw){
     if(this.noInk||this.inkStart!==null)return draw();
-    this.inkStart=this.n;
+    this.inkStart=this.drawCount;
     try{return draw()}finally{
       this.finishInkRange();
       this.inkStart=null;
@@ -119,7 +128,7 @@ class Builder{
   unink(draw){
     if(this.noInk||this.inkStart===null)return draw();
     this.finishInkRange();this.inkStart=null;
-    try{return draw()}finally{this.inkStart=this.n}
+    try{return draw()}finally{this.inkStart=this.drawCount}
   }
   illustrated(draw){
     const previous=this.illustration;
@@ -156,6 +165,12 @@ class Builder{
   emit(p,x,y,z,sx,sy,sz,color){
     this.reserve(this.n+p.length*stride);
     const m=this.m,col=packedColor(...rgb(color)),a=this.a;
+    if(this.indexing){
+      const first=this.n/stride;
+      const end=this.indexCount+p.length;
+      this.reserveIndices(end);
+      for(let i=0;i<p.length;i++)this.indices[this.indexCount++]=first+i;
+    }
     let k=this.n;
     for(let i=0;i<p.length;i+=3){
       const first=k;
@@ -176,7 +191,7 @@ class Builder{
     this.n=k;
   }
   mesh(positions,normals,indices,color,material='cloth',restPositions=positions){
-    this.reserve(this.n+indices.length*stride);
+    this.reserve(this.n+(this.indexing?positions.length/3:indices.length)*stride);
     const m=this.m,col=packedColor(...rgb(color)),surface=surfaces[material]||1;
     const coordinates=surface<=surfaces.leather?packedCoordinates(restPositions):null;
     const finish=surface|this.illustration;
@@ -187,13 +202,14 @@ class Builder{
     const cz=cross([m[0],m[1],m[2]],[m[3],m[4],m[5]]);
     const sign=m[0]*cx[0]+m[1]*cx[1]+m[2]*cx[2]<0?-1:1;
     const count=positions.length/3,need=count*stride;
-    if(!this.meshScratch||this.meshScratch.length<need){
+    if(!this.indexing&&(!this.meshScratch||this.meshScratch.length<need)){
       this.meshScratch=new Float32Array(need);
       this.meshBytes=new Uint32Array(this.meshScratch.buffer);
     }
-    const vertices=this.meshScratch,bytes=this.meshBytes;
+    const vertices=this.indexing?this.a:this.meshScratch,bytes=this.indexing?this.bytes:this.meshBytes;
+    const offset=this.indexing?this.n:0;
     for(let j=0;j<count;j++){
-      const i=j*3,start=j*stride;
+      const i=j*3,start=offset+j*stride;
       const x=positions[i],y=positions[i+1],z=positions[i+2],nx=normals[i],ny=normals[i+1],nz=normals[i+2];
       vertices[start]=m[0]*x+m[3]*y+m[6]*z+m[9];
       vertices[start+1]=m[1]*x+m[4]*y+m[7]*z+m[10];
@@ -202,6 +218,13 @@ class Builder{
       bytes[start+4]=packedNormal(sign*(cx[0]*nx+cy[0]*ny+cz[0]*nz),sign*(cx[1]*nx+cy[1]*ny+cz[1]*nz),
         sign*(cx[2]*nx+cy[2]*ny+cz[2]*nz),finish);
       bytes[start+5]=coordinates?coordinates[j]:0;
+    }
+    if(this.indexing){
+      const first=this.n/stride;
+      this.reserveIndices(this.indexCount+indices.length);
+      for(let i=0;i<indices.length;i++)this.indices[this.indexCount++]=first+indices[i];
+      this.n+=need;
+      return;
     }
     let cursor=this.n;
     for(const vertex of indices){
@@ -752,6 +775,9 @@ void main(){
   const lightData=new Float32Array(32),lightPower=new Float32Array(8);
   const b=new Builder(),shadowBuild=new Builder(),ghostBuild=new Builder();ghostBuild.noInk=true;
   const staticBuf=gl.createBuffer(),liveBuf=gl.createBuffer(),lightBuf=gl.createBuffer(),shadowBuf=gl.createBuffer();
+  // Large encounters can exceed 65,535 vertices. Keep the existing stream
+  // on older WebGL contexts that cannot address the full indexed batch.
+  const liveIndices=gl.getExtension('OES_element_index_uint')?gl.createBuffer():null;
   const ghostMeshes=new Map(),freeGhostBuffers=[],visibleGhosts=[];
   let ghostFrame=0;
   let bakedId=null,bakedCount=0;
@@ -759,7 +785,7 @@ void main(){
   const mat=new Float32Array(16);
   function buffer(buf,build,usage){
     gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,build.bytes.subarray(0,build.n),usage);
-    return build.n/stride;
+    return build.drawCount;
   }
   function bind(buf){
     const bytes=stride*4;
@@ -773,13 +799,17 @@ void main(){
     if(!n)return;
     bind(buf);gl.drawArrays(gl.TRIANGLES,0,n);
   }
+  function drawLive(start,n){
+    if(liveIndices)gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,start*4);
+    else gl.drawArrays(gl.TRIANGLES,start,n);
+  }
   function drawInk(ranges,width){
     if(!ranges.length)return;
     gl.uniform1f(inkWidth,width);gl.uniform1f(material,4);
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.CULL_FACE);gl.cullFace(gl.FRONT);gl.depthMask(false);
     // The live vertex buffer remains bound after the ordinary actor pass.
-    for(const range of ranges)gl.drawArrays(gl.TRIANGLES,range.start,range.n);
+    for(const range of ranges)drawLive(range.start,range.n);
     gl.depthMask(true);gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);
     gl.uniform1f(inkWidth,0);
   }
@@ -875,19 +905,27 @@ void main(){
         gl.depthMask(true);gl.disable(gl.BLEND);
       }
     }
-    b.reset();actors(b);
+    b.reset(!!liveIndices);actors(b);
     drawShadows(b.shadows);
-    const count=buffer(liveBuf,b,gl.DYNAMIC_DRAW);
+    const count=b.drawCount;
+    if(count){
+      buffer(liveBuf,b,gl.DYNAMIC_DRAW);bind(liveBuf);
+      if(liveIndices){
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,liveIndices);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,b.indices.subarray(0,count),gl.DYNAMIC_DRAW);
+      }
+    }
     if(b.silhouettes.length){
-      bind(liveBuf);gl.depthFunc(gl.GREATER);gl.depthMask(false);
+      gl.depthFunc(gl.GREATER);gl.depthMask(false);
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
       for(const range of b.silhouettes){
-        gl.uniform1f(material,range.player?6:7);gl.drawArrays(gl.TRIANGLES,range.start,range.n);
+        if(!range.n)continue;
+        gl.uniform1f(material,range.player?6:7);drawLive(range.start,range.n);
       }
       gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
     }
-    gl.uniform1f(material,0);draw(liveBuf,count);
+    gl.uniform1f(material,0);if(count)drawLive(0,count);
     drawInk(b.inkRanges,Math.min(.024,.73*(cam.size||13)/h));
     let lightCount=0;
     prepareGhosts(extra.ghosts);

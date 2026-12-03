@@ -1294,6 +1294,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     for(const q of rubble){
       const a=q.age,f=Math.min(.77,a),y=Math.max(.075,.43+q.vy*f-4.05*f*f);
       const x=q.x+q.vx*f,z=q.z+q.vz*f,sz=.087*(1-Math.max(0,a-.9));
+      if(r.inView&&!r.inView(x,z,.3,y))continue;
       r.tri([x-sz,y,z-.034,x+sz*.84,y+.052,z+.018,x,y+.032,z+.068],q.color);
     }
   }
@@ -1330,6 +1331,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       }
     }
     for(const h of hazards){
+      if(renderer.inView&&!renderer.inView(h.x,h.z,(h.r||1)+1,1))continue;
       if(h.period){
         const phase=((simulationTime+h.offset)%h.period)/h.period;
         if(phase>.44){
@@ -1382,5 +1384,5 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   }
   const waterBasins=pits.filter(pit=>pit.water);
   const dyeVats=(districtMotion||[]).filter(detail=>detail.form==='dye');
-  return {kind,church,id,cleared,omen,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},canWalk,isPit,findPath,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
+  return {kind,church,id,cleared,omen,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},get brokenPropCount(){return broken.size},canWalk,isPit,findPath,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
 }

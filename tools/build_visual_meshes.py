@@ -13,7 +13,7 @@ TAU = math.tau
 BAKED = {}
 
 
-def profile_mesh(name, profile, segments, contour, closed=True, subdivide=False):
+def profile_mesh(name, profile, segments, contour, closed=True, subdivide=False, field_ratio=None):
     """Build in game coordinates, then bake Blender's smooth vertex normals."""
     points = []
     for row, (height, width, depth, center) in enumerate(profile):
@@ -31,38 +31,49 @@ def profile_mesh(name, profile, segments, contour, closed=True, subdivide=False)
     if closed:
         faces.extend([tuple(reversed(range(segments))),
                       tuple(range(len(points) - segments, len(points)))])
-    bake_surface(name, points, faces, subdivide)
+    bake_surface(name, points, faces, subdivide, field_ratio)
 
 
-def bake_surface(name, points, faces, subdivide=False):
-    mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata([(x, -z, y) for x,y,z in points], [], faces)
-    mesh.update()
-    for polygon in mesh.polygons:
-        polygon.use_smooth = True
-    if subdivide:
-        obj = bpy.data.objects.new(name, mesh)
-        bpy.context.collection.objects.link(obj)
-        modifier = obj.modifiers.new("Round the sculpted surface", 'SUBSURF')
-        modifier.levels = 1
-        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
-        surface = evaluated.to_mesh()
-    else:
-        surface = mesh
+def record_surface(name, surface):
     surface.calc_loop_triangles()
 
     def convert(vector):
         return [round(vector.x, 5), round(vector.z, 5), round(-vector.y, 5)]
 
-    baked = {
+    BAKED[name] = {
         "positions": [value for vertex in surface.vertices for value in convert(vertex.co)],
         "normals": [value for vertex in surface.vertices for value in convert(vertex.normal)],
         "indices": [index for triangle in surface.loop_triangles for index in triangle.vertices],
     }
-    BAKED[name] = baked
-    if subdivide:
+
+
+def bake_surface(name, points, faces, subdivide=False, field_ratio=None):
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([(x, -z, y) for x,y,z in points], [], faces)
+    mesh.update()
+    for polygon in mesh.polygons:
+        polygon.use_smooth = True
+    if subdivide or field_ratio is not None:
+        obj = bpy.data.objects.new(name, mesh)
+        bpy.context.collection.objects.link(obj)
+        if subdivide:
+            modifier = obj.modifiers.new("Round the sculpted surface", 'SUBSURF')
+            modifier.levels = 1
+        graph = bpy.context.evaluated_depsgraph_get()
+        evaluated = obj.evaluated_get(graph)
+        record_surface(name, evaluated.to_mesh())
         evaluated.to_mesh_clear()
+        if field_ratio is not None:
+            modifier = obj.modifiers.new("Simplify at gameplay camera distance", 'DECIMATE')
+            modifier.ratio = field_ratio
+            modifier.use_collapse_triangulate = True
+            graph.update()
+            evaluated = obj.evaluated_get(graph)
+            record_surface(name + "Field", evaluated.to_mesh())
+            evaluated.to_mesh_clear()
         bpy.data.objects.remove(obj, do_unlink=True)
+    else:
+        record_surface(name, mesh)
     bpy.data.meshes.remove(mesh)
 
 
@@ -196,7 +207,8 @@ for label, feminine in (("brother", False), ("sister", True)):
     profile = [(y, width, depth, center - (.005 if feminine else 0))
                for y, width, depth, center in FACE_PROFILE]
     profile_mesh(label + "Head", profile, 32,
-                 lambda x, y, z, angle, _row: pilgrim_head(x, y, z, angle, feminine), subdivide=True)
+                 lambda x, y, z, angle, _row: pilgrim_head(x, y, z, angle, feminine),
+                 subdivide=True, field_ratio=.23)
     fit_face_details(label, feminine)
 
 
@@ -239,7 +251,7 @@ profile_mesh("guardianVisor", [
     (.232, .219, .176, -.014), (.263, .224, .201, -.020), (.301, .219, .193, -.022),
     (.339, .206, .172, -.022), (.382, .180, .149, -.028), (.421, .123, .115, -.030),
     (.451, .055, .063, -.032), (.456, .018, .022, -.032)
-], 16, helmet_contour, subdivide=True)
+], 16, helmet_contour, subdivide=True, field_ratio=.24)
 
 
 def plate_contour(x, y, z, angle, row):
@@ -254,7 +266,7 @@ profile_mesh("guardianPlate", [
     (.38, .353, .060, .24), (.436, .393, .076, .22), (.495, .404, .070, .211),
     (.548, .378, .062, .207), (.588, .262, .041, .20), (.612, .120, .018, .193),
     (.621, .052, .010, .190)
-], 16, plate_contour, subdivide=True)
+], 16, plate_contour, subdivide=True, field_ratio=.24)
 
 HAIR_PROFILE = [
     (.260,.135,.139,-.054), (.285,.156,.151,-.042), (.320,.166,.162,-.035),
@@ -978,7 +990,7 @@ function mesh(componentCount, indexCount, payload){
         file.write(f'export const {name}=mesh({len(mesh["positions"])},{len(mesh["indices"])},"{pack_mesh(mesh)}");\n')
     file.write("export const pilgrimHeads={\n")
     for gender, label in (("male", "brother"), ("female", "sister")):
-        parts = ("Head", "Sclera", "Iris", "Pupil", "Lid", "ClosedLid", "Brow", "Mouth")
+        parts = ("Head", "HeadField", "Sclera", "Iris", "Pupil", "Lid", "ClosedLid", "Brow", "Mouth")
         file.write(f"  {gender}:{{" + ",".join(f"{part[0].lower() + part[1:]}:{label}{part}" for part in parts) + "},\n")
     file.write("};\n")
 print(f"Baked {output}")
