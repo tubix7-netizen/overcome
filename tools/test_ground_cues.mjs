@@ -34,10 +34,15 @@ const [blue,...red]=bands;
 const last=blue.outer.at(-1);
 assert(Math.hypot(blue.outer[0][0]-last[0],blue.outer[0][2]-last[2])<1e-6);
 assert(red.length>1&&red.every(b=>Math.hypot(b.outer[0][0]-b.outer.at(-1)[0],b.outer[0][2]-b.outer.at(-1)[2])>.1));
-const [first]=blue.inner;
-assert(Math.abs((Math.hypot(first[0],first[2])+Math.hypot(blue.outer[0][0],blue.outer[0][2]))/2-hazard.radius)<1e-6);
-const width=band=>Math.hypot(band.outer[0][0],band.outer[0][2])-Math.hypot(band.inner[0][0],band.inner[0][2]);
+const radius=point=>Math.hypot(point[0],point[2]);
+const width=band=>radius(band.outer[0])-radius(band.inner[0]);
 const fireWidth=width(blue);
+for(const band of bands){
+  const center=(radius(band.outer[0])+radius(band.inner[0]))/2;
+  assert(Math.abs(center-hazard.radius)<1e-6,'Fire stays centered on its damage boundary');
+}
+assert(red.every(band=>Math.abs(width(band)-fireWidth*.75)<1e-6),
+  'The dashed enemy fire outline is a quarter thinner than friendly fire');
 bands.length=0;
 drawTelegraphs(batch,[{...hazard,type:'ring',side:'hero'}],0);
 assert(fireWidth>0&&fireWidth<width(bands[0])*.5,'Fire uses a finer outline than other attack warnings');

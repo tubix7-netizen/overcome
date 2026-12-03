@@ -13,7 +13,8 @@ const circle=Array.from({length:divisions+1},(_,i)=>{
 function drawRim(sb,x,z,r,strength,y,color,dashed,thin){
   const alpha=Math.min(1,Math.max(0,strength));
   if(!(r>0&&alpha>0))return;
-  const half=thin?Math.min(r*.19,.036):Math.max(.058,Math.min(.105,r*.073));
+  const fireHalfWidth=dashed?.027:.036;
+  const half=thin?Math.min(r*.19,fireHalfWidth):Math.max(.058,Math.min(.105,r*.073));
   const outer=circle.map(([dx,dz])=>[x+dx*(r+half),y,z+dz*(r+half)]);
   const inner=circle.map(([dx,dz])=>[x+dx*(r-half),y,z+dz*(r-half)]);
   const [red,green,blue]=hexColor(color);
