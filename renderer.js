@@ -16,6 +16,7 @@ function cuboid(){
   return [[0,3,2,1],[4,5,6,7],[0,4,7,3],[1,2,6,5],[3,7,6,2],[0,1,5,4]].flatMap(([a,b,c,d])=>[p[a],p[b],p[c],p[a],p[c],p[d]])
 }
 const cube=cuboid();
+const shadowCorners=[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]];
 function sphere() {
   const vertices=[],indices=[];
   const rings=6,sides=10;
@@ -86,16 +87,16 @@ class Builder{
   contactShadow(x,z,rx,rz,angle=0,strength=.48){
     this.shadows.push({x,z,rx,rz,angle,strength});
   }
-  glowMesh(points,intensities,color,gain=1){
-    this.reserve(this.n+points.length*stride);
-    const m=this.m,c=rgb(color),out=this.a;
+  shadowPatch(x,z,rx,rz,angle,strength){
+    this.reserve(this.n+shadowCorners.length*stride);
+    const cosine=Math.cos(angle),sine=Math.sin(angle),out=this.a;
     let k=this.n;
-    for(let i=0;i<points.length;i++){
-      const [x,y,z]=points[i],light=intensities[i]*gain;
-      out[k++]=m[0]*x+m[3]*y+m[6]*z+m[9];
-      out[k++]=m[1]*x+m[4]*y+m[7]*z+m[10];
-      out[k++]=m[2]*x+m[5]*y+m[8]*z+m[11];
-      out[k++]=c[0]*light;out[k++]=c[1]*light;out[k++]=c[2]*light;
+    // The shadow pass uses the color channels for local ellipse coordinates.
+    for(const [u,v] of shadowCorners){
+      out[k++]=x+u*rx*cosine+v*rz*sine;
+      out[k++]=.104;
+      out[k++]=z+v*rz*cosine-u*rx*sine;
+      out[k++]=u;out[k++]=v;out[k++]=strength;
       this.bytes[k++]=0;
     }
     this.n=k;
@@ -176,19 +177,11 @@ class Builder{
 const shockLightLimit=5;
 function projectShadows(builder,blobs){
   for(const {x,z,rx,rz,angle,strength} of blobs){
-    const points=[],intensities=[];
-    const turn=Math.cos(angle),twist=Math.sin(angle),y=.104;
-    const at=(t,r)=>{
-      const u=Math.sin(t)*rx*r,v=Math.cos(t)*rz*r;
-      return [x+u*turn+v*twist,y,z+v*turn-u*twist];
-    };
-    for(let i=0;i<14;i++){
-      const a=i*Math.PI/7,b=(i+1)*Math.PI/7;
-      const aa=at(a,.48),ab=at(b,.48),ba=at(a,1),bb=at(b,1);
-      points.push([x,y,z],aa,ab,aa,ba,bb,aa,bb,ab);
-      intensities.push(strength,strength*.59,strength*.59,strength*.59,0,0,strength*.59,0,strength*.59);
-    }
-    builder.glowMesh(points,intensities,'#ffffff');
+    // A wide penumbra trails away from the key light. An inner shadow holds
+    // the feet to the floor when the camera zooms in.
+    const reach=Math.max(rx,rz);
+    builder.shadowPatch(x+reach*.31,z-reach*.17,rx*1.52,rz*1.34,angle,strength*.42);
+    builder.shadowPatch(x,z,rx*.91,rz*.84,angle,strength*.88);
   }
 }
 function compile(gl,vertex,fragment,attributes){
@@ -382,32 +375,44 @@ void main(){
     gl_FragColor=vec4(vec3(.062,.080,.122)+color*.055,.56);
     return;
   }
-  if(material>2.5){gl_FragColor=vec4(0.,0.,0.,color.r);return;}
+  if(material>2.5){
+    float radiusSquared=dot(color.xy,color.xy);
+    float alpha=color.b*(1.-smoothstep(.01,1.,radiusSquared));
+    gl_FragColor=vec4(0.,0.,0.,alpha);
+    return;
+  }
   if(material>1.5){gl_FragColor=vec4(color*glowScale,1.);return;}
   vec3 n=surface.xyz*inversesqrt(max(.0001,dot(surface.xyz,surface.xyz)));
   float finish=floor(surface.w*127.+.5);
-  float facing=dot(n,vec3(-.48,.82,.29));
-  float wrap=clamp(.5+.5*facing,0.,1.);
-  float diffuse=.55+.52*wrap;
-  vec3 ink=mix(vec3(.78,.86,1.02),vec3(1.04,1.,.96),wrap);
-  vec3 c=color*diffuse*ink;
+  float metal=step(1.5,finish)*(1.-step(2.5,finish));
+  float leather=step(2.5,finish)*(1.-step(3.5,finish));
+  float skin=step(3.5,finish)*(1.-step(4.5,finish));
+  float stone=step(4.5,finish);
+  float facing=dot(n,vec3(-.49,.79,.37));
+  float key=max(0.,facing);
+  float sky=.5+.5*n.y;
+  vec3 indirect=mix(vec3(.48,.41,.36),vec3(.57,.67,.77),sky);
+  // Key light and cool sky fill recover volume on cheeks and cloth folds.
+  vec3 c=color*(indirect+vec3(.54,.47,.39)*key);
+  float angleToView=1.-clamp(dot(n,eye),0.,1.);
+  float grazing=angleToView*angleToView;
   if(finish>.5){
-    float edge=1.-clamp(dot(n,eye),0.,1.);
-    float rim=edge*edge*smoothstep(-.85,.49,dot(n,vec3(.68,.42,-.60)));
     float highlight=max(0.,dot(n,specDirection));
-    float metal=step(1.5,finish)*(1.-step(2.5,finish));
-    float leather=step(2.5,finish)*(1.-step(3.5,finish)),skin=step(3.5,finish)*(1.-step(4.5,finish));
-    float stone=step(4.5,finish);
-    float broad=highlight*highlight*highlight;
-    float glint=broad*broad;
-    c+=rim*mix(vec3(.047,.100,.151)+skin*vec3(.046,.009,-.035),vec3(.097,.153,.223),metal)*(1.-.62*stone);
-    c=mix(c,vec3(.050,.070,.118)+color*.19,.105*smoothstep(.76,1.,edge));
-    c+=vec3(.94,.85,.67)*mix(.043*broad+leather*.065*glint,.205*glint+.048*broad,metal)*(1.-.64*stone);
+    float softLobe=highlight*highlight*highlight;
+    float sharpLobe=softLobe*softLobe*softLobe;
+    float rim=grazing*max(0.,dot(n,vec3(.65,.35,-.67)));
+    vec3 metalTint=.28+.72*sqrt(color);
+    c*=1.-.19*metal;
+    c+=metalTint*metal*(.28*sharpLobe+.085*softLobe+.12*rim);
+    c+=vec3(.94,.78,.63)*leather*(.085*softLobe+.027*rim);
+    c+=color*vec3(.24,.35,.49)*(1.-metal)*(1.-skin)*rim;
+    // Warm broad scatter along the shadow terminator on skin.
+    float scatter=(1.-smoothstep(.03,.51,abs(facing-.13)))*skin;
+    c+=color*vec3(.21,.068,.041)*scatter+vec3(.021,.017,.014)*softLobe*skin;
     if(stone>.5){
       float mineral=noise(world.xz*13.3+vec2(world.y*9.7,world.y*-6.1));
-      c*=.955+.10*mineral;
+      c*=.94+.12*mineral;
     }
-    c+=skin*vec3(.042,.012,.005)*smoothstep(-.37,.24,1.-abs(facing)*2.);
   }
   if(material>.5){
     float grain=noise(world.xz*4.7+world.y*1.5), cloud=noise(world.xz*.39);
@@ -451,8 +456,13 @@ void main(){
       float north=smoothstep(.012,.027,f.y)*(1.-smoothstep(.027,.066,f.y));
       float west=smoothstep(.015,.03,f.x)*(1.-smoothstep(.03,.058,f.x));
       float erosion=smoothstep(.32,.70,noise(world.xz*1.38));
-      c*=.81+.153*grout+.092*hash(floor(uv))+.061*north+.024*west-.046*erosion;
+      float outside=min(1.-f.x,1.-f.y);
+      float relief=smoothstep(.014,.034,outside)*(1.-smoothstep(.038,.094,outside));
+      float wornEdge=1.-smoothstep(.016,.096,edge);
+      float pitting=wornEdge*smoothstep(.62,.85,grain);
+      c*=.82+.156*grout+.102*hash(floor(uv))+.083*north+.035*west-.046*erosion-.054*relief-.047*pitting;
       c=mix(c,c*vec3(1.14,1.04,.91),north*.26);
+      c=mix(c,c*vec3(.89,.94,.96),erosion*.24);
       c=mix(c,vec3(.029,.048,.082)+c*.55,(1.-grout)*.36);
     }
     if(setting<.5 && world.y< -1.4){
@@ -461,14 +471,25 @@ void main(){
     }
   } else {c*=1.065;}
   if(setting>.5){
-    float warmth=0.,incandescent=0.;
+    float warmth=0.,incandescent=0.,reflection=0.;
     for(int i=0;i<8;i++){
       if(i>=lampCount)break;
       vec4 lamp=lamps[i];
       vec3 offset=world-lamp.xyz;
       float reach=(dot(offset.xz,offset.xz)+offset.y*offset.y*.69)*lamp.w;
       float fall=1.-smoothstep(.006,1.,reach);
-      warmth+=fall*fall*lampPower[i];
+      float power=fall*fall*lampPower[i];
+      if(power>.003){
+        vec3 fromLamp=-offset*inversesqrt(dot(offset,offset)+.04);
+        float litSide=max(0.,dot(n,fromLamp));
+        warmth+=power*(.52+.48*litSide);
+        if((metal+leather)>.5){
+          vec3 midway=fromLamp+eye;
+          float sheen=max(0.,dot(n,midway)*inversesqrt(dot(midway,midway)+.01));
+          sheen*=sheen;
+          reflection+=power*litSide*sheen*sheen*mix(.14,.42*sheen*sheen,metal);
+        }
+      }
       float hot=1.-smoothstep(.0081,.0529,dot(offset.xz,offset.xz));
       incandescent=max(incandescent,hot*(1.-smoothstep(.055,.33,abs(offset.y)))*lampPower[i]);
     }
@@ -485,8 +506,8 @@ void main(){
     }
     if(material<.5)ambient+=mix(vec3(.13),vec3(.31),dungeon);
     float localLight=warmth/(1.+warmth*.48);
-    c*=ambient+localLight*vec3(.76,.55,.42);
-    c+=localLight*vec3(.097,.052,.026);
+    c*=ambient+localLight*vec3(.82,.58,.39);
+    c+=localLight*vec3(.094,.048,.022)+vec3(1.,.64,.35)*reflection/(1.+reflection);
     c=mix(c,vec3(.027,.049,.087),haze*(material>.5?.74:.32)*(1.-min(.85,warmth)));
     c+=incandescent*vec3(.24,.148,.073);
     if(setting>2.5 && material>.5){
@@ -632,7 +653,7 @@ void main(){
     const center=[cam.x||0,cam.y||0,cam.z||0],sy=2/(cam.size||13),sx=sy*h/w;
     const now=performance.now()/1000;
     gl.uniform1f(pavement,cam.pavement||0);gl.uniform2f(follow,center[0],center[2]);gl.uniform3f(eyeUniform,...forward);
-    gl.uniform3f(specUniform,...norm(forward[0]-.52,forward[1]+.83,forward[2]+.25));
+    gl.uniform3f(specUniform,...norm(forward[0]-.49,forward[1]+.79,forward[2]+.37));
     uploadEffects(cam.effectLights,center);
     lightData.fill(0);
     lightPower.fill(0);

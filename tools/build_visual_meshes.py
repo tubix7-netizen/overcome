@@ -64,23 +64,41 @@ def bake_surface(name, points, faces, subdivide=False):
     bpy.data.meshes.remove(mesh)
 
 
-def face_contour(x, y, z, angle, _row):
+def human_face(x, y, z, angle, feminine):
     front = max(0, math.cos(angle))
-    nose = 0.057 * math.exp(-((y - .286) / .043) ** 2) + .013 * math.exp(-((y - .33) / .06) ** 2)
-    cheeks = .031 * math.exp(-((abs(x) - .101) / .038) ** 2 - ((y - .263) / .059) ** 2)
-    socket = .013 * math.exp(-((abs(x) - .073) / .028) ** 2 - ((y - .322) / .020) ** 2)
-    philtrum = .010 * math.exp(-((y - .201) / .023) ** 2)
-    return x, y, z + nose * front ** 15 + (cheeks - socket) * front + philtrum * front ** 5
+    bridge = (.061 if feminine else .068) * math.exp(-((y - .283) / .060) ** 2)
+    nostril = .025 * math.exp(-((y - .263) / .018) ** 2 - ((abs(x) - .030) / .017) ** 2)
+    cheek = (.039 if feminine else .032) * math.exp(-((abs(x) - .096) / .041) ** 2 - ((y - .281) / .043) ** 2)
+    socket = .022 * math.exp(-((abs(x) - .068) / .035) ** 2 - ((y - .321) / .017) ** 2)
+    brow = (.011 if feminine else .017) * math.exp(-((abs(x) - .070) / .054) ** 2 - ((y - .351) / .019) ** 2)
+    jaw = .016 * math.exp(-((abs(x) - .101) / .043) ** 2 - ((y - .201) / .045) ** 2)
+    mouth = .012 * math.exp(-((y - .206) / .027) ** 2 - (x / .059) ** 2)
+    chin = .021 * math.exp(-((y - .154) / .022) ** 2 - (x / .065) ** 2)
+    return x, y, z + bridge * front ** 29 + (nostril + cheek - socket + brow + mouth + chin - jaw) * front
 
 
-profile_mesh("pilgrimFace", [
-    (.117, .041, .047, .032), (.132, .079, .078, .030), (.153, .101, .098, .029),
-    (.174, .120, .110, .026), (.197, .136, .121, .020), (.220, .148, .132, .013),
-    (.249, .159, .139, .009), (.275, .163, .143, .003), (.293, .163, .139, -.001),
-    (.317, .161, .136, -.003), (.339, .158, .136, -.003), (.364, .158, .138, -.005),
-    (.391, .151, .130, -.008), (.422, .137, .117, -.012), (.454, .107, .097, -.015),
-    (.473, .066, .073, -.016), (.482, .025, .032, -.014)
-], 28, face_contour)
+FACE_PROFILE = [
+    (.113,.045,.048,.021), (.128,.073,.073,.024), (.148,.094,.085,.022),
+    (.175,.117,.102,.016), (.199,.132,.108,.008), (.218,.143,.115,.004),
+    (.241,.151,.123,.002), (.262,.154,.126,0), (.278,.156,.131,-.002),
+    (.297,.155,.129,-.003), (.317,.154,.131,-.004), (.336,.153,.135,-.009),
+    (.357,.157,.139,-.014), (.380,.160,.144,-.019), (.403,.155,.142,-.026),
+    (.428,.141,.129,-.034), (.450,.111,.110,-.042), (.472,.075,.080,-.048),
+    (.483,.026,.033,-.049),
+]
+
+
+def male_face(x, y, z, angle, _row):
+    return human_face(x, y, z, angle, False)
+
+
+def female_face(x, y, z, angle, _row):
+    narrow = 1 - .153 * math.exp(-((y - .174) / .079) ** 2)
+    return human_face(x*narrow, y, z-.006, angle, True)
+
+
+profile_mesh("pilgrimFace", FACE_PROFILE, 36, male_face)
+profile_mesh("pilgrimWomanFace", FACE_PROFILE, 32, female_face)
 
 
 # Rings are retained for the game's shoulder-to-hem cloth deformation.
@@ -155,20 +173,40 @@ profile_mesh("templeBrazier", [
     (.570, .028, .028, 0)
 ], 28, brazier_contour)
 
+HAIR_PROFILE = [
+    (.260,.135,.139,-.054), (.285,.156,.151,-.042), (.320,.166,.162,-.035),
+    (.362,.172,.164,-.026), (.413,.173,.163,-.025), (.457,.157,.151,-.027),
+    (.491,.122,.125,-.035), (.511,.081,.089,-.046), (.517,.027,.039,-.050),
+]
+
+
 def hair_contour(x, y, z, angle, row):
     front = max(0, math.cos(angle))
-    fringe = (.24, .22, .17, .11, .064, .026, 0, 0, 0, 0, 0, 0)[row]
-    strand = .011 * math.sin(angle * 5 + row * .43) + .007 * math.sin(angle * 9 - row * .55)
-    band = math.sin(math.pi * row / 11)
-    return x * (1 + strand * 3 * band) - .019 * front * row / 11, y + fringe * front, z + strand * band
+    fringe = (.116,.106,.096,.067,.035,.018,0,0,0)[row]
+    curl = (.009*math.sin(angle*7-row*.51)+.003*math.sin(angle*14+row*.57))*math.sin(math.pi*(row+1)/10)
+    return x-.014*front, y+fringe*front**1.95+.021*front*math.sin(angle*3+.51)+curl*.52, z+curl
 
 
-profile_mesh("pilgrimHair", [
-    (.145, .072, .100, -.045), (.167, .102, .121, -.041), (.212, .136, .139, -.032),
-    (.266, .156, .150, -.024), (.319, .175, .160, -.017), (.365, .182, .165, -.011),
-    (.402, .179, .161, -.011), (.439, .166, .151, -.014), (.469, .144, .123, -.020),
-    (.493, .112, .099, -.029), (.510, .073, .074, -.039), (.519, .022, .025, -.045)
-], 20, hair_contour, subdivide=True)
+def swept_hair(x, y, z, angle, row):
+    front = max(0, math.cos(angle))
+    fringe = (.126,.103,.09,.067,.029,.015,0,0,0)[row]
+    strand = (.008*math.cos(angle*8+row*.34)+.003*math.sin(angle*17-row*.8))*math.sin(math.pi*(row+1)/10)
+    return x+.009*front, y+fringe*front**1.45+.027*front*math.sin(angle*3+.14), z+strand
+
+
+profile_mesh("pilgrimHair", HAIR_PROFILE, 24, hair_contour, subdivide=True)
+profile_mesh("pilgrimTiedHair", HAIR_PROFILE, 24, swept_hair)
+
+
+def hair_knot(x, y, z, angle, row):
+    strand = 1 + .067*math.sin(angle*7+row*.63)
+    return x*strand,y,-.181+(z+.181)*strand
+
+
+profile_mesh("pilgrimHairKnot", [
+    (.185,.016,.013,-.181), (.200,.049,.044,-.188), (.229,.071,.067,-.198),
+    (.260,.078,.071,-.206), (.289,.071,.061,-.208), (.315,.048,.039,-.206), (.331,.017,.012,-.196),
+], 20, hair_knot)
 
 
 def crown_contour(x, y, z, angle, row):
@@ -319,6 +357,106 @@ profile_mesh("forgedShoulder", [
 ], 12, shoulder_contour, subdivide=True)
 
 
+def pilgrim_tunic_contour(x, y, z, angle, _row):
+    # The belt gathers the linen at the waist. Shallower folds fall from
+    # either clavicle without turning the whole upper body into a hard shell.
+    gathered = .015 * math.exp(-((y - .035) / .22) ** 2)
+    fold = gathered * (math.sin(angle * 9 + y * 9) + .30 * math.sin(angle * 13))
+    front = max(0, math.cos(angle))
+    z += .011 * front * math.sin(angle * 6 - y * 18)
+    return x + fold * math.sin(angle), y + .009 * math.sin(angle + y * 6), z + fold * math.cos(angle)
+
+
+profile_mesh("travelTunic", [
+    (-.203, .168, .120, .010), (-.184, .192, .141, .006),
+    (-.104, .209, .145, .012), (-.020, .190, .146, .012),
+    (.088, .192, .150, .009), (.198, .207, .160, .006),
+    (.318, .239, .180, .010), (.438, .268, .184, .007),
+    (.534, .291, .171, -.002), (.582, .292, .151, -.009),
+    (.633, .228, .124, -.003), (.669, .126, .092, .010),
+    (.708, .079, .073, .011),
+], 20, pilgrim_tunic_contour)
+
+
+def jerkin_contour(x, y, z, angle, row):
+    # Higher cloth-covered shoulders frame the dropped front of the leather vest.
+    front = max(0, math.cos(angle))
+    edge = min(1, max(0, (row - 4) / 4))
+    shoulder = .137 * edge * front ** 4
+    wrinkle = .006 * math.sin(angle * 5 + y * 17)
+    return x + wrinkle * math.sin(angle), y - shoulder, z + .023 * front + wrinkle * math.cos(angle)
+
+
+profile_mesh("travelJerkin", [
+    (.084, .198, .147, .016), (.106, .206, .156, .018),
+    (.154, .204, .157, .018), (.234, .221, .164, .015),
+    (.334, .254, .176, .014), (.430, .282, .179, .015),
+    (.501, .300, .173, .013), (.562, .302, .155, .003),
+    (.601, .282, .144, .004),
+], 18, jerkin_contour, closed=False)
+
+
+def skirt_contour(x, y, z, angle, _row):
+    weight = min(1, max(0, -y / .53))
+    hanging = .014 * math.sin(angle * 6 + y * 10) * weight
+    return x + .031 * weight + hanging * math.sin(angle), y + .022 * math.sin(angle * 2) * weight, z + hanging
+
+
+profile_mesh("splitLinenPanel", [
+    (-.566, .083, .013, .029), (-.539, .117, .018, .034),
+    (-.498, .129, .024, .051), (-.388, .143, .032, .042),
+    (-.266, .145, .035, .032), (-.144, .138, .037, .023),
+    (-.026, .121, .035, .010), (.072, .104, .026, .010),
+], 12, skirt_contour)
+
+
+def travel_strap():
+    # Front-only leather panel through the left shoulder and ending at the
+    # opposite hip. A shallow roll down its center catches the side light.
+    path = [
+        (-.215, .624, .105, .029), (-.180, .559, .141, .037),
+        (-.124, .478, .174, .038), (-.062, .401, .192, .039),
+        (.008, .320, .209, .037), (.079, .239, .205, .036),
+        (.143, .161, .178, .033), (.186, .082, .148, .028),
+    ]
+    points = []
+    for x, y, z, width in path:
+        for edge in (-1, -.72, 0, .72, 1):
+            points.append((x + .77 * edge * width, y + .63 * edge * width,
+                           z + .018 + .010 * (1 - abs(edge))))
+    faces = []
+    for row in range(len(path) - 1):
+        for column in range(4):
+            i = row * 5 + column
+            faces.append((i, i + 5, i + 6, i + 1))
+    bake_surface("travelHarness", points, faces)
+
+
+travel_strap()
+
+
+def travel_shoulder_wrap():
+    # Two compressed folds share a continuous drape across the shoulders.
+    path = [
+        (-.278, .558, .067), (-.241, .615, .110), (-.174, .601, .146),
+        (-.088, .575, .178), (.002, .558, .192), (.087, .550, .184),
+        (.159, .552, .163), (.220, .567, .127), (.264, .574, .079),
+    ]
+    folds = ((-.040, .000), (-.031, .020), (-.013, .030), (-.001, .018),
+             (.014, .027), (.039, .014), (.047, -.002))
+    points = [(x, y + dy, z + dz) for x, y, z in path for dy, dz in folds]
+    columns = len(folds)
+    faces = []
+    for row in range(len(path) - 1):
+        for column in range(columns - 1):
+            i = row * columns + column
+            faces.append((i, i + columns, i + columns + 1, i + 1))
+    bake_surface("travelShoulderWrap", points, faces)
+
+
+travel_shoulder_wrap()
+
+
 def wool_contour(x, y, z, angle, row):
     folds = 1 + .075 * math.cos(angle * 7 + y * .80) * (1 - min(1, row / 6))
     return x * folds, y + .019 * math.cos(angle * 5) * max(0, 1 - row / 4), z * folds
@@ -450,11 +588,25 @@ def bake_drake_wing():
 bake_drake_wing()
 
 
+def encode_normals(normals):
+    # Octahedral encoding stores a unit direction in two signed bytes.
+    encoded = []
+    for i in range(0, len(normals), 3):
+        x, y, z = normals[i:i+3]
+        length = abs(x) + abs(y) + abs(z)
+        if length:
+            x, y = x / length, y / length
+        if z < 0:
+            x, y = math.copysign(1 - abs(y), x), math.copysign(1 - abs(x), y)
+        encoded.extend((round(127*x),round(127*y)))
+    return encoded
+
+
 def pack_mesh(mesh):
     positions = [round(value * 16384) for value in mesh["positions"]]
-    normals = [round(value * 32767) for value in mesh["normals"]]
+    normals = encode_normals(mesh["normals"])
     indices = mesh["indices"]
-    data = struct.pack(f"<{len(positions) + len(normals)}h{len(indices)}H",
+    data = struct.pack(f"<{len(positions)}h{len(normals)}b{len(indices)}H",
                        *positions, *normals, *indices)
     return base64.b64encode(data).decode("ascii")
 
@@ -466,12 +618,21 @@ function mesh(componentCount, payload){
   const bytes=Uint8Array.from(atob(payload), character=>character.charCodeAt(0));
   const data=new DataView(bytes.buffer);
   const positions=new Float32Array(componentCount),normals=new Float32Array(componentCount);
-  const indices=new Uint16Array(bytes.length/2-componentCount*2);
-  for(let i=0;i<componentCount;i++){
-    positions[i]=data.getInt16(i*2,true)/16384;
-    normals[i]=data.getInt16((componentCount+i)*2,true)/32767;
+  const normalStart=componentCount*2,indexStart=normalStart+(componentCount/3)*2;
+  const indices=new Uint16Array((bytes.length-indexStart)/2);
+  for(let i=0;i<componentCount;i++)positions[i]=data.getInt16(i*2,true)/16384;
+  for(let i=0,j=normalStart;i<componentCount;i+=3,j+=2){
+    let x=data.getInt8(j)/127,y=data.getInt8(j+1)/127;
+    const z=1-Math.abs(x)-Math.abs(y);
+    if(z<0){
+      const previous=x;
+      x=(1-Math.abs(y))*(x<0?-1:1);
+      y=(1-Math.abs(previous))*(y<0?-1:1);
+    }
+    const length=Math.hypot(x,y,z);
+    normals[i]=x/length;normals[i+1]=y/length;normals[i+2]=z/length;
   }
-  for(let i=0;i<indices.length;i++)indices[i]=data.getUint16((componentCount*2+i)*2,true);
+  for(let i=0;i<indices.length;i++)indices[i]=data.getUint16(indexStart+i*2,true);
   return {positions,normals,indices};
 }
 """)
