@@ -2,8 +2,7 @@ import {pilgrimFace as face,pilgrimWomanFace,pilgrimHair as hair,pilgrimTiedHair
 import {travelTunic,travelJerkin,travelHarness,travelShoulderWrap,splitLinenPanel,vestBinding,linenHemBorder} from './visual-meshes.js';
 import {pilgrimBlade,pilgrimBladeBevel,pilgrimBootUpper,pilgrimBootSole,pilgrimSatchel,
   pilgrimHairRidges,pilgrimTiedHairRidges} from './visual-meshes.js';
-import {storybookMale,storybookFemale,storybookSclera,storybookLashes,courierFringe,
-  scholarFringe,scholarBraid} from './visual-meshes.js';
+import {pilgrimHeads,courierFringe,scholarFringe,scholarBraid} from './visual-meshes.js';
 // Closed, smooth-shaded surfaces for the common combat actors. The loft rings
 // follow anatomical landmarks so the geometry can deform between joint poses.
 const tau = Math.PI * 2;
@@ -88,15 +87,18 @@ function bendSkin(g,mesh,color,joint,angle,lowerShift=.0,lowerX=0){
   }
   g.mesh(positions,normals,indices,color,'cloth',source);
 }
-const sleeveSkin=skin([
+const sleeveProfile=[
   [-.266,.071,.075,.009],[-.250,.080,.078,.008],[-.241,.088,.085],
   [-.207,.090,.093],[-.173,.101,.098],[-.124,.110,.106],[-.062,.119,.107],
   [.014,.104,.095],[.06,.047,.049]
-],18,-.226,.071,(p,a,i)=>{
+];
+function sleeveFold(p,a,i){
   const crease=.006*Math.sin(a*3+i*.82)*Math.sin(Math.PI*i/9);
   p[0]+=crease*Math.sin(a);p[2]+=crease*Math.cos(a);
   return p;
-});
+}
+const sleeveSkin=skin(sleeveProfile,18,-.226,.071,sleeveFold);
+const pilgrimSleeve=skin(sleeveProfile.map(([y,x,z,front])=>[y,x*.88,z*.93,front]),18,-.226,.071,sleeveFold);
 const trouserSkins=new Map();
 function trousers(upper,lower){
   const up=Math.max(.19,Math.round(upper*16)/16),down=Math.max(.16,Math.round(lower*16)/16);
@@ -124,12 +126,14 @@ const topSleeve=loft([[-1,.78,.82],[-.82,1.04,.98],[-.43,1.03,1],[-.10,.83,.87],
 const lowerSleeve=loft([[-1,.62,.66],[-.88,.67,.73],[-.42,.93,1],[.02,.83,.84]],10);
 const forearm=loft([[-.221,.037,.044,.012],[-.198,.049,.051,.009],[-.148,.056,.069,.008],[-.088,.071,.076,.005],[-.043,.068,.067],[-.018,.050,.049],[.008,.032,.036]],18);
 const handShape=loft([[-.106,.036,.043,.018],[-.066,.066,.050,.012],[-.010,.067,.054],[.040,.049,.043],[.057,.036,.034]],10);
+const palm=loft([[-.071,.031,.023,.012],[-.050,.049,.032,.008],[-.014,.045,.036],[.016,.036,.032],[.034,.030,.029]],16);
 const longBoot=loft([[-.13,.069,.072,.010],[-.105,.092,.092,.013],[.015,.106,.102],[.24,.097,.112,.012],[.29,.077,.085,.005]],18);
 const footShape=loft([[-.086,.045,.080,.044],[-.061,.092,.152,.050],[-.013,.095,.159,.047],[.042,.082,.133,.025],[.088,.065,.073,.002]],18);
 const bevel=loft([[-.10,.60,.60],[-.066,.89,.87],[-.018,1,.98],[.020,1,1],[.064,.87,.86],[.105,.56,.58]],12);
 const mantle=loft([[-.073,.81,.74],[-.039,1,.97],[.030,1,1],[.102,.79,.82],[.149,.40,.43],[.170,.01,.01]],12);
 const pouch=loft([[-.11,.051,.037],[-.080,.075,.060],[.033,.081,.063],[.085,.059,.051],[.105,.048,.036]],10);
 const neck=loft([[-.015,.089,.085],[.051,.083,.079],[.122,.088,.081],[.143,.104,.093]],10);
+const pilgrimNeck=loft([[-.017,.077,.072,-.010],[.023,.070,.064,-.016],[.067,.057,.057,-.023],[.108,.046,.045,-.013],[.119,.036,.034,-.008]],20);
 const lock=loft([[-.067,.014,.012,.013],[-.016,.049,.036,.022],[.044,.063,.040,.008],[.093,.047,.043,-.016],[.115,.012,.014,-.018]],8);
 const crestLock=loft([
   [-.074,.002,.004,.042],[-.048,.025,.015,.041],[-.001,.047,.031,.030],
@@ -408,6 +412,18 @@ const armorInlay=loft([
   [.053,.028,.012],[.070,.007,.004]
 ],6);
 const brace=loft([[-.189,.062,.072],[-.130,.072,.081],[-.067,.088,.085],[-.042,.072,.072]],10);
+function pilgrimHand(g,p,a,side,grip){
+  const scale=a.gender==='female'?.94:1;
+  g.scale(scale,scale,scale);
+  draw(g,palm,p.skin,0,0,0,1,1,1,'skin');
+  for(let i=0;i<4;i++){
+    const x=side*(i-1.5)*.021, length=[.74,.79,.72,.59][i];
+    node(g,[x,-.066+Math.abs(x)*.11,.017],()=>{
+      draw(g,finger,p.skin,0,-.011,0,.49,length,.52,'skin');
+    },-grip*.80-.10,0,-x*.62);
+  }
+  node(g,[-side*.036,-.024,.026],()=>draw(g,finger,p.skin,0,0,0,.72,.86,.74,'skin'),-.30,0,-side*.29);
+}
 function arm(g,p,a,s,m,cycle,pose,dash,gait){
   const bow=a.weapon==='bow',caster=a.weapon==='scales'||a.weapon==='wand'||a.role==='seer';
   const c=clamp(a.charge), armed=!a.peaceful, equipped=armed&&(bow?s<0:s>0);
@@ -456,7 +472,7 @@ function arm(g,p,a,s,m,cycle,pose,dash,gait){
   const grade=prestige[a.look?.armor?.rar]||0;
   const plated=a.role==='hero'?armor==='watchman'||armor==='warder'||armor==='set'||(armor==='scout'||armor==='wayfarer')&&s<0:s<0;
   node(g,[s*.273,.565,.006],()=>{
-    bendSkin(g,sleeveSkin,p.sleeve,-.226,elbow,.016,s*.012);
+    bendSkin(g,a.role==='hero'?pilgrimSleeve:sleeveSkin,p.sleeve,-.226,elbow,.016,s*.012);
     if(plated) {
       node(g,[s*.021,.018,.002],()=>{
         const bulk=.88+grade*.070+(armor==='warder'?.15:0);
@@ -475,12 +491,17 @@ function arm(g,p,a,s,m,cycle,pose,dash,gait){
     }
     node(g,[s*.012,-.226,.016],()=>{
       draw(g,forearm,p.skin,0,0,0,1,1,1,'skin');
-      draw(g,brace,p.hide,0,0,.006,1.12,1,1.12,'leather');
-      draw(g,bevel,p.wrapping,0,-.156,.003,.091,.23,.096,'cloth');
-      draw(g,bevel,p.gold,0,-.086,.008,.105,.14,.106,'leather');
+      const travel=a.role==='hero'&&!armor;
+      draw(g,brace,p.hide,0,0,.006,travel?.99:1.12,1,travel?1.03:1.12,'leather');
+      draw(g,bevel,p.wrapping,0,-.156,.003,travel?.078:.091,travel?.13:.23,travel?.083:.096,'cloth');
+      if(!travel)draw(g,bevel,p.gold,0,-.086,.008,.105,.14,.106,'leather');
       node(g,[0,-.217,.008],()=>{
-        draw(g,handShape,p.skin,0,0,0,.88,.96,.93,'skin');
-        node(g,[s*.043,-.011,.035],()=>draw(g,finger,p.skinLight,0,0,0,.84,.93,.89,'skin'),-.33,0,-s*.38);
+        if(a.role==='hero'){
+          g.push();pilgrimHand(g,p,a,s,equipped?1:.26+.42*m);g.pop();
+        }else{
+          draw(g,handShape,p.skin,0,0,0,.88,.96,.93,'skin');
+          node(g,[s*.043,-.011,.035],()=>draw(g,finger,p.skinLight,0,0,0,.84,.93,.89,'skin'),-.33,0,-s*.38);
+        }
         if(equipped){
           const bladeTilt=bow?-.07:caster?.2:mix(1.05-.94*pose.follow,-.59,c);
           const bladeRoll=caster?.13:.14+pose.sweep*.33-.77*pose.follow;
@@ -661,30 +682,19 @@ export function expressionPose(expression){
   return Object.hasOwn(dialogueExpressions,expression)?dialogueExpressions[expression]:neutralExpression;
 }
 
-function storybookExpression(g,mood,female,blink,pose){
-  const line=female?'#402934':'#3c2a2b',iris=female?'#459b90':'#a17446';
-  const openness=Math.min(1.31,blink),lashes=female?1.04:.88;
-  for(const side of [-1,1]){
-    const tilt=side*(.08+pose.power*.07+mood.tilt*.75);
-    const x=side*.068;
-    node(g,[x,.319,female?.130:.135],()=>{
-      g.scale(side,1,1);
-      draw(g,storybookSclera,'#fff0df',0,0,0,1,openness,1,'faceDetail');
-      draw(g,storybookLashes,line,0,0,.001,1,lashes*openness,1,'faceDetail');
-      if(openness>.23){
-        draw(g,irisLens,iris,-.006,0,.014,.99,openness*.89,.55,'faceDetail');
-        draw(g,irisLens,'#2c2930',-.007,.001,.019,.52,openness*.63,.36,'faceDetail');
-        draw(g,sphere,'#fff3db',-.010,.007*openness,.024,.005,.004*openness,.002,'faceDetail');
-      }
-    },0,side*.42,tilt);
-    node(g,[x,.357+mood.brow+side*mood.smirk*.010,female?.128:.134],()=>{
-      draw(g,brow,line,0,0,0,.61,.89,.54,'faceDetail');
-    },0,side*.37,Math.PI*.5+tilt);
+function pilgrimExpression(g,features,female,blink){
+  const line=female?'#573b3b':'#513831';
+  const add=(shape,color)=>draw(g,shape,color,0,0,0,1,1,1,'faceDetail');
+  if(blink<.45){
+    add(features.closedLid,line);
+  }else{
+    add(features.sclera,'#e3d5c0');
+    add(features.iris,female?'#42746d':'#765443');
+    add(features.pupil,'#312827');
+    add(features.lid,line);
   }
-  node(g,[0,.204,.122],()=>{
-    draw(g,eyeShape,female?'#ad625d':'#93524a',0,0,0,.61*mood.mouthWidth,.18*mood.mouthOpen,.23,'faceDetail');
-    if(mood.mouthOpen>1.55)draw(g,eyeShape,'#613e48',0,-.003,.004,.48,.20*mood.mouthOpen,.20,'faceDetail');
-  },0,0,mood.smirk*.85);
+  add(features.brow,female?'#624137':'#543c32');
+  add(features.mouth,female?'#87524b':'#784a42');
 }
 
 function drawHead(g,p,a,caster,t,pose,m,gait) {
@@ -693,7 +703,9 @@ function drawHead(g,p,a,caster,t,pose,m,gait) {
   const mood=expressionPose(a.expression), female=a.gender==='female';
   node(g,[0,.677,.006],()=>{
     const illustrated=a.role==='hero',pilgrim=illustrated||a.role==='old_self';
-    draw(g,neck,illustrated?p.skinLight:p.skin,0,0,0,.89,pilgrim?.72:1,.90,'skin');
+    const features=pilgrimHeads[female?'female':'male'];
+    if(illustrated)draw(g,pilgrimNeck,p.skinLight,0,0,0,female?.90:1,1,1,'skin');
+    else draw(g,neck,p.skin,0,0,0,.89,pilgrim?.72:1,.90,'skin');
     if(pilgrim){g.translate(0,-.026,0);g.scale(.88,.88,.91)}
     if(caster){
       draw(g,hoodShape,p.coat);
@@ -704,13 +716,13 @@ function drawHead(g,p,a,caster,t,pose,m,gait) {
     }else{
       const helmet=illustrated?gearKind(a.look?.helm):null;
       const showFringe=illustrated&&(!helmet||helmet==='cantor'||helmet==='kindler');
-      const head=illustrated?(female?storybookFemale:storybookMale):(female?pilgrimWomanFace:face);
+      const head=illustrated?features.head:female?pilgrimWomanFace:face;
       draw(g,head,p.skinLight,0,0,0,1,1,1,'skin');
       if(illustrated){
         const hairColor=female?'#743d34':'#513830';
         draw(g,female?pilgrimTiedHair:hair,hairColor,0,0,0,1,1,1,'hair');
         if(showFringe){
-          draw(g,female?scholarFringe:courierFringe,female?'#884935':'#654535',0,0,0,1,1,1,'hair');
+          draw(g,female?scholarFringe:courierFringe,female?'#7e4336':'#5a3d32',0,0,0,1,1,1,'hair');
           if(female){
             const sway=a.reducedMotion?0:.10*Math.sin(t*3.4)+.19*m+.25*pose.follow;
             node(g,[.089,.313,-.185],()=>draw(g,scholarBraid,hairColor,0,0,0,1,1,1,'hair'),.08+sway,0,-.23);
@@ -747,7 +759,7 @@ function drawHead(g,p,a,caster,t,pose,m,gait) {
     }
     const expression=()=>{
       const blink=Math.max(.11,1-(Math.max(0,Math.sin(t*1.51+1.1))**180)*.89)*mood.eyes;
-      if(illustrated){storybookExpression(g,mood,female,blink,pose);return;}
+      if(illustrated){pilgrimExpression(g,features,female,blink);return;}
       for(const side of [-1,1]){
         const eyeX=side*.064, tilt=side*(.11+pose.power*.08+mood.tilt);
         node(g,[eyeX,.320,caster?.165:female?.122:.128],()=>{

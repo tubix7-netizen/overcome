@@ -5,6 +5,8 @@ import struct
 from pathlib import Path
 
 import bpy
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[1]
 TAU = math.tau
@@ -101,50 +103,101 @@ profile_mesh("pilgrimFace", FACE_PROFILE, 36, male_face)
 profile_mesh("pilgrimWomanFace", FACE_PROFILE, 32, female_face)
 
 
-def storybook_face(x, y, z, angle, feminine):
+def pilgrim_head(x, y, z, angle, feminine):
     front = max(0, math.cos(angle))
-    jaw = math.exp(-((y-.158)/.070)**2)
-    x *= 1 - (.15 if feminine else .09)*jaw
-    plane = (.012*math.exp(-((y-.318)/.085)**2)-.009*math.exp(-((y-.23)/.04)**2))*front
-    nose = .035*math.exp(-((y-.265)/.048)**2)*front**34
-    cheeks = .010*math.exp(-((abs(x)-.091)/.048)**2-((y-.281)/.06)**2)*front
-    return x, y, z+plane+nose+cheeks
+    chin_taper = (.115 if feminine else .045) * math.exp(-((y - .165) / .068) ** 2)
+    x *= 1 - chin_taper
+    # Keep the older faces' jaw and cheek structure, with a rounded nose bridge
+    # that widens at the tip and meets the cheek instead of creating a sharp ridge.
+    bridge = (.035 if feminine else .043) * math.exp(-((y - .285) / .057) ** 2) * front ** 21
+    tip = .020 * math.exp(-((y - .261) / .022) ** 2 - (x / .029) ** 2)
+    sockets = .014 * math.exp(-((abs(x) - .070) / .044) ** 2 - ((y - .318) / .023) ** 2)
+    cheeks = (.027 if feminine else .022) * math.exp(-((abs(x) - .100) / .047) ** 2 - ((y - .277) / .053) ** 2)
+    lips = .010 * math.exp(-((y - .204) / .019) ** 2 - (x / .046) ** 2)
+    chin = (.020 if feminine else .026) * math.exp(-((y - .153) / .031) ** 2 - (x / .070) ** 2)
+    return x, y, z + bridge + (tip - sockets + cheeks + lips + chin) * front
 
 
-def hero_face_male(x,y,z,angle,_row):
-    return storybook_face(x,y,z,angle,False)
+def fit_face_details(prefix, feminine):
+    mesh = BAKED[prefix + "Head"]
+    positions = mesh["positions"]
+    indices = mesh["indices"]
+    surface = BVHTree.FromPolygons([Vector(positions[i:i+3]) for i in range(0, len(positions), 3)],
+                                   [indices[i:i+3] for i in range(0, len(indices), 3)], all_triangles=True)
+
+    def project(x, y, lift):
+        hit, *_ = surface.ray_cast(Vector((x, y, 1)), Vector((0, 0, -1)))
+        if hit is None:
+            raise ValueError(f"{prefix} detail outside head projection at ({x}, {y})")
+        return x, y, hit.z + lift
+
+    def strip(name, profile, lift, paired=False):
+        points, faces = [], []
+        for side in ([1, -1] if paired else [1]):
+            start = len(points)
+            for i in range(17):
+                x, low, high = profile(i / 8 - 1)
+                for j in range(3):
+                    points.append(project(side*x, low + (high-low)*j/2, lift))
+                if not i:
+                    continue
+                for j in range(2):
+                    a = start + (i-1)*3+j
+                    face = (a, a+3, a+4, a+1)
+                    faces.append(face if side == 1 else face[::-1])
+        bake_surface(prefix + name, points, faces)
+
+    width = .036 if feminine else .035
+    center = .073 if feminine else .071
+
+    def eye(u):
+        rise = max(0, 1-u*u) ** .72
+        y = .318 + .004*u
+        return y - .009*rise, y + (.015 if feminine else .013)*rise
+
+    def sclera(u):
+        return center + width*u, *eye(u)
+
+    def lid(u):
+        _, y = eye(u)
+        weight = max(0, 1-u*u) ** .7
+        return center + width*u, y - .0012*weight, y + (.0036 if feminine else .0032)*weight
+
+    def closed(u):
+        y = .316 + .004*u - .004*(1-u*u)
+        return center + width*u, y, y + .0026*(1-u*u)
+
+    def brow(u):
+        y = .350 + (.007 if feminine else .004)*(1-u*u) - .003*u
+        w = .035 if feminine else .036
+        return center + w*u, y, y + (.005 if feminine else .0065)*(1-u*u)
+
+    def iris(u, radius, height):
+        x = radius*u
+        eye_low, eye_high = eye(x/width)
+        spread = height*math.sqrt(max(0, 1-u*u))
+        return center + x, max(eye_low, .321-spread), min(eye_high, .321+spread)
+
+    def mouth(u):
+        x = (.032 if feminine else .037)*u
+        y = .202 + .003*u*u - .0014*math.cos(u*math.pi*2)
+        return x, y, y + .0028*(1-u*u)
+
+    strip("Sclera", sclera, .0020, paired=True)
+    strip("Iris", lambda u: iris(u, .014 if feminine else .013, .016), .0034, paired=True)
+    strip("Pupil", lambda u: iris(u, .007, .010), .0040, paired=True)
+    strip("Lid", lid, .0046, paired=True)
+    strip("ClosedLid", closed, .0022, paired=True)
+    strip("Brow", brow, .0021, paired=True)
+    strip("Mouth", mouth, .0020)
 
 
-def hero_face_female(x,y,z,angle,_row):
-    return storybook_face(x,y,z-.005,angle,True)
-
-
-profile_mesh("storybookMale",FACE_PROFILE,28,hero_face_male)
-profile_mesh("storybookFemale",FACE_PROFILE,28,hero_face_female)
-
-
-def bake_eye_shapes():
-    white, rim = [], []
-    white_faces, rim_faces = [], []
-    for i in range(13):
-        u = i/6 - 1
-        spread = max(0,1-u*u)**.65
-        x, center = .047*u, .004*u
-        peak = center + .020*spread
-        z = .004+.009*spread
-        white.extend([(x,center-.013*spread,z),(x,center,z+.003*spread),(x,peak,z)])
-        rim.extend([(x,peak-.003*spread,z+.001),
-                    (x,peak+(.005+.003*u)*spread,z+.0015)])
-        if i:
-            a=(i-1)*3
-            white_faces.extend([(a,a+3,a+4,a+1),(a+1,a+4,a+5,a+2)])
-            b=(i-1)*2
-            rim_faces.append((b,b+2,b+3,b+1))
-    bake_surface("storybookSclera",white,white_faces)
-    bake_surface("storybookLashes",rim,rim_faces)
-
-
-bake_eye_shapes()
+for label, feminine in (("brother", False), ("sister", True)):
+    profile = [(y, width, depth, center - (.005 if feminine else 0))
+               for y, width, depth, center in FACE_PROFILE]
+    profile_mesh(label + "Head", profile, 32,
+                 lambda x, y, z, angle, _row: pilgrim_head(x, y, z, angle, feminine), subdivide=True)
+    fit_face_details(label, feminine)
 
 
 # Rings are retained for the game's shoulder-to-hem cloth deformation.
@@ -267,18 +320,18 @@ def bake_fringe(name, locks):
 
 
 bake_fringe("courierFringe", [
-    ((-.042,.486,.042),(-.061,.481,.144),(-.159,.362,.105),.042,.031),
-    ((-.020,.501,.033),(-.030,.468,.148),(-.082,.367,.147),.046,.039),
-    ((.022,.501,.017),(.046,.474,.137),(-.009,.370,.151),.055,.038),
-    ((.045,.495,.011),(.099,.465,.126),(.087,.358,.131),.041,.035),
+    ((-.042,.486,.042),(-.061,.481,.137),(-.159,.362,.105),.042,.024),
+    ((-.020,.501,.033),(-.030,.468,.139),(-.082,.367,.147),.046,.027),
+    ((.022,.501,.017),(.046,.474,.132),(-.009,.370,.151),.055,.027),
+    ((.045,.495,.011),(.099,.465,.123),(.087,.358,.131),.041,.024),
     ((.110,.458,-.023),(.149,.439,.077),(.166,.354,.061),.040,.025),
 ])
 
 
 bake_fringe("scholarFringe", [
-    ((-.052,.488,.037),(-.107,.439,.137),(-.146,.331,.080),.037,.027),
-    ((-.055,.486,.047),(.034,.471,.149),(.095,.354,.123),.053,.032),
-    ((-.035,.502,.019),(.077,.493,.125),(.166,.325,.047),.046,.033),
+    ((-.052,.488,.037),(-.107,.439,.133),(-.146,.331,.080),.037,.020),
+    ((-.055,.486,.047),(.034,.471,.143),(.095,.354,.123),.053,.024),
+    ((-.035,.502,.019),(.077,.493,.121),(.166,.325,.047),.046,.024),
     ((.101,.468,-.040),(.166,.408,.022),(.149,.266,.031),.032,.022),
 ])
 
@@ -923,4 +976,9 @@ function mesh(componentCount, indexCount, payload){
     file.write(f"export const mantleGrid={{sides:{CLOAK_SIDES},rings:{len(CLOAK_PROFILE)}}};\n")
     for name, mesh in BAKED.items():
         file.write(f'export const {name}=mesh({len(mesh["positions"])},{len(mesh["indices"])},"{pack_mesh(mesh)}");\n')
+    file.write("export const pilgrimHeads={\n")
+    for gender, label in (("male", "brother"), ("female", "sister")):
+        parts = ("Head", "Sclera", "Iris", "Pupil", "Lid", "ClosedLid", "Brow", "Mouth")
+        file.write(f"  {gender}:{{" + ",".join(f"{part[0].lower() + part[1:]}:{label}{part}" for part in parts) + "},\n")
+    file.write("};\n")
 print(f"Baked {output}")

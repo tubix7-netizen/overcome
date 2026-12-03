@@ -429,7 +429,10 @@ varying vec3 color,world;
 varying vec4 surface;
 varying vec2 ndc,grainUV;
 void main(){
-  float outline=inkWidth*(aNormal.w*127.>${illustrationFlag-.5}?.72:1.);
+  float packedFinish=aNormal.w*127.;
+  bool paintedActor=packedFinish>${illustrationFlag-.5};
+  bool paintedSkin=abs(packedFinish-${illustrationFlag+surfaces.skin}.)<.5;
+  float outline=inkWidth*(paintedSkin?.49:paintedActor?.72:1.);
   gl_Position=view*vec4(aPos+aNormal.xyz*outline,1.);
   ndc=gl_Position.xy;color=aColor;world=aPos;surface=aNormal;grainUV=aGrain/4096.;
 }`],[gl.FRAGMENT_SHADER,`precision highp float;
@@ -449,19 +452,28 @@ uniform float lampPower[8];
 uniform int lampCount;
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
-vec3 illustratedLight(vec3 n,float facing,float grazing,float metal,float skin,float hair,float textileLight){
+vec3 illustratedLight(vec3 n,float facing,float grazing,float metal,float hair,float textileLight){
   // A broad colored shadow and a softly edged lit plane read at field-camera size.
   float halfTone=smoothstep(-.27,-.16,facing);
   float litTone=smoothstep(.16,.24,facing);
-  vec3 shade=color*mix(vec3(.53,.61,.75),vec3(.69,.54,.62),skin)+vec3(.007,.008,.015);
-  vec3 middle=color*mix(vec3(.79,.81,.86),vec3(.88,.75,.75),skin);
+  vec3 shade=color*vec3(.53,.61,.75)+vec3(.007,.008,.015);
+  vec3 middle=color*vec3(.79,.81,.86);
   vec3 light=color*vec3(1.085,1.051,.991)+vec3(.012,.010,.006);
   vec3 painted=mix(mix(shade,middle,halfTone),light,litTone)*(1.+textileLight*.28);
   float shine=max(0.,dot(n,specDirection));
   painted+=metal*(.10+.21*color)*smoothstep(.67,.79,shine);
   painted+=hair*vec3(.062,.043,.035)*smoothstep(.51,.73,shine);
   float rim=grazing*grazing*smoothstep(.18,.67,dot(n,vec3(.65,.35,-.67)))*litTone;
-  return painted+mix(vec3(.105,.171,.192),vec3(.16,.096,.067),skin)*rim;
+  return painted+vec3(.105,.171,.192)*rim;
+}
+vec3 complexionLight(vec3 n,float facing){
+  // A diffuse portrait fill keeps the small planes of the nose and mouth
+  // from jumping between the costume's much stronger painted shadow bands.
+  float front=max(0.,dot(n,eye));
+  float tone=smoothstep(-.68,.84,facing*.80+front*.20);
+  vec3 shade=color*vec3(.765,.715,.740)+vec3(.008,.011,.015);
+  vec3 light=color*vec3(1.057,1.017,.976)+vec3(.012,.008,.004);
+  return mix(shade,light,tone);
 }
 void main(){
   if(material>7.5){
@@ -473,8 +485,12 @@ void main(){
   if(material>5.5){gl_FragColor=vec4(.48,.80,.86,.26);return;}
   if(material>4.5){gl_FragColor=vec4(color,.23);return;}
   bool paintedActor=surface.w*127.>${illustrationFlag-.5};
+  float finish=floor(surface.w*127.+.5)-(paintedActor?${illustrationFlag}.:0.);
+  bool paintedSkin=paintedActor && finish==${surfaces.skin}.;
   if(material>3.5){
-    gl_FragColor=paintedActor
+    gl_FragColor=paintedSkin
+      ?vec4(vec3(.090,.059,.066)+color*vec3(.26,.20,.20),.41)
+      :paintedActor
       ?vec4(vec3(.046,.044,.066)+color*vec3(.20,.16,.19),.57)
       :vec4(vec3(.062,.080,.122)+color*.055,.56);
     return;
@@ -488,7 +504,6 @@ void main(){
   }
   if(material>1.5){gl_FragColor=vec4(color*glowScale,1.);return;}
   vec3 n=surface.xyz*inversesqrt(max(.0001,dot(surface.xyz,surface.xyz)));
-  float finish=floor(surface.w*127.+.5)-(paintedActor?${illustrationFlag}.:0.);
   float cloth=step(.5,finish)*(1.-step(1.5,finish));
   float metal=step(1.5,finish)*(1.-step(2.5,finish));
   float leather=step(2.5,finish)*(1.-step(3.5,finish));
@@ -520,8 +535,9 @@ void main(){
   vec3 c=color*(indirect+vec3(.54,.47,.39)*key)*(1.+.79*(mineralColor-.5)+textileLight);
   float angleToView=1.-clamp(dot(n,eye),0.,1.);
   float grazing=angleToView*angleToView;
-  if(faceDetail)c=color*(.89+.15*key);
-  else if(paintedActor)c=illustratedLight(n,facing,grazing,metal,skin,hair,textileLight);
+  if(faceDetail)c=color*(.94+.07*key);
+  else if(paintedSkin)c=complexionLight(n,facing);
+  else if(paintedActor)c=illustratedLight(n,facing,grazing,metal,hair,textileLight);
   else if(finish>.5){
     float highlight=max(0.,dot(n,specDirection));
     float softLobe=highlight*highlight*highlight;
@@ -635,7 +651,7 @@ void main(){
     if(material<.5)ambient+=mix(vec3(.13),vec3(.31),dungeon);
     if(paintedActor)ambient=max(ambient,vec3(.82,.79,.79));
     float localLight=warmth/(1.+warmth*.48);
-    c*=ambient+localLight*vec3(.82,.58,.39)*(paintedActor?.78:1.);
+    c*=ambient+localLight*vec3(.82,.58,.39)*(paintedSkin?.59:paintedActor?.78:1.);
     c+=localLight*vec3(.094,.048,.022)+vec3(1.,.64,.35)*reflection/(1.+reflection);
     c=mix(c,vec3(.027,.049,.087),haze*(material>.5?.74:.32)*(1.-min(.85,warmth)));
     c+=incandescent*vec3(.24,.148,.073);

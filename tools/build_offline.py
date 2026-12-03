@@ -4,6 +4,7 @@ import json
 import mimetypes
 import re
 from pathlib import Path
+from urllib.parse import quote
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,7 +29,12 @@ def register_module(path):
         return match[1] + json.dumps(register_module(dependency))
 
     code = MODULE_REFERENCE.sub(rewrite, path.read_text(encoding="utf-8"))
-    modules[name] = data_url(code.encode(), "text/javascript;charset=utf-8")
+    mime = "text/javascript;charset=utf-8"
+    encoded = data_url(code.encode(), mime)
+    # Generated meshes already contain base64. Escaping their JS wrapper
+    # avoids a second layer of encoding while keeping import-map URLs valid.
+    escaped = f"data:{mime}," + quote(code, safe="!$&()*+,-./:;=@[]_~")
+    modules[name] = min(encoded, escaped, key=len)
     return name
 
 
