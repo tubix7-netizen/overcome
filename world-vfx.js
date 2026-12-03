@@ -159,8 +159,9 @@ export function drawHazardCues(sb, world, time, locked) {
     if (phase < .44 || (!h.period && !locked)) continue;
     const warning = phase < .64;
     const strength = warning ? .42 + .52*clamp((phase - .44)/.20) : 1;
-    sb.decal(h.x, .133, h.z, h.r*2, 'glow', lit(dangerGroundColor, .24*strength));
-    drawDangerRim(sb, h.x, h.z, h.r, strength, .146);
+    const fire=h.type==='embers';
+    sb.decal(h.x, .133, h.z, h.r*2, 'glow', lit(dangerGroundColor, (fire?.14:.24)*strength));
+    drawDangerRim(sb, h.x, h.z, h.r, strength, .146, fire);
     if (warning) sb.billboard(h.x, .77, h.z, .43, 'warn', lit(dangerGroundColor, strength));
   }
 }

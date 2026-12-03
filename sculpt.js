@@ -1,4 +1,4 @@
-import {pilgrimFace as face,pilgrimMantle,mantleGrid,guardianVisor,guardianPlate} from './visual-meshes.js';
+import {pilgrimFace as face,pilgrimHair as hair,pilgrimMantle,mantleGrid,guardianVisor,guardianPlate} from './visual-meshes.js';
 // Closed, smooth-shaded surfaces for the common combat actors. The loft rings
 // follow anatomical landmarks so the geometry can deform between joint poses.
 const tau = Math.PI * 2;
@@ -129,19 +129,6 @@ const bevel=loft([[-.10,.60,.60],[-.066,.89,.87],[-.018,1,.98],[.020,1,1],[.064,
 const mantle=loft([[-.073,.81,.74],[-.039,1,.97],[.030,1,1],[.102,.79,.82],[.149,.40,.43],[.170,.01,.01]],12);
 const pouch=loft([[-.11,.051,.037],[-.080,.075,.060],[.033,.081,.063],[.085,.059,.051],[.105,.048,.036]],10);
 const neck=loft([[-.015,.089,.085],[.051,.083,.079],[.122,.088,.081],[.143,.104,.093]],10);
-// One sculpted hair mass supplies the silhouette. The angular crescents only
-// separate two sweeping clumps rather than crossing the brow with many spikes.
-const hair=loft([
-  [.142,.072,.100,-.044],[.185,.121,.127,-.036],[.281,.160,.155,-.019],
-  [.367,.179,.156,-.007],[.420,.174,.148,-.013],[.470,.139,.120,-.021],
-  [.503,.094,.088,-.037],[.513,.024,.021,-.051]
-],20,(p,a,i)=>{
-  const front=Math.max(0,Math.cos(a));
-  p[1]+=[.236,.205,.127,.040,0,0,0,0][i]*front;
-  p[1]+=(.021*Math.sin(2*a+.6)+.013*Math.cos(a*3))*Math.sin(Math.PI*i/8);
-  p[0]-=.021*front*i/7;
-  return p;
-});
 const lock=loft([[-.067,.014,.012,.013],[-.016,.049,.036,.022],[.044,.063,.040,.008],[.093,.047,.043,-.016],[.115,.012,.014,-.018]],8);
 const crestLock=loft([
   [-.074,.002,.004,.042],[-.048,.025,.015,.041],[-.001,.047,.031,.030],

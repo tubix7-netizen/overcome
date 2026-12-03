@@ -861,7 +861,7 @@ function drawOne(sb, f, t) {
     }
     case 'fire': {
       const flicker = .85 + .15*Math.sin(t*17 + x*3) + .08*Math.sin(t*31 + z);
-      sb.decal(x, .15, z, r*2.7, 'glow', lit(groundTint(f,FIRE[2]), (f.persistent ? .3 : .45*(1 - p))*flicker), 0);
+      sb.decal(x, .15, z, r*2.7, 'glow', lit(groundTint(f,FIRE[2]), (f.persistent ? .19 : .45*(1 - p))*flicker), 0);
       break;
     }
     case 'frost': if (!f.persistent) sb.decal(x, .15, z, r*2.4, 'glow', lit(groundTint(f,CYAN[2]), .3*(1 - p)), 0); break;

@@ -137,6 +137,67 @@ profile_mesh("templeBrazier", [
     (.570, .028, .028, 0)
 ], 28, brazier_contour)
 
+def hair_contour(x, y, z, angle, row):
+    front = max(0, math.cos(angle))
+    fringe = (.24, .22, .17, .11, .064, .026, 0, 0, 0, 0, 0, 0)[row]
+    strand = .011 * math.sin(angle * 5 + row * .43) + .007 * math.sin(angle * 9 - row * .55)
+    band = math.sin(math.pi * row / 11)
+    return x * (1 + strand * 3 * band) - .019 * front * row / 11, y + fringe * front, z + strand * band
+
+
+profile_mesh("pilgrimHair", [
+    (.145, .072, .100, -.045), (.167, .102, .121, -.041), (.212, .136, .139, -.032),
+    (.266, .156, .150, -.024), (.319, .175, .160, -.017), (.365, .182, .165, -.011),
+    (.402, .179, .161, -.011), (.439, .166, .151, -.014), (.469, .144, .123, -.020),
+    (.493, .112, .099, -.029), (.510, .073, .074, -.039), (.519, .022, .025, -.045)
+], 24, hair_contour)
+
+
+def crown_contour(x, y, z, angle, row):
+    fold = .095 * math.sin(angle * 5 + row * .4) + .04 * math.cos(angle * 8 - row * .6)
+    return x * (1 + fold), y + fold * .81, z * (1 + fold)
+
+
+profile_mesh("oliveCrown", [
+    (-.57, .047, .050, -.06), (-.52, .40, .389, -.04), (-.39, .69, .62, -.02),
+    (-.19, .88, .78, 0), (.03, .99, .88, .018), (.26, .88, .821, .026),
+    (.45, .739, .634, .011), (.57, .51, .442, 0), (.65, .261, .25, -.03),
+    (.67, .055, .058, -.039)
+], 22, crown_contour)
+
+
+# Narrow ripples near the shoulder evoke wheel-thrown clay. The last rings
+# turn down inside the mouth so there is a real opening in the lit silhouette.
+def clay_contour(x, y, z, angle, _row):
+    wobble = 1 + .012 * math.sin(angle * 3 + y * 12) + .008 * math.cos(y * 104)
+    return x * wobble, y, z * wobble
+
+
+ceramics = {
+    "waterAmphora": [
+        (.015,.121),(.042,.155),(.125,.183),(.217,.227),(.315,.251),(.40,.237),
+        (.48,.199),(.548,.145),(.602,.101),(.653,.081),(.724,.083),(.747,.102),
+        (.768,.101),(.767,.069),(.723,.064),(.675,.068),(.650,.037)
+    ],
+    "dyersVat": [
+        (.006,.214),(.032,.233),(.087,.258),(.195,.302),(.305,.332),(.425,.349),
+        (.486,.352),(.505,.368),(.529,.363),(.54,.329),(.506,.320),(.411,.293),
+        (.35,.260),(.338,.041)
+    ],
+    "saltUrn": [
+        (.02,.125),(.048,.148),(.100,.179),(.184,.229),(.294,.276),(.383,.282),
+        (.469,.250),(.539,.194),(.588,.137),(.625,.102),(.666,.105),(.687,.114),
+        (.709,.100),(.708,.075),(.665,.072),(.635,.046)
+    ],
+    "clayJar": [
+        (.015,.162),(.048,.190),(.106,.219),(.181,.261),(.278,.298),(.372,.311),
+        (.464,.287),(.539,.237),(.597,.192),(.647,.151),(.695,.154),(.719,.177),
+        (.742,.164),(.747,.132),(.713,.112),(.673,.111),(.625,.052)
+    ],
+}
+for name, profile in ceramics.items():
+    profile_mesh(name, [(y, r, r, 0) for y, r in profile], 20, clay_contour)
+
 output = ROOT / "visual-meshes.js"
 with output.open("w", encoding="utf-8") as file:
     file.write("// Baked by tools/build_visual_meshes.py. Edit the Blender generator to change the meshes.\n")

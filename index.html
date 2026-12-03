@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="style.css?v=visual-dawn1">
 <link rel="stylesheet" href="pilgrimage-economy.css?v=forge1">
 <link rel="stylesheet" href="journey-panels.css?v=atlas12">
-<link rel="stylesheet" href="dialogue-stage.css?v=prologue-clean1">
+<link rel="stylesheet" href="dialogue-stage.css?v=stage-dialogue1">
 </head>
 <body>
 <svg class="definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -62,6 +62,14 @@
 <img data-npc="uri" src="art/village-uri.webp" width="480" height="600" alt="" decoding="async">
 <img data-npc="hananiah" src="art/village-hananiah.webp" width="480" height="600" alt="" decoding="async">
 <img data-npc="guard" src="art/village-guard.webp" width="480" height="600" alt="" decoding="async">
+</template>
+
+<template id="dialoguePortraits">
+<img data-stage-pilgrim="male" src="art/dialogue-brother.webp" alt="" decoding="async">
+<img data-stage-pilgrim="female" src="art/dialogue-sister.webp" alt="" decoding="async">
+<img data-stage-npc="ezra" src="art/dialogue-ezra.webp" alt="" decoding="async">
+<img data-stage-npc="uri" src="art/dialogue-uri.webp" alt="" decoding="async">
+<img data-stage-npc="hananiah" src="art/dialogue-hananiah.webp" alt="" decoding="async">
 </template>
 
 <main id="game">
@@ -174,23 +182,23 @@ document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='En
     "./reward-icons.js": "./reward-icons.js?v=loom3",
     "./scenery.js": "./scenery.js?v=atlas12",
     "./scripture.js": "./scripture.js?v=rise1",
-    "./sculpt.js": "./sculpt.js?v=visual-dawn1",
+    "./sculpt.js": "./sculpt.js?v=stage-dialogue1",
     "./sealed-chest.js": "./sealed-chest.js?v=atlas12",
     "./service-route.js": "./service-route.js?v=route-map1",
-    "./skill-vfx.js": "./skill-vfx.js?v=visual-dawn1",
+    "./skill-vfx.js": "./skill-vfx.js?v=stage-dialogue1",
     "./sound.js": "./sound.js?v=score2",
-    "./telegraph.js": "./telegraph.js?v=visual-dawn1",
+    "./telegraph.js": "./telegraph.js?v=stage-dialogue1",
     "./treasures.js": "./treasures.js?v=atlas12",
     "./utility-vfx.js": "./utility-vfx.js?v=clearfield1",
     "./vfx-atlas.js": "./vfx-atlas.js?v=clearfield1",
-    "./world-vfx.js": "./world-vfx.js?v=clearfield1",
-    "./visual-meshes.js": "./visual-meshes.js?v=visual-dawn1",
+    "./world-vfx.js": "./world-vfx.js?v=stage-dialogue1",
+    "./visual-meshes.js": "./visual-meshes.js?v=stage-dialogue1",
     "./vision-art.js": "./vision-art.js?v=prologue-clean1",
-    "./world.js": "./world.js?v=visual-dawn1",
-    "./ground-cues.js": "./ground-cues.js?v=clearfield1",
+    "./world.js": "./world.js?v=stage-dialogue1",
+    "./ground-cues.js": "./ground-cues.js?v=stage-dialogue1",
     "./reactions.js": "./reactions.js?v=clearfield1"
   }
 }
 </script>
-<script type="module" src="./app.js?v=prologue-clean1"></script>
+<script type="module" src="./app.js?v=stage-dialogue1"></script>
 </body></html>

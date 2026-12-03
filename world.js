@@ -1,4 +1,4 @@
-import {templeBrazier} from './visual-meshes.js';
+import {templeBrazier,oliveCrown,waterAmphora,dyersVat,saltUrn,clayJar} from './visual-meshes.js';
 // The walkable floor and its model are built from the same room description.
 // Y is vertical. Doors, actors, routes and interaction points use X/Z.
 import {encounterDetails} from './encounters.js';
@@ -60,7 +60,7 @@ function seedRandom(seed) {
 function recorder() {
   const commands=[];
   const result={play(g){ for (const [method,args] of commands) g[method](...args); }};
-  for (const fn of ['push','pop','translate','rotateY','rotateZ','box','ball','taper','tri','beam','mesh']) {
+  for (const fn of ['push','pop','translate','scale','rotateY','rotateZ','box','ball','taper','tri','beam','mesh']) {
     result[fn]=(...args)=>commands.push([fn,args]);
   }
   return result;
@@ -202,7 +202,9 @@ function lowTree(g,x,z,h,p) {
   g.taper(x,h*.32,z,.25,.14,h*.62,'#655345',7);
   for(const [dx,dz,s] of [[-.73,.03,.83],[.60,.26,.92],[.03,-.53,1.0],[.02,.04,1.11]]) {
     g.beam(x,h*.45,z,x+dx,h*.82,z+dz,.09,'#75614b');
-    g.ball(x+dx,h*(.79+s*.10),z+dz,.88*s,.56*s,.78*s,dx>0?'#63835d':'#4c725e');
+    g.push();g.translate(x+dx,h*(.79+s*.10),z+dz);g.scale(.90*s,.82*s,.86*s);
+    g.mesh(oliveCrown.positions,oliveCrown.normals,oliveCrown.indices,dx>0?'#63835d':'#4c725e','cloth');
+    g.pop();
   }
 }
 
@@ -1118,34 +1120,20 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
           r.beam(x-.25,.104,z+s*.26,x+.25,.51,z+s*.26,.026,dress.rim);
           r.box(x,.49,z+s*.23,.60,.041,.083,dress.strap);
         }
-      }else if(dress.form==='amphora'&&obj.material!=='oil'){
-        r.taper(x,.118,z,.14,.245,.22,tint,9);
-        r.taper(x,.340,z,.245,.204,.23,tint,9);
-        r.taper(x,.545,z,.204,.076,.18,tint,9);
-        r.taper(x,.694,z,.077,.098,.11,dress.rim,9);
-        for(const s of [-1,1]){
-          r.beam(x+s*.18,.47,z,x+s*.24,.64,z,.029,dress.rim);
-          r.beam(x+s*.24,.64,z,x+s*.10,.695,z,.031,dress.rim);
-        }
-      }else if(dress.form==='vat'&&obj.material!=='oil'){
-        r.taper(x,.17,z,.22,.31,.25,tint,9);
-        r.taper(x,.38,z,.31,.34,.21,tint,9);
-        r.taper(x,.508,z,.347,.351,.043,dress.rim,9);
-        r.taper(x,.522,z,.306,.306,.021,'#4b2c55',9);
-      }else if(dress.form==='urn'&&obj.material!=='oil'){
-        r.taper(x,.109,z,.142,.24,.19,tint,6);
-        r.taper(x,.335,z,.240,.282,.29,tint,6);
-        r.taper(x,.545,z,.282,.17,.13,tint,6);
-        r.taper(x,.64,z,.182,.098,.06,dress.rim,6);
-        r.taper(x,.702,z,.068,.053,.06,dress.strap,6);
       }else{
-        r.taper(x,.085,z,.18,.22,.13,'#483d43',9);
-        r.taper(x,.22,z,.21,.31,.20,tint,11);r.taper(x,.425,z,.31,.26,.22,tint,11);
-        r.taper(x,.59,z,.26,.145,.13,tint,11);r.taper(x,.67,z,.145,.17,.052,tint,11);
-        r.taper(x,.714,z,.179,.158,.044,dress.rim,11);r.taper(x,.738,z,.112,.112,.009,'#3a3845',11);
-        const band=obj.material==='oil'?'#be9964':dress.strap;
-        r.taper(x,.476,z,.308,.286,.024,band,11);
-        for(const s of [-1,1])r.beam(x+s*.21,.46,z,x+s*.15,.63,z+s*.04,.045,dress.rim);
+        const form=obj.material==='oil'?'jar':dress.form;
+        const clay={amphora:waterAmphora,vat:dyersVat,urn:saltUrn}[form]||clayJar;
+        r.push();r.translate(x,0,z);
+        r.mesh(clay.positions,clay.normals,clay.indices,tint,'leather');
+        if(form==='amphora'){
+          for(const side of [-1,1]){
+            r.beam(side*.179,.48,0,side*.224,.615,0,.024,dress.rim);
+            r.beam(side*.224,.615,0,side*.087,.709,0,.025,dress.rim);
+          }
+        }else if(obj.material==='oil'){
+          r.taper(0,.476,0,.281,.280,.017,'#be9964',20);
+        }
+        r.pop();
       }
     }
     for(const q of rubble){

@@ -36,6 +36,12 @@ assert(Math.hypot(blue.outer[0][0]-last[0],blue.outer[0][2]-last[2])<1e-6);
 assert(red.length>1&&red.every(b=>Math.hypot(b.outer[0][0]-b.outer.at(-1)[0],b.outer[0][2]-b.outer.at(-1)[2])>.1));
 const [first]=blue.inner;
 assert(Math.abs((Math.hypot(first[0],first[2])+Math.hypot(blue.outer[0][0],blue.outer[0][2]))/2-hazard.radius)<1e-6);
+const width=band=>Math.hypot(band.outer[0][0],band.outer[0][2])-Math.hypot(band.inner[0][0],band.inner[0][2]);
+const fireWidth=width(blue);
+bands.length=0;
+drawTelegraphs(batch,[{...hazard,type:'ring',side:'hero'}],0);
+assert(fireWidth>0&&fireWidth<width(bands[0])*.5,'Fire uses a finer outline than other attack warnings');
+
 
 // Omen fire turns off when combat ends; periodic grates keep cycling.
 const ember={type:'embers',x:0,z:0,r:.75};

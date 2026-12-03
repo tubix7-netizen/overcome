@@ -182,7 +182,7 @@ export function drawTelegraphs(sb, fx, t) {
     if (f.interruptible) seal(sb, f, t);
     else if (f.type==='ring'||(f.type==='fire'&&f.persistent)) {
       if(f.side==='enemy') threats.push(f);
-      else if(f.side==='hero') drawPlayerRim(sb,f.x,f.z,f.radius);
+      else if(f.side==='hero') drawPlayerRim(sb,f.x,f.z,f.radius,1,undefined,f.type==='fire');
       else ring(sb,f);
     } else if(f.type==='dangerZone'||f.type==='dangerLane'||f.type==='beam'||f.type==='bossRing') threats.push(f);
   }
@@ -193,6 +193,6 @@ export function drawTelegraphs(sb, fx, t) {
     else if(f.type==='bossRing'){
       const radius=f.innerRadius+(f.radius-f.innerRadius)*clamp(f.progress*1.4);
       drawDangerRim(sb,f.x,f.z,radius);
-    }else drawDangerRim(sb,f.x,f.z,f.radius);
+    }else drawDangerRim(sb,f.x,f.z,f.radius,1,undefined,f.type==='fire');
   }
 }

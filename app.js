@@ -159,7 +159,7 @@ function action(txt,fn,cls='primary',desc=''){
   b.onclick=()=>{unlockSound();sound('interact');fn()};$('panelActions').append(b);return b
 }
 function panel(kicker,title,text,goBack,tone='default',topic=tone){
-  display('panel');$('panel').classList.remove('conversing','creating');$('panel').dataset.tone=tone;delete $('panel').dataset.voice;back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
+  display('panel');$('panel').classList.remove('conversing','creating','resident-dialogue');$('panel').dataset.tone=tone;delete $('panel').dataset.voice;back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
   $('panelBody').textContent=text;$('panelActions').replaceChildren();document.querySelector('.panel-card').scrollTop=0;
   if(panelTip.dataset.topic!==topic){panelTip.hidden=true;delete panelTip.dataset.topic;firstGuide(topic,panelTip)}
 }
@@ -655,14 +655,31 @@ game.addEventListener('pointerup',event=>{
 // The pilgrim stands on the left, whoever answers on the right; the speaker is lit.
 function paintTalkers(left,right,name,cue={}){
   const gender=s.pilgrim?.gender;
-  setPilgrimPortraitImage(left,gender,equipmentLook(s));
-  setPilgrimPortraitExpression(left,gender,cue.hero);
+  const look=equipmentLook(s);
+  const stageArt=cue.stage?$('dialoguePortraits').content:null;
+  const heroArt=(!look.armor&&stageArt?.querySelector('[data-stage-pilgrim="'+(gender==='female'?'female':'male')+'"]'))||null;
+  const paintHero=()=>{
+    left.parentElement.classList.remove('stage-cutout');
+    setPilgrimPortraitImage(left,gender,look);
+    setPilgrimPortraitExpression(left,gender,cue.hero);
+  };
+  if(heroArt){
+    left.parentElement.classList.add('stage-cutout');
+    setPilgrimPortraitExpression(left,gender);
+    left.onerror=paintHero;
+    const source=heroArt.getAttribute('src');
+    if(left.getAttribute('src')!==source)left.src=source;
+  }else paintHero();
   try{
     const who=speakerPortrait(name),speaking=cue.heroSpeaking??!!who?.hero;
     const other=cue.partner?speakerPortrait(cue.partner):!speaking&&who&&!who.hero?who:null;
     const reacting=!!other&&speaking;
     const image=right.nextElementSibling;
-    const source=other?.art&&$('villagePortraits').content.querySelector('[data-npc="'+other.art+'"]')?.getAttribute('src');
+    const artKey=other?.art;
+    const cutout=artKey&&stageArt?.querySelector('[data-stage-npc="'+artKey+'"]');
+    const portrait=artKey&&$('villagePortraits').content.querySelector('[data-npc="'+artKey+'"]');
+    const source=(cutout||portrait)?.getAttribute('src');
+    image.classList.toggle('stage-cutout',!!cutout);
     left.parentElement.classList.toggle('absent',!!cue.hideHero);
     left.classList.toggle('speaking',speaking);
     right.classList.toggle('absent',!other);right.classList.toggle('speaking',!!other&&!speaking);
@@ -679,6 +696,9 @@ function paintTalkers(left,right,name,cue={}){
       image.classList.toggle('speaking',!speaking);
       image.classList.toggle('reacting',reacting);
       image.onerror=()=>{
+        const fallback=portrait?.getAttribute('src');
+        image.classList.remove('stage-cutout');
+        if(fallback&&image.getAttribute('src')!==fallback){image.src=fallback;return}
         image.hidden=true;right.hidden=false;image.removeAttribute('src');
         try{paintOther()}catch{}
       };
@@ -691,7 +711,7 @@ function paintTalkers(left,right,name,cue={}){
 }
 function converse(name,cue){
   const stage=$('panel');stage.classList.add('conversing');stage.dataset.voice=cue?.heroSpeaking?'hero':'other';
-  paintTalkers($('panelHero'),$('panelOther'),name,cue);
+  paintTalkers($('panelHero'),$('panelOther'),name,{...cue,stage:true});
 }
 // Korean particles follow the last syllable of the chosen name.
 function josa(word,withFinal,without){
@@ -948,27 +968,42 @@ function pickup(id){
 function speakToResident(person){
   const run=r();
   person.angle=Math.atan2(hero.x-person.x,hero.z-person.z);
-  function speak(place,words,tone,cue){
-    panel('순례자의 마을 · '+place,person.label,'',returnWorld,tone);
-    dialogueLine($('panelBody'))(person.label,addressed(words),false);
-    converse(person.label,cue);
+  const next=finalTarget();
+  const greeting=run.phase==='complete'?'“돌아왔구나. 자네가 일곱 교회에서 들은 이야기를 이 기록에 남겨 두었네.”':
+    next?'“마지막 문이 열렸네. 광장에서 남쪽 길을 따라가게.”':
+    run.clearedChurches.length?'“다시 편지를 들고 가는군. 동쪽 다리 너머에서 다음 교회를 고르게.”':
+    '“편지를 들고 온 이가 자네로군. 광장에서 동쪽 다리를 건너게. 일곱 교회로 가는 길이 거기서 갈라진다네.”';
+  const scenes={
+    forge:{
+      location:'대장간',tone:'forge',words:'“쇠가 식기 전에 망치를 들어야지. 이번에 얻은 달란트로 무엇을 단련하겠나?”',
+      reply:'먼저 지금 강화할 수 있는 것부터 보여 주세요.',
+      option:'성전 강화',open:forge,detail:'보유 달란트 '+s.talents
+    },
+    training:{
+      location:'수련장',tone:'default',words:'“자, 나무 인형 옆에 서 보세요. 왼손으로 걸음을 옮기면서 오른손으로 기술을 써 보는 거예요.”',
+      reply:'길을 떠나기 전에 여기서 손을 좀 풀고 싶어요.',
+      option:'수련 시작',open:trainingStart,detail:'현재 무기 · '+names[run.weapon]
+    },
+    guide:{
+      location:'광장',tone:'journal',words:greeting,
+      reply:run.phase==='complete'?'함께 걸어온 여정을 다시 읽어 보고 싶어요.':next?'남쪽 문으로 가기 전에 지금까지의 기록을 살피겠습니다.':'고맙습니다. 기록을 살피고 다음 길을 정할게요.',
+      option:'여정 기록 펼치기',open:journal,detail:'정화한 교회 '+run.clearedChurches.length+' / 7'
+    }
+  };
+  const scene=scenes[person.service]||scenes.guide;
+  function speak(heroSpeaking=false){
+    const focus=$('panelActions').contains(document.activeElement);
+    panel('순례자의 마을 · '+scene.location,person.label,'',returnWorld,scene.tone,null);
+    $('panel').classList.add('resident-dialogue');
+    const name=heroSpeaking?pilgrimName(s):person.label;
+    const words=heroSpeaking?scene.reply:addressed(scene.words);
+    dialogueLine($('panelBody'))(name,words,heroSpeaking);
+    converse(name,{heroSpeaking,partner:person.label,hero:'resolved'});
+    const button=heroSpeaking?action(scene.option,scene.open,'choice',scene.detail):action('다음 대화',()=>speak(true));
+    if(heroSpeaking)action('인사하고 떠나기',returnWorld,'secondary');
+    if(!heroSpeaking||focus)button.focus({preventScroll:true});
   }
-  if(person.service==='forge'){
-    speak('대장간','“쇠가 식기 전에 망치를 들어야지. 이번에 얻은 달란트로 무엇을 단련하겠나?”','forge');
-    action('성전 강화',forge,'choice','보유 달란트 '+s.talents);
-  }else if(person.service==='training'){
-    speak('수련장','“자, 나무 인형 옆에 서 보세요. 왼손으로 걸음을 옮기면서 오른손으로 기술을 써 보는 거예요.”','default',{hero:'resolved'});
-    action('수련 시작',trainingStart,'choice','현재 무기 · '+names[run.weapon]);
-  }else{
-    const next=finalTarget();
-    const greeting=run.phase==='complete'?'“돌아왔구나. 자네가 일곱 교회에서 들은 이야기를 이 기록에 남겨 두었네.”':
-      next?'“마지막 문이 열렸네. 광장에서 남쪽 길을 따라가게.”':
-      run.clearedChurches.length?'“다시 편지를 들고 가는군. 동쪽 다리 너머에서 다음 교회를 고르게.”':
-      '“편지를 들고 온 이가 자네로군. 광장에서 동쪽 다리를 건너게. 일곱 교회로 가는 길이 거기서 갈라진다네.”';
-    speak('광장',greeting,'journal',next&&run.phase!=='complete'?{hero:'alert'}:undefined);
-    action('여정 기록 펼치기',journal,'choice','정화한 교회 '+run.clearedChurches.length+' / 7');
-  }
-  action('인사하고 떠나기',returnWorld,'secondary');
+  speak();
 }
 function sideMissionConversation(mission,ending=false){
   const q=here(),story=mission.story,lines=ending?story.closing:story.opening;
@@ -2219,6 +2254,10 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Escape'&&['film','arrival','ending','third-bell'].includes(mode)){e.preventDefault();skipStory();return}
   if(e.repeat&&e.code==='Escape')return;
   if(mode==='panel'&&e.code==='Escape'&&back){e.preventDefault();if(!e.repeat)back();return}
+  if(mode==='panel'&&!e.repeat&&['Enter','Space'].includes(e.code)&&!e.target.closest?.('button,input,textarea,select,a')){
+    const advance=dialogueTapAction();
+    if(advance){e.preventDefault();advance.click();return}
+  }
   if(mode!=='world')return;
   if(e.code==='Space'&&e.target.closest?.('button'))return;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyJ','KeyK','KeyB','KeyE','Escape','ShiftLeft'].includes(e.code))e.preventDefault();

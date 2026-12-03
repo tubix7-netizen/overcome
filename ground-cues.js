@@ -10,10 +10,10 @@ const circle=Array.from({length:divisions+1},(_,i)=>{
   const angle=i*Math.PI*2/divisions;
   return [Math.sin(angle),Math.cos(angle)];
 });
-function drawRim(sb,x,z,r,strength,y,color,dashed){
+function drawRim(sb,x,z,r,strength,y,color,dashed,thin){
   const alpha=Math.min(1,Math.max(0,strength));
   if(!(r>0&&alpha>0))return;
-  const half=Math.max(.058,Math.min(.105,r*.073));
+  const half=thin?Math.min(r*.19,.036):Math.max(.058,Math.min(.105,r*.073));
   const outer=circle.map(([dx,dz])=>[x+dx*(r+half),y,z+dz*(r+half)]);
   const inner=circle.map(([dx,dz])=>[x+dx*(r-half),y,z+dz*(r-half)]);
   const [red,green,blue]=hexColor(color);
@@ -22,9 +22,9 @@ function drawRim(sb,x,z,r,strength,y,color,dashed){
     for(let i=0;i<divisions;i+=6)sb.band(outer.slice(i,i+5),inner.slice(i,i+5),tint,'groundStroke');
   }else sb.band(outer,inner,tint,'groundStroke');
 }
-export function drawDangerRim(sb,x,z,r,strength=1,y=.205){
-  drawRim(sb,x,z,r,strength,y,dangerGroundColor,true);
+export function drawDangerRim(sb,x,z,r,strength=1,y=.205,thin=false){
+  drawRim(sb,x,z,r,strength,y,dangerGroundColor,true,thin);
 }
-export function drawPlayerRim(sb,x,z,r,strength=1,y=.18){
-  drawRim(sb,x,z,r,strength,y,playerGroundColor,false);
+export function drawPlayerRim(sb,x,z,r,strength=1,y=.18,thin=false){
+  drawRim(sb,x,z,r,strength,y,playerGroundColor,false,thin);
 }
