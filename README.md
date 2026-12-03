@@ -2,7 +2,7 @@
 
 요한이 보낸 편지를 교회에서 들은 이름 없는 성도가 일곱 교회를 순례하는 모바일 가로 화면용 3D 액션 로그라이크입니다.
 
-[휴대폰에서 플레이](https://tubix7-netizen.github.io/overcome/?v=four-horses1)
+[휴대폰에서 플레이](https://tubix7-netizen.github.io/overcome/?v=four-horses2)
 
 성경 인용 출처는 [성경전서 개역한글판 © 대한성서공회 1961](https://bible.bskorea.or.kr/copyright_notice)입니다.
 

@@ -18,7 +18,7 @@ const routes={
   bow:{range:'원거리 · 기동 사격',style:'부채꼴로 화살을 쏘고 대시로 사격 위치를 바꿉니다.'},
   greatsword:{range:'근접 · 넓은 베기',style:'가까운 적을 넓게 베고 불기둥 방패로 공격을 막습니다.'},
   scales:{range:'중거리 · 번개와 인장',style:'적 사이로 번개를 잇고 인장으로 이동을 늦춥니다.'},
-  wand:{range:'중거리 · 영과 장막',style:'공격령을 부르고 장막 안에서 피해를 줄입니다.'}
+  wand:{label:'재앙',range:'중거리 · 영과 장막',style:'완드로 공격령을 부르고 장막 안에서 피해를 줄입니다.'}
 };
 
 export function showClassSelection(root,options,onConfirm,{refundCount=0}={}){
@@ -65,7 +65,7 @@ export function showClassSelection(root,options,onConfirm,{refundCount=0}={}){
     illustration.setAttribute('aria-hidden','true');
     const identity=element('span','calling-identity');
     const weapon=element('span','calling-weapon');
-    weapon.append(gearIcon('weapon',option.weapon),element('span','',weaponLabels[option.weapon]));
+    weapon.append(gearIcon('weapon',option.weapon),element('span','',route.label||weaponLabels[option.weapon]));
     identity.append(element('strong','calling-horse',horseNames[option.weapon]),weapon,element('small','calling-range',route.range));
     card.append(illustration,identity);cards.append(card);picks.push([option,card]);
   }
