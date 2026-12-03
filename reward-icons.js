@@ -1,4 +1,5 @@
 import {arts,inscriptionSlot} from './arts.js';
+import {gearRelicMotif,relicMotif} from './biblical-loot.js';
 
 const glyphs={
   echo:'M13 5a7 7 0 1 1-2 13M10 8a4 4 0 1 1-1 8m-6-4h4m-2-2v4',
@@ -49,6 +50,23 @@ const glyphs={
   river:'M2 7c4-4 6 4 10 0s6 4 10 0M2 12c4-4 6 4 10 0s6 4 10 0M2 17c4-4 6 4 10 0s6 4 10 0',
   branch:'M4 21 19 5m-9 9C5 13 4 8 4 6c5 1 8 4 6 8Zm4-4c-1-5 2-7 6-7 0 4-2 7-6 7Zm-2 3c4-4 7-3 9 0-3 3-6 3-9 0Z',
   dash:'M2 6h7m-7 6h5m-5 6h7M12 5l8 7-8 7m4-14 8 7-8 7',
+  horn:'M3 5c-1 11 4 17 12 14 5-2 7-6 6-13l-7 1c.6 5-2 8-5 8-3 0-4-4-4-11Zm12 2 6-1m-4 2 4 1',
+  jar:'M8 3h8v3h-1v3l5 4v4c0 3-2 4-5 4H9c-3 0-5-1-5-4v-4l5-4V6H8ZM5 14h14',
+  oilFlask:'M9 3h6v3h-1v4l4 4v4l-3 3H9l-3-3v-4l4-4V6H9Zm6 8c4-3 8 1 5 5l-3 1m-5-3c-3 3-2 5 0 5s3-2 0-5Z',
+  olive:'M4 21 20 5m-8 8c-6 0-7-2-8-7 5 1 7 3 8 7Zm0 0c4-5 7-5 10-4-2 3-5 5-10 4Z',
+  linenCloth:'M4 4 20 3l1 15-4 3-4-1-4 1-5-3Zm4 1 1 13m7-13 1 13',
+  lamp:'M5 21h14m-7 0V6m-7 5c0 4 2 6 7 6s7-2 7-6M3 10h4m10 0h4m-9-9c4 4 1 5 0 5-2 0-3-2 0-5Z',
+  censer:'M12 3 4 14h16L12 3Zm-7 12 3 5h8l3-5M7 21h10m-6-10 1 2 1-2',
+  mantle:'m8 3 4 3 4-3 3 4 3 13-7-1-3 2-3-2-7 1L5 7Zm3 4-3 12m5-12 3 12',
+  jaw:'M3 5c-1 10 3 16 11 16l6-4 1-5-3-2-2 4-5 1-2-2-2-1V9L3 5Zm5 10 1 3m3-2 1 3m3-4 2 2',
+  lyre:'M7 4c-3 1-4 4-3 7 1 4 4 8 8 9 4-1 7-5 8-9 1-3 0-6-3-7m-10 0h10m-8 1v12m3-12v14m3-14v12',
+  flintKnife:'m3 21 5-8 4 3-6 6Zm5-8L19 3l3 1-4 9-6 3Zm4 3 7-11',
+  hailStaff:'m4 21 10-9m-3-4 4-6 5 2 2 5-6 5Zm4-5 1 10m-4-5 9 2',
+  measuringReed:'m4 21 16-17M7 18l-3-2m7-2-3-3m7-1-3-3m6-1-2-3',
+  ironRod:'m4 21 15-17 2 2L6 23Zm9-10 2 2m2-7 2 2m-11 7 2 2',
+  morningStar:'M12 2l2 7 7 3-7 2-2 8-2-8-7-2 7-3Zm0 5v10m-5-5h10',
+  sevenStars:'M12 2v4m-2-2h4M4 7v4m-2-2h4m14-2v4m-2-2h4M5 15v4m-2-2h4m12-2v4m-2-2h4m-9 1v4m-2-2h4m-2-10v4m-2-2h4',
+  crown:'m3 7 5 4 4-7 4 7 5-4-2 11H5Zm3 11v3h12v-3',
 };
 const pathTones={fire:'fire',frost:'frost',light:'light',lightning:'light',burst:'light',tempo:'frost',pierce:'light',split:'light',control:'storm',unlock:'light',
   focus:'frost',saddle:'light',heart:'fruit',chalice:'fruit',river:'frost',branch:'fruit',dash:'frost',shield:'fruit'};
@@ -67,7 +85,10 @@ function icon(key,path=glyphs[key]||glyphs.light){
   shape.setAttribute('d',path);svg.append(shape);
   return svg;
 }
-export function relicIcon(id){return icon(glyphs[id]?id:'light')}
+export function relicIcon(id){
+  const key=relicMotif(id);
+  return icon(Object.hasOwn(glyphs,key)?key:'light');
+}
 export function skillArt(weapon,slot){
   const image=document.createElement('span');
   image.className='skill-art';image.dataset.weapon=Object.hasOwn(arts,weapon)?weapon:'sword';
@@ -75,12 +96,15 @@ export function skillArt(weapon,slot){
   return image;
 }
 export function gearIcon(slot,weapon,item){
-  const image=icon(slot==='weapon'&&glyphs[weapon]?weapon:(glyphs[slot]?slot:'weapon'));
-  const family=item?.rar==='set'?'light':familyMarks[item?.family];
-  if(family){
+  const itemShape=slot==='weapon'&&glyphs[weapon]?weapon:(glyphs[slot]?slot:'weapon');
+  const relic=gearRelicMotif(item);
+  const hasRelic=Boolean(relic&&Object.hasOwn(glyphs,relic));
+  const image=icon(hasRelic?relic:itemShape);
+  const badge=hasRelic?itemShape:item?.rar==='set'?'light':familyMarks[item?.family];
+  if(badge){
     image.firstElementChild.setAttribute('transform','translate(0 4) scale(.8)');
     const mark=document.createElementNS(ns,'path');
-    mark.setAttribute('d',glyphs[family]);mark.setAttribute('transform','translate(14 1) scale(.38)');
+    mark.setAttribute('d',glyphs[badge]);mark.setAttribute('transform','translate(14 1) scale(.38)');
     mark.setAttribute('stroke-width','2.7');image.append(mark);
   }
   return image;

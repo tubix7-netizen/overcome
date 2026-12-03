@@ -1,36 +1,43 @@
-import {majorGraceCards} from './major-graces.js';
+import {majorGraceCards,graceLink} from './major-graces.js';
 
 // The two arts occupy the same slots throughout a journey. Training follows the slot.
 export const arts={
   sword:{
-    names:['빛살 참격','불꽃의 칼날'],
+    names:['빛살 참격','에덴의 화염검'],
     icons:['M3 18 18 4l3-1-1 4L6 20m-2-7 6 6M3 8l7-5','M4 20 17 7l4-4-2 7L8 21m-2-7 5 5m-7 3 3-3M14 5l1-3m6 13 2-2'],
     effects:['앞을 향해 초승달 모양의 검기를 날립니다. 수련하면 더 멀리 날아갑니다.','잠시 검에 불을 둘러 기본 공격과 모아치기를 강화합니다. 서리 각인을 새기면 얼음검으로 적을 냉각합니다.'],
   },
   greatsword:{
-    names:['열화 단층','화염 보루'], evolved:['철장의 균열','용광 보루'],
+    names:['열화 단층','광야의 불기둥'], evolved:['철장의 균열','밤을 밝히는 불기둥'],
     icons:['M3 20h6l3-6-2-2 5-9-1 7 4 1-5 9h8','M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5z M9 14l3-7 3 7-3 3z'],
     effects:['전방의 땅을 차례로 터뜨립니다. 수련하면 균열의 폭이 넓어집니다.','짧게 화염 방패를 펼쳐 받는 피해를 막습니다. 수련하면 보호 시간이 늘어납니다.'],
     evolution:'균열이 양옆으로 갈라지고 보루가 더 오래 유지되며 냉각을 해제합니다.',
   },
   bow:{
-    names:['소나기 화살','바람 걸음'], evolved:['백석의 부채살','백광 질주'],
+    names:['소나기 화살','독수리의 날개'], evolved:['백석의 부채살','솟아오르는 날개'],
     icons:['M4 20 20 4m-5 0h5v5M4 17l6-13M6 4h4l1 4M7 20l13-6m-4-1 4 1v4','M3 8h11c4 0 4-5 1-5M2 12h17c4 0 4 5 1 5M4 16h8c4 0 4 5 1 5'],
     effects:['물을 머금은 화살을 부채꼴로 쏩니다. 수련하면 양 끝에 화살이 추가됩니다.','대시 한 칸을 충전하고 잠시 이동이 빨라집니다. 이때 모아치기를 준비하면서도 속도가 줄지 않습니다.'],
-    evolution:'부채꼴의 양끝에 화살이 늘고 바람 걸음이 더 빠르고 오래 지속됩니다.',
+    evolution:'부채꼴의 양끝에 화살이 늘고 독수리의 날개이 더 빠르고 오래 지속됩니다.',
   },
   scales:{
-    names:['심판의 사슬','균형의 인장'], evolved:['새벽별의 사슬','쌍성의 인장'],
+    names:['심판의 사슬','선지자의 다림줄'], evolved:['새벽별의 사슬','두 겹의 다림줄'],
     icons:['M9 12l-2 2a3 3 0 0 0 4 4l3-3a3 3 0 0 0 0-4M15 12l2-2a3 3 0 0 0-4-4l-3 3a3 3 0 0 0 0 4M4 4l3 3m10 10 3 3','M12 3v18m-5 0h10M4 7h16M6 7l-4 7h8L6 7m12 0-4 7h8l-4-7'],
     effects:['번개가 가까운 적 사이를 건너며 감전을 일으킵니다. 수련하면 더 많은 표적에 닿습니다.','표적 자리에 잠시 인장을 펼쳐 그 안의 적이 걷는 속도를 낮춥니다. 표적이 없으면 발밑에 펼칩니다.'],
     evolution:'번개가 더 많은 적을 건너고 인장이 더 넓고 오래 유지됩니다.',
   },
   wand:{
-    names:['영의 부름','영의 장막'], evolved:['생명책의 호위','생명 수호진'],
+    names:['영의 부름','광야의 구름기둥'], evolved:['생명책의 호위','머무르는 구름기둥'],
     icons:['M4 19c0-4 1-8 5-10-1 4 2 4 2 7 0 3-4 4-7 3z M13 14c0-4 1-9 5-12-1 4 3 5 3 8 0 3-4 5-8 4z','M12 2l8 4v6c0 5-5 8-8 10-3-2-8-5-8-10V6z M12 7v9m-4-4h8'],
     effects:['가까운 적을 찾아 탄환을 쏘는 영을 부릅니다. 수련하면 영이 더 자주 공격합니다.','발밑에 장막을 엽니다. 안에 있으면 받는 피해가 줄고 소환한 영은 더 빨리 공격하며 오래 머뭅니다.'],
     evolution:'호위령 셋을 부르고 수호진은 더 넓게 펼쳐집니다. 수호진 안에서는 피해 감소와 영의 공격속도가 더 높습니다.',
   }
+};
+export const utilityMotifs={
+  sword:['창세기 3:24','에덴 동쪽에서 생명나무로 가는 길을 지키는 회전하는 화염검.'],
+  greatsword:['출애굽기 13:21','백성 앞에서 밤길을 밝히던 불기둥.'],
+  bow:['이사야 40:31','새 힘을 얻어 독수리처럼 날개 치며 올라가는 모습.'],
+  scales:['아모스 7:7–8','성벽 곁에서 선지자가 본 다림줄.'],
+  wand:['출애굽기 13:21','낮의 광야 길에서 백성을 인도하던 구름기둥.']
 };
 export function artNames(weapon,evolved){
   const art=arts[weapon]||arts.sword;
@@ -125,7 +132,7 @@ export const swordArtPierce=rank=>rank>=3?1:0;
 const decks={
   sword:[
     ['쌍월','검기 양옆으로 작은 초승달 두 개가 날아갑니다.'],
-    ['뜨거운 칼날','불꽃의 칼날로 강화한 베기의 위력이 높아집니다.'],
+    ['뜨거운 칼날','에덴의 화염검로 강화한 베기의 위력이 높아집니다.'],
     ['잿빛 칼끝','검기가 적중한 자리에 불꽃이 솟습니다.'],
     ['서리 칼날','검에 냉기를 두릅니다. 베기에 맞은 적은 잠시 느려집니다.'],
     ['별의 칼집','검기를 날리면 조준한 자리에 별이 떨어집니다.']],
@@ -133,20 +140,20 @@ const decks={
     ['실바늘 관통','기본 화살과 소나기 화살이 적을 꿰뚫고 다음 적에게 날아갑니다.'],
     ['갈래깃','화살이 처음 적중하면 그 자리에서 두 갈래로 갈라집니다.'],
     ['불씨촉','화살이 꽂힌 곳에 작은 불기둥이 솟습니다.'],
-    ['겨울 바람','바람 걸음을 시작할 때 가까운 적을 냉각합니다.'],
-    ['북극성 길잡이','바람 걸음이 더 오래 유지됩니다.']],
+    ['겨울 바람','독수리의 날개을 시작할 때 가까운 적을 냉각합니다.'],
+    ['북극성 길잡이','독수리의 날개이 더 오래 유지됩니다.']],
   greatsword:[
     ['측면 균열','단층 양옆에 짧은 균열이 벌어집니다.'],
-    ['꺾이지 않는 보루','화염 보루의 보호 시간이 늘어납니다.'],
+    ['꺾이지 않는 보루','광야의 불기둥의 보호 시간이 늘어납니다.'],
     ['불티 파편','단층을 열면 부채꼴로 불티 세 개가 튑니다.'],
     ['겨울 성벽','보루를 펼칠 때 주변 적을 냉각합니다.'],
     ['낙성 망치','단층을 열면 조준한 자리에 별이 떨어집니다.']],
   scales:[
     ['양극','사슬을 펼칠 때 양쪽으로 전격탄이 뻗습니다.'],
-    ['무거운 저울추','균형의 인장 안에서 적이 더 느려집니다.'],
+    ['무거운 저울추','선지자의 다림줄 안에서 적이 더 느려집니다.'],
     ['잔류 전하','사슬의 마지막 표적에 지연 폭발이 남습니다.'],
-    ['서리 저울추','균형의 인장을 펼칠 때 그 안의 적을 냉각합니다.'],
-    ['삼중 천칭','균형의 인장이 더 오래 유지됩니다.']],
+    ['서리 저울추','선지자의 다림줄을 펼칠 때 그 안의 적을 냉각합니다.'],
+    ['삼중 천칭','선지자의 다림줄이 더 오래 유지됩니다.']],
   wand:[
     ['쌍등불','영을 부를 때 좌우로 영혼불을 발사합니다.'],
     ['영의 메아리','장막 안에 있는 영이 더 자주 공격합니다.'],
@@ -292,7 +299,7 @@ function elementalForecast(run,slot,element,rank){
     const radius=utilityRadius(weapon,Math.min(4,trainingRank(run,'second')),run.evolved,second.fireRadius);
     return [weapon==='wand'?'장막 반경':'인장 반경','fire',shown(radius,'m')];
   }
-  const labels={sword:'검 강화 피해',greatsword:'보호막 지속',bow:'바람 걸음 이동 속도',wand:'장막 피해 감소',scales:'인장 감속'};
+  const labels={sword:'검 강화 피해',greatsword:'보호막 지속',bow:'독수리의 날개 이동 속도',wand:'장막 피해 감소',scales:'인장 감속'};
   const unit=weapon==='greatsword'?'초':'%p';
   const value=weapon==='greatsword'?second.fireEffect:second.fireEffect*100;
   return [labels[weapon],'fire','+'+shown(value,unit)];
@@ -346,7 +353,7 @@ export function weaponDeck(run,includeMastered=false){
       const before=switchLabel?elementNames[active.element]+' '+active.rank+'단계':
         active.rank?elementalForecast(run,slot,active.element,active.rank)[2]:'미습득';
       const description=slot&&element==='frost'&&run.weapon==='sword'?'얼음검으로 바꿔 베기에 맞은 적을 냉각합니다.':
-        slot&&element==='light'&&run.weapon==='greatsword'?'화염 보루가 더 오래 지속됩니다.':
+        slot&&element==='light'&&run.weapon==='greatsword'?'광야의 불기둥가 더 오래 지속됩니다.':
         (slot?secondForms:firstForms)[element];
       cards.push({path:path+'-'+element,rank,maxRank:maxElementRank,name:artNames(run.weapon,run.evolved)[slot]+' · '+label,
         description,switchLabel,...forecast(path,behavior,behaviorIcon,before,after)});
@@ -379,10 +386,12 @@ export function artReference(run){
   const weapon=run.weapon||'sword',art=arts[weapon]||arts.sword;
   const learned=weaponDeck(run,true).filter(card=>trainingRank(run,card.path)>0);
   const skills=artNames(weapon,run.evolved).map((name,index)=>({
-    name,description:art.effects[index],unlocked:artUnlocked(run,index),
+    name,motif:index===1?utilityMotifs[weapon]:null,description:art.effects[index],unlocked:artUnlocked(run,index),
     rank:trainingRank(run,artPaths[index]),inscriptionPower:inscriptionPower(run,index),inscriptions:[]
   }));
+  const link=graceLink(run);
   const shared=majorGraceCards(run,true).map(({name,rank,description})=>({name,rank,description}));
+  if(link)shared.push({name:link.name,description:(trainingRank(run,link.path)?'4초 이내 연계 · ':'중간보스 이상 격파 시 획득 가능 · ')+link.description+' · '+link.reference});
   for(const card of learned){
     const {path,name,description}=card,rank=trainingRank(run,path);
     if(path==='first'||path==='second')continue;

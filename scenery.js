@@ -1,5 +1,7 @@
 // Static environment dressing. Everything outside the play bounds is a continuous
 // landscape at or below the foot of the retaining wall. Use with the static GPU batch.
+import {witnessBackdrop} from './antipas-geometry.js';
+
 const TAU=Math.PI*2;
 function rng(key){
   let state=2637;
@@ -439,8 +441,9 @@ export function drawScenery(g,world){
   const village=world.kind==='village',r=rng((village?'harbour':world.church)+'/'+world.id+'/'+world.kind+'/'+(world.layoutSeed??'classic'));
   const altitude=foundation(g,world,r,village);
   if(village)villageLand(g,r,altitude,world);
+  else if(world.kind==='antipasTrial')witnessBackdrop(g,world);
   else if(world.court){
     districtHorizon(g,world,r,altitude);districtPaving(g,world,r);
   }else dungeonRuins(g,world,r,altitude);
-  if(!village)roomInlay(g,world);
+  if(!village&&world.kind!=='antipasTrial')roomInlay(g,world);
 }

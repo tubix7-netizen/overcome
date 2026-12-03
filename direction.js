@@ -5,7 +5,7 @@ const confrontation=(speaker,line,reading,actors,opening,reaction)=>({
   speaker,line,answer:reading.text,answerReference:reading.reference,actors,opening,reaction
 });
 export const confrontations={
-  ephesus:confrontation('니골라','꺼져 가는 등잔 하나가 무엇을 바꾸겠느냐?',scripture.ephesusReply,['nicolas'],'taunt','anger'),
+  ephesus:confrontation('니골라당의 그림자','꺼져 가는 등잔 하나가 무엇을 바꾸겠느냐?',scripture.ephesusReply,['nicolas'],'taunt','anger'),
   smyrna:confrontation('참소의 그림자','네가 지킨 것을 내려놓으면 이 문을 열어 주마.',scripture.smyrnaReply,['congregation'],'lure','anger'),
   pergamum:confrontation('발람과 발락','상 위에 놓인 것 하나쯤 받아도 좋지 않겠느냐?',scripture.pergamumReply,['balaam','balak'],'lure','startled'),
   thyatira:confrontation('이세벨','이 비단을 걸치면 가야 할 길을 잊게 되리라.',scripture.thyatiraReply,['jezebel'],'lure','anger'),

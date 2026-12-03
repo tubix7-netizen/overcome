@@ -154,3 +154,80 @@
   .upgrade-altar,.chronicle-book{grid-template-columns:minmax(0,1fr)}
   .altar-stone{aspect-ratio:1.35}
 }
+
+#panel[data-tone="atlas"]{--panel-accent:#9adac4;--panel-back:#14262b}
+.atlas-routes{display:flex;justify-content:center;gap:6px;margin-top:5px}
+.atlas-routes button{padding:5px 13px;border:1px solid #698987;background:#22393d;color:#d8efdf;border-radius:4px}
+.atlas-routes button[aria-pressed="true"]{color:#182724;background:#a3dcc8}
+.atlas-routes button:disabled{opacity:.45}
+.atlas-route-note{color:#c6e6da;font-size:clamp(10px,2.8cqh,14px)}
+.landmark-label.route-sign{color:#b4ffe0;border-color:#82d3b6}
+
+.kit-scripture{color:#efcc83;font-size:.85em}
+.kit-motif{color:#d0c7b7;font-style:italic}
+
+/* Mount the original character paintings in a fitted folio. The nameplate stays
+   outside the picture so long names and small screens cannot cover a face. */
+#panel.creating .panel-frame{width:min(800px,100%)}
+#panel.creating .panel-card{
+  grid-template-columns:minmax(0,.94fr) minmax(158px,1fr);
+  column-gap:clamp(12px,4.4cqw,44px);
+  background:linear-gradient(90deg,#282021 0%,#43312b 44%,#211d1c 47%,#332a27 49%,#202124 75%,#181c20);
+}
+#panel.creating .creation-preview{
+  justify-self:center;align-self:center;display:grid;grid-template-rows:minmax(0,1fr) auto;
+  width:min(100%,48cqh,285px);height:clamp(157px,64cqh,376px);min-height:0;padding:4px;
+  border:1px solid #a78862;border-radius:2px;background:#241f1d;box-shadow:0 5px 15px #0e0b0b80,inset 0 0 0 2px #49392c;
+}
+.creation-preview img{
+  position:static;min-height:0;width:100%;height:100%;object-fit:cover;object-position:50% 25%;
+}
+.creation-preview figcaption{
+  position:static;display:block;padding:clamp(3px,1.2cqh,8px) 5px;
+  border-top:1px solid #9b7954;background:#28221f;color:#f3dab2;letter-spacing:.08em;
+  font-size:clamp(13px,3.6cqh,23px);text-shadow:none;
+}
+#panel.creating #panelTitle{border-bottom-color:#a7896059;color:#f1dbc0;letter-spacing:.035em}
+.figure-choice,.creation-name input{border-radius:2px}
+.figure-choice{background:#241f1d;border-color:#7c6b5b}
+.figure-choice.selected{background:#4b3c30;border-color:#e2bd84;box-shadow:inset 0 -2px #cfac77}
+
+#panel[data-tone="calling"] .panel-card{
+  background:radial-gradient(ellipse at 50% -20%,#60493e65,transparent 67%),linear-gradient(120deg,#272323,#1a1b1f 60%,#2c2522);
+}
+.calling-card{
+  border-radius:2px;box-shadow:0 3px 8px #110e0e8f;
+  border-color:color-mix(in srgb,var(--horse-tint) 42%,#493e31);
+}
+.calling-card::after{
+  content:"";position:absolute;inset:3px;pointer-events:none;
+  border:1px solid color-mix(in srgb,var(--horse-tint) 30%,transparent);
+}
+.calling-illustration::after{
+  background:linear-gradient(0deg,#191818 0%,#241e1cf2 16%,#241e1c9c 33%,transparent 62%);
+}
+.calling-card[aria-pressed="true"]{
+  border-color:var(--horse-tint);box-shadow:inset 0 0 0 1px var(--horse-tint),0 3px 9px #0e0d0c;
+}
+.calling-card[aria-pressed="true"]::after{border-color:var(--horse-tint)}
+.calling-card[aria-pressed="true"] .calling-illustration::after{
+  background:linear-gradient(0deg,#201b17 0%,#27211aea 16%,#25201989 34%,transparent 62%);
+}
+.calling-identity{padding:2px 3px}
+.calling-detail{border-radius:1px;border-color:#8e765740;background:linear-gradient(105deg,#302824,#1c1d20)}
+
+.kit-wardrobe{background:linear-gradient(150deg,#332823,#232021 48%,#1b2021)}
+.kit-sockets{
+  grid-template-columns:minmax(33px,.82fr) minmax(66px,2.6fr) minmax(33px,.82fr);
+  grid-template-rows:repeat(3,minmax(clamp(41px,9.5cqh,64px),1fr));
+  align-items:center;
+}
+.kit-portrait{
+  align-self:stretch;border:4px double #aa8964;border-radius:2px;
+  background:#28221f;box-shadow:0 2px 8px #14100e66;
+}
+.kit-portrait img{object-position:50% 23%}
+.kit-sockets .kit-cell{height:100%;max-height:72px}
+@container(max-height:300px){
+  #panel.creating .creation-preview{width:min(100%,52cqh);height:clamp(152px,69cqh,200px)}
+}

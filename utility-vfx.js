@@ -7,10 +7,10 @@ const forms={
   frost:{sprite:'snow',body:'#78c9ff',core:'#e9ffff'},
   greatsword:{sprite:'wardPlate',body:'#ffad55',core:'#fff0c4'},
   bow:{sprite:'feather',body:'#71dcca',core:'#e8fff3'},
-  scales:{sprite:'hourglass',body:'#b790f4',core:'#f3dbff'},
-  wand:{sprite:'wardBloom',body:'#64e3ad',core:'#e9ffca'}
+  scales:{sprite:'plumb',body:'#b790f4',core:'#f3dbff'},
+  wand:{sprite:'smoke',body:'#81cdc0',core:'#ebfff7'}
 };
-const style=f=>forms[f.frost?'frost':f.kind];
+const style=f=>forms[f.frost?'frost':f.kind==='familiar'?'wand':f.kind];
 const lit=(hex,k)=>{
   const [r,g,b]=hexColor(hex);
   return packColor(r*k,g*k,b*k);
@@ -50,6 +50,37 @@ function curl(sb,x,y,z,angle,r,look,fade,side){
   sb.ribbon(vertices,widths,tints,'trail');
 }
 
+function firePillar(sb,x,z,time,fade,tall){
+  const height=tall?3.35:2.67;
+  for(let i=0;i<3;i++){
+    const turn=time*3.4+i*TAU/3,shape=[],tints=[],widths=[];
+    for(let k=0;k<=8;k++){
+      const u=k/8;
+      shape.push(point(x,.22+height*u,z,.89-.60*u,turn+u*4.9));
+      widths.push((.04+.28*Math.sin(Math.PI*u))*(1-u*.4));
+      tints.push(lit(i===2?'#ffe1a0':'#ffc260',fade*(1-u*.67)*.57));
+    }
+    sb.ribbon(shape,widths,tints,'trail');
+  }
+  sb.billboard(x,height*.46,z,1.32,'flame',lit('#f79a5d',fade*.29),.06*Math.sin(time*5),height/1.32);
+}
+
+function cloudPillar(sb,x,z,time,fade,open){
+  for(let i=0;i<6;i++){
+    const turn=i*2.40+time*.84,y=.37+i*.38,spread=.18+.24*Math.sin(i*.59);
+    const origin=point(x,y*open,z,spread,turn);
+    sb.billboard(...origin,(.53+open*.89)*(1-i*.052),'smoke',shade('#e3edea',fade*.18),turn*.13,.87);
+  }
+  sb.axial(x,open*1.22,z,0,1,0,open*1.12,.34,'ray',lit('#c7eee8',.19*fade));
+}
+
+function eagleWing(sb,origin,side,width,height,angle,color){
+  const c=Math.cos(angle),s=Math.sin(angle);
+  const [rx,ry,rz]=sb.right,[ux,uy,uz]=sb.up;
+  sb.plane(...origin,side*width*(rx*c+ux*s),side*width*(ry*c+uy*s),side*width*(rz*c+uz*s),
+    height*(ux*c-rx*s),height*(uy*c-ry*s),height*(uz*c-rz*s),'eagleWing',color);
+}
+
 export function drawUtilityCast(sb,f,t) {
   const block=f.type==='utilityBlock', look=block?forms.greatsword:style(f);
   if(!look)return;
@@ -61,8 +92,9 @@ export function drawUtilityCast(sb,f,t) {
     sb.billboard(...start,1.48+1.9*p,'spark4',lit(look.body,1.24*linger),a);
     return;
   }
-  const radius=f.kind==='wand'||f.kind==='scales'?r:1.48+(f.mounted?.35:0);
-  sb.decal(x,.187,z,.48+radius*2.07*open,'shock',lit(look.body,.62*linger));
+  const field=f.kind==='wand'||f.kind==='scales';
+  const radius=field?r:1.48+(f.mounted?.35:0);
+  sb.decal(x,.187,z,.48+radius*2.07*open,'shock',lit(look.body,(field?.41:.62)*linger));
   sb.decal(x,.169,z,radius*2.47,'glow',lit(look.body,.27*linger));
   switch(f.kind){
     case 'sword':
@@ -71,6 +103,7 @@ export function drawUtilityCast(sb,f,t) {
       sb.billboard(...edge,1.85-.63*p,f.frost?'snow':'spark8',lit(look.core,.95*linger),.3+p*.82);
       break;
     case 'greatsword':
+      firePillar(sb,x,z,p*.65,.78*linger,f.mounted);
       for(let i=0;i<6;i++){
         const a=i*TAU/6+angle, d=radius*open;
         const origin=point(x,y+.14+Math.sin(p*Math.PI)*.28,z,d,a);
@@ -80,8 +113,8 @@ export function drawUtilityCast(sb,f,t) {
       break;
     case 'bow': {
       for(const side of [-1,1]){
-        const a=angle+Math.PI*.5*side, distance=.31+2.15*open, origin=point(x,y+.38,z,distance,a);
-        sb.billboard(...origin,1.06+.92*open,'feather',lit(look.body,.48*linger),side*(.94-p*.57),1.15);
+        const origin=[x+sb.right[0]*side*(.60+.67*open),y+.46,z+sb.right[2]*side*(.60+.67*open)];
+        eagleWing(sb,origin,side,.61+.94*open,.52+.32*open,side*(.44-.50*p),lit(look.body,.77*linger));
         curl(sb,x,y,z,angle+side*.29,radius*open+.38,look,linger,side);
       }
       break;
@@ -89,9 +122,10 @@ export function drawUtilityCast(sb,f,t) {
     case 'scales':
       sb.decal(x,.194,z,r*2.21,'seal',lit(look.body,linger*.38),t*.38);
       sb.axial(x,1.7,z,0,-1,0,1.7,.82,'ray',lit(look.body,.49*linger));
-      sb.billboard(x,1.6,z,2.3-open*.98,'hourglass',lit(look.core,.84*linger),Math.PI*(1-open));
+      sb.billboard(x,1.65,z,1.13,'plumb',lit(look.core,.88*linger),.14*(1-open),2.64);
       break;
     case 'wand':
+      cloudPillar(sb,x,z,p,linger,open);
       for(let i=0;i<5;i++){
         const a=i*TAU/5+angle, d=r*open*.91;
         const [px,,pz]=point(x,0,z,d,a);
@@ -100,6 +134,27 @@ export function drawUtilityCast(sb,f,t) {
       }
       break;
   }
+}
+
+export function drawUtilityContact(sb,f) {
+  const look=style(f);
+  if(!look)return;
+  const {x,z,radius:r,angle=0}=f, age=clamp(f.progress), alpha=(1-age)**1.6;
+  if(f.kind==='sword'){
+    const mask=f.frost?'snow':'spark6';
+    sb.billboard(x,.93,z,r*(1.36+age*.74),mask,lit(look.core,.79*alpha),angle*.15);
+    sb.decal(x,.162,z,r*(1.35+.9*age),'shock',lit(look.body,.40*alpha),angle);
+    return;
+  }
+  if(f.kind==='wand'){
+    const a=angle+Math.PI,y=f.mounted?1.60:.89;
+    const origin=point(x,y,z,.58,a);
+    sb.plane(...origin,Math.cos(a)*r,0,-Math.sin(a)*r,0,r*.88,0,'wardBloom',lit(look.core,.76*alpha));
+    sb.billboard(...origin,r*1.33,'glow',lit(look.body,.30*alpha));
+    return;
+  }
+  const front=point(x,.60,z,.36+age*.29,angle);
+  sb.axial(...front,Math.sin(angle),.03,Math.cos(angle),r*.74,r*.33,'streak',lit(look.core,.75*alpha));
 }
 
 function bowWind(sb,hero,t,look,fade){
@@ -131,11 +186,14 @@ export function drawUtility(sb,hero,actors,t,time){
   if(art.kind==='sword'){
     sb.decal(x,.184,z,1.77,'halo',lit(look.body,.47*fade),-wave*1.28);
     sb.decal(x,.169,z,2.05,'glow',lit(look.body,.20*fade));
+    if(!hero.attackStage&&!hero.reducedMotion)
+      curl(sb,x,.78,z,wave*2.9,.71,look,.43*fade,1);
     return;
   }
   if(art.kind==='greatsword'){
     const r=hero.mounted?1.57:1.22, y=hero.mounted?1.48:.92;
     sb.decal(x,.185,z,r*2/.82,'ring',lit(look.core,.48*fade));
+    firePillar(sb,x,z,wave,.41*fade,hero.mounted);
     for(let i=0;i<6;i++){
       const a=i*TAU/6+wave*.32;
       const origin=point(x,y,z,r,a),width=r*.57;
@@ -154,16 +212,26 @@ export function drawUtility(sb,hero,actors,t,time){
   sb.decal(x,.173,z,r*2/.82,'ring',lit(look.body,.33*fade));
   sb.decal(x,.176,z,r*1.92,'rune',lit(look.body,.20*fade),wave*.34);
   if(art.kind==='scales'){
-    // Hourglass and inward-moving ticks identify a movement debuff from afar.
-    sb.billboard(x,1.25+.11*Math.sin(wave*2.8),z,1.30,'hourglass',lit(look.core,.66*fade));
+    // The hanging plumb line marks the center where the field checks distance.
+    sb.billboard(x,1.62,z,1.05,'plumb',lit(look.core,.69*fade),.06*Math.sin(wave*3.1),2.73);
     for(let i=0;i<8;i++){
       const a=(i+.5)*TAU/8, d=r*(.89-.49*((wave*.38+i/8)%1));
       const [px,py,pz]=point(x,.19,z,d,a);
       sb.decal(px,py,pz,.45,'chev',lit(look.core,fade*.36),a+Math.PI);
     }
+    let shown=0;
+    for(const foe of actors||[]){
+      if(!(foe.utilitySlowedUntil>time)||foe.hp<=0||shown>=8)continue;
+      const reach=foe.boss?1.6:1.05;
+      sb.decal(foe.x,.192,foe.z,reach,'halo',lit(look.core,.52*fade),-wave*.83);
+      sb.billboard(foe.x,foe.boss?.75:.47,foe.z,reach*.56,'plumb',lit(look.body,.53*fade),0,1.52);
+      shown++;
+    }
     return;
   }
-  sb.billboard(x,1.12,z,1.17,'wardBloom',lit(look.core,fade*.62),wave*.45);
+  const covered=Math.hypot(hero.x-x,hero.z-z)<=r;
+  cloudPillar(sb,x,z,wave,fade*(covered?.62:.38),1);
+  if(covered)sb.decal(hero.x,.184,hero.z,1.31,'wardBloom',lit(look.core,.36*fade),wave*.25);
   for(let i=0;i<5;i++){
     const a=i*TAU/5+wave*.32, edge=point(x,.58,z,r*.95,a);
     sb.axial(...edge,0,1,0,.46,.19,'ray',lit(look.body,.40*fade));

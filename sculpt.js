@@ -224,6 +224,7 @@ function heroPalette(a){
   if(armor){
     const [metal,light]=metalOf(look.armor);
     Object.assign(p,garb[armor],{gold:metal,goldLight:light,edge:light,metal:armor==='scout'?'#6e5238':metal});
+    if(look.armor.legend==='mantle')Object.assign(p,{cloth:'#976d8f',scarf:'#77486f',inner:'#ce9696'});
   }
   if(boots){
     p.hide=bootLeather[boots];p.wrapping=boots==='set'?'#fff4d8':'#b9ad98';p.bootTrim=metalOf(look.boots)[0];
@@ -584,10 +585,18 @@ function mantleCloth(g,p,a,t,m,dash,pose){
   const drift=.29*m+.41*dash+pose.follow*.16;
   flex(capeSurface,t,drift,curl,m,dash);
   const armor=gearKind(a.look?.armor), grade=prestige[a.look?.armor?.rar]||0;
-  const cut=armor==='scout'?[.83,.82]:armor==='warder'?[1.11,.92]:armor==='cantor'||armor==='set'?[1.16,1.15]:[1,1];
+  const mantle=a.look?.armor?.legend==='mantle';
+  const cut=mantle?[1.24,1.17]:armor==='scout'?[.83,.82]:armor==='warder'?[1.11,.92]:armor==='cantor'||armor==='set'?[1.16,1.15]:[1,1];
   node(g,[0,.44*(1-cut[1]),0],()=>{
     g.scale(cut[0]*(1+.035*grade),cut[1],1);
     g.mesh(capeSurface.positions,capeSurface.normals,capeSurface.rest.indices,p.cloth,'cloth');
+    if(mantle){
+      const edge=column=>{
+        const k=3*(capeSurface.sides+column);
+        return [capeSurface.positions[k],capeSurface.positions[k+1],capeSurface.positions[k+2]-.012];
+      };
+      for(let i=3;i<9;i++)g.beam(...edge(i),...edge(i+1),.015,'#e3b676');
+    }
   });
   const hem=.18+.11*Math.abs(curl);
   for(const side of [-1,1]){
@@ -640,6 +649,10 @@ function shieldOnBack(g,p,piece){
     if(kind==='set'||kind==='cantor'||kind==='kindler'){
       g.box(0,.05,0,.04,.02,h*1.3,light);g.box(0,.05,h*.18,w*1.1,.02,.04,familySigils[kind]);
     }else draw(g,sphere,light,0,.05,0,.05,.03,.05,'metal');
+    if(kind==='set')for(const s of [-1,1]){
+      g.beam(s*w*.30,.064,h*.32,s*w*.71,.061,h*.52,.027,'#dba770');
+      g.beam(s*w*.34,.062,h*.09,s*w*.73,.058,h*.31,.021,'#f3d18b');
+    }
     if(grade>=2){
       for(const s of [-1,1])g.beam(s*w*.56,.050,h*.47,s*w*.34,.050,-h*.46,.018,familySigils[kind]);
     }

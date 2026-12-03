@@ -1,6 +1,6 @@
 import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,nextArtUnlock,applyTrainingCard} from './arts.js';
 import {baseMana} from './combat-builds.js';
-import {majorGraceCards} from './major-graces.js';
+import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
 import {canUseQuickPotion,grantPotion,potionCount,selectedPotion} from './potions.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
@@ -103,7 +103,7 @@ export function buyUpgrade(state,id){
 }
 export function roomExperience(state,room){
   if(!room||room.growthClaimed)return 0;
-  const base={normal:9,elite:15,mid:19,boss:27}[room.kind]||0;
+  const base={normal:9,elite:15,mid:19,boss:27,antipasTrial:27}[room.kind]||0;
   const bonus=room.doorReward==='shard'||room.doorReward==='card'?roomStudyBonus:0;
   return Math.round((base+bonus)*(1+.15*rank(state,'wisdom')));
 }
@@ -136,7 +136,7 @@ export function grantRoomGrowth(state,room){
   const run=applyStartingGrowth(state);
   room.growthClaimed=true;
   grantExperience(state,total);
-  if(room.kind==='mid'||room.kind==='boss')grantBossGrace(run);
+  if(['mid','boss','antipasTrial'].includes(room.kind))grantBossGrace(run);
   const graceHeal=run.graces.reduce((v,id)=>v+(gifts.get(id)?.heal||0),0);
   const rain=room.omen==='rain'?Math.ceil(run.maxHp*.12):0;
   run.hp=Math.min(run.maxHp,run.hp+graceHeal+rain+(run.items?.includes('mannaJar')?5:0)+Math.round(3*(run.fruitPower?.faith||0)));
@@ -178,7 +178,7 @@ function giftPreview(run,gift){
     const show=n=>'+'+Math.round(n*100)+'%';
     return {target:'shared',targetLabel:'공통',behavior:'공격 피해',behaviorIcon:'focus',before:show(bonus),after:show(bonus+gift.attack)};
   }
-  if(gift.potions)return {target:'shared',targetLabel:'공통',behavior:'회복 물약 · 골드 +'+gift.gold,behaviorIcon:'heart',
+  if(gift.potions)return {target:'shared',targetLabel:'공통',behavior:'기름병 · 골드 +'+gift.gold,behaviorIcon:'heart',
     before:(run.potions||0)+'개',after:((run.potions||0)+gift.potions)+'개'};
   const recovery=(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.heal||0),0);
   return {target:'shared',targetLabel:'공통',behavior:gift.fullHeal?'즉시 완전 회복 · 전투방 회복':'전투방 회복',
@@ -201,7 +201,12 @@ export function graceOptions(state){
     deck.splice(deck.indexOf(art),1);
     choices.push({id:'art-'+art.path,art});
   };
-  if(boss&&major.length){
+  const link=boss&&graceLink(run);
+  if(link&&!trainingRank(run,link.path)){
+    const art=linkCard(link);
+    choices.push({id:'art-'+art.path,art});
+  }
+  if(boss&&major.length&&choices.length<2){
     offerArt(major,major);
     const otherRank=major.filter(card=>card.rank!==choices.at(-1).art?.rank);
     if(choices.length<2&&major.length)offerArt(otherRank.length?otherRank:major,major);

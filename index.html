@@ -9,9 +9,10 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="icon" href="./icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=pilgrimage2">
-<link rel="stylesheet" href="pilgrimage-economy.css?v=pilgrimage2">
-<link rel="stylesheet" href="journey-panels.css?v=pilgrimage2">
+<link rel="stylesheet" href="style.css?v=covenant3">
+<link rel="stylesheet" href="pilgrimage-economy.css?v=covenant3">
+<link rel="stylesheet" href="journey-panels.css?v=covenant3">
+<link rel="stylesheet" href="dialogue-stage.css?v=covenant3">
 </head>
 <body>
 <svg class="definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -92,9 +93,9 @@
 <div class="right-controls">
 <div id="actionHint" hidden></div>
 <div class="skill-pad">
-<button id="potion" class="potion-button" data-potion="heal" aria-label="회복 물약"><svg class="icon" aria-hidden="true"><use href="#ico-potion-heal"/></svg></button>
-<button id="skill1" class="skill-button" aria-label="공격 고유기"><span class="skill-art" data-weapon="sword" data-slot="0" aria-hidden="true"></span><svg class="icon skill-lock" aria-hidden="true"><use href="#ico-art-lock"/></svg></button>
-<button id="skill2" class="skill-button utility-button" aria-label="유틸기"><span class="skill-art" data-weapon="sword" data-slot="1" aria-hidden="true"></span><svg class="icon skill-lock" aria-hidden="true"><use href="#ico-art-lock"/></svg></button>
+<button id="potion" class="potion-button" data-potion="heal" aria-label="기름병"><svg class="icon" aria-hidden="true"><use href="#ico-potion-heal"/></svg></button>
+<button id="skill1" class="skill-button" aria-label="공격 고유기"><span class="skill-art" data-weapon="sword" data-slot="0" aria-hidden="true"></span><svg class="icon skill-lock" aria-hidden="true"><use href="#ico-art-lock"/></svg><svg class="skill-meter" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45" pathLength="100"/></svg></button>
+<button id="skill2" class="skill-button utility-button" aria-label="유틸기"><span class="skill-art" data-weapon="sword" data-slot="1" aria-hidden="true"></span><svg class="icon skill-lock" aria-hidden="true"><use href="#ico-art-lock"/></svg><svg class="skill-meter" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45" pathLength="100"/></svg></button>
 <button id="mount" class="mount-button" type="button" aria-pressed="false" aria-label="기마 궁극기" data-state="locked" hidden><svg class="icon" aria-hidden="true"><use href="#ico-mount"/></svg><svg class="mount-meter" viewBox="0 0 100 100" aria-hidden="true"><circle id="mountMeter" cx="50" cy="50" r="46" pathLength="100"/></svg><span id="mountLabel">봉인</span></button>
 </div>
 <div class="action-pad">
@@ -104,7 +105,7 @@
 </div>
 </div>
 </section>
-<section id="caption" hidden aria-live="polite" aria-label="대사"><span class="talk-portrait hero-portrait"><img id="captionHero" width="240" height="300" alt="" decoding="async"><img class="portrait-expression" width="240" height="300" alt="" decoding="async" hidden></span><div class="dialogue-wrap"><div id="captionSpeaker"></div><div id="captionText"></div><small id="captionReference" hidden></small></div><canvas id="captionOther" class="talk-portrait" width="240" height="300" aria-hidden="true"></canvas><img id="captionNpc" class="talk-portrait npc-portrait" width="240" height="300" alt="" decoding="async" hidden></section>
+<section id="caption" hidden aria-label="대사"><span class="talk-portrait hero-portrait" aria-hidden="true"><img id="captionHero" width="240" height="300" alt="" decoding="async"><img class="portrait-expression" width="240" height="300" alt="" decoding="async" hidden></span><div class="dialogue-wrap"><div class="caption-line" aria-live="polite"><div id="captionSpeaker"></div><div id="captionText"></div><small id="captionReference" hidden></small></div><button id="captionAdvance" type="button" hidden>닫기</button></div><canvas id="captionOther" class="talk-portrait" width="240" height="300" aria-hidden="true"></canvas><img id="captionNpc" class="talk-portrait npc-portrait" width="240" height="300" alt="" decoding="async" hidden></section>
 <button id="skip" hidden class="screen-action">건너뛰기</button>
 <div id="toast" role="status" hidden></div>
 <section id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="panelTitle"><span class="talker hero-portrait"><img id="panelHero" width="240" height="300" alt="" decoding="async"><img class="portrait-expression" width="240" height="300" alt="" decoding="async" hidden></span><canvas id="panelOther" class="talker" width="240" height="300" aria-hidden="true"></canvas><img id="panelNpc" class="talker npc-portrait" width="240" height="300" alt="" decoding="async" hidden><div class="panel-frame"><div class="panel-card">
@@ -120,41 +121,60 @@ document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='En
 <script id="wao-deployment" type="importmap">
 {
   "imports": {
-    "./arts.js": "./arts.js?v=pilgrimage2",
-    "./boss-moves.js": "./boss-moves.js?v=pilgrimage2",
-    "./church-geometry.js": "./church-geometry.js?v=pilgrimage2",
-    "./direction.js": "./direction.js?v=pilgrimage2",
-    "./effects.js": "./effects.js?v=pilgrimage2",
-    "./encounters.js": "./encounters.js?v=pilgrimage2",
-    "./major-graces.js": "./major-graces.js?v=pilgrimage2",
-    "./pilgrimage-economy.js": "./pilgrimage-economy.js?v=pilgrimage2",
-    "./sealed-chest.js": "./sealed-chest.js?v=pilgrimage2",
-    "./skill-vfx.js": "./skill-vfx.js?v=pilgrimage2",
-    "./telegraph.js": "./telegraph.js?v=pilgrimage2",
-    "./utility-vfx.js": "./utility-vfx.js?v=pilgrimage2",
-    "./vfx-atlas.js": "./vfx-atlas.js?v=pilgrimage2",
-    "./collection.js": "./collection.js?v=pilgrimage2",
-    "./combat-builds.js": "./combat-builds.js?v=pilgrimage2",
-    "./equipment.js": "./equipment.js?v=pilgrimage2",
-    "./field-enemies.js": "./field-enemies.js?v=pilgrimage2",
-    "./fight.js": "./fight.js?v=pilgrimage2",
-    "./gear-builds.js": "./gear-builds.js?v=pilgrimage2",
-    "./growth.js": "./growth.js?v=pilgrimage2",
-    "./inventory-menu.js": "./inventory-menu.js?v=pilgrimage2",
-    "./journey-panels.js": "./journey-panels.js?v=pilgrimage2",
-    "./journey.js": "./journey.js?v=pilgrimage2",
-    "./landscape.js": "./landscape.js?v=pilgrimage2",
-    "./loot.js": "./loot.js?v=pilgrimage2",
-    "./models.js": "./models.js?v=pilgrimage2",
-    "./pilgrimage-market.js": "./pilgrimage-market.js?v=pilgrimage2",
-    "./renderer.js": "./renderer.js?v=pilgrimage2",
-    "./reward-icons.js": "./reward-icons.js?v=pilgrimage2",
-    "./sculpt.js": "./sculpt.js?v=pilgrimage2",
-    "./sound.js": "./sound.js?v=pilgrimage2",
-    "./world-vfx.js": "./world-vfx.js?v=pilgrimage2",
-    "./world.js": "./world.js?v=pilgrimage2"
+    "./afterimage.js": "./afterimage.js?v=covenant3",
+    "./antipas-geometry.js": "./antipas-geometry.js?v=covenant3",
+    "./antipas-record.js": "./antipas-record.js?v=covenant3",
+    "./arts.js": "./arts.js?v=covenant3",
+    "./bazaar-art.js": "./bazaar-art.js?v=covenant3",
+    "./biblical-loot.js": "./biblical-loot.js?v=covenant3",
+    "./boss-moves.js": "./boss-moves.js?v=covenant3",
+    "./campaign.js": "./campaign.js?v=covenant3",
+    "./campaign.js?v=krv1961": "./campaign.js?v=covenant3",
+    "./church-environment.js": "./church-environment.js?v=covenant3",
+    "./church-geometry.js": "./church-geometry.js?v=covenant3",
+    "./collection.js": "./collection.js?v=covenant3",
+    "./combat-builds.js": "./combat-builds.js?v=covenant3",
+    "./dialogue-stage.js": "./dialogue-stage.js?v=covenant3",
+    "./direction.js": "./direction.js?v=covenant3",
+    "./effects.js": "./effects.js?v=covenant3",
+    "./encounters.js": "./encounters.js?v=covenant3",
+    "./equipment.js": "./equipment.js?v=covenant3",
+    "./field-enemies.js": "./field-enemies.js?v=covenant3",
+    "./fight.js": "./fight.js?v=covenant3",
+    "./first-guide.js": "./first-guide.js?v=covenant3",
+    "./gear-builds.js": "./gear-builds.js?v=covenant3",
+    "./growth.js": "./growth.js?v=covenant3",
+    "./hidden-missions.js": "./hidden-missions.js?v=covenant3",
+    "./hunt.js": "./hunt.js?v=covenant3",
+    "./inventory-menu.js": "./inventory-menu.js?v=covenant3",
+    "./item-lore.js": "./item-lore.js?v=covenant3",
+    "./journey-panels.js": "./journey-panels.js?v=covenant3",
+    "./journey.js": "./journey.js?v=covenant3",
+    "./landscape.js": "./landscape.js?v=covenant3",
+    "./loot.js": "./loot.js?v=covenant3",
+    "./major-graces.js": "./major-graces.js?v=covenant3",
+    "./models.js": "./models.js?v=covenant3",
+    "./pergamum-trial.js": "./pergamum-trial.js?v=covenant3",
+    "./pilgrimage-economy.js": "./pilgrimage-economy.js?v=covenant3",
+    "./pilgrimage-market.js": "./pilgrimage-market.js?v=covenant3",
+    "./portrait.js": "./portrait.js?v=covenant3",
+    "./potions.js": "./potions.js?v=covenant3",
+    "./renderer.js": "./renderer.js?v=covenant3",
+    "./reward-icons.js": "./reward-icons.js?v=covenant3",
+    "./scenery.js": "./scenery.js?v=covenant3",
+    "./sculpt.js": "./sculpt.js?v=covenant3",
+    "./sealed-chest.js": "./sealed-chest.js?v=covenant3",
+    "./service-route.js": "./service-route.js?v=covenant3",
+    "./skill-vfx.js": "./skill-vfx.js?v=covenant3",
+    "./sound.js": "./sound.js?v=covenant3",
+    "./telegraph.js": "./telegraph.js?v=covenant3",
+    "./treasures.js": "./treasures.js?v=covenant3",
+    "./utility-vfx.js": "./utility-vfx.js?v=covenant3",
+    "./vfx-atlas.js": "./vfx-atlas.js?v=covenant3",
+    "./world-vfx.js": "./world-vfx.js?v=covenant3",
+    "./world.js": "./world.js?v=covenant3"
   }
 }
 </script>
-<script type="module" src="./app.js?v=pilgrimage2"></script>
+<script type="module" src="./app.js?v=covenant3"></script>
 </body></html>

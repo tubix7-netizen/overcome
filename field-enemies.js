@@ -1,5 +1,19 @@
 // Profiles supply different enemies and squad compositions to generated rooms.
 export const fieldEnemies={
+  demetrius:{
+    name:'은장색 데메드리오',visual:'warden',body:[64,1.52,6.3,5.5,.95,1.78],moves:['guard','swing','rain'],
+    color:'#d0b28a',aid:true,rally:true,rain:'line',radius:1.18,sweep:.78,
+    memory:{place:'에베소의 극장',reference:'행 19:23–29',
+      account:'에베소에서 은으로 아데미의 신당 모형을 만들던 데메드리오는 바울의 가르침으로 생업이 위태롭다며 직공들을 모았습니다. 소란은 극장까지 번졌습니다.',
+      tactic:'전투에서는 망치로 박자를 찍어 가까운 호위병을 불러 모읍니다. 금빛 고리가 번지기 전에 그를 비틀거리게 하거나 호위병을 떼어 놓으세요.'}
+  },
+  elymas:{
+    name:'박수 엘루마',visual:'seer',body:[57,1.81,6.3,8.4,.98,1.58],moves:['rain','fan','bolt'],
+    color:'#b6a1eb',ranged:true,rain:'fork',radius:1.28,element:'frost',chill:true,fan:5,
+    memory:{place:'내면의 거울 · 바보(파포스)의 기억',reference:'행 13:6–12',
+      account:'구브로 섬의 바보에서 총독 서기오 바울이 말씀을 듣고자 하자 엘루마가 가로막았습니다. 내면의 거울은 그 방해의 순간을 비춥니다.',
+      tactic:'전투에서는 발밑 양옆에 갈라진 서리 표식을 새깁니다. 두 표식 사이에서 버틴 뒤 부채꼴 탄막이 날아올 때 옆으로 빠지세요.'}
+  },
   cinder_keeper:{name:'그을음 등불지기',visual:'seer',body:[48,1.44,5.6,6.6,.85,1.55],moves:['rain','bolt'],wrathMove:{pattern:'fan',reach:7.2},color:'#e4935d',ranged:true,rain:'twin',radius:1.46},
   chain_hound:{name:'쇠사슬 추격견',visual:'shade',body:[50,2.64,6.2,4.7,.60,1.36],moves:['rush','swing'],wrathMove:{pattern:'rush',reach:5.4},color:'#a9cadf',rushTime:.39,rushSpeed:12.7,chill:true},
   spring_archer:{name:'샘의 궁수',visual:'seer',body:[39,1.65,5.5,9.1,.95,1.38],moves:['fan','bolt'],wrathMove:{pattern:'rain',reach:8},color:'#a8dcb6',ranged:true,fan:5,arrow:true,rain:'twin',radius:1.35,element:'water'},
@@ -12,14 +26,14 @@ export const fieldEnemies={
   abyss_lantern:{name:'무저갱의 등불',visual:'wisp',body:[31,2.40,6,7.5,.93,1.67],moves:['circle','bolt'],color:'#c2aaff',ranged:true,fan:6}
 };
 const squads={
-  ephesus:{captain:'cinder_keeper',members:['shade','wisp','wisp','seer'],base:[5,7,8],variance:2},
+  ephesus:{elite:'demetrius',captain:'cinder_keeper',members:['shade','wisp','wisp','seer'],base:[5,7,8],variance:2},
   smyrna:{captain:'chain_hound',members:['shade','shade','wisp','warden'],base:[6,7,7],variance:2},
   pergamum:{captain:'spring_archer',members:['seer','shade','wisp','wisp'],base:[5,6,7],variance:2},
   thyatira:{captain:'furnace_keeper',members:['shade','wisp','wisp','warden'],base:[4,6,7],variance:2},
   sardis:{captain:'bell_keeper',members:['warden','wisp','wisp','shade'],base:[6,7,8],variance:2},
   philadelphia:{captain:'gate_lancer',members:['shade','warden','wisp','wisp'],base:[4,5,7],variance:2},
   laodicea:{captain:'steam_oracle',members:['seer','shade','wisp','wisp'],base:[6,6,7],variance:2},
-  inner:{captain:'mirror_echo',members:['shade','seer','wisp'],base:[4,5,7],variance:2},
+  inner:{elite:'elymas',captain:'mirror_echo',members:['shade','seer','wisp'],base:[4,5,7],variance:2},
   babylon:{captain:'gilded_guard',members:['warden','shade','wisp','seer'],base:[5,6,8],variance:2},
   spirit:{captain:'abyss_lantern',members:['seer','shade','wisp','wisp'],base:[5,7,8],variance:3}
 };
@@ -35,7 +49,8 @@ export function fieldWaves(room,area,kind,rank,difficulty,wrath=false){
     const final=wave===span-1;
     const size=profile.base[Math.min(wave,2)]+roll(profile.variance)+Number(!standard)+
       Number(difficulty!=='normal')+Number(rank>=3&&final)+Number(standard&&span===2)+Number(wrath&&final);
-    const plan=[kind==='mid'&&final?'warden':profile.captain];
+    const captain=kind==='elite'&&final&&profile.elite?profile.elite:profile.captain;
+    const plan=[kind==='mid'&&final?'warden':captain];
     if(kind==='mid'&&final||final&&rank>0||wave>0&&roll(3)===0)plan.push(profile.captain);
     if(wrath&&final)plan.push(wave%2===0?'shade':'seer');
     while(plan.length<Math.min(14,size))plan.push(profile.members[roll(profile.members.length)]);

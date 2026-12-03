@@ -71,6 +71,7 @@ function gearPlate(weapon,item,caption){
   const copy=element('span','comparison-item-copy');
   copy.append(element('small','comparison-tag',caption),element('strong','',item?item.name+(item.level>0?' +'+item.level:''):'빈 슬롯'));
   if(item)copy.append(element('small','comparison-quality',[item.rarity,item.slotName].filter(Boolean).join(' · ')));
+  if(item?.source)copy.append(element('small','comparison-quality',item.source));
   plate.append(icon,copy);
   return plate;
 }

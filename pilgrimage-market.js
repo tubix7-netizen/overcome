@@ -1,5 +1,7 @@
 import {gearIcon,relicIcon} from './reward-icons.js';
-import {campDuration,campRounds,campWindowHalf,campTarget,campHit,campBenefits} from './pilgrimage-economy.js';
+import {campColumns,campHeat,campRounds,campCanMove,campWarmth,campBenefits} from './pilgrimage-economy.js';
+import {showGearComparison} from './journey-panels.js';
+import {bazaarArt} from './bazaar-art.js';
 
 function element(tag,cls,text){
   const node=document.createElement(tag);
@@ -21,14 +23,17 @@ function offerIcon(offer,weapon){
   return relicIcon(offer.relic||supplyIcons[offer.id]);
 }
 
-export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,stockView='stock',onBuy,onSell,onBulkSell}){
+export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,stockView='stock',selection,onBuy,onSell,onBulkSell,onHunt}){
   const shop=element('section','bazaar');
   const totals=element('div','bazaar-totals');
-  const merchant=element('div','bazaar-merchant');
-  merchant.append(relicIcon('pearl'),element('p','bazaar-greeting','순례길에 맞는 장비를 골라 보게.'));
+  const caption=element('div','bazaar-merchant');
+  const merchandise=element('div','bazaar-merchant-copy');
+  if(onHunt)merchandise.append(button('bazaar-soft bazaar-hunt','수색 의뢰 ↗',onHunt));
+  caption.append(bazaarArt(),merchandise);
   const purse=element('span','bazaar-purse');
+  purse.setAttribute('aria-label','보유 골드 '+gold);
   purse.append(relicIcon('gold'),element('strong','',''+gold),element('span','','골드'));
-  totals.append(merchant,purse);shop.append(totals);
+  totals.append(caption,purse);shop.append(totals);
 
   const divider=element('div','bazaar-sides');
   const listButtons=[];
@@ -41,7 +46,7 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
     pane.append(top,list);divider.append(pane);
     return {top,list};
   };
-  const bag=side('bazaar-bag','내 가방',inventory.length+'개');
+  const bag=side('bazaar-bag','내 가방',inventory.filter(item=>!item.equipped).length+'개 판매 가능');
   const newGoods=offers.filter(item=>item.kind!=='buyback');
   const soldGoods=offers.filter(item=>item.kind==='buyback');
   const stock=side('bazaar-stock','상인의 진열대',newGoods.filter(item=>item.remaining).length+'종');
@@ -52,15 +57,25 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
   soldButton.disabled=!soldGoods.length;
   shelves.append(stockButton,soldButton);
   stock.top.after(shelves);
+  const bagShelf=element('div','bazaar-shelves bazaar-bag-shelf');
+  bagShelf.append(element('span','','판매할 장비 선택'));
+  bag.top.after(bagShelf);
+  let activeShelf='stock';
 
   function select(row){
     for(const candidate of listButtons)candidate.setAttribute('aria-pressed',String(candidate===row));
   }
-  function displayItem(row,icon,title,tag,description,changes,price,commit){
+  function displayItem(row,icon,title,tag,description,price,commit,item,changes,source){
     select(row);
     const heading=element('div','bazaar-detail-copy');
     heading.append(element('small','bazaar-tag',tag),element('h3','',title),element('p','',description));
-    if(changes?.length)heading.append(element('small','bazaar-changes','착용 시 '+changes.map(change=>typeof change==='string'?change:change.text).join(' · ')));
+    if(item&&changes){
+      const comparison=element('details','bazaar-comparison');
+      comparison.append(element('summary','','착용 시 능력치 비교'));
+      showGearComparison(comparison,{weapon,item,current:inventory.find(gear=>gear.equipped&&gear.slot===item.slot),changes});
+      heading.append(comparison);
+    }
+    if(source)heading.append(element('small','bazaar-tag',source));
     const mark=element('span','bazaar-detail-mark');
     mark.append(icon);
     detail.replaceChildren(mark,heading);
@@ -69,37 +84,50 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
       confirm.disabled=!!commit.disabled;
       detail.append(confirm);
     }
+    requestAnimationFrame(()=>{
+      if(!detail.isConnected)return;
+      const below=detail.getBoundingClientRect().bottom-root.getBoundingClientRect().bottom;
+      if(below>0)root.scrollTop+=below+6;
+    });
   }
-  function goodsRow(pane,icon,title,summary,price,rarity,handler,greater){
+  function goodsRow(pane,icon,title,summary,price,rarity,handler,{greater,equipped,count,id}={}){
     const row=button('bazaar-row','',()=>handler(row));
     row.setAttribute('aria-pressed','false');
     row.setAttribute('aria-label',[title,summary,price].join(' · '));
     row.title=title;
     row.dataset.rarity=rarity;
+    if(id)row.dataset.offer=id;
     row.toggleAttribute('data-sold',price==='매진');
     row.toggleAttribute('data-greater',!!greater);
+    row.toggleAttribute('data-equipped',!!equipped);
     const art=element('span','bazaar-row-art');art.append(icon);
-    const text=element('span','bazaar-row-copy');text.append(element('b','',title));
-    row.append(art,text,element('span','bazaar-price',price));
+    row.append(art,element('span','bazaar-price',price));
+    if(count>1)row.append(element('span','bazaar-count','×'+count));
     pane.append(row);listButtons.push(row);
     return row;
+  }
+  function fillRack(list,total){
+    for(let i=total;i<6;i++){
+      const vacant=element('span','bazaar-vacant');vacant.setAttribute('aria-hidden','true');list.append(vacant);
+    }
   }
   const sorted=[...inventory].sort((a,b)=>Number(a.equipped)-Number(b.equipped));
   for(const item of sorted){
     const title=(item.greater?'✦ ':'')+itemName(item);
     const chip=item.equipped?'착용 중':item.saleValue+' G';
     goodsRow(bag.list,gearIcon(item.slot,weapon,item),title,item.slotName+' · '+item.rarity,chip,item.rar,row=>{
-      displayItem(row,gearIcon(item.slot,weapon,item),title,item.equipped?'착용 장비':'내 가방',
-        item.description,[],item.saleValue+' 골드에 판매',item.equipped?null:{fn:()=>onSell(item.id)});
-    },item.greater);
+      displayItem(row,gearIcon(item.slot,weapon,item),title,item.rarity+' · '+item.slotName,
+        item.equipped?item.description+' · 가방에서 해제하면 판매할 수 있습니다.':item.description,
+        item.saleValue+' 골드에 판매',item.equipped?null:{fn:()=>onSell(item.id,activeShelf)},item,null,item.source);
+    },{greater:item.greater,equipped:item.equipped});
   }
-  if(!sorted.length)bag.list.append(element('p','bazaar-empty','아직 가방이 비어 있습니다.'));
+  fillRack(bag.list,sorted.length);
   const common=sorted.filter(i=>!i.equipped&&i.rar==='common');
   if(common.length>1){
     const sum=common.reduce((total,item)=>total+item.saleValue,0);
     const bulk=button('bazaar-soft','일반 장비 정리',()=>{
       displayItem(bulk,relicIcon('gold'),'미착용 일반 장비 '+common.length+'개','한꺼번에 판매',
-        common.map(itemName).join(' · '),[],sum+' 골드에 판매',{fn:()=>onBulkSell(common.map(item=>item.id))});
+        common.map(itemName).join(' · '),sum+' 골드에 판매',{fn:()=>onBulkSell(common.map(item=>item.id),activeShelf)});
     });
     bulk.setAttribute('aria-pressed','false');
     bag.top.append(bulk);listButtons.push(bulk);
@@ -109,36 +137,49 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
     const tag=rarityNames[offer.kind]+(offer.kind==='supply'?' · 재고 '+offer.remaining:'');
     const sold=!offer.remaining,full=offer.id==='bread'&&!canEat;
     const price=sold?'매진':offer.cost+' G';
-    const name=(offer.item?.greater?'✦ ':'')+offer.name;
-    goodsRow(stock.list,offerIcon(offer,weapon),name,offer.item?.rarity||tag,price,rarity,row=>{
+    const name=(offer.item?.greater?'✦ ':'')+(offer.item?itemName(offer.item):offer.name);
+    return goodsRow(stock.list,offerIcon(offer,weapon),name,offer.item?.rarity||tag,price,rarity,row=>{
       const copy=full?'현재 생명이 가득 차 있습니다.':offer.description;
-      displayItem(row,offerIcon(offer,weapon),name,tag,copy,offer.changes,
+      displayItem(row,offerIcon(offer,weapon),name,offer.item?offer.item.rarity+' · '+offer.item.slotName:tag,copy,
         sold?'매진':gold<offer.cost?'골드 부족':offer.cost+(offer.kind==='buyback'?' 골드로 되사기':' 골드로 구매'),
-        {disabled:sold||full||gold<offer.cost,fn:()=>onBuy(offer.id,offer.kind)});
-    },offer.item?.greater);
+        {disabled:sold||full||gold<offer.cost,fn:()=>onBuy(offer.id,offer.kind)},offer.item,offer.comparison||offer.changes,offer.source||offer.item?.source);
+    },{greater:offer.item?.greater,count:offer.remaining,id:offer.id});
   }
-  function displayShelf(view,note=''){
+  function displayShelf(view,restore){
+    activeShelf=view;
     stockButton.setAttribute('aria-pressed',String(view==='stock'));
     soldButton.setAttribute('aria-pressed',String(view==='buyback'));
     for(let i=listButtons.length-1;i>=0;i--)if(stock.list.contains(listButtons[i]))listButtons.splice(i,1);
     stock.list.replaceChildren();
-    for(const offer of view==='buyback'?soldGoods:newGoods)addOffer(offer);
+    const goods=view==='buyback'?soldGoods:newGoods;
+    const buttons=goods.map(addOffer);
+    fillRack(stock.list,goods.length);
     select(null);
-    const message=element('p',note?'bazaar-receipt':'bazaar-guidance',note||'가방이나 진열대에서 물건을 고르세요.');
-    if(note)message.setAttribute('role','status');
-    detail.replaceChildren(message);
+    detail.replaceChildren(element('p','bazaar-guidance','가방이나 진열대에서 물건을 고르세요.'));
+    if(restore)buttons.find(row=>row.dataset.offer===restore)?.click();
   }
-  displayShelf(stockView==='buyback'&&soldGoods.length?'buyback':'stock',receipt);
-  shop.append(divider,detail);
+  displayShelf(stockView==='buyback'&&soldGoods.length?'buyback':'stock',selection);
+  shop.append(divider);
+  if(receipt){
+    const notice=element('p','bazaar-receipt',receipt);notice.setAttribute('role','status');shop.append(notice);
+  }
+  shop.append(detail);
   root.append(shop);
 }
 
-export function showPilgrimEvent(root,event,choose){
+export function showPilgrimEvent(root,event,choose,pilgrim='순례자'){
   const ledger=element('section','encounter-ledger');
   const seal=element('div','encounter-seal');
   seal.append(relicIcon(event.icon));
   const page=element('div','encounter-page');
   page.append(element('p','encounter-description',event.description));
+  if(event.exchange){
+    const [speaker,line,reply]=event.exchange,conversation=element('div','encounter-dialogue');
+    for(const [voice,words] of [[speaker,line],[pilgrim,reply]]){
+      const turn=element('p');turn.append(element('strong','',voice),document.createTextNode(words));conversation.append(turn);
+    }
+    page.append(conversation);
+  }
   const options=element('div','encounter-options');
   if(event.choices.length>2)options.classList.add('encounter-options-three');
   for(const option of event.choices){
@@ -150,86 +191,91 @@ export function showPilgrimEvent(root,event,choose){
   page.append(options);ledger.append(seal,page);root.append(ledger);
 }
 
-export function showCamp(root,{seed,progress,maxHp,damage,onReserve,onHit,onFinish,onSound,gaugeMotion}){
+const campNames={ember:'불씨',ground:'흙길',kindling:'마른 가지',stone:'젖은 바위',brazier:'화로'};
+const campIcons={ember:'fire',kindling:'branch',stone:'clay',brazier:'lampstand'};
+export function showCamp(root,{progress,maxHp,damage,onStep,onUndo,onFinish,onSound}){
   const layout=element('section','camp');
-  const stage=element('div','camp-stage');
-  stage.setAttribute('aria-hidden','true');
-  stage.append(element('div','camp-lantern'),element('div','camp-ring'));
-  const flame=element('div','camp-fire');
-  flame.append(element('i'),element('i'),element('i'));
-  stage.append(flame,element('div','camp-log camp-log-a'),element('div','camp-log camp-log-b'));
-  const work=element('div','camp-work');
-  const status=element('div','camp-status');
-  const rounds=element('div','camp-rounds');
-  const words=element('p','camp-instructions','불씨가 금빛 구간에 닿을 때 눌러 불을 키우세요.');
-  const live=element('p','camp-result');
-  live.setAttribute('role','status');
-  const meter=element('div','camp-meter');
-  const windowEl=element('span','camp-target');
-  const needle=element('span','camp-needle');
-  meter.append(windowEl,needle);meter.setAttribute('aria-hidden','true');
-  const control=element('div','camp-controls');
-  let time=null,activeTurn=null;
-  const start=button('camp-fan','부채질 시작',()=>{
-    if(activeTurn!==null){completeRound(performance.now());return;}
-    if(progress.turns>=campRounds||!onReserve(progress.turns))return;
-    activeTurn=progress.turns++;
-    time=performance.now();
-    finish.disabled=true;
-    start.textContent='지금 눌러 부채질하기';
-    live.textContent='';
-    onSound('campStart');
-    requestAnimationFrame(pulse);
+  const crossing=element('div','camp-crossing');
+  const board=element('div','camp-board');
+  board.setAttribute('role','group');board.setAttribute('aria-label','불씨길');
+  const header=element('div','camp-status');
+  const heat=element('span','camp-heat');
+  const meter=element('span','camp-heat-banner');
+  header.append(heat,meter);
+  const instructions=element('p','camp-instructions','불씨에서 화로까지 이어 보세요. 한 칸마다 불씨 1을 쓰고, 마른 가지에서 2를 얻습니다.');
+  const tiles=progress.tiles.map((kind,id)=>{
+    const tile=button('camp-cell','',()=>move(id));
+    tile.dataset.tile=String(id);tile.dataset.kind=kind;
+    if(campIcons[kind])tile.append(relicIcon(campIcons[kind]));
+    board.append(tile);
+    return tile;
   });
-  const finish=button('camp-rest','쉬고 일어나기',()=>onFinish(activeTurn===null,'rest'));
-  const provisions=button('camp-rest camp-provision','정금 챙기기',()=>onFinish(activeTurn===null,'provision'));
-  start.addEventListener('keydown',event=>{if(event.repeat)event.preventDefault()});
-  control.append(start,finish,provisions);
-  work.append(status,rounds,words,meter,control,live);
-  layout.append(stage,work);root.append(layout);
-  if(!gaugeMotion)meter.classList.add('camp-meter-stepped');
+  crossing.append(header,board,instructions);
 
-  function describe(){
-    const rest=campBenefits(maxHp,progress.hits,'rest');
-    const supply=campBenefits(maxHp,progress.hits,'provision');
-    status.replaceChildren(element('strong','','모닥불 돌보기'));
-    finish.replaceChildren(element('strong','','쉬고 일어나기'),element('small','',Math.min(damage,rest.heal)+' 생명'+(rest.ward?' · 수호 물약':'') ));
-    provisions.replaceChildren(element('strong','','정금 챙기기'),element('small','',Math.min(damage,supply.heal)+' 생명 · 정금 '+supply.dust+'개'+(supply.ward?' · 수호 물약':'')));
-    rounds.replaceChildren(...Array.from({length:campRounds},(_,i)=>{
-      const mark=element('span','camp-round'+(i<progress.hits?' hit':i<progress.turns?' tried':''));
-      mark.setAttribute('aria-hidden','true');return mark;
-    }),element('span','camp-round-label',progress.turns+' / '+campRounds+'회'));
-    stage.style.setProperty('--camp-strength',String(.44+progress.hits*.18));
-    if(activeTurn===null&&progress.turns<campRounds){
-      const target=campTarget(seed,progress.turns);
-      windowEl.style.setProperty('--camp-window-start',((target-campWindowHalf)*100)+'%');
-      windowEl.style.setProperty('--camp-window-width',(campWindowHalf*200)+'%');
-      needle.style.left='0%';
+  const fire=element('div','camp-fire');
+  fire.setAttribute('aria-hidden','true');
+  for(let i=0;i<3;i++)fire.append(element('i'));
+  const work=element('div','camp-work');
+  const hearth=element('div','camp-hearth');
+  hearth.append(fire,element('div','camp-firewood'));
+  const live=element('p','camp-result');live.setAttribute('role','status');
+  const undo=button('camp-undo','한 걸음 되짚기',()=>{
+    const revised=onUndo();
+    if(revised){progress=revised;render()}
+  });
+  const finish=button('camp-rest','쉬고 일어나기',()=>onFinish('rest'));
+  const provisions=button('camp-rest camp-provision','정금 챙기기',()=>onFinish('provision'));
+  const control=element('div','camp-controls');control.append(finish,provisions);
+  work.append(hearth,live,control,undo);
+  layout.append(crossing,work);root.append(layout);
+
+  function move(id){
+    if(!campCanMove(progress,id))return;
+    const revised=onStep(id);
+    if(!revised)return;
+    if(revised.ready||revised.kindling>progress.kindling)onSound('campHit');
+    else onSound('step');
+    progress=revised;render();
+  }
+  let pointer=null;
+  board.addEventListener('pointerdown',event=>{
+    const tile=event.target.closest('.camp-cell');
+    if(!tile||tile.disabled||!event.isPrimary||event.button!==0)return;
+    pointer=event.pointerId;board.setPointerCapture(pointer);
+    move(Number(tile.dataset.tile));
+  });
+  board.addEventListener('pointermove',event=>{
+    if(event.pointerId!==pointer)return;
+    const tile=document.elementFromPoint(event.clientX,event.clientY)?.closest('.camp-cell');
+    if(tile&&board.contains(tile))move(Number(tile.dataset.tile));
+  });
+  board.addEventListener('lostpointercapture',()=>{pointer=null});
+
+  function render(){
+    const warmth=campWarmth(progress);
+    const rest=campBenefits(maxHp,warmth,'rest'),supply=campBenefits(maxHp,warmth,'provision');
+    const current=progress.path.at(-1);
+    const next=tiles.map((_,id)=>campCanMove(progress,id));
+    heat.replaceChildren(relicIcon('fire'),element('strong','','불씨 '+progress.heat));
+    meter.style.setProperty('--heat',(progress.heat/(campHeat+campRounds)*100)+'%');
+    for(const [id,tile] of tiles.entries()){
+      const step=progress.path.indexOf(id),kind=progress.tiles[id];
+      tile.disabled=id!==current&&!next[id];
+      tile.toggleAttribute('data-path',step>=0);
+      tile.toggleAttribute('data-current',id===current);
+      tile.toggleAttribute('data-next',next[id]);
+      tile.setAttribute('aria-label',campNames[kind]+' · '+(1+Math.floor(id/campColumns))+'행 '+(1+id%campColumns)+'열'+(id===current?' · 현재 위치':''));
     }
-    start.disabled=activeTurn===null&&progress.turns>=campRounds;
-    finish.disabled=activeTurn!==null;
-    provisions.disabled=activeTurn!==null||!supply.dust;
+    hearth.style.setProperty('--camp-strength',String((progress.ready ? .57 : .17)+warmth*.14));
+    live.textContent=progress.ready?'화로에 불을 붙였습니다. 마른 가지 '+progress.kindling+'개.':
+      next.some(Boolean)?'마른 가지 '+progress.kindling+' / '+campRounds+'개':
+      '길이 막혔습니다. 한 걸음 되짚어 다른 길을 고르세요.';
+    finish.replaceChildren(element('strong','','쉬고 일어나기'),element('small','',Math.min(damage,rest.heal)+' 생명'+(rest.ward?' · 포도주 부대':'')));
+    provisions.replaceChildren(element('strong','','정금 챙기기'),element('small','',supply.dust?Math.min(damage,supply.heal)+' 생명 · 정금 '+supply.dust+'개'+(supply.ward?' · 포도주 부대':''):'가지로 화로에 불 피우기'));
+    undo.disabled=progress.path.length<=1;
+    provisions.disabled=!supply.dust;
   }
-  function completeRound(now){
-    if(activeTurn===null||!layout.isConnected)return;
-    const turn=activeTurn;
-    const hit=campHit(seed,turn,now-time)&&onHit(turn);
-    activeTurn=null;
-    if(hit){progress.hits++;onSound('campHit')}
-    live.textContent=hit?'불씨가 번졌습니다.':'불씨를 놓쳤습니다.';
-    start.textContent=progress.turns===campRounds?'부채질 완료':'다시 부채질하기';
-    describe();
-    if(progress.turns===campRounds)finish.focus({preventScroll:true});
-  }
-  function pulse(now){
-    if(!layout.isConnected||activeTurn===null)return;
-    const ratio=(now-time)/campDuration;
-    const position=gaugeMotion?ratio:Math.round(ratio*24)/24;
-    needle.style.left=(Math.max(0,Math.min(1,position))*100)+'%';
-    if(ratio>=1)completeRound(now);
-    else requestAnimationFrame(pulse);
-  }
-  describe();
+  render();
 }
 
 export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,selected,receipt,onUpgrade,onSalvage,onReforge,onPattern}){
@@ -263,6 +309,7 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
     const copy=element('div','');
     copy.append(element('h3','',(item.greater?'✦ ':'')+itemName(item)),
       element('small','',[item.rarity,item.slotName,item.equipped?'착용 중':'가방'].join(' · ')));
+    if(item.source)copy.append(element('small','',item.source));
     title.append(copy);
     const choices=element('div','workshop-actions');
     const upgrade=offers.find(offer=>offer.id===item.id);
@@ -321,4 +368,51 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
   }
   workshop.append(resources,room,techniques);
   root.append(workshop);
+}
+
+export function showHunt(root,{weapon,offer,onCommission}){
+  const hunt=element('section','hunt-board');
+  const note=element('p','hunt-note');
+  if(offer.status==='active'||offer.status==='completed'){
+    note.textContent=offer.status==='active'
+      ?offer.family+' '+offer.slot+' 수색 중 · '+offer.total+'곳 중 '+offer.remaining+'곳 남음'
+      :offer.family+' '+offer.slot+' 수색 완료';
+    hunt.append(relicIcon('sandal'),note);
+  }else if(offer.status==='unavailable'){
+    note.textContent='이 지역에 아직 탐색할 전투방이 없습니다.';
+    hunt.append(note);
+  }else{
+    const selectors=element('div','hunt-selectors');
+    const description=element('p','hunt-family-description');
+    const badges=[];
+    const slotBadges=[];
+    let family=offer.preferred;
+    let slot=offer.slots[0].id;
+    function choose(){
+      for(const [entry,row] of badges)row.setAttribute('aria-pressed',String(entry.id===family));
+      for(const [entry,row] of slotBadges)row.setAttribute('aria-pressed',String(entry.id===slot));
+      description.textContent=offer.families.find(entry=>entry.id===family).description;
+      pay.textContent=offer.available?`의뢰 수락 · ${offer.cost} 골드`:'골드 부족 · '+offer.cost+' 골드 필요';
+    }
+    const familyGroup=element('div','hunt-family');
+    const slotGroup=element('div','hunt-slots');
+    familyGroup.setAttribute('role','group');familyGroup.setAttribute('aria-label','장비 계열');
+    slotGroup.setAttribute('role','group');slotGroup.setAttribute('aria-label','장비 부위');
+    for(const entry of offer.families){
+      const row=button('hunt-choice',entry.name,()=>{family=entry.id;choose();});
+      badges.push([entry,row]);familyGroup.append(row);
+    }
+    for(const entry of offer.slots){
+      const row=button('hunt-choice','',()=>{slot=entry.id;choose();});
+      row.append(gearIcon(entry.id,weapon),element('span','',entry.name));
+      slotBadges.push([entry,row]);slotGroup.append(row);
+    }
+    note.textContent=`지도에 표시되는 전투방 ${offer.total}곳을 정화하면 고른 계열·부위의 장비와 정금 ${offer.total+1}개를 얻습니다. 한 곳에는 정예가 있습니다.`;
+    const pay=button('hunt-pay','',()=>onCommission(family,slot));
+    pay.disabled=!offer.available;
+    selectors.append(familyGroup,description,slotGroup);
+    hunt.append(note,selectors,pay);
+    choose();
+  }
+  root.append(hunt);
 }

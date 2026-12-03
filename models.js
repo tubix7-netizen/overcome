@@ -11,6 +11,8 @@ const styles = {
   john:    {tunic:'#384c69', light:'#526b80', dark:'#2c344b', cloak:'#9e5a45', shaded:'#70423f', hair:'#d7c6a8', trim:'#e9c58d', skin:silver},
   radiant: {tunic:'#fff2cb', light:'#fff8df', dark:'#cba979', cloak:'#fff1c8', shaded:'#e3c893', hair:'#fff5dd', trim:'#ffc65b', skin:{base:'#dea56f',light:'#f2c996',shadow:'#b2835e'}},
   elder:   {tunic:'#5a6b60', light:'#86907a', dark:'#394e49', cloak:'#c2b291', shaded:'#968c72', hair:'#c7beb0', trim:'#cab781', skin:silver},
+  antipas: {tunic:'#415364', light:'#667c85', dark:'#313b49', cloak:'#f1dca5', shaded:'#bc915c', hair:'#605c62', trim:'#e0b477',
+    skin:{base:'#ab775b',light:'#cd9875',shadow:'#865e51'}},
   smith:   {tunic:'#485b63', light:'#779190', dark:'#2d4047', cloak:'#985b3b', shaded:'#704631', hair:'#473937', trim:'#c59055', skin:{base:'#b47c54',light:'#d69663',shadow:'#915d49'}},
   villager:{tunic:'#826247', light:'#ab8c66', dark:'#584e43', cloak:'#71918a', shaded:'#54716d', hair:'#43312c', trim:'#d2b779', skin},
   seer:    {tunic:'#65507e', light:'#91769d', dark:'#3c334f', cloak:'#7a668d', shaded:'#524661', hair:'#463844', trim:'#f1aa76', skin},
@@ -94,7 +96,7 @@ function beard(g,p,long){
   g.tri([-.08,1.732,.200,.08,1.732,.200,0,1.766,.216],p.hair);
 }
 function head(g,p,a){
-  const role=a.role,old=['john','elder','radiant','nicolas','balaam'].includes(role);
+  const role=a.role,old=['john','elder','radiant','nicolas','balaam','antipas'].includes(role);
   const mood=expressionPose(a.expression);
   g.taper(0,1.64,0,.09,.095,.19,p.skin.shadow,7);
   ringMesh(g,[[1.71,.071,.076,0,.036],[1.766,.143,.141,0,.026],[1.92,.194,.177],[2.045,.179,.156],[2.089,.115,.096]],p.skin.base,9);
@@ -113,17 +115,25 @@ function head(g,p,a){
   // Hair cap and tapered locks.
   g.ball(0,2.014,-.017,.199,.116,.184,p.hair);
   g.ball(0,1.914,-.099,.178,.139,.096,p.hair);
-  if(old)beard(g,p,role==='john'||role==='radiant'||role==='balaam');
+  if(old)beard(g,p,role==='john'||role==='radiant'||role==='balaam'||role==='antipas');
   if(old||role==='hero'){
     for(const s of [-1,1]){
       g.tri([s*.144,2.044,.105,s*.201,1.94,-.028,s*.172,old?1.699:1.85,.061],p.hair);
-      if(old)g.tri([s*.181,1.944,-.04,s*.144,1.743,-.148,s*.216,1.673,-.093],p.hair);
+      if(old&&role!=='antipas')g.tri([s*.181,1.944,-.04,s*.144,1.743,-.148,s*.216,1.673,-.093],p.hair);
     }
   }
   if(role==='hero'||role==='smith'){
     g.tri([-.173,1.983,.104,-.065,2.093,.13,.074,1.99,.158],p.hair);
     g.tri([-.065,2.093,.13,.097,2.067,.11,.017,1.965,.178],p.hair);
     g.beam(-.141,2.025,-.114,-.177,1.995,.067,.029,p.trim);
+  }
+  if(role==='antipas'){
+    for(const s of [-1,1]){
+      g.tri([s*.157,2.073,.064,s*.198,1.979,.034,s*.166,1.879,.108],'#a99d91');
+      g.tri([s*.102,1.802,.186,s*.118,1.739,.158,s*.031,1.667,.169],'#9e938c');
+      g.beam(s*.052,1.815,.182,s*.116,1.831,.175,.012,'#9c897c');
+    }
+    g.beam(-.122,2.061,.109,.048,2.086,.097,.027,'#b9ada0');
   }
 }
 function crown(g,p,role){
@@ -202,7 +212,7 @@ function wings(g,power){
   }
 }
 function arms(g,p,a,s,step,t){
-  const R=a.role, armed=!a.peaceful&&(R==='hero'||R==='balak'), attack=clamp(a.attack), wind=clamp(a.windup), charge=clamp(a.charge);
+  const R=a.role, armed=!a.peaceful&&(R==='hero'||R==='balak'||R==='antipas'), attack=clamp(a.attack), wind=clamp(a.windup), charge=clamp(a.charge);
   const swing=Math.sin(attack*Math.PI), reach=wind*.48+swing;
   const carryingStaff=!a.peaceful&&['nicolas','balaam','elder','seer'].includes(R)&&s===1;
   const heldBow=!a.peaceful&&R==='hero'&&a.weapon==='bow', hammer=R==='smith'&&s===1;
@@ -211,6 +221,10 @@ function arms(g,p,a,s,step,t){
     up=-.24+step*.18-wind*.97-charge*.48-reach*.82;
     elbow=-.43-charge*.45+reach*.30;spread=.21+swing*.20;
     yaw=-.22+Math.sin((attack-.3)*Math.PI)*swing*.99;
+  }
+  if(R==='antipas'&&armed&&s===1){
+    up-=wind*.36;
+    if(a.combo===3){up-=swing*.31;yaw+=swing*.30}
   }
   if(heldBow){
     up=s<0?-1.12-charge*.13:-.78-charge*.30;
@@ -232,8 +246,9 @@ function arms(g,p,a,s,step,t){
       g.taper(0,-.084,0,.114,.115,.027,p.trim,7);
     }
     node(g,s*.025,-.22,0,()=>{
-      g.beam(0,0,0,0,-.202,0,.061,R==='smith'||R==='hero'?p.skin.base:p.light);
+      g.beam(0,0,0,0,-.202,0,.061,R==='smith'||R==='hero'||R==='antipas'?p.skin.base:p.light);
       g.taper(0,-.148,0,.064,.070,.072,R==='balak'?'#a19272':p.shaded,6);
+      if(R==='antipas')g.taper(0,-.181,0,.067,.069,.043,p.cloak,7);
       g.ball(0,-.219,.006,.060,.072,.057,p.skin.base);
       node(g,0,-.229,.012,()=>{
         if(armed&&R==='hero'&&s===1&&(a.weapon==='wand'||a.weapon==='scales')){
@@ -255,7 +270,7 @@ function arms(g,p,a,s,step,t){
             }
           },.16-up-elbow-(swing*.83));
         }else if(armed&&s===1&&!heldBow){
-          node(g,0,0,0,()=>sword(g,p,a.weapon==='greatsword'||R==='balak',a.evolved),
+          node(g,0,0,0,()=>sword(g,p,a.weapon==='greatsword'||R==='balak',a.evolved||R==='antipas'),
             1.24-up-elbow-swing*1.75,0,-.14);
         }else if(heldBow&&s<0){
           node(g,0,0,0,()=>bow(g,p,a.evolved,charge),-up-elbow,0,-.16);
@@ -293,7 +308,7 @@ function humanoid(g,a,t){
   const idle=.006*(1+Math.sin(t*2.5));
   const long=['john','radiant','elder','seer','nicolas','balaam'].includes(role);
   const heavy=role==='balak';const caster=role==='seer'||role==='balaam';
-  const magnify={nicolas:1.15,balak:1.25,balaam:1.13,elder:.94,smith:1.07,seer:1.04,radiant:1.18}[role]||1;
+  const magnify={nicolas:1.15,balak:1.25,balaam:1.13,elder:.94,smith:1.07,seer:1.04,radiant:1.18,antipas:1.08}[role]||1;
   g.scale(magnify,magnify,magnify);
   if(caster&&role==='seer')g.translate(0,.095+Math.sin(t*2.3)*.044,0);
   g.translate(0,idle+Math.abs(gait)*.047-dash*.12,0);
@@ -315,6 +330,21 @@ function humanoid(g,a,t){
       const belt=role==='radiant'?p.trim:role==='hero'?'#8f6544':p.trim;
       g.beam(-.212,1.552,.157,.207,role==='radiant'?1.39:1.124,.170,.044,belt);
       if(role==='hero'){g.box(.207,1.068,.099,.108,.137,.122,'#8b684a');}
+    }
+    if(role==='antipas'){
+      // A broad unbleached sash and the bronze scroll case read from the field camera.
+      const u=[-.303,1.619,.112],v=[-.157,1.654,.198],w=[.181,1.176,.233],x=[.095,1.114,.220];
+      const fold=[-.027,1.397,.257];
+      g.tri([u,v,fold],p.cloak);g.tri([v,w,fold],p.cloak);
+      g.tri([w,x,fold],p.cloak);g.tri([x,u,fold],p.cloak);
+      g.ball(-.228,1.559,.005,.144,.083,.181,p.cloak);
+      g.beam(...u,...x,.017,p.shaded);g.beam(...v,...w,.013,p.trim);
+      g.ball(-.155,1.553,.188,.066,.063,.028,p.trim);
+      kite(g,-.155,1.553,.219,.037,.039,'#39595c');
+      g.taper(.261,.998,-.041,.075,.073,.283,'#885b49',8);
+      g.taper(.261,1.148,-.041,.082,.079,.038,p.trim,8);
+      g.taper(.261,.854,-.041,.083,.074,.035,p.trim,8);
+      g.beam(.219,1.158,.084,.265,1.078,.029,.021,p.shaded);
     }
     if(role==='balak'){
       g.ball(0,1.395,.012,.319,.176,.207,'#907757');
@@ -340,6 +370,17 @@ function humanoid(g,a,t){
     },role==='john'?.105:0,Math.sin(t*1.18)*.045*(1-m));
     arms(g,p,a,-1,gait,t);arms(g,p,a,1,-gait,t);
   },m*.080+dash*.35+clamp(a.hit)*-.06,Math.sin(atk*Math.PI)*-.34, sway*(1-m)+gait*.033+wind*.047);
+}
+function antipas(g,a,t){
+  if(a.ally&&a.hp>0){
+    // Open chevrons give his boots their own profile without a filled danger area.
+    for(const side of [-1,1]){
+      const x=.51*side,tip=.64*side,y=.117;
+      g.tri([[x,y,-.23],[tip,y,0],[x,y,.23]],'#d7c484');
+      g.tri([[x,y+.003,-.14],[tip,y+.003,0],[x,y+.003,.14]],'#f4deb1');
+    }
+  }
+  humanoid(g,a,t);
 }
 // Splintered growths keep the empowered silhouette visible during a charge.
 function wrathGrowth(g,a,t){
@@ -459,6 +500,7 @@ function drawActor(g,a,t){
       g.box(0,bob+.055,.132,.14,.06,.03,a.windup?'#ffac7c':'#c2edf4');
     }else if(a.role==='shade')drawSpectralHound(g,a,t);
     else if(a.role==='warden')drawStoneGuard(g,a,t);
+    else if(a.role==='antipas')antipas(g,a,t);
     else if(a.role==='hero'&&a.mounted)drawMountedAdventurer(g,a,t);
     else if(['hero','seer','old_self'].includes(a.role))drawAdventurer(g,a,t);
     else if(a.role==='nicolas'||a.role==='balak'||a.role==='balaam'){

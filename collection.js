@@ -1,4 +1,5 @@
 // Short world-space bursts and coin flight follow the hero independently of combat effects.
+import {drawRelicModel,gearRelicMotif} from './biblical-loot.js';
 const gold='#ffd683',cream='#fff5ce';
 export function coinsAt(anchor, amount){
   const count=Math.min(12,amount);
@@ -32,6 +33,8 @@ export function drawGear(g,drop,t){
   g.taper(drop.x,.052,drop.z,.41,.38,.069,'#463c42',8);
   // Rarity beams and seals are light, drawn in world-vfx.js.
   g.push();g.translate(drop.x,y,drop.z);g.rotateY(t*1.4);
+  const motif=gearRelicMotif(drop.gear??drop.item??drop);
+  if(motif&&drawRelicModel(g,motif)){g.pop();return}
   const trim='#ffe5b4',dark='#82605b';
   if(drop.slot==='helm'){
     g.ball(0,.04,0,.20,.23,.165,color);
@@ -52,7 +55,12 @@ export function drawGear(g,drop,t){
     g.box(0,0,.122,.14,.145,.05,trim);g.box(0,0,.15,.068,.06,.026,dark);
   }else if(drop.slot==='shield'){
     g.taper(0,-.22,0,.06,.19,.31,color,5);
-    g.box(0,.08,0,.34,.14,.115,color);g.ball(0,0,.14,.072,.072,.031,trim);
+    g.box(0,.08,0,.34,.14,.115,color);
+    g.ball(0,0,.14,.072,.072,.031,trim);
+    if(drop.rar==='set'){
+      g.beam(0,-.142,.142,0,.122,.142,.024,'#ffebbc');
+      g.beam(-.126,.035,.143,.126,.035,.143,.023,'#ffebbc');
+    }
   }else if(drop.weapon==='wand'){
     g.beam(0,-.24,0,0,.17,0,.031,dark);g.taper(0,.16,0,.05,.006,.15,color,5);
   }else if(drop.weapon==='bow'){
@@ -82,9 +90,10 @@ export function drawFieldLoot(g,drop,t){
     g.box(0,-.058,.155,.098,.025,.015,pale);
     g.box(0,-.058,.155,.025,.082,.015,pale);
   }else if(saddle){
-    const leather='#80513f',stitch='#e4a65c';
+    const leather='#806e61',stitch='#e9d3a0';
     g.box(0,.015,0,.43,.11,.24,leather);
-    g.taper(0,.102,0,.20,.16,.095,stitch,8);
+    g.taper(0,.102,0,.20,.16,.095,'#f2e7d4',8);
+    g.box(0,.032,-.105,.36,.082,.04,stitch);
     for(const side of [-1,1]){
       g.beam(side*.12,.02,-.08,side*.22,-.10,-.105,.039,stitch);
       g.beam(side*.22,-.10,-.105,side*.22,-.21,-.105,.026,leather);
@@ -98,7 +107,7 @@ export function drawFieldLoot(g,drop,t){
       g.taper(x,y,z,.105,.105,.027,gold,9);
       g.taper(x,y+.018,z,.064,.064,.013,cream,8);
     }
-  }else{
+  }else if(!drawRelicModel(g,drop.relic)){
     g.taper(0,-.079,0,.012,.17,.20,'#b3a6ea',5);
     g.taper(0,.101,0,.17,.025,.15,pale,5);
   }

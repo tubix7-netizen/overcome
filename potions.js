@@ -2,8 +2,8 @@ const wardSeconds = 5;
 const wardReduction = 35;
 
 export const potions = {
-  heal: {name:'회복 물약', description:'최대 생명의 35% 회복', stock:'potions', icon:'ico-potion-heal'},
-  ward: {name:'수호 물약', description:`전투 중 ${wardSeconds}초간 받는 피해 ${wardReduction}% 감소`,
+  heal: {name:'기름병', description:'최대 생명의 35% 회복', stock:'potions', icon:'ico-potion-heal'},
+  ward: {name:'포도주 부대', description:`전투 중 ${wardSeconds}초간 받는 피해 ${wardReduction}% 감소`,
     stock:'wardPotions', icon:'ico-potion-ward', duration:wardSeconds, damageScale:1-wardReduction/100}
 };
 

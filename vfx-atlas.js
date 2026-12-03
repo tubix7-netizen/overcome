@@ -12,7 +12,7 @@ const layout = {
   trail:[0,3,1], slash:[1,3,1], bolt:[2,3,1], fan:[3,3,1], comet:[4,3,1], tear:[5,3,1], mote:[6,3,1], lens:[7,3,1],
   seal:[0,4,2], halo:[2,4,2], sun:[4,4,2], rune:[6,4,2],
   chev:[0,6,1], lane:[1,6,1], zone:[2,6,1], warn:[3,6,1], liquid:[4,6,1], spark6:[5,6,1], bubble:[6,6,1], swirl:[7,6,1],
-  waterSheen:[0,7,1], waterRipple:[1,7,1], wardPlate:[2,7,1], hourglass:[3,7,1], wardBloom:[4,7,1]
+  waterSheen:[0,7,1], waterRipple:[1,7,1], wardPlate:[2,7,1], plumb:[3,7,1], wardBloom:[4,7,1], eagleWing:[5,7,1]
 };
 export const SPRITES = {};
 for (const [name, [c, r, span]] of Object.entries(layout)) {
@@ -290,13 +290,12 @@ function paintFunctions(out) {
       gauss(y-.18,.028)*(1-smooth(.16,.28,ax)));
     return [.58*rim+.32*rimInner+inside*(.105+.18*crest),.46*gauss(outer,.013)+.24*crest*inside,0];
   });
-  paint(out, 'hourglass', (x,y) => {
-    const ax=Math.abs(x),ay=Math.abs(y);
-    const bar=gauss(ay-.70,.049)*(1-smooth(.48,.69,ax));
-    const sides=gauss(ax-(.060+.62*ay),.047)*(1-smooth(.63,.72,ay));
-    const sand=gauss(ay-.50,.14)*(1-smooth(.03,.31,ax+.32*Math.max(0,y)));
-    const stream=gauss(x,.043)*(1-smooth(.13,.52,ay));
-    return [bar*.9+sides+sand*.63+stream*.46,bar*.6+sides*.5+stream*.3,0];
+  paint(out, 'plumb', (x,y) => {
+    const cord=gauss(x,.030)*smooth(-.04,.13,y)*(1-smooth(.80,.92,y));
+    const upper=(Math.abs(x)/.42+Math.abs(y+.27)/.45);
+    const edge=gauss(upper-1,.091),body=(1-smooth(.82,1,upper))*(x>0?.46:.20);
+    const jewel=gauss(Math.hypot(x,y-.17),.091);
+    return [cord*.87+edge+body+jewel,cord*.42+edge*.53+jewel*.71,0];
   });
   paint(out, 'wardBloom', (x,y) => {
     const a=Math.atan2(y,x), d=Math.hypot(x,y);
@@ -305,6 +304,19 @@ function paintFunctions(out) {
     const veins=Math.abs(Math.cos(2.5*a))**52*smooth(.16,.36,d)*(1-smooth(petal-.03,petal+.03,d));
     const heart=Math.exp(-34*d*d);
     return [line+.55*inner+.71*veins+.63*heart,.53*line+.64*heart,0];
+  });
+  paint(out, 'eagleWing', (x,y) => {
+    const tips=[[.86,.17],[.78,-.13],[.69,-.35],[.50,-.53],[.27,-.64],[.02,-.67],[-.22,-.61]];
+    let mantle=0,spines=0;
+    for(let i=0;i<tips.length;i++){
+      const sx=-.75+i*.058,sy=-.24+i*.10,[tx,ty]=tips[i],dx=tx-sx,dy=ty-sy,length=dx*dx+dy*dy;
+      const u=((x-sx)*dx+(y-sy)*dy)/length;
+      if(u<0||u>1)continue;
+      const cross=(x-sx-u*dx)**2+(y-sy-u*dy)**2, shape=Math.sin(Math.PI*u)**.58;
+      mantle=Math.max(mantle,gauss(Math.sqrt(cross),.075*shape+.008)*shape);
+      spines=Math.max(spines,gauss(Math.sqrt(cross),.021)*shape**1.7);
+    }
+    return [mantle,spines*.46,0];
   });
   paint(out, 'bolt', (x, y) => [gauss(y, .42)+.25*gauss(y, .9), gauss(y, .09), 0]);
   paint(out, 'slash', (x, y) => {

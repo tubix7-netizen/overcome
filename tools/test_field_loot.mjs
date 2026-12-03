@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {claimGroundLoot,groundLootObjects,queueBrokenPropLoot,spawnEnemyLoot} from '../loot.js';
-import {compareGear,equipItem,gearQuality,gearStats,reforgeGear,rollFieldGear} from '../equipment.js';
+import {celestialSaddleName,claimGroundLoot,groundLootObjects,queueBrokenPropLoot,spawnEnemyLoot} from '../loot.js';
+import {compareGear,equipItem,gearQuality,gearStats,inventoryItems,reforgeGear,rollFieldGear} from '../equipment.js';
 import {gearFamilies} from '../gear-builds.js';
 import {loadSlot,newGame,normalizeState,saveSlot,startChurch} from '../journey.js';
 import {createFight} from '../fight.js';
@@ -39,7 +39,7 @@ assert.equal(resumed.run.celestialSaddle,true);
 assert.deepEqual(spawnEnemyLoot(resumed,reloaded,incarnation,point),[]);
 const objects=groundLootObjects(resumed,reloaded);
 assert.equal(objects.length,2);
-assert(objects.find(drop=>drop.type==='fieldSaddle').label.includes('천상의 안장'));
+assert(objects.find(drop=>drop.type==='fieldSaddle').label.includes(celestialSaddleName));
 assert.equal(claimGroundLoot(resumed,reloaded,nicolasDrop.id).item.id,nicolasDrop.gear.id);
 assert.equal(claimGroundLoot(resumed,reloaded,nicolasDrop.id),null);
 assert.equal(claimGroundLoot(resumed,reloaded,saddle.id).type,'fieldSaddle');
@@ -58,7 +58,7 @@ assert.deepEqual(spawnEnemyLoot(equipped,spare,incarnation,point),[]);
 
 const groupA={role:'fallen_angel',boss:true,groupDefeated:false,rewardKey:'0/1'};
 const groupB={...groupA,groupDefeated:true,rewardKey:'0/4'};
-assert(spawnEnemyLoot(equipped,spare,groupA,point).every(d=>d.gear?.name!=='풀린 사슬의 인장'));
+assert(spawnEnemyLoot(equipped,spare,groupA,point).every(d=>d.id!=='boss:fallen_angel'));
 const [groupTrophy]=spawnEnemyLoot(equipped,spare,groupB,point);
 assert.equal(groupTrophy.gear.slot,'belt');
 assert.equal(groupTrophy.gear.family,'wayfarer');
@@ -71,11 +71,20 @@ trophyRoom.layoutSeed=seed;
 const [signature]=spawnEnemyLoot(trophy,trophyRoom,nicolas,point);
 assert.equal(signature.gear.rar,'legend');
 assert.equal(signature.gear.legend,'brazier');
-assert.equal(signature.gear.name,'니골라의 식어가는 등잔');
+assert.equal(signature.gear.name,'제사장의 수놓은 띠');
+assert.equal(claimGroundLoot(trophy,trophyRoom,signature.id).item.source,'성경 본문 · 출 28:39');
+
+const ancient=newGame();
+ancient.run.inventory=[{...signature.gear,trophy:undefined,name:'니골라의 식어가는 등잔'}];
+const restoredTrophy=inventoryItems(ancient)[0];
+assert.equal(restoredTrophy.id,signature.gear.id);
+assert.equal(restoredTrophy.legend,'brazier');
+assert.equal(restoredTrophy.name,'제사장의 수놓은 띠');
+assert.equal(restoredTrophy.inscriptionSource,'성경 본문 · 민 16:46–48');
 
 const forager=game(),ordinary={role:'shade',rewardKey:'0/3'};
 let gearDrops=0,rareDrops=0,epicDrops=0,topDrops=0,goldDrops=0,potions=0;
-for(let seed=1;seed<=6000;seed++){
+for(let seed=1;seed<=40000;seed++){
   const q={id:2,kind:'normal',layoutSeed:seed};
   forager.run.phase='combat';
   const [drop]=spawnEnemyLoot(forager,q,ordinary,point);
@@ -99,8 +108,8 @@ for(let seed=1;seed<=6000;seed++){
     assert.equal(claimGroundLoot(forager,q,reward.id),null);
   }
 }
-assert(gearDrops>260&&gearDrops<450,'regular enemies occasionally drop equipment');
-assert(rareDrops>10&&rareDrops<60&&epicDrops<12&&topDrops<4,'field equipment is overwhelmingly common');
+assert(gearDrops>2100&&gearDrops<2600,'regular enemies occasionally drop equipment');
+assert(rareDrops>40&&rareDrops<110&&epicDrops<15&&topDrops<4,'field equipment is overwhelmingly common');
 assert(goldDrops>100&&potions>0);
 const rareRoom={id:2,kind:'normal',layoutSeed:15839};
 const [loneSaddle]=spawnEnemyLoot(forager,rareRoom,ordinary,point);

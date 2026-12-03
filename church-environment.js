@@ -39,7 +39,7 @@ function siteTools(g,p,court,wrath,{rect,disk,segment,waterHole}){
     const x=fx*halfX,z=fz*halfZ;
     g.push();g.translate(x,0,z);
     const solid={
-      motion:(a,b,y,form,radius)=>details.push({x:x+a,z:z+b,y,form,radius}),
+      motion:(a,b,y,form,radius,options)=>details.push({x:x+a,z:z+b,y,form,radius,...options}),
       box:(a,b,w,d)=>rect(x+a,z+b,w,d),
       disk:(a,b,r)=>disk(x+a,z+b,r),
       line:(a,b,c,d,r)=>segment(x+a,z+b,x+c,z+d,r)
@@ -77,6 +77,12 @@ function theatre({g,p,wrath,pair,stagger}){
       const a=i*TAU/8;
       g.tri([[0,.038,0],[.79*Math.sin(a),.038,.79*Math.cos(a)],[.35*Math.sin(a+.4),.038,.35*Math.cos(a+.4)]],p.accent);
     }
+    // Brass strings on inlaid stone mark the orchestra's center.
+    const surface=.052,tone=wrath?'#6a4d58':'#bda176';
+    const crest=[[-.44,-.31],[-.25,.22],[0,.39],[.25,.22],[.44,-.31]];
+    for(let i=1;i<crest.length;i++)wallPiece(g,...crest[i-1],...crest[i],.057,.014,surface,tone);
+    wallPiece(g,-.44,-.31,.44,-.31,.07,.014,surface,tone);
+    for(const x of [-.20,0,.20])wallPiece(g,x,-.28,x,.14,.035,.014,surface,p.stone);
   });
   pair(.51,.40,solid=>{
     g.taper(0,.14,0,.98,.83,.28,p.stone,8);solid.disk(0,0,.94);
@@ -99,7 +105,7 @@ function harbour({g,p,wrath,pair,basin,stagger,halfX,halfZ,shape}){
   const fx=.54,fz=-.35+stagger,w=halfX*.31,d=halfZ*.35;
   const colors=wrath?['#392b42','#823f4a','#e79b76']:['#143645','#316e80','#95c6bd'];
   for(const side of [-1,1])basin(side*fx,fz,w,d,...colors);
-  pair(fx,fz,()=>{
+  pair(fx,fz,solid=>{
     const keel=d*.41,beam=w*.39;
     const keelCol=wrath?'#423034':'#704c38';
     for(let i=0;i<8;i++){
@@ -115,13 +121,12 @@ function harbour({g,p,wrath,pair,basin,stagger,halfX,halfZ,shape}){
     g.beam(0,-.22,0,.09,3.56,-.21,.112,keelCol);
     g.beam(-1.22,3.20,-.21,1.27,3.04,-.19,.08,p.metal);
     g.beam(0,3.41,-.21,0,.60,keel,.021,'#d1bc90');
+    for(const s of [-1,1])g.beam(.05,3.43,-.21,s*beam*.92,.56,-keel*.75,.019,'#b8a685');
     const stripes=6;
     for(let i=0;i<stripes;i++){
       const a=-1.13+i*.38,b=a+.38,hem=wrath&&(i%2===0)?2.41:1.70;
       const tint=wrath?(i%2?'#984636':'#d58d62'):(i%3?'#d4c4a1':'#538a95');
-      const p0=[a,3.16-a*.06,-.20],p1=[b,3.16-b*.06,-.20];
-      const p2=[b*.84,hem+.08*b,.38],p3=[a*.84,hem+.08*a,.38];
-      g.tri([p0,p2,p1],tint);g.tri([p0,p3,p2],tint);
+      solid.motion(0,0,3.16,'sail',0,{a,b,hem,tint});
     }
   });
   const dockX=.57,dockZ=.37,dockWidth=halfX*.21,dockDepth=halfZ*(shape%2?.35:.28);
@@ -153,6 +158,13 @@ function acropolis({g,p,wrath,pair,stagger}){
     const tip=[wrath?.48:.16,4.52,-.1];
     for(let i=0;i<4;i++)g.tri([faces[i],faces[(i+1)%4],tip],[p.stone,p.tile,'#efe5ce',p.shade][i]);
     g.box(0,1.83,.01,1.77,.19,.58,p.metal);
+    for(const s of [-1,1]){
+      // Bronze wreath and plate set into the face of the lower pedestal.
+      const x=s*.83;
+      g.taper(x,.68,1.02,.21,.16,.41,p.roof,6);
+      g.box(x,.77,1.05,.26,.12,.07,p.metal);
+      for(let i=0;i<3;i++)g.beam(x,.68+i*.063,1.10,x+s*.18,.76+i*.09,1.14,.019,p.stone);
+    }
     if(wrath){
       g.tri([[-.10,1.96,.325],[.18,2.75,.22],[.07,2.69,.245]],'#ff9765');
       g.tri([[.07,2.69,.245],[.18,2.75,.22],[.26,3.82,.078]],'#ffbb77');
@@ -182,9 +194,7 @@ function dyeworks({g,p,wrath,pair,stagger,shape}){
     for(let j=0;j<13;j++){
       const x=-1.45+j*.232,z=.10+.10*Math.sin(j*.52);
       const hem=wrath?.69+(j%4)*.18:.60+(j%3)*.048;
-      g.tri([[x,2.58,.09],[x+.21,2.58,.09],[x+.21,hem,z]],cloth[Math.floor(j/3)%3]);
-      g.tri([[x,2.58,.09],[x+.21,hem,z],[x,hem+.08,z]],cloth[Math.floor(j/3)%3]);
-      g.beam(x,hem,z,x,hem-.17,z,.023,p.metal);
+      solid.motion(x,z,2.58,'loom',.21,{hem,tint:cloth[Math.floor(j/3)%3],thread:p.metal});
     }
     g.beam(-1.54,1.22,.19,1.54,1.33,.19,.047,'#d1b48b');
   });
@@ -220,7 +230,7 @@ function rampart({g,p,wrath,pair,stagger}){
       g.beam(x,1.98-i*.22,z,x+.16,1.51-i*.20,z+.12,.08,wrath?'#934e37':'#557555');
     }
     g.beam(-.27,1.95,-.35,-.53,3.77,-.38,.074,'#705747');
-    g.tri([[-.53,3.75,-.38],[.81,3.36,-.31],[-.48,3.02,-.36]],wrath?'#ae5c45':'#c6c5ac');
+    solid.motion(-.53,-.38,3.75,'rampartPennant',1.34,{tint:wrath?'#ae5c45':'#c6c5ac'});
   });
   pair(.53,.39,solid=>{
     for(const [x,z,u,v,h] of [[-1.32,-.41,-.64,-.41,.91],[.64,-.41,1.32,-.41,.91]]){
@@ -265,7 +275,7 @@ function baths({g,p,wrath,pair,basin,stagger,halfX,halfZ}){
   for(const [i,[fx,fz,sw,sd]] of pools.entries()){
     const w=sw*halfX,d=sd*halfZ;
     for(const side of [-1,1])basin(side*fx,fz,w,d,'#365763',wrath?'#8d555e':'#548784',wrath?'#e2b0a0':'#c9d9bf',true);
-    pair(fx,fz,()=>{
+    pair(fx,fz,solid=>{
       for(const side of [-1,1]){
         g.box(side*(w/2-.10),-.05,0,.21,.24,d,'#c3bca1');
         g.box(0,-.05,side*(d/2-.10),w,.24,.21,'#c3bca1');
@@ -279,8 +289,7 @@ function baths({g,p,wrath,pair,basin,stagger,halfX,halfZ}){
       g.box(0,1.97,-d*.34,w*.94,.33,.62,p.stone);
       for(const u of [-w*.31,0,w*.31]){
         g.box(u,1.88,-d*.34+.35,.32,.22,.28,p.metal);
-        g.beam(u,1.83,-d*.34+.42,u,1.35,-d*.34+.64,.040,wrath?'#d38a83':'#a1c8b8');
-        g.beam(u,1.35,-d*.34+.64,u,-.29,-d*.34+.74,.029,wrath?'#ab6977':'#86b8b2');
+        solid.motion(u,-d*.34+.42,1.83,'outfall',.11,{tint:wrath?'#cb8c89':'#a1c8b8',shade:wrath?'#ab6977':'#7da5a7'});
       }
     });
   }
@@ -344,12 +353,42 @@ export function buildChurch(design,g,p,court,wrath,tools){
   return local.details;
 }
 
-export function animateChurch(g,details,t,wrath){
-  if(!wrath)return;
-  for(const {x,z,y,form} of details){
+export function animateChurch(g,details,t,wrath,reduce=false){
+  for(const detail of details){
+    const {x,z,y,form,radius:r,tint}=detail;
     if(form==='dye')continue;
     if(g.inView&&!g.inView(x,z,2.6,y))continue;
-    const phase=t+.3*x+.17*z;
+    const phase=(reduce?0:t)+.3*x+.17*z;
+    if(form==='sail'){
+      const {a,b,hem}=detail;
+      const point=(u,h)=>[x+u*(h?.84:1),h?hem+.08*u:y-u*.06,z+(h?.36+.14*Math.sin(phase*2.1+u*.87):-.20)];
+      g.tri([point(a,false),point(b,true),point(b,false)],tint);
+      g.tri([point(a,false),point(a,true),point(b,true)],tint);
+      continue;
+    }
+    if(form==='loom'){
+      const {hem,thread}=detail;
+      const sway=Math.sin(phase*2.5+x*.67)*.085;
+      const a=[x,y,z-.05],b=[x+r,y,z-.05],c=[x+r+sway,hem,z+sway],d=[x+sway,hem+.08,z+sway];
+      g.tri([a,b,c],tint);g.tri([a,c,d],tint);
+      g.tri([d,[x+sway+.028,hem+.079,z+sway],[x+sway+.013,hem-.11,z+sway]],thread);
+      continue;
+    }
+    if(form==='rampartPennant'){
+      const tip=[x+r,y-.39+.08*Math.sin(phase*3),z+.19*Math.sin(phase*3)];
+      g.tri([[x,y,z],tip,[x+.091,y-.735,z+.04]],tint);
+      continue;
+    }
+    if(form==='outfall'){
+      const fall=[[x,y,z],[x+.018,1.37,z+.24],[x-.012,-.34,z+.34]];
+      for(let i=1;i<fall.length;i++){
+        const [u,h,v]=fall[i-1],[a,b,c]=fall[i],width=r*(1+.14*Math.sin(phase*10+i*2.2));
+        g.tri([[u-width,h,v],[u+width,h,v],[a-width*.65,b,c]],tint);
+        g.tri([[a-width*.65,b,c],[u+width,h,v],[a+width*.65,b,c]],detail.shade);
+      }
+      continue;
+    }
+    if(!wrath||reduce)continue;
     for(let i=0;i<4;i++){
       const f=((phase*.57+i/4)%1+1)%1,a=i*2.4+f*1.7;
       const falling=form==='chips',u=x+Math.sin(a)*(.13+.31*f),v=z+Math.cos(a)*.30;

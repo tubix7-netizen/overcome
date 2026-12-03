@@ -2,10 +2,13 @@ import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, EVOLUTION, PROMISES, wea
 import { applyStartingGrowth, grantRoomGrowth, rollOmen } from './growth.js';
 import { grantPotion, roomPotion } from './potions.js';
 import {grantEventGear} from './equipment.js';
+import {awardAntipasVictory} from './antipas-record.js';
 import {sanitizeFieldLoot} from './loot.js';
 import {drawRelic,relics} from './treasures.js';
 import {roomRandom} from './pilgrimage-economy.js';
-import { awardAmbush, chooseEncounter, encounterDetails, encounterIds, encounterOptions } from './encounters.js';
+import {recordHuntClear,sanitizeHunt} from './hunt.js';
+import {antipasComplete} from './antipas-record.js';
+import { awardAmbush, chooseEncounter, committedEncounterChoice, encounterDetails, encounterIds, encounterOptions } from './encounters.js';
 export { PROMISES };
 
 const hpGifts = {fruit:10,crown:15,white_robe:12,pillar:18,new_person:15};
@@ -13,11 +16,13 @@ const powerGifts = {seal:3,throne:5};
 const allGifts = new Set(Object.values(PROMISES).flat().map(g => g.id));
 const sumGifts = (promises, values) => promises.reduce((n,id) => n+(values[id] || 0),0);
 const validPhases = new Set(['hub','map','combat','reward','class','complete','defeat']);
-const validKinds = new Set(['entry','normal','elite','mid','rest','treasure','shop','workshop','event','boss']);
+const validKinds = new Set(['entry','normal','elite','mid','rest','treasure','shop','workshop','event','boss','antipasTrial']);
 const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const clampInt = (n, min, max, fallback=min) => Number.isFinite(n) ? Math.max(min,Math.min(max,Math.floor(n))) : fallback;
 
-const combatKinds = new Set(['normal', 'elite', 'mid', 'boss']);
+const combatKinds = new Set(['normal', 'elite', 'mid', 'boss','antipasTrial']);
+const antipasId=16;
+const cardinalExits=[[1,0],[-1,0],[0,1],[0,-1]];
 const ownsSaddle=run=>run.celestialSaddle===true||(!Object.hasOwn(run,'celestialSaddle')&&
   new Set((Array.isArray(run.clearedChurches)?run.clearedChurches:[]).filter(id=>CHURCH_IDS.includes(id))).size>=5);
 const slotKeys = new Map([1, 2, 3].map(n => [n, 'wao.pilgrimage.slot.' + n]));
@@ -113,6 +118,69 @@ function adjacent(id) {
 function seeded(seed) {
   let value=seed;
   return () => ((value=(Math.imul(value,1664525)+1013904223)>>>0)/4294967296);
+}
+
+function unusedExit(room,dx,dz){
+  if(room.id===0&&dz===1)return false;
+  const x=room.id%4+dx,y=Math.floor(room.id/4)-dz;
+  return x<0||x>3||y<0||y>3||!room.neighbors.includes(x+y*4);
+}
+
+function validAntipasPassage(map,passage){
+  const host=map.rooms.find(room=>room.id===passage?.host&&room.id!==antipasId&&room.kind!=='boss');
+  return !!host&&cardinalExits.some(([dx,dz])=>passage.dx===dx&&passage.dz===dz&&unusedExit(host,dx,dz));
+}
+
+function initializeAntipas(map){
+  if(validAntipasPassage(map,map.antipas)){
+    const {host,dx,dz}=map.antipas;
+    map.antipas={host,dx,dz,discovered:map.rooms.some(room=>room.id===antipasId)};
+    return;
+  }
+  const options=map.rooms.filter(room=>room.kind!=='boss').flatMap(room=>
+    cardinalExits.filter(([dx,dz])=>unusedExit(room,dx,dz)).map(([dx,dz])=>({host:room.id,dx,dz,kind:room.kind})));
+  const normal=options.filter(option=>option.kind==='normal');
+  const choices=normal.length?normal:options;
+  const seed=roomRandom(map.seed,'antipas memorial passage');
+  const {host,dx,dz}=choices[Math.floor(seed()*choices.length)];
+  map.antipas={host,dx,dz,discovered:false};
+}
+
+function retireAntipas(state){
+  const map=state.run.map,passage=map?.antipas;
+  if(!passage||!antipasComplete(state)||map.current===antipasId)return;
+  const host=map.rooms.find(room=>room.id===passage.host);
+  if(host)host.neighbors=host.neighbors.filter(id=>id!==antipasId);
+  map.rooms=map.rooms.filter(room=>room.id!==antipasId);
+  if(map.checkpoint===antipasId)map.checkpoint=host?.id??0;
+  delete map.antipas;
+}
+
+function antipasPosition(passage){
+  // The side passage uses a short dotted spur rather than taking a campaign room's grid square.
+  return {x:passage.host%4+passage.dx*.46,y:Math.floor(passage.host/4)-passage.dz*.46};
+}
+
+export function antipasExit(map,from,to){
+  const passage=map?.antipas;
+  if(!passage?.discovered)return null;
+  const {host,dx,dz}=passage;
+  if(from===host&&to===antipasId)return {dx,dz};
+  if(from===antipasId&&to===host)return {dx:-dx||0,dz:-dz||0};
+  return null;
+}
+
+export function discoverAntipas(state){
+  const run=state.run,map=run.map,passage=map?.antipas;
+  if(run.church!=='pergamum'||run.phase!=='map'||antipasComplete(state)||!passage||passage.discovered||map.current!==passage.host)return null;
+  const host=currentRoom(run);
+  if(!host?.cleared)return null;
+  const random=roomRandom(map.seed,'antipas memorial court');
+  const room={id:antipasId,...antipasPosition(passage),kind:'antipasTrial',cleared:false,neighbors:[host.id],
+    layoutSeed:Math.floor(random()*0x100000000),shapeIndex:2,decorVariant:0};
+  passage.discovered=true;
+  host.neighbors.push(room.id);map.rooms.push(room);
+  return room;
 }
 
 // Two opening routes rejoin before the seal. The remaining branches hold optional rooms.
@@ -217,6 +285,7 @@ export function startChurch(state, church, random = Math.random) {
   run.entryLoadout=JSON.parse(JSON.stringify(run));
   run.church=church;
   run.map=makeMap(run.clearedChurches.length,seed===run.lastChurchSeed?(seed+1)>>>0:seed);
+  if(church==='pergamum'&&!antipasComplete(state))initializeAntipas(run.map);
   run.phase = 'map';
   return true;
 }
@@ -243,30 +312,32 @@ export function availableRooms(state) {
   const current = currentRoom(run);
   if (!current || run.phase !== 'map') return [];
   const {locked}=bossSealStatus(state);
-  return run.map.rooms.filter(room => current.neighbors.includes(room.id)&&(!locked||room.kind!=='boss'));
+  const complete=antipasComplete(state);
+  return run.map.rooms.filter(room => current.neighbors.includes(room.id)&&(!locked||room.kind!=='boss')&&(!complete||room.id!==antipasId));
 }
 
 export function clearedTravel(state,id){
   const run=state.run,m=run.map;
   if(run.phase!=='map'||!m||m.current===id)return false;
+  if(antipasComplete(state)&&(id===antipasId||m.current===antipasId&&id!==m.antipas?.host))return false;
   const byId=new Map(m.rooms.filter(q=>q.cleared&&q.event?.status!=='active').map(q=>[q.id,q]));
   if(!byId.has(id)||!byId.has(m.current))return false;
   const seen=new Set([m.current]);
   for(const at of seen){
-    if(at===id){m.current=m.checkpoint=id;return true}
+    if(at===id){m.current=m.checkpoint=id;retireAntipas(state);return true}
     for(const next of byId.get(at).neighbors)if(byId.has(next))seen.add(next);
   }
   return false;
 }
 export function eventOptions(state) {
-  const run=state.run;
-  return run.phase==='map' ? encounterOptions(run,currentRoom(run)?.event) : null;
+  const run=state.run,room=currentRoom(run);
+  return run.phase==='map' ? encounterOptions(run,room?.event,room?.layoutSeed??run.map?.seed) : null;
 }
 
 export function resolveEvent(state,choice) {
   const run=state.run;
   if(run.phase!=='map')return null;
-  const room=currentRoom(run),result=chooseEncounter(run,room?.event,choice);
+  const room=currentRoom(run),result=chooseEncounter(run,room?.event,choice,room?.layoutSeed??run.map?.seed);
   if(!result)return null;
   if(result.gear){
     const gear=typeof result.gear==='string'?{quality:result.gear}:result.gear;
@@ -286,6 +357,7 @@ export function visitRoom(state, id) {
   const next = availableRooms(state).find(room => room.id === id);
   if (!next) return false;
   run.map.current = id;
+  retireAntipas(state);
   if (!next.cleared && combatKinds.has(next.kind)) {
     run.phase = 'combat';
     return true;
@@ -324,6 +396,8 @@ export function clearRoom(state, remainingHp) {
   if(room.doorReward==='talent')run.talentCache=(run.talentCache||0)+2;
   if(room.doorReward==='potion')grantPotion(run,roomPotion(room));
   if(room.doorReward==='gold')room.goldDrop=(room.goldDrop||0)+32;
+  if(room.kind==='antipasTrial')awardAntipasVictory(state,room);
+  recordHuntClear(state,room);
   if (['elite', 'mid', 'boss'].includes(room.kind)) run.wings = true;
   run.phase = room.kind === 'boss' ? 'reward' : 'map';
   return true;
@@ -432,13 +506,19 @@ export function upgrade(state) {
 }
 
 // Saved games can contain an interrupted fight from an older client. Restore the last safe room.
-function validMap(map) {
-  if (!record(map) || !Array.isArray(map.rooms) || map.rooms.length < 2 || map.rooms.length > 16) return false;
+function validMap(map,church) {
+  if (!record(map) || !Array.isArray(map.rooms) || map.rooms.length < 2 || map.rooms.length > antipasId+1) return false;
   const cells = new Set();
   for (const room of map.rooms) {
-    if (!record(room) || !Number.isInteger(room.id) || room.id < 0 || room.id >= 16 || cells.has(room.id)
+    if (!record(room) || !Number.isInteger(room.id) || room.id < 0 || room.id > antipasId || cells.has(room.id)
        || !validKinds.has(room.kind) || !Array.isArray(room.neighbors)) return false;
+    if((room.id===antipasId)!==(room.kind==='antipasTrial'))return false;
     cells.add(room.id);
+  }
+  if(cells.has(antipasId)){
+    const secret=map.rooms.find(room=>room.id===antipasId),passage=map.antipas;
+    if(church!=='pergamum'||passage?.discovered!==true||!validAntipasPassage(map,passage)||
+      secret.neighbors.length!==1||secret.neighbors[0]!==passage.host)return false;
   }
   if (!cells.has(0) || !cells.has(15) || !cells.has(map.current) || !cells.has(map.checkpoint ?? 0)) return false;
   if (!map.rooms.some(q=>q.id===0&&q.kind==='entry') || !map.rooms.some(q=>q.id===15&&q.kind==='boss')) return false;
@@ -446,7 +526,7 @@ function validMap(map) {
   const seen = new Set([0]), queue = [0];
   for (const id of queue) {
     for (const n of byId.get(id).neighbors) {
-      if (!cells.has(n) || !adjacent(id).includes(n) || !byId.get(n).neighbors.includes(id)) return false;
+      if (!cells.has(n) || (!antipasExit(map,id,n)&&!adjacent(id).includes(n)) || !byId.get(n).neighbors.includes(id)) return false;
       if (!seen.has(n)) {seen.add(n); queue.push(n);}
     }
   }
@@ -491,20 +571,26 @@ export function normalizeState(raw) {
     run.ending=null;run.endingSeen=false;
   }
   if (['map','reward','combat'].includes(run.phase)) {
-    if (!Object.hasOwn(CAMPAIGN,run.church) || !validMap(run.map)) return null;
+    if (!Object.hasOwn(CAMPAIGN,run.church) || !validMap(run.map,run.church)) return null;
     run.map={...run.map,checkpoint:run.map.checkpoint??0,rooms:run.map.rooms.map(q=>{
-      const room={...q,x:q.id%4,y:Math.floor(q.id/4)};
+      const at=q.id===antipasId?antipasPosition(run.map.antipas):{x:q.id%4,y:Math.floor(q.id/4)};
+      const room={...q,...at};
       if (!Number.isSafeInteger(room.layoutSeed) || room.layoutSeed<0 || room.layoutSeed>0xffffffff) delete room.layoutSeed;
       sanitizeFieldLoot(room);
       if (room.kind==='event') {
         const id=encounterDetails(q.event?.id)?q.event.id:'lamp';
-        const committed=encounterDetails(id).choices.find(choice=>choice.battle&&choice.id===q.event?.committed)?.id;
+        const committed=committedEncounterChoice(id,q.event?.committed);
         room.event={id,status:q.event?.status==='spent'?'spent':'ready',...(committed?{committed}:{})};
       } else delete room.event;
       return room;
     })};
+    if(run.church==='pergamum'){
+      if(!antipasComplete(state))initializeAntipas(run.map);
+    }else delete run.map.antipas;
+    sanitizeHunt(run.map);
     if (!run.map.rooms.some(q=>q.id===run.map.sealRoomId&&q.kind==='elite')) delete run.map.sealRoomId;
     if (run.phase==='combat') {run.map.current=run.map.checkpoint;run.phase='map';}
+    retireAntipas(state);
     if (run.phase==='reward' && !run.map.rooms.some(q=>q.id===run.map.current&&q.kind==='boss'&&q.cleared)) return null;
     run.visitingVillage=false;
     // Old saves have no entry inventory. Protect what was already saved on migration.

@@ -27,7 +27,7 @@ for(let draft=0;draft<2;draft++){
 }
 assert.equal(game.run.bossGracePending,0);
 const learned=artReference(game.run).shared;
-assert.equal(learned.length,2);
+assert.equal(learned.length,3); // Two base awakenings and their discoverable boss link.
 saveSlot(1,game);
 assert.deepEqual(artReference(loadSlot(1).run).shared,learned);
 assert(graceOptions(game).filter(({art})=>art?.major).every(({art})=>art.rank===2));

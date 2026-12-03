@@ -157,4 +157,53 @@ assert(!fixture('sword',{mountUnlocked:true,mountCharge:100}).fight.activateMoun
   }
   assert.equal(listed.size,10);
 }
+for(const [church,role] of [['ephesus','demetrius'],['inner','elymas']]){
+  const offers=[],room={...arena,id:0,layoutSeed:7};
+  for(const difficulty of ['normal','hard','truth']){
+    const waves=fieldWaves(room,church,'elite',4,difficulty);
+    assert.equal(waves.at(-1)[0],role);
+    assert.equal(waves.flat().filter(id=>id===role).length,1);
+    assert(!fieldWaves(room,church,'normal',4,difficulty).flat().includes(role));
+  }
+  const {fight,hero}=fixture('sword',{hp:2000,maxHp:2000},{room,church,kind:'elite',onEncounter:event=>offers.push(event)});
+  for(let n=0;n<600&&!fight.elite;n++){
+    for(const actor of fight.actors)if(actor!==hero)actor.hp=0;
+    tick(fight);
+  }
+  const captain=fight.elite;
+  assert.equal(captain?.role,role);
+  assert.equal(offers.length,1);
+  assert.equal(offers[0].speaker,captain.variantName);
+  assert(offers[0].line.includes(captain.profile.memory.reference));
+  const guards=fight.actors.filter(actor=>actor!==captain&&actor!==hero&&actor.hp>0);
+  for(const [i,guard] of guards.entries()){
+    guard.recover=99;guard.x=i<3?2+i:15+i;guard.z=4;
+  }
+  captain.x=0;captain.z=4;captain.recover=0;
+  tick(fight);
+  if(role==='demetrius'){
+    assert.equal(captain.pattern,'guard');
+    tick(fight,60);
+    assert.equal(guards.filter(a=>a.rallyUntil>0).length,2);
+    assert(guards[0].ward);
+    assert(guards[0].rallyUntil&&guards[1].rallyUntil);
+    assert(!guards[3].rallyUntil,'distant guards cannot receive his rally');
+  }else{
+    assert.equal(captain.pattern,'rain');
+    assert.equal(captain.blastSites.length,2);
+    const targets=captain.blastSites;
+    assert(targets.every(p=>Math.hypot(p.x-hero.x,p.z-hero.z)>captain.profile.radius));
+    assert(fight.fx.filter(f=>f.type==='dangerZone').length>=2);
+    const before=hero.hp;
+    tick(fight,60);
+    assert.equal(hero.hp,before,'the unmarked middle of the fork is safe');
+    captain.actions=0;captain.recover=0;
+    tick(fight);
+    const mark=captain.blastSites[0];
+    hero.x=mark.x;hero.z=mark.z;
+    tick(fight,60);
+    assert(hero.hp<before&&hero.chill>0,'entering the marked fork takes frost damage');
+  }
+}
+console.log('Two referenced biblical elite encounters and their distinct field tactics passed.');
 console.log('Mana commitment, four timed ultimates, combat-earned charge, three draft disciplines, and ten distinct seeded encounter types passed.');

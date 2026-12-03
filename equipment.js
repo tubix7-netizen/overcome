@@ -1,5 +1,6 @@
 import {legends,relics,drawRelic} from './treasures.js';
-import {grantPotion} from './potions.js';
+import {grantPotion,potions} from './potions.js';
+import {equipmentLore,familyLore,setLore,sourceNote,supplyLore,trophyFromName,trophyLore} from './item-lore.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {gearFamilies,preferredFamily,familyStats,familyAmount,familyValue,fullChargeSeconds,bladeReach,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {baseMana} from './combat-builds.js';
@@ -25,13 +26,14 @@ const greaterBonus=1.5;
 const buybackLimit=8;
 // Cumulative odds are expressed from the rarest result upward.
 const gearOdds={
-  field:[.0002,.001,.01,.11],
-  marked:[.0006,.0025,.029,.24],
-  elite:[.001,.004,.038,.27],
-  mid:[.0012,.006,.057,.34],
-  boss:[.002,.015,.075,.40],
-  treasure:[.001,.004,.04,.29],
-  vendor:[.0002,.001,.015,.19]
+  field:[.00003,.00015,.0025,.035],
+  marked:[.0002,.0008,.009,.09],
+  elite:[.0003,.0012,.014,.12],
+  mid:[.0006,.0024,.024,.16],
+  boss:[.001,.005,.042,.22],
+  treasure:[.0003,.0015,.014,.12],
+  vendor:[.0001,.0005,.006,.07],
+  hunt:[0,.005,.030,.20]
 };
 export function gearQuality(source,roll,tribulation=0){
   const odds=gearOdds[source]||gearOdds.field;
@@ -60,7 +62,8 @@ function makeItem(run,r,quality,familyId,availableSlots=Object.keys(slots),great
   }else{
     item.family=familyId||rollFamily(run.weapon,r);
     const family=gearFamilies[item.family];
-    item.name=family.name+'의 '+rarity[tier][4]+' '+(slot==='weapon'?(weaponName[run.weapon]||'검'):slots[slot][0]);
+    if(slot==='weapon')item.motifWeapon=Object.hasOwn(weaponName,run.weapon)?run.weapon:'sword';
+    item.name=family.name+' · '+gearMotif(item)[0];
     const keys=[slot==='weapon'?family.primary:slots[slot][1]];
     if(slot==='armor')keys.push('hp');
     for(let i=0;i<rarity[tier][2];i++)keys.push(choose(family.pool.filter(k=>!keys.includes(k)),r));
@@ -79,6 +82,22 @@ function makeItem(run,r,quality,familyId,availableSlots=Object.keys(slots),great
     }
   }
   return item;
+}
+function gearMotif(item){
+  return item.slot==='weapon'?(equipmentLore.weapon[item.motifWeapon]||equipmentLore.weapon.sword):equipmentLore[item.slot];
+}
+function restoreGearLore(item,run){
+  const trophy=Object.hasOwn(trophyLore,item.trophy)?item.trophy:trophyFromName(item.name);
+  if(trophy){
+    item.trophy=trophy;item.name=trophyLore[trophy][0];return;
+  }
+  delete item.trophy;
+  if(item.slot==='weapon'&&!Object.hasOwn(weaponName,item.motifWeapon)){
+    item.motifWeapon=Object.entries(weaponName).find(([,name])=>item.name.endsWith(' '+name))?.[0]||run.weapon;
+  }
+  const family=gearFamilies[item.family];
+  if(item.legend&&legends[item.legend]&&item.name.endsWith(' · '+gearSlotNames[item.slot]))item.name=legends[item.legend][0]+' · '+gearSlotNames[item.slot];
+  else if(family&&(item.name.startsWith(family.name+'의 '+rarity[item.rar][4]+' ')||item.name.startsWith(family.name+' · ')))item.name=family.name+' · '+gearMotif(item)[0];
 }
 export function validGearItem(i){return i && typeof i.id==='string' && typeof i.name==='string' && Object.hasOwn(slots,i.slot) && Object.hasOwn(rarity,i.rar) && Array.isArray(i.aff) && i.aff.every(a=>a&&Object.hasOwn(attributes,a.k)&&Number.isFinite(a.v)&&a.v>=0);}
 // Old ranks paid for a 20% increase to every roll. Freeze that credit when
@@ -173,6 +192,7 @@ export function ensureGear(state){
       const ids=Object.keys(legends),hash=[...i.id].reduce((h,c)=>(Math.imul(h,31)+c.charCodeAt(0))>>>0,0);
       i.legend=ids[hash%ids.length];
     }
+    for(const item of existing)restoreGearLore(item,run);
     run.gearReady=true;
     reconcileHealth(run);
     checkedRuns.add(run);
@@ -183,7 +203,9 @@ export function gearStats(state){return statSum(ensureGear(state));}
 // What the pilgrim visibly wears: slot -> rarity and family of the equipped piece.
 export function equipmentLook(state){
   const look={};
-  for(const i of wornItems(ensureGear(state)))look[i.slot]={rar:i.rar,family:i.family||null};
+  for(const i of wornItems(ensureGear(state))){
+    look[i.slot]={rar:i.rar,family:i.family||null,legend:i.legend};
+  }
   return look;
 }
 const number=n=>String(Number(n.toFixed(2)));
@@ -208,7 +230,11 @@ function familyLine(item){
 function saleValue(i){return Math.max(1,Math.round(rarity[i.rar][3]*(1+.2*gearLevel(i))*.65));}
 function present(run,i){
   const lines=affixLines(i);
+  const reference=trophyLore[i.trophy]?.[1]||(i.rar==='set'?setLore[i.slot]:legends[i.legend]?.[2]||gearMotif(i)[1]);
   return {...i,slotName:gearSlotNames[i.slot],rarity:rarity[i.rar][0],affixLines:lines,greater:i.aff.some(affix=>affix.greater===true),
+    source:sourceNote(reference),
+    inscriptionSource:i.trophy?sourceNote(legends[i.legend]?.[2]):'',
+    familySource:sourceNote(familyLore[i.family],true),
     familyLine:familyLine(i),description:[...lines,familyLine(i),legends[i.legend]?.[1]].filter(Boolean).join(' · '),
     equipped:run.equipment[i.slot]===i.id,saleValue:saleValue(i)};
 }
@@ -313,11 +339,15 @@ export function claimFieldGear(state,item){
   run.inventory.push(item);
   return present(run,item);
 }
-export function rollFieldGear(state,random,{quality,family,slot,legend,name,greater=false}={}){
+export function rollFieldGear(state,random,{quality,family,slot,legend,name,trophy,greater=false}={}){
   const run=ensureGear(state);
   const item=makeItem(run,random,quality,family,slot?[slot]:undefined,greater);
-  if(legend&&item.rar==='legend')item.legend=legend;
-  if(name)item.name=name;
+  if(legend&&item.rar==='legend'&&Object.hasOwn(legends,legend)){
+    item.legend=legend;item.name=legends[legend][0]+' · '+gearSlotNames[item.slot];
+  }
+  if(trophy&&Object.hasOwn(trophyLore,trophy)&&item.rar==='legend'){
+    item.trophy=trophy;item.name=trophyLore[trophy][0];
+  }else if(name)item.name=name;
   return item;
 }
 // Event gear reaches the same inventory/drop pipeline as combat gear.
@@ -332,10 +362,10 @@ export function grantEventGear(state,room,quality,{defer=false,slot,greater=fals
 }
 
 const supplies=[
-  {id:'potion',kind:'supply',name:'회복 물약',cost:35,limit:2,description:'가방에 보관 · 최대 생명의 35% 회복'},
-  {id:'ward',kind:'supply',name:'수호 물약',cost:39,limit:1,description:'가방에 보관 · 전투 중 5초간 받는 피해 35% 감소'},
-  {id:'bread',kind:'supply',name:'생명의 떡',cost:25,limit:1,description:'지금 생명 40 회복'},
-  {id:'reroll',kind:'supply',name:'제비뽑기',cost:30,limit:1,description:'은혜 다시 뽑기 +1회'}
+  {id:'potion',kind:'supply',name:potions.heal.name,cost:35,limit:2,description:potions.heal.description},
+  {id:'ward',kind:'supply',name:potions.ward.name,cost:39,limit:1,description:potions.ward.description},
+  {id:'bread',kind:'supply',name:'보리떡',cost:25,limit:1,description:'지금 생명 40 회복'},
+  {id:'reroll',kind:'supply',name:'제비',cost:30,limit:1,description:'은혜 다시 뽑기 +1회'}
 ];
 function currentMerchant(run){
   if(run.phase!=='map')return null;
@@ -370,17 +400,17 @@ export function shopOffers(state){
   if(!room)return [];
   const goods=merchant(run,room).map(i=>{
     const item=present(run,i),comparison=compareGear(state,i);
-    return {id:i.id,kind:'gear',name:i.name,cost:rarity[i.rar][3]*3,item,
+    return {id:i.id,kind:'gear',name:i.name,cost:rarity[i.rar][3]*3,item,source:item.source,
       description:item.description,changes:comparison.map(change=>change.text),comparison,remaining:1};
   });
   const relic=room.relicSold?null:room.merchantRelics.find(id=>Object.hasOwn(relics,id)&&!run.items?.includes(id));
-  if(relic)goods.push({id:'relic:'+relic,kind:'relic',name:relics[relic][0],description:relics[relic][1],cost:60,remaining:1,relic});
+  if(relic)goods.push({id:'relic:'+relic,kind:'relic',name:relics[relic][0],description:relics[relic][1],source:sourceNote(relics[relic][2]),cost:60,remaining:1,relic});
   const buyback=(room.merchantBuyback||[]).map(({item,cost})=>{
     const info=present(run,item);
-    return {id:'buyback:'+item.id,kind:'buyback',name:item.name,cost,item:info,
+    return {id:'buyback:'+item.id,kind:'buyback',name:item.name,cost,item:info,source:info.source,
       description:info.description,changes:compareGear(state,item),remaining:1};
   });
-  return [...goods,...supplies.map(o=>({...o,remaining:Math.max(0,o.limit-integer(room.merchantSupplies[o.id]))})),...buyback];
+  return [...goods,...supplies.map(o=>({...o,source:sourceNote(supplyLore[o.id]),remaining:Math.max(0,o.limit-integer(room.merchantSupplies[o.id]))})),...buyback];
 }
 export function buyOffer(state,id){
   const run=ensureGear(state),room=currentMerchant(run);

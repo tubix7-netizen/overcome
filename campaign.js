@@ -4,7 +4,7 @@ const area = (name, reference, entry, letter, bosses, kicker='일곱 교회') =>
   name, reference, entry, letter:letter.text, letterReference:letter.reference, bosses, foe:bosses.join(' · '), kicker
 });
 export const CAMPAIGN = {
-  ephesus: area('에베소','계 2:1–7','에베소에 보낸 편지',scripture.ephesusLetter,['니골라','거짓 목자']),
+  ephesus: area('에베소','계 2:1–7','에베소에 보낸 편지',scripture.ephesusLetter,['니골라당의 그림자','거짓 목자']),
   smyrna: area('서머나','계 2:8–11','서머나에 보낸 편지',scripture.smyrnaLetter,['참소의 그림자']),
   pergamum: area('버가모','계 2:12–17','버가모에 보낸 편지',scripture.pergamumLetter,['발람','발락']),
   thyatira: area('두아디라','계 2:18–29','두아디라에 보낸 편지',scripture.thyatiraLetter,['여자 이세벨']),

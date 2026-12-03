@@ -76,6 +76,52 @@ for(const occupy of [true,false]){
   assert.equal(fight.hud().bossTell,'');
 }
 
+// The first church teaches the inward dash. The whole route is painted while
+// winding up, then only the moving band collides during its passage.
+for(const dodge of [true,false]){
+  const {hero,boss,fight}=duel('sword',{church:'ephesus'});
+  until(fight,()=>boss.cast?.beat.kind==='ripple','Nicolas first expanding ring');
+  for(const support of fight.actors.filter(e=>e!==hero&&e!==boss))Object.assign(support,{x:8,z:8,speed:0,recover:100});
+  const [route]=boss.cast.shapes;
+  hero.x=route.x+3.1;hero.z=route.z;hero.vx=hero.vz=0;
+  const before=hero.hp;
+  until(fight,()=>boss.cast?.motion,'ring release');
+  assert(fight.useSkill(1));
+  assert.equal(boss.completedPatterns.size,0);
+  const initial=fight.fx.find(f=>f.moving);
+  assert(initial&&initial.radius<route.radius);
+  assert.match(fight.hud().bossTell,/등잔/);
+  until(fight,()=>boss.cast?.motion?.frame.radius>2.65,'ring approaching');
+  if(dodge){
+    fight.move(-1,0);fight.mobilityDown();fight.mobilityUp();fight.move(0,0);
+  }
+  const cooldown=fight.hud().skillCooldowns[1],at=fight.elapsed;
+  until(fight,()=>boss.completedPatterns.size>0,'expansion ends');
+  assert.equal(hero.hp===before,dodge);
+  assert(Math.abs(cooldown-fight.hud().skillCooldowns[1]-(fight.elapsed-at)-(dodge?1.5:0))<.01);
+  assert(!fight.fx.some(f=>f.moving));
+}
+
+// The hook sweeps through its warned arc over time; it cannot damage a
+// stationary point on the trailing side before its live edge arrives.
+for(const standInArc of [true,false]){
+  const {hero,boss,fight}=duel('scales',{church:'ephesus'});
+  for(const support of fight.actors.filter(e=>e!==hero&&e!==boss))Object.assign(support,{x:8,z:8,speed:0,recover:100});
+  hero.attackBonus=100000;fight.useSkill(0);
+  until(fight,()=>boss.cast?.beat.kind==='turningBlade','Nicolas hook windup');
+  fight.cancelInput();
+  const [area]=boss.cast.shapes,angle=area.angle+(standInArc?.5:1.75)*area.turnArc;
+  hero.x=area.x+2.3*Math.sin(angle);hero.z=area.z+2.3*Math.cos(angle);hero.vx=hero.vz=0;
+  const before=hero.hp;
+  until(fight,()=>boss.cast?.motion,'hook starts');
+  const edge=fight.fx.find(f=>f.moving);
+  assert(edge&&edge.halfAngle<area.halfAngle);
+  until(fight,()=>boss.cast?.motion?.elapsed>=.30,'hook halfway');
+  assert.equal(hero.hp,before,'trailing end is safe until the blade sweeps through');
+  until(fight,()=>!boss.cast?.motion,'hook ends');
+  assert.equal(hero.hp<before,standInArc);
+}
+
 // A two-cut pattern spends one phase credit, and only after its second cut.
 // Force a lethal opening hit through a real skill before the first cut lands.
 {
@@ -287,4 +333,4 @@ for(const [role,patterns] of Object.entries({
   harlot:['rain','summon','circle'],ten_kings:['swing','rush'],eighth_king:['rush','rain','circle'],
   fallen_angel:['bolt','circle'],dragon:['fan','rush','rain'],serpent:['rush','swing','fan'],sin:['circle','rain','rush']
 }))for(const pattern of patterns)assert(covered.has(role+'/'+pattern),role+'/'+pattern);
-console.log('Passed seven church rotations, all three finale regions, seal denial, lane evasion, charged payoff, deflection and multi-beat health gates.');
+console.log('Passed seven church rotations, three finale regions, moving ring and hook contacts, utility recovery, seal denial, lane evasion, deflection and multi-beat health gates.');

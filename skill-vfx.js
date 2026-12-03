@@ -1,7 +1,7 @@
 import {spawn, stepParticles, drawParticles, clearParticles} from './particles.js';
 import {packColor, hexColor} from './sprite-batch.js';
 import {TAU, clamp, sat, palettes, lightPalette, point, strokeShape, strikePhase} from './fx-shape.js';
-import {emitUtility,drawUtility,drawUtilityCast} from './utility-vfx.js';
+import {emitUtility,drawUtility,drawUtilityCast,drawUtilityContact} from './utility-vfx.js';
 // The light layer of combat: energy trails, magic circles, sparks, smoke and
 // flashes. Fight effects are read, never written; per-effect memory lives here.
 const rand = (a, b) => a + Math.random()*(b-a);
@@ -747,6 +747,7 @@ function drawOne(sb, f, t) {
   switch (f.type) {
     case 'utilityCast':
     case 'utilityBlock': drawUtilityCast(sb,f,t); break;
+    case 'utilityContact': drawUtilityContact(sb,f); break;
     case 'slash': slashBand(sb, f); break;
     case 'shock': lightning(sb, f, t); break;
     case 'starfall': {

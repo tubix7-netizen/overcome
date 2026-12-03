@@ -1,0 +1,133 @@
+/* Dialogue plates leave the original character art intact. */
+.talk-portrait,.talker{display:none}
+.hero-portrait{position:relative;overflow:hidden}
+.hero-portrait img{display:block;width:100%;height:100%;object-fit:cover}
+.portrait-expression{
+  position:absolute;inset:0;
+  --face-mask:radial-gradient(ellipse 17% 13% at 51% 27%,#000 71%,transparent 100%);
+  -webkit-mask-image:var(--face-mask);mask-image:var(--face-mask);
+}
+.talk-portrait.absent,.talker.absent{display:none!important}
+#caption .talk-portrait,#panel.conversing .talker{
+  background:#29252c;object-fit:cover;object-position:center 33%;
+  border:1px solid #a586645f;border-radius:clamp(3px,1.15cqh,10px) clamp(3px,1.15cqh,10px) 3px 3px;
+  transition:opacity .24s,box-shadow .24s;
+  opacity:.77;
+}
+#caption .talk-portrait:is(.speaking,:has(> .speaking)),#panel.conversing .talker:is(.speaking,:has(> .speaking)){
+  opacity:1;border-color:#dbb87c;
+  box-shadow:0 0 0 2px #151722a8,0 1px 22px #c89d5f49;
+}
+#caption :is(.talk-portrait.reacting,.hero-portrait:has(> [data-expression]:not(.speaking))),
+#panel.conversing :is(.talker.reacting,.hero-portrait:has(> [data-expression]:not(.speaking))){opacity:.87}
+
+#panel.conversing{
+  --speech-width:min(620px,58cqw);
+  --portrait-width:min(27cqw,52cqh,355px);
+  --portrait-offset:max(6px,calc(50% - var(--speech-width) / 2 - var(--portrait-width) * .88));
+  background:radial-gradient(ellipse at 50% 84%,#40333c6e,transparent 70%),linear-gradient(0deg,#080f18f5,#191825da 61%,#151923ee);
+}
+#panel.conversing[data-voice="hero"]{--panel-accent:#abc5a6;--speaker-tone:#365a55}
+#panel.conversing[data-voice="other"]{--speaker-tone:#744a35}
+#panel.conversing .talker{
+  display:block;position:absolute;bottom:max(4.5cqh,var(--safe-bottom));z-index:0;width:var(--portrait-width);height:auto;aspect-ratio:4/5;
+  -webkit-mask-image:linear-gradient(0deg,transparent,#000 14%);mask-image:linear-gradient(0deg,transparent,#000 14%);
+  animation:portrait-plate-enter .24s ease-out both;pointer-events:none;
+}
+#panel.conversing .hero-portrait{left:var(--portrait-offset)}
+#panel.conversing :is(.npc-portrait,#panelOther){right:var(--portrait-offset)}
+#panel.conversing .panel-frame{width:var(--speech-width);z-index:1}
+#panel.conversing .panel-card{
+  display:flex;flex-direction:column;overflow:hidden;
+  padding:clamp(8px,2.7cqh,25px) clamp(12px,3.2cqw,36px);
+  background:repeating-linear-gradient(119deg,#f8cc8406 0 1px,transparent 2px 7px),radial-gradient(ellipse at 42% -18%,#6a4b444f,transparent 72%),linear-gradient(137deg,#302935,#1c232f 72%);
+}
+#panel.conversing[data-voice="hero"] .panel-card{
+  background:repeating-linear-gradient(119deg,#e1cfac05 0 1px,transparent 2px 7px),radial-gradient(ellipse at 16% -10%,#4c77755e,transparent 72%),linear-gradient(137deg,#2a3240,#1c2430 72%);
+}
+#panel.conversing :is(.panel-top,#panelTitle,#panelActions){flex:none}
+#panel.conversing #panelBody{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#a78566 #242430}
+#panel.conversing #panelTitle{font-family:var(--serif);font-size:clamp(22px,5.8cqh,38px)}
+#panel.conversing #panelActions{gap:5px;margin-top:clamp(5px,2cqh,14px)}
+#panel.conversing #panelActions button{min-height:clamp(36px,8cqh,48px)}
+.dialogue-quote{
+  --quote-color:var(--speaker-tone,#744a35);padding:clamp(6px,2.1cqh,13px) clamp(8px,1.7cqw,18px);
+  margin:0 0 4px;border:1px solid #d2a87e;border-inline-start:3px solid var(--quote-color);border-radius:5px;
+  background:repeating-linear-gradient(106deg,#bd936208 0 1px,transparent 1px 6px),linear-gradient(130deg,#efdab9,#d7bd9d);
+  text-align:left;
+}
+.dialogue-quote[data-voice="hero"]{--quote-color:#365a55;border-color:#b7b499;background:linear-gradient(130deg,#e9dac4,#cfccb4)}
+#panelBody .dialogue-quote strong{display:block;color:var(--quote-color);margin:0 0 3px;font:750 clamp(10px,2.6cqh,14px)/1.3 var(--sans);letter-spacing:.035em}
+#panelBody .dialogue-quote p{margin:0;color:#2e2427;font:650 clamp(13px,3.2cqh,20px)/1.55 var(--serif);text-wrap:pretty}
+
+#caption .dialogue-wrap{
+  width:min(100%,58ch);margin:0 auto;padding:clamp(6px,2cqh,14px) clamp(9px,2.3cqw,24px);
+  border:1px solid #d7aa777c;border-radius:5px;background:linear-gradient(130deg,#372c32ed,#242936ed 85%);
+  box-shadow:0 5px 26px #0b101a9a,inset 0 0 19px #100b1655;text-align:left;
+}
+#caption :is(.caption-line,.dialogue-wrap){min-width:0}
+#captionSpeaker{font-size:clamp(11px,2.4cqh,16px);color:#f2cd91}
+#captionText{margin-top:2px;font-size:clamp(13px,3cqh,21px);line-height:1.46;text-wrap:pretty}
+#captionReference{font-size:clamp(9px,2.15cqh,13px)}
+#captionAdvance{
+  min-height:29px;margin-left:8px;padding:4px 7px;border:1px solid #b08d6669;border-radius:3px;
+  background:#3d343e;color:#ffddac;white-space:nowrap;font:650 clamp(10px,2.6cqh,13px)/1.2 var(--sans);pointer-events:auto;
+}
+
+#caption.in-world{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;justify-content:center;
+  gap:clamp(5px,1.45cqw,14px);bottom:max(2.8cqh,var(--safe-bottom));top:auto;
+  padding:0;left:50%;right:auto;width:min(74cqw,760px);transform:translateX(-50%);background:none;
+}
+#caption .hero-portrait{grid-column:1;grid-row:1}
+#caption .dialogue-wrap{grid-column:2;grid-row:1}
+#caption :is(#captionOther,#captionNpc){grid-column:3;grid-row:1}
+#caption.in-world .talk-portrait,#game.cinematic #caption .talk-portrait{display:block;width:clamp(42px,12cqh,85px);height:auto;aspect-ratio:4/5}
+#caption[data-presentation="field"] .dialogue-wrap{display:flex;align-items:center}
+
+/* Combat callouts stay below the center of the arena and leave both control areas open. */
+#caption.in-world[data-presentation="battle"]{width:min(48cqw,570px);gap:5px}
+#caption[data-presentation="battle"] .talk-portrait{width:clamp(32px,8.9cqh,51px)}
+#caption[data-presentation="battle"] .talk-portrait:not(.speaking,:has(> .speaking)){display:none}
+#caption[data-presentation="battle"] .dialogue-wrap{padding:4px clamp(7px,1.25cqw,14px);box-shadow:none}
+#caption[data-presentation="battle"] #captionSpeaker{font-size:clamp(10px,2.15cqh,14px)}
+#caption[data-presentation="battle"] #captionText{font-size:clamp(11px,2.45cqh,15px);line-height:1.3}
+#caption[data-presentation="battle"] #captionReference{font-size:clamp(9px,1.9cqh,11px);margin-top:2px}
+
+#caption.in-world[data-presentation="encounter"]{
+  --plate-height:min(47cqh,320px);width:min(91cqw,1050px);align-items:end;
+  bottom:max(3.6cqh,var(--safe-bottom));gap:clamp(5px,1.35cqw,16px);
+}
+#caption[data-presentation="encounter"] .talk-portrait{
+  width:min(22cqw,calc(var(--plate-height) * .8));margin-bottom:-.6cqh;
+  mask-image:linear-gradient(0deg,transparent,#000 19%);
+}
+#caption[data-presentation="encounter"] .dialogue-wrap{margin:0 auto 2.2cqh}
+#game:has(#caption[data-presentation="encounter"]:not([hidden])) #controls{opacity:.25}
+
+#game.cinematic #caption[data-presentation="cinematic"]{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:clamp(8px,2.4cqw,20px);
+  left:50%;right:auto;bottom:max(3cqh,var(--safe-bottom));width:min(85cqw,1000px);transform:translateX(-50%);padding:0;
+  background:none;text-align:left;
+}
+#game.cinematic #caption[data-presentation="cinematic"] .talk-portrait{
+  width:min(17cqw,27cqh,173px);mask-image:linear-gradient(0deg,transparent,#000 19%);
+}
+#game.cinematic #caption[data-presentation="cinematic"] .dialogue-wrap{margin-bottom:1.8cqh;width:min(100%,67ch)}
+
+@keyframes portrait-plate-enter{from{translate:0 8px}to{translate:0 0}}
+@container(max-height:420px){
+  #panel.conversing{--speech-width:min(580px,62cqw);--portrait-width:min(25cqw,48cqh,258px)}
+  #panel.conversing #panelTitle{margin-block:2px 6px;padding-bottom:6px}
+  #panel.conversing .panel-card{padding-block:8px}
+  #panel.conversing .first-guide{padding:4px 6px}
+  #caption.in-world[data-presentation="battle"]{width:min(53cqw,520px)}
+}
+@container(max-width:640px){
+  #panel.conversing{--speech-width:min(420px,67cqw);--portrait-width:min(25cqw,49cqh)}
+  #caption.in-world{width:82cqw}
+  #caption.in-world[data-presentation="battle"]{width:48cqw}
+}
+@media(prefers-reduced-motion:reduce){
+  #caption .talk-portrait,#panel.conversing .talker{animation:none;transition:none}
+}

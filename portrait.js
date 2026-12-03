@@ -60,7 +60,12 @@ const cast = {
   '대장장이 우리': {role:'smith', tone:'#e0905a', art:'uri'},
   '수련지기 하나냐': {role:'villager', tone:'#c4b68a', art:'hananiah'},
   '동쪽 다리의 파수꾼': {role:'villager', tone:'#9fb0b8', art:'guard'},
-  '니골라': {role:'nicolas', tone:'#d06a6a', illustration:'nicolas'},
+  '니골라당의 그림자': {role:'nicolas', tone:'#d06a6a', illustration:'nicolas'},
+  '안디바': {role:'antipas',tone:'#d1b679'},
+  '등잔지기': {role:'elder',tone:'#d6bb82'},
+  '물을 긷는 이': {role:'villager',tone:'#9fc7c2'},
+  '은장색 데메드리오': {role:'warden',tone:'#d0b28a'},
+  '박수 엘루마': {role:'seer',tone:'#b6a1eb'},
   '참소의 그림자': {role:'congregation', tone:'#8a7aa8', illustration:'congregation'},
   '발람과 발락': {role:'balaam', tone:'#b07ab0', illustration:'balaam'},
   '발락': {role:'balak', tone:'#b07ab0', illustration:'balaam'},
@@ -94,7 +99,7 @@ const framing = {
 };
 export function speakerPortrait(name, pilgrim) {
   if (!name) return null;
-  if (name === '성도' || pilgrim && name === pilgrim) return {hero:true};
+  if (name === '성도' || name === '이름 없는 성도' || pilgrim && name === pilgrim) return {hero:true};
   for (const [key, value] of Object.entries(cast)) if (name === key || name.startsWith(key)) return value;
   if (/편지|교회의 사자/.test(name)) return cast['인자 같은 이'];
   return null;

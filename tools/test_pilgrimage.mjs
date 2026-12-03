@@ -148,7 +148,7 @@ const qualityState=newGame(),bag=qualityState.run;
 let serial=0;
 for(const kind of ['elite','boss']){
   if(kind==='boss')bag.clearedChurches=['sardis'];
-  const q={kind},loot=earnLoot(qualityState,q,{deferItem:true,random:()=>.003});
+  const q={kind},loot=earnLoot(qualityState,q,{deferItem:true,random:()=>kind==='elite'?.0007:.003});
   assert.equal(loot.item.rar,'legend');assert(legends[loot.item.legend]);
   const item=claimLoot(qualityState,q);assert.equal(claimLoot(qualityState,q),null);
   assert(compareGear(qualityState,item).length);assert(equipItem(qualityState,item.id));serial++;

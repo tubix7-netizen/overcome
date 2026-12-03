@@ -3,28 +3,29 @@ import {preferredFamily} from './gear-builds.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {grantPotion,potions} from './potions.js';
 import {drawRelic,relics} from './treasures.js';
+import {saddleLore} from './item-lore.js';
 
-export const celestialSaddleName='천상의 안장';
+export const celestialSaddleName=saddleLore.name;
 
 // Major enemies drop an inscription tied to how they fought. The rest of the
 // item still rolls with the room seed so two visits can yield different builds.
 const trophies={
-  nicolas:['니골라의 식어가는 등잔','belt','kindler','brazier'],
-  congregation:['참소를 이긴 면류관','helm','warder','watch'],
-  balak:['발락의 자주 겉옷','armor','warder','mantle'],
-  balaam:['발람의 갈대 인장','belt','scout','reed'],
-  jezebel:['이세벨의 풀무 신','boots','kindler','kiln'],
-  sardis:['깨어난 파수꾼의 투구','helm','watchman','watch'],
-  philadelphia:['열린 문의 등불','shield','kindler','spirit'],
-  laodicea:['식은 물의 잔','belt','cantor','hail'],
-  old_self:['금이 간 거울의 방패','shield','wayfarer','psalm'],
-  harlot:['무너진 성의 금잔','belt','cantor','mantle'],
-  ten_kings:['열 왕의 갈라진 흉배','armor','warder','jaw'],
-  eighth_king:['여덟째 왕의 면류관','helm','warder','watch'],
-  fallen_angel:['풀린 사슬의 인장','belt','wayfarer','reed'],
-  dragon:['붉은 용의 불씨','boots','kindler','kiln'],
-  serpent:['옛 뱀을 결박한 띠','belt','scout','star'],
-  sin:['마지막 밤을 지난 등불','weapon','wayfarer','spirit']
+  nicolas:['belt','kindler','brazier'],
+  congregation:['helm','warder','watch'],
+  balak:['armor','warder','mantle'],
+  balaam:['belt','scout','reed'],
+  jezebel:['boots','kindler','kiln'],
+  sardis:['helm','watchman','watch'],
+  philadelphia:['shield','kindler','spirit'],
+  laodicea:['belt','cantor','hail'],
+  old_self:['shield','wayfarer','psalm'],
+  harlot:['belt','cantor','mantle'],
+  ten_kings:['armor','warder','jaw'],
+  eighth_king:['helm','warder','watch'],
+  fallen_angel:['belt','wayfarer','reed'],
+  dragon:['boots','kindler','kiln'],
+  serpent:['belt','scout','star'],
+  sin:['weapon','wayfarer','spirit']
 };
 const sourceLimit=128,dropLimit=56;
 const rewardKey=/^\d{1,2}\/\d{1,2}$/;
@@ -92,10 +93,10 @@ export function spawnEnemyLoot(state,room,enemy,point){
   if(trophy&&(!grouped||enemy.groupDefeated!==false)){
     const source='boss:'+trophyId;
     if(alreadyDropped(room,source))return [];
-    const [name,slot,family,legend]=trophy;
+    const [slot,family,legend]=trophy;
     const random=roomRandom(seed,source);
     const quality=gearQuality('boss',random(),run.tribulation);
-    return queue(room,source,point,gearReward(state,random,{quality,family,slot,legend,name:quality==='legend'?name:undefined,
+    return queue(room,source,point,gearReward(state,random,{quality,family,slot,legend,trophy:trophyId,
       greater:greaterRoll(run,seed,source,quality)}));
   }
 

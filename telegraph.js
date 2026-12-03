@@ -53,6 +53,18 @@ function zone(sb, f, t) {
   sector(sb, x, z, front, Math.max(inner, front - (r-inner)*.38), from, to, lit(HOT, .55*appear), 'slash', steps, Y + .003);
   rim(sb, x, z, r, from, to, steps, .85*beat*appear);
   if (inner) rim(sb, x, z, inner, from, to, steps, .79*beat*appear);
+  if(f.moving){
+    sector(sb,x,z,r,inner,from,to,lit(WHITE,.58),'slash',steps,Y+.008);
+  }else if(f.turnArc){
+    const tip=a+f.turnArc*(p-.5);
+    const [ix,,iz]=point(x,Y, z,inner,tip),[ox,,oz]=point(x,Y,z,r,tip);
+    edgeLine(sb,ix,iz,ox,oz,.9*appear,WHITE);
+    const [mx,,mz]=point(x,Y,z,(r+inner)/2,tip);
+    sb.decal(mx,Y+.014,mz,.65,'chev',lit(WHITE,.95*appear),tip+Math.sign(f.turnArc)*Math.PI/2);
+  }else if(f.rippleDirection){
+    const next=inner+(r-inner)*(f.rippleDirection===1?p:1-p);
+    sector(sb,x,z,next+.05,next-.05,0,TAU,lit(WHITE,.76*appear),'trail',steps,Y+.008);
+  }
   if (!full) {
     for (const edge of [from, to]) {
       const [ex, , ez] = point(x, Y, z, r, edge);
@@ -60,7 +72,7 @@ function zone(sb, f, t) {
       edgeLine(sb, ix, iz, ex, ez, .8*beat*appear);
     }
     // Chevrons run out along the swing.
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; !f.turnArc && k < 3; k++) {
       const u = (t*1.4 + k/3) % 1, d = inner + (r-inner)*(.18 + .7*u), fade = Math.sin(Math.PI*u);
       const [cx, , cz] = point(x, Y + .01, z, d, a);
       sb.decal(cx, Y + .01, cz, Math.min(1.1, .35 + r*.22), 'chev', lit(WHITE, .7*fade*appear), a);

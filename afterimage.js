@@ -24,13 +24,15 @@ export function stepAfterimages(time, hero, actors = []) {
     const dashing = hero.dash > 0;
     const skill = acting && hero.skillPose > 0;
     const heavy = acting && hero.attackStage !== 'gather' && (hero.strikeCharge >= 2 || hero.strikeDash);
+    const windRun=hero.utility?.kind==='bow'&&hero.utility.until>time&&hero.move>.48&&!hero.reducedMotion;
     // A pose that has barely changed would only stack light on the same spot.
     const moved = !heroLast || Math.hypot(hero.x - heroLast.x, hero.z - heroLast.z) > .22 ||
       Math.abs(Math.atan2(Math.sin(hero.angle - heroLast.angle), Math.cos(hero.angle - heroLast.angle))) > .6;
-    if ((dashing || skill || heavy) && time >= heroNext && moved) {
+    if ((dashing || skill || heavy || windRun) && time >= heroNext && moved) {
       const tint = dashing && !hero.mounted ? '#a6f2ec' : skill && hero.weapon === 'sword' && hero.skillPose === 2 ? '#cfe6ff' : tints[hero.weapon] || tints.sword;
-      keep(hero, time, tint, dashing ? .3 : .34, (dashing ? .55 : .45)*(hero.mounted ? .6 : 1));
-      heroNext = time + (dashing ? .03 : .05);
+      const windOnly=windRun&&!dashing&&!skill&&!heavy;
+      keep(hero, time, tint, windOnly?.22:dashing?.3:.34, (windOnly?.23:dashing?.55:.45)*(hero.mounted?.6:1));
+      heroNext = time + (windOnly?.095:dashing?.03:.05);
       heroLast = {x:hero.x, z:hero.z, angle:hero.angle || 0};
     }
   }

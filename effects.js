@@ -1,6 +1,8 @@
+import {pathToService} from './service-route.js';
 import {drawAegisModel} from './blade-model.js';
 import {drawArrowModel} from './spell-model.js';
 import {drawFaultModel} from './earth-model.js';
+import {huntTarget} from './hunt.js';
 import {TAU,GOLD,CREAM,CYAN,RED,clamp,sat,splitmix,palettes,colors,point,strokeShape,strikePhase} from './fx-shape.js';
 export {drawFxSprites,stepFx,screenFlash,resetFx} from './skill-vfx.js';
 export {drawTelegraphs} from './telegraph.js';
@@ -323,6 +325,9 @@ function marker(c,kind,x,y,r,col,back='#1f333a'){
   const dark=back;
   if(kind==='boss'||kind==='mid'||kind==='elite'){
     pointPath(c,[[-.83,.52],[-1,-.48],[-.47,-.12],[0,-.83],[.47,-.12],[1,-.48],[.83,.52]],col,dark,.16);
+  }else if(kind==='antipasTrial'){
+    pointPath(c,[[0,-1.05],[.82,0],[0,1.05],[-.82,0]],col,dark,.17);
+    line(c,[[0,-.59],[0,.61]],dark,.15);line(c,[[-.33,-.08],[.33,-.08]],dark,.15);
   }else if(kind==='ephesus'||kind==='pergamum'||kind==='entry'||kind==='gate'){
     pointPath(c,[[-.90,.75],[-.90,-.15],[-.48,-.68],[0,-.91],[.48,-.68],[.90,-.15],[.90,.75],[.39,.75],[.39,-.15],[0,-.41],[-.39,-.15],[-.39,.75]],col,dark,.13);
   }else if(kind==='rest'){
@@ -400,12 +405,16 @@ function floorMap(c,world,run,left,top,w,h,project){
     }
   }
   const r=Math.max(2.5,Math.min(5.2,Math.min(w,h)*.051));
-  for(const o of world.objects||[]){const [x,y]=pt(o.x,o.z);marker(c,o.type,x,y,r*.93,'#d1bd92');}
+  for(const o of world.objects||[]){
+    if(o.type==='antipasClue')continue;
+    const [x,y]=pt(o.x,o.z);marker(c,o.type,x,y,r*.93,'#d1bd92');
+  }
   for(const d of world.doors||[]){
     const [x,y]=pt(d.x,d.z),isSeal=run?.map?.sealRoomId===d.target;
     const room=run?.map?.rooms?.find(a=>a.id===d.target);
-    const kind=village?d.target:isSeal?'seal':room?.kind;
-    const col=d.sealed?'#a45e62':kind==='event'?'#d9a3e8':
+    const target=huntTarget(run?.map,room),cache=room?.surveyedCache&&!room.cleared;
+    const kind=village?d.target:d.antipas?'antipasTrial':isSeal||target?'seal':cache?'treasure':room?.kind;
+    const col=d.sealed?'#a45e62':target?'#8ff1ed':cache||kind==='antipasTrial'?'#d5bbfa':kind==='event'?'#d9a3e8':
       kind==='seal'?(room?.cleared?'#aad0b8':'#ffd580'):
       kind==='pergamum'||kind==='boss'||kind==='mid'?RED:
       kind==='ephesus'||kind==='rest'?CYAN:kind==='elite'?GOLD:'#dccda2';
@@ -437,16 +446,23 @@ function graphMap(c,map,left,top,w,h){
     for(const id of room.neighbors||[]){
       const b=byId.get(id);if(!b||room.id>=id)continue;
       const highlight=(room===current||b===current),litPath=room.cleared&&b.cleared;
-      line(c,[node(room),node(b)],highlight?'#d3b679':litPath?'#819e97':'#46545a',highlight?1.5:1);
+      if(b.kind==='antipasTrial'){
+        c.save();c.setLineDash([2,2]);line(c,[node(room),node(b)],'#c0a9e2',1);c.restore();
+      }else line(c,[node(room),node(b)],highlight?'#d3b679':litPath?'#819e97':'#46545a',highlight?1.5:1);
     }
   }
+  const route=pathToService(map,map.routeService);
+  if(route?.path.length>1)line(c,route.path.map(id=>node(byId.get(id))),'#92e1c7',Math.max(1.7,dotR*.74));
   for(const room of map.rooms){
     const [x,y]=node(room),active=room===current;
     if(active)dot(c,x,y,dotR+1.9,'#273a3d','#f5db91');
-    if(room.kind==='normal')dot(c,x,y,dotR*.70,active?'#fff1c8':room.cleared?'#aad0b8':'#53646b',room.cleared?'#acc3b4':null);
+    const target=huntTarget(map,room);
+    if(target)marker(c,'seal',x,y,dotR*(target==='captain'?1.35:1.10),'#8ff1ed');
+    else if(room.surveyedCache&&!room.cleared)marker(c,'treasure',x,y,dotR,'#d5bbfa');
+    else if(room.kind==='normal')dot(c,x,y,dotR*.70,active?'#fff1c8':room.cleared?'#aad0b8':'#53646b',room.cleared?'#acc3b4':null);
     else {
       const kind=room===seal?'seal':room.kind;
-      const col=active?'#fff1c8':room.cleared?'#a9cbbb':kind==='seal'?'#ffd580':
+      const col=active?'#fff1c8':room.cleared?'#a9cbbb':kind==='antipasTrial'?'#d5bbfa':kind==='seal'?'#ffd580':
         kind==='event'?'#d9a3e8':kind==='boss'?(sealed?'#96565f':'#eaa08a'):'#d6c18f';
       marker(c,kind,x,y,dotR,col);
     }
@@ -462,11 +478,13 @@ export function paintMap(canvas,run,world,hero,cameraDirection){
   if(resized){canvas.width=w;canvas.height=h;}
   const c=canvas.getContext('2d');if(!c)return;
   const map=world.kind==='village'?null:run?.map,direction=cameraDirection?.join(',')??'';
+  const witness=map?.antipas?.discovered===true;
   const progress=map?.rooms?.reduce((bits,room)=>bits|(room.cleared?1<<room.id:0),0)??0;
+  const survey=map?.rooms?.reduce((bits,room)=>bits|(room.surveyedCache?1<<room.id:0),0)??0;
   let backdrop=mapBackdrops.get(canvas);
   const changed=!backdrop||backdrop.world!==world||backdrop.map!==map||backdrop.width!==width||backdrop.height!==height||
     backdrop.dpr!==dpr||backdrop.direction!==direction||backdrop.progress!==progress||
-    backdrop.current!==map?.current||backdrop.seal!==map?.sealRoomId;
+    backdrop.routeService!==map?.routeService||backdrop.current!==map?.current||backdrop.seal!==map?.sealRoomId||backdrop.hunt!==map?.hunt||backdrop.survey!==survey||backdrop.witness!==witness;
   if(changed){
     const layer=backdrop?.layer??canvas.ownerDocument.createElement('canvas');
     layer.width=w;layer.height=h;
@@ -481,7 +499,7 @@ export function paintMap(canvas,run,world,hero,cameraDirection){
       line(bg,[[width-graphW,4],[width-graphW,height-4]],'#4a5351',1);
       graphMap(bg,map,width-graphW+1,1,graphW-2,height-2);
     }
-    backdrop={layer,world,map,width,height,dpr,direction,progress,current:map?.current,seal:map?.sealRoomId,pt,r};
+    backdrop={layer,world,map,width,height,dpr,direction,progress,routeService:map?.routeService,current:map?.current,seal:map?.sealRoomId,hunt:map?.hunt,survey,witness,pt,r};
     mapBackdrops.set(canvas,backdrop);
   }
   const hx=hero?.x,hz=hero?.z,angle=hero?.angle||0;
