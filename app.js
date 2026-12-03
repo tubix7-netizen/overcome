@@ -15,8 +15,7 @@ import {fieldEnemies} from './field-enemies.js';
 import {drawFx,drawTelegraphs,combatLights,shadow,drawLoot,paintMap,mapDestination,stepFx,drawFxSprites,screenFlash,resetFx,resetCombatLights} from './effects.js';
 import {stepAfterimages,drawAfterimages,resetAfterimages} from './afterimage.js';
 import {stepWorldFx,drawWorldSprites,drawHazardCues} from './world-vfx.js';
-import {introLength,renderIntro} from './cinema.js?v=krv1961';
-import {updateVisionArt} from './vision-art.js';
+import {introLength,renderIntro} from './cinema.js?v=prologue-clean1';
 import {bellLength,renderThirdBell} from './third-bell.js';
 import {endingLength,renderEnding} from './ending.js?v=krv1961';
 import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.js';
@@ -145,13 +144,12 @@ function resetInput(){
 function display(next){
   if(next!==mode){resetInput();panelTip.hidden=true;delete panelTip.dataset.topic;fieldTip.hidden=true}
   mode=next;
-  if(next!=='film')updateVisionArt(game,0);
   const toastHost=next==='world'?$('guidance'):game;
   if($('toast').parentNode!==toastHost)toastHost.append($('toast'));
   const cinema=['film','arrival','ending','third-bell'].includes(mode);
   for(const [id,test] of Object.entries({title:'title',panel:'panel',hud:'world',controls:'world'}))visible(id,mode===test);
   visible('caption',cinema&&mode!=='arrival');visible('skip',cinema);
-  if(cinema){$('caption').dataset.presentation='cinematic';visible('captionAdvance',false)}
+  if(cinema){$('caption').dataset.presentation=next==='film'?'prologue':'cinematic';visible('captionAdvance',false)}
   $('game').classList.toggle('cinematic',cinema);if(next!=='world')hideSigns();
 }
 function action(txt,fn,cls='primary',desc=''){
@@ -200,7 +198,7 @@ function chooseStartDifficulty(n){
   panel('새로 하기','난이도 선택','기록 '+n+'에서 시작할 여정입니다.',()=>selectSlot(true),'difficulty');
   // Hard and normal speak for themselves; only true mode keeps its line.
   const descriptions={truth:unlocked?'7교회 정화로 내면 개방 · 보스의 빈틈에 맞춘 회피와 반격':'하드 최종 클리어로 해금'};
-  for(const id of ['hard','normal','truth']){
+  for(const id of ['normal','hard','truth']){
     const button=action(difficulties[id],()=>start(n,true,id),'choice',descriptions[id]);
     button.dataset.difficulty=id;
     button.disabled=id==='truth'&&!unlocked;
@@ -605,7 +603,7 @@ function updateCaption(speaker,text,reference){
   const caption=$('caption');
   if(s&&caption.dataset.presentation==='cinematic'&&caption.dataset.illustratedVoice!==speaker){
     caption.dataset.illustratedVoice=speaker;
-    const voice=({'밧모섬 · 요한':'요한','일곱 금 촛대':'인자 같은 이','일곱 교회에 보낸 편지':'요한','생명책':'이름 없는 성도'})[speaker]||speaker;
+    const voice=speaker==='생명책'?'이름 없는 성도':speaker;
     const hero=voice==='이름 없는 성도';
     paintTalkers($('captionHero'),$('captionOther'),voice,{hideHero:!hero,hero:hero?'resolved':undefined});
   }
@@ -2072,7 +2070,6 @@ function loop(ts){
     if(mode==='film'){
       $('caption').classList.remove('in-world');elapsed+=dt;
       const cut=renderIntro(gl,elapsed,village);
-      updateVisionArt(game,cut.vision,true);
       if(cut.shot!==lastShot){updateCaption(cut.speaker,cut.text,cut.reference);
         if(cut.shot===1)sound('horn');if(cut.shot===2)sound('scribe');if(cut.shot===3)sound('letter');lastShot=cut.shot}
       if(elapsed>=introLength)endFilm()

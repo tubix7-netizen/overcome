@@ -163,6 +163,5 @@ export function renderIntro(renderer,time,village){
       figure(g,'smith',1.64,5.35,-2.08,time)
     }
   });
-  const vision = shot === 1 ? ease((local - .6)/.9)*ease((8 - local)/1.0) : 0;
-  return {...subtitles[shot],shot,vision}
+  return {...subtitles[shot],shot}
 }

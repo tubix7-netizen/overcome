@@ -18,7 +18,6 @@ const portraits = {
 };
 const images = new Map();
 const portraitRequests = new WeakMap();
-let visionLayer;
 
 function illustration(key) {
   if (!images.has(key)) {
@@ -80,23 +79,4 @@ export function paintIllustratedPortrait(target, key) {
     }, {once: true});
   }
   return false;
-}
-
-export function updateVisionArt(game, opacity, preload = false) {
-  if (!visionLayer && preload) {
-    visionLayer = illustration('son');
-    visionLayer.alt = '';
-    visionLayer.id = 'patmosVision';
-    visionLayer.hidden = true;
-    Object.assign(visionLayer.style, {
-      position: 'absolute', inset: '4cqh 0', width: '100%', height: '92%', zIndex: '1',
-      pointerEvents: 'none', objectFit: 'contain',
-      background: 'radial-gradient(ellipse at 50% 44%, #2c3b56, #08131f 78%)'
-    });
-    game.append(visionLayer);
-  }
-  if (!visionLayer) return;
-  const visible = opacity > 0 && visionLayer.complete && visionLayer.naturalWidth > 0;
-  visionLayer.hidden = !visible;
-  if (visible) visionLayer.style.opacity = String(opacity);
 }
