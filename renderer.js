@@ -37,10 +37,28 @@ function frustum(bottom,top,sides){
   let v=[];for(let i=0;i<sides;i++){const a=i*2*Math.PI/sides,b=(i+1)*2*Math.PI/sides,p=[Math.sin(a)*bottom,-.5,Math.cos(a)*bottom],q=[Math.sin(b)*bottom,-.5,Math.cos(b)*bottom],r=[Math.sin(b)*top,.5,Math.cos(b)*top],s=[Math.sin(a)*top,.5,Math.cos(a)*top];v.push(p,q,r,p,r,s,[0,.5,0],s,r,[0,-.5,0],q,p)}
   if(primitives.size<512)primitives.set(key,v);return v
 }
-// The signed bytes hold a unit normal and a material ID. A packed normal keeps
-// the lighting upgrade at four extra bytes per vertex for mobile buffer uploads.
-const stride=7;
-const surfaces={cloth:1,metal:2,leather:3,skin:4,stone:5};
+// Each vertex uploads position, packed RGB, packed normal + finish and
+// a pair of signed short coordinates in undeformed mesh space.
+const stride=6;
+const surfaces={cloth:1,metal:2,leather:3,skin:4,stone:5,hair:6};
+const texturedCoordinates=new WeakMap();
+function packedColor(r,g,b){
+  return Math.round(r*255)|Math.round(g*255)<<8|Math.round(b*255)<<16;
+}
+function packedCoordinates(rest){
+  const existing=texturedCoordinates.get(rest);
+  if(existing)return existing;
+  const values=new Uint32Array(rest.length/3);
+  const quantize=x=>Math.max(-32768,Math.min(32767,Math.round(x*4096)));
+  // An oblique projection avoids seam splits and covers the sides of the
+  // costume using only two coordinates per vertex.
+  for(let i=0;i<rest.length;i+=3){
+    const u=quantize(rest[i]+rest[i+2]*.52),v=quantize(rest[i+1]-rest[i+2]*.39);
+    values[i/3]=(u&0xffff)|(v&0xffff)<<16;
+  }
+  texturedCoordinates.set(rest,values);
+  return values;
+}
 function packedNormal(x,y,z,surface){
   const scale=127/(Math.sqrt(x*x+y*y+z*z)||1);
   return (Math.round(x*scale)&255) | (Math.round(y*scale)&255)<<8 |
@@ -96,7 +114,8 @@ class Builder{
       out[k++]=x+u*rx*cosine+v*rz*sine;
       out[k++]=.104;
       out[k++]=z+v*rz*cosine-u*rx*sine;
-      out[k++]=u;out[k++]=v;out[k++]=strength;
+      this.bytes[k++]=packedColor(u*.5+.5,v*.5+.5,strength);
+      this.bytes[k++]=0;
       this.bytes[k++]=0;
     }
     this.n=k;
@@ -112,7 +131,7 @@ class Builder{
   rotateX(t){this.rotate(3,6,t)}rotateY(t){this.rotate(6,0,t)}rotateZ(t){this.rotate(0,3,t)}
   emit(p,x,y,z,sx,sy,sz,color){
     this.reserve(this.n+p.length*stride);
-    const m=this.m,col=rgb(color),a=this.a;
+    const m=this.m,col=packedColor(...rgb(color)),a=this.a;
     let k=this.n;
     for(let i=0;i<p.length;i+=3){
       const first=k;
@@ -121,20 +140,21 @@ class Builder{
         a[k]=m[0]*u+m[3]*w+m[6]*t+m[9];
         a[k+1]=m[1]*u+m[4]*w+m[7]*t+m[10];
         a[k+2]=m[2]*u+m[5]*w+m[8]*t+m[11];
-        a[k+3]=col[0];a[k+4]=col[1];a[k+5]=col[2];
+        this.bytes[k+3]=col;this.bytes[k+5]=0;
         k+=stride;
       }
       const u=first+stride,v=u+stride;
       const ux=a[u]-a[first],uy=a[u+1]-a[first+1],uz=a[u+2]-a[first+2];
       const vx=a[v]-a[first],vy=a[v+1]-a[first+1],vz=a[v+2]-a[first+2];
       const normal=packedNormal(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx,0);
-      this.bytes[first+6]=normal;this.bytes[u+6]=normal;this.bytes[v+6]=normal;
+      this.bytes[first+4]=normal;this.bytes[u+4]=normal;this.bytes[v+4]=normal;
     }
     this.n=k;
   }
-  mesh(positions,normals,indices,color,material='cloth'){
+  mesh(positions,normals,indices,color,material='cloth',restPositions=positions){
     this.reserve(this.n+indices.length*stride);
-    const m=this.m,col=rgb(color),surface=surfaces[material]||1;
+    const m=this.m,col=packedColor(...rgb(color)),surface=surfaces[material]||1;
+    const coordinates=surface<=surfaces.leather?packedCoordinates(restPositions):null;
     // Cofactor columns transform perpendiculars correctly through nested
     // rotations and nonuniform scales, including the articulated limbs.
     const cx=cross([m[3],m[4],m[5]],[m[6],m[7],m[8]]);
@@ -153,9 +173,10 @@ class Builder{
       vertices[start]=m[0]*x+m[3]*y+m[6]*z+m[9];
       vertices[start+1]=m[1]*x+m[4]*y+m[7]*z+m[10];
       vertices[start+2]=m[2]*x+m[5]*y+m[8]*z+m[11];
-      vertices[start+3]=col[0];vertices[start+4]=col[1];vertices[start+5]=col[2];
-      bytes[start+6]=packedNormal(sign*(cx[0]*nx+cy[0]*ny+cz[0]*nz),sign*(cx[1]*nx+cy[1]*ny+cz[1]*nz),
+      bytes[start+3]=col;
+      bytes[start+4]=packedNormal(sign*(cx[0]*nx+cy[0]*ny+cz[0]*nz),sign*(cx[1]*nx+cy[1]*ny+cz[1]*nz),
         sign*(cx[2]*nx+cy[2]*ny+cz[2]*nz),surface);
+      bytes[start+5]=coordinates?coordinates[j]:0;
     }
     let cursor=this.n;
     for(const vertex of indices){
@@ -199,7 +220,7 @@ function compile(gl,vertex,fragment,attributes){
 // Sprites, the bloom chain and the full-screen composite. Everything here
 // draws after the opaque frame and never writes depth.
 function createFxPipeline(gl){
-  let enabledAttributes=3;
+  let enabledAttributes=4;
   function attributes(n){
     for(let i=enabledAttributes;i<n;i++)gl.enableVertexAttribArray(i);
     for(let i=n;i<enabledAttributes;i++)gl.disableVertexAttribArray(i);
@@ -334,6 +355,34 @@ void main(){
   }
   return {attributes,sprites,glowSprites,beginGlow,finishGlow};
 }
+function createCostumeSurface(gl){
+  const size=64,tau=2*Math.PI;
+  const pixels=new Uint8Array(size*size*4);
+  for(let row=0;row<size;row++)for(let column=0;column<size;column++){
+    const u=(column+.5)/size,v=(row+.5)/size;
+    const warp=u*8+.084*Math.sin((u+v*2)*tau);
+    const weft=v*12+.097*Math.sin((v-u*3)*tau);
+    const ribA=Math.cos(warp*tau),ribB=Math.cos(weft*tau);
+    const alternate=(Math.floor(warp)+Math.floor(weft))%2===0;
+    const thread=(alternate?ribA*.183+ribB*.081:ribA*.143+ribB*.114);
+    const dye=Math.sin((u*2+v)*tau)*Math.cos((v*3-u)*tau);
+    const pore=Math.sin((u*9+v*11)*tau)*Math.sin((v*17-u*13)*tau);
+    const brushing=Math.sin((v*21+.18*Math.sin(u*tau))*tau);
+    const i=(row*size+column)*4;
+    pixels[i]=Math.round(255*(.5+thread+.085*dye));
+    pixels[i+1]=Math.round(255*(.5+.16*dye+.115*pore));
+    pixels[i+2]=Math.round(255*(.5+.17*brushing+.08*dye));
+    pixels[i+3]=255;
+  }
+  const texture=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,texture);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.activeTexture(gl.TEXTURE0);
+}
+
 let stoneSurfaceImage;
 function createStoneSurface(gl){
   const texture=gl.createTexture();
@@ -366,18 +415,19 @@ export function createRenderer(canvas){
   const program=gl.createProgram();
   for(const [type,source] of [[gl.VERTEX_SHADER,`attribute vec3 aPos,aColor;
 attribute vec4 aNormal;
+attribute vec2 aGrain;
 uniform mat4 view;
 uniform float inkWidth;
 varying vec3 color,world;
 varying vec4 surface;
-varying vec2 ndc;
+varying vec2 ndc,grainUV;
 void main(){
   gl_Position=view*vec4(aPos+aNormal.xyz*inkWidth,1.);
-  ndc=gl_Position.xy;color=aColor;world=aPos;surface=aNormal;
+  ndc=gl_Position.xy;color=aColor;world=aPos;surface=aNormal;grainUV=aGrain/4096.;
 }`],[gl.FRAGMENT_SHADER,`precision highp float;
-varying vec3 color,world; varying vec4 surface; varying vec2 ndc;
+varying vec3 color,world; varying vec4 surface; varying vec2 ndc,grainUV;
 uniform float material,setting,seconds,pavement;
-uniform sampler2D stoneSurface;
+uniform sampler2D stoneSurface,costumeSurface;
 uniform bool stoneReady;
 uniform vec2 follow;
 uniform vec3 eye,specDirection;
@@ -405,7 +455,8 @@ void main(){
     return;
   }
   if(material>2.5){
-    float radiusSquared=dot(color.xy,color.xy);
+    vec2 shadowPosition=color.xy*2.-1.;
+    float radiusSquared=dot(shadowPosition,shadowPosition);
     float alpha=color.b*(1.-smoothstep(.01,1.,radiusSquared));
     gl_FragColor=vec4(0.,0.,0.,alpha);
     return;
@@ -413,10 +464,16 @@ void main(){
   if(material>1.5){gl_FragColor=vec4(color*glowScale,1.);return;}
   vec3 n=surface.xyz*inversesqrt(max(.0001,dot(surface.xyz,surface.xyz)));
   float finish=floor(surface.w*127.+.5);
+  float cloth=step(.5,finish)*(1.-step(1.5,finish));
   float metal=step(1.5,finish)*(1.-step(2.5,finish));
   float leather=step(2.5,finish)*(1.-step(3.5,finish));
   float skin=step(3.5,finish)*(1.-step(4.5,finish));
-  float stone=step(4.5,finish);
+  float stone=step(4.5,finish)*(1.-step(5.5,finish));
+  float hair=step(5.5,finish);
+  vec3 fabricGrain=vec3(0.);
+  if(material<.5 && finish>.5 && finish<3.5){
+    fabricGrain=texture2D(costumeSurface,grainUV*vec2(3.45,3.1)).rgb-.5;
+  }
   float mineralColor=.5;
   if(stoneReady && material>.5 && setting>.5){
     if(n.y>.62 && world.y>-.15 && world.y<.115){
@@ -433,7 +490,8 @@ void main(){
   float sky=.5+.5*n.y;
   vec3 indirect=mix(vec3(.48,.41,.36),vec3(.57,.67,.77),sky);
   // Key light and cool sky fill recover volume on cheeks and cloth folds.
-  vec3 c=color*(indirect+vec3(.54,.47,.39)*key)*(1.+.79*(mineralColor-.5));
+  float textileLight=dot(fabricGrain,vec3(cloth*.37,leather*.34,metal*.19));
+  vec3 c=color*(indirect+vec3(.54,.47,.39)*key)*(1.+.79*(mineralColor-.5)+textileLight);
   float angleToView=1.-clamp(dot(n,eye),0.,1.);
   float grazing=angleToView*angleToView;
   if(finish>.5){
@@ -443,8 +501,10 @@ void main(){
     float rim=grazing*max(0.,dot(n,vec3(.65,.35,-.67)));
     vec3 metalTint=.28+.72*sqrt(color);
     c*=1.-.19*metal;
-    c+=metalTint*metal*(.28*sharpLobe+.085*softLobe+.12*rim);
-    c+=vec3(.94,.78,.63)*leather*(.085*softLobe+.027*rim);
+    c+=metalTint*metal*((.245+.235*fabricGrain.b)*sharpLobe+.070*softLobe+.12*rim);
+    c+=vec3(.94,.78,.63)*leather*((.056-.070*fabricGrain.g)*softLobe+.019*rim);
+    c+=color*cloth*vec3(.13,.10,.072)*grazing*(.35+.65*key);
+    c+=vec3(.16,.12,.09)*hair*(.24*softLobe+.09*rim);
     c+=color*vec3(.24,.35,.49)*(1.-metal)*(1.-skin)*rim;
     // Warm broad scatter along the shadow terminator on skin.
     float scatter=(1.-smoothstep(.03,.51,abs(facing-.13)))*skin;
@@ -583,14 +643,17 @@ void main(){
     const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s)
   }
   gl.bindAttribLocation(program,0,'aPos');gl.bindAttribLocation(program,1,'aColor');gl.bindAttribLocation(program,2,'aNormal');
+  gl.bindAttribLocation(program,3,'aGrain');
   gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
-  const pos=gl.getAttribLocation(program,'aPos'),col=gl.getAttribLocation(program,'aColor'),normal=gl.getAttribLocation(program,'aNormal'),view=gl.getUniformLocation(program,'view');
-  gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(col);gl.enableVertexAttribArray(normal);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+  const pos=gl.getAttribLocation(program,'aPos'),col=gl.getAttribLocation(program,'aColor'),normal=gl.getAttribLocation(program,'aNormal'),grain=gl.getAttribLocation(program,'aGrain'),view=gl.getUniformLocation(program,'view');
+  gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(col);gl.enableVertexAttribArray(normal);gl.enableVertexAttribArray(grain);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   const material=gl.getUniformLocation(program,'material'),setting=gl.getUniformLocation(program,'setting'),seconds=gl.getUniformLocation(program,'seconds');
   const pavement=gl.getUniformLocation(program,'pavement');
   const stoneReady=gl.getUniformLocation(program,'stoneReady');
   gl.uniform1i(gl.getUniformLocation(program,'stoneSurface'),2);
   const prepareStoneSurface=createStoneSurface(gl);
+  gl.uniform1i(gl.getUniformLocation(program,'costumeSurface'),3);
+  createCostumeSurface(gl);
   const follow=gl.getUniformLocation(program,'follow'),lamps=gl.getUniformLocation(program,'lamps[0]');
   const lampPower=gl.getUniformLocation(program,'lampPower[0]'),lampCount=gl.getUniformLocation(program,'lampCount'),eyeUniform=gl.getUniformLocation(program,'eye');
   const specUniform=gl.getUniformLocation(program,'specDirection'),inkWidth=gl.getUniformLocation(program,'inkWidth');
@@ -630,8 +693,9 @@ void main(){
     const bytes=stride*4;
     gl.bindBuffer(gl.ARRAY_BUFFER,buf);
     gl.vertexAttribPointer(pos,3,gl.FLOAT,false,bytes,0);
-    gl.vertexAttribPointer(col,3,gl.FLOAT,false,bytes,12);
-    gl.vertexAttribPointer(normal,4,gl.BYTE,true,bytes,24);
+    gl.vertexAttribPointer(col,3,gl.UNSIGNED_BYTE,true,bytes,12);
+    gl.vertexAttribPointer(normal,4,gl.BYTE,true,bytes,16);
+    gl.vertexAttribPointer(grain,2,gl.SHORT,false,bytes,20);
   }
   function draw(buf,n){
     if(!n)return;
@@ -686,7 +750,7 @@ void main(){
     }
   }
   function render(cam,key,staticScene,actors,lightScene,warningScene,extra={}){
-    gl.useProgram(program);fx.attributes(3);
+    gl.useProgram(program);fx.attributes(4);
     const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
     const dpr=Math.min(1.35,window.devicePixelRatio||1,1360/w)*(cam.pixelScale??1);
     viewWidth=w;viewHeight=h;
@@ -768,14 +832,14 @@ void main(){
     if(extra.bloom&&(spriteCount||visibleGhosts.length||lightCount)){
       // Glow layer: the same light, stored at half strength for headroom.
       fx.beginGlow(cw,ch);
-      gl.useProgram(program);fx.attributes(3);gl.uniform1f(glowScale,.5);
+      gl.useProgram(program);fx.attributes(4);gl.uniform1f(glowScale,.5);
       gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.disable(gl.DEPTH_TEST);
       if(lightCount){gl.uniform1f(material,2);draw(lightBuf,lightCount)}
       if(visibleGhosts.length)drawGhosts();
       gl.uniform1f(glowScale,1);
       if(spriteCount)fx.glowSprites(spriteCount);
       fx.finishGlow(cw,ch,extra.bloom,extra.flash);
-      gl.enable(gl.DEPTH_TEST);gl.useProgram(program);fx.attributes(3);
+      gl.enable(gl.DEPTH_TEST);gl.useProgram(program);fx.attributes(4);
     }
   }
   return {render,frameSize(){return [canvas.width,canvas.height]},project(x,y,z){return {x:(1+mat[0]*x+mat[4]*y+mat[8]*z+mat[12])*viewWidth/2,y:(1-mat[1]*x-mat[5]*y-mat[9]*z-mat[13])*viewHeight/2}}}

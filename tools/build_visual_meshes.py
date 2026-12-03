@@ -650,6 +650,87 @@ def bake_drake_wing():
 bake_drake_wing()
 
 
+def boot_contour(x, y, z, angle, row):
+    # The toe broadens before the ball of the foot, while the heel remains narrow.
+    return x*(1+.085*math.cos(angle)),y,z
+
+
+profile_mesh("pilgrimBootUpper", [
+    (-.071,.068,.125,.055), (-.061,.090,.157,.064), (-.037,.096,.170,.061),
+    (-.005,.092,.161,.049), (.025,.084,.135,.038), (.056,.068,.091,.014),
+    (.090,.064,.075,.003), (.106,.060,.069,0),
+], 20, boot_contour)
+
+profile_mesh("pilgrimBootSole", [
+    (-.098,.066,.129,.060),(-.091,.087,.162,.061),(-.083,.098,.175,.061),
+    (-.071,.098,.173,.060),(-.065,.092,.163,.060),
+], 20, boot_contour)
+
+
+def rounded_satchel(x,y,z,angle,row):
+    width,depth=SATCHEL_PROFILE[row][1:3]
+    return (math.copysign(abs(math.sin(angle))**.57, x)*width,
+            y, math.copysign(abs(math.cos(angle))**.65, z)*depth)
+
+
+SATCHEL_PROFILE = [
+    (-.139,.066,.027,0), (-.126,.092,.041,0), (-.089,.104,.053,0),
+    (-.024,.106,.058,0), (.023,.102,.054,0), (.045,.085,.044,0),
+]
+profile_mesh("pilgrimSatchel", SATCHEL_PROFILE, 16, rounded_satchel)
+
+
+def bake_forged_blade():
+    points, body, edges = [], [], []
+    cutting_section = [(0,.82),(.48,1),(.75,.81),(1,0),(.75,-.81),(.48,-1),
+                       (0,-.82),(-.48,-1),(-.75,-.81),(-1,0),(-.75,.81),(-.48,1)]
+    section_count = len(cutting_section)
+    profile = [
+        (.019,.026,.012,0),(.079,.065,.022,0),(.142,.112,.022,0),(.225,.109,.021,.001),
+        (.447,.104,.019,.008),(.700,.077,.015,.017),(.827,.050,.012,.031),(.942,.002,.001,.047),
+    ]
+    for height,width,depth,offset in profile:
+        points.extend((offset+x*width,height,z*depth) for x,z in cutting_section)
+    for row in range(len(profile)-1):
+        for j in range(section_count):
+            a=row*section_count+j
+            b=row*section_count+(j+1)%section_count
+            target = edges if j in (2,3,8,9) else body
+            target.append((a,b,b+section_count,a+section_count))
+    body.append(tuple(reversed(range(section_count))))
+    body.append(tuple(range(len(points)-section_count,len(points))))
+    bake_surface("pilgrimBlade",points,body)
+    bake_surface("pilgrimBladeBevel",points,edges)
+
+
+bake_forged_blade()
+
+
+def bake_hair_ridges(name, contour, part):
+    points, faces = [], []
+    for lock in range(7):
+        start = len(points)
+        for segment in range(7):
+            u=segment/6
+            row=min(6,segment)
+            y,width,depth,z=HAIR_PROFILE[row]
+            for across in (-1,0,1):
+                angle = -1.28 + lock*.405 + part*(.55*u+.16*math.sin(TAU*u*.68)) + across*.18
+                sine, cosine = math.sin(angle),math.cos(angle)
+                x,py,pz=contour(width*sine,y,z+depth*cosine,angle,row)
+                lift = (.004 if across else .013)*math.sin(math.pi*u)
+                points.append((x+lift*sine,py+.01*u*lift,pz+lift*cosine))
+        for segment in range(6):
+            for across in range(2):
+                a=start+segment*3+across
+                faces.append((a,a+1,a+4,a+3))
+    bake_surface(name,points,faces)
+
+
+bake_hair_ridges("pilgrimHairRidges",hair_contour,-1)
+bake_hair_ridges("pilgrimTiedHairRidges",swept_hair,1)
+
+
 def encode_normals(normals):
     # Octahedral encoding stores a unit direction in two signed bytes.
     encoded = []

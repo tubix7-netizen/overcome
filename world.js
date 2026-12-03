@@ -66,6 +66,35 @@ function recorder() {
   return result;
 }
 
+const villageMeadow=[
+  [-3.69,4.58],[-3.96,5.14],[-3.58,5.95],[-3.22,6.28],[3.61,4.55],[3.74,5.14],
+  [3.27,5.79],[3.62,6.52],[-4.63,-.52],[-4.81,.20],[-3.83,.18],[-3.41,-.58],
+  [3.64,-8.72],[3.83,-8.91],[4.32,-8.62],[-3.63,-8.04],[-3.91,-8.49],[-4.27,-8.01],
+].map(([x,z],index)=>{
+  const blades=Array.from({length:7},(_,i)=>{
+    const angle=i*2.399+index*.54,reach=.19+.05*(i%3);
+    return {x:x+Math.sin(angle)*reach,z:z+Math.cos(angle)*reach,
+      xSide:Math.cos(angle)*.045,zSide:-Math.sin(angle)*.045,
+      height:.29+.065*((i*3+index)%5),angle,
+      color:['#526c56','#688266','#78906b','#87976c'][(i+index)%4]};
+  });
+  return {x,z,blades};
+});
+
+function brushInWind(g,t,reducedMotion){
+  for(const patch of villageMeadow){
+    if(g.inView&&!g.inView(patch.x,patch.z,1.05,.35))continue;
+    const wind=reducedMotion?.09:.12+.08*Math.sin(t*1.74-patch.x*.36+patch.z*.29);
+    for(const {x,z,xSide,zSide,height,angle,color} of patch.blades){
+      const tipX=x+.13*Math.sin(angle)+wind,tipZ=z+.10*Math.cos(angle)-wind*.37;
+      const midX=x+(tipX-x)*.29,midZ=z+(tipZ-z)*.29,midY=height*.61;
+      const a=[x-xSide,.041,z-zSide],b=[x+xSide,.041,z+zSide];
+      const c=[midX+xSide*.63,midY,midZ+zSide*.63],d=[midX-xSide*.63,midY,midZ-zSide*.63];
+      g.tri([a,b,c],color);g.tri([a,c,d],color);g.tri([d,c,[tipX,height,tipZ]],color);
+    }
+  }
+}
+
 function hardShadow(g,x,z,w,d,height,p) {
   const c=p===PALETTES.village?'#546260':p.edge;
   const dx=height*.25,dz=-height*.17,level=.032;
@@ -1323,6 +1352,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       }
     }
     if(village){
+      brushInWind(renderer,t,reducedMotion);
       const lift=.16+.15*Math.sin(t*2.7);
       renderer.beam(-7.07,.91,2.19,-7.01,1.09+lift,2.34,.070,'#ad7752');
       renderer.beam(-7.01,1.09+lift,2.34,-6.91,1.24+lift,2.39,.045,'#73583e');
