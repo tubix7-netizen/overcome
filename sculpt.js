@@ -1,4 +1,4 @@
-import {pilgrimFace as face,pilgrimHair as hair,pilgrimMantle,mantleGrid,guardianVisor,guardianPlate} from './visual-meshes.js';
+import {pilgrimFace as face,pilgrimHair as hair,pilgrimMantle,mantleGrid,guardianVisor,guardianPlate,pilgrimCuirass,forgedShoulder} from './visual-meshes.js';
 // Closed, smooth-shaded surfaces for the common combat actors. The loft rings
 // follow anatomical landmarks so the geometry can deform between joint poses.
 const tau = Math.PI * 2;
@@ -398,11 +398,6 @@ function cutPlate(p,a){
   p[1]+=.014*Math.cos(3*a)+.018*Math.sin(a);
   return p;
 }
-const pauldron=loft([
-  [-.077,.086,.103,-.012],[-.049,.149,.139,.001],[-.025,.163,.153,.002],
-  [.018,.148,.152,.009],[.052,.114,.128,.013],[.085,.072,.091,.012],
-  [.106,.037,.052,.010]
-],12,cutPlate);
 const pauldronHem=loft([[-.068,.124,.123,-.006],[-.056,.144,.139,0],
   [-.040,.158,.149,.004],[-.027,.155,.149,.004]],12,cutPlate);
 const armorInlay=loft([
@@ -451,13 +446,14 @@ function arm(g,p,a,s,m,cycle,pose,dash){
   }
   const armor=a.role==='hero'?gearKind(a.look?.armor):null;
   const grade=prestige[a.look?.armor?.rar]||0;
-  const plated=a.role==='hero'?armor==='watchman'||armor==='warder'||armor==='set'||(armor==='scout'||armor==='wayfarer')&&s<0:s<0;
+  const plated=a.role==='hero'?armor==='watchman'||armor==='warder'||armor==='set'||(!armor||armor==='scout'||armor==='wayfarer')&&s<0:s<0;
   node(g,[s*.286,.568,.006],()=>{
     bendSkin(g,sleeveSkin,p.sleeve,-.226,elbow,.016,s*.012);
     if(plated) {
       node(g,[s*.021,.018,.002],()=>{
         const bulk=1+grade*.092+(armor==='warder'?.16:0);
-        draw(g,pauldron,p.metal,0,0,0,bulk,1.03*bulk,bulk,'metal');
+        const leather=a.role==='hero'&&(!armor||armor==='scout'||armor==='wayfarer');
+        draw(g,forgedShoulder,leather?p.hide:p.metal,0,0,0,bulk,1.03*bulk,bulk,leather?'leather':'metal');
         draw(g,pauldronHem,p.gold,0,-.028,0,1.045*bulk,.81,1.05*bulk,'metal');
         node(g,[s*.015,.039,.137],()=>draw(g,armorInlay,p.goldLight,0,0,0,.47,.53,.50,'metal'),.22,0,s*.32);
         if(grade>=2){
@@ -729,13 +725,23 @@ function clothingDetails(g,p,caster,a,t,pose,m){
   if(armor){
     const [metal,light]=metalOf(a.look.armor), insignia=familySigils[armor];
     if(armor==='warder'||armor==='watchman'||armor==='set'){
-      draw(g,chestLeather,metal,0,.33,.021,1.08,1.61+grade*.08,1.04,'metal');
-      for(const y of [.27,.34])g.beam(-.16,y,.178,.16,y,.178,.013,light);
+      draw(g,pilgrimCuirass,metal,0,0,.022,1.06+grade*.035,1,1,'metal');
+      for(const side of [-1,1]){
+        g.beam(side*.034,.229,.223,side*.152,.293,.225,.011,light);
+        g.beam(side*.152,.293,.225,side*.213,.414,.205,.011,light);
+      }
     }else{
       const seam=armor==='cantor'?-.16:.15;
       g.beam(seam,.17,.17,-seam,.45,.172,.027+grade*.004,insignia);
     }
-    draw(g,clasp,insignia,0,.35,.202,.62+grade*.07,.73,.50,'metal');
+    draw(g,clasp,insignia,0,.36,.256,.62+grade*.07,.73,.50,'metal');
+  }else if(a.role==='hero'||a.role==='balak'){
+    const armored=a.role==='balak';
+    draw(g,pilgrimCuirass,armored?p.metal:'#77503f',0,.003,.019,armored?1.17:1,1,1,armored?'metal':'leather');
+    for(const side of [-1,1]){
+      g.beam(side*.055,.264,.231,side*.173,.382,.239,.010,p.gold);
+      g.ball(side*.185,.42,.223,.019,.020,.016,p.gold);
+    }
   }
   if(a.role==='nicolas'){
     // Dyed clavi and a low Roman lamp with a ring handle.
@@ -1092,7 +1098,7 @@ export function drawStoneGuard(g,a,t){
       }
       for(const s of [-1,1]){
         node(g,[s*.447,.523,.018],()=>{
-          draw(g,pauldron,p.silver,s*.019,.043,-.009,1.34,1.31,1.28,'metal');
+          draw(g,forgedShoulder,p.silver,s*.019,.043,-.009,1.34,1.31,1.28,'metal');
           draw(g,pauldronHem,p.bronze,s*.019,.005,-.009,1.39,1.11,1.36,'metal');
           draw(g,armorInlay,p.dark,0,.053,.179,.85,.86,.63,'metal');
           draw(g,topSleeve,p.dark,0,-.09,0,.139,.304,.136);

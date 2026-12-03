@@ -39,7 +39,7 @@ function frustum(bottom,top,sides){
 // The signed bytes hold a unit normal and a material ID. A packed normal keeps
 // the lighting upgrade at four extra bytes per vertex for mobile buffer uploads.
 const stride=7;
-const surfaces={cloth:1,metal:2,leather:3,skin:4};
+const surfaces={cloth:1,metal:2,leather:3,skin:4,stone:5};
 function packedNormal(x,y,z,surface){
   const scale=127/(Math.sqrt(x*x+y*y+z*z)||1);
   return (Math.round(x*scale)&255) | (Math.round(y*scale)&255)<<8 |
@@ -399,12 +399,17 @@ void main(){
     float rim=edge*edge*smoothstep(-.85,.49,dot(n,vec3(.68,.42,-.60)));
     float highlight=max(0.,dot(n,specDirection));
     float metal=step(1.5,finish)*(1.-step(2.5,finish));
-    float leather=step(2.5,finish)*(1.-step(3.5,finish)),skin=step(3.5,finish);
+    float leather=step(2.5,finish)*(1.-step(3.5,finish)),skin=step(3.5,finish)*(1.-step(4.5,finish));
+    float stone=step(4.5,finish);
     float broad=highlight*highlight*highlight*highlight;
     float glint=broad*broad;
-    c+=rim*mix(vec3(.047,.100,.151)+skin*vec3(.046,.009,-.035),vec3(.097,.153,.223),metal);
+    c+=rim*mix(vec3(.047,.100,.151)+skin*vec3(.046,.009,-.035),vec3(.097,.153,.223),metal)*(1.-.62*stone);
     c=mix(c,vec3(.050,.070,.118)+color*.19,.22*smoothstep(.84,1.,edge));
-    c+=vec3(.94,.85,.67)*mix(.046*broad+leather*.08*glint,.26*glint*glint,metal);
+    c+=vec3(.94,.85,.67)*mix(.046*broad+leather*.08*glint,.26*glint*glint,metal)*(1.-.64*stone);
+    if(stone>.5){
+      float mineral=noise(world.xz*13.3+vec2(world.y*9.7,world.y*-6.1));
+      c*=.955+.10*mineral;
+    }
     c+=skin*vec3(.042,.012,.005)*smoothstep(-.37,.24,1.-abs(facing)*2.);
   }
   if(material>.5){

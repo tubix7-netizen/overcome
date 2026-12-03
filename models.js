@@ -1,5 +1,6 @@
 // Y is up and each character faces +Z at rest.
 import {drawAdventurer,drawMountedAdventurer,drawSpectralHound,drawStoneGuard,expressionPose} from './sculpt.js';
+import {linenRobe,drakeSkull,drakeHorn,drakeWing} from './visual-meshes.js';
 const TAU = Math.PI * 2;
 const INK = '#252834';
 const GOLD = '#e7bc69';
@@ -81,7 +82,10 @@ function leg(g,p,side,step,heavy){
   },swing);
 }
 function robe(g,p,long,heavy){
-  ringMesh(g,[[long?.19:.72,long?.37:.32,long?.252:.213],[1.04,.234,.158],[1.25,.233,.164],[1.53,heavy?.37:.336,.204],[1.64,.20,.138]],p.tunic);
+  g.push();g.translate(0,long?.19:.72,0);
+  g.scale(heavy?1.09:long?1:.88,long?1:.635,long?1:.89);
+  g.mesh(linenRobe.positions,linenRobe.normals,linenRobe.indices,p.tunic,'cloth');
+  g.pop();
   const hem=long?.20:.73;
   g.tri([-.18,hem,.174,-.065,1.10,.158,-.05,hem-.047,.229],p.dark);
   g.tri([.025,hem-.013,.232,.05,1.14,.164,.16,hem+.022,.213],p.light);
@@ -533,11 +537,19 @@ function chainLink(g,x,y,z,rx,ry,color){
 
 function talonWing(g,s,y,angle){
   node(g,s*.31,y,-.11,()=>{
-    const A=[0,.10,0],B=[s*1.05,1.10,-.26],C=[s*2.15,.70,-.43];
-    const D=[s*1.83,.11,-.63],E=[s*1.30,.21,-.82],F=[s*.67,-.02,-.59],H=[s*.04,-.17,-.25];
-    for(const [u,v,w] of [[A,B,F],[A,F,H],[B,E,F],[B,D,E],[B,C,D]])g.tri([...u,...v,...w],'#843849');
-    for(const [u,v,r] of [[A,B,.087],[B,C,.052],[B,D,.026],[B,E,.030],[B,F,.031]])g.beam(...u,...v,r,'#c66b60');
-    g.taper(s*1.08,1.19,-.25,.078,0,.24,'#d5a783',5);
+    g.push();g.scale(s*2,1,1);
+    g.mesh(drakeWing.positions,drakeWing.normals,drakeWing.indices,'#914254','leather');
+    g.pop();
+    const elbow=[s*1.02,1.02,-.25],root=[0,.13,0];
+    const fingers=[[s*.62,.11,-.55],[s*1.25,.24,-.77],[s*1.76,.30,-.57],[s*2.19,.82,-.35]];
+    g.beam(...root,...elbow,.076,'#b3665e');
+    for(const [i,tip] of fingers.entries()){
+      const joint=tip.map((n,k)=>elbow[k]+(n-elbow[k])*.65);
+      joint[2]+=.022;
+      g.beam(...elbow,...joint,i===3?.046:.034,'#ae605e');
+      g.beam(...joint,...tip,i===3?.027:.016,'#c67467');
+    }
+    g.taper(s*1.02,1.095,-.25,.067,0,.22,'#d5a783',6);
   },angle,0,-s*.08);
 }
 function angelWing(g,s,t){
@@ -554,18 +566,24 @@ function dragonHead(g,x,y,z,size,yaw,n,neckFrom,wind){
   g.beam(...neckFrom,x,y-.08*size,z-.19*size,.18*size,'#984c4c');
   node(g,x,y,z,()=>{
     g.scale(size,size,size);
-    g.ball(0,0,0,.29,.24,.36,'#a44c46');
-    g.ball(0,-.067,.32,.204,.117,.255,'#c37660');
-    g.ball(0,-.16,.29,.186,.072,.227,'#6c383d');
+    g.mesh(drakeSkull.positions,drakeSkull.normals,drakeSkull.indices,'#9f514d','leather');
+    g.ball(0,-.168-.059*wind,.346,.128,.064,.240,'#603641');
+    for(const s of [-1,1]){
+      g.beam(s*.046,-.018,.557,s*.092,-.013,.532,.016,'#562e3b');
+      g.beam(s*.142,-.013,.36,s*.223,.039,.144,.025,'#b36a5b');
+    }
     // One gold diadem on each of the seven heads.
     ringMesh(g,[[.154,.214,.254],[.198,.218,.257]],GOLD,9);
     kite(g,0,.225,.247,.045,.045,'#ffde8c');
     for(const s of [-1,1]){
-      g.beam(s*.09,.085,.266,s*.209,.121,.198,.026,'#ffe398');
+      g.beam(s*.081,.112,.307,s*.207,.141,.204,.030,'#552e3c');
+      g.beam(s*.103,.115,.289,s*.186,.145,.235,.013,'#ffe398');
       g.taper(s*.136,-.15,.42,0,.031,.144,'#eed1a8',4);
       if(n<3||s>0){
-        g.beam(s*.148,.15,-.07,s*.22,.33,-.18,.055,'#dfb287');
-        g.taper(s*.229,.39,-.187,.050,0,.146,'#dfb287',4);
+        node(g,s*.153,.177,-.096,()=>{
+          g.scale(s,1,1);
+          g.mesh(drakeHorn.positions,drakeHorn.normals,drakeHorn.indices,'#e3b590','cloth');
+        },-.19,0,-s*.23);
       }
     }
   },-.03-wind*.21,yaw);
@@ -614,7 +632,10 @@ function serpent(g,a,t){
   }
   const [x,y,z]=body.at(-1);
   node(g,x,y,z,()=>{
-    g.ball(0,.04,.10,.251,.151,.329,'#7e8871');
+    node(g,0,.04,.024,()=>{
+      g.scale(.86,.63,.82);
+      g.mesh(drakeSkull.positions,drakeSkull.normals,drakeSkull.indices,'#9a9c78','leather');
+    });
     for(const s of [-1,1]){
       g.beam(s*.051,.083,.331,s*.166,.112,.249,.021,'#ffcb72');
       g.taper(s*.115,-.055,.257,0,.022,.113,'#ece1b7',4);

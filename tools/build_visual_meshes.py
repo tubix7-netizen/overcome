@@ -19,7 +19,7 @@ def profile_mesh(name, profile, segments, contour, closed=True):
             angle = TAU * segment / segments
             x, y, z = contour(width * math.sin(angle), height,
                               center + depth * math.cos(angle), angle, row)
-            points.append((x, -z, y))
+            points.append((x, y, z))
     faces = []
     for row in range(len(profile) - 1):
         for i in range(segments):
@@ -29,8 +29,12 @@ def profile_mesh(name, profile, segments, contour, closed=True):
     if closed:
         faces.extend([tuple(reversed(range(segments))),
                       tuple(range(len(points) - segments, len(points)))])
+    bake_surface(name, points, faces)
+
+
+def bake_surface(name, points, faces):
     mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(points, [], faces)
+    mesh.from_pydata([(x, -z, y) for x,y,z in points], [], faces)
     mesh.update()
     for polygon in mesh.polygons:
         polygon.use_smooth = True
@@ -45,6 +49,7 @@ def profile_mesh(name, profile, segments, contour, closed=True):
         "indices": [index for triangle in mesh.loop_triangles for index in triangle.vertices],
     }
     BAKED[name] = baked
+    bpy.data.meshes.remove(mesh)
 
 
 def face_contour(x, y, z, angle, _row):
@@ -276,6 +281,127 @@ bake_parts("templeColumnCapital", [
     timber(0,.141,0,.992,.083,.992,.026),
     timber(0,.225,0,1.07,.104,1.07,.026),
 ])
+
+
+def armor_contour(x, y, z, angle, row):
+    front = max(0, math.cos(angle))
+    ridge = .033 * front ** 12
+    return x, y + .025 * math.sin(angle) ** 2, z + ridge
+
+
+profile_mesh("pilgrimCuirass", [
+    (.142,.087,.018,.144), (.16,.122,.024,.151), (.235,.165,.032,.163),
+    (.322,.209,.048,.150), (.407,.237,.066,.132), (.47,.235,.068,.107),
+    (.517,.198,.059,.084), (.547,.133,.035,.078), (.556,.078,.015,.069),
+], 20, armor_contour)
+
+
+def shoulder_contour(x, y, z, angle, row):
+    return x * (1 + .12 * math.sin(angle) ** 2), y + .022 * math.cos(angle * 2), z
+
+
+profile_mesh("forgedShoulder", [
+    (-.089,.096,.089,-.011), (-.079,.143,.120,-.007), (-.056,.170,.141,0),
+    (-.021,.172,.145,0), (.028,.150,.139,0), (.087,.122,.115,-.012),
+    (.124,.071,.068,-.022), (.130,.028,.026,-.022),
+], 16, shoulder_contour)
+
+
+def wool_contour(x, y, z, angle, row):
+    folds = 1 + .075 * math.cos(angle * 7 + y * .80) * (1 - min(1, row / 6))
+    return x * folds, y + .019 * math.cos(angle * 5) * max(0, 1 - row / 4), z * folds
+
+
+profile_mesh("linenRobe", [
+    (0,.368,.251,0), (.034,.373,.255,0), (.13,.353,.244,0),
+    (.37,.295,.196,0), (.72,.238,.163,0), (.90,.235,.161,0),
+    (1.07,.273,.179,0), (1.32,.336,.201,0), (1.45,.192,.138,0),
+], 20, wool_contour)
+
+
+def drake_contour(x, y, z, angle, row):
+    # Rotate the loft axis into the length of the skull; keep a ridge above each jaw.
+    cheek = .029 * math.cos(3 * angle) * math.sin(math.pi * row / 8)
+    return -x * (1 + .12 * math.sin(angle) ** 2), z + cheek, y
+
+
+profile_mesh("drakeSkull", [
+    (-.35,.073,.095,.039), (-.295,.185,.174,.030), (-.16,.257,.229,.025),
+    (.013,.279,.238,.007), (.18,.202,.174,-.025), (.323,.151,.108,-.058),
+    (.462,.127,.073,-.076), (.568,.094,.055,-.080), (.612,.034,.025,-.083),
+], 16, drake_contour)
+
+
+def horn_contour(x, y, z, angle, row):
+    grain=1 + .08 * math.cos(angle * 5)
+    return x*grain + .085*(y/.36)**1.5, y, z*grain - .19*(y/.36)**1.6
+
+
+profile_mesh("drakeHorn", [
+    (0,.062,.064,0), (.043,.063,.066,0), (.103,.052,.051,0),
+    (.17,.043,.040,0), (.24,.028,.025,0), (.30,.016,.016,0), (.36,.003,.003,0),
+], 10, horn_contour)
+
+
+VAULT_ROWS = [
+    (-.109,.127,.255,0), (-.102,.149,.296,0), (-.075,.154,.306,0),
+    (.073,.154,.306,0), (.102,.149,.296,0), (.109,.127,.255,0),
+]
+
+
+def arch_contour(_x, angle, _z, turn, row):
+    # Bend a rounded rectangular cross-section around the centre of the vault.
+    _, thickness, depth, _ = VAULT_ROWS[row]
+    sine, cosine = math.sin(turn), math.cos(turn)
+    radius = 1.182 + thickness * math.copysign(abs(sine) ** .46, sine)
+    return radius * math.cos(angle), radius * math.sin(angle), depth * math.copysign(abs(cosine) ** .46, cosine)
+
+
+profile_mesh("vaultStone", VAULT_ROWS, 16, arch_contour)
+
+
+bake_parts("roofCourse", [
+    timber(i*.251, .0, 0, .244,.064,1.02,.020) for i in (-1.5,-.5,.5,1.5)
+])
+
+def cypress_contour(x, y, z, angle, row):
+    bulges = 1 + .107 * math.cos(5 * angle + row * .53)
+    return x*bulges+.086*y*y, y+.028*math.cos(angle*3+row*.21), z*bulges
+
+
+profile_mesh("cypressCanopy", [
+    (.21,.082,.078,0), (.25,.174,.146,0), (.35,.247,.201,0),
+    (.46,.225,.197,0), (.56,.191,.193,0), (.68,.169,.154,0),
+    (.80,.127,.111,0), (.91,.070,.069,0), (.99,.019,.018,0), (1.024,.003,.003,0),
+], 16, cypress_contour)
+
+
+def bake_drake_wing():
+    # The hem bows inward between the wing fingers and bulges between the spars.
+    # Wing X is stored at half scale to fit the common position encoding.
+    elbow = (1.02, 1.02, -.25)
+    hem = [
+        (.01,.13,0), (.035,-.17,-.25), (.29,-.10,-.40), (.62,.11,-.55),
+        (.80,.02,-.68), (1.25,.24,-.77), (1.41,.17,-.71), (1.76,.30,-.57),
+        (1.81,.19,-.59), (2.19,.82,-.35),
+    ]
+    points = [(elbow[0] / 2, elbow[1], elbow[2])]
+    folds = (0,.016,.090,0,.105,0,.102,0,.075,0)
+    for part in (.23,.51,.77,1):
+        for i,(x,y,z) in enumerate(hem):
+            points.append(((elbow[0]+(x-elbow[0])*part)/2,
+                           elbow[1]+(y-elbow[1])*part,
+                           elbow[2]+(z-elbow[2])*part+folds[i]*math.sin(math.pi*part)))
+    count = len(hem)
+    faces = [(0,i+1,i+2) for i in range(count-1)]
+    for row in range(3):
+        for i in range(count-1):
+            a = 1+row*count+i
+            faces.append((a,a+count,a+count+1,a+1))
+    bake_surface("drakeWing", points, faces)
+
+
+bake_drake_wing()
 
 
 def pack_mesh(mesh):

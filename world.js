@@ -1,4 +1,4 @@
-import {templeColumnCapital,templeColumnShaft,templeBrazier,oliveCrown,waterAmphora,dyersVat,saltUrn,clayJar} from './visual-meshes.js';
+import {cypressCanopy,roofCourse,vaultStone,templeColumnCapital,templeColumnShaft,templeBrazier,oliveCrown,waterAmphora,dyersVat,saltUrn,clayJar} from './visual-meshes.js';
 // The walkable floor and its model are built from the same room description.
 // Y is vertical. Doors, actors, routes and interaction points use X/Z.
 import {encounterDetails} from './encounters.js';
@@ -60,7 +60,7 @@ function seedRandom(seed) {
 function recorder() {
   const commands=[];
   const result={play(g){ for (const [method,args] of commands) g[method](...args); }};
-  for (const fn of ['push','pop','translate','scale','rotateY','rotateZ','box','ball','taper','tri','beam','mesh']) {
+  for (const fn of ['push','pop','translate','scale','rotateX','rotateY','rotateZ','box','ball','taper','tri','beam','mesh']) {
     result[fn]=(...args)=>commands.push([fn,args]);
   }
   return result;
@@ -95,7 +95,7 @@ function worker(g,x,z,robe,skin,headwrap) {
 }
 
 function arch(g,x,z,dx,dz,p,large=false) {
-  const k=large ? 1.24 : 1, r=1.04*k, outer=r+.30*k, h=1.89*k;
+  const k=large ? 1.24 : 1, r=1.04*k, h=1.89*k;
   g.push();g.translate(x,0,z);g.rotateY(Math.atan2(dx,dz));
   for (const sign of [-1,1]) {
     const u=sign*(r+.15*k);
@@ -111,23 +111,14 @@ function arch(g,x,z,dx,dz,p,large=false) {
     g.taper(u,h-.14*k,0,.29*k,.42*k,.22*k,p.tile,4);
     g.box(u,h-.04,0,.63*k,.10,.72*k,p.metal);
   }
-  // Wedge stones of the vault, complete from both sides.
-  const n=13, front=.29*k;
-  for(let i=0;i<n;i++){
-    const a=PI*i/n+.008, b=PI*(i+1)/n-.008;
-    const radial=(v,t,f)=>[Math.cos(t)*v,h+Math.sin(t)*v,f];
-    const points=(f)=>[radial(r,a,f),radial(outer,a,f),radial(outer,b,f),radial(r,b,f)];
-    const quad=(a,b,c,d,col)=>{g.tri([...a,...b,...c],col);g.tri([...a,...c,...d],col);};
-    const [a1,b1,c1,d1]=points(front),[a2,b2,c2,d2]=points(-front);
-    const color=i===6?p.metal:(i%5===0?p.tile:p.stone);
-    quad(a1,b1,c1,d1,color);quad(d2,c2,b2,a2,color);
-    quad(b1,b2,c2,c1,p.shade);quad(d1,d2,a2,a1,p.edge);
-    for(const face of [-1,1]){
-      const f=face*(front+.014),lip=r+.08*k;
-      quad(radial(r,a,f),radial(lip,a,f),radial(lip,b,f),radial(r,b,f),i===6?p.metal:p.edge);
-      quad(radial(outer-.038*k,a,f),radial(outer,a,f),radial(outer,b,f),radial(outer-.038*k,b,f),p.tile);
-    }
+  g.push();g.translate(0,h,0);g.scale(k,k,k);
+  for(let i=0;i<13;i++){
+    g.push();g.rotateZ(PI*(i+.5)/13);
+    g.mesh(vaultStone.positions,vaultStone.normals,vaultStone.indices,
+      i===6?p.metal:i%4===0?p.tile:p.stone,'stone');
+    g.pop();
   }
+  g.pop();
   g.box(0,.026,0,2.06*k,.055,.87*k,p.edge);
   g.box(0,.059,0,1.99*k,.016,.71*k,p.tile);
   for(const side of [-1,1])g.box(0,.071,side*.30*k,1.94*k,.015,.036,p.metal);
@@ -140,13 +131,13 @@ function column(g,x,z,height,p,broken=false) {
   g.taper(x,.195,z,.54,.51,.09,p.shade,24);
   g.taper(x,.31,z,.49,.40,.18,p.stone,24);
   g.push();g.translate(x,.40,z);g.scale(1,height-.41,1);
-  g.mesh(templeColumnShaft.positions,templeColumnShaft.normals,templeColumnShaft.indices,p.stone,'cloth');
+  g.mesh(templeColumnShaft.positions,templeColumnShaft.normals,templeColumnShaft.indices,p.stone,'stone');
   g.pop();
   g.taper(x,.465,z,.40,.375,.065,p.tile,24);
   if (!broken) {
     g.taper(x,height-.036,z,.311,.36,.079,p.shade,24);
     g.push();g.translate(x,height-.025,z);
-    g.mesh(templeColumnCapital.positions,templeColumnCapital.normals,templeColumnCapital.indices,p.tile,'cloth');
+    g.mesh(templeColumnCapital.positions,templeColumnCapital.normals,templeColumnCapital.indices,p.tile,'stone');
     g.pop();
   } else {
     g.taper(x,height+.038,z,.301,.28,.089,p.shade,7);
@@ -158,9 +149,14 @@ function column(g,x,z,height,p,broken=false) {
 function cypress(g,x,z,h,p) {
   hardShadow(g,x,z,.77,.69,h,p);
   g.taper(x,h*.25,z,.16,.12,h*.5,'#615746',7);
-  g.taper(x,h*.55,z,.62,.31,h*.65,'#284c48',7);
-  g.taper(x-.05,h*.78,z,.44,.02,h*.54,'#39645a',7);
-  g.taper(x+.12,h*.63,z-.08,.31,.01,h*.46,'#457463',6);
+  for(const [offset,height,scale,angle,color] of [
+    [.0,0,1,.1,'#3e6356'],[-.16,-.035,.72,-.46,'#375a50'],[.12,.045,.78,.47,'#537865']
+  ]){
+    g.push();g.translate(x+offset*h,height*h,z);g.rotateY(angle);
+    g.scale(h*.73*scale,h*scale,h*.71*scale);
+    g.mesh(cypressCanopy.positions,cypressCanopy.normals,cypressCanopy.indices,color,'cloth');
+    g.pop();
+  }
 }
 
 function dwelling(g,x,z,w,d,h,p,shade) {
@@ -169,16 +165,29 @@ function dwelling(g,x,z,w,d,h,p,shade) {
   g.box(x,.1,z,w+.3,.2,d+.3,p.edge);
   g.box(x,h/2+.2,z,w,h,d,shade||p.stone);
   g.box(x,h+.13,z,w+.22,.17,d+.30,p.metal);
-  const a=[x-w*.55,h+.25,z-d*.56],b=[x+w*.55,h+.25,z-d*.56],
-        c=[x+w*.55,h+.25,z+d*.56],e=[x-w*.55,h+.25,z+d*.56],
-        ridge1=[x-w*.55,h+1.05,z],ridge2=[x+w*.55,h+1.05,z];
-  g.tri([...a,...ridge2,...b],p.roof);g.tri([...a,...ridge1,...ridge2],p.roof);
-  g.tri([...e,...c,...ridge2],'#ae7560');g.tri([...e,...ridge2,...ridge1],'#ae7560');
-  g.tri([...a,...e,...ridge1],p.tile);g.tri([...b,...ridge2,...c],p.tile);
-  for (let i=1;i<=4;i++) {
-    const u=x+w*(i/5-.5);
-    g.beam(u,h+1.06,z,u,h+.23,z+d*.56,.035,'#b37b62');
+  const roofRun=d*.56, roofRise=.80;
+  const slope=Math.atan2(roofRise,roofRun), courseLength=Math.hypot(roofRise,roofRun)/4;
+  for(const side of [-1,1]){
+    for(let row=0;row<4;row++){
+      const portion=(row+.5)/4;
+      g.push();g.translate(x,h+1.05-portion*roofRise,z+side*portion*roofRun);
+      g.rotateX(side*slope);g.scale(w*1.12,1,courseLength*1.09);
+      g.mesh(roofCourse.positions,roofCourse.normals,roofCourse.indices,
+        side===1?(row%2?'#995c47':'#ab6851'):p.roof,'stone');
+      g.pop();
+    }
+    const end=x+side*w*.55;
+    g.tri([end,h+.25,z-roofRun,end,h+.25,z+roofRun,end,h+1.05,z],p.tile);
   }
+  g.beam(x-w*.56,h+1.067,z,x+w*.56,h+1.067,z,.057,'#955a4d');
+  for(const side of [-1,1]){
+    for(let tile=-4;tile<=4;tile++){
+      const u=x+w*.123*tile;
+      g.beam(u,h+1.085,z,u,h+.295,z+side*roofRun,.018+w*.004,
+        side>0?(tile%2?'#b77b62':'#a46552'):p.roof);
+    }
+  }
+
   g.box(x,.84,z+d/2+.018,.78,1.52,.045,p.edge);
   g.box(x,.83,z+d/2+.05,.57,1.42,.04,'#66503f');
   g.box(x+w*.30,h*.57,z+d/2+.03,.47,.65,.06,'#435654');
@@ -208,7 +217,14 @@ function brazier(g,x,z,p) {
   g.push();g.translate(x,0,z);
   g.mesh(templeBrazier.positions,templeBrazier.normals,templeBrazier.indices,p.metal,'metal');
   g.taper(0,.073,0,.470,.456,.029,p.edge,24);
-  g.taper(0,.713,0,.502,.502,.024,p.edge,24);
+  g.taper(0,.714,0,.503,.500,.014,p.edge,32);
+  g.taper(0,.433,0,.210,.227,.028,p.edge,24);
+  for(let i=0;i<6;i++){
+    const a=i*PI/3;
+    const at=(radius,y)=>[radius*Math.sin(a),y,radius*Math.cos(a)];
+    g.beam(...at(.216,.441),...at(.341,.554),.020,p.metal);
+    g.ball(...at(.353,.57),.034,.031,.034,p.metal);
+  }
   g.taper(0,.591,0,.236,.212,.032,'#572e2b',15);
   g.taper(0,.621,0,.171,.107,.033,'#db8e54',12);
   g.pop();
