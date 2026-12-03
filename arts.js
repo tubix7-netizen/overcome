@@ -17,7 +17,7 @@ export const arts={
     names:['소나기 화살','독수리의 날개'], evolved:['백석의 부채살','솟아오르는 날개'],
     icons:['M4 20 20 4m-5 0h5v5M4 17l6-13M6 4h4l1 4M7 20l13-6m-4-1 4 1v4','M3 8h11c4 0 4-5 1-5M2 12h17c4 0 4 5 1 5M4 16h8c4 0 4 5 1 5'],
     effects:['물을 머금은 화살을 부채꼴로 쏩니다. 수련하면 양 끝에 화살이 추가됩니다.','대시 한 칸을 충전하고 잠시 이동이 빨라집니다. 이때 모아치기를 준비하면서도 속도가 줄지 않습니다.'],
-    evolution:'부채꼴의 양끝에 화살이 늘고 독수리의 날개이 더 빠르고 오래 지속됩니다.',
+    evolution:'부채꼴 양끝에 화살이 추가됩니다. 독수리의 날개를 쓰면 더 빠르게 이동하며 효과도 오래 지속됩니다.',
   },
   scales:{
     names:['심판의 사슬','선지자의 다림줄'], evolved:['새벽별의 사슬','두 겹의 다림줄'],
@@ -132,7 +132,7 @@ export const swordArtPierce=rank=>rank>=3?1:0;
 const decks={
   sword:[
     ['쌍월','검기 양옆으로 작은 초승달 두 개가 날아갑니다.'],
-    ['뜨거운 칼날','에덴의 화염검로 강화한 베기의 위력이 높아집니다.'],
+    ['뜨거운 칼날','에덴의 화염검으로 강화한 베기의 위력이 높아집니다.'],
     ['잿빛 칼끝','검기가 적중한 자리에 불꽃이 솟습니다.'],
     ['서리 칼날','검에 냉기를 두릅니다. 베기에 맞은 적은 잠시 느려집니다.'],
     ['별의 칼집','검기를 날리면 조준한 자리에 별이 떨어집니다.']],
@@ -140,11 +140,11 @@ const decks={
     ['실바늘 관통','기본 화살과 소나기 화살이 적을 꿰뚫고 다음 적에게 날아갑니다.'],
     ['갈래깃','화살이 처음 적중하면 그 자리에서 두 갈래로 갈라집니다.'],
     ['불씨촉','화살이 꽂힌 곳에 작은 불기둥이 솟습니다.'],
-    ['겨울 바람','독수리의 날개을 시작할 때 가까운 적을 냉각합니다.'],
-    ['북극성 길잡이','독수리의 날개이 더 오래 유지됩니다.']],
+    ['겨울 바람','독수리의 날개를 펼치면 가까운 적을 냉각합니다.'],
+    ['북극성 길잡이','독수리의 날개로 얻은 이동 속도 증가 효과가 더 오래 지속됩니다.']],
   greatsword:[
     ['측면 균열','단층 양옆에 짧은 균열이 벌어집니다.'],
-    ['꺾이지 않는 보루','광야의 불기둥의 보호 시간이 늘어납니다.'],
+    ['꺾이지 않는 보루','광야의 불기둥이 더 오래 보호해 줍니다.'],
     ['불티 파편','단층을 열면 부채꼴로 불티 세 개가 튑니다.'],
     ['겨울 성벽','보루를 펼칠 때 주변 적을 냉각합니다.'],
     ['낙성 망치','단층을 열면 조준한 자리에 별이 떨어집니다.']],
@@ -353,7 +353,7 @@ export function weaponDeck(run,includeMastered=false){
       const before=switchLabel?elementNames[active.element]+' '+active.rank+'단계':
         active.rank?elementalForecast(run,slot,active.element,active.rank)[2]:'미습득';
       const description=slot&&element==='frost'&&run.weapon==='sword'?'얼음검으로 바꿔 베기에 맞은 적을 냉각합니다.':
-        slot&&element==='light'&&run.weapon==='greatsword'?'광야의 불기둥가 더 오래 지속됩니다.':
+        slot&&element==='light'&&run.weapon==='greatsword'?'광야의 불기둥이 더 오래 지속됩니다.':
         (slot?secondForms:firstForms)[element];
       cards.push({path:path+'-'+element,rank,maxRank:maxElementRank,name:artNames(run.weapon,run.evolved)[slot]+' · '+label,
         description,switchLabel,...forecast(path,behavior,behaviorIcon,before,after)});

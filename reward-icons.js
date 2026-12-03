@@ -1,5 +1,5 @@
 import {arts,inscriptionSlot} from './arts.js';
-import {gearRelicMotif,relicMotif} from './biblical-loot.js';
+import {gearRelicMotif,gearWeaponShape,relicMotif} from './biblical-loot.js';
 
 const glyphs={
   echo:'M13 5a7 7 0 1 1-2 13M10 8a4 4 0 1 1-1 8m-6-4h4m-2-2v4',
@@ -96,7 +96,8 @@ export function skillArt(weapon,slot){
   return image;
 }
 export function gearIcon(slot,weapon,item){
-  const itemShape=slot==='weapon'&&glyphs[weapon]?weapon:(glyphs[slot]?slot:'weapon');
+  const shape=slot==='weapon'?gearWeaponShape(item,weapon):slot;
+  const itemShape=Object.hasOwn(glyphs,shape)?shape:'weapon';
   const relic=gearRelicMotif(item);
   const hasRelic=Boolean(relic&&Object.hasOwn(glyphs,relic));
   const image=icon(hasRelic?relic:itemShape);

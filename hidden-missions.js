@@ -24,14 +24,35 @@ const stories={
       ['guide','물이 도착했구나! 이 컵으로 가장 먼 길을 온 사람부터 나누자.'],
       ['hero','다음 사람도 샘을 찾도록 빈 물동이는 잘 보이는 곳에 놓아둘게요.']
     ]
+  },
+  loom:{
+    title:'자줏빛 베틀',speaker:'대장장이 우리',clue:'고쳐 놓은 베틀',start:'천 짜기',reward:'정금 조각 3개',
+    opening:[
+      ['guide','쉼터에 보낼 천을 짜려는데 발판이 부러졌다지 뭐야. 쇠고리는 고쳤어. 무늬 좀 맞춰 주겠나?'],
+      ['hero','견본 조각에 세 칸이 있네요. 어느 발판을 밟아야 하죠?'],
+      ['guide','왼발판은 왼쪽 두 칸, 오른발판은 오른쪽 두 칸, 가운데는 세 칸 모두 흰실과 자줏실을 뒤집지. 한 번 더 밟으면 돌아와.'],
+      ['hero','견본과 같은 무늬가 되면 북이 지나가겠군요. 한 줄 짜 볼게요!']
+    ],
+    closing:[
+      ['hero','북이 쏙 지나갔어요! 이 폭이면 작은 담요 한 장은 나오겠죠?'],
+      ['guide','넉넉하지. 오늘 밤은 문간에 앉은 파수꾼도 무릎을 덮겠네. 자, 남은 정금 조각은 자네 몫이야.']
+    ]
   }
 };
 
 const station=(point,index,label,action)=>({...point,index,type:'missionStation',label,action});
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const missionByChurch={ephesus:'lamps',smyrna:'water',thyatira:'loom'};
+// Bits run from the left edge of the cloth to the right. Each treadle lifts its own heddles.
+const threads=[4,2,1];
+const treadles=[
+  {label:'왼발판',mask:6},{label:'가운데 발판',mask:7},{label:'오른발판',mask:3}
+];
+const loomSamples=[1,2,4,5]; // Each sample needs at least two different treadles.
+const clothNames=Array.from({length:8},(_,mask)=>threads.map(bit=>mask&bit?'자주':'흰').join('·'));
 
 export function hiddenMissionFor(church,map,room){
-  const id=church==='ephesus'?'lamps':church==='smyrna'?'water':null;
+  const id=missionByChurch[church];
   if(!id||!map||room.kind!=='normal')return null;
   const draw=roomRandom(map.seed,'side chamber '+id);
   if(draw()>=.46)return null;
@@ -40,7 +61,7 @@ export function hiddenMissionFor(church,map,room){
 }
 
 // Select distinct, walk-connected positions with clearance from thresholds and scenery.
-function missionSites(world,room){
+function missionSites(world,room,clustered){
   const rand=roomRandom(room.layoutSeed,'mission stations'),sites=[];
   for(let z=-world.bounds.halfZ+1;z<world.bounds.halfZ-1;z+=1.15){
     for(let x=-world.bounds.halfX+1;x<world.bounds.halfX-1;x+=1.15){
@@ -59,9 +80,13 @@ function missionSites(world,room){
   const chosen=[];
   while(chosen.length<4&&sites.length){
     const origin=chosen.length?chosen:[world.spawn];
-    sites.sort((a,b)=>Math.min(...origin.map(q=>distance(q,b)))-Math.min(...origin.map(q=>distance(q,a))));
+    if(clustered&&chosen.length)sites.sort((a,b)=>distance(chosen[0],a)-distance(chosen[0],b));
+    else sites.sort((a,b)=>Math.min(...origin.map(q=>distance(q,b)))-Math.min(...origin.map(q=>distance(q,a))));
     const candidate=sites.shift();
-    if(!chosen.every(p=>distance(p,candidate)>2.8))break;
+    if(!chosen.every(p=>distance(p,candidate)>2.8)){
+      if(clustered)continue;
+      break;
+    }
     if(world.findPath(world.spawn.x,world.spawn.z,candidate.x,candidate.z).length)chosen.push(candidate);
   }
   return chosen.length===4?chosen:null;
@@ -70,11 +95,17 @@ function missionSites(world,room){
 export function prepareHiddenMission(state,room,world){
   const id=hiddenMissionFor(state.run.church,state.run.map,room);
   if(!id||state.completedSideMissions?.[id]===true)return null;
-  const sites=missionSites(world,room);
+  const sites=missionSites(world,room,id==='loom');
   if(!sites)return null;
   const story=stories[id],stations=[station(sites[0],0,story.clue,'살피기')];
   if(id==='lamps'){
     ['한 줄','두 줄','세 줄'].forEach((mark,i)=>stations.push(station(sites[i+1],i+1,mark+' 등잔','불 붙이기')));
+  }else if(id==='loom'){
+    // The field camera views the room diagonally. Name the treadles from the player's left.
+    const pedals=sites.slice(1).sort((a,b)=>.865*(a.x-b.x)-.502*(a.z-b.z));
+    treadles.forEach(({label},i)=>stations.push(station(pedals[i],i+1,label,label+' 밟기')));
+    const draw=roomRandom(state.run.map.seed,'loom sample');
+    return {id,story,stations,sample:loomSamples[Math.floor(draw()*loomSamples.length)]};
   }else{
     stations.push(station(sites[1],1,'성벽의 샘','물 채우기'),station(sites[2],2,'물을 기다리는 돌상','물 건네기'));
   }
@@ -91,12 +122,14 @@ export function missionObjectVisible(state,room,mission,object){
   const data=missionProgress(room);
   if(!data.active)return object.index===0;
   if(object.index===0)return false;
+  if(mission.id==='loom')return true;
   return mission.id==='lamps'?object.index>data.step:object.index===(data.filled?2:1);
 }
 
 export function beginSideMission(state,room,mission){
   if(!missionObjectVisible(state,room,mission,mission?.stations[0]))return false;
   room.hiddenMission={active:true,step:0,filled:false};
+  if(mission.id==='loom')room.hiddenMission.cloth=0;
   return true;
 }
 
@@ -112,6 +145,9 @@ export function useMissionStation(state,room,mission,object){
       progress.step=object.index;
       return object.label+'에 불을 붙였습니다.';
     }
+  }else if(mission.id==='loom'){
+    progress.cloth=(progress.cloth^treadles[object.index-1].mask)&7;
+    if(progress.cloth!==mission.sample)return '베틀 무늬가 '+clothNames[progress.cloth]+'로 바뀌었습니다.';
   }else if(object.index===1){
     progress.filled=true;
     return '물을 채웠습니다. 잿바람을 피해 돌상까지 걸어가세요.';
@@ -119,7 +155,7 @@ export function useMissionStation(state,room,mission,object){
   state.completedSideMissions??={};
   state.completedSideMissions[mission.id]=true;
   progress.active=false;progress.filled=false;
-  const key=mission.id==='lamps'?'goldDust':'gold',amount=mission.id==='lamps'?2:35;
+  const key=mission.id==='water'?'gold':'goldDust',amount={lamps:2,water:35,loom:3}[mission.id];
   for(const run of [state.run,state.run.entryLoadout].filter(Boolean))run[key]=(run[key]||0)+amount;
   return 'complete';
 }
@@ -140,6 +176,7 @@ export function sideMissionHint(room,mission){
   if(!mission||!room?.hiddenMission?.active)return '';
   const progress=missionProgress(room);
   if(mission.id==='lamps')return ['한 줄','두 줄','세 줄'][progress.step]+' 등잔에 불 붙이기 · '+progress.step+' / 3';
+  if(mission.id==='loom')return '견본 '+clothNames[mission.sample]+' / 현재 '+clothNames[room.hiddenMission.cloth&7];
   return progress.filled?'잿바람을 피해 돌상까지 걷기':'성벽의 샘에서 물 채우기';
 }
 
@@ -152,13 +189,35 @@ function jar(g,x,z,y,filled){
   g.beam(x+.32,y+.39,z,x+.23,y+.25,z,.045,'#b67a5f');
 }
 
+function drawLoom(g,obj,sample,cloth){
+  const {x,z,index}=obj,wood='#91654a',rim='#d2a56f',linen='#fff1cd',purple='#9f569a';
+  if(index){
+    g.box(x,.08,z,.72,.14,.65,wood);
+    g.box(x,.18,z,.62,.09,.58,rim);
+    threads.forEach((bit,i)=>g.box(x+(i-1)*.18,.24,z,.12,.04,.35,treadles[index-1].mask&bit?purple:linen));
+    return;
+  }
+  for(const side of [-.48,.48]){
+    g.box(x+side,.54,z,.10,1.08,.15,wood);
+    g.box(x+side,.08,z,.19,.14,.65,wood);
+  }
+  for(const height of [.26,.88,1.10])g.box(x,height,z,1.12,.10,.16,rim);
+  threads.forEach((bit,i)=>{
+    const at=x+(i-1)*.27;
+    g.box(at,.99,z+.02,.24,.14,.08,sample&bit?purple:linen);
+    g.box(at,.56,z+.02,.24,.51,.08,cloth&bit?purple:linen);
+    for(const y of [.38,.51,.64,.77])g.box(at,y,z+.065,.23,.015,.015,rim);
+  });
+}
+
 export function drawSideMission(g,state,room,mission,hero,time){
   if(!mission||!room?.cleared||state.completedSideMissions?.[mission.id])return;
   const {active,step,filled}=missionProgress(room);
   for(const obj of mission.stations){
     const {x,z,index}=obj;
     if(!active&&index!==0)continue;
-    if(mission.id==='lamps'){
+    if(mission.id==='loom')drawLoom(g,obj,mission.sample,room.hiddenMission?.cloth||0);
+    else if(mission.id==='lamps'){
       const lit=index>0&&index<=step;
       g.taper(x,.12,z,.40,.32,.22,'#6e5d50',6);
       g.taper(x,.28,z,.23,.35,.13,'#947a5d',8);

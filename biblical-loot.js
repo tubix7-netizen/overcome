@@ -14,6 +14,10 @@ export function gearRelicMotif(item){
   const key=item?.motif??item?.legend;
   return key?relicMotif(key):null;
 }
+export function gearWeaponShape(item,currentWeapon){
+  if(item?.rar==='set'||item?.trophy==='sin')return 'sword';
+  return item?.motifWeapon||currentWeapon;
+}
 
 function carving(g,points,weight,tint){
   for(let i=1;i<points.length;i++)g.beam(...points[i-1],...points[i],weight,tint);

@@ -1,5 +1,5 @@
 // Short world-space bursts and coin flight follow the hero independently of combat effects.
-import {drawRelicModel,gearRelicMotif} from './biblical-loot.js';
+import {drawRelicModel,gearRelicMotif,gearWeaponShape} from './biblical-loot.js';
 const gold='#ffd683',cream='#fff5ce';
 export function coinsAt(anchor, amount){
   const count=Math.min(12,amount);
@@ -33,8 +33,10 @@ export function drawGear(g,drop,t){
   g.taper(drop.x,.052,drop.z,.41,.38,.069,'#463c42',8);
   // Rarity beams and seals are light, drawn in world-vfx.js.
   g.push();g.translate(drop.x,y,drop.z);g.rotateY(t*1.4);
-  const motif=gearRelicMotif(drop.gear??drop.item??drop);
+  const item=drop.gear??drop.item??drop;
+  const motif=gearRelicMotif(item);
   if(motif&&drawRelicModel(g,motif)){g.pop();return}
+  const weapon=gearWeaponShape(item,drop.weapon);
   const trim='#ffe5b4',dark='#82605b';
   if(drop.slot==='helm'){
     g.ball(0,.04,0,.20,.23,.165,color);
@@ -61,16 +63,16 @@ export function drawGear(g,drop,t){
       g.beam(0,-.142,.142,0,.122,.142,.024,'#ffebbc');
       g.beam(-.126,.035,.143,.126,.035,.143,.023,'#ffebbc');
     }
-  }else if(drop.weapon==='wand'){
+  }else if(weapon==='wand'){
     g.beam(0,-.24,0,0,.17,0,.031,dark);g.taper(0,.16,0,.05,.006,.15,color,5);
-  }else if(drop.weapon==='bow'){
+  }else if(weapon==='bow'){
     g.beam(-.10,-.25,0,.09,-.13,0,.024,color);g.beam(.09,-.13,0,.11,.13,0,.024,color);
     g.beam(.11,.13,0,-.10,.25,0,.024,color);g.beam(-.10,-.25,0,-.10,.25,0,.006,trim);
-  }else if(drop.weapon==='scales'){
+  }else if(weapon==='scales'){
     g.beam(0,-.20,0,0,.21,0,.030,color);g.beam(-.19,.09,0,.19,.09,0,.023,trim);
     for(const x of [-.17,.17]){g.beam(x,.07,0,x,-.06,0,.008,trim);g.taper(x,-.12,0,.065,.10,.065,color,6)}
   }else{
-    const width=drop.weapon==='greatsword'?.115:.062;
+    const width=weapon==='greatsword'?.115:.062;
     g.box(0,.093,0,width,.31,.048,color);g.taper(0,.25,0,width*.55,0,.10,color,4);
     g.box(0,-.075,0,width+.13,.045,.065,trim);g.box(0,-.16,0,.047,.145,.045,dark);
   }
