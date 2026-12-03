@@ -70,13 +70,18 @@ const villageMeadow=[
   [-3.69,4.58],[-3.96,5.14],[-3.58,5.95],[-3.22,6.28],[3.61,4.55],[3.74,5.14],
   [3.27,5.79],[3.62,6.52],[-4.63,-.52],[-4.81,.20],[-3.83,.18],[-3.41,-.58],
   [3.64,-8.72],[3.83,-8.91],[4.32,-8.62],[-3.63,-8.04],[-3.91,-8.49],[-4.27,-8.01],
+  [-3.25,6.92],[-2.48,7.44],[-2.56,8.66],[2.58,7.84],[2.90,8.23],[2.33,9.31],
+  [-5.50,9.2],[-5.92,10.05],[-6.43,10.85],[-7.24,12.07],[3.11,13.45],[3.68,13.80],
+  [9.12,-1.69],[10.22,-1.91],[13.47,-1.92],[13.93,-1.71],[14.22,-6.44],[13.56,-6.48],
+  [18.70,-1.48],[19.31,-.98],[18.49,-7.26],[19.17,-7.41],[-3.86,-10.53],[4.37,-10.94],
 ].map(([x,z],index)=>{
-  const blades=Array.from({length:7},(_,i)=>{
-    const angle=i*2.399+index*.54,reach=.19+.05*(i%3);
+  const blades=Array.from({length:5+(index*13)%5},(_,i)=>{
+    const angle=i*2.399+index*.54,reach=.16+.045*((index+i*7)%5);
     return {x:x+Math.sin(angle)*reach,z:z+Math.cos(angle)*reach,
-      xSide:Math.cos(angle)*.045,zSide:-Math.sin(angle)*.045,
-      height:.29+.065*((i*3+index)%5),angle,
-      color:['#526c56','#688266','#78906b','#87976c'][(i+index)%4]};
+      xSide:Math.cos(angle)*.033,zSide:-Math.sin(angle)*.033,
+      height:.17+.053*((i*3+index)%6),angle,
+      color:['#5b755b','#729169','#7e986a','#8a9c6a'][(i+index)%4],
+      flower:i===0&&index%3===1?(index%2?'#d8ba73':'#d1c8a6'):null};
   });
   return {x,z,blades};
 });
@@ -89,13 +94,17 @@ const meadowPlane={
 function brushInWind(g,t,reducedMotion){
   for(const patch of villageMeadow){
     if(g.inView&&!g.inView(patch.x,patch.z,1.05,.35))continue;
-    const wind=reducedMotion?.09:.12+.08*Math.sin(t*1.74-patch.x*.36+patch.z*.29);
-    for(const {x,z,xSide,zSide,height,angle,color} of patch.blades){
+    const wind=reducedMotion?.075:.075+.061*Math.sin(t*1.62-patch.x*.36+patch.z*.29);
+    for(const {x,z,xSide,zSide,height,angle,color,flower} of patch.blades){
       const tipX=x+.13*Math.sin(angle)+wind,tipZ=z+.10*Math.cos(angle)-wind*.37;
       const midX=x+(tipX-x)*.29,midZ=z+(tipZ-z)*.29,midY=height*.61;
       const a=[x-xSide,.041,z-zSide],b=[x+xSide,.041,z+zSide];
       const c=[midX+xSide*.63,midY,midZ+zSide*.63],d=[midX-xSide*.63,midY,midZ-zSide*.63];
       g.tri([a,b,c],color);g.tri([a,c,d],color);g.tri([d,c,[tipX,height,tipZ]],color);
+      if(flower){
+        g.tri([tipX-.033,height+.005,tipZ,tipX,height+.026,tipZ+.031,tipX+.036,height+.008,tipZ],flower);
+        g.tri([tipX-.033,height+.005,tipZ,tipX+.036,height+.008,tipZ,tipX+.003,height+.022,tipZ-.033],flower);
+      }
     }
   }
 }

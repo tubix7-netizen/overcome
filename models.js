@@ -212,6 +212,7 @@ function wings(g,power){
 function arms(g,p,a,s,step,t){
   const R=a.role, armed=!a.peaceful&&(R==='hero'||R==='balak'||R==='antipas'), attack=clamp(a.attack), wind=clamp(a.windup), charge=clamp(a.charge);
   const swing=Math.sin(attack*Math.PI), reach=wind*.48+swing;
+  const cupHand=a.court==='harlot'&&s===1;
   const carryingStaff=!a.peaceful&&['nicolas','balaam','elder','seer'].includes(R)&&s===1;
   const heldBow=!a.peaceful&&R==='hero'&&a.weapon==='bow', hammer=R==='smith'&&s===1;
   let up=step*.42, elbow=-.11-Math.max(0,-step)*.37, spread=s*.105, yaw=0;
@@ -235,6 +236,7 @@ function arms(g,p,a,s,step,t){
   }
   if(R==='radiant'){up=-.22;elbow=-.23+Math.sin(t*1.4+s)*.035;spread=s*.39;}
   if(R==='balaam'&&s<0){up=-.54-reach*.33;elbow=-.58;spread=-.43;}
+  if(cupHand){up=-.36-reach*.51;elbow=-.77-wind*.26;spread=.19;}
   if(hammer){up=-.31-.19*Math.sin(t*1.8);elbow=-.85-.09*Math.sin(t*1.8);spread=.23;}
   if(a.peaceful){const r=clamp(a.receive);up=-.15-r*.90;elbow=-.23-r*.58;spread=s*(.14-r*.20);}
   node(g,s*.274,1.535,.012,()=>{
@@ -252,7 +254,13 @@ function arms(g,p,a,s,step,t){
       g.beam(0,0,0,0,-.202,0,.061,R==='smith'||R==='hero'||R==='antipas'?p.skin.base:p.light);
       g.taper(0,-.148,0,.064,.070,.072,R==='balak'?'#a19272':p.shaded,6);
       if(R==='antipas')g.taper(0,-.181,0,.067,.069,.043,p.cloak,7);
-      g.ball(0,-.219,.006,.060,.072,.057,p.skin.base);
+      if(a.court||R==='antipas'){
+        const gripping=cupHand||armed&&s===1;
+        bossPiece(g,courtHand,p.skin.base,0,-.230,.013,1,1,1,'skin');
+        const thumb=gripping?-.025:-s*.032;
+        node(g,thumb,-.248,.035,()=>bossPiece(g,courtFinger,p.skin.base,0,0,0,.74,.74,.61,'skin'),.28,0,-s*.49);
+        bossPiece(g,courtFinger,p.skin.base,s*.017,-.284,gripping?.027:.009,gripping?1:1.39,gripping?.61:.90,1,'skin');
+      }else g.ball(0,-.219,.006,.060,.072,.057,p.skin.base);
       node(g,0,-.229,.012,()=>{
         if(armed&&R==='hero'&&s===1&&(a.weapon==='wand'||a.weapon==='scales')){
           node(g,0,0,0,()=>{
@@ -280,8 +288,8 @@ function arms(g,p,a,s,step,t){
         }else if(carryingStaff){
           node(g,0,0,0,()=>staff(g,p,R==='nicolas',R==='balaam'||R==='seer'),-up-elbow+.08,0,-.1);
         }else if(R==='balak'&&s<0){node(g,.01,-.009,.07,()=>shield(g,p),-up-elbow);}
-        else if(a.court==='harlot'&&s===1){
-          node(g,-.019,-.013,.052,()=>bossPiece(g,courtCup,p.trim,0,0,0,1,1,1,'metal'),-up-elbow-.36);
+        else if(cupHand){
+          node(g,-.009,-.018,.048,()=>bossPiece(g,courtCup,p.trim,0,.043,0,1,1,1,'metal'),-up-elbow-.28);
         }
         else if(R==='smith'&&s===1){
           node(g,0,0,0,()=>{
@@ -323,7 +331,9 @@ function humanoid(g,a,t){
     g.translate(0,-.92,0);
     if(a.court)courtAttire(g,p,a.court,t,m+dash*.7);
     else robe(g,p,long,heavy);
-    if(!a.court&&role!=='smith'){
+    if(role==='antipas'){
+      node(g,0,1.46,-.06,()=>bossPiece(g,courtCape,p.cloak,0,-1.46,.06,.87,.93,1),-.04-m*.13,-gait*.07);
+    }else if(!a.court&&role!=='smith'){
       cape(g,p,t,m+dash*.6,role==='hero'||role==='villager',-.024*gait);
       if(role==='hero'&&a.wings&&(dash>.035||a.showWings))wings(g,dash);
       g.ball(-.206,1.504,.162,.045,.045,.022,p.trim);
@@ -430,6 +440,8 @@ const courtSleeve=bossLoft([[-.16,.112,.103],[-.135,.133,.114],[-.076,.103,.100]
 const courtArmor=bossLoft([[-.102,.085,.079],[-.070,.115,.119],[-.027,.148,.131],[.027,.141,.143],[.073,.091,.104],[.089,.024,.027]],12);
 const courtCup=bossLoft([[-.10,.042,.042],[-.083,.045,.045],[-.066,.023,.023],[-.039,.018,.018],[.003,.048,.048],
   [.060,.056,.056],[.076,.057,.057],[.077,.049,.049],[.054,.049,.049],[.016,.044,.044],[-.008,.01,.01]],16);
+const courtHand=bossLoft([[-.069,.020,.014,.003],[-.041,.039,.027,.005],[-.008,.043,.033],[.016,.033,.028],[.035,.027,.022]],12);
+const courtFinger=bossLoft([[-.033,.009,.009,.006],[-.019,.020,.015,.005],[.009,.021,.015],[.029,.014,.012]],8);
 const courtHair=bossLoft([[-.474,.004,.007,-.034,.037],[-.416,.036,.025,-.041,.028],[-.302,.051,.037,-.031,.012],
   [-.173,.043,.051,-.014,-.014],[-.04,.054,.053], [.062,.028,.030,.003,.019],[.081,.005,.005,.017,.026]],12);
 const antipasBeard=bossLoft([[-.108,.007,.006,.147],[-.076,.055,.019,.148],[-.009,.083,.047,.147],
@@ -492,6 +504,10 @@ function courtAttire(g,p,role,t,m){
     }else{
       g.beam(-.214,1.551,.148,.144,1.137,.211,role==='ten_kings'?.037:.060,p.cloak);
       for(const s of [-1,1])g.beam(s*.187,1.47,.174,s*.080,1.22,.206,.012,p.trim);
+      if(role==='eighth_king')for(const s of [-1,1]){
+        node(g,s*.239,1.562,-.048,()=>bossPiece(g,crownLeaf,p.trim,0,0,0,s*1.39,1.39,1.05,'metal'),
+          -.41,0,-s*.35);
+      }
     }
     bossPiece(g,courtJewel,p.trim,0,1.32,.215,1.72,1.48,.66,'metal');
   }
@@ -853,15 +869,27 @@ const wyrmJaw=bossLoft([[.039,.057,.038,.159],[.12,.192,.066,.158],[.244,.169,.0
   [.370,.129,.051,.181],[.502,.087,.041,.164],[.565,.051,.029,.156]],14);
 const wyrmPlate=bossLoft([[0,.018,.012],[.043,.088,.026],[.122,.109,.027,-.011],
   [.20,.073,.022,-.019],[.261,.004,.008,-.053]],12);
+const wyrmEye=bossLoft([[-.032,.004,.005],[-.024,.035,.013],[-.006,.054,.020],
+  [.012,.043,.016],[.025,.025,.010],[.034,.003,.004]],14);
+function wyrmGaze(g,s,x,y,z,yaw,tilt,scale,iris){
+  node(g,s*x,y,z,()=>{
+    bossPiece(g,wyrmEye,'#493837',0,0,0,scale,.83*scale,.67*scale,'leather');
+    const paint=()=>{
+      bossPiece(g,wyrmEye,iris,0,-.003,.012,.74*scale,.52*scale,.40*scale,'faceDetail');
+      bossPiece(g,wyrmEye,'#36292b',-.003*s,-.003,.019,.12*scale,.46*scale,.26*scale,'faceDetail');
+    };
+    if(g.unink)g.unink(paint);else paint();
+  },-.28,s*yaw,s*tilt);
+}
 
 function dragonHead(g,x,y,z,size,yaw,n,neckFrom,wind){
-  const shoulder=[x*.71,y*.66+.73,z*.78], base=[x,y-.08*size,z-.19*size];
-  drakeJoint(g,neckFrom,shoulder,.257*size,'#874553');
-  drakeJoint(g,shoulder,base,.211*size,'#9b5759');
+  const shoulder=[x*.71,y*.66+.73,z*.78], base=[x,y-.06*size,z-.20*size];
+  drakeJoint(g,neckFrom,shoulder,.251*size,'#945154');
+  drakeJoint(g,shoulder,base,.204*size,'#995454');
   node(g,x,y,z,()=>{
     g.scale(size,size,size);
     bossPiece(g,drakeSkull,'#a8544f',0,0,0,1,1,1,'leather');
-    node(g,0,-.017,0,()=>bossPiece(g,wyrmJaw,'#78505a',0,0,0,1,1,1,'leather'),Math.PI/2+.14*wind);
+    node(g,0,-.009,-.015,()=>bossPiece(g,wyrmJaw,'#87555a',0,0,0,1,1,1,'leather'),Math.PI/2+.14*wind);
     bossPiece(g,wyrmPlate,'#b77a60',0,.155,.202,.65,.56,1,'leather');
     for(const s of [-1,1]){
       g.beam(s*.049,-.016,.558,s*.089,-.012,.531,.012,'#54323b');
@@ -872,10 +900,8 @@ function dragonHead(g,x,y,z,size,yaw,n,neckFrom,wind){
     bossPiece(g,courtFillet,'#b98a5f',0,-.156,.012,1.34,.89,1.74,'metal');
     bossPiece(g,courtJewel,'#dbb470',0,.208,.274,.68,.93,.42,'metal');
     for(const s of [-1,1]){
-      g.beam(s*.090,.112,.312,s*.208,.139,.209,.030,'#5b373e');
-      g.beam(s*.111,.117,.293,s*.184,.139,.234,.012,'#e7c492');
-      g.beam(s*.143,.126,.271,s*.163,.132,.251,.008,'#5f453c');
-      node(g,s*.134,-.132,.421,()=>bossPiece(g,drakeHorn,'#e0c19a',0,0,0,.55,.40,.62,'leather'),
+      wyrmGaze(g,s,.157,.131,.259,.57,.23,.94,'#d9a66f');
+      node(g,s*.119,-.130,.411,()=>bossPiece(g,drakeHorn,'#e0c19a',0,0,0,.55,.38,.62,'leather'),
         Math.PI*.95,0,s*.14);
       if(n<3||s>0){
         node(g,s*.153,.177,-.096,()=>{
@@ -916,6 +942,11 @@ function dragon(g,a,t){
 }
 
 const serpentRings=29,serpentSides=16;
+const serpentSkull=bossLoft([[-.237,.068,.057,-.030],[-.157,.165,.094,-.038],[-.045,.217,.106,-.054],
+  [.112,.193,.105,-.052],[.242,.151,.079,-.033],[.366,.123,.055,-.014],[.475,.098,.039,-.003],
+  [.522,.065,.026,.004],[.545,.025,.012,.007]],18);
+const serpentJaw=bossLoft([[-.062,.071,.030,.061],[.058,.149,.042,.087],[.180,.135,.030,.091],
+  [.337,.112,.020,.079],[.461,.086,.019,.066],[.513,.041,.011,.064]],16);
 const serpentSkin=new Float32Array((serpentRings+1)*serpentSides*3);
 const serpentNormals=new Float32Array(serpentSkin.length);
 const serpentIndices=(()=>{
@@ -973,17 +1004,14 @@ function serpent(g,a,t){
   }
   const [x,y,z]=body.at(-1);
   node(g,x,y,z,()=>{
-    node(g,0,.04,.024,()=>{
-      g.scale(.86,.63,.82);
-      g.mesh(drakeSkull.positions,drakeSkull.normals,drakeSkull.indices,'#788d79','leather');
-    });
-    node(g,0,.018,.008,()=>bossPiece(g,wyrmJaw,'#aaa17e',0,0,0,.82,.70,.82,'leather'),Math.PI/2+.12*wind);
+    node(g,0,.018,.005,()=>bossPiece(g,serpentSkull,'#718775',0,0,0,1,1,1,'leather'),Math.PI/2);
+    node(g,0,0,0,()=>bossPiece(g,serpentJaw,'#a69d78',0,0,0,1,1,1,'leather'),Math.PI/2+.12*wind);
     for(const s of [-1,1]){
-      g.beam(s*.047,.088,.334,s*.171,.112,.244,.028,'#435c58');
-      g.beam(s*.069,.093,.320,s*.145,.106,.270,.012,'#ecc391');
-      g.beam(s*.101,.098,.299,s*.111,.102,.285,.008,'#394544');
-      node(g,s*.115,-.056,.257,()=>bossPiece(g,drakeHorn,'#ded2ad',0,0,0,.36,.32,.39,'leather'),Math.PI*.94);
-      g.beam(0,-.016,.45,s*.054,-.035,.62,.009,'#aa6062');
+      wyrmGaze(g,s,.141,.099,.221,.76,.14,.91,'#d7b17e');
+      g.beam(s*.046,.030,.512,s*.063,.035,.492,.007,'#4d665c');
+      node(g,s*.109,-.046,.303,()=>bossPiece(g,drakeHorn,'#d5c6a1',0,0,0,.32,.29,.34,'leather'),Math.PI*.94);
+      const fork=.485+.097*wind+.026*lunge;
+      g.beam(0,-.055,fork-.035,s*.037,-.066,fork+.035,.007,'#9a5c64');
     }
   },-.12+.19*wind,Math.sin(t*1.35)*.18);
 }
@@ -1030,17 +1058,20 @@ function sinCore(g,a,t){
     }
   });
 }
-const royalCrown=bossLoft([[0,.162,.143],[.035,.181,.153],[.062,.167,.142],[.073,.169,.141]],18);
+const royalCrown=bossLoft([[0,.169,.143],[.008,.184,.156],[.035,.185,.161],
+  [.055,.179,.154],[.064,.172,.148],[.055,.164,.137]],18);
+const crownLeaf=bossLoft([[0,.024,.014],[.027,.033,.017],[.076,.033,.016,-.008],
+  [.129,.023,.014,-.021],[.172,.012,.009,-.042,.010],[.196,.004,.004,-.055,.017]],9);
 function diadem(g,p,role){
-  const woman=role==='harlot',count=role==='ten_kings'?10:role==='eighth_king'?8:5,y=2.067;
+  const woman=role==='harlot',count=role==='ten_kings'?10:role==='eighth_king'?8:5,y=2.043;
   bossPiece(g,royalCrown,p.trim,0,y,-.006,woman?.99:1.06,1,1.15,'metal');
   for(let i=0;i<count;i++){
-    const angle=woman?(i-2)*.52:i*TAU/count,x=Math.sin(angle)*.149,z=Math.cos(angle)*.126;
-    const height=woman?.52+.26*(1-Math.abs(i-2)/2):i%2?.62:.88;
-    node(g,x,y+.045,z,()=>bossPiece(g,drakeHorn,p.trim,0,0,0,-.64,height,.68,'metal'),
-      -.12,angle,-.12*Math.sin(angle));
+    const angle=woman?(i-2)*.54:i*TAU/count,x=Math.sin(angle)*.171,z=Math.cos(angle)*.144;
+    const height=woman?.51+.25*(1-Math.abs(i-2)/2):i%2?.59:.88;
+    node(g,x,y+.032,z-.009,()=>bossPiece(g,crownLeaf,p.trim,0,0,0,.98,height,.77,'metal'),
+      -.17,angle,.09*Math.sin(angle));
   }
-  bossPiece(g,courtJewel,woman?'#ba665e':'#83a39c',0,y+.045,.173,.64,.61,.42,'metal');
+  bossPiece(g,courtJewel,woman?'#ba665e':'#83a39c',0,y+.038,.179,.61,.55,.41,'metal');
 }
 const regal={
   jezebel:{...styles.balaam,tunic:'#79376c',light:'#b46f9b',dark:'#482e52',cloak:'#ccc6ad',shaded:'#938b7b',hair:'#32272f',trim:'#efc780',eyePaint:'#3a2333'},
@@ -1065,10 +1096,6 @@ function courtModel(g,a,t){
     return;
   }
   humanoid(g,{...a,role:'balak',court:R,palette:regal[R]},t);
-  if(R==='eighth_king')for(const s of [-1,1]){
-    node(g,s*.29,2.46,-.17,()=>bossPiece(g,sinShard,'#a38270',0,0,0,.81,.74,.74,'metal'),
-      -.17,0,-s*.33);
-  }
 }
 const accuserRobe=bossLoft([[.09,.168,.130],[.18,.273,.193],[.49,.225,.182],[.83,.184,.150],
   [1.17,.224,.159],[1.32,.256,.174],[1.45,.174,.125],[1.51,.117,.101]],15,

@@ -226,8 +226,8 @@ function projectShadows(builder,blobs){
     // A wide penumbra trails away from the key light. An inner shadow holds
     // the feet to the floor when the camera zooms in.
     const reach=Math.max(rx,rz);
-    builder.shadowPatch(x+reach*.31,z-reach*.17,rx*1.52,rz*1.34,angle,strength*.42);
-    builder.shadowPatch(x,z,rx*.91,rz*.84,angle,strength*.88);
+    builder.shadowPatch(x+reach*.31,z-reach*.17,rx*1.50,rz*1.32,angle,strength*.34);
+    builder.shadowPatch(x,z,rx*.89,rz*.86,angle,strength);
   }
 }
 function compile(gl,vertex,fragment,attributes){
@@ -479,7 +479,7 @@ vec3 illustratedLight(vec3 n,float facing,float grazing,float metal,float hair,f
   vec3 light=color*vec3(1.085,1.051,.991)+vec3(.012,.010,.006);
   vec3 painted=mix(mix(shade,middle,halfTone),light,litTone)*(1.+textileLight*.28);
   float shine=max(0.,dot(n,specDirection));
-  painted+=metal*(.10+.21*color)*smoothstep(.67,.79,shine);
+  painted+=metal*(.078+.19*color)*smoothstep(.67,.79,shine);
   painted+=hair*vec3(.062,.043,.035)*smoothstep(.51,.73,shine);
   float rim=grazing*grazing*smoothstep(.18,.67,dot(n,vec3(.65,.35,-.67)))*litTone;
   return painted+vec3(.105,.171,.192)*rim;
@@ -538,7 +538,8 @@ void main(){
   if(stoneReady && material>.5 && setting>.5 && !earth){
     if(n.y>.62 && world.y>-.15 && world.y<.115){
       vec3 detail=texture2D(stoneSurface,world.xz*.72).rgb;
-      n=normalize(n+vec3((detail.r-.5)*1.02,0.,(detail.g-.5)*1.02));
+      float relief=mix(.72,.52,outdoor);
+      n=normalize(n+vec3(detail.r-.5,0.,detail.g-.5)*relief);
       mineralColor=detail.b;
     }else if(stone>.5){
       vec2 projection=abs(n.x)>abs(n.z)?world.zy:world.xy;
@@ -553,7 +554,7 @@ void main(){
   vec3 sunlight=mix(vec3(.54,.47,.39),vec3(.59,.493,.337),outdoor);
   // Key light and cool sky fill recover volume on cheeks and cloth folds.
   float textileLight=dot(fabricGrain,vec3(cloth*.37,leather*.34,metal*.19));
-  vec3 c=color*(indirect+sunlight*key)*(1.+.79*(mineralColor-.5)+textileLight);
+  vec3 c=color*(indirect+sunlight*key)*(1.+mix(.64,.49,outdoor)*(mineralColor-.5)+textileLight);
   float angleToView=1.-clamp(dot(n,eye),0.,1.);
   float grazing=angleToView*angleToView;
   if(faceDetail)c=color*(.94+.07*key);
@@ -566,11 +567,11 @@ void main(){
     float rim=grazing*max(0.,dot(n,vec3(.65,.35,-.67)));
     vec3 metalTint=.28+.72*sqrt(color);
     c*=1.-.19*metal;
-    c+=metalTint*metal*((.245+.235*fabricGrain.b)*sharpLobe+.070*softLobe+.12*rim);
-    c+=vec3(.94,.78,.63)*leather*((.056-.070*fabricGrain.g)*softLobe+.019*rim);
+    c+=metalTint*metal*((.221+.208*fabricGrain.b)*sharpLobe+.070*softLobe+.12*rim);
+    c+=vec3(.94,.78,.63)*leather*((.042-.070*fabricGrain.g)*softLobe+.016*rim);
     c+=color*cloth*vec3(.13,.10,.072)*grazing*(.35+.65*key);
     c+=vec3(.16,.12,.09)*hair*(.24*softLobe+.09*rim);
-    c+=color*vec3(.24,.35,.49)*(1.-metal)*(1.-skin)*rim;
+    c+=color*vec3(.24,.35,.49)*(1.-metal)*(1.-skin)*(1.-.28*(cloth+leather))*rim;
     // Warm broad scatter along the shadow terminator on skin.
     float scatter=(1.-smoothstep(.03,.51,abs(facing-.13)))*skin;
     c+=color*vec3(.21,.068,.041)*scatter+vec3(.021,.017,.014)*softLobe*skin;
@@ -657,7 +658,7 @@ void main(){
           vec3 midway=fromLamp+eye;
           float sheen=max(0.,dot(n,midway)*inversesqrt(dot(midway,midway)+.01));
           sheen*=sheen;
-          reflection+=power*litSide*sheen*sheen*mix(.14,.42*sheen*sheen,metal);
+          reflection+=power*litSide*sheen*sheen*mix(.10,.37*sheen*sheen,metal);
         }
       }
       float hot=1.-smoothstep(.0081,.0529,dot(offset.xz,offset.xz));

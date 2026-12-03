@@ -45,7 +45,7 @@ export function stepWorldFx(world, time, scene = {}) {
   // Dust turning in the lamp light around the pilgrim.
   if (hero) {
     const village = world.kind === 'village', tint = world.wrath ? '#ff8a6a' : village ? '#fff0c8' : dust[world.church] || '#ffe2b0';
-    if (chance(village ? 2.5 : 6)) {
+    if (chance(village ? 1.8 : 4.6)) {
       const a = Math.random()*TAU, d = rand(1.5, 8);
       spawn({x:hero.x + Math.sin(a)*d, y:rand(.3, 2.6), z:hero.z + Math.cos(a)*d, vx:rand(-.18, .18), vy:rand(.05, .3), vz:rand(-.18, .18),
         life:rand(2.8, 4.5), size:rand(.07, .14), end:.05, sprite:'mote', color:tint, k:world.wrath ? .7 : .5, fadeIn:.3, fade:1, flicker:.35});
@@ -106,32 +106,35 @@ export function stepWorldFx(world, time, scene = {}) {
     if (event) spawn({x:burst.x, y:.05, z:burst.z, size:1.6, end:.6, sprite:'ray', mode:'r', aspect:4, color:'#e0fff0', to:color, k:.6, life:1, fadeIn:.1});
   }
   for (const a of scene.actors || []) {
-    if (!a.title || !(a.hp > 0) || !chance(9)) continue;
+    if (!a.title || !(a.hp > 0) || !chance(5)) continue;
     const ang = Math.random()*TAU, d = rand(.3, .8);
     spawn({x:a.x + Math.sin(ang)*d, y:rand(.2, .6), z:a.z + Math.cos(ang)*d, vx:0, vy:rand(.8, 1.6), vz:0, life:rand(.6, 1),
-      size:rand(.25, .4), end:.1, sprite:'wisp', aspect:1.4, rot:0, color:'#f1d6ff', to:'#9b5cff', k:.7, drag:1, fadeIn:.2});
+      size:rand(.19, .31), end:.08, sprite:'wisp', aspect:1.4, rot:0, color:'#e2c5ee', to:'#996fab', k:.46, drag:1, fadeIn:.2});
   }
 }
 
 // Lamp flames: a tall outer tongue, a hot core and a soft halo, all breathing.
 function lamps(sb, world, t) {
+  const daylight=world.kind==='village';
+  const glow=daylight?.61:1, flame=daylight?.84:1;
   for (const l of world.lights || []) {
     if (l.extinguished) continue;
-    const y = (l.y ?? .95) - .05, f = .5 + .5*Math.sin(t*9 + l.x*2.1) + .25*Math.sin(t*23 + l.z*3);
+    const y=(l.y ?? .95) - .05;
+    const flicker=.5+.32*Math.sin(t*7.2+l.x*2.1)+.18*Math.sin(t*17+l.z*3);
     const lean = .05*Math.sin(t*5.2 + l.z);
     if(l.brazier){
-      sb.decal(l.x,.618,l.z,.63,'glow',lit('#ff592c',.64+.19*f));
+      sb.decal(l.x,.618,l.z,.59,'glow',lit('#eb6737',(.50+.15*flicker)*glow));
       for(let i=0;i<2;i++){
         const direction=l.x*.9+i*2.60;
-        const wave=Math.sin(t*(7+i*3)+l.z+i*2);
-        sb.billboard(l.x+.13*Math.sin(direction),.76+.08*wave,l.z+.13*Math.cos(direction),
-          .29+.035*wave,'flame',lit('#ff983a',.61+.14*wave),lean*(i?1:-1),1.30);
+        const wave=Math.sin(t*(6+i*3)+l.z+i*2);
+        sb.billboard(l.x+.11*Math.sin(direction),.76+.045*wave,l.z+.11*Math.cos(direction),
+          .24+.028*wave,'flame',lit('#f89a45',(.54+.13*wave)*flame),lean*(i?1:-1),1.36);
       }
     }
-    sb.billboard(l.x, y + .25, l.z, 1.7 + .2*f, 'glow', lit('#ff9a4a', .32 + .08*f));
-    sb.billboard(l.x + lean, y + .26, l.z, .5 + .06*f, 'flame', lit('#ff7a2a', .85), lean*.8, 1.55 + .15*f);
-    sb.billboard(l.x + lean*.5, y + .2, l.z, .3, 'flame', lit('#ffd27a', 1), lean*.5, 1.4 + .1*f);
-    sb.billboard(l.x, y + .1, l.z, .3, 'orb', lit('#fff0c0', .6 + .15*f));
+    sb.billboard(l.x,y+.22,l.z,1.53+.14*flicker,'glow',lit('#f6a054',(.24+.06*flicker)*glow));
+    sb.billboard(l.x+lean,y+.235,l.z,.44+.054*flicker,'flame',lit('#ff843a',.76*flame),lean*.8,1.58+.13*flicker);
+    sb.billboard(l.x+lean*.5,y+.166,l.z,.247,'flame',lit('#ffd589',.89*flame),lean*.5,1.43+.10*flicker);
+    sb.billboard(l.x,y+.077,l.z,.204,'orb',lit('#fff0c0',(.50+.10*flicker)*glow));
   }
 }
 function doors(sb, world, t, locked) {
@@ -141,12 +144,12 @@ function doors(sb, world, t, locked) {
     const blocked = locked || d.sealed;
     const pulse = .5 + .5*Math.sin(t*(blocked ? 4.5 : 1.6) + d.x);
     const color = blocked ? '#ff4a48' : d.tint || '#ffd99a';
-    sb.decal(d.x, .16, d.z, 2.6, 'glow', lit(color, blocked ? .28 : .19), 0, 1.3);
+    sb.decal(d.x, .16, d.z, 2.6, 'glow', lit(color, blocked ? .20 : .19), 0, 1.3);
     if (blocked) {
       // The barrier spans the opening. Open gates only light the floor and jambs.
-      sb.plane(d.x, 1.05, d.z, 0, 1.05, 0, ax*1.1, 0, az*1.1, 'ray', lit(color, .44 + .16*pulse));
+      sb.plane(d.x, 1.05, d.z, 0, 1.05, 0, ax*1.1, 0, az*1.1, 'ray', lit(color, .32 + .14*pulse));
       const c = Math.cos(t*.8), s = Math.sin(t*.8);
-      sb.plane(d.x, 1.1, d.z, ax*.85*c, .85*s, az*.85*c, -ax*.85*s, .85*c, -az*.85*s, 'rune', lit('#ff5a50', .38 + .15*pulse));
+      sb.plane(d.x, 1.1, d.z, ax*.85*c, .85*s, az*.85*c, -ax*.85*s, .85*c, -az*.85*s, 'rune', lit('#ff5a50', .28 + .13*pulse));
     } else {
       for (const side of [-1, 1]) {
         const x = d.x + ax*.91*side, z = d.z + az*.91*side;

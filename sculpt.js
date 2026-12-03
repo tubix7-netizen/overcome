@@ -385,6 +385,7 @@ function weapon(g,p,a,pose) {
       },0,0,side===1?0:Math.PI);
       g.beam(0,.54*side,-.109,0,0,-.113-drawDistance,.0054,edge);
     }
+    if(a.role==='hero')draw(g,bevel,p.belt||'#664733',0,0,0,.031,.56,.031,'leather');
     if(drawDistance>.040){
       g.beam(0,.004,-.11-drawDistance,0,.004,.34,.008,edge);
       g.beam(-.017,.004,.333,0,.004,.391,.007,edge);
@@ -395,6 +396,7 @@ function weapon(g,p,a,pose) {
   if(a.weapon==='wand'||a.weapon==='scales'||a.role==='seer'){
     const scales=a.weapon==='scales';
     draw(g,handle,p.hide,0,.09,0,scales?1.3:1,2.75,1);
+    if(a.role==='hero')draw(g,bevel,p.belt||'#6d4d37',0,-.028,0,scales?.043:.037,.64,.036,'leather');
     draw(g,bevel,piece?metal:p.gold,0,.30,0,.050,.18,.050);
     if(scales){
       const span=.30+grade*.023;
@@ -416,6 +418,10 @@ function weapon(g,p,a,pose) {
   }
   const heavy=a.weapon==='greatsword', w=heavy?1.55:1;
   draw(g,handle,p.hide,0,0,0,w,w,w);
+  if(a.role==='hero'){
+    draw(g,bevel,p.belt||'#694936',0,-.074*w,0,.031*w,.60*w,.030*w,'leather');
+    for(const y of [-.122,.014])draw(g,bevel,p.gold,0,y*w,0,.033*w,.069*w,.031*w,'metal');
+  }
   draw(g,sphere,p.goldLight,0,-.164*w,0,.033*w,.042*w,.034*w);
   node(g,[0,.051,0],()=>draw(g,guard,piece?metal:p.gold,0,0,0,1,(heavy?1.62:1)+grade*.13,1,'metal'),0,.12,Math.PI*.55);
   const length=(heavy?1.86:1.38)+grade*.045;
@@ -458,6 +464,7 @@ const armorInlay=loft([
   [.053,.028,.012],[.070,.007,.004]
 ],6);
 const brace=loft([[-.189,.062,.072],[-.130,.072,.081],[-.067,.088,.085],[-.042,.072,.072]],10);
+const armCuffs={travel:[.073,.10,.078],cloth:[.078,.13,.083],armored:[.091,.23,.096]};
 function pilgrimHand(g,p,a,side,grip){
   const scale=a.gender==='female'?.94:1;
   g.scale(scale,scale,scale);
@@ -469,6 +476,19 @@ function pilgrimHand(g,p,a,side,grip){
     },-grip*.80-.10,0,-x*.62);
   }
   node(g,[-side*.036,-.024,.026],()=>draw(g,finger,p.skin,0,0,0,.72,.86,.74,'skin'),-.30,0,-side*.29);
+}
+function travelHand(g,p,a,side,curl){
+  const size=a.gender==='female'?.94:1;
+  g.scale(size,size,size);
+  draw(g,palm,p.skin,0,0,0,.96,1,.96,'skin');
+  for(const [digit,length] of [.92,1,.91,.70].entries()){
+    const x=side*(digit-1.5)*.020;
+    node(g,[x,-.058+Math.abs(x)*.18,.018],()=>{
+      draw(g,finger,p.skin,0,-.009,0,.44,.59*length,.48,'skin');
+      node(g,[0,-.033*length,.006],()=>draw(g,finger,p.skin,0,-.007,0,.39,.43*length,.43,'skin'),-.15-.60*curl);
+    },-.17-.72*curl,0,-x*(1-curl));
+  }
+  node(g,[-side*.034,-.020,.024],()=>draw(g,finger,p.skin,0,-.008,0,.67,.68,.70,'skin'),-.44-.22*curl,0,-side*(.30+.32*curl));
 }
 function arm(g,p,a,s,m,cycle,pose,dash,gait){
   const bow=a.weapon==='bow',caster=a.weapon==='scales'||a.weapon==='wand'||a.role==='seer';
@@ -544,13 +564,16 @@ function arm(g,p,a,s,m,cycle,pose,dash,gait){
       draw(g,shoulder,p.sleeve,s*.011,-.016,-.004,.109,.84,.116);
     }
     node(g,[s*.012,-.226,.016],()=>{
-      draw(g,forearm,p.skin,0,0,0,1,1,1,'skin');
-      const travel=a.role==='hero'&&!armor||leader&&a.role!=='balak';
+      const hero=a.role==='hero', travel=hero&&!armor||leader&&a.role!=='balak';
+      const cuff=travel?hero?armCuffs.travel:armCuffs.cloth:armCuffs.armored;
+      draw(g,forearm,p.skin,0,0,0,hero?.95:1,hero?.97:1,hero?.94:1,'skin');
       draw(g,brace,p.hide,0,0,.006,travel?.99:1.12,1,travel?1.03:1.12,'leather');
-      draw(g,bevel,p.wrapping,0,-.156,.003,travel?.078:.091,travel?.13:.23,travel?.083:.096,'cloth');
-      if(!travel)draw(g,bevel,p.gold,0,-.086,.008,.105,.14,.106,'leather');
+      draw(g,bevel,p.wrapping,0,-.156,.003,...cuff,'cloth');
+      if(!travel)draw(g,bevel,p.gold,0,-.086,.008,hero?.099:.105,hero?.11:.14,hero?.098:.106,'leather');
       node(g,[0,-.217,.008],()=>{
-        if(a.role==='hero'||leader){
+        if(hero){
+          g.push();travelHand(g,p,a,s,equipped?.87:armed&&bow?.68:.26+.42*m);g.pop();
+        }else if(leader){
           g.push();pilgrimHand(g,p,a,s,equipped?1:.26+.42*m);g.pop();
         }else{
           draw(g,handShape,p.skin,0,0,0,.88,.96,.93,'skin');
@@ -559,7 +582,7 @@ function arm(g,p,a,s,m,cycle,pose,dash,gait){
         if(equipped){
           const bladeTilt=bow?-.07:caster?.2:mix(1.05-.94*pose.follow,-.59,c);
           const bladeRoll=caster?.13:.14+pose.sweep*.33-.77*pose.follow;
-          node(g,[0,-.043,.033],()=>weapon(g,p,a,pose),bladeTilt-up-elbow,-yaw*.24,s*bladeRoll);
+          node(g,hero?[s*.003,-.045,.029]:[0,-.043,.033],()=>weapon(g,p,a,pose),bladeTilt-up-elbow,-yaw*.24,s*bladeRoll);
         }
       },pose.follow*s*.17);
     },elbow,.11*s,0);
@@ -850,7 +873,7 @@ function drawHead(g,p,a,caster,t,pose,m,gait) {
       leaderHead(g,p,a,features,female,t,m,pose,mood);
       return;
     }
-    if(illustrated)draw(g,pilgrimNeck,p.skinLight,0,0,0,female?.90:1,1,1,'skin');
+    if(illustrated)draw(g,pilgrimNeck,p.skinLight,0,-.012,-.004,female?.89:.97,1.12,.95,'skin');
     else draw(g,neck,p.skin,0,0,0,.89,1,.90,'skin');
     if(illustrated){g.translate(0,-.026,0);g.scale(.88,.88,.91)}
     if(caster){
@@ -1044,7 +1067,7 @@ function clothingDetails(g,p,caster,a,t){
   }
   if(a.role==='hero'){
     const lining=p.binding?p.mantle:p.cloth;
-    draw(g,collar,lining,0,.634,.003,1,.94,1.05,'cloth');
+    draw(g,collar,lining,0,.641,-.002,.93,.79,1,'cloth');
     draw(g,travelShoulderWrap,p.cloth,0,0,0,1,1,1,'cloth');
     draw(g,clasp,p.goldLight,-.208,.592,.158,.60,.55,.49,'metal');
     if(p.binding)draw(g,clasp,p.overcoat,-.208,.591,.174,.30,.28,.31,'metal');
@@ -1286,9 +1309,9 @@ const houndMane=loft([[-.23,.109,.123,.007],[-.135,.180,.177,.023],[-.009,.216,.
 const houndThigh=loft([[-.240,.045,.053],[-.187,.066,.062,.011],[-.131,.095,.082,.015],
   [-.062,.110,.091,.013],[.011,.099,.095,-.012],[.068,.061,.066,-.021],[.102,.017,.018,-.016]],12);
 const houndShin=loft([[-.297,.052,.062,.021],[-.272,.063,.068,.021],[-.208,.037,.039,-.021],
-  [-.139,.039,.042,-.020],[-.043,.051,.056,-.012],[.025,.061,.064,.008],[.059,.037,.043]],12);
+  [-.139,.039,.042,-.020],[-.043,.052,.057,-.012],[.025,.062,.065,.008],[.068,.044,.047]],14);
 const houndPaw=loft([[-.040,.053,.079,.032],[-.027,.067,.092,.036],[-.010,.068,.094,.032],
-  [.023,.052,.078,.023],[.041,.035,.040]],10);
+  [.023,.054,.061,.010],[.048,.037,.036,-.021]],12);
 const houndEar=loft([[-.008,.044,.035],[.042,.046,.025],[.096,.034,.019,-.018],
   [.147,.019,.012,-.032],[.187,.003,.005,-.047]],12);
 const houndCoats={
@@ -1323,9 +1346,9 @@ export function drawSpectralHound(g,a,t){
         draw(g,houndThigh,front>0?back:hide,0,0,0,front>0?.91:1.10,1,1,'hair');
         node(g,[s*.019,-.191,front>0?.008:.017],()=>{
           draw(g,houndShin,hide,0,0,0,1,1,1,'hair');
-          node(g,[0,-.292,.029],()=>{
-            draw(g,houndPaw,hollow,0,0,0,1,1,1,'leather');
-            for(const toe of [-1,0,1])draw(g,horn,chest,toe*.029,-.01,.078,.23,.10,.40,'leather');
+          node(g,[0,-.284,.024],()=>{
+            draw(g,houndPaw,hide,0,0,0,1,1,1,'hair');
+            for(const toe of [-1,0,1])draw(g,horn,chest,toe*.029,-.015,.101,.18,.070,.37,'leather');
           },front>0?-.076:-.20);
         },(front>0?.13:.46)+tucked*(front>0?-1.64:1.48));
       },-up-front*.065,front*.08*s,front*s*.095);
@@ -1338,12 +1361,12 @@ export function drawSpectralHound(g,a,t){
           draw(g,houndEar,back,0,0,0,1,1,1,'hair');
           draw(g,houndEar,hollow,0,.015,.022,.66,.74,.52,'hair');
         },-.28-.15*wind,0,-s*.40);
-        node(g,[s*.110,.038,.130],()=>{
+        node(g,[s*.115,.038,.137],()=>{
           draw(g,eyeShape,hollow,0,0,0,.72,.77,.55,'faceDetail');
-          draw(g,eyeShape,eye,-s*.003,-.003,.007,.49,.40,.40,'faceDetail');
+          draw(g,eyeShape,eye,-s*.003,-.002,.006,.46,.46,.36,'faceDetail');
           draw(g,irisLens,hollow,-s*.004,-.002,.014,.18,.37,.36,'faceDetail');
         },0,s*.49,-s*.22);
-        node(g,[s*.058,-.10,.227],()=>draw(g,horn,'#d9c4a7',0,0,0,.37,.16,.38,'leather'),0,0,Math.PI);
+        node(g,[s*.055,-.096,.221],()=>draw(g,horn,'#cbb796',0,0,0,.30,.135,.30,'leather'),0,0,Math.PI);
       }
       node(g,[0,-.086,.069],()=>draw(g,jaw,hollow,0,0,0,.97,1,1,'leather'),Math.PI*.52+leap*.31+wind*.15);
       draw(g,sphere,hollow,0,-.037,.265,.064,.032,.031,'leather');
@@ -1369,6 +1392,10 @@ const guardGreave=loft([
   [-.226,.078,.086,.013],[-.199,.107,.116,.023],[-.089,.104,.116,.011],
   [.061,.114,.124,.014],[.148,.120,.132,.025],[.187,.100,.110,.021],[.211,.066,.080,.006]
 ],14,(p,a)=>[p[0],p[1],p[2]+.020*Math.max(0,Math.cos(a))**6]);
+const guardKnee=loft([[-.090,.080,.088],[-.062,.101,.102],
+  [.008,.112,.109],[.062,.092,.098,-.014],[.088,.067,.072,-.014]],12);
+const guardNeck=loft([[-.055,.124,.110],[.002,.112,.100],
+  [.058,.104,.092],[.087,.087,.071,-.008]],14);
 const gauntlet=loft([
   [-.431,.056,.064,.045],[-.408,.105,.099,.038],[-.350,.111,.110,.024],
   [-.301,.090,.088,.023],[-.256,.083,.088,.012],[-.162,.112,.107,.005],
@@ -1481,8 +1508,9 @@ export function drawStoneGuard(g,a,t){
       node(g,[s*.215*width,y-.044,0],()=>{
         draw(g,topSleeve,p.dark,0,0,0,.139,.36,.145,'leather');
         node(g,[0,-.291,0],()=>{
+          draw(g,guardKnee,p.dark,0,-.009,.014,1,1,1,'leather');
           draw(g,guardGreave,p.rock,0,-.19,0,width,1,1,'stone');
-          draw(g,guardWard,p.shell,0,-.125,.099,.65,.95,.73,'stone');
+          draw(g,guardWard,p.shell,0,-.119,.090,.65,.91,.73,'stone');
           draw(g,footShape,p.dark,0,-.38,.026,1.35,1.06,1.21,'leather');
           draw(g,armorInlay,p.alloy,0,-.064,.145,.55,.63,.67,'metal');
         },.14+foot.lift);
@@ -1516,6 +1544,7 @@ export function drawStoneGuard(g,a,t){
         draw(g,guardWard,p.dark,0,0,0,1.04,.94,.91,'stone');
         guardInsignia(g,p,t);
       });
+      draw(g,guardNeck,p.dark,0,.608,.028,1,1,1,'leather');
       node(g,[0,.614,.042],()=>{
         g.scale(.94,helmHeight,.92);
         draw(g,guardianVisor,p.shell,0,0,0,1,1,1,'stone');
@@ -1665,14 +1694,14 @@ function residentBoot(g,p,s,pose,stance){
 
 function residentTool(g,role,side){
   if(role==='reader'){
-    node(g,[.092,.008,.021],()=>{
+    node(g,[.061,.016,.020],()=>{
       g.box(0,.006,0,.212,.043,.248,'#59473d');
       g.box(0,.034,0,.203,.025,.236,'#dabf96');
       for(const x of [-1,1]){
         node(g,[x*.046,.05,0],()=>g.box(0,0,0,.096,.013,.226,'#e8d6b2'),0,0,-x*.11);
         for(const z of [-.051,.008,.061])g.beam(x*.021,.061,z,x*.082,.057,z,.004,'#856f58');
       }
-    },-.49,.08,-.08);
+    },-.44,.08,-.08);
   }else if(role==='elder'&&side>0){
     const points=[[0,-1.07,.015],[.023,-.71,.007],[.014,-.33,0],[0,.055,0],[-.013,.220,.019],
       [-.01,.306,.012],[.037,.346,.004],[.101,.331,.002],[.126,.275,-.004],[.105,.231,-.007]];
@@ -1711,6 +1740,9 @@ function residentArm(g,a,p,role,side,cycle,idle){
   if(role==='radiant'){pitch=-.20;elbow=-.29;flare=side*.41;}
   node(g,[side*.267,.542,-.018],()=>{
     bendSkin(g,pilgrimSleeve,p.shawl?p.wrap:p.coat,-.226,elbow,.016,side*.012);
+    if(side<0&&(role==='trainer'||role==='villager'||role==='traveller'||role==='watchman')){
+      draw(g,shoulder,p.wrap,-.010,-.015,-.005,.128,.77,.137,'cloth');
+    }
     node(g,[side*.012,-.226,.016],()=>{
       if(smith){
         draw(g,forearm,p.skin,0,0,0,1.10,1.08,1.10,'skin');
@@ -1721,8 +1753,8 @@ function residentArm(g,a,p,role,side,cycle,idle){
       }
       const tool=role==='john'||role==='reader'&&side<0||side>0&&(role==='smith'||role==='elder');
       node(g,[0,-.208,.012],()=>{
-        g.push();pilgrimHand(g,p,a,side,tool?.91:.31+rec*.38);g.pop();
-        if(tool)node(g,[0,-.061,.037],()=>residentTool(g,role,side),-pitch-elbow+(smith?.34:0),side*.09,-flare*.76);
+        g.push();travelHand(g,p,a,side,tool&&role!=='reader'?.89:.29+rec*.38);g.pop();
+        if(tool)node(g,[side*.003,-.055,.031],()=>residentTool(g,role,side),-pitch-elbow+(smith?.34:0),side*.09,-flare*.76);
       });
     },elbow,side*.12);
   },pitch,side*(role==='john'?-.095:.045),flare);
@@ -1744,11 +1776,8 @@ function residentClothes(g,role,p,t,m){
     return;
   }
   if(role==='villager'||role==='trainer'||role==='watchman'||role==='traveller'){
-    node(g,[-.179,.507,-.019],()=>{
-      draw(g,shoulder,p.wrap,-.039,-.019,-.032,.177,1.13,.198,'cloth');
-      draw(g,clasp,p.edge,.015,-.068,.218,.61,.53,.59,'metal');
-    },0,.13,.28);
-    g.beam(-.181,.478,.181,.190,.084,.156,.018,'#755645');
+    draw(g,travelHarness,'#755645',0,0,-.001,1,.97,1,'leather');
+    draw(g,clasp,p.edge,-.155,.493,.187,.53,.46,.47,'metal');
     draw(g,pilgrimSatchel,'#77503b',.236,-.026,.028,.79,.87,.83,'leather');
     if(role==='watchman')node(g,[.252,.532,.013],()=>draw(g,forgedShoulder,p.wrap,0,0,0,.77,.78,.76,'leather'),0,0,-.17);
   }else{
