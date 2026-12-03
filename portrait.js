@@ -55,7 +55,7 @@ export function setPilgrimPortraitExpression(target, gender, expression) {
 // Model and backdrop provide a portrait while the illustration is loading.
 const cast = {
   '인자 같은 이': {role:'radiant', tone:'#f6d38a', illustration:'son'},
-  '요한': {role:'john', tone:'#8fb6d9'},
+  '요한': {role:'john', tone:'#8fb6d9', art:'john'},
   '길잡이 에스라': {role:'elder', tone:'#a8c49a', art:'ezra'},
   '대장장이 우리': {role:'smith', tone:'#e0905a', art:'uri'},
   '수련지기 하나냐': {role:'villager', tone:'#c4b68a', art:'hananiah'},

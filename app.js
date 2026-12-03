@@ -151,6 +151,7 @@ function display(next){
 }
 function action(txt,fn,cls='primary',desc=''){
   const b=document.createElement('button');b.className=cls;b.type='button';b.textContent=txt;
+  if(['다음 대화','닫기','계속하기','순례 계속하기'].includes(txt))b.dataset.dialogueAdvance='';
   if(desc){const sub=document.createElement('small');sub.textContent=desc;b.append(sub)}
   b.onclick=()=>{unlockSound();sound('interact');fn()};$('panelActions').append(b);return b
 }
@@ -592,6 +593,33 @@ function advanceCaption(){
   captionNext=null;captionEnd=0;visible('caption',false);
 }
 $('captionAdvance').onclick=advanceCaption;
+// A tap advances only the line that was visible when the finger landed.
+function dialogueTapAction(){
+  if(mode==='film'||mode==='ending'||mode==='third-bell'){
+    const stops=mode==='film'?[7,15,22,introLength]:mode==='third-bell'?[2.5,4.6,bellLength]:
+      s.difficulty==='truth'?[6,12,endingLength]:[8,endingLength];
+    return stops.find(time=>time>elapsed);
+  }
+  if(mode==='world'&&!$('caption').hidden&&!$('captionAdvance').hidden)return $('captionAdvance');
+  if(mode==='panel'&&$('panel').classList.contains('conversing')){
+    const buttons=$('panelActions').children;
+    if(buttons.length===1&&buttons[0].matches('[data-dialogue-advance]'))return buttons[0];
+  }
+}
+let dialogueTouch=null;
+game.addEventListener('pointerdown',event=>{
+  const interactive=event.target.closest('button,input,select,textarea,a,[role="button"]');
+  const action=event.isPrimary&&event.button===0&&!interactive&&dialogueTapAction();
+  dialogueTouch=action?{action,mode,id:event.pointerId,x:event.clientX,y:event.clientY,text:$('captionText').textContent}:null;
+},true);
+game.addEventListener('pointercancel',()=>{dialogueTouch=null},true);
+game.addEventListener('pointerup',event=>{
+  const tap=dialogueTouch; dialogueTouch=null;
+  if(!tap||tap.id!==event.pointerId||tap.mode!==mode||Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>12||
+    tap.action!==dialogueTapAction()||tap.text!==$('captionText').textContent)return;
+  if(typeof tap.action==='number')elapsed=tap.action;
+  else tap.action.click();
+},true);
 // The pilgrim stands on the left, whoever answers on the right; the speaker is lit.
 function paintTalkers(left,right,name,cue={}){
   const gender=s.pilgrim?.gender;
