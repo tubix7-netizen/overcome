@@ -15,11 +15,15 @@ function button(cls,text,fn){
   return node;
 }
 const itemName=item=>item.name+(item.level?' +'+item.level:'');
-const rarityNames={gear:'장비',relic:'유물',supply:'보급품',buyback:'되사기'};
+const rarityNames={gear:'장비',relic:'유물',supply:'보급품',buyback:'되사기',sealed:'봉인 꾸러미'};
 const supplyIcons={potion:'pitcher',ward:'linen',bread:'mannaJar',reroll:'prism'};
 
 function offerIcon(offer,weapon){
   if(offer.item)return gearIcon(offer.item.slot,weapon,offer.item);
+  if(offer.kind==='sealed'){
+    const icon=gearIcon(offer.slot,weapon,{slot:offer.slot,rar:'common'});
+    icon.classList?.add('sealed-icon');return icon;
+  }
   return relicIcon(offer.relic||supplyIcons[offer.id]);
 }
 
@@ -133,7 +137,7 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
     bag.top.append(bulk);listButtons.push(bulk);
   }
   function addOffer(offer){
-    const rarity=offer.item?.rar||(offer.relic?'legend':'supply');
+    const rarity=offer.item?.rar||(offer.relic?'legend':offer.kind==='sealed'?'sealed':'supply');
     const tag=rarityNames[offer.kind]+(offer.kind==='supply'?' · 재고 '+offer.remaining:'');
     const sold=!offer.remaining,full=offer.id==='bread'&&!canEat;
     const price=sold?'매진':offer.cost+' G';
@@ -278,7 +282,7 @@ export function showCamp(root,{progress,maxHp,damage,onStep,onUndo,onFinish,onSo
   render();
 }
 
-export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,selected,receipt,onUpgrade,onSalvage,onReforge,onPattern}){
+export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,selected,receipt,imprints=[],imprintCost=6,onUpgrade,onSalvage,onReforge,onPattern,onImprint}){
   const workshop=element('section','workshop');
   const resources=element('div','workshop-resources');
   const purse=element('span','bazaar-purse');
@@ -342,7 +346,24 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
       }
       affixes.append(entry);
     }
-    detail.replaceChildren(title,choices,affixes);
+    // Imprinting: engrave a salvaged legend power onto a common, rare or heroic piece.
+    const engrave=element('div','workshop-imprints');
+    if(item.imprintLine)engrave.append(element('p','workshop-imprint-current',item.imprintLine));
+    if(['common','rare','epic'].includes(item.rar)){
+      if(imprints.length){
+        engrave.append(element('small','workshop-imprint-hint','추출한 전설 각인 · 정금 '+imprintCost));
+        const list=element('div','workshop-imprint-list');
+        for(const power of imprints){
+          const pick=button('workshop-imprint','',()=>onImprint?.(item.id,power.id));
+          pick.append(element('strong','',power.name),element('small','',power.effect));
+          pick.disabled=dust<imprintCost||item.imprint===power.id;
+          if(item.imprint===power.id)pick.setAttribute('aria-current','true');
+          list.append(pick);
+        }
+        engrave.append(list);
+      }else engrave.append(element('small','workshop-imprint-hint','전설 장비를 분해하면 그 능력을 추출해 이곳에서 다른 장비에 새길 수 있습니다.'));
+    }
+    detail.replaceChildren(title,choices,affixes,engrave);
   }
   for(const item of items){
     const row=button('workshop-rack-item','',()=>inspect(item,row));

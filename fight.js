@@ -171,13 +171,20 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   function chargeMount(amount){
     if(hasMount()&&!hero.mounted)hero.mountCharge=Math.min(100,hero.mountCharge+amount);
   }
-  function rewardEvade(){
-    if(evadeCooldown>time)return;
+  function rewardEvade(feedback=false){
+    if(evadeCooldown>time)return false;
+    if(feedback){
+      // A dash that slips through a real hit earns a visible, audible beat, not just quiet mana.
+      ring(hero,1.35,TEAL,.34);
+      effect('text',hero.x,hero.z,1,.62,TEAL,{text:'완벽 회피'});
+      cue('evade',.7,hero,hero.angle);
+    }
     const counter=disciplineRank('counter');
     evadeCooldown=time+1.15;evadeRewardUntil=time+2.3;
     recoverMana(8+counter*2);chargeMount(12+counter*3);
     if(counter)comboReadyUntil=time+3;
     if(locked&&majorGraceRank(hero,'reprisal')&&time>=reprisalReady)reprisalQueued=true;
+    return true;
   }
   function item(id) {
     return Array.isArray(hero.items) && hero.items.some(v=>v===id || v?.id===id);
@@ -214,6 +221,13 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     onCue?.({kind,strength:clamp(strength,0,1),x:p.x,z:p.z,angle,self:p===hero,weapon:p.weapon,attack});
   }
   function ring(a,radius,color,seconds,side){effect('ring',a.x,a.z,radius,seconds,color,{side})}
+  function reactionMark(e,label,color,sound){
+    if((e.reactionShown||0)>time)return;
+    e.reactionShown=time+.45;
+    effect('text',e.x,e.z+.35,1,.7,color,{text:label,reaction:true});
+    effect('burst',e.x,e.z,1.25,.3,color,{side:'hero'});
+    cue(sound,.62,e);
+  }
   function arcStrike(a, radius, t, color, options={}){
     effect('slash',a.x,a.z,radius,t,color,{
       angle:a.angle,combo:a.combo||1,charge:a.strikeCharge||0,weight:.6,
@@ -243,6 +257,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     if(e.cast)clearBossCast(e);
     if(pit){e.vx=e.vz=0}
+    if(!e.boss&&e.scorchedUntil>time&&locked){
+      // 번짐: a scorched foe bursts into flame that carries to its neighbours.
+      effect('text',e.x,e.z+.35,1,.6,FIRE,{text:'번짐',reaction:true});
+      zone(e,1.7,Math.max(6,e.scorchPower||0),.12,FIRE,'fire');
+    }
     killCount++;
     chargeMount(e.boss?15:e.title?7:e.role==='wisp'?.34:1.9);
     if(item('sling')&&killCount%10===0){const foe=nearestFoe();if(foe)shoot(hero,facing(hero,foe),'hero',14,22,14,GOLD).pierce=4}
@@ -326,6 +345,20 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       effect('frost',e.x,e.z,1.4,.36,TEAL,{side:'hero'});
       zone(e,1.65,points*.85,.12,TEAL);
     }
+    // Elemental reactions on a foe: frost met by lightning shatters, frost met by fire melts the guard,
+    // and fire leaves a scorch that spreads when the foe falls.
+    const element=maneuver?.element||(kind==='fire'||kind==='shock'?kind:null);
+    let reaction=1;
+    if(element==='shock'&&e.chill>0){
+      e.chill=0;reaction=1.6;
+      reactionMark(e,'깨뜨림',TEAL,'frost');
+      if(!e.boss)e.stagger=Math.max(e.stagger,.9);
+    }else if(element==='fire'&&e.chill>0){
+      e.chill=0;e.exposedUntil=Math.max(e.exposedUntil||0,time+(e.boss?1.1:1.8));
+      reactionMark(e,'녹아내림',FIRE,'steam');
+    }
+    if(element==='fire'){e.scorchedUntil=time+3;e.scorchPower=Math.max(e.scorchPower||0,points*.55)}
+    points*=reaction;
     const critical=allowEcho && hero.critChance>0 && Math.random()<hero.critChance;
     const exposed=e.exposedUntil>time
       ?charged?1.35:kind==='skill'?1.25:kind==='deflect'?1.30:kind==='weapon'?1.12:1
@@ -440,7 +473,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   function damageHero(points,projectile=false,angle=hero.angle+Math.PI,force=2.1) {
     if(dead||hero.hp<=0)return;
     if(guard>0){
-      if(time<=evadeUntil){rewardEvade();evadeUntil=-1}
+      if(time<=evadeUntil){rewardEvade(true);evadeUntil=-1}
       else if(activeUtility('greatsword')&&time>=wardImpactReady){
         wardImpactReady=time+.16;
         flourish('utilityBlock',hero,hero.mounted?1.65:1.26,FIRE,.32,{angle,mounted:hero.mounted});
@@ -745,7 +778,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     for(const e of enemies){
       if(e.hp>0&&!hitGroup?.has(e.id)&&dist(e,origin)<=radius+(e.hurtRadius??e.radius)&&freeLine(origin,e)){
         hitGroup?.add(e.id);
-        damageEnemy(e,amount,facing(origin,e),e.boss?push*.26:push,true,'skill',false,{poiseBonus});
+        damageEnemy(e,amount,facing(origin,e),e.boss?push*.26:push,true,'skill',false,{poiseBonus,element});
       }
     }
   }
@@ -1362,7 +1395,13 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
           if(['bolt','fan','rain'].includes(e.signature))e.reach=4.3;
         }
       }
-      if(kind==='elite'&&(regional?selected.length===1&&wave===waves.length-1:role==='warden')){
+      if(role==='publican'){
+        e.escapeAt=time+(e.profile.escape||11);
+        effect('text',e.x,e.z+.4,1.1,1.1,GOLD,{text:'금화 자루를 든 세리!',reaction:true});
+        cue('event',.7,e);
+      }
+      const champion=waves[wave].champion&&kind==='normal'&&selected.length===1;
+      if(champion||kind==='elite'&&(regional?selected.length===1&&wave===waves.length-1:role==='warden')){
         const traits=Object.keys(traitNames);
         const variant=Math.abs((Number(room.id)||0)+rank)%traits.length;
         e.traits=[...new Set([...(e.traits||[]),traits[variant],...(rank>=2?[traits[(variant+3)%traits.length]]:[])])];
@@ -1755,7 +1794,24 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     e.recover=e.recovery;
   }
+  function stepPublican(e,dt){
+    e.hitTime=Math.max(0,e.hitTime-dt);e.hit=e.hitTime/.17;
+    if(time>=e.escapeAt){
+      // Slipped away: no reward, and the room carries on without him.
+      effect('arrival',e.x,e.z,1.1,.4,GOLD);
+      effect('text',e.x,e.z+.4,1,.9,GOLD,{text:'세리가 달아났습니다',reaction:true});
+      e.escaped=true;e.hp=0;e.deadAt=time;return;
+    }
+    const away=facing(hero,e)+Math.sin(time*1.7+e.id)*.55;
+    const speed=e.speed*(e.chill>0?.6:1)*(1-e.stagger*.5)*(e.hitTime>0?.7:1);
+    shift(e,Math.sin(away)*speed*dt,Math.cos(away)*speed*dt,e.radius);
+    e.angle+=delta(away,e.angle)*(1-Math.exp(-12*dt));
+    e.move=.95;e.phase=(e.phase+dt*2.3)%1;
+    e.stagger=Math.max(0,e.stagger-dt*1.5);e.chill=Math.max(0,(e.chill||0)-dt);
+    if(Math.floor(time*2)!==Math.floor((time-dt)*2))ring(e,.55,GOLD,.3);
+  }
   function stepEnemy(e,dt){
+    if(e.profile?.flee){stepPublican(e,dt);return}
     if(e.anchor){
       e.hitTime=Math.max(0,e.hitTime-dt);
       e.hit=e.hitTime/.17;

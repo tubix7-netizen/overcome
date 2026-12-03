@@ -5,15 +5,31 @@ const singleClips=['slash','heavy','hurt','warning','windup','dash','skill','blo
   'open','coin','pickup','gift','event','travel','horn','shore','vision','scribe','letter','break-wood','break-clay','bow-release'];
 const knownClips=new Set([...Object.values(variants).flat(),...singleClips]);
 const mp3Clips=new Set(['bow-release','break-wood','break-clay']);
-const locationMusic={menu:'refuge',village:'refuge',market:'refuge',camp:'refuge',writing:'refuge',letter:'refuge',
+const locationMusic={menu:'refuge',village:'refuge',market:'refuge',camp:'camp',writing:'refuge',letter:'refuge',
   vision:'refuge',ending:'refuge',shore:'explore',shrine:'explore',battle:'battle',boss:'boss'};
-const musicLevels={refuge:.285,explore:.255,battle:.33,boss:.35};
+// Churches alternate between two exploration and two battle scores so seven pilgrimages do not share one loop;
+// the inner sanctuaries close with their own boss score.
+const exploreAlt=new Set(['smyrna','thyatira','philadelphia','inner','babylon','spirit']);
+const battleAlt=new Set(['pergamum','sardis','laodicea','babylon','spirit']);
+const finaleRegions=new Set(['inner','babylon','spirit']);
+function trackFor(scene,region){
+  const base=locationMusic[scene]||locationMusic.menu;
+  if(scene==='shrine'&&exploreAlt.has(region))return 'explore2';
+  if(base==='battle'&&battleAlt.has(region))return 'battle2';
+  if(base==='boss'&&finaleRegions.has(region))return 'finale';
+  return base;
+}
+// Newer recordings are mastered hotter, so their levels sit lower to match the original four.
+const musicLevels={refuge:.285,explore:.255,battle:.33,boss:.35,camp:.21,explore2:.17,battle2:.19,finale:.33};
+const m4aMusic=new Set(['music-camp','music-explore2','music-battle2','music-finale']);
 const caches=new Map(), requested=new Set(), loads=new Set(), failures=new Map(), loadOrder=[];
 const activeEffects=new Set(), activeMusic=new Set(), delayedEffects=new Map(), lastVariant=new Map(), effectTime=new Map();
 const positions=new Map();
-let ctx, master, effectBus, musicBus, music;
+let ctx, master, effectBus, musicBus, musicFilter, music;
+let muffle=0;
 let musicScene='menu', musicRegion='', musicLevel=0, musicTrack='refuge';
 let effectsEnabled=true,musicEnabled=true,vibrationEnabled=true,pageAway=false;
+let effectVolume=1,musicVolume=1;
 let retryAt=0,resumePending,lastVibration=-Infinity,lastVibrationStrength=0;
 const hidden=()=>typeof document!=='undefined'&&document.hidden;
 const foreground=()=>!pageAway&&!hidden();
@@ -23,9 +39,48 @@ const musicFile=name=>'music-'+name;
 const isMusic=name=>name.startsWith('music-');
 const clipNames=cue=>variants[cue]||(knownClips.has(cue)?[cue]:[]);
 
+// Measured edits to the licensed recordings, applied once after decoding.
+// Boss: the score falls to near silence from 20.6 s to 41.7 s, so that bridge is lifted out.
+// Battle: the first 33 s are a quiet prelude most fights never outlast, so the loop starts at the build.
+const musicEdits={'music-boss':{cut:[20.55,41.70]},'music-battle':{loopStart:32.7}};
+// Silence before the attack in a few clips made them land late (a vase broke half a second before it sounded).
+const clipLead={'break-clay':.49,'bow-release':.20,travel:.31,'break-wood':.045,open:.04,mount:.045,shore:.06,horn:.03,
+  swing1:.018,swing2:.02,swing3:.028,slash:.035,warning:.04,skill:.028,fire:.03};
+// Loudness matched from measurement: blows now sit above the swing that throws them, and variants agree.
+const clipLevel={hit1:1.85,hit2:2.25,hit3:1.5,swing1:1.12,swing2:.92,swing3:.92,interact1:1.12,interact2:.9,
+  heavy:1.12,block:.92,charge1:1.25};
+function shapeBuffer(name,buffer,context){
+  // Baked AAC loops: ease the last few milliseconds onto the first sample so the wrap cannot click.
+  if(m4aMusic.has(name)&&typeof buffer?.getChannelData==='function'){
+    const span=Math.min(buffer.length>>2,Math.round(.005*buffer.sampleRate));
+    for(let c=0;c<buffer.numberOfChannels;c++){
+      const data=buffer.getChannelData(c),gap=data[0]-data[buffer.length-1];
+      for(let i=1;i<=span;i++)data[buffer.length-span-1+i]+=gap*(i/span);
+    }
+    return buffer;
+  }
+  const edit=musicEdits[name];
+  if(!edit?.cut||typeof buffer?.getChannelData!=='function'||typeof context?.createBuffer!=='function')return buffer;
+  const rate=buffer.sampleRate,from=Math.round(edit.cut[0]*rate),to=Math.round(edit.cut[1]*rate),fade=Math.round(.09*rate);
+  if(from<fade||to<fade||to>=buffer.length)return buffer;
+  try{
+    const out=context.createBuffer(buffer.numberOfChannels,buffer.length-(to-from),rate);
+    for(let c=0;c<buffer.numberOfChannels;c++){
+      const src=buffer.getChannelData(c),dst=out.getChannelData(c);
+      dst.set(src.subarray(0,from-fade));
+      // Equal-power crossfade across the join keeps the beat from stumbling.
+      for(let i=0;i<fade;i++){
+        const t=i/fade;
+        dst[from-fade+i]=src[from-fade+i]*Math.cos(t*Math.PI/2)+src[to-fade+i]*Math.sin(t*Math.PI/2);
+      }
+      dst.set(src.subarray(to),from);
+    }
+    return out;
+  }catch{return buffer}
+}
 function fileURL(name){
   if(globalThis.WAO_SFX?.[name])return globalThis.WAO_SFX[name];
-  const extension=isMusic(name)||mp3Clips.has(name)?'.mp3':'.m4a';
+  const extension=(isMusic(name)&&!m4aMusic.has(name))||mp3Clips.has(name)?'.mp3':'.m4a';
   try{return new URL('./sfx/'+name+extension,import.meta.url).href}catch{return null}
 }
 function enqueue(names,urgent=false){
@@ -55,7 +110,7 @@ function pump(){
       const decoding=target.decodeAudioData(data,resolve,reject);
       decoding?.then?.(resolve,reject);
     })).then(buffer=>{
-      caches.set(name,buffer);failures.delete(name);
+      caches.set(name,shapeBuffer(name,buffer,target));failures.delete(name);
       if(isMusic(name)){
         const protectedFiles=[musicFile(musicTrack),musicFile(music?.track||'')];
         const stale=[...caches.keys()].filter(key=>isMusic(key)&&!protectedFiles.includes(key));
@@ -107,11 +162,15 @@ function createAudio(){
     const context=ctx;
     effectTime.clear();resumePending=null;retryAt=0;
     master=ctx.createGain();master.gain.value=.79;
-    effectBus=ctx.createGain();effectBus.gain.value=effectsEnabled?1:0;
-    musicBus=ctx.createGain();musicBus.gain.value=musicEnabled?1:0;
+    effectBus=ctx.createGain();effectBus.gain.value=effectsEnabled?effectVolume:0;
+    musicBus=ctx.createGain();musicBus.gain.value=musicEnabled?musicVolume:0;
     const limiter=ctx.createDynamicsCompressor();
     Object.entries({threshold:-14,knee:11,ratio:4,attack:.004,release:.13}).forEach(([key,value])=>{limiter[key].value=value});
-    effectBus.connect(master);musicBus.connect(master);master.connect(limiter);limiter.connect(ctx.destination);
+    // A low-pass on the score lets menus and near-death moments sound muffled without touching effects.
+    musicFilter=ctx.createBiquadFilter?.()??null;
+    if(musicFilter){musicFilter.type='lowpass';musicFilter.Q.value=.5;musicFilter.frequency.value=cutoff(muffle);musicBus.connect(musicFilter);musicFilter.connect(master)}
+    else musicBus.connect(master);
+    effectBus.connect(master);master.connect(limiter);limiter.connect(ctx.destination);
     ctx.addEventListener?.('statechange',()=>{if(ctx===context&&ctx.state!=='running')stopOutput()});
     if(effectsEnabled)preloadEffects();
     if(musicEnabled)enqueue([musicFile(musicTrack)],true);
@@ -143,7 +202,7 @@ export function enableSound(value){
   effectsEnabled=enabled;
   if(enabled&&ctx)preloadEffects();
   else if(!enabled){for(const voice of activeEffects)stopVoice(activeEffects,voice);delayedEffects.clear()}
-  setBus(effectBus,enabled?1:0);
+  setBus(effectBus,enabled?effectVolume:0);
 }
 export function enableMusic(value){
   const enabled=Boolean(value);
@@ -151,7 +210,14 @@ export function enableMusic(value){
   musicEnabled=enabled;
   if(!enabled)holdMusic();
   if(enabled&&ctx)enqueue([musicFile(musicTrack)],true);
-  setBus(musicBus,enabled?1:0);
+  setBus(musicBus,enabled?musicVolume:0);
+}
+const level=value=>Number.isFinite(+value)?Math.max(0,Math.min(1,+value)):1;
+// Player mix: 0..1 multipliers on the effect and music buses (toggles still mute).
+export function setVolumes({effects=effectVolume,music=musicVolume}={}){
+  effectVolume=level(effects);musicVolume=level(music);
+  setBus(effectBus,effectsEnabled?effectVolume:0);
+  setBus(musicBus,musicEnabled?musicVolume:0);
 }
 function resumePage(){if(foreground()){retryAt=0;resumeAudio();pump()}}
 if(typeof document!=='undefined'){
@@ -167,12 +233,12 @@ if(typeof window!=='undefined'){
 
 function desiredVolume(){
   const base=musicLevels[musicTrack];
-  if(musicTrack==='battle'||musicTrack==='boss')return base*(.90+.17*musicLevel);
+  if(['battle','battle2','boss','finale'].includes(musicTrack))return base*(.90+.17*musicLevel);
   if(musicScene==='shore'||musicScene==='camp')return base*.82;
-  return ['inner','spirit'].includes(musicRegion)&&musicTrack==='explore'?base*.91:base;
+  return ['inner','spirit'].includes(musicRegion)&&musicTrack.startsWith('explore')?base*.91:base;
 }
 export function scoreScene(scene,{region='',intensity=0}={}){
-  const next=locationMusic[scene]||locationMusic.menu;
+  const next=trackFor(scene,region);
   const level=Number.isFinite(intensity)?Math.max(0,Math.min(1,intensity)):0;
   if(musicScene===scene&&musicRegion===region&&musicLevel===level)return;
   musicScene=scene;musicRegion=region;musicLevel=level;musicTrack=next;
@@ -184,7 +250,8 @@ function syncMusic(){
   const key=musicFile(musicTrack),buffer=caches.get(key);
   if(!buffer){enqueue([key],true);return}
   holdMusic(true);
-  const at=ctx.currentTime,start=.040,end=Math.max(.12,buffer.duration-.048);
+  const baked=m4aMusic.has(key);
+  const at=ctx.currentTime,start=baked?0:Math.min(buffer.duration*.8,musicEdits[key]?.loopStart??.040),end=baked?buffer.duration:Math.max(start+.12,buffer.duration-.048);
   const source=ctx.createBufferSource(),gain=ctx.createGain(),offset=Math.max(start,Math.min(end-.07,positions.get(musicTrack)??start));
   source.buffer=buffer;source.loop=true;source.loopStart=start;source.loopEnd=end;
   source.connect(gain);gain.connect(musicBus);
@@ -197,8 +264,17 @@ function duck(force){
   if(!music||!musicEnabled)return;
   const gain=musicBus.gain,now=ctx.currentTime;
   if(gain.cancelAndHoldAtTime)gain.cancelAndHoldAtTime(now);else gain.cancelScheduledValues(now);
-  gain.setTargetAtTime(1-.34*force,now,.018);
-  gain.setTargetAtTime(1,now+.11,.17);
+  // Dip relative to the player's chosen music level, then return to it.
+  gain.setTargetAtTime(musicVolume*(1-.34*force),now,.018);
+  gain.setTargetAtTime(musicVolume,now+.11,.17);
+}
+const cutoff=amount=>20000*Math.pow(650/20000,Math.max(0,Math.min(1,amount)));
+// 0 leaves the score open; 1 sounds like it is heard through a closed door.
+export function muffleMusic(amount=0){
+  const next=Math.max(0,Math.min(1,Number(amount)||0));
+  if(Math.abs(next-muffle)<.01)return;
+  muffle=next;
+  if(musicFilter&&ctx)musicFilter.frequency.setTargetAtTime(cutoff(muffle),ctx.currentTime,.16);
 }
 export function audioStep(){
   if(!ctx||!foreground()||!wanted())return;
@@ -227,8 +303,10 @@ function playClip(cue,volume=.45,{rate=1,jitter=.035,delay=0,pan=0,priority=1}={
   let index=Math.floor(Math.random()*ready.length);
   if(ready.length>1&&ready[index]===lastVariant.get(cue))index=(index+1)%ready.length;
   const key=ready[index],buffer=caches.get(key),speed=rate*(1+(Math.random()*2-1)*jitter);
+  const lead=Math.min(clipLead[key]||0,(buffer.duration||0)*.5);
+  volume*=clipLevel[key]||1;
   lastVariant.set(cue,key);
-  const source=ctx.createBufferSource(),gain=ctx.createGain(),start=ctx.currentTime+delay,end=start+buffer.duration/speed;
+  const source=ctx.createBufferSource(),gain=ctx.createGain(),start=ctx.currentTime+delay,end=start+(buffer.duration-lead)/speed;
   source.buffer=buffer;source.playbackRate.setValueAtTime(speed,start);
   // A short gain envelope avoids clicks without changing the recorded material.
   gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(volume,start+Math.min(.006,(end-start)*.25));
@@ -237,7 +315,7 @@ function playClip(cue,volume=.45,{rate=1,jitter=.035,delay=0,pan=0,priority=1}={
   if(pan&&ctx.createStereoPanner){voice.pan=ctx.createStereoPanner();voice.pan.pan.value=pan;gain.connect(voice.pan)}
   (voice.pan||gain).connect(effectBus);activeEffects.add(voice);
   source.onended=()=>removeVoice(activeEffects,voice);
-  source.start(start);
+  source.start(start,lead);
   return true;
 }
 function throttle(kind,seconds){
@@ -263,7 +341,7 @@ function vibrate(kind,strength){
 
 export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan=0,weapon,attack}={}){
   const force=Math.max(0,Math.min(1,Math.max(strength,weight)));
-  vibrate(kind==='parry'?'block':kind,force);
+  vibrate(kind==='parry'||kind==='evade'?'block':kind,force);
   if(!running()||throttle('combat:'+kind+(self&&kind==='impact'?':hurt':''),kind==='impact'?.063:.10))return;
   const stereo=Number.isFinite(pan)?Math.max(-.78,Math.min(.78,pan)):0;
   const play=(key,volume,rate=1,priority=2,delay=0)=>playClip(key,volume,{rate,priority,delay,pan:stereo});
@@ -276,6 +354,8 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan
     if(kind==='slash'&&weapon==='greatsword')play('heavy',.15,.81,2,.025);
   }else if(kind==='charge'){
     play(force>.8?'chargeFull':'charge',.38+force*.28,1+(force%1)*.12,3);
+  }else if(kind==='evade'){
+    play('dash',.40,1.30,4);play('vision',.24,1.42,3,.028);
   }else if(kind==='parry'){
     play('block',.69,1.10,4);play('slash',.26,1.32,3,.037);duck(.55);
   }else if(kind==='skill'){

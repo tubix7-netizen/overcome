@@ -6,6 +6,16 @@ import {drawRelic,relics} from './treasures.js';
 import {saddleLore} from './item-lore.js';
 
 export const celestialSaddleName=saddleLore.name;
+// Where each named trophy is won, for the collection page.
+const trophySources={nicolas:'에베소 · 니골라당의 그림자',congregation:'서머나 · 참소의 그림자',balak:'버가모 · 발락',balaam:'버가모 · 발람',
+  jezebel:'두아디라 · 여자 이세벨',sardis:'사데 · 잠든 파수꾼',philadelphia:'빌라델비아 · 문턱의 시험',laodicea:'라오디게아 · 미지근함의 그림자',
+  old_self:'나의 내면 · 옛 사람',harlot:'바벨론 · 큰 음녀',ten_kings:'바벨론 · 열 뿔',eighth_king:'바벨론 · 여덟째 왕',
+  fallen_angel:'영계 · 범죄한 네 천사',dragon:'영계 · 큰 붉은 용',serpent:'영계 · 옛 뱀',sin:'마지막 순례의 끝'};
+export function trophyCatalog(state){
+  const found=new Set(Array.isArray(state?.trophies)?state.trophies:[]);
+  return Object.entries(trophies).map(([id,[slot,,legend]])=>({id,slot,legend,found:found.has(id),
+    source:trophySources[id]||'',pity:Math.max(0,Math.floor(Number(state?.trophyPity?.[id])||0))}));
+}
 
 // Major enemies drop an inscription tied to how they fought. The rest of the
 // item still rolls with the room seed so two visits can yield different builds.
@@ -86,6 +96,20 @@ export function spawnEnemyLoot(state,room,enemy,point){
     return dropped;
   }
 
+  // The caught tax collector spills his purse: a ring of gold and one piece of better-than-elite gear.
+  if(enemy.role==='publican'){
+    const source='publican:'+enemy.rewardKey;
+    if(alreadyDropped(room,source+':gear'))return [];
+    const random=roomRandom(seed,source);
+    const drops=[];
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2+random()*.6,at={x:point.x+Math.sin(a)*.7,z:point.z+Math.cos(a)*.7};
+      drops.push(...queue(room,source+':gold'+i,physicalPoint(at)?at:point,{type:'fieldGold',amount:18+Math.floor(random()*18)}));
+    }
+    const quality=gearQuality('mid',random(),run.tribulation);
+    drops.push(...queue(room,source+':gear',point,gearReward(state,random,{quality,greater:greaterRoll(run,seed,source,quality)})));
+    return drops;
+  }
   // A formation shares one trophy, awarded where its final member falls.
   const grouped=enemy.role==='ten_kings'||enemy.role==='fallen_angel';
   const trophyId=enemy.role==='warden'&&room.kind==='boss'?run.church:enemy.role;
@@ -95,7 +119,17 @@ export function spawnEnemyLoot(state,room,enemy,point){
     if(alreadyDropped(room,source))return [];
     const [slot,family,legend]=trophy;
     const random=roomRandom(seed,source);
-    const quality=gearQuality('boss',random(),run.tribulation);
+    // Target farming: every boss has a named trophy. Each kill without it raises the next chance,
+    // so a pilgrim who keeps returning is sure to win it within a handful of tries.
+    const pity=Math.max(0,Math.floor(Number(state.trophyPity?.[trophyId])||0));
+    const chance=Math.min(1,.22+.16*pity+.03*(run.tribulation||0));
+    const named=random()<chance;
+    const quality=named?'legend':gearQuality('boss',random(),run.tribulation);
+    state.trophyPity??={};
+    if(named){
+      state.trophyPity[trophyId]=0;
+      state.trophies=[...new Set([...(Array.isArray(state.trophies)?state.trophies:[]),trophyId])];
+    }else state.trophyPity[trophyId]=pity+1;
     return queue(room,source,point,gearReward(state,random,{quality,family,slot,legend,trophy:trophyId,
       greater:greaterRoll(run,seed,source,quality)}));
   }

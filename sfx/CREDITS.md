@@ -8,6 +8,10 @@
 | music-refuge.mp3 | 타이틀·마을·상점·야영·이야기 | Timewoven · VifotoFreeSounds [Pixabay 486677](https://pixabay.com/music/adventure-timewoven-486677/) · [제작자 채널](https://www.youtube.com/@VifotoFreeSounds) |
 | music-battle.mp3 | 일반·정예 전투 | Fantasy Medieval Epic Music · DeusLower [Pixabay 239599](https://pixabay.com/music/main-title-fantasy-medieval-epic-music-239599/) |
 | music-boss.mp3 | 보스전 | Cinematic Dark Fantasy · Luis_Humanoide [Pixabay 491537](https://pixabay.com/music/orchestral-cinematic-dark-fantasy-491537/) |
+| music-explore2.m4a | 서머나·두아디라·빌라델비아와 내면 성소 탐험 | World of Tension Desert Mirage Nocturne · Sonican [Pixabay 175310](https://pixabay.com/music/mystery-world-of-tension-desert-mirage-nocturne-175310/) |
+| music-camp.m4a | 로뎀나무 휴식처 | Mesopotamic Calm · VifotoFreeSounds [Pixabay 486690](https://pixabay.com/music/ambient-mesopotamic-calm-486690/) |
+| music-battle2.m4a | 버가모·사데·라오디게아와 내면 전투 | Dark Epic · NastelBom [Pixabay 487720](https://pixabay.com/music/adventure-dark-epic-487720/) |
+| music-finale.m4a | 내면 성소의 마지막 보스전 | Ultimate Boss Battle · drmseq [Pixabay 629975](https://pixabay.com/music/ambient-ultimate-boss-battle-629975/) |
 
 | 파일 | 쓰이는 곳 | 원본 (Pixabay ID · 제목 · 올린 사람) |
 | --- | --- | --- |
@@ -52,6 +56,15 @@
 | bow-release.mp3 | 활 공격 | Arrow Release from Bow Sound Effect · masirez [Pixabay 304271](https://pixabay.com/sound-effects/film-special-effects-arrow-release-from-bow-sound-effect-string-snap-and-projectile-304271/) |
 | break-wood.mp3 | 나무 상자 파괴 | Crate Break 1 · freesound_community [Pixabay 93926](https://pixabay.com/sound-effects/film-special-effects-crate-break-1-93926/) |
 | break-clay.mp3 | 항아리 파괴 | BreakingVase01 · freesound_community [Pixabay 88081](https://pixabay.com/sound-effects/film-special-effects-breakingvase01-88081/) |
+
+새로 넣은 네 곡(.m4a)은 앞뒤 페이드를 덜어내고 끝과 시작을 1.5초 겹쳐 이음매 없이 반복되게 만든 뒤 56kbps AAC로 다시 인코딩했습니다.
+
+## 게임 안에서 하는 편집
+`sound.js`가 불러온 뒤에 다음을 적용합니다. 원본 파일은 그대로입니다.
+- 보스전: 20.6~41.7초의 거의 무음에 가까운 구간을 빼고 앞뒤를 짧게 겹쳐 이어 반복합니다.
+- 일반·정예 전투: 조용한 도입부를 건너뛰고 32.7초의 고조 부분부터 반복합니다.
+- 항아리·활·순례 출발 등 앞부분에 무음이 있는 효과음은 그만큼 건너뛰어 동작과 동시에 들립니다.
+- 타격음 세 가지는 서로 같은 크기로, 휘두르는 소리보다 조금 크게 맞췄습니다.
 
 ## 바꾸는 법
 같은 파일명과 포맷으로 교체한 뒤 `python3 tools/build_offline.py`를 실행하면 오프라인판에도 반영됩니다. 장면별 전환과 효과음 음량은 `sound.js`에서 조절합니다.

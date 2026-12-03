@@ -207,3 +207,18 @@ for(const [church,role] of [['ephesus','demetrius'],['inner','elymas']]){
 }
 console.log('Two referenced biblical elite encounters and their distinct field tactics passed.');
 console.log('Mana commitment, four timed ultimates, combat-earned charge, three draft disciplines, and ten distinct seeded encounter types passed.');
+{
+  // Dashing in answer to a windup slips through the blow; that is called out with an evade cue.
+  let evaded=0;
+  for(const delay of [0,4,16,30]){
+    let pending=-1;const cues=[];
+    const {fight}=fixture('sword',{hp:400,maxHp:400},{kind:'normal',difficulty:'hard',
+      onCue:cue=>{cues.push(cue);if(['windup','warning'].includes(cue.kind)&&pending<0)pending=delay}});
+    for(let frame=0;frame<60*15;frame++){
+      if(pending===0){fight.mobilityDown();fight.mobilityUp();pending=-1}else if(pending>0)pending--;
+      fight.update(1/60);
+    }
+    evaded+=cues.filter(cue=>cue.kind==='evade').length;
+  }
+  assert(evaded>0,'perfect evade raises an evade cue');
+}

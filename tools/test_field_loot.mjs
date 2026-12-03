@@ -26,7 +26,13 @@ assert(!r.celestialSaddle);
 const [nicolasDrop]=spawnEnemyLoot(state,room,nicolas,point);
 assert.equal(nicolasDrop.gear.slot,'belt');
 assert.equal(nicolasDrop.gear.family,'kindler');
-assert.equal(nicolasDrop.gear.rar,gearQuality('boss',roomRandom(room.layoutSeed,'boss:nicolas')()));
+{
+  // Named trophies: the first roll answers the pity chance (22% with no misses), otherwise the boss table rolls.
+  const random=roomRandom(room.layoutSeed,'boss:nicolas'),named=random()<.22;
+  assert.equal(nicolasDrop.gear.rar,named?'legend':gearQuality('boss',random()));
+  assert.equal(state.trophies?.includes('nicolas')??false,named);
+  assert.equal(state.trophyPity.nicolas,named?0:1,'a miss raises the next chance');
+}
 assert.deepEqual([nicolasDrop.x,nicolasDrop.z],[point.x,point.z]);
 assert.deepEqual(spawnEnemyLoot(state,room,nicolas,point),[]);
 const [saddle]=spawnEnemyLoot(state,room,incarnation,point);
@@ -186,3 +192,17 @@ archer.run.goldDust=5;
 assert(!reforgeGear(archer,greater.id,greaterIndex));
 assert.equal(archer.run.goldDust,5);
 console.log('Verified location, boss/formation trophies, pickup/rollback idempotence, saddle paths, prop drops, and gear differences.');
+{
+  // Missing a trophy again and again guarantees it within six kills.
+  const farm=game();
+  let won=false;
+  for(let attempt=0;attempt<6&&!won;attempt++){
+    const target=combat(farm,farm.run.map.rooms.find(q=>q.kind==='boss'));
+    target.layoutSeed=1000+attempt;delete target.fieldLootClaims;delete target.fieldLoot;
+    const [drop]=spawnEnemyLoot(farm,target,{...nicolas,rewardKey:'0/'+(attempt+1)},point);
+    won=drop.gear.trophy==='nicolas';
+  }
+  assert(won,'pity carries the trophy home');
+  assert(farm.trophies.includes('nicolas'));
+}
+

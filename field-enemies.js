@@ -23,6 +23,8 @@ export const fieldEnemies={
   steam_oracle:{name:'증기의 예언자',visual:'seer',body:[49,1.57,6.7,7.6,.89,1.42],moves:['rain','fan'],wrathMove:{pattern:'circle',reach:5.5},color:'#9ed8d6',ranged:true,rain:'twin',radius:1.54,element:'water',chill:true},
   mirror_echo:{name:'거울의 잔상',visual:'seer',body:[52,2.04,5.9,6.6,.70,1.33],moves:['mirror'],color:'#c7bde5',ranged:true},
   gilded_guard:{name:'금관 창위병',visual:'warden',body:[76,1.57,8.1,3.9,.79,1.52],moves:['guard','swing'],color:'#f0c58a',aid:true,plated:true,sweep:.90},
+  // Rare: a tax collector clutching a purse runs from the pilgrim and slips away if not caught in time.
+  publican:{name:'금화 자루를 든 세리',visual:'seer',body:[64,3.4,0,0,1,1],moves:[],color:'#f2c26b',flee:true,escape:11},
   abyss_lantern:{name:'무저갱의 등불',visual:'wisp',body:[31,2.40,6,7.5,.93,1.67],moves:['circle','bolt'],color:'#c2aaff',ranged:true,fan:6}
 };
 const squads={
@@ -45,7 +47,7 @@ export function fieldWaves(room,area,kind,rank,difficulty,wrath=false){
   const roll=limit=>Math.floor(((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)*limit);
   const standard=kind==='normal';
   const span=standard?2+roll(2):(difficulty==='truth'&&roll(2)===0?4:3);
-  return Array.from({length:span},(_,wave)=>{
+  const plans=Array.from({length:span},(_,wave)=>{
     const final=wave===span-1;
     const size=profile.base[Math.min(wave,2)]+roll(profile.variance)+Number(!standard)+
       Number(difficulty!=='normal')+Number(rank>=3&&final)+Number(standard&&span===2)+Number(wrath&&final);
@@ -56,4 +58,10 @@ export function fieldWaves(room,area,kind,rank,difficulty,wrath=false){
     while(plan.length<Math.min(14,size))plan.push(profile.members[roll(profile.members.length)]);
     return plan;
   });
+  // Low-chance surprises drawn after the squads, so the usual rooms keep their exact make-up.
+  if(standard){
+    if(roll(100)<5)plans[roll(span)].push('publican');
+    if(roll(100)<7)plans[span-1].champion=true;
+  }
+  return plans;
 }

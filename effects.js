@@ -300,7 +300,9 @@ export function drawLoot(g,x,z,id,t=0){
 // Screen-right is cross(worldUp, eye). Screen-down is the horizontal part
 // of the camera's viewing direction, so the arrow and gate bearings match play.
 function projection(direction){
-  const [ex,ey,ez]=direction||[.58,1.06,1], flat=Math.hypot(ex,ez)||1;
+  // Without an explicit camera the chart is a plain overhead plan: walls stay square, north stays up.
+  if(!direction)return (x,z)=>[x,z];
+  const [ex,ey,ez]=direction, flat=Math.hypot(ex,ez)||1;
   const s=ex/flat,c=ez/flat,tilt=Math.max(.34,Math.abs(ey)/(Math.hypot(ex,ey,ez)||1));
   return (x,z)=>[c*x-s*z,tilt*(s*x+c*z)];
 }
@@ -416,10 +418,32 @@ function floorMap(c,world,run,left,top,w,h,project){
     line(c,[pt(d.x-d.dx*1.85,d.z-d.dz*1.85),[x,y]],col,.8);
     marker(c,village?'gate':kind==='normal'?'gate':kind||'gate',x,y,r*1.15,col);
   }
+  // The large map has room for words: name the services and where each door leads.
+  if(w>=230){
+    const names={guide:'길잡이',forge:'대장간',training:'수련장',journal:'기록',shop:'교역소',workshop:'공방',rest:'쉼터'};
+    const tags=[];
+    for(const o of world.objects||[]){
+      const name=names[o.service]||names[o.type];
+      if(name)tags.push([pt(o.x,o.z),name,'#f0e2bf']);
+    }
+    for(const d of world.doors||[]){
+      const name=d.target==='journey'?'순례길':d.target==='finale'?'마지막 문':d.label;
+      // Ordinary fight rooms are the default; only name doors that lead somewhere special.
+      if(name&&!(typeof d.target==='number'&&['순례길','다음 방'].includes(name)))tags.push([pt(d.x-d.dx*.9,d.z-d.dz*.9),name,'#bfe6da']);
+    }
+    c.save();c.font='600 11px system-ui,sans-serif';c.textAlign='center';c.textBaseline='bottom';c.lineJoin='round';
+    for(const [[x,y],name,col] of tags){
+      const half=c.measureText(name).width/2+3,tx=Math.min(left+w-half,Math.max(left+half,x)),ty=Math.max(top+13,y-r*1.3);
+      c.lineWidth=3;c.strokeStyle='#0d171ddd';c.strokeText(name,tx,ty);c.fillStyle=col;c.fillText(name,tx,ty);
+    }
+    c.restore();
+  }
   return {pt,r:r*1.06};
 }
 function graphPoint(room,left,top,w,h){
-  return [left+w*.50+(room.x-room.y)*w*.135,top+h*.89-(room.x+room.y)*h*.13];
+  // Rooms sit on the same square 4 x 4 grid the doors use: east is right, deeper rooms are higher.
+  const cell=Math.min(w,h)/4.35;
+  return [left+w*.5+(room.x-1.5)*cell,top+h*.5+(1.5-room.y)*cell];
 }
 export function mapDestination(canvas,map,x,y){
   const w=canvas.clientWidth,h=canvas.clientHeight,graph=Math.round(w*.39);
@@ -436,7 +460,7 @@ function graphMap(c,map,left,top,w,h){
   const node=room=>graphPoint(room,left,top,w,h);
   const byId=new Map(map.rooms.map(r=>[r.id,r])), current=byId.get(map.current);
   const seal=byId.get(map.sealRoomId),sealed=seal&&!seal.cleared;
-  const dotR=Math.max(1.5,Math.min(4.0,Math.min(w/9.7,h/11)));
+  const dotR=Math.max(1.5,Math.min(w>120?6.5:4.0,Math.min(w/9.7,h/11)));
   for(const room of map.rooms){
     for(const id of room.neighbors||[]){
       const b=byId.get(id);if(!b||room.id>=id)continue;

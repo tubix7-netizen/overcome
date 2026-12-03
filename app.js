@@ -23,19 +23,19 @@ import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.
 import {migrateLegacySlots} from './legacy.js';
 import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,OMENS} from './growth.js';
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
-import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear} from './equipment.js';
-import {sound,enableSound,enableMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
+import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost} from './equipment.js';
+import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
 import {skillCost} from './combat-builds.js';
 import {skillCooldownSeconds} from './gear-builds.js';
 import {showInventory,showSkillReference} from './inventory-menu.js';
 import {paintSealedChest} from './sealed-chest.js';
 import {showClassSelection,showGearComparison,showUpgradeAltar,showChronicle} from './journey-panels.js';
-import {spawnEnemyLoot,queueBrokenPropLoot,groundLootObjects,claimGroundLoot,celestialSaddleName} from './loot.js';
+import {spawnEnemyLoot,queueBrokenPropLoot,groundLootObjects,claimGroundLoot,celestialSaddleName,trophyCatalog} from './loot.js';
 import {showBazaar,showCamp,showPilgrimEvent,showWorkshop,showHunt} from './pilgrimage-market.js';
 import {commissionHunt,huntOptions,huntTarget} from './hunt.js';
 import {campBenefits,campProgress,campWarmth,roomRandom,stepCamp} from './pilgrimage-economy.js';
-import {saddleLore,sourceNote} from './item-lore.js';
+import {saddleLore,sourceNote,trophyLore} from './item-lore.js';
 import {encounterDetails} from './encounters.js';
 import {CAMPAIGN,CHURCH_IDS,pilgrimBuild,weaponLabels,EVOLUTION} from './campaign.js?v=krv1961';
 import {scripture,scriptureAttribution} from './scripture.js';
@@ -69,6 +69,8 @@ let mode='title',place='village',practice=false,epoch=0,clock=0,prev=0,elapsed=0
 const arrivalLength=3.2;
 let arrivalTime=0;
 let enabled=read('wao-sound')!=='off',musicEnabled=read('wao-music')!=='off',hapticsEnabled=read('wao-haptics')!=='off';
+const storedVolume=(key,fallback)=>{const v=Number(read(key));return read(key)!==null&&Number.isFinite(v)?Math.max(0,Math.min(1,v)):fallback};
+let effectVolume=storedVolume('wao-sfx-volume',1),musicVolume=storedVolume('wao-music-volume',1);
 let timeToast=0,shake=0,shakeAngle=0,impactPause=0,kick=0,lastHitStop=-1,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=[];
 let transition=0,transitionAction=null,captionEnd=0,captionNext=null;
 let damageFlash=0,heartbeatAge=Infinity;
@@ -168,6 +170,7 @@ function initRender(){
   try{gl=createRenderer($('gameCanvas'));return true}catch(e){panel('WEBGL','3D 화면을 열 수 없습니다',e.message,startTitle);action('타이틀로',startTitle);return false}
 }
 function setAudio(){
+  setVolumes({effects:effectVolume,music:musicVolume});
   enableSound(enabled);
   enableMusic(musicEnabled);
   setHaptics(hapticsEnabled);
@@ -194,8 +197,8 @@ function trueUnlocked(){
 function chooseStartDifficulty(n){
   const unlocked=trueUnlocked();
   panel('새로 하기','난이도 선택','기록 '+n+'에서 시작할 여정입니다.',()=>selectSlot(true),'difficulty');
-  const descriptions={hard:'7교회 정화로 내면 개방 · 복 12가지를 모으면 마지막 보스전에서 유리',normal:'일곱 교회를 한 번씩 정화하면 내면에 도전',
-    truth:unlocked?'7교회 정화로 내면 개방 · 보스의 빈틈에 맞춘 회피와 반격':'하드 최종 클리어로 해금'};
+  // Hard and normal speak for themselves; only true mode keeps its line.
+  const descriptions={truth:unlocked?'7교회 정화로 내면 개방 · 보스의 빈틈에 맞춘 회피와 반격':'하드 최종 클리어로 해금'};
   for(const id of ['hard','normal','truth']){
     const button=action(difficulties[id],()=>start(n,true,id),'choice',descriptions[id]);
     button.dataset.difficulty=id;
@@ -240,6 +243,8 @@ function guide(ret){
     ['이동과 대시','왼쪽 화면을 누르고 밀어 이동하세요. 이동기 버튼을 짧게 누르면 대시하고 길게 누르면 달립니다. 날아오는 탄환을 향해 대시하면 되받을 수 있습니다.'],
     ['기본 공격과 고유기','공격 버튼을 짧게 누르면 베고, 길게 눌렀다 놓으면 3단계까지 모아칩니다. 회복 동작이 끝나기 직전에 다시 눌러 연계하세요. 고유기에 마나를 쓰고, 명중과 되받아치기로 회복합니다.'],
     ['은사와 각성','레벨업하거나 중간보스 이상을 쓰러뜨리면 은사 카드를 고릅니다. 첫 카드에서 공격 고유기를, 레벨 3부터 유틸기를 해금할 수 있습니다. 전투 각성은 대시·유틸기·최대 모아치기·정확한 회피에 새로운 동작을 더합니다.'],
+    ['원소 반응','서리에 언 적을 번개로 치면 깨뜨림(피해 60% 증가), 불로 녹이면 녹아내림(잠시 약점 노출)이 일어납니다. 불에 그을린 적이 쓰러지면 불길이 이웃에게 번집니다.'],
+    ['빌드와 파밍','브살렐의 공방에서 전설 장비를 분해하면 그 능력이 추출됩니다. 추출한 능력은 정금 6개로 일반·희귀·영웅 장비에 새길 수 있고, 옵션 하나는 정금으로 다시 재련할 수 있습니다. 보스마다 이름 붙은 전리품이 있으며 얻지 못할수록 다음 확률이 오릅니다. 환난 단계가 높을수록 희귀한 장비가 잘 나옵니다.'],
     ['순례와 전리품','동쪽 다리를 건너 교회를 고르세요. 열린 문은 걸어서 지나갑니다. 일반 장비·골드·물약·빛 조각은 가까이 가면 줍습니다. 희귀 이상은 줍기 버튼을 누르고, 봉인 상자는 가까이서 살펴보세요. 가방에서 물약 퀵슬롯을 고를 수 있습니다.']
   ]){
     const title=document.createElement('h4'),paragraph=document.createElement('p');
@@ -310,7 +315,21 @@ function settings(ret=startTitle){
     row.onclick=()=>{unlockSound();sound('interact');toggle();refresh()};
     row.append(copy,state,track);controls.append(row);refresh();
   }
-  $('panelBody').append(controls);
+  const mix=document.createElement('div');mix.className='field-volume';
+  for(const [id,label,get,set,store] of [
+    ['sfx','효과음 크기',()=>effectVolume,v=>{effectVolume=v},'wao-sfx-volume'],
+    ['music','배경음 크기',()=>musicVolume,v=>{musicVolume=v},'wao-music-volume']
+  ]){
+    const field=document.createElement('label'),name=document.createElement('span'),slider=document.createElement('input'),value=document.createElement('output');
+    field.className='field-volume-row';name.textContent=label;
+    slider.type='range';slider.min='0';slider.max='100';slider.step='5';slider.value=String(Math.round(get()*100));
+    slider.id='field-volume-'+id;slider.setAttribute('aria-label',label);
+    const show=()=>{value.textContent=slider.value+'%';field.style.setProperty('--fill',slider.value+'%')};
+    slider.oninput=()=>{set(+slider.value/100);show();setVolumes({effects:effectVolume,music:musicVolume})};
+    slider.onchange=()=>{write(store,String(get()));unlockSound();if(id==='sfx')sound('interact')};
+    show();field.append(name,slider,value);mix.append(field);
+  }
+  $('panelBody').append(controls,mix);
   action('게임 방법',()=>guide(()=>settings(ret)),'secondary');
   if(ret===startTitle)action('기록 삭제',()=>manageRecords(()=>settings(ret)),'secondary');
 }
@@ -464,6 +483,7 @@ function scene(w,where,kind,pos,face=0,training=false){
       combatFeedback({...cue,pan,weapon:cue.weapon||(cue.self?hero.weapon:undefined)});
       const force=cue.strength||0;
       if(cue.kind==='skill')kick=Math.max(kick,.11+force*.16);
+      if(cue.kind==='evade'&&!reducedMotion.matches&&clock-lastHitStop>=.10){lastHitStop=clock;impactPause=Math.max(impactPause,.05)}
       if(cue.kind!=='impact')return;
       shake=Math.max(shake,.045+force*.15);
       if(Number.isFinite(cue.angle))shakeAngle=cue.angle;
@@ -477,7 +497,9 @@ function scene(w,where,kind,pos,face=0,training=false){
       if(hit.who!=='enemy')return;
       if(!practice){const q=here();if(q)q.maxHit=Math.max(q.maxHit||0,hit.damage)}
       if(!['weapon','skill','deflect'].includes(hit.kind)||reducedMotion.matches)return;
-      const stop=(hit.critical||hit.charged||hit.killed) ? .060 : ['skill','deflect'].includes(hit.kind) ? .04 : .026;
+      // Slightly longer freezes make each blow land with weight; kills and charged hits bite hardest.
+      const stop=hit.killed ? .085 : (hit.critical||hit.charged) ? .07 : ['skill','deflect'].includes(hit.kind) ? .05 : .036;
+      if(hit.kind==='weapon')kick=Math.max(kick,hit.killed?.16:.07);
       if(clock-lastHitStop>=.10){lastHitStop=clock;impactPause=stop}
       else if(clock===lastHitStop)impactPause=Math.max(impactPause,stop);
     },
@@ -733,7 +755,7 @@ function openTravel(){
 function confirmTravel(target,backTo){
   const name=churchNames[target],resuming=r().map&&r().church===target;
   if(r().map&&!resuming){toast(churchNames[r().church]+' 순례가 진행 중입니다.');return}
-  panel(resuming?'순례 계속':'순례 출발',name+'에 입장할까요?',resuming?'마지막으로 머문 방에서 이어갑니다.':'중도에 포기하면 이번 입장에서 얻은 보상을 잃습니다.',backTo);
+  panel(resuming?'순례 계속':'순례 출발',name+'에 입장할까요?',resuming?'마지막으로 머문 방에서 이어갑니다.':'도중에 쉼터로 돌아오면 이번 입장에서 얻은 보상은 그곳에 두고 옵니다.',backTo);
   if(s.difficulty==='hard'&&finaleIds.includes(target)){
     const hint=document.createElement('p');
     hint.textContent='교회의 복 '+churchBlessings(s).length+' / 12 · 여덟 번째 복부터 하나마다 마지막 세 지역의 보스에게 주는 피해가 4% 증가합니다.';
@@ -1146,7 +1168,7 @@ function eventChoice(id,origin=hero){
 }
 function trainingStart(){
   if(!s.promises.includes('last_victory')){basicTraining();return}
-  panel('수련장','어떤 수련을 할까요?','인내의 시련에서 쓰러지거나 중도에 나가면 이번 도전은 끝납니다.',returnWorld,'default','endurance');
+  panel('수련장','어떤 수련을 할까요?','인내의 시련은 힘이 다하거나 도중에 나오면 그 자리에서 마무리됩니다.',returnWorld,'default','endurance');
   action('기본 수련',basicTraining,'choice');
   action('인내의 시련',()=>{
     trial={floor:0,remaining:480,hp:hero.maxHp};nextTrialRoom();
@@ -1238,6 +1260,13 @@ function openMarket(receipt='',stockView='stock',selection){
       const offer=goods.find(item=>item.id===id);
       if(offer&&buyOffer(s,id)){
         const buyback=kind==='buyback';
+        if(offer.kind==='sealed'){
+          // The seal breaks at the counter: name the piece and let rarer finds ring out.
+          const opened=inventoryItems(s).find(item=>item.id===q.lastSealed);
+          const cue={legend:'dropLegend',set:'dropSet',epic:'dropEpic',rare:'dropRare'}[opened?.rar]||'buy';
+          receiptAfter(cue,'봉인을 뜯었습니다 · '+(opened?opened.rarity+' '+opened.name:offer.name)+' · −'+offer.cost+' 골드','stock');
+          return;
+        }
         receiptAfter('buy',offer.name+(buyback?' 되사기':' 구매')+' · −'+offer.cost+' 골드',buyback?'buyback':'stock',offer.kind==='supply'?id:undefined);
       }
     },
@@ -1285,7 +1314,12 @@ function trade(type,receipt='',selected){
   }
   showWorkshop($('panelBody'),{
     weapon:run.weapon,gold:run.gold,dust:run.goldDust||0,
-    items:inventoryItems(s),offers:workshopOffers(s),patterns,selected,receipt,
+    items:inventoryItems(s),offers:workshopOffers(s),patterns,selected,receipt,imprints:imprintOptions(s),imprintCost,
+    onImprint(id,legend){
+      if(!atForge()||!imprintGear(s,id,legend))return;
+      const item=inventoryItems(s).find(entry=>entry.id===id);
+      updateWorkshop(item.name+' 각인 완료 · '+(imprintOptions(s).find(p=>p.id===legend)?.name||''),id);
+    },
     onUpgrade(id){
       if(!atForge()||!upgradeItem(s,id))return;
       const item=run.inventory.find(entry=>entry.id===id);
@@ -1342,6 +1376,44 @@ function forge(selected){
   }});
 }
 function restart(){newRun(s);applyStartingGrowth(s);ensureGear(s);save();goVillage()}
+// Trophy shelf: what each boss guards, and how close the next attempt is to winning it.
+function trophyShelf(back){
+  panel('순례 일지','보스 전리품','',back,'chronicle');
+  const shelf=document.createElement('div');shelf.className='trophy-shelf';
+  for(const t of trophyCatalog(s)){
+    const card=document.createElement('div');card.className='trophy-card';card.dataset.found=String(t.found);
+    const icon=gearIcon(t.slot,r().weapon,{slot:t.slot,rar:t.found?'legend':'common'});
+    const copy=document.createElement('div'),name=document.createElement('strong'),where=document.createElement('small');
+    name.textContent=t.found?(trophyLoreName(t.id)||legends[t.legend]?.[0]):'？ 아직 얻지 못함';
+    where.textContent=t.source+(t.found?' · '+(legends[t.legend]?.[0]||''):t.pity?' · 다음 기회 +'+Math.min(100,16*t.pity)+'%':'');
+    copy.append(name,where);card.append(icon,copy);shelf.append(card);
+  }
+  $('panelBody').append(shelf);
+}
+const trophyLoreName=id=>trophyLore[id]?.[0];
+// Run cards: the last six journeys, each with weapon, depth and the pieces that carried it.
+function recordCards(back){
+  panel('순례 일지','순례 기록 카드','',back,'chronicle');
+  const deck=document.createElement('div');deck.className='record-deck';
+  for(const entry of s.runRecords||[]){
+    const card=document.createElement('article');card.className='record-card';card.dataset.outcome=entry.outcome;
+    const head=document.createElement('header'),title=document.createElement('strong'),meta=document.createElement('small');
+    title.textContent=(names[entry.weapon]||entry.weapon)+' · 레벨 '+entry.level;
+    meta.textContent=(entry.outcome==='complete'?'순례 완주':'쉼터로 돌아옴')+' · 교회 '+entry.churches+'/7'+(entry.finals?' · 마지막 순례 '+entry.finals:'')+' · 처치 '+entry.kills+(entry.tribulation?' · 환난 '+entry.tribulation:'');
+    head.append(title,meta);
+    const gear=document.createElement('ul');
+    for(const piece of entry.gear||[]){
+      const li=document.createElement('li');li.dataset.rarity=piece.rar;
+      li.textContent=piece.name+(piece.level?' +'+piece.level:'')+(piece.imprint&&legends[piece.imprint]?' · 각인 '+legends[piece.imprint][0]:'');
+      gear.append(li);
+    }
+    if(!gear.children.length){const li=document.createElement('li');li.textContent='장비 없이 걸었습니다';gear.append(li)}
+    const relicLine=document.createElement('p');relicLine.textContent=(entry.relics||[]).map(id=>relics[id]?.[0]).filter(Boolean).join(' · ')||'유물 없음';
+    const date=document.createElement('time');date.textContent=new Date(entry.at||Date.now()).toLocaleDateString('ko-KR');
+    card.append(head,gear,relicLine,date);deck.append(card);
+  }
+  $('panelBody').append(deck);
+}
 function journal(){
   const all=Object.values(PROMISES).flat(),labels=s.promises.map(id=>all.find(p=>p.id===id)?.label||id);
   panel('순례 일지','순례자의 기록','',returnWorld,'chronicle');
@@ -1364,6 +1436,9 @@ function journal(){
       }
     };
     action('만난 적 '+creatures.length+'종',bestiary,'choice');
+    const catalog=trophyCatalog(s);
+    action('보스 전리품 '+catalog.filter(t=>t.found).length+' / '+catalog.length,()=>trophyShelf(journal),'choice','보스마다 정해진 이름 붙은 전설 장비');
+    if(s.runRecords?.length)action('순례 기록 카드 '+s.runRecords.length+'장',()=>recordCards(journal),'choice','지난 여정의 빌드');
     action('선택한 은사 '+cards.length+'종',()=>panel('순례 일지','선택한 은사',cards.join(' · ')||'첫 은사를 기다립니다.',journal),'choice');
   },'secondary');
   if(r().phase==='hub')action('무기의 측면',aspectPanel,'choice',names[r().weapon]+' · 누적 약속으로 해금');
@@ -1469,14 +1544,28 @@ function graces(){
   }
   if(r().rerolls>0)action('다시 묵상하기',()=>{if(rerollGrace(s)){save();graces()}},'secondary');
 }
-function defeat(){sim=null;panel('RETURN','다시, 쉼터의 불빛','이번 여정에서 '+(r().earnedTalents||0)+' 달란트를 얻었습니다. 처치 '+(r().kills||0)+' · 레벨 '+r().level+' · 전투방 '+r().battleWins+'곳. 간직한 약속은 다음 여정에 남습니다.',null,'danger');action('쉼터로 돌아가기',restart)}
+// The pilgrim who falls in a room is met with Proverbs 24:16 and carried back to rest, never told they lost.
+function defeat(){
+  sim=null;
+  const {text,reference}=scripture.righteousRise;
+  panel('다시 일어서는 자리','쉼터의 불빛으로','',null,'rise');
+  const verse=document.createElement('blockquote'),line=document.createElement('p'),cite=document.createElement('cite');
+  verse.className='rise-verse';line.textContent='“'+text+'”';cite.textContent=scriptureReference(reference);verse.append(line,cite);
+  const ledger=document.createElement('dl');ledger.className='rise-ledger';
+  for(const [label,value] of [['얻은 달란트',r().earnedTalents||0],['물리친 적',r().kills||0],['레벨',r().level],['지나온 전투방',r().battleWins]]){
+    const term=document.createElement('dt'),detail=document.createElement('dd');term.textContent=label;detail.textContent=value;ledger.append(term,detail);
+  }
+  const note=document.createElement('p');note.className='rise-note';note.textContent='간직한 약속은 다음 여정에도 함께합니다.';
+  $('panelBody').append(verse,ledger,note);
+  action('다시 일어나 걷기',restart);
+}
 function returnWorld(){display('world');visible('caption',false);captionEnd=0;captionNext=null;lastHud=0;prev=performance.now()}
 function pause(){if(mode==='world')pauseScreen()}
 function confirmAbandon(backTo){
   const name=churchNames[r().church];
-  panel('순례 포기',name+'에서 철수할까요?','이번 입장에서 얻은 장비·골드·카드와 방 진행을 잃습니다. 입장 전 상태로 쉼터에 돌아가며, 다음 입장에는 새 길이 열립니다.',backTo,'danger');
+  panel('쉼터로 돌아가기',josa(name,'을','를')+' 잠시 떠날까요?','이번 입장에서 얻은 장비·골드·카드와 방 진행은 이곳에 두고 갑니다. 입장 전 모습으로 쉼터에 돌아가며, 다시 오면 새 길이 열립니다.',backTo,'danger');
   action('순례 계속하기',returnWorld,'primary');
-  action('포기하고 귀환',()=>{if(abandonChurch(s)){save();goVillage()}},'danger');
+  action('쉼터로 돌아가기',()=>{if(abandonChurch(s)){save();goVillage()}},'danger');
 }
 function pauseScreen(){
   const area=place==='village'?'순례자의 쉼터':practice?'수련장':churchNames[r().church];
@@ -1496,7 +1585,7 @@ function pauseScreen(){
   action('설정',()=>settings(pauseScreen),'secondary');
   action('게임 방법',()=>guide(pauseScreen),'secondary');
   action('기술 도감',()=>skillReference(pauseScreen),'secondary');
-  if(place==='church'&&!practice)action('이번 순례 포기',()=>confirmAbandon(pauseScreen),'secondary');
+  if(place==='church'&&!practice)action('쉼터로 돌아가기',()=>confirmAbandon(pauseScreen),'secondary');
   if(practice)action('수련 마치기',goVillage,'secondary');
   action('타이틀로',()=>{if(!practice){recordBroken();if(!sim?.locked)rememberCombatResources();save()}startTitle()},'secondary');
 }
@@ -1533,7 +1622,7 @@ function setupSigns(){
   for(const p of [...world.doors,...world.objects.filter(visibleObject),...ctxObj.filter(o=>!autoFieldDrop(o))]){
     const chest=isChest(p),n=document.createElement(chest?'button':'span');n.className='landmark-label';
     const gate=p.target!==undefined,cleared=place==='village'&&r().clearedChurches.includes(p.target);
-    n.textContent=p.target==='village'?'철수 · 순례 포기':p.target==='finale'?(churchNames[finalTarget()]||'봉인된 마지막 문'):p.sealed?'봉인된 성소':seal.locked&&gate&&p.target===seal.roomId?'봉인의 수호자':p.label+(cleared?' · 정화':'');
+    n.textContent=p.target==='village'?'쉼터로 · 다음 길을 기약하며':p.target==='finale'?(churchNames[finalTarget()]||'봉인된 마지막 문'):p.sealed?'봉인된 성소':seal.locked&&gate&&p.target===seal.roomId?'봉인의 수호자':p.label+(cleared?' · 정화':'');
     if(gate&&nav?.path.length>1&&nav.path[1]===p.target){
       n.classList.add('route-sign');n.textContent+=' · '+rooms[r().map.routeService]+' 방면';
     }
@@ -1930,6 +2019,9 @@ function updateRenderScale(frameTime){
   }
 }
 function updateScore(){
+  // Field menus keep the score playing but behind glass; a nearly spent pilgrim hears it dim too.
+  const fading=sim?.locked&&hero&&hero.hp>0&&hero.hp/Math.max(1,hero.maxHp)<.28;
+  muffleMusic(mode==='panel'&&world&&sim?.62:fading?.38:0);
   if(mode==='film'){
     scoreScene(lastShot===1?'vision':lastShot===2?'writing':lastShot===3?'letter':'shore');
     return;
@@ -2014,7 +2106,7 @@ function largeMap(){
   if(mode!=='world'||!sim||transitionAction)return;
   panel('지도',place==='village'?'마을의 길':churchNames[r().church]||'수련장','',returnWorld,'atlas');
   const map=document.createElement('canvas');map.width=420;map.height=225;
-  map.style.cssText='max-width:100%;max-height:42cqh;object-fit:contain';$('panelBody').append(map);paintMap(map,r(),world,hero);
+  map.className='atlas-chart';$('panelBody').append(map);paintMap(map,r(),world,hero);
   if(bossSealStatus(s).locked){const legend=document.createElement('p');legend.className='map-legend';legend.textContent='금빛 마름모 · 봉인의 수호자';$('panelBody').append(legend)}
   if(place==='church'&&!practice&&r().map){
     const atlas=r().map,nav=document.createElement('div'),note=document.createElement('p');
@@ -2101,10 +2193,8 @@ for(const [id,activate] of Object.entries(tapActions)){
   const button=$(id);
   bindPointerControl(button,held,{
     enabled:()=>mode==='world',
-    start:()=>{unlockSound();if(id==='pickup')activate()},
-    end:(event,completed)=>{
-      if(completed&&id!=='pickup'&&!button.disabled&&button.contains(document.elementFromPoint(event.clientX,event.clientY)))activate();
-    }
+    // Skills, flasks and the mount answer the moment a thumb lands; a rolled thumb no longer loses the press.
+    start:()=>{unlockSound();if(!button.disabled)activate()}
   });
   // Keyboard and assistive activation use click. Each touch, including a secondary one, uses its own pointer.
   button.onclick=event=>{if(event.detail===0&&!held.has(id)&&!button.disabled)activate()};
@@ -2151,5 +2241,5 @@ window.addEventListener('blur',clearMenuPress);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearMenuPress()});
 screenShape.addEventListener('change',resetInput);
 $('gameCanvas').addEventListener('webglcontextlost',e=>{e.preventDefault();if(s)save();panel('WEBGL','그래픽 연결이 끊겼습니다','마지막 완료한 방에 기록이 남아 있습니다.');action('다시 열기',()=>location.reload())});
-enableSound(enabled);enableMusic(musicEnabled);setHaptics(hapticsEnabled);
+setVolumes({effects:effectVolume,music:musicVolume});enableSound(enabled);enableMusic(musicEnabled);setHaptics(hapticsEnabled);
 startTitle();requestAnimationFrame(loop);

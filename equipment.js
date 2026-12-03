@@ -25,6 +25,7 @@ const choose=(a,r)=>a[Math.min(a.length-1,Math.floor(r()*a.length))];
 const dropDepth=run=>(run.clearedChurches?.length||0)+(run.clearedFinals?.length||0);
 const greaterBonus=1.5;
 const buybackLimit=8;
+const sealedSlots=['weapon','armor','helm'],sealedCost=55;
 // Cumulative odds are expressed from the rarest result upward.
 const gearOdds={
   field:[.00003,.00015,.0025,.035],
@@ -38,7 +39,8 @@ const gearOdds={
 };
 export function gearQuality(source,roll,tribulation=0){
   const odds=gearOdds[source]||gearOdds.field;
-  const rollAtDifficulty=roll/(1+Math.min(.18,.018*(tribulation||0)));
+  // Each tribulation tier makes rare results noticeably likelier (up to 2.2x), so harder vows pay in loot.
+  const rollAtDifficulty=roll/(1+Math.min(1.2,.15*(tribulation||0)));
   return ['set','legend','epic','rare'].find((quality,index)=>rollAtDifficulty<odds[index])||'common';
 }
 function itemId(run){return 'gear-'+(++run.gearSerial);}
@@ -124,7 +126,7 @@ function statSum(run,worn=wornItems(run)){
   const families=familyStats(worn);
   return {...families, manaCapacity:Math.round(sum.manaCapacity||0), manaRegen:Math.min(6,families.manaRegen+(sum.manaRegen||0)),
     poisePower:Math.min(.9,families.poisePower+(sum.poisePower||0)), evadeSkill:Math.min(.75,families.evadeSkill+(sum.evadeSkill||0)),
-    frostStrike:sum.frostStrike||0,rushSpeed:sum.rushSpeed||0,finisher:sum.finisher||0,nova:sum.nova||0,legendPowers:worn.filter(i=>Object.hasOwn(legends,i.legend)).map(i=>i.legend),attackBonus:Math.round(20*((sum.atk||0)+(set>=4?.1:0)+(set>=6?.15:0))),maxHpBonus:health,defense:Math.min(.68,(sum.dr||0)+(set>=4?.1:0)+(set>=6?.15:0)),speedBonus:(sum.spd||0)+(set>=6?.08:0),critChance:Math.min(.65,sum.crit||0),critDamage:sum.critDmg||0,attackSpeed:(sum.aspd||0)+(set>=6?.15:0),cooldownReduction:Math.min(.5,sum.cdr||0),lifeSteal:sum.ls||0,goldBonus:sum.gold||0,skillDamage:sum.skill||0,faithShield:!!sum.faith,fullArmor:set>=6,setCount:set};
+    frostStrike:sum.frostStrike||0,rushSpeed:sum.rushSpeed||0,finisher:sum.finisher||0,nova:sum.nova||0,legendPowers:[...new Set(worn.flatMap(i=>[i.legend,i.imprint]).filter(id=>Object.hasOwn(legends,id)))],attackBonus:Math.round(20*((sum.atk||0)+(set>=4?.1:0)+(set>=6?.15:0))),maxHpBonus:health,defense:Math.min(.68,(sum.dr||0)+(set>=4?.1:0)+(set>=6?.15:0)),speedBonus:(sum.spd||0)+(set>=6?.08:0),critChance:Math.min(.65,sum.crit||0),critDamage:sum.critDmg||0,attackSpeed:(sum.aspd||0)+(set>=6?.15:0),cooldownReduction:Math.min(.5,sum.cdr||0),lifeSteal:sum.ls||0,goldBonus:sum.gold||0,skillDamage:sum.skill||0,faithShield:!!sum.faith,fullArmor:set>=6,setCount:set};
 }
 function reconcileHealth(run){
   const next=statSum(run).maxHpBonus,previous=integer(run.gearHealth);
@@ -193,7 +195,12 @@ export function ensureGear(state){
       const ids=Object.keys(legends),hash=[...i.id].reduce((h,c)=>(Math.imul(h,31)+c.charCodeAt(0))>>>0,0);
       i.legend=ids[hash%ids.length];
     }
-    for(const item of existing)restoreGearLore(item,run);
+    for(const item of existing){
+      restoreGearLore(item,run);
+      if(item.imprint!==undefined&&(!Object.hasOwn(legends,item.imprint)||item.rar==='legend'||item.rar==='set'))delete item.imprint;
+    }
+    if(!Array.isArray(run.extracted))delete run.extracted;
+    else run.extracted=run.extracted.filter(id=>Object.hasOwn(legends,id));
     run.gearReady=true;
     reconcileHealth(run);
     checkedRuns.add(run);
@@ -236,7 +243,8 @@ function present(run,i){
     source:sourceNote(reference),
     inscriptionSource:i.trophy?sourceNote(legends[i.legend]?.[2]):'',
     familySource:sourceNote(familyLore[i.family],true),
-    familyLine:familyLine(i),description:[...lines,familyLine(i),legends[i.legend]?.[1]].filter(Boolean).join(' · '),
+    imprintLine:legends[i.imprint]?'각인 · '+legends[i.imprint][0]+' — '+legends[i.imprint][1]:'',
+    familyLine:familyLine(i),description:[...lines,familyLine(i),legends[i.legend]?.[1],legends[i.imprint]&&'각인 · '+legends[i.imprint][1]].filter(Boolean).join(' · '),
     equipped:run.equipment[i.slot]===i.id,saleValue:saleValue(i)};
 }
 const compareLabels={frostStrike:'냉각 대상 피해 보너스',rushSpeed:'대시 직후 공격속도 보너스',finisher:'모아치기 피해 보너스',nova:'폭발 반경 보너스',attackBonus:'추가 공격력',maxHpBonus:'최대 생명',manaCapacity:'최대 마나',defense:'피해 감소',speedBonus:'이동 속도 보너스',critChance:'치명타 확률',critDamage:'치명타 배율',attackSpeed:'공격 속도 보너스',lifeSteal:'흡혈',goldBonus:'골드 보너스',skillDamage:'기술 피해 보너스',faithShield:'믿음의 방패',setCount:'전신갑주 부위'};
@@ -411,14 +419,25 @@ export function shopOffers(state){
     return {id:'buyback:'+item.id,kind:'buyback',name:item.name,cost,item:info,source:info.source,
       description:info.description,changes:compareGear(state,item),remaining:1};
   });
-  return [...goods,...supplies.map(o=>({...o,source:sourceNote(supplyLore[o.id]),remaining:Math.max(0,o.limit-integer(room.merchantSupplies[o.id]))})),...buyback];
+  // Sealed bundles: the pilgrim picks the slot, the seal hides the quality until it is opened.
+  const sealed=sealedSlots.map(slot=>({id:'sealed:'+slot,kind:'sealed',slot,name:'봉인된 '+gearSlotNames[slot],cost:sealedCost,
+    description:'열어 보기 전까지 등급을 알 수 없습니다. 전설이 나올 확률이 상인 진열품보다 높습니다.',
+    remaining:Math.max(0,1-integer(room.merchantSupplies['sealed:'+slot]))}));
+  return [...goods,...sealed,...supplies.map(o=>({...o,source:sourceNote(supplyLore[o.id]),remaining:Math.max(0,o.limit-integer(room.merchantSupplies[o.id]))})),...buyback];
 }
 export function buyOffer(state,id){
   const run=ensureGear(state),room=currentMerchant(run);
   if(!room)return false;
   const offer=shopOffers(state).find(entry=>entry.id===id);
   if(!offer?.remaining || run.gold<offer.cost || (id==='bread'&&run.hp>=run.maxHp))return false;
-  if(offer.kind==='supply'){
+  if(offer.kind==='sealed'){
+    const random=roomRandom((room.layoutSeed??run.map.seed)+integer(run.gearSerial),'sealed '+offer.slot);
+    const quality=gearQuality('treasure',random(),run.tribulation);
+    const made=makeItem(run,random,quality,undefined,[offer.slot],quality!=='common'&&random()<.08);
+    run.inventory.push(made);
+    room.merchantSupplies[offer.id]=1;
+    room.lastSealed=made.id;
+  }else if(offer.kind==='supply'){
     if(id==='potion')grantPotion(run,'heal');
     if(id==='ward')grantPotion(run,'ward');
     if(id==='bread')run.hp=Math.min(run.maxHp,run.hp+40);
@@ -490,6 +509,20 @@ export function reforgeGear(state,id,index,random=Math.random){
   const key=choose(keys,random);
   item.aff[index]=rollAffix(key,rarity[item.rar][1]*(1+dropDepth(run)*.08),random);
   run.goldDust-=cost;item.reforges=(item.reforges||0)+1;reconcileHealth(run);
+  return true;
+}
+// Bezalel's craft: a legend power drawn out by salvage can be engraved onto a rare or heroic piece.
+export const imprintCost=6;
+export function imprintOptions(state){
+  const run=ensureGear(state);
+  return (run.extracted||[]).filter(id=>Object.hasOwn(legends,id)).map(id=>({id,name:legends[id][0],effect:legends[id][1]}));
+}
+export function canImprint(item){return !!item&&['common','rare','epic'].includes(item.rar)}
+export function imprintGear(state,id,legend){
+  const run=ensureGear(state),item=run.inventory.find(o=>o.id===id);
+  if(!canImprint(item)||run.phase!=='map'||!(run.extracted||[]).includes(legend)||item.imprint===legend)return false;
+  if(!(run.goldDust>=imprintCost))return false;
+  run.goldDust-=imprintCost;item.imprint=legend;reconcileHealth(run);
   return true;
 }
 export function sellItem(state,id){

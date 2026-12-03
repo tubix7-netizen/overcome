@@ -18,11 +18,19 @@ export function stickMotion(anchor, point, radius) {
 export function bindPointerControl(element, held, {enabled, start, move, end}) {
   const id=element.id;
   element.onpointerdown=event=>{
-    if(event.button!==0||element.disabled||held.has(id)||!enabled())return;
+    if(event.button!==0||element.disabled||!enabled())return;
+    // A release the browser never reported must not lock the control: a new touch takes over.
+    if(held.has(id)){
+      if(held.get(id)===event.pointerId)return;
+      const stale=held.get(id);held.delete(id);element.classList.remove('pressed');
+      end?.({pointerId:stale,clientX:event.clientX,clientY:event.clientY},false);
+    }
     event.preventDefault();
     element.setPointerCapture(event.pointerId);
     held.set(id,event.pointerId);
     element.classList.add('pressed');
+    // Restart the tap ring so every press shows, even rapid repeats.
+    element.classList.remove('tapped');void element.offsetWidth;element.classList.add('tapped');
     start?.(event);
   };
   if(move)element.onpointermove=event=>{

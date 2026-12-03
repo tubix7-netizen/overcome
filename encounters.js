@@ -65,6 +65,7 @@ const rareExchanges={
   ashAltar:['잿길의 순례자','나도 이 불 앞에서 오래 망설였어. 자네는 무엇을 걸 텐가?','돌아갈 길까지 생각하고 고르겠습니다.'],
   reliquary:['메아리를 모으는 노인','짐 속에서 오래 울린 물건이 있나? 내 것과 바꿀 수 있지.','무엇을 내어 주실 건지 먼저 들려주세요.'],
   lostSurvey:['길을 재는 이','이 표시를 그린 뒤에 길이 무너졌어. 그 밑에 아직 짐이 남았을 거야.','표시를 옮겨 적으면 다시 찾을 수 있겠군요.'],
+  wilderness:['낯선 이','이 금을 보게. 그대가 원하던 힘도 여기 있지. 잠깐 무릎만 꿇으면 되네.','제가 섬길 분은 따로 있습니다.'],
   crackedMint:['주조터지기','풀무가 갈라졌어. 남은 금속이 식기 전에 결정해야 해.','손을 뻗기 전에, 어디가 가장 뜨거운지 알려 주세요.']
 };
 const encounters = {
@@ -180,6 +181,20 @@ const encounters = {
     rare:true, icon:'staff', title:'묻힌 보급 지도',
     description:'석판 아래에 표시가 반쯤 지워진 지도가 있습니다. 대가를 주고 비밀 창고의 좌표를 해독하거나, 남은 경로를 근처 보급대에 알려 줄 수 있습니다.',
     label:'석판 살피기',choices:surveyChoices
+  },
+  // A temptation: taking the bundle costs life for gold and a legend; turning away is answered with more.
+  wilderness: {
+    rare:true, icon:'staff', title:'광야의 제안',
+    description:'해 질 녘 광야에서 낯선 이가 금빛 보따리를 풀어 보입니다. 지금 무릎만 꿇으면 이 모든 것을 주겠다고 합니다.',
+    label:'낯선 이의 보따리',
+    choices:[
+      {id:'kneel',label:'보따리 받기',description:'150 골드와 전설 장비 한 점을 얻습니다. 대신 이번 여정의 최대 생명이 25 줄어듭니다.',
+        apply:run=>{run.maxHp=Math.max(1,run.maxHp-25);run.hp=Math.min(run.hp,run.maxHp);gold(150)(run)},gear:{quality:'legend'},
+        message:'보따리를 받았습니다. 손에 쥔 금이 이상하게 무겁습니다. 최대 생명 −25'},
+      {id:'refuse',label:'단호히 거절하기',description:'아무것도 받지 않고 돌아섭니다.',
+        apply:run=>{run.maxHp+=10;run.hp=run.maxHp;run.goldDust=(run.goldDust||0)+3},gear:{quality:'epic',greater:true},
+        message:'낯선 이가 사라진 자리에 맑은 물과 정금, 잘 벼린 장비가 놓여 있습니다. 최대 생명 +10 · 생명 모두 회복 · 정금 +3'}
+    ]
   },
   crackedMint: {
     rare:true, icon:'plumb', title:'갈라진 주조터',

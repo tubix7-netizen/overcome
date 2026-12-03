@@ -2,6 +2,7 @@
 export const scriptureAttribution='성경전서 개역한글판 © 대한성서공회 1961';
 const reading=(reference,text)=>({reference,text});
 export const scripture={
+  righteousRise:reading("잠 24:16","대저 의인은 일곱번 넘어질지라도 다시 일어나려니와 악인은 재앙으로 인하여 엎드러지느니라"),
   patmos:reading("계 1:10","주의 날에 내가 성령에 감동하여 내 뒤에서 나는 나팔 소리 같은 큰 음성을 들으니"),
   lampstands:reading("계 1:13","촛대 사이에 인자 같은 이가 발에 끌리는 옷을 입고 가슴에 금띠를 띠고"),
   sendLetters:reading("계 1:11","가로되 너 보는 것을 책에 써서 에베소, 서머나, 버가모, 두아디라, 사데, 빌라델비아, 라오디게아 일곱 교회에 보내라 하시기로"),

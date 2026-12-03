@@ -56,6 +56,13 @@ for(const track of ['shrine','battle','boss']){
   tick(1);
 }
 assert(Number.isFinite(refuge.source.shutoff));
+// Other churches and the inner sanctuaries draw their own scores, delivered as AAC.
+for(const [scene,region,file] of [['shrine','smyrna','music-explore2.m4a'],['battle','pergamum','music-battle2.m4a'],['boss','inner','music-finale.m4a'],['camp','ephesus','music-camp.m4a']]){
+  scoreScene(scene,{region,intensity:.6});await ready();
+  assert(activeRecording(file)?.source.loop,file);
+  tick(1);
+}
+scoreScene('boss',{region:'ephesus',intensity:.8});await ready();tick(1);
 for(const [cue,clip] of [['buy','coin.m4a'],['campHit','pickup.m4a'],['bossClear','event.m4a'],['barrel','break-wood.mp3'],['vase','break-clay.mp3']]){
   tick(.5);sound(cue);await ready();tick(.24);sound(cue);await ready();assert(activeRecording(clip),cue);
 }

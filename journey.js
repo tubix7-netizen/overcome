@@ -3,7 +3,7 @@ import { applyStartingGrowth, grantRoomGrowth, rollOmen } from './growth.js';
 import { grantPotion, roomPotion } from './potions.js';
 import {grantEventGear} from './equipment.js';
 import {awardAntipasVictory} from './antipas-record.js';
-import {sanitizeFieldLoot} from './loot.js';
+import {sanitizeFieldLoot,trophyCatalog} from './loot.js';
 import {drawRelic,relics} from './treasures.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {recordHuntClear,sanitizeHunt} from './hunt.js';
@@ -499,8 +499,24 @@ export function die(state) {
   return run.earnedTalents;
 }
 
+// A finished journey leaves a card: the build that walked it and how far it went.
+export function runRecord(run,outcome=run.phase){
+  const inventory=Array.isArray(run.inventory)?run.inventory:[],equipment=record(run.equipment)?run.equipment:{};
+  const worn=inventory.filter(item=>item&&equipment[item.slot]===item.id);
+  return {
+    outcome:outcome==='complete'?'complete':'rest',weapon:run.weapon,level:clampInt(run.level,1,999),
+    churches:Array.isArray(run.clearedChurches)?run.clearedChurches.length:0,
+    finals:Array.isArray(run.clearedFinals)?run.clearedFinals.length:0,
+    kills:clampInt(run.kills,0,1e7),rooms:clampInt(run.battleWins,0,1e7),
+    gear:worn.map(item=>({slot:item.slot,name:String(item.name).slice(0,40),rar:item.rar,level:clampInt(item.level,0,9),
+      legend:typeof item.legend==='string'?item.legend:undefined,imprint:typeof item.imprint==='string'?item.imprint:undefined})).slice(0,6),
+    relics:Array.isArray(run.items)?run.items.filter(id=>typeof id==='string').slice(0,12):[],
+    tribulation:clampInt(run.tribulation,0,99),at:Date.now()
+  };
+}
 export function newRun(state) {
   if (!['complete', 'defeat'].includes(state.run.phase)) return false;
+  state.runRecords=[runRecord(state.run),...(Array.isArray(state.runRecords)?state.runRecords:[])].slice(0,6);
   state.run = freshRun(state);
   applyStartingGrowth(state);
   return true;
@@ -559,6 +575,11 @@ export function normalizeState(raw) {
   state.talents=clampInt(state.talents,0,1e8);
   state.upgradeLevel=clampInt(state.upgradeLevel,0,1000);
   state.promises=[...new Set(raw.promises.filter(id=>allGifts.has(id)))];
+  const trophyIds=new Set(trophyCatalog({}).map(entry=>entry.id));
+  state.trophies=Array.isArray(raw.trophies)?[...new Set(raw.trophies.filter(id=>trophyIds.has(id)))]:[];
+  state.trophyPity=Object.fromEntries(Object.entries(record(raw.trophyPity)?raw.trophyPity:{})
+    .filter(([id])=>trophyIds.has(id)).map(([id,n])=>[id,clampInt(n,0,50)]));
+  state.runRecords=Array.isArray(raw.runRecords)?raw.runRecords.filter(entry=>record(entry)&&typeof entry.weapon==='string').slice(0,6):[];
   state.difficulty=DIFFICULTIES.includes(raw.difficulty) ? raw.difficulty : 'normal';
   state.unlockedDifficulty=DIFFICULTIES[Math.max(1,DIFFICULTIES.indexOf(state.difficulty),DIFFICULTIES.indexOf(raw.unlockedDifficulty))];
   const old=raw.run, run=state.run={...freshRun(state),...old};
