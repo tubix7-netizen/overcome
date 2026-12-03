@@ -5,6 +5,24 @@ import {paintAtlas,ATLAS_SIZE} from './vfx-atlas.js';
 import {SpriteBatch} from './sprite-batch.js';
 const identity=[1,0,0,0,1,0,0,0,1,0,0,0];
 const palette=new Map(), primitives=new Map();
+const studioAir={fill:[.63,.68,.78],haze:[.027,.049,.087]};
+const villageAir={fill:[.74,.78,.69],haze:[.245,.326,.257],clear:[.108,.159,.124]};
+// The district grade is separate from the tile pattern used in the floor shader.
+const courtAir={
+  neutral:{fill:[.425,.455,.525],haze:[.037,.052,.083]},
+  ephesus:{fill:[.445,.49,.565],haze:[.050,.080,.122]},
+  smyrna:{fill:[.365,.535,.572],haze:[.037,.095,.110]},
+  pergamum:{fill:[.515,.463,.477],haze:[.099,.065,.085]},
+  thyatira:{fill:[.52,.407,.495],haze:[.108,.054,.099]},
+  sardis:{fill:[.431,.52,.445],haze:[.075,.102,.073]},
+  philadelphia:{fill:[.52,.486,.412],haze:[.099,.082,.056]},
+  laodicea:{fill:[.396,.54,.535],haze:[.037,.099,.094]},
+  inner:{fill:[.404,.457,.579],haze:[.045,.064,.137]},
+  babylon:{fill:[.54,.417,.442],haze:[.133,.067,.072]},
+  spirit:{fill:[.468,.521,.615],haze:[.076,.104,.162]}
+};
+const pavementRegions=['neutral','ephesus','smyrna','pergamum','thyatira','sardis','philadelphia','laodicea'];
+const chamberKey=[-.49,.79,.37],villageKey=[-.62,.706,.345];
 const norm=(x,y,z)=>{const l=Math.hypot(x,y,z)||1;return [x/l,y/l,z/l]};
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
@@ -40,7 +58,7 @@ function frustum(bottom,top,sides){
 // Each vertex uploads position, packed RGB, packed normal + finish and
 // a pair of signed short coordinates in undeformed mesh space.
 const stride=6;
-const surfaces={cloth:1,metal:2,leather:3,skin:4,stone:5,hair:6,faceDetail:7};
+const surfaces={cloth:1,metal:2,leather:3,skin:4,stone:5,hair:6,faceDetail:7,earth:8};
 const illustrationFlag=16;
 const texturedCoordinates=new WeakMap();
 function packedColor(r,g,b){
@@ -437,11 +455,11 @@ void main(){
   ndc=gl_Position.xy;color=aColor;world=aPos;surface=aNormal;grainUV=aGrain/4096.;
 }`],[gl.FRAGMENT_SHADER,`precision highp float;
 varying vec3 color,world; varying vec4 surface; varying vec2 ndc,grainUV;
-uniform float material,setting,seconds,pavement;
+uniform float material,setting,seconds,pavement,outdoor;
 uniform sampler2D stoneSurface,costumeSurface;
 uniform bool stoneReady;
 uniform vec2 follow;
-uniform vec3 eye,specDirection;
+uniform vec3 eye,specDirection,keyDirection,sceneFill,sceneHaze;
 uniform vec4 effectLamp[${shockLightLimit}];
 uniform vec4 effectColor[${shockLightLimit}];
 uniform int effectCount;
@@ -510,13 +528,14 @@ void main(){
   float skin=step(3.5,finish)*(1.-step(4.5,finish));
   float stone=step(4.5,finish)*(1.-step(5.5,finish));
   float hair=step(5.5,finish)*(1.-step(6.5,finish));
-  bool faceDetail=finish>6.5;
+  bool faceDetail=finish==${surfaces.faceDetail}.;
+  bool earth=finish==${surfaces.earth}.;
   vec3 fabricGrain=vec3(0.);
   if(material<.5 && finish>.5 && finish<3.5){
     fabricGrain=texture2D(costumeSurface,grainUV*vec2(3.45,3.1)).rgb-.5;
   }
   float mineralColor=.5;
-  if(stoneReady && material>.5 && setting>.5){
+  if(stoneReady && material>.5 && setting>.5 && !earth){
     if(n.y>.62 && world.y>-.15 && world.y<.115){
       vec3 detail=texture2D(stoneSurface,world.xz*.72).rgb;
       n=normalize(n+vec3((detail.r-.5)*1.02,0.,(detail.g-.5)*1.02));
@@ -526,13 +545,15 @@ void main(){
       mineralColor=texture2D(stoneSurface,projection*.88).b;
     }
   }
-  float facing=dot(n,vec3(-.49,.79,.37));
+  float facing=dot(n,keyDirection);
   float key=max(0.,facing);
   float sky=.5+.5*n.y;
-  vec3 indirect=mix(vec3(.48,.41,.36),vec3(.57,.67,.77),sky);
+  vec3 bounce=mix(vec3(.48,.41,.36),vec3(.49,.52,.427),outdoor);
+  vec3 indirect=mix(bounce,mix(vec3(.57,.67,.77),vec3(.59,.675,.73),outdoor),sky);
+  vec3 sunlight=mix(vec3(.54,.47,.39),vec3(.59,.493,.337),outdoor);
   // Key light and cool sky fill recover volume on cheeks and cloth folds.
   float textileLight=dot(fabricGrain,vec3(cloth*.37,leather*.34,metal*.19));
-  vec3 c=color*(indirect+vec3(.54,.47,.39)*key)*(1.+.79*(mineralColor-.5)+textileLight);
+  vec3 c=color*(indirect+sunlight*key)*(1.+.79*(mineralColor-.5)+textileLight);
   float angleToView=1.-clamp(dot(n,eye),0.,1.);
   float grazing=angleToView*angleToView;
   if(faceDetail)c=color*(.94+.07*key);
@@ -564,7 +585,10 @@ void main(){
     float ridge=max(0.,.5-abs(.5-grain)*2.);
     c*=.885+.135*cloud+.083*grain+.02*fibre;
     c=mix(c,c*vec3(1.085,1.026,.982),ridge*.5);
-    if(setting>.5 && world.y>-.15 && world.y<.115){
+    if(earth){
+      float dust=smoothstep(.35,.69,cloud*.63+noise(world.xz*.87)*.37);
+      c=mix(c*vec3(.86,1.00,.91),c*vec3(1.19,1.075,.82),dust);
+    }else if(setting>.5 && world.y>-.15 && world.y<.115){
       float row=floor(world.z/1.16);vec2 uv=vec2(world.x/1.84+mod(row,2.)*.5,world.z/1.16);
       if(pavement>.5 && abs(world.y)<.025){
         vec2 pos=world.xz;
@@ -621,12 +645,14 @@ void main(){
       vec4 lamp=lamps[i];
       vec3 offset=world-lamp.xyz;
       float reach=(dot(offset.xz,offset.xz)+offset.y*offset.y*.69)*lamp.w;
-      float fall=1.-smoothstep(.006,1.,reach);
-      float power=fall*fall*lampPower[i];
+      // Local fire pools lose intensity faster out toward their edge, so
+      // cold regional color remains visible in the spaces between braziers.
+      float coverage=1.-smoothstep(.27,1.,reach);
+      float power=lampPower[i]*coverage/(1.+5.3*reach);
       if(power>.003){
         vec3 fromLamp=-offset*inversesqrt(dot(offset,offset)+.04);
         float litSide=max(0.,dot(n,fromLamp));
-        warmth+=power*(.52+.48*litSide);
+        warmth+=power*(.35+.65*litSide);
         if((metal+leather)>.5){
           vec3 midway=fromLamp+eye;
           float sheen=max(0.,dot(n,midway)*inversesqrt(dot(midway,midway)+.01));
@@ -638,22 +664,20 @@ void main(){
       incandescent=max(incandescent,hot*(1.-smoothstep(.055,.33,abs(offset.y)))*lampPower[i]);
     }
     vec2 relative=world.xz-follow;
-    float haze=min(.37,.0027*dot(relative,relative))*(1.-smoothstep(-2.,3.3,world.y));
+    float haze=min(mix(.35,.52,outdoor),mix(.0025,.0018,outdoor)*dot(relative,relative));
+    haze*=1.-smoothstep(-.8,mix(3.3,7.4,outdoor),world.y);
     float dungeon=step(1.5,setting);
-    vec3 ambient=mix(vec3(.63,.68,.78),vec3(.41,.47,.60),dungeon);
-    // Figures and momentary cues retain a cool fill to remain legible between lamps.
-    if(material>.5 && pavement>.5){
-      vec3 district=pavement<1.5?vec3(.97,1.06,1.10):pavement<2.5?vec3(.83,1.13,1.30):
-        pavement<3.5?vec3(1.25,.98,.91):pavement<4.5?vec3(1.22,.90,1.14):
-        pavement<5.5?vec3(.89,1.13,.94):pavement<6.5?vec3(1.19,1.09,.87):vec3(.88,1.23,1.16);
-      ambient*=district*1.12;
+    vec3 ambient=sceneFill;
+    if(material<.5){
+      ambient+=mix(vec3(.12,.12,.13),vec3(.31,.29,.27),dungeon);
+      // The surrounding colors reach the actors without swallowing faces
+      // or letting valleys between pools hide an enemy winding up.
+      ambient=mix(ambient,max(ambient,vec3(.78,.75,.77)),paintedActor?.80:.40);
     }
-    if(material<.5)ambient+=mix(vec3(.13),vec3(.31),dungeon);
-    if(paintedActor)ambient=max(ambient,vec3(.82,.79,.79));
     float localLight=warmth/(1.+warmth*.48);
-    c*=ambient+localLight*vec3(.82,.58,.39)*(paintedSkin?.59:paintedActor?.78:1.);
-    c+=localLight*vec3(.094,.048,.022)+vec3(1.,.64,.35)*reflection/(1.+reflection);
-    c=mix(c,vec3(.027,.049,.087),haze*(material>.5?.74:.32)*(1.-min(.85,warmth)));
+    c*=ambient+localLight*vec3(1.04,.681,.346)*(paintedSkin?.59:paintedActor?.78:1.);
+    c+=localLight*vec3(.112,.057,.020)+vec3(1.,.67,.38)*reflection/(1.+reflection);
+    c=mix(c,sceneHaze,haze*(material>.5?.80:.29)*(1.-min(.85,warmth)));
     c+=incandescent*vec3(.24,.148,.073);
     if(setting>2.5 && material>.5){
       // Peripheral masonry takes a cold plum shadow, with ember light at lamps.
@@ -678,7 +702,7 @@ void main(){
     c+=impact*(.25+.68*color);
   }
   float falloff=dot(ndc*vec2(.77,.9),ndc*vec2(.77,.9));
-  c*=1.-.19*smoothstep(.19,1.14,falloff);
+  c*=1.-mix(.19,.10,outdoor)*smoothstep(.19,1.14,falloff);
   c+=vec3(.011,.013,.021);
   // Retain color in the brightest areas instead of clipping whole channels.
   vec3 excess=max(vec3(0.),c-.86);
@@ -694,6 +718,7 @@ void main(){
   gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(col);gl.enableVertexAttribArray(normal);gl.enableVertexAttribArray(grain);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   const material=gl.getUniformLocation(program,'material'),setting=gl.getUniformLocation(program,'setting'),seconds=gl.getUniformLocation(program,'seconds');
   const pavement=gl.getUniformLocation(program,'pavement');
+  const outdoors=gl.getUniformLocation(program,'outdoor'),sceneFill=gl.getUniformLocation(program,'sceneFill'),sceneHaze=gl.getUniformLocation(program,'sceneHaze');
   const stoneReady=gl.getUniformLocation(program,'stoneReady');
   gl.uniform1i(gl.getUniformLocation(program,'stoneSurface'),2);
   const prepareStoneSurface=createStoneSurface(gl);
@@ -702,6 +727,7 @@ void main(){
   const follow=gl.getUniformLocation(program,'follow'),lamps=gl.getUniformLocation(program,'lamps[0]');
   const lampPower=gl.getUniformLocation(program,'lampPower[0]'),lampCount=gl.getUniformLocation(program,'lampCount'),eyeUniform=gl.getUniformLocation(program,'eye');
   const specUniform=gl.getUniformLocation(program,'specDirection'),inkWidth=gl.getUniformLocation(program,'inkWidth');
+  const keyUniform=gl.getUniformLocation(program,'keyDirection');
   const effectLamp=gl.getUniformLocation(program,'effectLamp[0]'),effectColor=gl.getUniformLocation(program,'effectColor[0]');
   const effectCount=gl.getUniformLocation(program,'effectCount');
   const ghostTint=gl.getUniformLocation(program,'ghostTint'),ghostAlpha=gl.getUniformLocation(program,'ghostAlpha');
@@ -800,13 +826,19 @@ void main(){
     const dpr=Math.min(1.35,window.devicePixelRatio||1,1360/w)*(cam.pixelScale??1);
     viewWidth=w;viewHeight=h;
     const cw=Math.round(w*dpr),ch=Math.round(h*dpr);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
-    gl.viewport(0,0,cw,ch);const clear=cam.clear||[.043,.058,.079];gl.clearColor(clear[0],clear[1],clear[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    const region=cam.region??pavementRegions[cam.pavement];
+    const district=Object.hasOwn(courtAir,region)?courtAir[region]:courtAir.neutral;
+    const atmosphere=cam.outdoors?villageAir:cam.setting>1.5?district:studioAir;
+    gl.viewport(0,0,cw,ch);const clear=cam.clear||atmosphere.clear||[.043,.058,.079];gl.clearColor(clear[0],clear[1],clear[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const eye=cam.direction||[.58,1.06,1],forward=norm(...eye),right=norm(...cross([0,1,0],forward)),up=cross(forward,right);
     const center=[cam.x||0,cam.y||0,cam.z||0],sy=2/(cam.size||13),sx=sy*h/w;
     const now=performance.now()/1000;
+    const sun=cam.outdoors?villageKey:chamberKey;
+    gl.uniform1f(outdoors,cam.outdoors?1:0);gl.uniform3f(sceneFill,...atmosphere.fill);gl.uniform3f(sceneHaze,...atmosphere.haze);
+    gl.uniform3f(keyUniform,...sun);
     gl.uniform1i(stoneReady,prepareStoneSurface()?1:0);
     gl.uniform1f(pavement,cam.pavement||0);gl.uniform2f(follow,center[0],center[2]);gl.uniform3f(eyeUniform,...forward);
-    gl.uniform3f(specUniform,...norm(forward[0]-.49,forward[1]+.79,forward[2]+.37));
+    gl.uniform3f(specUniform,...norm(forward[0]+sun[0],forward[1]+sun[1],forward[2]+sun[2]));
     uploadEffects(cam.effectLights,center);
     lightData.fill(0);
     lightPower.fill(0);
@@ -819,7 +851,7 @@ void main(){
         lightData[i*4+1]=p.y??.95;
         lightData[i*4+2]=p.z;
         lightData[i*4+3]=1/(p.radius??6.2)**2;
-        lightPower[i]=.72+.055*Math.sin(now*13+p.x*3)+.032*Math.sin(now*29+p.z);
+        lightPower[i]=(cam.outdoors?.63:.89)+.043*Math.sin(now*13+p.x*3)+.024*Math.sin(now*29+p.z);
       });
     }
     gl.uniform1i(lampCount,visibleLampCount);

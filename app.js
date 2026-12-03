@@ -15,7 +15,7 @@ import {fieldEnemies} from './field-enemies.js';
 import {drawFx,drawTelegraphs,combatLights,shadow,drawLoot,paintMap,mapDestination,stepFx,drawFxSprites,screenFlash,resetFx,resetCombatLights} from './effects.js';
 import {stepAfterimages,drawAfterimages,resetAfterimages} from './afterimage.js';
 import {stepWorldFx,drawWorldSprites,drawHazardCues} from './world-vfx.js';
-import {introLength,renderIntro} from './cinema.js?v=prologue-clean1';
+import {introLength,renderIntro} from './cinema.js?v=living-courts1';
 import {bellLength,renderThirdBell} from './third-bell.js';
 import {endingLength,renderEnding} from './ending.js?v=krv1961';
 import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.js';
@@ -72,6 +72,8 @@ const storedVolume=(key,fallback)=>{const v=Number(read(key));return read(key)!=
 let effectVolume=storedVolume('wao-sfx-volume',1),musicVolume=storedVolume('wao-music-volume',1);
 let timeToast=0,shake=0,shakeAngle=0,impactPause=0,kick=0,lastHitStop=-1,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=[];
 let transition=0,transitionAction=null,captionEnd=0,captionNext=null;
+const churchEntrance=$('churchEntrance');
+let churchEntranceUntil=0;
 let damageFlash=0,heartbeatAge=Infinity;
 let scoreAt=-Infinity;
 let shards=[],lootSlow=0;
@@ -143,6 +145,7 @@ function resetInput(){
 }
 function display(next){
   if(next!==mode){resetInput();panelTip.hidden=true;delete panelTip.dataset.topic;fieldTip.hidden=true}
+  if(next!=='world')churchEntrance.hidden=true;
   mode=next;
   if(next!=='panel')stopChestView();
   const toastHost=next==='world'?$('guidance'):game;
@@ -786,6 +789,10 @@ function enterTravel(target){
     if(!r().map&&!startChurch(s,target)){returnWorld();return}
     r().visitingVillage=false;save();
     loadRoom(null,!resuming);sound('travel');
+    if(target==='ephesus'){
+      churchEntrance.hidden=false;
+      churchEntranceUntil=performance.now()+2800;
+    }
   });
 }
 function confirmTravel(target,backTo){
@@ -1983,14 +1990,16 @@ function redraw(dt){
   const scene={hero,drops:ctxObj,bursts:collectBursts,actors,locked:sim.locked,marks,focus,effects,quality:fxQuality};
   stepWorldFx(world,fightTime,scene);
   stepFx(effects,fightTime,hero,actors,fxQuality);stepAfterimages(fightTime,hero,actors);
-  gl.render({...cam,x:cam.x+j*Math.sin(shakeAngle+.38),z:cam.z+j*Math.cos(shakeAngle+.38),size:cam.size-kick*motion,pixelScale:renderScales[renderLevel],setting:place==='village'?1:world.wrath?3:2,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
+  gl.render({...cam,x:cam.x+j*Math.sin(shakeAngle+.38),z:cam.z+j*Math.cos(shakeAngle+.38),size:cam.size-kick*motion,pixelScale:renderScales[renderLevel],setting:place==='village'?1:world.wrath?3:2,outdoors:place==='village',region:world.church,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
     epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);drawScenery(g,world)},g=>{
     world.drawDynamic?.(g,clock,sim.locked,sim.elapsed,!motion);
     if(place==='village'){
-      const z=.5+2.0*Math.sin(clock*.35);npc(g,'villager',3.85,z,Math.cos(clock*.35)>0?0:Math.PI,clock,.52);
+      const z=.5+2.0*Math.sin(clock*.35);
+      npc(g,'villager',3.85,z,Math.cos(clock*.35)>0?0:Math.PI,clock,.52,1,{appearance:'traveller'});
     }
     for(const person of world.folk||[])if(!person.event||here()?.event?.status!=='spent'){
-      npc(g,person.role,person.x,person.z,person.angle,clock);
+      npc(g,person.role,person.x,person.z,person.angle,clock,0,person.modelScale||1,
+        {appearance:person.appearance,peaceful:true,church:world.church});
     }
     const staged=bossShot>0&&confrontations[r().church];
     if(staged)staged.actors.forEach((role,i)=>{
@@ -2014,11 +2023,12 @@ function redraw(dt){
     for(const a of actors){
       if(a!==hero&&!g.inView(a.x,a.z,a.boss?7:3.5))continue;
       shadow(g,a);
+      const figure=a!==hero&&!a.church&&world.church?{...a,church:world.church}:a;
       if(a===hero||a.boss||a.title){
-        const figure=a===hero&&staged?{...a,expression:bossShot>2.6?'alert':'resolved'}:a;
-        g.silhouette(a===hero,()=>drawModel(g,figure,clock));
+        const model=a===hero&&staged?{...figure,expression:bossShot>2.6?'alert':'resolved'}:figure;
+        g.silhouette(a===hero,()=>drawModel(g,model,clock));
       }
-      else drawModel(g,a,clock);
+      else drawModel(g,figure,clock);
       if(a!==hero&&!a.ally)drawHealth(g,a,clock);
     }
     for(const shard of shards){
@@ -2103,6 +2113,7 @@ function loop(ts){
   if(!document.hidden&&ts>=scoreAt){updateScore();scoreAt=ts+125}
   audioStep();
   if(!document.hidden){
+    if(!churchEntrance.hidden&&ts>=churchEntranceUntil)churchEntrance.hidden=true;
     clock+=dt;
     if(timeToast>0){timeToast-=dt;if(timeToast<=0)visible('toast',false)}
     if(transition>0){
