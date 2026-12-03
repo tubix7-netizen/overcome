@@ -11,7 +11,7 @@ TAU = math.tau
 BAKED = {}
 
 
-def profile_mesh(name, profile, segments, contour, closed=True):
+def profile_mesh(name, profile, segments, contour, closed=True, subdivide=False):
     """Build in game coordinates, then bake Blender's smooth vertex normals."""
     points = []
     for row, (height, width, depth, center) in enumerate(profile):
@@ -29,26 +29,38 @@ def profile_mesh(name, profile, segments, contour, closed=True):
     if closed:
         faces.extend([tuple(reversed(range(segments))),
                       tuple(range(len(points) - segments, len(points)))])
-    bake_surface(name, points, faces)
+    bake_surface(name, points, faces, subdivide)
 
 
-def bake_surface(name, points, faces):
+def bake_surface(name, points, faces, subdivide=False):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata([(x, -z, y) for x,y,z in points], [], faces)
     mesh.update()
     for polygon in mesh.polygons:
         polygon.use_smooth = True
-    mesh.calc_loop_triangles()
+    if subdivide:
+        obj = bpy.data.objects.new(name, mesh)
+        bpy.context.collection.objects.link(obj)
+        modifier = obj.modifiers.new("Round the sculpted surface", 'SUBSURF')
+        modifier.levels = 1
+        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        surface = evaluated.to_mesh()
+    else:
+        surface = mesh
+    surface.calc_loop_triangles()
 
     def convert(vector):
         return [round(vector.x, 5), round(vector.z, 5), round(-vector.y, 5)]
 
     baked = {
-        "positions": [value for vertex in mesh.vertices for value in convert(vertex.co)],
-        "normals": [value for vertex in mesh.vertices for value in convert(vertex.normal)],
-        "indices": [index for triangle in mesh.loop_triangles for index in triangle.vertices],
+        "positions": [value for vertex in surface.vertices for value in convert(vertex.co)],
+        "normals": [value for vertex in surface.vertices for value in convert(vertex.normal)],
+        "indices": [index for triangle in surface.loop_triangles for index in triangle.vertices],
     }
     BAKED[name] = baked
+    if subdivide:
+        evaluated.to_mesh_clear()
+        bpy.data.objects.remove(obj, do_unlink=True)
     bpy.data.meshes.remove(mesh)
 
 
@@ -109,7 +121,7 @@ profile_mesh("guardianVisor", [
     (.232, .219, .176, -.014), (.263, .224, .201, -.020), (.301, .219, .193, -.022),
     (.339, .206, .172, -.022), (.382, .180, .149, -.028), (.421, .123, .115, -.030),
     (.451, .055, .063, -.032), (.456, .018, .022, -.032)
-], 24, helmet_contour)
+], 16, helmet_contour, subdivide=True)
 
 
 def plate_contour(x, y, z, angle, row):
@@ -124,7 +136,7 @@ profile_mesh("guardianPlate", [
     (.38, .353, .060, .24), (.436, .393, .076, .22), (.495, .404, .070, .211),
     (.548, .378, .062, .207), (.588, .262, .041, .20), (.612, .120, .018, .193),
     (.621, .052, .010, .190)
-], 24, plate_contour)
+], 16, plate_contour, subdivide=True)
 
 def brazier_contour(x, y, z, angle, _row):
     # Broad flutes disappear at the plain rings around the rim and foot.
@@ -156,7 +168,7 @@ profile_mesh("pilgrimHair", [
     (.266, .156, .150, -.024), (.319, .175, .160, -.017), (.365, .182, .165, -.011),
     (.402, .179, .161, -.011), (.439, .166, .151, -.014), (.469, .144, .123, -.020),
     (.493, .112, .099, -.029), (.510, .073, .074, -.039), (.519, .022, .025, -.045)
-], 24, hair_contour)
+], 20, hair_contour, subdivide=True)
 
 
 def crown_contour(x, y, z, angle, row):
@@ -293,7 +305,7 @@ profile_mesh("pilgrimCuirass", [
     (.142,.087,.018,.144), (.16,.122,.024,.151), (.235,.165,.032,.163),
     (.322,.209,.048,.150), (.407,.237,.066,.132), (.47,.235,.068,.107),
     (.517,.198,.059,.084), (.547,.133,.035,.078), (.556,.078,.015,.069),
-], 20, armor_contour)
+], 16, armor_contour, subdivide=True)
 
 
 def shoulder_contour(x, y, z, angle, row):
@@ -304,7 +316,7 @@ profile_mesh("forgedShoulder", [
     (-.089,.096,.089,-.011), (-.079,.143,.120,-.007), (-.056,.170,.141,0),
     (-.021,.172,.145,0), (.028,.150,.139,0), (.087,.122,.115,-.012),
     (.124,.071,.068,-.022), (.130,.028,.026,-.022),
-], 16, shoulder_contour)
+], 12, shoulder_contour, subdivide=True)
 
 
 def wool_contour(x, y, z, angle, row):
@@ -329,7 +341,41 @@ profile_mesh("drakeSkull", [
     (-.35,.073,.095,.039), (-.295,.185,.174,.030), (-.16,.257,.229,.025),
     (.013,.279,.238,.007), (.18,.202,.174,-.025), (.323,.151,.108,-.058),
     (.462,.127,.073,-.076), (.568,.094,.055,-.080), (.612,.034,.025,-.083),
-], 16, drake_contour)
+], 16, drake_contour, subdivide=True)
+
+
+def drake_body_contour(x, y, z, _angle, _row):
+    return -x, z, y
+
+
+profile_mesh("drakeBody", [
+    (-1.16,.045,.085,-.05), (-.99,.26,.26,-.05), (-.64,.55,.52,-.035),
+    (-.21,.68,.65,.02), (.28,.68,.72,.11), (.625,.58,.665,.19),
+    (.94,.40,.43,.20), (1.16,.22,.26,.23), (1.24,.060,.087,.245),
+], 18, drake_body_contour, subdivide=True)
+
+
+def drake_tail_contour(x, y, z, _angle, _row):
+    distance = -y
+    return -x + .33 * math.sin(distance * 2.35) * distance / 1.80, z, y
+
+
+profile_mesh("drakeTail", [
+    (-1.79,.004,.004,.49), (-1.70,.03,.032,.43), (-1.46,.054,.053,.29),
+    (-1.20,.082,.079,.16), (-.95,.106,.101,.045), (-.68,.14,.131,-.04),
+    (-.39,.176,.159,-.07), (-.12,.203,.184,-.04), (0,.224,.214,0),
+], 12, drake_tail_contour, subdivide=True)
+
+
+def straight_contour(x, y, z, _angle, _row):
+    return x, y, z
+
+
+profile_mesh("drakeLimb", [
+    (-.071,.37,.40,0), (-.02,.84,.79,0), (.12,1,1,0),
+    (.41,.89,.92,0), (.68,.71,.795,0), (.92,.69,.716,0),
+    (1.06,.38,.43,0),
+], 9, straight_contour, subdivide=True)
 
 
 def horn_contour(x, y, z, angle, row):
@@ -340,7 +386,7 @@ def horn_contour(x, y, z, angle, row):
 profile_mesh("drakeHorn", [
     (0,.062,.064,0), (.043,.063,.066,0), (.103,.052,.051,0),
     (.17,.043,.040,0), (.24,.028,.025,0), (.30,.016,.016,0), (.36,.003,.003,0),
-], 10, horn_contour)
+], 8, horn_contour, subdivide=True)
 
 
 VAULT_ROWS = [
@@ -398,7 +444,7 @@ def bake_drake_wing():
         for i in range(count-1):
             a = 1+row*count+i
             faces.append((a,a+count,a+count+1,a+1))
-    bake_surface("drakeWing", points, faces)
+    bake_surface("drakeWing", points, faces, subdivide=True)
 
 
 bake_drake_wing()

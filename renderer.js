@@ -379,7 +379,7 @@ void main(){
   if(material>5.5){gl_FragColor=vec4(.48,.80,.86,.26);return;}
   if(material>4.5){gl_FragColor=vec4(color,.23);return;}
   if(material>3.5){
-    gl_FragColor=vec4(vec3(.041,.057,.106)+color*vec3(.035,.031,.038),1.);
+    gl_FragColor=vec4(vec3(.062,.080,.122)+color*.055,.56);
     return;
   }
   if(material>2.5){gl_FragColor=vec4(0.,0.,0.,color.r);return;}
@@ -387,12 +387,9 @@ void main(){
   vec3 n=surface.xyz*inversesqrt(max(.0001,dot(surface.xyz,surface.xyz)));
   float finish=floor(surface.w*127.+.5);
   float facing=dot(n,vec3(-.48,.82,.29));
-  // Two broad tone boundaries retain a shaded side and an ivory lit side,
-  // with smooth transitions across the curved character meshes.
-  float middle=smoothstep(-.37,-.05,facing);
-  float bright=smoothstep(.30,.70,facing);
-  float diffuse=.54+.23*middle+.29*bright;
-  vec3 ink=mix(vec3(.72,.81,1.02),vec3(1.03,1.,.96),middle*.55+bright*.45);
+  float wrap=clamp(.5+.5*facing,0.,1.);
+  float diffuse=.55+.52*wrap;
+  vec3 ink=mix(vec3(.78,.86,1.02),vec3(1.04,1.,.96),wrap);
   vec3 c=color*diffuse*ink;
   if(finish>.5){
     float edge=1.-clamp(dot(n,eye),0.,1.);
@@ -401,11 +398,11 @@ void main(){
     float metal=step(1.5,finish)*(1.-step(2.5,finish));
     float leather=step(2.5,finish)*(1.-step(3.5,finish)),skin=step(3.5,finish)*(1.-step(4.5,finish));
     float stone=step(4.5,finish);
-    float broad=highlight*highlight*highlight*highlight;
+    float broad=highlight*highlight*highlight;
     float glint=broad*broad;
     c+=rim*mix(vec3(.047,.100,.151)+skin*vec3(.046,.009,-.035),vec3(.097,.153,.223),metal)*(1.-.62*stone);
-    c=mix(c,vec3(.050,.070,.118)+color*.19,.22*smoothstep(.84,1.,edge));
-    c+=vec3(.94,.85,.67)*mix(.046*broad+leather*.08*glint,.26*glint*glint,metal)*(1.-.64*stone);
+    c=mix(c,vec3(.050,.070,.118)+color*.19,.105*smoothstep(.76,1.,edge));
+    c+=vec3(.94,.85,.67)*mix(.043*broad+leather*.065*glint,.205*glint+.048*broad,metal)*(1.-.64*stone);
     if(stone>.5){
       float mineral=noise(world.xz*13.3+vec2(world.y*9.7,world.y*-6.1));
       c*=.955+.10*mineral;
@@ -579,10 +576,11 @@ void main(){
   function drawInk(ranges,width){
     if(!ranges.length)return;
     gl.uniform1f(inkWidth,width);gl.uniform1f(material,4);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.CULL_FACE);gl.cullFace(gl.FRONT);gl.depthMask(false);
     // The live vertex buffer remains bound after the ordinary actor pass.
     for(const range of ranges)gl.drawArrays(gl.TRIANGLES,range.start,range.n);
-    gl.depthMask(true);gl.disable(gl.CULL_FACE);
+    gl.depthMask(true);gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);
     gl.uniform1f(inkWidth,0);
   }
   function drawShadows(blobs){
@@ -683,7 +681,7 @@ void main(){
       gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
     }
     gl.uniform1f(material,0);draw(liveBuf,count);
-    drawInk(b.inkRanges,Math.min(.035,1.23*(cam.size||13)/h));
+    drawInk(b.inkRanges,Math.min(.024,.73*(cam.size||13)/h));
     let lightCount=0;
     prepareGhosts(extra.ghosts);
     if(visibleGhosts.length){

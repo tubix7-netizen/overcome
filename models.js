@@ -1,6 +1,6 @@
 // Y is up and each character faces +Z at rest.
 import {drawAdventurer,drawMountedAdventurer,drawSpectralHound,drawStoneGuard,expressionPose} from './sculpt.js';
-import {linenRobe,drakeSkull,drakeHorn,drakeWing} from './visual-meshes.js';
+import {linenRobe,drakeSkull,drakeHorn,drakeWing,drakeBody,drakeTail,drakeLimb} from './visual-meshes.js';
 const TAU = Math.PI * 2;
 const INK = '#252834';
 const GOLD = '#e7bc69';
@@ -562,8 +562,16 @@ function angelWing(g,s,t){
     }
   },Math.sin(t*1.6)*.075,0,-s*.07);
 }
+function drakeJoint(g,from,to,radius,color){
+  const [x,y,z]=from,dx=to[0]-x,dy=to[1]-y,dz=to[2]-z;
+  node(g,x,y,z,()=>{
+    g.scale(radius,Math.hypot(dx,dy,dz),radius);
+    g.mesh(drakeLimb.positions,drakeLimb.normals,drakeLimb.indices,color,'leather');
+  },Math.atan2(Math.hypot(dx,dz),dy),Math.atan2(dx,dz));
+}
+
 function dragonHead(g,x,y,z,size,yaw,n,neckFrom,wind){
-  g.beam(...neckFrom,x,y-.08*size,z-.19*size,.18*size,'#984c4c');
+  drakeJoint(g,neckFrom,[x,y-.08*size,z-.19*size],.235*size,'#945052');
   node(g,x,y,z,()=>{
     g.scale(size,size,size);
     g.mesh(drakeSkull.positions,drakeSkull.normals,drakeSkull.indices,'#9f514d','leather');
@@ -590,24 +598,22 @@ function dragonHead(g,x,y,z,size,yaw,n,neckFrom,wind){
 }
 function dragon(g,a,t){
   const m=clamp(a.move),sway=Math.sin(t*2.4),wave=Math.sin((a.phase||0)*TAU)*m,fire=clamp(a.windup);
-  g.translate(0,.05*Math.abs(wave),0);g.ball(0,1.20,0,.70,.72,1.13,'#8e4142');
-  g.ball(0,1.48,.47,.62,.69,.75,'#a34e48');
-  g.ball(0,1.11,.61,.43,.53,.62,'#c48361');
+  g.translate(0,.05*Math.abs(wave),0);
+  node(g,0,1.245,0,()=>g.mesh(drakeBody.positions,drakeBody.normals,drakeBody.indices,'#9d504d','leather'));
   for(const s of [-1,1]){
     talonWing(g,s,1.69,Math.sin(t*2.2+s*.12)*.127+fire*.31);
     for(const front of [-1,1]){
       const x=s*(front>0?.46:.52),z=front*(.57+wave*.14*s);
-      g.beam(x,1.21,z,x+s*.18,.57,z-.19,.17,'#87444a');
-      g.beam(x+s*.18,.57,z-.19,x+s*.19,.18,z+.02,.126,'#ae6559');
+      const hip=[x,1.29,z], knee=[x+s*.18,.57,z-.19], ankle=[x+s*.19,.18,z+.02];
+      drakeJoint(g,hip,knee,.235,'#8f4b50');
+      drakeJoint(g,knee,ankle,.158,'#a55d55');
       g.ball(x+s*.19,.137,z+.12,.166,.105,.252,'#934d4d');
       for(const c of [-1,0,1])g.beam(x+s*.19+c*.072,.12,z+.22,x+s*.19+c*.11,.065,z+.39,.026,'#e9be86');
     }
   }
-  let tail=[0,1.17,-.69];
-  for(let i=0;i<7;i++){
-    const x=.36*Math.sin(t*1.53+i*.5)*i/7,z=-.92-i*.235,y=1.02-.08*i+.024*i*i;
-    g.beam(...tail,x,y,z,.225-i*.024,'#9e544d');tail=[x,y,z];
-  }
+  node(g,0,1.19,-.79,()=>{
+    g.mesh(drakeTail.positions,drakeTail.normals,drakeTail.indices,'#925053','leather');
+  },.075*Math.sin(t*1.48),.21*Math.sin(t*1.53));
   for(let i=0;i<7;i++){
     const n=i-3,abs=Math.abs(n),x=n*.404,y=2.87-.18*abs+sway*.052+(i%2)*.09,z=1.26-.30*abs+fire*.14;
     dragonHead(g,x,y,z,1.02-.107*abs,n*.22,i,[n*.127,1.66,.52],fire);
