@@ -12,7 +12,7 @@ const layout = {
   trail:[0,3,1], slash:[1,3,1], bolt:[2,3,1], fan:[3,3,1], comet:[4,3,1], tear:[5,3,1], mote:[6,3,1], lens:[7,3,1],
   seal:[0,4,2], halo:[2,4,2], sun:[4,4,2], rune:[6,4,2],
   chev:[0,6,1], lane:[1,6,1], zone:[2,6,1], warn:[3,6,1], liquid:[4,6,1], spark6:[5,6,1], bubble:[6,6,1], swirl:[7,6,1],
-  waterSheen:[0,7,1], waterRipple:[1,7,1], wardPlate:[2,7,1], plumb:[3,7,1], wardBloom:[4,7,1], eagleWing:[5,7,1], groundStroke:[6,7,1]
+  waterSheen:[0,7,1], waterRipple:[1,7,1], wardPlate:[2,7,1], plumb:[3,7,1], wardBloom:[4,7,1], eagleWing:[5,7,1], groundStroke:[6,7,1], chargeGlyph:[7,7,1]
 };
 export const SPRITES = {};
 for (const [name, [c, r, span]] of Object.entries(layout)) {
@@ -220,6 +220,14 @@ function paintFunctions(out) {
   paint(out, 'groundStroke', (x, y) => {
     const ink=1-smooth(.56,1,Math.abs(y));
     return [ink,0,ink];
+  });
+  paint(out, 'chargeGlyph', (x, y) => {
+    // Incised brackets and four small points leave the feet unobscured.
+    const ax=Math.abs(x),ay=Math.abs(y),nearest=Math.min(ax,ay),furthest=Math.max(ax,ay);
+    const bracket=(1-smooth(.016,.044,Math.abs(ax+ay-.82)))*smooth(.19,.26,nearest);
+    const point=1-smooth(.03,.079,Math.abs(furthest-.75)+nearest*1.6);
+    const mark=Math.max(bracket,point);
+    return [mark,.15*point,mark];
   });
   paint(out, 'trail', (x, y) => [gauss(y, .55), .9*gauss(y, .12), gauss(y, .55)]);
   paint(out, 'chev', (x, y) => {

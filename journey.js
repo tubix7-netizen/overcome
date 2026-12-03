@@ -1,5 +1,5 @@
 import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION, PROMISES, weaponLabels } from './campaign.js';
-import { applyStartingGrowth, grantRoomGrowth, rollOmen } from './growth.js';
+import { applyStartingGrowth, grantRoomGrowth, refundSwordTraining, rollOmen } from './growth.js';
 import { grantPotion, roomPotion } from './potions.js';
 import {grantEventGear} from './equipment.js';
 import {awardAntipasVictory} from './antipas-record.js';
@@ -465,6 +465,7 @@ export function claimPromise(state, id) {
 export function chooseClass(state, weapon) {
   const run = state.run;
   if (run.phase !== 'class' || !Object.hasOwn(EVOLUTION, weapon)) return false;
+  refundSwordTraining(run);
   run.weapon = weapon;
   run.evolved = state.promises.includes(EVOLUTION[weapon]);
   run.phase = 'hub';

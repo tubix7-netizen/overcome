@@ -2,7 +2,7 @@ import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,upgrade
 import {gearFamilies,familyStatus,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {artNames,artReference,artUnlocked,elementCardName,elementalTraining,nextArtUnlock,trainingRank,weaponAspects,weaponDeck} from './arts.js';
 import {buildChoices,learnedSteps,recommendedBuild} from './build-guide.js';
-import {combatLoadout,horseLoadout,maxMana} from './combat-builds.js';
+import {chargeDescription,combatLoadout,horseLoadout,maxMana} from './combat-builds.js';
 import {weaponLabels} from './campaign.js';
 import {legends,relics} from './treasures.js';
 import {saddleLore,sourceNote,supplyLore} from './item-lore.js';
@@ -333,6 +333,12 @@ function skillDetails(state,hero,loadout,reference,gear,cooldowns){
 
 function combatEffects(run,hero,reference,gear){
   const pane=node('div','build-pane');
+  const charge=chargeDescription(run.weapon);
+  if(charge){
+    const notes=node('details','kit-section');
+    notes.append(node('summary','kit-heading','모아치기'),node('p','',charge));
+    pane.append(notes);
+  }
   if(reference.evolution){
     const evolution=node('details','kit-section');
     evolution.append(node('summary','kit-heading','진화 효과'),node('p','kit-power',reference.evolution));

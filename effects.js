@@ -38,7 +38,6 @@ export function shadow(g,a){
   if(a.role==='hero'){
     // The head of the foot-ring gives the player an unobtrusive facing indicator.
     arc(g,a.x,.101,a.z,a.mounted?1.16:.445,.032,a.angle-.71,a.angle+.71,a.mounted?GOLD:CYAN,8);
-    if(a.charge>.025)arc(g,a.x,.147,a.z,a.mounted?1.40:.84,.09,Math.PI,Math.PI+TAU*clamp(a.charge),playerGroundColor,24);
   }
 }
 const glyphs=[
@@ -110,7 +109,7 @@ function crystal(g,f,fall=false){
   const p=f.persistent?.50:clamp(f.progress),r=sat(f.radius||.65,.25,5),pal=fall?palettes.gold:palettes.cyan;
   const count=fall?9:13;
   const footprint=f.side==='enemy'?dangerGroundColor:f.side==='hero'?playerGroundColor:pal[2];
-  if(p<.90)arc(g,f.x,.14,f.z,r*(.52+p*.52),.038,0,TAU,footprint,20);
+  if(p<.90&&f.trail!=='frostDash')arc(g,f.x,.14,f.z,r*(.52+p*.52),.038,0,TAU,footprint,20);
   for(let i=0;i<count;i++){
     const a=i*TAU/count+.31*splitmix(f.x+i+f.z),d=r*(.36+p*.60)*(.20+splitmix(i*7.19));
     const size=!fall&&!f.persistent?1.72:1;
@@ -211,6 +210,7 @@ function visibleEffects(fx){
 export function drawFx(g,fx,t=0){for(const f of visibleEffects(fx))oneFx(g,f,t);}
 const spells=new Set(['arrowfall','aegis','summonSeal','eruption','judgment','crescent','bladeWind','starfall','radiance']);
 const brightSkills=new Set([...spells,'shock','burst']);
+const chargeLight={sword:'#ffc173',greatsword:'#ffb070',bow:'#a9ebe2',scales:'#c8a5f0',wand:'#a9ebce'};
 // Effect lights rise fast and fall smoothly, so lamps never pop as the
 // brightest few sources change from frame to frame.
 const lightMemory=new Map();
@@ -225,7 +225,7 @@ export function combatLights(fx,hero,time=0){
     const previous=targets.get(key);
     if(!previous||previous.intensity<intensity)targets.set(key,{x:point.x,y,z:point.z,radius,color,intensity});
   };
-  if(hero?.charge>.08)cast('charge',hero,hero.mounted?2.3:1.25,3.5+1.65*hero.charge,'#ffc173',.21+.51*hero.charge);
+  if(hero?.charge>.08)cast('charge',hero,hero.mounted?2.3:1.25,3.3,chargeLight[hero.weapon]||chargeLight.sword,.21+.51*hero.charge);
   if(hero&&hero.aegisUntil>time)cast('aegis',hero,1.2,3.4,hero.weapon==='greatsword'?'#ff9e60':'#ffdc8f',.42);
   const utility=hero?.utility;
   if(utility?.until>time){
@@ -247,7 +247,11 @@ export function combatLights(fx,hero,time=0){
       continue;
     }
     if(p>.94)continue;
-    if(f.type==='utilityCast'||f.type==='utilityBlock'){
+    if(f.type==='chargeBurst'||f.type==='wandPulse'){
+      if(f.type==='chargeBurst'&&strikePhase(f,0)>0)continue;
+      const charge=clamp(f.charge/3);
+      cast(f,f,.85,1.8+charge,chargeLight[f.weapon]||color,(.32+.38*charge)*(1-p)**2);
+    }else if(f.type==='utilityCast'||f.type==='utilityBlock'){
       cast(f,f,f.mounted?1.75:.79,4+Math.min(scale,3),color,.56*(1-p)**2);
     }else if(brightSkills.has(f.type)){
       const pulse=f.type==='starfall'||f.type==='eruption'?1-Math.min(1,Math.abs(strikePhase(f,f.type==='starfall'?.73:.17))*1.88):1-p*.82;

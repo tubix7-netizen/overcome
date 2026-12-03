@@ -1,4 +1,4 @@
-import {dangerGroundColor,drawDangerRim,drawPlayerRim} from './ground-cues.js';
+import {dangerGroundColor,drawDangerRim,drawPlayerRim,drawCinderTrail} from './ground-cues.js';
 import {packColor, hexColor} from './sprite-batch.js';
 import {TAU, clamp, point} from './fx-shape.js';
 // Use the red boundary for the hit area and directional or timing marks
@@ -164,7 +164,7 @@ export function drawTelegraphs(sb, fx, t, inView) {
   if (!Array.isArray(fx)) return;
   // Paint enemy boundaries last. Their gaps leave the friendly stroke visible
   // even when two areas have exactly the same centre and radius.
-  const threats=[];
+  const threats=[],cinder=[];
   const boundaries=new Set();
   for (const f of fx) {
     const ringEffect=f.type==='ring'||(f.type==='fire'&&f.persistent);
@@ -181,10 +181,12 @@ export function drawTelegraphs(sb, fx, t, inView) {
         boundaries.add(key);
       }
       if(f.side==='enemy') threats.push(f);
+      else if(f.type==='fire'&&f.side==='hero'&&f.trail==='cinder')cinder.push(f);
       else if(f.side==='hero') drawPlayerRim(sb,f.x,f.z,f.radius,f.type==='fire'?1:.68,undefined,f.type==='fire');
       else ring(sb,f);
     } else threats.push(f);
   }
+  drawCinderTrail(sb,cinder);
   for(const f of threats){
     if(f.type==='dangerZone')zone(sb,f,t);
     else if(f.type==='dangerLane')lane(sb,f,t);

@@ -350,7 +350,8 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan
     play(self?'hurt':'hit',self?.61+force*.25:.39+force*.39,1,3);
     if(force>.72){play('heavy',.19+force*.29,.89,4,.012);duck(force)}
   }else if(kind==='swing'||kind==='slash'){
-    play(weapon==='bow'?'bow-release':kind,.32+force*.34,weaponRate,kind==='slash'?4:2);
+    const cast=attack==='cast'||attack==='mounted'&&(weapon==='wand'||weapon==='scales');
+    play(cast?'skill':weapon==='bow'?'bow-release':kind,cast?.22+force*.28:.32+force*.34,weaponRate,kind==='slash'?4:2);
     if(kind==='slash'&&weapon==='greatsword')play('heavy',.15,.81,2,.025);
   }else if(kind==='charge'){
     play(force>.8?'chargeFull':'charge',.38+force*.28,1+(force%1)*.12,3);

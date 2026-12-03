@@ -1,5 +1,6 @@
 import {abilityIcon,gearIcon,skillArt} from './reward-icons.js';
 import {legends} from './treasures.js';
+import {horseNames,weaponLabels} from './campaign.js';
 
 function element(tag,className,text){
   const node=document.createElement(tag);
@@ -14,23 +15,28 @@ function button(className,text,activate){
 }
 
 const routes={
-  bow:{role:'궁수',range:'원거리 · 집중 사격',style:'거리를 벌리고 사격 각도를 잡아, 노출된 적에게 연달아 명중시킵니다.'},
-  greatsword:{role:'전사',range:'근접 · 경직',style:'방패로 공격을 받아낸 뒤, 무거운 일격으로 적의 자세를 무너뜨립니다.'},
-  scales:{role:'마법사',range:'중거리 · 범위 제어',style:'적을 인장 안에 묶거나 한곳에 모아, 기술이 닿는 범위를 넓힙니다.'},
-  wand:{role:'소환술사',range:'중거리 · 소환',style:'영이 적을 몰아붙이는 동안 자리를 잡아, 장막으로 아군을 돌봅니다.'}
+  bow:{range:'원거리 · 기동 사격',style:'부채꼴로 화살을 쏘고 대시로 사격 위치를 바꿉니다.'},
+  greatsword:{range:'근접 · 넓은 베기',style:'가까운 적을 넓게 베고 불기둥 방패로 공격을 막습니다.'},
+  scales:{range:'중거리 · 번개와 인장',style:'적 사이로 번개를 잇고 인장으로 이동을 늦춥니다.'},
+  wand:{range:'중거리 · 영과 장막',style:'공격령을 부르고 장막 안에서 피해를 줄입니다.'}
 };
 
-export function showClassSelection(root,options,onConfirm){
+export function showClassSelection(root,options,onConfirm,{refundCount=0}={}){
   const shell=element('section','calling');
   const cards=element('div','calling-cards');
-  cards.setAttribute('role','group');cards.setAttribute('aria-label','네 말의 전직 카드');
+  cards.setAttribute('role','group');cards.setAttribute('aria-label','네 말의 길 선택');
   const detail=element('div','calling-detail');
   const story=element('p','calling-playstyle','말의 카드를 눌러 무기와 기술을 살펴보세요.');
   story.setAttribute('aria-live','polite');
   const powers=element('div','calling-powers');
+  const evolution=element('div','calling-evolution');
+  evolution.hidden=true;
+  const affirm=element('div','calling-action');
   let chosen=null;
-  const confirm=button('primary calling-confirm','전직 확정',()=>{if(chosen)onConfirm(chosen.weapon)});
+  const confirm=button('primary calling-confirm','따를 말 선택',()=>{if(chosen)onConfirm(chosen.weapon)});
   confirm.disabled=true;
+  affirm.append(confirm);
+  if(refundCount>0)affirm.append(element('small','calling-refund',`검 전용 은사 카드 ${refundCount}장 반환`));
   const picks=[];
 
   function select(option){
@@ -42,10 +48,11 @@ export function showClassSelection(root,options,onConfirm){
       skill.append(skillArt(option.weapon,index),element('span','',name));
       return skill;
     });
-    const evolution=option.description&&element('small','calling-evolution',(option.evolved?'즉시 진화 · ':'진화 · ')+option.description);
-    if(evolution)skillNodes.push(evolution);
     powers.replaceChildren(...skillNodes);
-    confirm.textContent=routes[option.weapon].role+'로 전직';
+    evolution.hidden=!option.description;
+    evolution.replaceChildren(element('strong','',option.evolved?'선택 즉시 진화':(option.promise||'약속')+' 획득 시 진화'),
+      element('span','',option.description));
+    confirm.textContent=horseNames[option.weapon]+' 선택';
     confirm.disabled=false;
   }
 
@@ -57,10 +64,12 @@ export function showClassSelection(root,options,onConfirm){
     const illustration=element('span','calling-illustration');
     illustration.setAttribute('aria-hidden','true');
     const identity=element('span','calling-identity');
-    identity.append(element('small','calling-horse',option.title),element('b','calling-role',route.role),element('small','calling-range',route.range));
+    const weapon=element('span','calling-weapon');
+    weapon.append(gearIcon('weapon',option.weapon),element('span','',weaponLabels[option.weapon]));
+    identity.append(element('strong','calling-horse',horseNames[option.weapon]),weapon,element('small','calling-range',route.range));
     card.append(illustration,identity);cards.append(card);picks.push([option,card]);
   }
-  detail.append(story,powers,confirm);shell.append(cards,detail);root.append(shell);
+  detail.append(story,powers,evolution,affirm);shell.append(cards,detail);root.append(shell);
 }
 
 function gearPlate(weapon,item,caption){

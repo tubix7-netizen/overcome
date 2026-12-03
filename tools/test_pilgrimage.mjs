@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {churchBlessings,availableAreas,setPilgrim,newGame,startChurch,claimPromise,chooseClass,rewardOptions,normalizeState,abandonChurch,saveSlot,loadSlot,clearRoom,setVow,setTribulation,die} from '../journey.js';
 import {createFight} from '../fight.js';
 import {makeWorld} from '../world.js';
-import {grantShards,graceOptions,chooseGrace,consumePotion,growthHero} from '../growth.js';
-import {weaponDeck,weaponAspects,chooseAspect,artUnlocked,elementalTraining} from '../arts.js';
+import {grantBossGrace,grantShards,graceOptions,chooseGrace,consumePotion,growthHero,swordTrainingRefund} from '../growth.js';
+import {weaponDeck,weaponAspects,chooseAspect,artUnlocked,elementalTraining,isWeaponTraining} from '../arts.js';
 import {earnLoot,claimLoot,compareGear,equipItem,salvageGear,reforgeGear} from '../equipment.js';
 import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest} from '../treasures.js';
 const arena={canWalk:()=>true,hazards:[],enemySpawns:[{x:0,z:4},{x:3,z:4}]};
@@ -106,6 +106,56 @@ assert.equal(lightCard.art.rank,5);
 assert.equal(lightCard.art.after,'7명');
 assert(chooseGrace(elements,lightCard.id));
 assert.deepEqual(elementalTraining(normalizeState(JSON.parse(JSON.stringify(elements))).run,0),{element:'light',rank:5});
+
+// Three paid sword cards return as three new choices, even across a save and reload.
+let horseChoice=newGame();
+horseChoice.run.artUnlocks={first:true,second:true};
+for(const path of ['first','second','first-frost']){
+  horseChoice.run.gracePending=1;
+  let selected=null;
+  for(let roll=0;roll<250&&!selected;roll++){
+    horseChoice.run.graceRoll=roll;
+    selected=graceOptions(horseChoice).find(choice=>choice.art?.path===path);
+  }
+  assert(selected,path);
+  assert(chooseGrace(horseChoice,selected.id));
+}
+horseChoice.run.phase='class';
+horseChoice.run.clearedChurches=['ephesus','smyrna'];
+grantBossGrace(horseChoice.run);
+assert.equal(swordTrainingRefund(horseChoice.run),3);
+assert(!chooseClass(horseChoice,'sword'));
+assert(chooseClass(horseChoice,'wand'));
+assert(!chooseClass(horseChoice,'bow'));
+assert.deepEqual(horseChoice.run.artTraining,{});
+assert(artUnlocked(horseChoice.run,0)&&artUnlocked(horseChoice.run,1));
+assert.equal(horseChoice.run.gracePending,4);
+assert.equal(horseChoice.run.trainingRefundPending,3);
+for(let remaining=3;remaining>0;remaining--){
+  const options=graceOptions(horseChoice);
+  assert.equal(options.length,3);
+  assert(options.every(choice=>isWeaponTraining(choice.art.path)));
+  assert(options.some(choice=>choice.art.target==='first')&&options.some(choice=>choice.art.target==='second'));
+  assert(chooseGrace(horseChoice,options[0].id));
+  saveSlot(3,horseChoice);
+  horseChoice=loadSlot(3);
+  assert.equal(horseChoice.run.trainingRefundPending,remaining-1);
+  assert.equal(horseChoice.run.bossGracePending,1);
+  assert.equal(horseChoice.run.gracePending,remaining);
+}
+assert.equal(Object.values(horseChoice.run.artTraining).reduce((sum,rank)=>sum+rank,0),3);
+
+// Repeated element switches count even at the rank cap. An oil rank and common cards carry over.
+const pastSword=newGame();
+Object.assign(pastSword.run,{phase:'class',artTraining:{'second-light':5,rune1:3,haven:1,tempo:2,focus:1},
+  graces:[...Array(5).fill('art-second-fire'),'art-second-frost','art-second-light','art-rune1','art-rune1',
+    'art-haven','art-tempo','art-tempo','art-focus','art-unlock-first','art-unlock-second','faith']});
+assert.equal(swordTrainingRefund(pastSword.run),10);
+assert(chooseClass(pastSword,'bow'));
+assert.equal(pastSword.run.trainingRefundPending,10);
+assert.deepEqual(pastSword.run.artTraining,{rune1:1,tempo:2,focus:1});
+assert.deepEqual(pastSword.run.graces,['art-tempo','art-tempo','art-focus','art-unlock-first','art-unlock-second','faith']);
+
 let levels=[];
 const specialCounts=[0,0,0,0],specialKinds=new Map();
 for(let i=1;i<=250;i++){

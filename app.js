@@ -20,13 +20,13 @@ import {bellLength,renderThirdBell} from './third-bell.js';
 import {endingLength,renderEnding} from './ending.js?v=krv1961';
 import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.js';
 import {migrateLegacySlots} from './legacy.js';
-import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,OMENS} from './growth.js';
+import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,swordTrainingRefund,OMENS} from './growth.js';
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
 import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,claimTreasureRoom,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost} from './equipment.js';
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
 import {buildCardHint,recommendedBuild} from './build-guide.js';
-import {skillCost} from './combat-builds.js';
+import {chargeName,skillCost} from './combat-builds.js';
 import {skillCooldownSeconds} from './gear-builds.js';
 import {showInventory,showSkillReference} from './inventory-menu.js';
 import {showChestView,stopChestView} from './sealed-chest.js';
@@ -37,7 +37,7 @@ import {commissionHunt,huntOptions,huntTarget} from './hunt.js';
 import {campBenefits,campProgress,campWarmth,roomRandom,stepCamp} from './pilgrimage-economy.js';
 import {saddleLore,sourceNote,trophyLore} from './item-lore.js';
 import {encounterDetails} from './encounters.js';
-import {CAMPAIGN,CHURCH_IDS,pilgrimBuild,weaponLabels,EVOLUTION} from './campaign.js?v=krv1961';
+import {CAMPAIGN,CHURCH_IDS,pilgrimBuild,weaponLabels,horseNames,EVOLUTION} from './campaign.js?v=krv1961';
 import {scripture,scriptureAttribution} from './scripture.js';
 import {bindPointerControl,requestLandscape,scenePoint,stickMotion,fitStage,guardStageSelection} from './landscape.js';
 import {paintPortrait,setPilgrimPortraitImage,setPilgrimPortraitExpression,speakerPortrait,updateBossPortrait} from './portrait.js';
@@ -429,7 +429,8 @@ function resumeSlot(){
   if(r().phase==='class'){classes();return}
   if(r().phase==='complete'&&!r().endingSeen){epilogue();return}
   if(r().map && !r().visitingVillage){loadRoom();return}
-  goVillage(s.villageArrivalPending===true)
+  goVillage(s.villageArrivalPending===true);
+  if(r().trainingRefundPending&&mode==='world')graces();
 }
 function heroStats(){
   const gear=gearStats(s),fruit=r().fruitPower||{},build=pilgrimBuild(s.pilgrim?.gender);
@@ -1250,16 +1251,19 @@ function basicTraining(){
 }
 function trainingEnd(msg){trial=null;sim=null;fade(()=>{goVillage();toast(msg)})}
 function classes(){
-  panel('계 6장 · 전직','다음 싸움에 들 무기','',null,'calling');
-  const options=[['bow','흰 말 · 활'],['greatsword','붉은 말 · 큰 칼'],['scales','검은 말 · 저울'],['wand','청황색 말 · 완드']].map(([weapon,title])=>{
+  panel('요한계시록 6장','네 말의 길','',null,'calling');
+  const promises=Object.values(PROMISES).flat();
+  const options=Object.keys(horseNames).map(weapon=>{
+    const promise=promises.find(gift=>gift.id===EVOLUTION[weapon]);
     const evolved=s.promises.includes(EVOLUTION[weapon]);
-    return {weapon,title,skills:artNames(weapon,evolved),description:arts[weapon].evolution,evolved};
+    return {weapon,promise:promise?.label,skills:artNames(weapon,evolved),description:arts[weapon].evolution,evolved};
   });
   showClassSelection($('panelBody'),options,weapon=>{
     if(!chooseClass(s,weapon))return;
     save();goVillage();sound('gift');
-    toast(names[weapon]+' 전직'+(r().celestialSaddle?' · 기마 궁극기 사용 가능':''),4);
-  });
+    if(r().trainingRefundPending){graces();return}
+    toast(horseNames[weapon]+'의 길 · '+names[weapon]+(r().celestialSaddle?' · 기마 강림 해금':''),4);
+  },{refundCount:swordTrainingRefund(r())});
 }
 function resting(q){
   if(!q?.offeringAvailable)return;
@@ -1596,15 +1600,21 @@ function abilityCard(choice,tier,build,select){
 }
 function graces(){
   const choices=graceOptions(s);if(!choices.length)return;
-  const build=recommendedBuild(r(),gearStats(s).familyCounts);
-  panel(r().bossGracePending?'수호자 격파 · 남은 선택 '+r().gracePending:'순례 레벨 '+r().level,'능력 선택','',null,'arts');
+  const run=r(),build=recommendedBuild(run,gearStats(s).familyCounts);
+  const refund=run.trainingRefundPending;
+  const kicker=refund?'새 무기 수련 · 남은 선택 '+refund:
+    run.bossGracePending?'수호자 격파 · 남은 선택 '+run.gracePending:'순례 레벨 '+run.level;
+  panel(kicker,refund?'돌려받은 은사':'능력 선택','',null,'arts',refund?'training-refund':'arts');
   for(const u of choices){
     const card=u.art||u;
     const tier=card.linked?'결합 각성':card.major?'전투 각성':card.unlock?'봉인 해제':u.art?'수련 '+card.rank+'단계':(u.tier+' · '+(u.fruit?'성령의 열매':'은혜'));
     abilityCard(u,tier,build,()=>{
-      const hadFirst=artUnlocked(r(),0),hadUtility=artUnlocked(r(),1);
+      if(refund&&(r()!==run||run.trainingRefundPending!==refund))return;
+      const hadFirst=artUnlocked(run,0),hadUtility=artUnlocked(run,1);
       if(!chooseGrace(s,u.id))return;
-      save();Object.assign(hero,heroStats(),{hp:r().hp});sound('gift');returnWorld();
+      save();Object.assign(hero,heroStats(),{hp:run.hp});sound('gift');
+      if(refund&&run.gracePending>0){graces();return}
+      returnWorld();
       if(!hadUtility&&artUnlocked(r(),1))firstGuide('utility');
       else if(!hadFirst&&artUnlocked(r(),0))firstGuide('firstArt');
       toast(card.name+' · '+tier,1.6);
@@ -1853,7 +1863,7 @@ function updateHUD(){
   if(combo.textContent!==h.linkHint)combo.textContent=h.linkHint;
   objective.classList.toggle('boss-tell',!!h.bossTell);
   if(h.bossTell)objective.textContent=h.bossTell;
-  else if(h.charge)objective.textContent='모으기　'+h.charge+'단계';
+  else if(h.charge)objective.textContent=chargeName(hero.weapon,h.charge,hero.mounted)+'　'+h.charge+'단계';
   else if(place==='village')objective.textContent=r().phase==='complete'?'기록대에서 다음 여정 준비':finalTarget()?'남쪽 마지막 문 · '+churchNames[finalTarget()]:r().map?'동쪽 다리 · '+churchNames[r().church]+' 순례 계속':'동쪽 다리 · 순례 출발 · '+r().clearedChurches.length+' / 7';
   else if(q?.hiddenMission?.active&&world.sideMission)objective.textContent=sideMissionHint(q,world.sideMission);
   else if(place==='church'&&!sim.locked&&r().phase==='map'&&hero.hp<hero.maxHp*.35&&!r().map.routeService&&r().map.rooms.some(room=>room.kind==='rest'&&(!room.cleared||room.offeringAvailable)))objective.textContent='생명이 낮습니다 · 지도에서 휴식처 경로 확인';

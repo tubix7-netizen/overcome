@@ -1,5 +1,5 @@
 import {pilgrimBuild} from './campaign.js';
-import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,nextArtUnlock,applyTrainingCard} from './arts.js';
+import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,nextArtUnlock,applyTrainingCard,isWeaponTraining} from './arts.js';
 import {baseMana} from './combat-builds.js';
 import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
 import {canUseQuickPotion,grantPotion,potionCount,selectedPotion} from './potions.js';
@@ -62,6 +62,7 @@ export function applyStartingGrowth(state){
   run.graces=Array.isArray(run.graces)?run.graces:[];
   run.gracePending=nonnegative(run.gracePending);
   run.bossGracePending=Math.min(run.gracePending,nonnegative(run.bossGracePending));
+  run.trainingRefundPending=Math.min(run.gracePending-run.bossGracePending,nonnegative(run.trainingRefundPending));
   run.rerolls=nonnegative(run.rerolls);
   run.gold=nonnegative(run.gold);
   run.potions=nonnegative(run.potions);
@@ -148,6 +149,38 @@ export function grantBossGrace(run){
   run.gracePending=nonnegative(run.gracePending)+1;
   run.bossGracePending=nonnegative(run.bossGracePending)+1;
 }
+const swordTrainingChoice=id=>typeof id==='string'&&id.startsWith('art-')&&isWeaponTraining(id.slice(4));
+export function swordTrainingRefund(run){
+  return run.weapon==='sword'&&Array.isArray(run.graces)?run.graces.filter(swordTrainingChoice).length:0;
+}
+export function refundSwordTraining(run){
+  const count=swordTrainingRefund(run);
+  if(!count)return;
+  // Choices record every paid rank, even when a later element replaced it.
+  const spent=new Map();
+  for(const id of run.graces)if(swordTrainingChoice(id)){
+    const path=id.slice(4);
+    spent.set(path,(spent.get(path)||0)+1);
+  }
+  const training={...run.artTraining};
+  for(const [path,total] of spent){
+    if(path.startsWith('rune')){
+      // Oils earned in rooms can add a separate rank to the same inscription.
+      const remaining=trainingRank(run,path)-total;
+      if(remaining>0)training[path]=remaining;
+      else delete training[path];
+    }else{
+      const [slot,element]=path.split('-');
+      if(element){
+        for(const key of Object.keys(training))if(key.startsWith(slot+'-')&&isWeaponTraining(key))delete training[key];
+      }else delete training[path];
+    }
+  }
+  run.artTraining=training;
+  run.graces=run.graces.filter(id=>!swordTrainingChoice(id));
+  run.trainingRefundPending=count;
+  run.gracePending=nonnegative(run.gracePending)+count;
+}
 function chooser(seed){
   let n=302889;
   for(const ch of String(seed))n=Math.imul(n^ch.charCodeAt(0),16777619);
@@ -194,7 +227,8 @@ export function graceOptions(state){
   const pool=weaponDeck(run),choices=[];
   const unlock=nextArtUnlock(run);
   const wounded=run.hp<run.maxHp*.46;
-  const boss=run.bossGracePending>0;
+  const refund=run.trainingRefundPending>0;
+  const boss=!refund&&run.bossGracePending>0;
   const major=majorGraceCards(run).filter(card=>card.path!=='major-gravity'||artUnlocked(run,1));
   if(unlock)choices.push({id:'art-'+unlock.path,art:unlock});
   const offerArt=(candidates,deck=pool)=>{
@@ -203,6 +237,15 @@ export function graceOptions(state){
     deck.splice(deck.indexOf(art),1);
     choices.push({id:'art-'+art.path,art});
   };
+  if(refund){
+    const training=pool.filter(card=>isWeaponTraining(card.path));
+    for(const target of ['first','second']){
+      if(choices.some(choice=>choice.art.target===target))continue;
+      offerArt(training.filter(card=>card.target===target),training);
+    }
+    while(choices.length<3&&training.length)offerArt(training,training);
+    if(choices.length)return choices;
+  }
   const link=boss&&graceLink(run);
   if(link&&!trainingRank(run,link.path)){
     const art=linkCard(link);
@@ -265,7 +308,8 @@ export function chooseGrace(state,id){
     run.fruitPower[id]=(run.fruitPower[id]||0)+fruitMultipliers[g.quality];
   }
   run.cardNames??=[];const name=g.art?.name||g.name;if(!run.cardNames.includes(name))run.cardNames.push(name);
-  if(run.bossGracePending>0)run.bossGracePending--;
+  if(run.trainingRefundPending>0)run.trainingRefundPending--;
+  else if(run.bossGracePending>0)run.bossGracePending--;
   run.gracePending--;run.graces.push(id);
   run.maxHp+=g.health||0;
   run.hp=g.fullHeal?run.maxHp:Math.min(run.maxHp,run.hp+(g.health||0)+(g.instantHeal||0));

@@ -42,7 +42,7 @@ export function createReactions(room, {effect, cue, hurt}) {
   function fuel(p, radius=1.12) {
     if (!patches.some(s => s.type === 'oil' && dist(s,p) < .6)) add('oil', p, radius);
   }
-  function expose(type, point, radius, side, power=1) {
+  function expose(type, point, radius, side, power=1, options) {
     const zone = {...point, r:radius};
     const nearby = patches.filter(s => s.until > time && reach(s,zone));
     if (type === 'fire') {
@@ -56,7 +56,8 @@ export function createReactions(room, {effect, cue, hurt}) {
         if (water.type === 'frost') water.type = 'water';
         steam(water, point, Math.min(1.8, radius));
       } else if (!nearby.some(s => s.type === 'fire' && dist(s,point) < .7)) {
-        add('fire', point, Math.max(.54,Math.min(radius,1.27)), 1.9, side, power);
+        const patch=add('fire',point,Math.max(.54,Math.min(radius,1.27)),1.9,side,power);
+        if(patch&&options?.trail==='cinder')patch.trail='cinder';
       }
     } else if (type === 'water') {
       const puddle = nearby.find(s => s.type === 'water');
@@ -113,7 +114,8 @@ export function createReactions(room, {effect, cue, hurt}) {
     get fx() {
       return patches.filter(s => s.until > time).map(s => ({
         type:s.type, x:s.x, z:s.z, radius:s.r, side:s.type==='fire'?s.side:undefined, color:colors[s.type], liquid:s.liquid, surfaceAge:time-(s.since??-1),
-        toX:s.x, toZ:s.z, progress:(time * .63 + Math.abs(s.x * .4)) % 1, persistent:true
+        toX:s.x, toZ:s.z, progress:(time * .63 + Math.abs(s.x * .4)) % 1, persistent:true,
+        ...(s.trail&&{trail:s.trail})
       }));
     }
   };

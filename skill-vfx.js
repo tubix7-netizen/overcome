@@ -1,6 +1,6 @@
 import {spawn, stepParticles, drawParticles, clearParticles} from './particles.js';
 import {packColor, hexColor} from './sprite-batch.js';
-import {TAU, clamp, sat, palettes, lightPalette, point, strokeShape, strikePhase} from './fx-shape.js';
+import {TAU, clamp, sat, splitmix, palettes, lightPalette, point, strokeShape, strikePhase} from './fx-shape.js';
 import {emitUtility,drawUtility,drawUtilityCast,drawUtilityContact} from './utility-vfx.js';
 import {playerGroundColor, dangerGroundColor, drawPlayerRim, drawDangerRim} from './ground-cues.js';
 // The light layer of combat: energy trails, magic circles, sparks, smoke and
@@ -23,6 +23,7 @@ const DAWN = ['#1d2b4a', '#3f6fb5', '#8ec5ff', '#d6ecff', '#ffffff'];
 const DREAD = ['#14060c', '#5a1426', '#e0304a', '#ff8a6a', '#ffd9c4'];
 const WAND = ['#23332d', '#477b54', '#8bcc8e', '#d9f4ae', '#f8ffe4'];
 const weaponLight = {sword:GOLD, greatsword:FIRE, bow:CYAN, scales:VIOLET, wand:WAND};
+const heldTier=charge=>charge>=1?3:charge>=.72/1.12?2:charge>=.32/1.12?1:0;
 function groundTint(f, ambient) {
   if (f.side === 'enemy' || f.hostile) return dangerGroundColor;
   return f.side === 'hero' ? playerGroundColor : ambient;
@@ -91,6 +92,11 @@ function flare(x, y, z, size, pal, o = {}) {
     life:o.life ?? .17, fadeIn:.01, fade:1.5, rot:o.rot ?? rand(-.25, .25), spin:o.spin ?? 0});
   spawn({x, y, z, size:size*1.35, end:size*1.7, sprite:'glow', color:pal[2], k:(o.k ?? 1.15)*.42, life:(o.life ?? .17)*1.3, fadeIn:.01, fade:1.4});
 }
+function chargeImpact(f,tint){
+  const charge=clamp(f.charge/3),wand=f.weapon==='wand';
+  sparks(f.x,.87,f.z,5+6*charge,{sprite:wand?'mote':'streak',mode:wand?'b':'s',color:tint[4],to:tint[2],
+    speed:[1.8,4+2*charge],up:[1,3],life:[.18,.32],size:[.08,.16],k:.84});
+}
 function flames(x, z, n, r, o = {}) {
   n = Math.round(n*budget);
   for (let i = 0; i < n; i++) {
@@ -116,6 +122,14 @@ function begin(f) {
   switch (f.type) {
     case 'utilityCast':
     case 'utilityBlock': emitUtility(f,budget); break;
+    case 'wandPulse': {
+      motes(x,.57,z,5,{sprite:'wardBloom',color:WAND[4],to:WAND[2],radius:[.10,r*.50],rise:[.6,1.8],size:[.13,.22],life:[.20,.38],k:.75});
+      break;
+    }
+    case 'chargeBurst': {
+      if(!(f.strikeAt>0))chargeImpact(f,weaponLight[f.weapon]||pal);
+      break;
+    }
     case 'impact': {
       // Area skills strike many foes at once; later hits in the same frame stay quieter.
       const crowd = 1/(1 + .6*impacts++);
@@ -224,7 +238,7 @@ function begin(f) {
     }
     case 'frost': {
       if (f.persistent) break;
-      ringWave(x, z, .4, r*2.3, groundTint(f,CYAN[3]), .36, 1.1);
+      if(f.trail!=='frostDash')ringWave(x,z,.4,r*2.3,groundTint(f,CYAN[3]),.36,1.1);
       flare(x, .7, z, 1.3, CYAN, {sprite:'spark8'});
       for (let i = 0; i < 10*budget; i++) {
         const a = Math.random()*TAU, speed = rand(1, 3.5);
@@ -237,6 +251,10 @@ function begin(f) {
     }
     case 'shock': {
       const chain = Number.isInteger(f.link), tx = Number.isFinite(f.toX) ? f.toX : x, tz = Number.isFinite(f.toZ) ? f.toZ : z;
+      if(f.trail==='rift'){
+        sparks(tx,.37,tz,6,{color:'#e3d1ff',to:VIOLET[2],speed:[1,4],up:[.8,2.6],life:[.16,.30],size:[.045,.09],k:.88});
+        break;
+      }
       const target = chain ? [tx, tz] : [x, z];
       flare(target[0], .95, target[1], chain ? 1.25 : 1, VIOLET, {spin:rand(-5, 5), k:chain ? 1.1 : .6});
       sparks(target[0], .9, target[1], chain ? 8 : 6, {color:'#ffffff', to:VIOLET[2], speed:[3, 8], up:[1, 4], size:[.06, .1]});
@@ -293,6 +311,12 @@ function frame(f, st, dt) {
   const floor = groundTint(f,pal[2]);
   st.age += dt;
   switch (f.type) {
+    case 'chargeBurst': {
+      if(f.strikeAt>0&&!st.hit&&strikePhase(f,0)<=0){
+        st.hit=true;chargeImpact(f,weaponLight[f.weapon]||pal);
+      }
+      break;
+    }
     case 'slash': {
       const q = strokeShape(f);
       if (q.head <= q.tail || q.p > .78) break;
@@ -433,7 +457,8 @@ function trackShot(f, time, dt) {
     if (f.side !== 'enemy') spawn({x:f.x, y, z:f.z, size:f.type === 'crescent' ? 1.8 : .9, end:.4, sprite:'glow', color:pal[3], k:1.2, life:.12, fadeIn:.01});
   }
   Object.assign(tr, {x:f.x, y, z:f.z, type:f.type, color:f.color, side:f.side, radius:f.radius || .25,
-    angle:f.angle || 0, evolved:f.evolved, water:f.water, needle:f.needle, fragment:f.fragment, seen:time});
+    angle:f.angle || 0, evolved:f.evolved, water:f.water, needle:f.needle, fragment:f.fragment,
+    weapon:f.weapon,charge:f.charge,seen:time});
   const end = tr.pts[tr.pts.length-1];
   if (!end || Math.hypot(f.x-end[0], f.z-end[2]) > .1) { tr.pts.push([f.x, y, f.z, time]); if (tr.pts.length > 26) tr.pts.shift(); }
   if (!(dt > 0)) return;
@@ -484,7 +509,7 @@ function heroFx(hero, time, dt) {
         life:rand(.35, .5), size:rand(.12, .22), end:.05, sprite:'mote', color:pal[4], to:pal[2], k:1.3, pull:anchor, drag:3.5, fadeIn:.3});
     }
   }
-  const tier = c >= .995 ? 3 : c >= .643 ? 2 : c >= .286 ? 1 : 0;
+  const tier=heldTier(c);
   if (c < .04) hero$.tier = 0;
   else if (tier > hero$.tier) {
     hero$.tier = tier;
@@ -492,13 +517,11 @@ function heroFx(hero, time, dt) {
     motes(hero.x, .3, hero.z, 5 + tier*4, {color:pal[4], to:pal[2], radius:[.3, .9], rise:[2, 4]});
     if (tier === 3) flashScreen(pal[3], .05);
   }
-  if (hero.attackStage === 'strike' && hero$.stage !== 'strike' && hero.strikeCharge >= 2 && !hero.skillPose) {
+  if ((hero.weapon==='sword'||hero.weapon==='greatsword')&&hero.attackStage==='strike'&&hero$.stage!=='strike'&&hero.strikeCharge>=2&&!hero.skillPose) {
     const a = hero.angle || 0, fx = Math.sin(a), fz = Math.cos(a), big = hero.strikeCharge === 3;
-    spawn({x:hero.x+fx*1.9, y:.17, z:hero.z+fz*1.9, size:big ? 4.2 : 3.3, end:big ? 5.4 : 4.2, sprite:'fan', mode:'d', rot:a,
-      color:playerGroundColor, k:big ? .62 : .45, life:.28, fadeIn:.01, fade:1.4});
-    sparks(hero.x+fx*.9, 1, hero.z+fz*.9, big ? 26 : 14, {angle:a, spread:1.3, color:'#ffffff', to:GOLD[2], speed:[6, 13], up:[.5, 3], size:[.07, .12]});
-    flare(hero.x+fx*1.2, 1.05, hero.z+fz*1.2, big ? 1.8 : 1.3, GOLD, {sprite:'flare', rot:0, k:.9});
-    if (big) flashScreen('#ffe2a8', .08);
+    sparks(hero.x+fx*.9, 1, hero.z+fz*.9, big ? 26 : 14, {angle:a,spread:1.3,color:pal[4],to:pal[2],speed:[6,13],up:[.5,3],size:[.07,.12]});
+    flare(hero.x+fx*1.2,1.05,hero.z+fz*1.2,big?1.8:1.3,pal,{sprite:'flare',rot:0,k:.9});
+    if (big) flashScreen(pal[3], .08);
   }
   hero$.stage = hero.attackStage;
   if (hero.skillPose === 1 && hero.skillPose !== hero$.pose && hero.attackStage === 'gather') {
@@ -693,6 +716,18 @@ function lightning(sb, f, t) {
     }
   }
 }
+function dashLightning(sb,f){
+  const {x,z,toX,toZ}=f,dx=toX-x,dz=toZ-z,length=Math.hypot(dx,dz);
+  if(!(length>.001))return;
+  const fade=(1-clamp(f.progress))**1.38,points=[],tints=[];
+  const sways=length*.062,px=dz/length,pz=-dx/length;
+  for(let i=0;i<=7;i++){
+    const u=i/7,edge=Math.sin(Math.PI*u),step=(splitmix(x*5+z+i)-.5)*sways*edge;
+    points.push([x+dx*u+px*step,.25+.43*edge,z+dz*u+pz*step]);
+    tints.push(lit('#dac6ff',(.36+.57*edge)*fade));
+  }
+  sb.ribbon(points,.11+.16*fade,tints,'bolt');
+}
 function crescentHead(sb, tr, x, z, k, scale) {
   const pal = lightPalette(tr), a = tr.angle, r = tr.radius*scale;
   const fx = Math.sin(a), fz = Math.cos(a), sx = Math.cos(a), sz = -Math.sin(a);
@@ -717,7 +752,8 @@ function drawShots(sb, time, inView) {
   for (const tr of trails.values()) {
     const gone = tr.gone ? clamp(1 - (time - tr.gone)/.22) : 1;
     if (gone <= 0) continue;
-    const pal = lightPalette(tr), enemy = tr.side === 'enemy';
+    const chargedBolt=tr.type==='bolt'&&tr.charge>0&&(tr.weapon==='wand'||tr.weapon==='scales');
+    const pal=chargedBolt?weaponLight[tr.weapon]:lightPalette(tr),enemy=tr.side==='enemy';
     const window = tr.type === 'crescent' ? .2 : enemy ? .12 : .15;
     if(inView&&!visibleShot(tr,time,window,inView))continue;
     const pts = [], cols = [], widths = [];
@@ -748,6 +784,10 @@ function drawShots(sb, time, inView) {
       const fx = Math.sin(tr.angle), fz = Math.cos(tr.angle);
       sb.axial(tr.x - fx*.35, tr.y, tr.z - fz*.35, fx, 0, fz, .75, .16, 'streak', lit(tr.water ? CYAN[3] : pal[3], 1.3));
       sb.billboard(tr.x + fx*.3, tr.y, tr.z + fz*.3, .75, 'glow', lit(pal[2], .7));
+    } else if(chargedBolt) {
+      const power=clamp(tr.charge/3),dx=Math.sin(tr.angle),dz=Math.cos(tr.angle);
+      sb.axial(tr.x-dx*.32,tr.y,tr.z-dz*.32,dx,0,dz,.60+power*.48,.15+power*.08,'streak',lit(pal[3],.84));
+      sb.billboard(tr.x,tr.y,tr.z,.52+power*.32,tr.weapon==='wand'?'wardBloom':'plumb',lit(pal[4],1.06),0,1.14);
     } else {
       const R = Math.max(.12, Math.min(.3, tr.radius*.8));
       sb.billboard(tr.x, tr.y, tr.z, R*5.5, 'glow', lit(pal[2], .85));
@@ -762,10 +802,25 @@ function drawOne(sb, f, t) {
   const floor = groundTint(f,pal[2]);
   switch (f.type) {
     case 'utilityCast':
-    case 'utilityBlock': drawUtilityCast(sb,f,t); break;
+    case 'utilityBlock': drawUtilityCast(sb,f); break;
     case 'utilityContact': drawUtilityContact(sb,f); break;
+    case 'wandPulse': {
+      const grow=.56+.55*p,fade=(1-p)**1.22;
+      sb.billboard(x,.76,z,r*grow,'wardBloom',lit(WAND[3],.53*fade),0,.80);
+      break;
+    }
+    case 'chargeBurst': {
+      const remaining=strikePhase(f,0);
+      if(remaining>0)break;
+      const chargeAge=clamp(-remaining/(1-(f.strikeAt??0)/(f.duration||1)));
+      const tint=weaponLight[f.weapon]||pal,strength=clamp(f.charge/3),fade=(1-chargeAge)**1.5;
+      const sprite=f.weapon==='wand'?'wardBloom':'spark6';
+      sb.billboard(x,.91,z,(.76+.46*strength)*(1+.38*chargeAge),sprite,lit(tint[4],1.06*fade));
+      sb.billboard(x,.91,z,1.32+.52*strength,'glow',lit(tint[2],.38*fade));
+      break;
+    }
     case 'slash': slashBand(sb, f); break;
-    case 'shock': lightning(sb, f, t); break;
+    case 'shock': if(f.trail==='rift')dashLightning(sb,f);else lightning(sb,f,t);break;
     case 'starfall': {
       const remaining = strikePhase(f, .73), after = Math.max(0, -remaining);
       const open = clamp(p*4), close = clamp(1 - after*3.2);
@@ -841,7 +896,7 @@ function drawOne(sb, f, t) {
       }
       break;
     }
-    case 'frost': if (!f.persistent) sb.decal(x, .15, z, r*2.4, 'glow', lit(groundTint(f,CYAN[2]), .3*(1 - p)), 0); break;
+    case 'frost': if(!f.persistent&&f.trail!=='frostDash')sb.decal(x,.15,z,r*2.4,'glow',lit(groundTint(f,CYAN[2]),.3*(1-p)),0);break;
     case 'sanctuary': sb.decal(x, .16, z, r*2/.82, 'ring', lit('#ffd890', .5), 0); break;
     case 'bladeWind': {
       const a = f.angle || 0;
@@ -859,6 +914,19 @@ function drawOne(sb, f, t) {
   }
 }
 
+function drawChargeGlyph(sb,hero,charge){
+  const tier=heldTier(charge),palette=weaponLight[hero.weapon]||GOLD;
+  const {x,z}=hero,size=hero.mounted?2.78:2.40;
+  const [dx,,dz]=sb.forward,angle=Math.atan2(dx,dz);
+  const strength=.27+.11*tier+.06*charge;
+  sb.decal(x,.186,z,size,'chargeGlyph',lit(palette[3],strength),angle);
+  const [px,,pz]=point(x,.19,z,size*.40,angle),sideX=Math.cos(angle),sideZ=-Math.sin(angle);
+  for(let i=0;i<tier;i++){
+    const side=(i-(tier-1)*.5)*.19;
+    sb.decal(px+sideX*side,.19,pz+sideZ*side,.18,'dot',lit(palette[4],.60));
+  }
+}
+
 function drawHero(sb, hero, t, actors) {
   const c = clamp(hero.charge);
   const growth = clamp(((hero.skillTier || 1) - 1)/2);
@@ -870,7 +938,8 @@ function drawHero(sb, hero, t, actors) {
       sb.billboard(hero.x, height, hero.z, 1.18, 'glow', lit('#ffe0a1', light*.30));
     }
   }
-  if (c > .98) sb.billboard(hero.x, hero.mounted ? 1.8 : 1.15, hero.z, 1.4 + .2*Math.sin(t*14), 'spark4', lit((weaponLight[hero.weapon] || GOLD)[4], .8), t*1.5);
+  if(hero.hp>0&&c>.025)drawChargeGlyph(sb,hero,c);
+  if(c>=1)sb.billboard(hero.x,hero.mounted?1.8:1.15,hero.z,hero.reducedMotion?1.4:1.4+.2*Math.sin(t*14),'spark4',lit((weaponLight[hero.weapon]||GOLD)[4],.8),hero.reducedMotion?0:t*1.5);
   if (hero.aegisUntil > last && hero.utility?.kind!=='greatsword') {
     const fire = hero.weapon === 'greatsword';
     sb.decal(hero.x, .165, hero.z, 2.6, 'rune', lit(fire ? FIRE[2] : GOLD[2], .38), -t*1.6);

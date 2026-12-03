@@ -131,7 +131,6 @@ export const arrowPierce=rank=>Math.min(5,rank);
 export const arrowBranches=rank=>rank>=3?3:rank>0?2:0;
 export const sideShots=rank=>rank>=3?4:rank>0?2:0;
 export const swordArtPierce=rank=>rank>=3?1:0;
-// Matching seats carry a sword inscription into the chosen class on promotion.
 const decks={
   sword:[
     ['쌍월','검기 양옆으로 작은 초승달 두 개가 날아갑니다.'],
@@ -207,6 +206,10 @@ const unionForecasts={
   still:['shared','대시 후 냉각','frost','반경 2.3m'],
   crown:['second','목표 위 별 낙하','burst','2발']
 };
+export function isWeaponTraining(path){
+  const target=Object.hasOwn(unionForecasts,path)?unionForecasts[path][0]:null;
+  return /^(?:rune[0-4]|(?:first|second)(?:-light|-frost|-fire)?)$/.test(path)||target==='first'||target==='second';
+}
 function forecast(target,behavior,behaviorIcon,before,after,targetLabel=targetLabels[target]){
   return {target,targetLabel,behavior,behaviorIcon,before,after};
 }

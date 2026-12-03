@@ -74,9 +74,9 @@ def build():
     if n != 1:
         raise ValueError("Missing main module")
     html = re.sub(r'(<img\b[^>]*?\bsrc=")([^"]+)(")', lambda m: m[1]+resource(m[2])+m[3], html)
-    # A local file has no installable service scope or external assets.
-    html = re.sub(r'<link rel="manifest"[^>]*>\s*', '', html)
-    html = re.sub(r'(<link rel="(?:apple-touch-icon|icon)"[^>]*?href=")([^"]+)(")', lambda m: m[1]+resource(m[2])+m[3], html)
+    # The local file has no web-app install scope. Keep its browser tab icon.
+    html = re.sub(r'<link rel="(?:manifest|apple-touch-icon)"[^>]*>\s*', '', html)
+    html = re.sub(r'(<link rel="icon"[^>]*?href=")([^"]+)(")', lambda m: m[1]+resource(m[2])+m[3], html)
     OUTPUT.write_text(html, encoding="utf-8")
     print(f"{OUTPUT.name}: {len(modules)} modules, {OUTPUT.stat().st_size:,} bytes")
 
