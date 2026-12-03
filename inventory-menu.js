@@ -5,7 +5,7 @@ import {combatLoadout,horseLoadout,maxMana} from './combat-builds.js';
 import {weaponLabels} from './campaign.js';
 import {legends,relics} from './treasures.js';
 import {saddleLore,sourceNote,supplyLore} from './item-lore.js';
-import {setPilgrimPortraitImage} from './portrait.js';
+import {setPilgrimModelImage} from './portrait.js';
 import {potionCount,potionDescription,potions,selectedPotion} from './potions.js';
 import {gearIcon,relicIcon,skillArt} from './reward-icons.js';
 import {showGearComparison} from './journey-panels.js';
@@ -133,7 +133,7 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
     items=inventoryItems(state).sort((a,b)=>quality.indexOf(a.rar)-quality.indexOf(b.rar)||a.slot.localeCompare(b.slot));
     const armor=items.find(i=>i.equipped&&i.slot==='armor');
     preview.alt=armor?itemName(armor)+' 착용 모습':'기본 복장의 순례자';
-    setPilgrimPortraitImage(preview,state.pilgrim?.gender,equipmentLook(state));
+    setPilgrimModelImage(preview,state.pilgrim?.gender,equipmentLook(state),state.run.weapon);
     const stats=gearStats(state);
     setCount.hidden=!items.some(i=>i.rar==='set');
     if(!setCount.hidden)setCount.textContent='전신갑주 '+stats.setCount+' / 6 · 2부위 생명 +25 · 4부위 공격력 +2, 피해 감소 +10% · 6부위 피격 시 20% 확률로 방어';

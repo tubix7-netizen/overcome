@@ -584,8 +584,9 @@ function drawActor(g,a,t){
 
 export function drawModel(g,a,t=0){
   if(a.role==='wisp'||a.role==='abyss_lantern')return drawActor(g,a,t);
-  if(g.ink)return g.ink(()=>drawActor(g,a,t));
-  drawActor(g,a,t);
+  const draw=()=>g.ink?g.ink(()=>drawActor(g,a,t)):drawActor(g,a,t);
+  if(a.role==='hero'&&g.illustrated)return g.illustrated(draw);
+  return draw();
 }
 
 function chainLink(g,x,y,z,rx,ry,color){

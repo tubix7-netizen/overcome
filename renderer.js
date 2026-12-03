@@ -40,7 +40,8 @@ function frustum(bottom,top,sides){
 // Each vertex uploads position, packed RGB, packed normal + finish and
 // a pair of signed short coordinates in undeformed mesh space.
 const stride=6;
-const surfaces={cloth:1,metal:2,leather:3,skin:4,stone:5,hair:6};
+const surfaces={cloth:1,metal:2,leather:3,skin:4,stone:5,hair:6,faceDetail:7};
+const illustrationFlag=16;
 const texturedCoordinates=new WeakMap();
 function packedColor(r,g,b){
   return Math.round(r*255)|Math.round(g*255)<<8|Math.round(b*255)<<16;
@@ -68,7 +69,7 @@ class Builder{
   constructor(){
     this.m=new Float64Array(identity);this.stack=[this.m];this.depth=0;this.n=0;
     this.a=new Float32Array(16384);this.bytes=new Uint32Array(this.a.buffer);
-    this.shadows=[];this.silhouettes=[];this.inkRanges=[];this.inkStart=null;
+    this.shadows=[];this.silhouettes=[];this.inkRanges=[];this.inkStart=null;this.illustration=0;
   }
   reserve(need){
     if(need<=this.a.length)return;
@@ -79,7 +80,7 @@ class Builder{
   }
   reset(){
     this.n=0;this.depth=0;this.m=this.stack[0];this.m.set(identity);this.shadows.length=0;
-    this.inkRanges.length=0;this.inkStart=null;this.silhouettes.length=0;
+    this.inkRanges.length=0;this.inkStart=null;this.silhouettes.length=0;this.illustration=0;
   }
   silhouette(player,draw){
     const start=this.n/stride;draw();
@@ -101,6 +102,11 @@ class Builder{
     if(this.noInk||this.inkStart===null)return draw();
     this.finishInkRange();this.inkStart=null;
     try{return draw()}finally{this.inkStart=this.n}
+  }
+  illustrated(draw){
+    const previous=this.illustration;
+    this.illustration=illustrationFlag;
+    try{return draw()}finally{this.illustration=previous}
   }
   contactShadow(x,z,rx,rz,angle=0,strength=.48){
     this.shadows.push({x,z,rx,rz,angle,strength});
@@ -146,7 +152,7 @@ class Builder{
       const u=first+stride,v=u+stride;
       const ux=a[u]-a[first],uy=a[u+1]-a[first+1],uz=a[u+2]-a[first+2];
       const vx=a[v]-a[first],vy=a[v+1]-a[first+1],vz=a[v+2]-a[first+2];
-      const normal=packedNormal(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx,0);
+      const normal=packedNormal(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx,this.illustration);
       this.bytes[first+4]=normal;this.bytes[u+4]=normal;this.bytes[v+4]=normal;
     }
     this.n=k;
@@ -155,6 +161,7 @@ class Builder{
     this.reserve(this.n+indices.length*stride);
     const m=this.m,col=packedColor(...rgb(color)),surface=surfaces[material]||1;
     const coordinates=surface<=surfaces.leather?packedCoordinates(restPositions):null;
+    const finish=surface|this.illustration;
     // Cofactor columns transform perpendiculars correctly through nested
     // rotations and nonuniform scales, including the articulated limbs.
     const cx=cross([m[3],m[4],m[5]],[m[6],m[7],m[8]]);
@@ -175,7 +182,7 @@ class Builder{
       vertices[start+2]=m[2]*x+m[5]*y+m[8]*z+m[11];
       bytes[start+3]=col;
       bytes[start+4]=packedNormal(sign*(cx[0]*nx+cy[0]*ny+cz[0]*nz),sign*(cx[1]*nx+cy[1]*ny+cz[1]*nz),
-        sign*(cx[2]*nx+cy[2]*ny+cz[2]*nz),surface);
+        sign*(cx[2]*nx+cy[2]*ny+cz[2]*nz),finish);
       bytes[start+5]=coordinates?coordinates[j]:0;
     }
     let cursor=this.n;
@@ -422,7 +429,8 @@ varying vec3 color,world;
 varying vec4 surface;
 varying vec2 ndc,grainUV;
 void main(){
-  gl_Position=view*vec4(aPos+aNormal.xyz*inkWidth,1.);
+  float outline=inkWidth*(aNormal.w*127.>${illustrationFlag-.5}?.72:1.);
+  gl_Position=view*vec4(aPos+aNormal.xyz*outline,1.);
   ndc=gl_Position.xy;color=aColor;world=aPos;surface=aNormal;grainUV=aGrain/4096.;
 }`],[gl.FRAGMENT_SHADER,`precision highp float;
 varying vec3 color,world; varying vec4 surface; varying vec2 ndc,grainUV;
@@ -441,6 +449,20 @@ uniform float lampPower[8];
 uniform int lampCount;
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+vec3 illustratedLight(vec3 n,float facing,float grazing,float metal,float skin,float hair,float textileLight){
+  // A broad colored shadow and a softly edged lit plane read at field-camera size.
+  float halfTone=smoothstep(-.27,-.16,facing);
+  float litTone=smoothstep(.16,.24,facing);
+  vec3 shade=color*mix(vec3(.53,.61,.75),vec3(.69,.54,.62),skin)+vec3(.007,.008,.015);
+  vec3 middle=color*mix(vec3(.79,.81,.86),vec3(.88,.75,.75),skin);
+  vec3 light=color*vec3(1.085,1.051,.991)+vec3(.012,.010,.006);
+  vec3 painted=mix(mix(shade,middle,halfTone),light,litTone)*(1.+textileLight*.28);
+  float shine=max(0.,dot(n,specDirection));
+  painted+=metal*(.10+.21*color)*smoothstep(.67,.79,shine);
+  painted+=hair*vec3(.062,.043,.035)*smoothstep(.51,.73,shine);
+  float rim=grazing*grazing*smoothstep(.18,.67,dot(n,vec3(.65,.35,-.67)))*litTone;
+  return painted+mix(vec3(.105,.171,.192),vec3(.16,.096,.067),skin)*rim;
+}
 void main(){
   if(material>7.5){
     vec3 gn=surface.xyz*inversesqrt(max(.0001,dot(surface.xyz,surface.xyz)));
@@ -450,8 +472,11 @@ void main(){
   if(material>6.5){gl_FragColor=vec4(.93,.61,.41,.22);return;}
   if(material>5.5){gl_FragColor=vec4(.48,.80,.86,.26);return;}
   if(material>4.5){gl_FragColor=vec4(color,.23);return;}
+  bool paintedActor=surface.w*127.>${illustrationFlag-.5};
   if(material>3.5){
-    gl_FragColor=vec4(vec3(.062,.080,.122)+color*.055,.56);
+    gl_FragColor=paintedActor
+      ?vec4(vec3(.046,.044,.066)+color*vec3(.20,.16,.19),.57)
+      :vec4(vec3(.062,.080,.122)+color*.055,.56);
     return;
   }
   if(material>2.5){
@@ -463,13 +488,14 @@ void main(){
   }
   if(material>1.5){gl_FragColor=vec4(color*glowScale,1.);return;}
   vec3 n=surface.xyz*inversesqrt(max(.0001,dot(surface.xyz,surface.xyz)));
-  float finish=floor(surface.w*127.+.5);
+  float finish=floor(surface.w*127.+.5)-(paintedActor?${illustrationFlag}.:0.);
   float cloth=step(.5,finish)*(1.-step(1.5,finish));
   float metal=step(1.5,finish)*(1.-step(2.5,finish));
   float leather=step(2.5,finish)*(1.-step(3.5,finish));
   float skin=step(3.5,finish)*(1.-step(4.5,finish));
   float stone=step(4.5,finish)*(1.-step(5.5,finish));
-  float hair=step(5.5,finish);
+  float hair=step(5.5,finish)*(1.-step(6.5,finish));
+  bool faceDetail=finish>6.5;
   vec3 fabricGrain=vec3(0.);
   if(material<.5 && finish>.5 && finish<3.5){
     fabricGrain=texture2D(costumeSurface,grainUV*vec2(3.45,3.1)).rgb-.5;
@@ -494,7 +520,9 @@ void main(){
   vec3 c=color*(indirect+vec3(.54,.47,.39)*key)*(1.+.79*(mineralColor-.5)+textileLight);
   float angleToView=1.-clamp(dot(n,eye),0.,1.);
   float grazing=angleToView*angleToView;
-  if(finish>.5){
+  if(faceDetail)c=color*(.89+.15*key);
+  else if(paintedActor)c=illustratedLight(n,facing,grazing,metal,skin,hair,textileLight);
+  else if(finish>.5){
     float highlight=max(0.,dot(n,specDirection));
     float softLobe=highlight*highlight*highlight;
     float sharpLobe=softLobe*softLobe*softLobe;
@@ -605,8 +633,9 @@ void main(){
       ambient*=district*1.12;
     }
     if(material<.5)ambient+=mix(vec3(.13),vec3(.31),dungeon);
+    if(paintedActor)ambient=max(ambient,vec3(.82,.79,.79));
     float localLight=warmth/(1.+warmth*.48);
-    c*=ambient+localLight*vec3(.82,.58,.39);
+    c*=ambient+localLight*vec3(.82,.58,.39)*(paintedActor?.78:1.);
     c+=localLight*vec3(.094,.048,.022)+vec3(1.,.64,.35)*reflection/(1.+reflection);
     c=mix(c,vec3(.027,.049,.087),haze*(material>.5?.74:.32)*(1.-min(.85,warmth)));
     c+=incandescent*vec3(.24,.148,.073);

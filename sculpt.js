@@ -1,7 +1,9 @@
 import {pilgrimFace as face,pilgrimWomanFace,pilgrimHair as hair,pilgrimTiedHair,pilgrimHairKnot,pilgrimMantle,mantleGrid,guardianVisor,guardianPlate,pilgrimCuirass,forgedShoulder} from './visual-meshes.js';
-import {travelTunic,travelJerkin,travelHarness,travelShoulderWrap,splitLinenPanel} from './visual-meshes.js';
+import {travelTunic,travelJerkin,travelHarness,travelShoulderWrap,splitLinenPanel,vestBinding,linenHemBorder} from './visual-meshes.js';
 import {pilgrimBlade,pilgrimBladeBevel,pilgrimBootUpper,pilgrimBootSole,pilgrimSatchel,
   pilgrimHairRidges,pilgrimTiedHairRidges} from './visual-meshes.js';
+import {storybookMale,storybookFemale,storybookSclera,storybookLashes,courierFringe,
+  scholarFringe,scholarBraid} from './visual-meshes.js';
 // Closed, smooth-shaded surfaces for the common combat actors. The loft rings
 // follow anatomical landmarks so the geometry can deform between joint poses.
 const tau = Math.PI * 2;
@@ -164,13 +166,19 @@ const leaderPalettes={
 };
 const bossColors=Object.fromEntries(Object.entries(leaderPalettes).map(([id,tints])=>[id,{...colors.hero,...tints}]));
 
-// The pilgrim leaves the village in patched homespun. Each equipped piece
-// replaces part of it: the armor family sets the cloth, the rarity the metal.
+// Each region's armor preserves its family palette and the rarity of its metal.
 const rarityMetal={common:['#8f6c48','#c49c6c'],rare:['#9fb0bb','#e6eef2'],epic:['#8193e0','#d6deff'],
   legend:['#e0ad52','#fff0bd'],set:['#efcd78','#fffbea']};
-const homespun={coat:'#9a886a',sleeve:'#88785d',pants:'#38382f',hide:'#4c372c',belt:'#49362a',wrapping:'#a89576',
-  gold:'#95724e',goldLight:'#c4a578',metal:'#7a8078',dark:'#66583f',mantle:'#475c58',scarf:'#a88558',
-  edge:'#8d8063',cloth:'#3c615c',inner:'#736a4a'};
+const ochreTravel={
+  coat:'#f4dfac',sleeve:'#dec997',pants:'#334663',hide:'#603d36',belt:'#65414a',wrapping:'#e0ba78',
+  gold:'#b7814c',goldLight:'#f7c676',metal:'#769f9f',dark:'#6786a7',mantle:'#254566',scarf:'#b95536',
+  edge:'#f2bf6c',cloth:'#396d96',inner:'#769b9d',overcoat:'#b77542',binding:'#ecc077',harness:'#613b37'
+};
+const lagoonTravel={
+  ...ochreTravel,coat:'#f4e5c4',sleeve:'#e7d9b4',pants:'#283a59',hide:'#54394a',belt:'#704452',
+  wrapping:'#d9a961',dark:'#659ba9',mantle:'#215577',scarf:'#bb6541',edge:'#f3c35a',
+  cloth:'#278e9f',inner:'#5aa8b4',overcoat:'#24889a',binding:'#f3b85d',harness:'#493747'
+};
 const garb={
   watchman:{coat:'#38536a',sleeve:'#4d6a80',pants:'#232c3c',dark:'#1a2634',scarf:'#8f3d3a',cloth:'#d9c9a6',mantle:'#7a5a44',inner:'#806558'},
   scout:{coat:'#3f5f43',sleeve:'#56785a',pants:'#2e3326',dark:'#1f2a1e',scarf:'#b0743c',cloth:'#9fae86',mantle:'#6c5034',inner:'#6d5a3e'},
@@ -187,11 +195,11 @@ const prestige={common:0,rare:1,epic:2,legend:3,set:3};
 const gearKind=piece=>piece?(piece.rar==='set'?'set':Object.hasOwn(garb,piece.family)?piece.family:'watchman'):null;
 const metalOf=piece=>rarityMetal[piece?.rar]||rarityMetal.common;
 function heroPalette(a){
-  const look=a.look||{},p={...colors.hero,...homespun};
+  const look=a.look||{},p={...colors.hero,...(a.gender==='female'?lagoonTravel:ochreTravel)};
   const armor=gearKind(look.armor),boots=gearKind(look.boots),belt=gearKind(look.belt);
   if(armor){
     const [metal,light]=metalOf(look.armor);
-    Object.assign(p,garb[armor],{gold:metal,goldLight:light,edge:light,metal:armor==='scout'?'#6e5238':metal});
+    Object.assign(p,garb[armor],{gold:metal,goldLight:light,edge:light,metal:armor==='scout'?'#6e5238':metal,binding:null});
     if(look.armor.legend==='mantle')Object.assign(p,{cloth:'#976d8f',scarf:'#77486f',inner:'#ce9696'});
   }
   if(boots){
@@ -200,8 +208,8 @@ function heroPalette(a){
     if(boots==='watchman'||boots==='warder'||boots==='set')p.greave=metalOf(look.boots)[0];
   }
   if(belt){p.belt=beltLeather[belt];p.beltClasp=metalOf(look.belt)[1];}
-  p.skin='#a5795c';p.skinLight='#c09170';p.hair='#2f2422';p.iris='#48342d';
-  if(a.gender==='female')Object.assign(p,{skin:'#9f7359',skinLight:'#b58a6c',hair:'#2b221f',iris:'#3b4233',lips:'#854b43'});
+  p.skin='#bc846b';p.skinLight='#e0ac83';p.hair='#2f2422';p.iris='#48342d';
+  if(a.gender==='female')Object.assign(p,{skin:'#a86d57',skinLight:'#d39772',hair:'#2b221f',iris:'#3b4233',lips:'#854b43'});
   return p;
 }
 const shieldFace=loft([[-.04,.86,.86],[-.022,1,1],[.018,1,1],[.036,.90,.90],[.044,.70,.70]],14);
@@ -277,8 +285,10 @@ function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted,gait) {
     bendSkin(g,pants,p.pants,pants.joint,lower-upper);
     if(!mounted){
       const y=-.035+.033*Math.sin(phase*tau+s)*m;
-      draw(g,splitLinenPanel,s<0?p.dark:p.coat,-s*.031,y,.134,s*.85,s<0?.64:.70,1,'cloth');
-      if(s>0)draw(g,seam,p.inner,.048,y-.01,.182,.40,.58,.72,'cloth');
+      const height=s<0 ? .62 : p.binding ? .79 : .70;
+      draw(g,splitLinenPanel,s<0?p.dark:p.coat,-s*.031,y,.134,s*.85,height,1,'cloth');
+      if(p.binding)draw(g,linenHemBorder,p.binding,-s*.031,y,.144,s*.85,height,1,'cloth');
+      else if(s>0)draw(g,seam,p.inner,.048,y-.01,.182,.40,.58,.72,'cloth');
     }
   },upper,0,thighRoll);
   node(g,knee,()=>{
@@ -516,6 +526,20 @@ function cloth(rest,sides,rings){
 }
 const capeSurface=cloth(pilgrimMantle,mantleGrid.sides,mantleGrid.rings);
 const scarfSurface=cloth(loft(sashRings,9),9,sashRings.length);
+const capeBands=(()=>{
+  const indices=pilgrimMantle.indices, hemEnd=mantleGrid.sides*6;
+  const cloth=[], motif=[];
+  // The hem is the first ring of quads. Alternating half-quads form an
+  // angled border in the next ring and keep its stitches on the fabric.
+  for(let i=hemEnd;i<indices.length;i+=3){
+    const triangle=indices.subarray(i,i+3);
+    const half=(i-hemEnd)/3;
+    const chevron=i<2*hemEnd&&(half%8===3||half%8===4);
+    (chevron?motif:cloth).push(...triangle);
+  }
+  return {hem:indices.subarray(0,hemEnd),cloth:Uint16Array.from(cloth),motif:Uint16Array.from(motif),
+    plain:indices.subarray(hemEnd)};
+})();
 function flex(surface,t,drift,curl,m,dash,side=0) {
   const {rest,sides,rings,positions,normals}=surface;
   for(let i=0;i<rings;i++){
@@ -550,20 +574,18 @@ function mantleCloth(g,p,a,t,m,dash,pose){
   flex(capeSurface,t,drift,curl,m,dash);
   const armor=gearKind(a.look?.armor), grade=prestige[a.look?.armor?.rar]||0;
   const mantle=a.look?.armor?.legend==='mantle';
-  const cut=mantle?[1.24,1.17]:armor==='scout'?[.83,.82]:armor==='warder'?[1.11,.92]:armor==='cantor'||armor==='set'?[1.16,1.15]:[1,1];
+  const travelCut=a.gender==='female'?[.92,.84]:[1.04,1.07];
+  const cut=mantle?[1.24,1.17]:armor==='scout'?[.83,.82]:armor==='warder'?[1.11,.92]:
+    armor==='cantor'||armor==='set'?[1.16,1.15]:p.binding?travelCut:[1,1];
   node(g,[0,.44*(1-cut[1]),0],()=>{
     g.scale(cut[0]*(1+.035*grade),cut[1],1);
-    g.mesh(capeSurface.positions,capeSurface.normals,capeSurface.rest.indices,p.cloth,'cloth',capeSurface.rest.positions);
-    if(a.role==='hero'){
-      const edge=column=>{
-        const k=3*column;
-        return [capeSurface.positions[k],capeSurface.positions[k+1]+.012,capeSurface.positions[k+2]];
-      };
+    const drawCloth=(indices,color)=>g.mesh(capeSurface.positions,capeSurface.normals,indices,color,'cloth',capeSurface.rest.positions);
+    if(a.role!=='hero')drawCloth(capeSurface.rest.indices,p.cloth);
+    else{
       const hemColor=mantle?'#efca84':p.edge||p.gold;
-      for(let i=0;i<capeSurface.sides;i+=2){
-        g.beam(...edge(i),...edge(i+1),.008,hemColor);
-        g.beam(...edge(i+1),...edge((i+2)%capeSurface.sides),.008,hemColor);
-      }
+      drawCloth(p.binding?capeBands.cloth:capeBands.plain,p.cloth);
+      drawCloth(capeBands.hem,hemColor);
+      if(p.binding)drawCloth(capeBands.motif,hemColor);
     }
   });
   const hem=.18+.11*Math.abs(curl);
@@ -639,13 +661,39 @@ export function expressionPose(expression){
   return Object.hasOwn(dialogueExpressions,expression)?dialogueExpressions[expression]:neutralExpression;
 }
 
+function storybookExpression(g,mood,female,blink,pose){
+  const line=female?'#402934':'#3c2a2b',iris=female?'#459b90':'#a17446';
+  const openness=Math.min(1.31,blink),lashes=female?1.04:.88;
+  for(const side of [-1,1]){
+    const tilt=side*(.08+pose.power*.07+mood.tilt*.75);
+    const x=side*.068;
+    node(g,[x,.319,female?.130:.135],()=>{
+      g.scale(side,1,1);
+      draw(g,storybookSclera,'#fff0df',0,0,0,1,openness,1,'faceDetail');
+      draw(g,storybookLashes,line,0,0,.001,1,lashes*openness,1,'faceDetail');
+      if(openness>.23){
+        draw(g,irisLens,iris,-.006,0,.014,.99,openness*.89,.55,'faceDetail');
+        draw(g,irisLens,'#2c2930',-.007,.001,.019,.52,openness*.63,.36,'faceDetail');
+        draw(g,sphere,'#fff3db',-.010,.007*openness,.024,.005,.004*openness,.002,'faceDetail');
+      }
+    },0,side*.42,tilt);
+    node(g,[x,.357+mood.brow+side*mood.smirk*.010,female?.128:.134],()=>{
+      draw(g,brow,line,0,0,0,.61,.89,.54,'faceDetail');
+    },0,side*.37,Math.PI*.5+tilt);
+  }
+  node(g,[0,.204,.122],()=>{
+    draw(g,eyeShape,female?'#ad625d':'#93524a',0,0,0,.61*mood.mouthWidth,.18*mood.mouthOpen,.23,'faceDetail');
+    if(mood.mouthOpen>1.55)draw(g,eyeShape,'#613e48',0,-.003,.004,.48,.20*mood.mouthOpen,.20,'faceDetail');
+  },0,0,mood.smirk*.85);
+}
+
 function drawHead(g,p,a,caster,t,pose,m,gait) {
   const gaze=clamp(a.turn,-1,1)*.20;
   const breathing=a.reducedMotion?0:.036*Math.sin(t*2.3)*(1-m);
   const mood=expressionPose(a.expression), female=a.gender==='female';
   node(g,[0,.677,.006],()=>{
-    const pilgrim=a.role==='hero'||a.role==='old_self';
-    draw(g,neck,p.skin,0,0,0,.89,pilgrim?.72:1,.90,'skin');
+    const illustrated=a.role==='hero',pilgrim=illustrated||a.role==='old_self';
+    draw(g,neck,illustrated?p.skinLight:p.skin,0,0,0,.89,pilgrim?.72:1,.90,'skin');
     if(pilgrim){g.translate(0,-.026,0);g.scale(.88,.88,.91)}
     if(caster){
       draw(g,hoodShape,p.coat);
@@ -654,8 +702,22 @@ function drawHead(g,p,a,caster,t,pose,m,gait) {
         node(g,[s*.12,.229,.055],()=>draw(g,lock,p.sleeve,0,0,0,.7,1.8,.6),-.38,0,s*.18);
       }
     }else{
-      draw(g,female?pilgrimWomanFace:face,p.skinLight,0,0,0,1,1,1,'skin');
-      if(female){
+      const helmet=illustrated?gearKind(a.look?.helm):null;
+      const showFringe=illustrated&&(!helmet||helmet==='cantor'||helmet==='kindler');
+      const head=illustrated?(female?storybookFemale:storybookMale):(female?pilgrimWomanFace:face);
+      draw(g,head,p.skinLight,0,0,0,1,1,1,'skin');
+      if(illustrated){
+        const hairColor=female?'#743d34':'#513830';
+        draw(g,female?pilgrimTiedHair:hair,hairColor,0,0,0,1,1,1,'hair');
+        if(showFringe){
+          draw(g,female?scholarFringe:courierFringe,female?'#884935':'#654535',0,0,0,1,1,1,'hair');
+          if(female){
+            const sway=a.reducedMotion?0:.10*Math.sin(t*3.4)+.19*m+.25*pose.follow;
+            node(g,[.089,.313,-.185],()=>draw(g,scholarBraid,hairColor,0,0,0,1,1,1,'hair'),.08+sway,0,-.23);
+            draw(g,clasp,p.gold,.093,.309,-.221,.58,.45,.44,'metal');
+          }
+        }
+      }else if(female){
         draw(g,pilgrimTiedHair,p.hair,0,0,0,1,1,1,'hair');
         draw(g,pilgrimTiedHairRidges,pilgrim?'#44312c':p.hair,0,0,0,1,1,1,'hair');
         draw(g,pilgrimHairKnot,p.hair,.084,.046,-.031,1.12,1.02,1.07,'hair');
@@ -666,7 +728,7 @@ function drawHead(g,p,a,caster,t,pose,m,gait) {
         draw(g,pilgrimHairRidges,pilgrim?'#49342b':p.hair,0,0,0,1,1,1,'hair');
       }
       for(const s of [-1,1])node(g,[s*.148,.233,-.013],()=>{
-        draw(g,ear,p.skin,0,0,0,.82,.89,.90,'skin');
+        draw(g,ear,illustrated?p.skinLight:p.skin,0,0,0,.82,.89,.90,'skin');
       },.13,0,-s*.26);
       if(a.role==='hero'&&a.look?.helm)helm(g,p,a.look.helm);
       if(a.role==='balak'){
@@ -685,6 +747,7 @@ function drawHead(g,p,a,caster,t,pose,m,gait) {
     }
     const expression=()=>{
       const blink=Math.max(.11,1-(Math.max(0,Math.sin(t*1.51+1.1))**180)*.89)*mood.eyes;
+      if(illustrated){storybookExpression(g,mood,female,blink,pose);return;}
       for(const side of [-1,1]){
         const eyeX=side*.064, tilt=side*(.11+pose.power*.08+mood.tilt);
         node(g,[eyeX,.320,caster?.165:female?.122:.128],()=>{
@@ -729,9 +792,10 @@ function clothingDetails(g,p,caster,a,t){
     }
     draw(g,clasp,insignia,0,.36,.256,.62+grade*.07,.73,.50,'metal');
   }else if(a.role==='hero'){
-    draw(g,travelJerkin,'#574132',0,0,0,1,1,1,'leather');
-    draw(g,travelHarness,'#332820',0,0,0,1,1,1,'leather');
-    node(g,[-.09,.435,.223],()=>{
+    draw(g,travelJerkin,p.overcoat,0,0,0,1,1,1,a.gender==='female'?'cloth':'leather');
+    draw(g,vestBinding,p.binding,0,0,0,1,1,1,'cloth');
+    draw(g,travelHarness,p.harness,0,0,.027,1,1,1,'leather');
+    node(g,[-.09,.435,.252],()=>{
       g.beam(-.025,-.024,0,-.025,.024,0,.007,p.goldLight);
       g.beam(.025,-.024,0,.025,.024,0,.007,p.gold);
       g.beam(-.025,.024,0,.025,.024,0,.007,p.goldLight);
@@ -785,9 +849,11 @@ function clothingDetails(g,p,caster,a,t){
     g.beam(-.013,.296,.237,.041,.261,.231,.008,'#d2bfad');
   }
   if(a.role==='hero'){
-    draw(g,collar,p.cloth,0,.634,.003,1,.94,1.05,'cloth');
+    const lining=p.binding?p.mantle:p.cloth;
+    draw(g,collar,lining,0,.634,.003,1,.94,1.05,'cloth');
     draw(g,travelShoulderWrap,p.cloth,0,0,0,1,1,1,'cloth');
     draw(g,clasp,p.goldLight,-.208,.592,.158,.60,.55,.49,'metal');
+    if(p.binding)draw(g,clasp,p.overcoat,-.208,.591,.174,.30,.28,.31,'metal');
   }else{
     draw(g,collar,p.scarf,0,.636,.012,1.04,1.14,1.13);
     node(g,[-.103,.563,.149],()=>draw(g,scarfKnot,p.scarf),.12,-.23,-.42);

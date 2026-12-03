@@ -101,6 +101,52 @@ profile_mesh("pilgrimFace", FACE_PROFILE, 36, male_face)
 profile_mesh("pilgrimWomanFace", FACE_PROFILE, 32, female_face)
 
 
+def storybook_face(x, y, z, angle, feminine):
+    front = max(0, math.cos(angle))
+    jaw = math.exp(-((y-.158)/.070)**2)
+    x *= 1 - (.15 if feminine else .09)*jaw
+    plane = (.012*math.exp(-((y-.318)/.085)**2)-.009*math.exp(-((y-.23)/.04)**2))*front
+    nose = .035*math.exp(-((y-.265)/.048)**2)*front**34
+    cheeks = .010*math.exp(-((abs(x)-.091)/.048)**2-((y-.281)/.06)**2)*front
+    return x, y, z+plane+nose+cheeks
+
+
+def hero_face_male(x,y,z,angle,_row):
+    return storybook_face(x,y,z,angle,False)
+
+
+def hero_face_female(x,y,z,angle,_row):
+    return storybook_face(x,y,z-.005,angle,True)
+
+
+profile_mesh("storybookMale",FACE_PROFILE,28,hero_face_male)
+profile_mesh("storybookFemale",FACE_PROFILE,28,hero_face_female)
+
+
+def bake_eye_shapes():
+    white, rim = [], []
+    white_faces, rim_faces = [], []
+    for i in range(13):
+        u = i/6 - 1
+        spread = max(0,1-u*u)**.65
+        x, center = .047*u, .004*u
+        peak = center + .020*spread
+        z = .004+.009*spread
+        white.extend([(x,center-.013*spread,z),(x,center,z+.003*spread),(x,peak,z)])
+        rim.extend([(x,peak-.003*spread,z+.001),
+                    (x,peak+(.005+.003*u)*spread,z+.0015)])
+        if i:
+            a=(i-1)*3
+            white_faces.extend([(a,a+3,a+4,a+1),(a+1,a+4,a+5,a+2)])
+            b=(i-1)*2
+            rim_faces.append((b,b+2,b+3,b+1))
+    bake_surface("storybookSclera",white,white_faces)
+    bake_surface("storybookLashes",rim,rim_faces)
+
+
+bake_eye_shapes()
+
+
 # Rings are retained for the game's shoulder-to-hem cloth deformation.
 CLOAK_SIDES = 20
 CLOAK_PROFILE = [
@@ -113,10 +159,11 @@ CLOAK_PROFILE = [
 
 def cloak_contour(x, y, z, angle, row):
     fall = 1 - row / (len(CLOAK_PROFILE) - 1)
-    fold = math.cos(angle * 5 + row * .35) + .38 * math.cos(angle * 8 - row * .27)
-    y += (.075 * math.cos(angle * 2 - .55) + .023 * math.sin(angle * 5)) * fall ** 3
-    z += .043 * fold * (.35 + .65 * fall)
-    return x + .035 * fall ** 2, y, z
+    fold = math.cos(angle * 3 + row * .28) + .34 * math.cos(angle * 5 - row * .25)
+    hem = .121 * math.sin(angle - .27) + .036 * math.cos(angle * 3 - .48)
+    y += hem * fall ** 2
+    z += .045 * fold * (.31 + .69 * fall)
+    return x * (1 + .088 * fall) + .038 * fall ** 2, y, z
 
 
 profile_mesh("pilgrimMantle", CLOAK_PROFILE, CLOAK_SIDES, cloak_contour, closed=False)
@@ -190,6 +237,56 @@ profile_mesh("pilgrimHairKnot", [
     (.185,.016,.013,-.181), (.200,.049,.044,-.188), (.229,.071,.067,-.198),
     (.260,.078,.071,-.206), (.289,.071,.061,-.208), (.315,.048,.039,-.206), (.331,.017,.012,-.196),
 ], 20, hair_knot)
+
+
+def bake_fringe(name, locks):
+    points, faces = [], []
+    sides = 8
+    for root,middle,tip,width,depth in locks:
+        start = len(points)
+        for i in range(8):
+            t=i/7
+            pt=tuple((1-t)**2*a+2*t*(1-t)*b+t*t*c for a,b,c in zip(root,middle,tip))
+            vx=2*((1-t)*(middle[0]-root[0])+t*(tip[0]-middle[0]))
+            vy=2*((1-t)*(middle[1]-root[1])+t*(tip[1]-middle[1]))
+            norm=math.hypot(vx,vy) or 1
+            scale=.03+.97*math.sin(math.pi*(.16+.84*t))**.65
+            for j in range(sides):
+                turn=j*TAU/sides
+                offset=width*scale*math.sin(turn)
+                points.append((pt[0]+offset*vy/norm,pt[1]-offset*vx/norm,
+                               pt[2]+depth*scale*math.cos(turn)))
+        for i in range(7):
+            for j in range(sides):
+                a=start+i*sides+j
+                b=start+i*sides+(j+1)%sides
+                faces.append((a,b,b+sides,a+sides))
+        faces.append(tuple(reversed(range(start,start+sides))))
+        faces.append(tuple(range(start+7*sides,start+8*sides)))
+    bake_surface(name,points,faces)
+
+
+bake_fringe("courierFringe", [
+    ((-.042,.486,.042),(-.061,.481,.144),(-.159,.362,.105),.042,.031),
+    ((-.020,.501,.033),(-.030,.468,.148),(-.082,.367,.147),.046,.039),
+    ((.022,.501,.017),(.046,.474,.137),(-.009,.370,.151),.055,.038),
+    ((.045,.495,.011),(.099,.465,.126),(.087,.358,.131),.041,.035),
+    ((.110,.458,-.023),(.149,.439,.077),(.166,.354,.061),.040,.025),
+])
+
+
+bake_fringe("scholarFringe", [
+    ((-.052,.488,.037),(-.107,.439,.137),(-.146,.331,.080),.037,.027),
+    ((-.055,.486,.047),(.034,.471,.149),(.095,.354,.123),.053,.032),
+    ((-.035,.502,.019),(.077,.493,.125),(.166,.325,.047),.046,.033),
+    ((.101,.468,-.040),(.166,.408,.022),(.149,.266,.031),.032,.022),
+])
+
+
+bake_fringe("scholarBraid", [
+    ((.005,0,0),(.008,-.073,-.060),(-.018,-.321,-.021),.054,.042),
+    ((.025,-.061,-.017),(.077,-.127,-.048),(.041,-.266,-.047),.040,.030),
+])
 
 
 def crown_contour(x, y, z, angle, row):
@@ -381,8 +478,9 @@ profile_mesh("travelJerkin", [
 
 def skirt_contour(x, y, z, angle, _row):
     weight = min(1, max(0, -y / .53))
-    hanging = .014 * math.sin(angle * 6 + y * 10) * weight
-    return x + .031 * weight + hanging * math.sin(angle), y + .022 * math.sin(angle * 2) * weight, z + hanging
+    hanging = .017 * math.sin(angle * 4 + y * 8) * weight
+    hem = (.037 * math.sin(angle - .24) + .008 * math.sin(angle * 3)) * weight
+    return x + .039 * weight + hanging * math.sin(angle), y + hem, z + hanging
 
 
 profile_mesh("splitLinenPanel", [
@@ -391,6 +489,19 @@ profile_mesh("splitLinenPanel", [
     (-.266, .145, .035, .032), (-.144, .138, .037, .023),
     (-.026, .121, .035, .010), (.072, .104, .026, .010),
 ], 12, skirt_contour)
+
+
+def skirt_border():
+    # Two rows of points trace the curved fabric with a chevron in the centre.
+    strip = ((-.095, -.467, .059), (-.062, -.483, .064), (-.021, -.468, .080),
+             (.033, -.429, .085), (.078, -.468, .073), (.123, -.483, .061),
+             (.153, -.470, .060))
+    points = [(x, y + edge, z) for x, y, z in strip for edge in (-.021, .006)]
+    faces = [(i, i + 2, i + 3, i + 1) for i in range(0, len(points) - 2, 2)]
+    bake_surface("linenHemBorder", points, faces)
+
+
+skirt_border()
 
 
 def travel_strap():
@@ -438,6 +549,19 @@ def travel_shoulder_wrap():
 
 
 travel_shoulder_wrap()
+
+
+def vest_binding():
+    # The dyed vest facing turns into two angled tabs around the belt clasp.
+    path = [(-.213, .481, .151), (-.172, .420, .178), (-.121, .358, .196),
+            (-.071, .306, .207), (-.019, .276, .211), (.032, .262, .210),
+            (.085, .295, .206), (.136, .349, .192), (.181, .409, .172)]
+    points = [(x, y + inset, z) for x, y, z in path for inset in (-.015, .009)]
+    faces = [(i, i + 2, i + 3, i + 1) for i in range(0, len(points) - 2, 2)]
+    bake_surface("vestBinding", points, faces)
+
+
+vest_binding()
 
 
 def wool_contour(x, y, z, angle, row):
@@ -748,21 +872,30 @@ def encode_normals(normals):
 def pack_mesh(mesh):
     positions = [round(value * 16384) for value in mesh["positions"]]
     normals = encode_normals(mesh["normals"])
-    indices = mesh["indices"]
-    data = struct.pack(f"<{len(positions)}h{len(normals)}b{len(indices)}H",
-                       *positions, *normals, *indices)
+    # Neighboring triangles tend to reuse nearby vertices. A signed delta
+    # usually fits in one byte and keeps the offline game bundle small.
+    data = bytearray(struct.pack(f"<{len(positions)}h{len(normals)}b", *positions, *normals))
+    previous = 0
+    for index in mesh["indices"]:
+        delta = index - previous
+        previous = index
+        value = 2*delta if delta >= 0 else -2*delta-1
+        while value >= 128:
+            data.append((value & 127) | 128)
+            value >>= 7
+        data.append(value)
     return base64.b64encode(data).decode("ascii")
 
 
 output = ROOT / "visual-meshes.js"
 with output.open("w", encoding="utf-8") as file:
     file.write("""// Baked by tools/build_visual_meshes.py. Edit the Blender generator to change the meshes.
-function mesh(componentCount, payload){
+function mesh(componentCount, indexCount, payload){
   const bytes=Uint8Array.from(atob(payload), character=>character.charCodeAt(0));
   const data=new DataView(bytes.buffer);
   const positions=new Float32Array(componentCount),normals=new Float32Array(componentCount);
   const normalStart=componentCount*2,indexStart=normalStart+(componentCount/3)*2;
-  const indices=new Uint16Array((bytes.length-indexStart)/2);
+  const indices=new Uint16Array(indexCount);
   for(let i=0;i<componentCount;i++)positions[i]=data.getInt16(i*2,true)/16384;
   for(let i=0,j=normalStart;i<componentCount;i+=3,j+=2){
     let x=data.getInt8(j)/127,y=data.getInt8(j+1)/127;
@@ -775,11 +908,19 @@ function mesh(componentCount, payload){
     const length=Math.hypot(x,y,z);
     normals[i]=x/length;normals[i+1]=y/length;normals[i+2]=z/length;
   }
-  for(let i=0;i<indices.length;i++)indices[i]=data.getUint16(indexStart+i*2,true);
+  let cursor=indexStart,previous=0;
+  for(let i=0;i<indices.length;i++){
+    let byte=bytes[cursor++],delta=byte&127,shift=7;
+    while(byte&128){
+      byte=bytes[cursor++];delta|=(byte&127)<<shift;shift+=7;
+    }
+    previous+=(delta>>>1)^-(delta&1);
+    indices[i]=previous;
+  }
   return {positions,normals,indices};
 }
 """)
     file.write(f"export const mantleGrid={{sides:{CLOAK_SIDES},rings:{len(CLOAK_PROFILE)}}};\n")
     for name, mesh in BAKED.items():
-        file.write(f'export const {name}=mesh({len(mesh["positions"])},"{pack_mesh(mesh)}");\n')
+        file.write(f'export const {name}=mesh({len(mesh["positions"])},{len(mesh["indices"])},"{pack_mesh(mesh)}");\n')
 print(f"Baked {output}")

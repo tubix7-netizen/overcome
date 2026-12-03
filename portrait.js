@@ -31,6 +31,24 @@ export function setPilgrimPortraitImage(target, gender, look) {
   target.src = source;
 }
 
+const modelPortraits=new Map();
+export function setPilgrimModelImage(target,gender,look,weapon='sword'){
+  const key=JSON.stringify([gender,look,weapon]);
+  if(!modelPortraits.has(key)){
+    const canvas=document.createElement('canvas');
+    const tone=gender==='female'?'#458791':'#ad8559';
+    if(!paintPortrait(canvas,{role:'hero',gender,look,weapon,peaceful:true,reducedMotion:true},tone)){
+      setPilgrimPortraitImage(target,gender,look);return;
+    }
+    if(modelPortraits.size>=16)modelPortraits.delete(modelPortraits.keys().next().value);
+    modelPortraits.set(key,canvas.toDataURL('image/webp',.94));
+  }
+  const source=modelPortraits.get(key);
+  if(target.getAttribute('src')!==source)target.src=source;
+  target.onerror=null;
+  delete target.dataset.outfit;
+}
+
 export function setPilgrimPortraitExpression(target, gender, expression) {
   const overlay = target.nextElementSibling;
   const reset = () => {
@@ -92,7 +110,7 @@ const cast = {
 };
 // Framing: [center height, frame height, yaw] at model scale 1.
 const framing = {
-  default:[1.66, 1.4, .32], old_self:[1.74, 1.22, .3], seer:[1.7, 1.4, .32],
+  default:[1.66, 1.4, .32], hero:[1.13,2.55,.04], old_self:[1.74, 1.22, .3], seer:[1.7, 1.4, .32],
   radiant:[1.82, 1.7, .25], john:[1.65, 1.55, .3], elder:[1.6, 1.5, .3], smith:[1.62, 1.55, .3], villager:[1.6, 1.5, .3],
   nicolas:[1.78, 1.55, .3], balaam:[1.78, 1.55, .3], warden:[1.45, 2.1, .35], congregation:[1.4, 2.4, .2],
   jezebel:[1.85, 1.7, .3], harlot:[1.3, 2.0, .25], fallen_angel:[1.5, 2.1, .25], sin:[1.4, 2.8, 0]

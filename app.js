@@ -39,7 +39,7 @@ import {encounterDetails} from './encounters.js';
 import {CAMPAIGN,CHURCH_IDS,pilgrimBuild,weaponLabels,EVOLUTION} from './campaign.js?v=krv1961';
 import {scripture,scriptureAttribution} from './scripture.js';
 import {bindPointerControl,requestLandscape,scenePoint,stickMotion,fitStage,guardStageSelection} from './landscape.js';
-import {paintPortrait,pilgrimPortraitImage,setPilgrimPortraitImage,setPilgrimPortraitExpression,speakerPortrait,updateBossPortrait} from './portrait.js';
+import {paintPortrait,setPilgrimModelImage,setPilgrimPortraitImage,setPilgrimPortraitExpression,speakerPortrait,updateBossPortrait} from './portrait.js';
 import {dialogueLine} from './dialogue-stage.js';
 import {loadSlot,saveSlot,deleteSlot,newGame,setPilgrim,pilgrimName,cleanPilgrimName,PILGRIM_NAME_LIMIT,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,churchBlessings,selectDifficulty,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,clearedTravel,discoverAntipas,antipasExit} from './journey.js';
 
@@ -350,7 +350,10 @@ function createPilgrim(done){
   figures.setAttribute('role','group');figures.setAttribute('aria-label','외형 선택');
   const choices=[['male','형제'],['female','자매']].map(([id,label])=>{
     const button=make('button','figure-choice');button.type='button';
-    button.append(pilgrimPortraitImage(id).cloneNode(),make('span','',label));
+    const miniature=make('img');
+    miniature.alt='';
+    setPilgrimModelImage(miniature,id);
+    button.append(miniature,make('span','',label));
     button.onclick=()=>{unlockSound();sound('interact');gender=id;refresh()};
     figures.append(button);
     return {id,label,button};
@@ -371,8 +374,8 @@ function createPilgrim(done){
   });
   function refresh(){
     for(const c of choices){c.button.classList.toggle('selected',c.id===gender);c.button.setAttribute('aria-pressed',String(c.id===gender))}
-    const selected=choices.find(c=>c.id===gender),source=pilgrimPortraitImage(gender).getAttribute('src');
-    if(portrait.getAttribute('src')!==source)portrait.src=source;
+    const selected=choices.find(c=>c.id===gender);
+    setPilgrimModelImage(portrait,gender);
     traits.textContent=pilgrimBuild(gender).description;
     previewName.textContent=cleanPilgrimName(input.value)||selected.label;
     go.disabled=!cleanPilgrimName(input.value);
