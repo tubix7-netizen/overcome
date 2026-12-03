@@ -1,3 +1,4 @@
+import {dangerGroundColor,playerGroundColor} from './ground-cues.js';
 import {pathToService} from './service-route.js';
 import {drawAegisModel} from './blade-model.js';
 import {drawArrowModel} from './spell-model.js';
@@ -37,7 +38,7 @@ export function shadow(g,a){
   if(a.role==='hero'){
     // The head of the foot-ring gives the player an unobtrusive facing indicator.
     arc(g,a.x,.101,a.z,a.mounted?1.16:.445,.032,a.angle-.71,a.angle+.71,a.mounted?GOLD:CYAN,8);
-    if(a.charge>.025)arc(g,a.x,.147,a.z,a.mounted?1.40:.84,.09,Math.PI,Math.PI+TAU*clamp(a.charge),GOLD,24);
+    if(a.charge>.025)arc(g,a.x,.147,a.z,a.mounted?1.40:.84,.09,Math.PI,Math.PI+TAU*clamp(a.charge),playerGroundColor,24);
   }
 }
 const glyphs=[
@@ -108,7 +109,8 @@ function slash(g,f){
 function crystal(g,f,fall=false){
   const p=f.persistent?.50:clamp(f.progress),r=sat(f.radius||.65,.25,5),pal=fall?palettes.gold:palettes.cyan;
   const count=fall?9:13;
-  if(p<.90)arc(g,f.x,.14,f.z,r*(.52+p*.52),.038,0,TAU,pal[2],20);
+  const footprint=f.side==='enemy'?dangerGroundColor:f.side==='hero'?playerGroundColor:pal[2];
+  if(p<.90)arc(g,f.x,.14,f.z,r*(.52+p*.52),.038,0,TAU,footprint,20);
   for(let i=0;i<count;i++){
     const a=i*TAU/count+.31*splitmix(f.x+i+f.z),d=r*(.36+p*.60)*(.20+splitmix(i*7.19));
     const size=!fall&&!f.persistent?1.72:1;
@@ -189,13 +191,6 @@ function oneFx(g,f,t){
         const a=i*TAU/6;g.taper(f.x+Math.sin(a)*f.radius,.26,f.z+Math.cos(a)*f.radius,.09,0,.39,'#ffcf8c',5);
       }
       break;
-    case 'bossRing':{
-      const radius=f.innerRadius+(r-f.innerRadius)*sat(f.progress*1.4);
-      arc(g,x,.19,z,radius,.16,0,TAU,col,48);
-      arc(g,x,.22,z,radius,.058,0,TAU,CREAM,48);
-      break;
-    }
-    case 'fire':arc(g,x,.132,z,sat(r,.23,5),.093,0,TAU,palettes.red[1],17);break;
     case 'frost':if(!f.persistent)crystal(g,f);break;
     case 'fall':crystal(g,f,true);break;
     case 'text':digits(g,f);break;
@@ -240,7 +235,7 @@ export function combatLights(fx,hero,time=0){
   }
   for(const f of Array.isArray(fx)?fx:[]){
     const p=clamp(f.progress);
-    if(f.type==='bladeWind'||f.side==='enemy'||f.type==='text')continue;
+    if(f.type==='bladeWind'||(f.side==='enemy'&&f.type!=='fire')||f.type==='text')continue;
     const color=f.color||GOLD,scale=f.radius||1;
     if(f.shot){
       if(f.type==='crescent')cast('shot'+f.id,f,1.1,2.6+scale*1.6,color,.62+scale*.3);

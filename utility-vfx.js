@@ -1,4 +1,5 @@
 import {spawn} from './particles.js';
+import {playerGroundColor,drawPlayerRim} from './ground-cues.js';
 import {packColor,hexColor} from './sprite-batch.js';
 import {TAU,clamp,point,splitmix} from './fx-shape.js';
 
@@ -94,8 +95,9 @@ export function drawUtilityCast(sb,f,t) {
   }
   const field=f.kind==='wand'||f.kind==='scales';
   const radius=field?r:1.48+(f.mounted?.35:0);
-  sb.decal(x,.187,z,.48+radius*2.07*open,'shock',lit(look.body,(field?.41:.62)*linger));
-  sb.decal(x,.169,z,radius*2.47,'glow',lit(look.body,.27*linger));
+  const floor=f.kind==='scales'?playerGroundColor:look.body;
+  sb.decal(x,.187,z,.48+radius*2.07*open,'shock',lit(floor,(field?.41:.62)*linger));
+  sb.decal(x,.169,z,radius*2.47,'glow',lit(floor,.27*linger));
   switch(f.kind){
     case 'sword':
       for(const side of [-1,1])curl(sb,x,y,z,angle+side*p*.7,radius*open+.21,look,1.15*linger,side);
@@ -120,7 +122,7 @@ export function drawUtilityCast(sb,f,t) {
       break;
     }
     case 'scales':
-      sb.decal(x,.194,z,r*2.21,'seal',lit(look.body,linger*.38),t*.38);
+      sb.decal(x,.194,z,r*2.21,'seal',lit(floor,linger*.38),t*.38);
       sb.axial(x,1.7,z,0,-1,0,1.7,.82,'ray',lit(look.body,.49*linger));
       sb.billboard(x,1.65,z,1.13,'plumb',lit(look.core,.88*linger),.14*(1-open),2.64);
       break;
@@ -143,7 +145,7 @@ export function drawUtilityContact(sb,f) {
   if(f.kind==='sword'){
     const mask=f.frost?'snow':'spark6';
     sb.billboard(x,.93,z,r*(1.36+age*.74),mask,lit(look.core,.79*alpha),angle*.15);
-    sb.decal(x,.162,z,r*(1.35+.9*age),'shock',lit(look.body,.40*alpha),angle);
+    sb.decal(x,.162,z,r*(1.35+.9*age),'shock',lit(playerGroundColor,.58*alpha),angle);
     return;
   }
   if(f.kind==='wand'){
@@ -209,8 +211,10 @@ export function drawUtility(sb,hero,actors,t,time){
   const r=art.radius;
   if(!r)return;
   sb.decal(x,.165,z,r*2.18,'scorch',shade('#141329',.34*fade));
-  sb.decal(x,.173,z,r*2/.82,'ring',lit(look.body,.33*fade));
-  sb.decal(x,.176,z,r*1.92,'rune',lit(look.body,.20*fade),wave*.34);
+  const floor=art.kind==='scales'?playerGroundColor:look.body;
+  if(art.kind==='scales')drawPlayerRim(sb,x,z,r,.78*fade);
+  else sb.decal(x,.173,z,r*2/.82,'ring',lit(floor,.33*fade));
+  sb.decal(x,.176,z,r*1.92,'rune',lit(floor,.20*fade),wave*.34);
   if(art.kind==='scales'){
     // The hanging plumb line marks the center where the field checks distance.
     sb.billboard(x,1.62,z,1.05,'plumb',lit(look.core,.69*fade),.06*Math.sin(wave*3.1),2.73);
@@ -223,7 +227,7 @@ export function drawUtility(sb,hero,actors,t,time){
     for(const foe of actors||[]){
       if(!(foe.utilitySlowedUntil>time)||foe.hp<=0||shown>=8)continue;
       const reach=foe.boss?1.6:1.05;
-      sb.decal(foe.x,.192,foe.z,reach,'halo',lit(look.core,.52*fade),-wave*.83);
+      sb.decal(foe.x,.192,foe.z,reach,'halo',lit(playerGroundColor,.52*fade),-wave*.83);
       sb.billboard(foe.x,foe.boss?.75:.47,foe.z,reach*.56,'plumb',lit(look.body,.53*fade),0,1.52);
       shown++;
     }

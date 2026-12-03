@@ -18,8 +18,8 @@ export function createReactions(room, {effect, cue, hurt}) {
     patches.push(s);
     return s;
   }
-  function announce(type, point, radius, duration, strength, end=point) {
-    effect(type, point.x, point.z, radius, duration, colors[type], {toX:end.x, toZ:end.z, reaction:true});
+  function announce(type, point, radius, duration, strength, side, end=point) {
+    effect(type, point.x, point.z, radius, duration, colors[type], {toX:end.x, toZ:end.z, reaction:true, side});
     cue(type, strength, point);
   }
   function burn(oil, side, power) {
@@ -28,7 +28,7 @@ export function createReactions(room, {effect, cue, hurt}) {
     oil.power = power;
     oil.until = time + 4.5;
     oil.next = time + .24;
-    announce('fire', oil, oil.r * 1.28, .57, .69);
+    announce('fire', oil, oil.r * 1.28, .57, .69, side);
   }
   function steam(water, point, radius) {
     if (water.quiet > time) return;
@@ -76,7 +76,7 @@ export function createReactions(room, {effect, cue, hurt}) {
       const touched = new Set();
       for (const pool of chain) {
         pool.quiet = time + .36;
-        announce('shock', pool, pool.r * 1.25, .45, .75, pool === chain[0] ? point : chain[0]);
+        announce('shock', pool, pool.r * 1.25, .45, .75, side, pool === chain[0] ? point : chain[0]);
         hurt(pool, side, power * 7.6, 'shock', touched);
       }
     }
@@ -103,7 +103,7 @@ export function createReactions(room, {effect, cue, hurt}) {
     step, expose, fuel,
     get fx() {
       return patches.filter(s => s.until > time).map(s => ({
-        type:s.type, x:s.x, z:s.z, radius:s.r, color:colors[s.type], liquid:s.liquid, surfaceAge:time-(s.since??-1),
+        type:s.type, x:s.x, z:s.z, radius:s.r, side:s.type==='fire'?s.side:undefined, color:colors[s.type], liquid:s.liquid, surfaceAge:time-(s.since??-1),
         toX:s.x, toZ:s.z, progress:(time * .63 + Math.abs(s.x * .4)) % 1, persistent:true
       }));
     }

@@ -1,9 +1,10 @@
+import {dangerGroundColor,drawDangerRim,drawPlayerRim} from './ground-cues.js';
 import {packColor, hexColor} from './sprite-batch.js';
 import {TAU, clamp, point} from './fx-shape.js';
 // Enemy telegraphs drawn as light on the floor. Each warning keeps a crisp rim
 // at the exact hit boundary, a painted red floor, a front that fills toward
 // the rim as the strike approaches, and chevrons that show its direction.
-const HOT = '#ff6a54', CORE = '#ff3b3b', PAINT = '#701221', INK = '#1d0308', WHITE = '#ffd9c4';
+const HOT = dangerGroundColor, CORE = '#ed3448', PAINT = '#701221', INK = '#1d0308', WHITE = '#ffd9c4';
 const SEAL = ['#123c3a', '#2f8e83', '#47cdb3', '#9effe6', '#effffb'];
 const BREAKABLE_SEAL = ['#3b1953', '#7547a7', '#b687ff', '#e7aaff', '#fff0ff'];
 const Y = .2;
@@ -51,8 +52,13 @@ function zone(sb, f, t) {
   // The filling front reaches the rim exactly when the blow lands.
   const front = inner+(r-inner)*Math.pow(p, .85);
   sector(sb, x, z, front, Math.max(inner, front - (r-inner)*.38), from, to, lit(HOT, .55*appear), 'slash', steps, Y + .003);
-  rim(sb, x, z, r, from, to, steps, .85*beat*appear);
-  if (inner) rim(sb, x, z, inner, from, to, steps, .79*beat*appear);
+  if (full) {
+    drawDangerRim(sb,x,z,r,beat*appear,Y+.008);
+    if (inner) drawDangerRim(sb,x,z,inner,beat*appear,Y+.008);
+  } else {
+    rim(sb,x,z,r,from,to,steps,.85*beat*appear);
+    if (inner) rim(sb,x,z,inner,from,to,steps,.79*beat*appear);
+  }
   if(f.moving){
     sector(sb,x,z,r,inner,from,to,lit(WHITE,.58),'slash',steps,Y+.008);
   }else if(f.turnArc){
@@ -147,7 +153,7 @@ function seal(sb, f, t) {
   sector(sb, x, z, r - .1, r - .32, start, start + TAU*p, lit(palette[4], .8*appear), 'trail', Math.max(2, Math.ceil(40*p)), Y + .008);
 }
 
-// Delayed blasts (gold for the pilgrim's own, the source color otherwise).
+// Buffs, seals and other non-damaging rings keep their own colors.
 function ring(sb, f) {
   const {x, z} = f, r = Math.max(.15, f.radius || .5), p = clamp(f.progress), color = f.color || '#ffd890';
   sector(sb, x, z, r + .13, r + .02, 0, TAU, paint(INK, .3), 'trail', 28, .155);
@@ -158,12 +164,26 @@ function ring(sb, f) {
 }
 
 export function drawTelegraphs(sb, fx, t) {
-  for (const f of Array.isArray(fx) ? fx : []) {
+  if (!Array.isArray(fx)) return;
+  // Paint enemy boundaries last. Their gaps leave the friendly stroke visible
+  // even when two areas have exactly the same centre and radius.
+  const threats=[];
+  for (const f of fx) {
     if (!Number.isFinite(f.x) || !Number.isFinite(f.z)) continue;
     if (f.interruptible) seal(sb, f, t);
-    else if (f.type === 'dangerZone') zone(sb, f, t);
-    else if (f.type === 'dangerLane') lane(sb, f, t);
-    else if (f.type === 'beam') releasedBeam(sb, f);
-    else if (f.type === 'ring') ring(sb, f);
+    else if (f.type==='ring'||(f.type==='fire'&&f.persistent)) {
+      if(f.side==='enemy') threats.push(f);
+      else if(f.side==='hero') drawPlayerRim(sb,f.x,f.z,f.radius);
+      else ring(sb,f);
+    } else if(f.type==='dangerZone'||f.type==='dangerLane'||f.type==='beam'||f.type==='bossRing') threats.push(f);
+  }
+  for(const f of threats){
+    if(f.type==='dangerZone')zone(sb,f,t);
+    else if(f.type==='dangerLane')lane(sb,f,t);
+    else if(f.type==='beam')releasedBeam(sb,f);
+    else if(f.type==='bossRing'){
+      const radius=f.innerRadius+(f.radius-f.innerRadius)*clamp(f.progress*1.4);
+      drawDangerRim(sb,f.x,f.z,radius);
+    }else drawDangerRim(sb,f.x,f.z,f.radius);
   }
 }

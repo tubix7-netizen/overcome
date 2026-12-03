@@ -2,6 +2,7 @@ import {spawn, stepParticles, drawParticles, clearParticles} from './particles.j
 import {packColor, hexColor} from './sprite-batch.js';
 import {TAU, clamp, sat, palettes, lightPalette, point, strokeShape, strikePhase} from './fx-shape.js';
 import {emitUtility,drawUtility,drawUtilityCast,drawUtilityContact} from './utility-vfx.js';
+import {playerGroundColor, dangerGroundColor, drawPlayerRim, drawDangerRim} from './ground-cues.js';
 // The light layer of combat: energy trails, magic circles, sparks, smoke and
 // flashes. Fight effects are read, never written; per-effect memory lives here.
 const rand = (a, b) => a + Math.random()*(b-a);
@@ -23,6 +24,10 @@ const DREAD = ['#14060c', '#5a1426', '#e0304a', '#ff8a6a', '#ffd9c4'];
 const WAND = ['#23332d', '#477b54', '#8bcc8e', '#d9f4ae', '#f8ffe4'];
 const weaponLight = {sword:GOLD, greatsword:FIRE, bow:CYAN, scales:VIOLET, wand:WAND};
 const chargeRune = {sword:'rune', greatsword:'ring', bow:'halo', scales:'seal', wand:'rune'};
+function groundTint(f, ambient) {
+  if (f.side === 'enemy' || f.hostile) return dangerGroundColor;
+  return f.side === 'hero' ? playerGroundColor : ambient;
+}
 const isFire = f => /^#ff9/i.test(f.color || '') || /^#ff[89a]/i.test(f.color || '') && f.side !== 'enemy';
 
 const memory = new WeakMap();
@@ -108,6 +113,7 @@ function embers(x, y, z, n, o = {}) {
 // Effect lifecycle -----------------------------------------------------------
 function begin(f) {
   const pal = lightPalette(f), x = f.x, z = f.z, r = f.radius || 1, enemy = f.side === 'enemy';
+  const floor = groundTint(f,pal[2]);
   switch (f.type) {
     case 'utilityCast':
     case 'utilityBlock': emitUtility(f,budget); break;
@@ -120,7 +126,7 @@ function begin(f) {
       if ((w > .6 || crit) && crowd > .5) spawn({x, y, z, size:1.5*s, end:2.4*s, sprite:'burst', color:pal[3], k:.6, life:.13, fadeIn:.01, rot:Math.random()*TAU});
       sparks(x, y, z, ((enemy ? 7 : 9) + 12*w + (crit ? 8 : 0))*(.4 + .6*crowd), {angle:f.angle || 0, spread:2.6, speed:[3.5, 9.5],
         up:[1, 4.5], color:pal[4], to:pal[2], size:[.06, .11], k:1.1});
-      if (w > .5 && crowd > .4) ringWave(x, z, .4, 2*s, pal[2], .26, .6);
+      if (w > .5 && crowd > .4) ringWave(x, z, .4, 2*s, floor, .26, .6);
       if (crit) {
         spawn({x, y:y+.05, z, size:2.2, end:1, sprite:'spark8', color:'#fff7df', to:'#ffc35a', k:1.15, life:.26, fadeIn:.01, spin:4});
         flashScreen('#ffd27a', .07);
@@ -132,8 +138,8 @@ function begin(f) {
       if (f.hostile) {
         const P = f.color && /^#ff9/i.test(f.color) ? FIRE : DREAD;
         flare(x, .7, z, Math.min(2.4, r*.9), P, {sprite:'spark8', life:.22, k:.9});
-        ringWave(x, z, r*.3, r*2.3, P[2], .36, 1.1);
-        ringWave(x, z, r*.2, r*1.7, P[3], .26, .7, 'ring');
+        ringWave(x, z, r*.3, r*2.3, dangerGroundColor, .36, 1.1);
+        ringWave(x, z, r*.2, r*1.7, dangerGroundColor, .26, .7, 'ring');
         spawn({x, y:.135, z, size:r*1.9, end:r*2.1, sprite:'scorch', mode:'d', color:'#0d0508', cover:.6, life:1.4, fadeIn:.03, fade:.8, rot:Math.random()*TAU});
         smoke(x, .3, z, 6 + r*2, {color:'#1a0b12', cover:.55, radius:[0, r*.6], size:[.8, 1.3], rise:[.4, 1.4], out:[.6, 2]});
         for (let i = 0; i < 10*budget; i++) {
@@ -145,8 +151,8 @@ function begin(f) {
         break;
       }
       flare(x, .7, z, r*1.3, pal, {sprite:'spark8', life:.2});
-      ringWave(x, z, r*.3, r*2.35, pal[2], .36, 1.1);
-      pool(x, z, r*3, pal[2], .45, .85);
+      ringWave(x, z, r*.3, r*2.35, floor, .36, 1.1);
+      pool(x, z, r*3, floor, .45, .85);
       sparks(x, .5, z, 12 + r*4, {color:pal[4], to:pal[2], speed:[4, 9], up:[1.5, 5]});
       if (pal === FIRE) {
         smoke(x, .4, z, 5, {color:'#3a2626', cover:.42, radius:[0, r*.5], size:[.7, 1.1]});
@@ -170,12 +176,12 @@ function begin(f) {
       if (enemy) break;
       const spin = (f.sweep || 0) >= 6;
       if (spin) {
-        ringWave(x, z, .6, r*2.5, pal[2], .42, 1);
-        ringWave(x, z, .3, r*1.7, pal[4], .3, .7, 'ring');
+        ringWave(x, z, .6, r*2.5, floor, .42, 1);
+        ringWave(x, z, .3, r*1.7, floor, .3, .7, 'ring');
         spawn({x, y:.9, z, size:r*1.4, end:r*2.2, sprite:'burst', color:pal[3], k:.55, life:.18, fadeIn:.01});
         flashScreen(pal[3], .04);
       } else if ((f.charge || 0) >= 2 || f.dash) {
-        ringWave(x, z, .4, r*1.3, pal[2], .25, .8);
+        ringWave(x, z, .4, r*1.3, floor, .25, .8);
       }
       break;
     }
@@ -186,8 +192,8 @@ function begin(f) {
       spawn({x, y, z, size:1.4, end:2.2, sprite:'glow', aspect:.4, color:'#fff2c8', k:.3, life:.55, fadeIn:.08, rot:0});
       spawn({x, y:1.1, z, size:2, end:1, sprite:'cross', color:P[4], to:P[2], k:.55, life:.26, fadeIn:.01, rot:0});
       spawn({x, y:.8, z, size:Math.min(6, r*1.4), end:Math.min(8, r*2), sprite:'sun', color:P[3], to:P[2], k:.24, life:.36, fadeIn:.02, spin:.8});
-      spawn({x, y:.165, z, size:1, end:r*2.15, sprite:'halo', mode:'d', color:P[4], to:P[2], k:.85, life:.55, fadeIn:.02, fade:1.3, spin:1.4});
-      ringWave(x, z, .5, r*2.3, P[2], .4, .9);
+      spawn({x, y:.165, z, size:1, end:r*2.15, sprite:'halo', mode:'d', color:floor, k:.85, life:.55, fadeIn:.02, fade:1.3, spin:1.4});
+      ringWave(x, z, .5, r*2.3, floor, .4, .9);
       spawn({x, y:.05, z, size:1.3, end:.5, sprite:'ray', mode:'r', aspect:4.6, color:P[4], to:P[2], k:.3, life:.45, fadeIn:.02, fade:1.4});
       for (let i = 0; i < 16*budget; i++) {
         // Sunburst lances race out to the edge of the strike and stop there.
@@ -201,7 +207,7 @@ function begin(f) {
     }
     case 'bladeWind': {
       const a = f.angle || 0, fx = Math.sin(a), fz = Math.cos(a);
-      spawn({x:x+fx*2.1, y:.17, z:z+fz*2.1, size:4.2, end:5.6, sprite:'fan', mode:'d', rot:a, color:'#fff2cf', to:'#f0b85c', k:.6, life:.24, fadeIn:.02, fade:1.5});
+      spawn({x:x+fx*2.1, y:.17, z:z+fz*2.1, size:4.2, end:5.6, sprite:'fan', mode:'d', rot:a, color:playerGroundColor, k:.6, life:.24, fadeIn:.02, fade:1.5});
       for (let i = 0; i < 16*budget; i++) {
         const side = rand(-1, 1), speed = rand(5, 10);
         spawn({x:x+fz*side*.8, y:rand(.4, 1.6), z:z-fx*side*.8, vx:-fx*speed+fz*side*3, vy:rand(-.2, .4), vz:-fz*speed-fx*side*3,
@@ -228,8 +234,8 @@ function begin(f) {
     }
     case 'frost': {
       if (f.persistent) break;
-      ringWave(x, z, .4, r*2.3, CYAN[3], .36, 1.1);
-      pool(x, z, r*2.6, CYAN[2], .5, .7);
+      ringWave(x, z, .4, r*2.3, groundTint(f,CYAN[3]), .36, 1.1);
+      pool(x, z, r*2.6, groundTint(f,CYAN[2]), .5, .7);
       flare(x, .7, z, 1.3, CYAN, {sprite:'spark8'});
       for (let i = 0; i < 10*budget; i++) {
         const a = Math.random()*TAU, speed = rand(1, 3.5);
@@ -245,7 +251,7 @@ function begin(f) {
       const target = chain ? [tx, tz] : [x, z];
       flare(target[0], .95, target[1], chain ? 1.25 : 1, VIOLET, {spin:rand(-5, 5), k:chain ? 1.1 : .6});
       sparks(target[0], .9, target[1], chain ? 8 : 6, {color:'#ffffff', to:VIOLET[2], speed:[3, 8], up:[1, 4], size:[.06, .1]});
-      ringWave(target[0], target[1], .3, chain ? 1.6 : r*2, VIOLET[2], .25, .9, 'ring');
+      ringWave(target[0], target[1], .3, chain ? 1.6 : r*2, groundTint(f,VIOLET[2]), .25, .9, 'ring');
       break;
     }
     case 'steam':
@@ -255,14 +261,14 @@ function begin(f) {
       if (f.persistent) break;
       flames(x, z, 14, r, {rise:[2.5, 5]});
       embers(x, .3, z, 10);
-      pool(x, z, r*2.6, FIRE[2], .5, .9);
+      pool(x, z, r*2.6, groundTint(f,FIRE[2]), .5, .9);
       break;
     case 'water':
       if (f.persistent) break;
       sparks(x, .12, z, 7, {sprite:'drop', color:'#c6eaed', to:'#7ab6c2',speed:[.85,2.45],up:[.56,1.36],
         gravity:-8, floor:.078, life:[.20,.38], size:[.045,.086], stretch:.008, k:.58});
-      ringWave(x, z, .28, r*1.76, '#a2d2d7', .48, .38, 'waterRipple', .091);
-      ringWave(x+.06, z-.045, .15, r*1.24, '#8dbfc7', .57, .18, 'waterRipple', .091);
+      ringWave(x, z, .28, r*1.76, groundTint(f,'#a2d2d7'), .48, .38, 'waterRipple', .091);
+      ringWave(x+.06, z-.045, .15, r*1.24, groundTint(f,'#8dbfc7'), .57, .18, 'waterRipple', .091);
       break;
     case 'block':
       spawn({x, y:.95, z, size:1.4, end:1.9, sprite:'hex', color:CYAN[4], to:CYAN[2], k:1.3, life:.22, fadeIn:.01, rot:f.angle || 0});
@@ -297,6 +303,7 @@ function begin(f) {
 
 function frame(f, st, dt) {
   const pal = lightPalette(f), x = f.x, z = f.z, r = f.radius || 1, p = clamp(f.progress);
+  const floor = groundTint(f,pal[2]);
   st.age += dt;
   switch (f.type) {
     case 'slash': {
@@ -330,9 +337,9 @@ function frame(f, st, dt) {
         const big = Math.min(1.6, .55 + r*.32);
         spawn({x, y:.8, z, size:Math.min(5, r*1.9), end:Math.min(7, r*2.8), sprite:'sun', color:pal[3], to:pal[2], k:.45, life:.42, fadeIn:.01, spin:.6});
         flare(x, .9, z, Math.min(2.2, r*.6), pal, {sprite:'spark8', life:.3, spin:2, k:.6});
-        ringWave(x, z, .5, r*2.5, pal[2], .42, 1.1);
-        ringWave(x, z, .2, r*1.6, pal[4], .3, .8, 'ring');
-        pool(x, z, r*2.8, pal[2], .6, .45);
+        ringWave(x, z, .5, r*2.5, floor, .42, 1.1);
+        ringWave(x, z, .2, r*1.6, floor, .3, .8, 'ring');
+        pool(x, z, r*2.8, floor, .6, .45);
         spawn({x, y:.05, z, size:Math.min(1.7, r*.5), end:.5, sprite:'ray', mode:'r', aspect:4.8, color:pal[4], to:pal[2], k:.7, life:.5, fadeIn:.01, fade:1.4});
         for (let i = 0; i < 18*big*budget; i++) {
           // Star sparkles leap from the rim of the blast, not from one hot point.
@@ -354,7 +361,7 @@ function frame(f, st, dt) {
       if (!st.hit) {
         st.hit = true;
         flare(x, .8, z, Math.min(2.2, r*.6), FIRE, {sprite:'spark8', life:.22, k:.8});
-        ringWave(x, z, .3, r*2.4, FIRE[2], .38, 1.05);
+        ringWave(x, z, .3, r*2.4, floor, .38, 1.05);
         spawn({x, y:.135, z, size:r*1.9, end:r*2.1, sprite:'scorch', mode:'d', color:'#140a0a', cover:.55, life:1.6, fadeIn:.05, fade:.8, rot:Math.random()*TAU});
         embers(x, .3, z, 14 + r*4, {speed:[1, 4], up:[3, 7]});
         smoke(x, 1.6, z, 3 + r, {color:'#2d1f1f', cover:.38, radius:[0, r*.4], size:[.8, 1.2], rise:[1, 2]});
@@ -378,7 +385,7 @@ function frame(f, st, dt) {
         if (prev !== undefined && t < prev - .3) {
           const a = j*2.40, d = r*Math.sqrt((j+.5)/count), [tx, , tz] = point(x, 0, z, d, a);
           flare(tx, .5, tz, .8, pal, {life:.14, k:.7});
-          ringWave(tx, tz, .2, 1.4, pal[3], .25, .7, 'ring');
+          ringWave(tx, tz, .2, 1.4, floor, .25, .7, 'ring');
           sparks(tx, .3, tz, 6, {color:pal[4], to:pal[2], speed:[1.5, 4], up:[2, 4.5], size:[.06, .09]});
         }
         st.prev[j] = t;
@@ -398,7 +405,7 @@ function fissureFrame(f, st, dt, pal) {
     st.hit = true;
     const x = f.x, z = f.z;
     flare(x, .6, z, 1.6, FIRE, {sprite:'spark8'});
-    ringWave(x, z, .3, (f.radius || 1.6)*2, FIRE[2], .34, 1.1);
+    ringWave(x, z, .3, (f.radius || 1.6)*2, groundTint(f,FIRE[2]), .34, 1.1);
     spawn({x, y:.135, z, size:2.4, end:2.6, sprite:'scorch', mode:'d', color:'#140a0a', cover:.6, life:1.8, fadeIn:.04, fade:.8, rot:a, aspect:1.3});
     for (let i = 0; i < 9*budget; i++) {
       const side = rand(-1, 1), speed = rand(1.5, 4);
@@ -499,7 +506,7 @@ function heroFx(hero, time, dt) {
   if (c < .04) hero$.tier = 0;
   else if (tier > hero$.tier) {
     hero$.tier = tier;
-    ringWave(hero.x, hero.z, .5, 2.2 + tier*.6, pal[2], .3, .8 + tier*.2);
+    ringWave(hero.x, hero.z, .5, 2.2 + tier*.6, playerGroundColor, .3, .8 + tier*.2);
     flare(hero.x, anchor.y, hero.z, .9 + tier*.45, pal, {sprite:tier === 3 ? 'spark8' : 'spark4', life:.22});
     motes(hero.x, .3, hero.z, 5 + tier*4, {color:pal[4], to:pal[2], radius:[.3, .9], rise:[2, 4]});
     if (tier === 3) flashScreen(pal[3], .05);
@@ -507,14 +514,14 @@ function heroFx(hero, time, dt) {
   if (hero.attackStage === 'strike' && hero$.stage !== 'strike' && hero.strikeCharge >= 2 && !hero.skillPose) {
     const a = hero.angle || 0, fx = Math.sin(a), fz = Math.cos(a), big = hero.strikeCharge === 3;
     spawn({x:hero.x+fx*1.9, y:.17, z:hero.z+fz*1.9, size:big ? 4.2 : 3.3, end:big ? 5.4 : 4.2, sprite:'fan', mode:'d', rot:a,
-      color:'#fff6dc', to:GOLD[2], k:big ? .62 : .45, life:.28, fadeIn:.01, fade:1.4});
+      color:playerGroundColor, k:big ? .62 : .45, life:.28, fadeIn:.01, fade:1.4});
     sparks(hero.x+fx*.9, 1, hero.z+fz*.9, big ? 26 : 14, {angle:a, spread:1.3, color:'#ffffff', to:GOLD[2], speed:[6, 13], up:[.5, 3], size:[.07, .12]});
     flare(hero.x+fx*1.2, 1.05, hero.z+fz*1.2, big ? 1.8 : 1.3, GOLD, {sprite:'flare', rot:0, k:.9});
     if (big) flashScreen('#ffe2a8', .08);
   }
   hero$.stage = hero.attackStage;
   if (hero.skillPose === 1 && hero.skillPose !== hero$.pose && hero.attackStage === 'gather') {
-    spawn({x:hero.x, y:.16, z:hero.z, size:1.2, end:3.2, sprite:'rune', mode:'d', color:pal[3], to:pal[2], k:.65, life:.45, fadeIn:.04, spin:2.5});
+    spawn({x:hero.x, y:.16, z:hero.z, size:1.2, end:3.2, sprite:'rune', mode:'d', color:playerGroundColor, k:.65, life:.45, fadeIn:.04, spin:2.5});
     motes(hero.x, .2, hero.z, 10, {color:pal[4], to:pal[2], radius:[.4, 1.1], rise:[2, 4], life:[.4, .7]});
   }
   hero$.pose = hero.attackStage === 'gather' || hero.attackStage === 'strike' ? hero.skillPose : 0;
@@ -568,7 +575,7 @@ function drawFoes(sb, actors, t) {
     if (wind <= .02) continue;
     const y = (a.role === 'wisp' ? .55 : 1.05)*size, beat = .7 + .3*Math.sin(t*30);
     sb.billboard(a.x, y, a.z, (.6 + .9*wind)*size, 'glow', lit('#c8243a', (.1 + .3*wind)*beat));
-    sb.decal(a.x, .16, a.z, (1 + 1.4*wind)*size, 'ring', lit(DREAD[2], .18 + .3*wind), 0);
+    sb.decal(a.x, .16, a.z, (1 + 1.4*wind)*size, 'ring', lit(dangerGroundColor, .18 + .3*wind), 0);
     // The last instant before the strike flashes like a drawn blade.
     if (wind > .82) sb.billboard(a.x, y + .25*size, a.z, (1 + .7*(wind - .82)/.18)*size, 'spark4', lit(DREAD[3], .6*(wind - .82)/.18), t*2);
   }
@@ -582,7 +589,7 @@ export function stepFx(fx, time, hero, actors = [], quality = 1) {
   const dt = Math.min(.1, Math.max(0, time - last)); last = time;
   const live = new Set();
   for (const f of Array.isArray(fx) ? fx : []) {
-    if (!Number.isFinite(f.x) || !Number.isFinite(f.z)) continue;
+    if (!Number.isFinite(f.x) || !Number.isFinite(f.z) || f.interruptible) continue;
     if (f.shot) { live.add(f.id); trackShot(f, time, dt); continue; }
     if (f.persistent) { persistent(f, dt); continue; }
     let st = memory.get(f);
@@ -744,6 +751,7 @@ function drawShots(sb, time) {
 
 function drawOne(sb, f, t) {
   const pal = lightPalette(f), x = f.x, z = f.z, r = f.radius || 1, p = clamp(f.progress);
+  const floor = groundTint(f,pal[2]);
   switch (f.type) {
     case 'utilityCast':
     case 'utilityBlock': drawUtilityCast(sb,f,t); break;
@@ -755,9 +763,9 @@ function drawOne(sb, f, t) {
       const open = clamp(p*4), close = clamp(1 - after*3.2);
       const k = open*close;
       if (k > .01) {
-        sb.decal(x, .165, z, r*2.35, 'seal', lit(pal[2], .62*k), t*.7);
-        sb.decal(x, .17, z, r*1.35, 'halo', lit(pal[3], .42*k), -t*1.1);
-        sb.decal(x, .15, z, r*2.8, 'glow', lit(pal[2], .16*k), 0);
+        sb.decal(x, .165, z, r*2.35, 'seal', lit(floor, .62*k), t*.7);
+        sb.decal(x, .17, z, r*1.35, 'halo', lit(floor, .42*k), -t*1.1);
+        sb.decal(x, .15, z, r*2.8, 'glow', lit(floor, .16*k), 0);
       }
       if (remaining > 0) {
         const y = .24 + 4.65*clamp(remaining/.72)**1.04, size = .7 + Math.min(1.2, r*.3);
@@ -769,11 +777,13 @@ function drawOne(sb, f, t) {
       break;
     }
     case 'eruption': case 'judgment': {
+      const drawRim=f.side==='enemy'||f.hostile?drawDangerRim:drawPlayerRim;
       if (f.fissure) {
         const remaining = strikePhase(f, .25), hit = clamp(-remaining/(1 - f.strikeAt/f.duration)), lift = Math.sin(Math.PI*hit);
         const a = f.angle || 0, fx = Math.sin(a), fz = Math.cos(a), sx = Math.cos(a), sz = -Math.sin(a);
+        drawRim(sb,x,z,r,.85*(1-hit));
         if (remaining > 0) {
-          sb.decal(x, .16, z, 1.4, 'glow', lit(FIRE[2], .5*(1 - remaining*2)), a, 2.6);
+          sb.decal(x, .16, z, 1.4, 'glow', lit(floor, .5*(1 - remaining*2)), a, 2.6);
           break;
         }
         const pts = [];
@@ -783,23 +793,23 @@ function drawOne(sb, f, t) {
         }
         sb.ribbon(pts, .55 + .4*lift, lit(FIRE[2], 1.3*(.35 + .65*lift)), 'trail', 'flat');
         sb.ribbon(pts, .16 + .12*lift, lit(FIRE[4], 1.4*(.3 + .7*lift)), 'trail', 'flat');
-        sb.decal(x, .15, z, 2.6, 'glow', lit(FIRE[2], .4*lift + .08), a, 4);
+        sb.decal(x, .15, z, 2.6, 'glow', lit(floor, .4*lift + .08), a, 4);
         break;
       }
       const remaining = strikePhase(f, .02);
-      if (remaining > 0) { sb.decal(x, .16, z, r*2.2, 'ring', lit(FIRE[2], .4), 0); break; }
+      if (remaining > 0) { drawRim(sb,x,z,r,.85); break; }
       const phase = clamp(-remaining/Math.max(.05, 1 - p - remaining));
       const lift = Math.sin(Math.PI*Math.min(1, phase*1.1))**.63;
-      sb.decal(x, .15, z, r*3, 'glow', lit(FIRE[2], .42*(1 - phase)), 0);
-      sb.decal(x, .16, z, r*2.2, 'ring', lit(FIRE[3], .4*(1 - phase)), 0);
+      sb.decal(x, .15, z, r*3, 'glow', lit(floor, .24*(1 - phase)), 0);
+      drawRim(sb,x,z,r,.85*(1-phase));
       const h = (3.2 + Math.min(2.2, r*.8))*lift;
       if (h > .1) sb.axial(x, h*.5, z, 0, 1, 0, h*.5, Math.min(1.8, r*.6), 'ray', lit(FIRE[2], .32*(1 - phase*.6)));
       break;
     }
     case 'arrowfall': {
       const count = f.evolved ? 7 : 5, k = clamp(p*6)*clamp((1 - p)*4);
-      sb.decal(x, .165, z, r*2.3, 'halo', lit(pal[2], .55*k), t*.8);
-      sb.decal(x, .15, z, r*2.6, 'glow', lit(pal[2], .14*k), 0);
+      sb.decal(x, .165, z, r*2.3, 'halo', lit(floor, .62*k), t*.8);
+      sb.decal(x, .15, z, r*2.6, 'glow', lit(floor, .14*k), 0);
       for (let j = 0; j < count; j++) {
         const tt = (p*(f.duration || .72)/.24 + .25 + j*.025) % 1, a = j*2.40, d = r*Math.sqrt((j + .5)/count);
         const [tx, , tz] = point(x, 0, z, d, a), y = .14 + 5.1*(1 - tt);
@@ -810,13 +820,14 @@ function drawOne(sb, f, t) {
       break;
     }
     case 'summonSeal': {
+      if (f.interruptible) break;
       const k = clamp(p*6)*clamp((1 - p)*2.5);
-      sb.decal(x, .165, z, r*2.1, 'seal', lit(pal[2], .68*k), t*.9);
-      sb.decal(x, .17, z, r*1.25, 'halo', lit(pal[3], .5*k), -t*1.4);
-      sb.decal(x, .15, z, r*2.6, 'glow', lit(pal[2], .18*k), 0);
+      sb.decal(x, .165, z, r*2.1, 'seal', lit(floor, .68*k), t*.9);
+      sb.decal(x, .17, z, r*1.25, 'halo', lit(floor, .5*k), -t*1.4);
+      sb.decal(x, .15, z, r*2.6, 'glow', lit(floor, .18*k), 0);
       break;
     }
-    case 'burst': sb.decal(x, .15, z, r*2.4, 'glow', lit(f.hostile ? DREAD[2] : pal[2], .45*(1 - p)**1.5), 0); break;
+    case 'burst': sb.decal(x, .15, z, r*2.4, 'glow', lit(floor, .45*(1 - p)**1.5), 0); break;
     case 'radiance': {
       // Eight blades of light lengthen and wheel once around the pilgrim.
       const P = DAWN, grow = 1 - Math.pow(1 - clamp(p*2.2), 3), fade = Math.pow(1 - p, 1.3);
@@ -827,16 +838,16 @@ function drawOne(sb, f, t) {
         sb.plane(cx, y, cz, dx*len*.5, 0, dz*len*.5, px*.46, .12, pz*.46, 'lens', lit(P[2], .7*fade));
         sb.plane(cx, y + .01, cz, dx*len*.47, 0, dz*len*.47, px*.16, .04, pz*.16, 'lens', lit(P[4], .9*fade));
       }
-      sb.decal(x, .15, z, r*2.5, 'glow', lit(P[2], .22*fade), 0);
-      sb.decal(x, .17, z, r*1.25, 'rune', lit(P[3], .45*fade), -t*2.2);
+      sb.decal(x, .15, z, r*2.5, 'glow', lit(floor, .22*fade), 0);
+      sb.decal(x, .17, z, r*1.25, 'rune', lit(floor, .45*fade), -t*2.2);
       break;
     }
     case 'fire': {
       const flicker = .85 + .15*Math.sin(t*17 + x*3) + .08*Math.sin(t*31 + z);
-      sb.decal(x, .15, z, r*2.7, 'glow', lit(FIRE[2], (f.persistent ? .3 : .45*(1 - p))*flicker), 0);
+      sb.decal(x, .15, z, r*2.7, 'glow', lit(groundTint(f,FIRE[2]), (f.persistent ? .3 : .45*(1 - p))*flicker), 0);
       break;
     }
-    case 'frost': if (!f.persistent) sb.decal(x, .15, z, r*2.4, 'glow', lit(CYAN[2], .3*(1 - p)), 0); break;
+    case 'frost': if (!f.persistent) sb.decal(x, .15, z, r*2.4, 'glow', lit(groundTint(f,CYAN[2]), .3*(1 - p)), 0); break;
     case 'sanctuary': sb.decal(x, .16, z, r*2/.82, 'ring', lit('#ffd890', .5), 0); break;
     case 'bladeWind': {
       const a = f.angle || 0;
@@ -868,8 +879,8 @@ function drawHero(sb, hero, t, actors) {
   if (c > .04) {
     const y = .165, pal = weaponLight[hero.weapon] || GOLD;
     const rune = chargeRune[hero.weapon] || 'rune';
-    sb.decal(hero.x, y, hero.z, 1.5 + 1.5*c, rune, lit(pal[2], .2 + .5*c), t*(1 + 2.5*c));
-    sb.decal(hero.x, .15, hero.z, 2.2 + 1.6*c, 'glow', lit(pal[2], .06 + .2*c), 0);
+    sb.decal(hero.x, y, hero.z, 1.5 + 1.5*c, rune, lit(playerGroundColor, .2 + .5*c), t*(1 + 2.5*c));
+    sb.decal(hero.x, .15, hero.z, 2.2 + 1.6*c, 'glow', lit(playerGroundColor, .06 + .2*c), 0);
     if (c > .98) sb.billboard(hero.x, hero.mounted ? 1.8 : 1.15, hero.z, 1.4 + .2*Math.sin(t*14), 'spark4', lit(pal[4], .8), t*1.5);
   }
   if (hero.aegisUntil > last && hero.utility?.kind!=='greatsword') {

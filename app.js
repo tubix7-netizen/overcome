@@ -14,7 +14,7 @@ import {createFight} from './fight.js';
 import {fieldEnemies} from './field-enemies.js';
 import {drawFx,drawTelegraphs,combatLights,shadow,drawLoot,paintMap,mapDestination,stepFx,drawFxSprites,screenFlash,resetFx,resetCombatLights} from './effects.js';
 import {stepAfterimages,drawAfterimages,resetAfterimages} from './afterimage.js';
-import {stepWorldFx,drawWorldSprites} from './world-vfx.js';
+import {stepWorldFx,drawWorldSprites,drawHazardCues} from './world-vfx.js';
 import {introLength,renderIntro} from './cinema.js?v=krv1961';
 import {updateVisionArt} from './vision-art.js';
 import {bellLength,renderThirdBell} from './third-bell.js';
@@ -218,13 +218,14 @@ function manageRecords(ret){
   const records=[1,2,3].map(n=>[n,loadSlot(n)]).filter(([,st])=>st);
   if(!records.length)$('panelBody').textContent='아직 저장된 기록이 없습니다.';
   for(const [n,st] of records)action('기록 '+n,()=>{
-    panel('순례 기록','기록 '+n+'을 지울까요?','이 기록에 담긴 순례와 성전 강화를 영구 삭제합니다.',()=>manageRecords(ret),'danger');
+    panel('순례 기록',n+'번 기록을 지울까요?','이 기록에 담긴 순례와 성전 강화를 영구 삭제합니다.',()=>manageRecords(ret),'danger');
+    const cancel=action('취소',()=>manageRecords(ret),'secondary');
     action('기록 '+n+' 삭제',()=>{
       if(!deleteSlot(n)){toast('이 브라우저에서 기록을 지울 수 없습니다.');return}
       if(n===slot){slot=[1,2,3].find(k=>loadSlot(k))||1;write('wao-active',String(slot))}
       manageRecords(ret);toast('기록 '+n+'을 삭제했습니다.');
     },'danger');
-    action('취소',()=>manageRecords(ret),'secondary');
+    cancel.focus({preventScroll:true});
   },'choice',slotDescription(st));
 }
 function guide(ret){
@@ -1884,7 +1885,12 @@ function redraw(dt){
     drawCoins(g,coins);
     drawFx(g,effects,clock)
   },null,null,
-    {sprites:b=>{drawWorldSprites(b,world,clock,fightTime,scene);drawFxSprites(b,effects,clock,hero,actors);drawTelegraphs(b,effects,clock)},ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns()
+    {sprites:b=>{
+      drawWorldSprites(b,world,clock,scene);
+      drawFxSprites(b,effects,clock,hero,actors);
+      drawTelegraphs(b,effects,clock);
+      drawHazardCues(b,world,fightTime,scene.locked);
+    },ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns()
 }
 function updateDamageFeedback(dt){
   const active=mode==='world'&&!document.hidden&&hero?.hp>0;

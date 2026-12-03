@@ -1201,7 +1201,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         }
         continue;
       }
-      if(!h.omen)continue;
+      if(!h.omen||!locked)continue;
       if(h.omen==='fire_rain'){
         const drop=(t*.74+h.x*.13)%1,py=(1-(drop+1)%1)*1.75+.05;
         renderer.beam(h.x,py,h.z,h.x+.08,py+.23,h.z-.04,.045,'#ec9a5e');

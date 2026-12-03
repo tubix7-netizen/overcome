@@ -1,6 +1,7 @@
 import {spawn} from './particles.js';
 import {packColor, hexColor} from './sprite-batch.js';
 import {TAU, clamp} from './fx-shape.js';
+import {dangerGroundColor, drawDangerRim} from './ground-cues.js';
 // Light for the world between fights: lamp flames, drifting dust, loot beams,
 // door veils, trap warnings, elite auras and the glow
 // on whatever the pilgrim can interact with.
@@ -73,10 +74,10 @@ export function stepWorldFx(world, time, scene = {}) {
       } else if (chance(10)) {
         sparkle(h.x + rand(-.45, .45), rand(.25, .55), h.z + rand(-.45, .45), '#ffe2c0', {sprite:'spark4', size:rand(.18, .3), life:.3, rise:.2, k:.8});
       }
-    } else if (h.omen === 'fire_rain' && chance(5)) {
+    } else if (scene.locked && h.omen === 'fire_rain' && chance(5)) {
       spawn({x:h.x + rand(-.5, .5) + 1.2, y:3.4, z:h.z + rand(-.5, .5) - .5, vx:-2.4, vy:-7, vz:1, life:.5, size:.12, end:.08,
         sprite:'streak', mode:'s', stretch:.06, color:'#ffd690', to:'#ff5a20', k:1.2, floor:.15});
-    } else if (h.omen === 'quake' && chance(2)) {
+    } else if (scene.locked && h.omen === 'quake' && chance(2)) {
       spawn({x:h.x, y:.2, z:h.z, vx:rand(-.4, .4), vy:rand(.3, .8), vz:rand(-.4, .4), life:1, size:.6, end:1.2, sprite:'smoke',
         color:'#8a7c6c', cover:.3, drag:1.6, spin:rand(-1, 1), fadeIn:.1});
     }
@@ -151,28 +152,16 @@ function doors(sb, world, t, locked) {
     }
   }
 }
-function hazards(sb, world, time, t) {
+export function drawHazardCues(sb, world, time, locked) {
   for (const h of world.hazards || []) {
-    if (!h.period) {
-      if (h.omen === 'fire_rain') sb.decal(h.x, .15, h.z, 2.2, 'glow', lit('#ff7a3a', .22 + .08*Math.sin(t*6 + h.x)), 0);
-      continue;
-    }
-    const phase = hazardPhase(h, time);
-    if (phase < .44) continue;
-    const warn = phase < .64, hot = h.type === 'embers';
-    if (warn) {
-      // The trap announces itself: a red square, a pulsing border and a raised sign.
-      const k = clamp((phase - .44)/.2), beat = .6 + .4*Math.sin(t*26);
-      for (const turn of [0, Math.PI/2]) {
-        sb.decal(h.x, .13, h.z, 1.5, 'lane', packColor(.44*.3*k, .07*.3*k, .13*.3*k, .3*k), turn);
-        sb.decal(h.x, .135, h.z, 1.5, 'lane', lit('#ff3b3b', (.25 + .25*k)*beat), turn);
-      }
-      sb.billboard(h.x, 1.25 + .06*Math.sin(t*8), h.z, .62, 'warn', lit('#ff6a3a', (.7 + .3*beat)*Math.min(1, k*3)));
-      sb.billboard(h.x, 1.25, h.z, 1.2, 'glow', lit('#ff4a3a', .2*k));
-    } else {
-      const fade = 1 - clamp((phase - .64)/.36);
-      sb.decal(h.x, .14, h.z, 2.2, 'glow', lit(hot ? '#ff7a2a' : '#ffd0a8', (hot ? .55 : .25)*(.4 + .6*fade)), 0);
-    }
+    // Timed grates keep cycling after a fight. Omen hazards stop with the encounter.
+    const phase = h.period ? hazardPhase(h, time) : 1;
+    if (phase < .44 || (!h.period && !locked)) continue;
+    const warning = phase < .64;
+    const strength = warning ? .42 + .52*clamp((phase - .44)/.20) : 1;
+    sb.decal(h.x, .133, h.z, h.r*2, 'glow', lit(dangerGroundColor, .24*strength));
+    drawDangerRim(sb, h.x, h.z, h.r, strength, .146);
+    if (warning) sb.billboard(h.x, .77, h.z, .43, 'warn', lit(dangerGroundColor, strength));
   }
 }
 function drops(sb, list, t) {
@@ -204,7 +193,7 @@ function auras(sb, actors, t) {
       sb.decal(a.x, .15, a.z, r*5, 'glow', lit('#9b5cff', .2), 0);
     } else if (a.boss) {
       sb.decal(a.x, .15, a.z, r*5.5 + 1, 'glow', paint('#14060c', .35), 0);
-      sb.decal(a.x, .155, a.z, r*4.5 + 1, 'halo', lit('#ff7a5a', .16), -t*.4);
+      sb.decal(a.x, .155, a.z, r*4.5 + 1, 'halo', lit('#d5ad79', .16), -t*.4);
     }
   }
 }
@@ -260,7 +249,7 @@ function liquids(sb,world,fx,t){
   }
 }
 
-export function drawWorldSprites(sb, world, t, time, scene = {}) {
+export function drawWorldSprites(sb, world, t, scene = {}) {
   if (!world) return;
   liquids(sb, world, scene.effects, t);
   for(const {x,z,angle} of world.wrathMarks||[]){
@@ -270,7 +259,6 @@ export function drawWorldSprites(sb, world, t, time, scene = {}) {
   }
   lamps(sb, world, t);
   doors(sb, world, t, scene.locked);
-  hazards(sb, world, time, t);
   drops(sb, scene.drops, t);
   auras(sb, scene.actors, t);
   marks(sb, scene.marks, t);
