@@ -12,12 +12,17 @@ const locationMusic={menu:'refuge',village:'refuge',market:'refuge',camp:'camp',
 const exploreAlt=new Set(['smyrna','thyatira','philadelphia','inner','babylon','spirit']);
 const battleAlt=new Set(['pergamum','sardis','laodicea','babylon','spirit']);
 const finaleRegions=new Set(['inner','babylon','spirit']);
+const packedClip=url=>typeof url==='string'&&url.startsWith('data:application/gzip;base64,');
+const canExpandClips=()=>typeof globalThis.DecompressionStream==='function';
 function trackFor(scene,region){
   const base=locationMusic[scene]||locationMusic.menu;
-  if(scene==='shrine'&&exploreAlt.has(region))return 'explore2';
-  if(base==='battle'&&battleAlt.has(region))return 'battle2';
-  if(base==='boss'&&finaleRegions.has(region))return 'finale';
-  return base;
+  let track=base;
+  if(scene==='shrine'&&exploreAlt.has(region))track='explore2';
+  else if(base==='battle'&&battleAlt.has(region))track='battle2';
+  else if(base==='boss'&&finaleRegions.has(region))track='finale';
+  // The single-file edition retains the original tracks for older browsers.
+  if(packedClip(globalThis.WAO_SFX?.[musicFile(track)])&&!canExpandClips())return base==='camp'?'refuge':base;
+  return track;
 }
 // Newer recordings are mastered hotter, so their levels sit lower to match the original four.
 const musicLevels={refuge:.285,explore:.255,battle:.33,boss:.35,camp:.21,explore2:.17,battle2:.19,finale:.33};
@@ -101,9 +106,14 @@ function pump(){
     const name=loadOrder.shift(),url=fileURL(name),target=ctx;
     requested.delete(name);
     if(!url)continue;
+    const packed=packedClip(url);
+    if(packed&&!canExpandClips()){failures.set(name,Infinity);continue}
     loads.add(name);
     fetch(url).then(response=>{
-      if(response.ok)return response.arrayBuffer();
+      if(response.ok){
+        if(!packed)return response.arrayBuffer();
+        return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      }
       if(response.status===404||response.status===410)failures.set(name,Infinity);
       throw Error('Audio file is unavailable');
     }).then(data=>new Promise((resolve,reject)=>{

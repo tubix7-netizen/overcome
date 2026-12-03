@@ -331,7 +331,7 @@ function marker(c,kind,x,y,r,col,back='#1f333a'){
     line(c,[[0,-.59],[0,.61]],dark,.15);line(c,[[-.33,-.08],[.33,-.08]],dark,.15);
   }else if(kind==='ephesus'||kind==='pergamum'||kind==='entry'||kind==='gate'){
     pointPath(c,[[-.90,.75],[-.90,-.15],[-.48,-.68],[0,-.91],[.48,-.68],[.90,-.15],[.90,.75],[.39,.75],[.39,-.15],[0,-.41],[-.39,-.15],[-.39,.75]],col,dark,.13);
-  }else if(kind==='rest'){
+  }else if(kind==='rest'||kind==='villageRest'){
     line(c,[[0,.82],[0,-.69]],col,.37);pointPath(c,[[0,-.95],[.84,-.02],[.41,.02],[.75,.34],[-.75,.34],[-.41,.02],[-.84,-.02]],col,dark,.11);
   }else if(kind==='seal'){
     pointPath(c,[[0,-1.03],[.92,0],[0,1.03],[-.92,0]],col,dark,.16);
@@ -347,9 +347,15 @@ function marker(c,kind,x,y,r,col,back='#1f333a'){
     line(c,[[-.49,.66],[.35,-.27]],col,.33);line(c,[[-.16,-.66],[.79,.15]],col,.44);
   }else if(kind==='resident'){
     pointPath(c,[[-.9,-.68],[.9,-.68],[.9,.31],[-.12,.31],[-.64,.81],[-.58,.31],[-.9,.31]],col,dark,.15);
-  }else if(kind==='journal'){
+  }else if(kind==='journal'||kind==='prophecyBook'){
     pointPath(c,[[-1,-.64],[-.12,-.54],[0,-.37],[.12,-.54],[1,-.64],[1,.49],[.11,.60],[0,.75],[-.12,.60],[-1,.49]],col,dark,.16);
     line(c,[[0,-.35],[0,.51]],dark,.11);
+  }else if(kind==='villageSupply'){
+    pointPath(c,[[-.29,-.96],[.29,-.96],[.29,-.39],[.68,-.05],[.68,.64],[.38,.86],[-.38,.86],[-.68,.64],[-.68,-.05],[-.29,-.39]],col,dark,.14);
+    line(c,[[-.58,.29],[.58,.29]],dark,.17);
+  }else if(kind==='villageProvision'){
+    line(c,[[-.82,.65],[.82,.65]],col,.25);
+    line(c,[[0,-.91],[0,.65]],col,.26);line(c,[[-.48,-.38],[.48,-.38]],col,.25);
   }else if(kind==='training'){
     line(c,[[-.54,.60],[.63,-.69]],col,.29);line(c,[[-.54,-.56],[.59,.64]],col,.29);
     line(c,[[-.74,.17],[-.14,.74]],col,.17);line(c,[[.14,.74],[.69,.20]],col,.17);
@@ -433,7 +439,8 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
   }
   // The large map has room for words: name the services and where each door leads.
   if(w>=230){
-    const names={guide:'길잡이',forge:'대장간',training:'수련장',journal:'기록',shop:'교역소',workshop:'공방',rest:'쉼터'};
+    const names={guide:'길잡이',forge:'대장간',training:'수련장',journal:'기록',shop:'교역소',workshop:'공방',rest:'쉼터',
+      villageRest:'쉼터',villageSupply:'물약 보급',villageProvision:'기도 제단',prophecyBook:'예언서'};
     const tags=[];
     for(const o of world.objects||[]){
       const name=names[o.service]||names[o.type];
@@ -445,8 +452,19 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
       if(name&&!(typeof d.target==='number'&&['순례길','다음 방'].includes(name)))tags.push([pt(d.x-d.dx*.9,d.z-d.dz*.9),name,'#bfe6da']);
     }
     c.save();c.font='600 11px system-ui,sans-serif';c.textAlign='center';c.textBaseline='bottom';c.lineJoin='round';
+    const placed=[];
     for(const [[x,y],name,col] of tags){
-      const half=c.measureText(name).width/2+3,tx=Math.min(left+w-half,Math.max(left+half,x)),ty=Math.max(top+13,y-r*1.3);
+      const half=c.measureText(name).width/2+3,tx=Math.min(left+w-half,Math.max(left+half,x));
+      const baseline=Math.max(top+13,y-r*1.3);
+      let ty=baseline;
+      if(village){
+        const slot=[0,-12,12,-24,24,-36,36].map(d=>baseline+d).find(candidate=>
+          candidate>=top+13&&candidate<=top+h-3&&
+          placed.every(p=>Math.abs(tx-p.x)>half+p.half||Math.abs(candidate-p.y)>=13));
+        if(slot!==undefined)ty=slot;
+        placed.push({x:tx,y:ty,half});
+        if(Math.abs(ty-baseline)>=12)line(c,[[x,y-r],[tx,ty<baseline?ty+2:ty-12]],'#ceb87c80',.65);
+      }
       c.lineWidth=3;c.strokeStyle='#0d171ddd';c.strokeText(name,tx,ty);c.fillStyle=col;c.fillText(name,tx,ty);
     }
     c.restore();

@@ -26,7 +26,7 @@ import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
 import {buildCardHint,recommendedBuild} from './build-guide.js';
-import {chargeName,skillCost} from './combat-builds.js';
+import {chargeName,maxMana,skillCost} from './combat-builds.js';
 import {skillCooldownSeconds} from './gear-builds.js';
 import {showInventory,showSkillReference} from './inventory-menu.js';
 import {showChestView,stopChestView} from './sealed-chest.js';
@@ -35,6 +35,9 @@ import {spawnEnemyLoot,queueBrokenPropLoot,groundLootObjects,claimGroundLoot,cel
 import {showBazaar,showCamp,showPilgrimEvent,showWorkshop,showHunt} from './pilgrimage-market.js';
 import {commissionHunt,huntOptions,huntTarget} from './hunt.js';
 import {campBenefits,campProgress,campWarmth,roomRandom,stepCamp} from './pilgrimage-economy.js';
+import {villageStations,villagePrayer,villageServiceOptions,prepareInVillage} from './village-care.js';
+import {showProphecyBook,showVillageService} from './village-services.js';
+import {canWriteProphecy,deleteProphecy,maxProphecies,prophecyEntries,restoreProphecy,writeProphecy} from './prophecy.js';
 import {saddleLore,sourceNote,trophyLore} from './item-lore.js';
 import {encounterDetails} from './encounters.js';
 import {CAMPAIGN,CHURCH_IDS,pilgrimBuild,weaponLabels,horseNames,EVOLUTION} from './campaign.js?v=krv1961';
@@ -90,7 +93,11 @@ const keys=new Set(),held=new Map();let joy=[0,0],joyAnchor=null,joyWidth=0;
 const r=()=>s.run, here=()=>r().map?.rooms.find(q=>q.id===r().map.current);
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const visible=(id,yes)=>{$(id).hidden=!yes};
-function save(){if(!saveSlot(slot,s))toast('저장 공간을 사용할 수 없습니다. 현재 탭의 기록으로 계속합니다.')}
+function save(){
+  const stored=saveSlot(slot,s);
+  if(!stored)toast('저장 공간을 사용할 수 없습니다. 현재 탭의 기록으로 계속합니다.');
+  return stored;
+}
 function toast(t,sec=3){
   const node=$('toast');
   if(!node.hidden&&node.textContent===t)return;
@@ -434,7 +441,9 @@ function resumeSlot(){
 }
 function heroStats(){
   const gear=gearStats(s),fruit=r().fruitPower||{},build=pilgrimBuild(s.pilgrim?.gender);
-  return {...growthHero(s),...gear,fruit,items:r().items||[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
+  const growth=growthHero(s),prayer=place==='church'&&!practice&&r().phase==='combat'?villagePrayer(r()):null;
+  return {...growth,...gear,fruit,items:r().items||[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
+    damageMultiplier:growth.damageMultiplier*(prayer?.damageMultiplier??1),incomingDamageMultiplier:prayer?.incomingDamageMultiplier??1,
     churchBlessingCount:churchBlessings(s).length,
     aspect:r().aspects?.[r().weapon]||'origin',modifications:r().modifications||[],vows:r().vows||{},tribulation:r().tribulation||0,
     attackBonus:r().attackBonus+gear.attackBonus+build.attack,maxHp:r().maxHp,mountUnlocked:!!r().celestialSaddle,
@@ -591,12 +600,14 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   const ambushKind=ambush?'elite':'normal';
   const combatKind=q.event?.status==='active'?ambushKind:q.cleared||q.kind==='event'?'safe':target==='captain'?'elite':q.kind;
   scene(w,'church',combatKind,d?safePoint(w,d,a,2.05):position?safePoint(w,position):w.spawn,a);
+  const prayer=sim.locked?villagePrayer(r()):null;
   if(sim.locked)firstGuide(q.kind==='boss'?'boss':'combat');
   else if(q.hiddenMission?.active&&w.sideMission)firstGuide('mission-'+w.sideMission.id);
   delete q.combo;delete q.lastKillTime;
   if(fromGate){const {entry,letter,letterReference}=CAMPAIGN[church];announce(entry,letter,8,{reference:letterReference})}
   else if(target)toast(target==='captain'?'수색 의뢰 · 수색대장을 처치하세요.':'수색 의뢰 · 표식이 있는 방을 정화하세요.',3);
   else if(q.omen&&!q.cleared){const omen=OMENS[q.omen];if(omen)toast(omen.name+' · '+omen.description,3)}
+  else if(prayer)toast(prayer.label+' · 이 전투방 동안 적용',2.6);
   if(q.kind==='boss'&&!q.cleared){
     const {speaker,line,opening}=confrontations[church];
     bossShot=4.8;sound('horn');announce(speaker,line,2.2,{hero:'alert',other:opening});
@@ -1065,6 +1076,68 @@ function handleMissionStation(object){
   else{sound('interact');toast(result,2.6)}
 }
 
+function villageService(station,receipt=''){
+  if(place!=='village'||practice||!sim)return;
+  const {kind,title}=station,run=r(),tone='village-'+kind;
+  run.hp=hero.hp;
+  const resources={mana:hero.mana,maxMana:maxMana(hero)},prayer=villagePrayer(run);
+  const stats=kind==='rest'?[{label:'마나',value:Math.ceil(hero.mana)+' / '+resources.maxMana}]:
+    kind==='supplies'?[{label:'보유 골드',value:run.gold},{label:'기름병',value:potionCount(run,'heal')},
+      {label:'포도주 부대',value:potionCount(run,'ward')}]:[{label:'준비한 기도',value:prayer?.label||'아직 없음'}];
+  panel('순례자의 마을',title,'',returnWorld,tone);
+  showVillageService($('panelBody'),{kind,hp:run.hp,maxHp:run.maxHp,stats,receipt,
+    options:villageServiceOptions(run,kind,resources),onChoose(id){
+      if(mode!=='panel'||$('panel').dataset.tone!==tone||place!=='village'||run!==r())return;
+      const result=prepareInVillage(run,kind,id,resources);
+      if(!result)return;
+      unlockSound();sound(kind==='supplies'&&id!=='relief'?'buy':'gift');
+      if(kind==='rest'){hero.hp=run.hp;hero.mana=run.mana}
+      save();villageService(station,result);
+    }});
+}
+
+function prophecyLocation(church,roomKind,phase){
+  if(church)return churchNames[church]+(rooms[roomKind]?' · '+rooms[roomKind]:'');
+  return phase==='defeat'?'쓰러진 시점':'순례자의 마을';
+}
+function prophecyProgress(churches,finals,clearedRooms){
+  return '교회 '+churches+' / 7'+(finals?' · 마지막 순례 '+finals+' / 3':'')+
+    (clearedRooms?' · 지나온 방 '+clearedRooms+'곳':'');
+}
+function prophecyBook(goBack=returnWorld,receipt=''){
+  const state=s,run=r();
+  const atBook=()=>s===state&&mode==='panel'&&$('panel').dataset.tone==='prophecy';
+  const mayRecord=()=>!practice&&!!sim&&!sim.locked&&!pendingPickup&&!transitionAction&&canWriteProphecy(state);
+  const entries=prophecyEntries(state).map(entry=>({...entry,weaponLabel:names[entry.weapon],
+    location:prophecyLocation(entry.church,entry.roomKind,entry.phase),
+    progress:prophecyProgress(entry.churches,entry.finals,entry.clearedRooms)}));
+  const current={name:pilgrimName(state),weapon:run.weapon,weaponLabel:names[run.weapon],level:run.level,
+    location:prophecyLocation(run.church,here()?.kind,run.phase),
+    progress:prophecyProgress(run.clearedChurches.length,run.clearedFinals.length,run.map?.rooms.filter(room=>room.cleared).length)};
+  const recordReason=!mayRecord()?'마을이나 정화한 방에서 지금을 기록할 수 있습니다.':
+    entries.length>=maxProphecies?'책이 가득 찼습니다. 기록 한 장을 지우면 새 시점을 적을 수 있습니다.':'';
+  panel('내 순례의 기록','예언서','',goBack,'prophecy');
+  showProphecyBook($('panelBody'),{checkpoints:entries,current,capacity:maxProphecies,canRecord:!recordReason,recordReason,receipt,
+    onRecord(){
+      if(!atBook()||!mayRecord())return;
+      recordBroken();run.hp=hero.hp;rememberCombatResources();
+      if(!writeProphecy(state))return;
+      unlockSound();sound('gift');
+      prophecyBook(goBack,save()?'지금의 순례를 기록했습니다.':'이 탭에 지금의 순례를 기록했습니다.');
+    },
+    onRestore(id){
+      if(!atBook()||!restoreProphecy(state,id))return;
+      unlockSound();applyStartingGrowth(state);ensureGear(state);
+      const stored=save();resumeSlot();sound('travel');
+      if(stored)toast('예언서에 적힌 시점으로 돌아왔습니다.',3);
+    },
+    onDelete(id){
+      if(!atBook()||!deleteProphecy(state,id))return;
+      unlockSound();sound('interact');
+      prophecyBook(goBack,save()?'선택한 기록을 지웠습니다.':'이 탭에서 선택한 기록을 지웠습니다.');
+    }});
+}
+
 function nearbyAction(o){
   if(!o)return;
   if(fieldDrop(o)){pickupField(o);return}
@@ -1091,6 +1164,8 @@ function nearbyAction(o){
   }
   if(o.type==='forge'){forge();return}
   if(o.type==='journal'){journal();return}
+  if(o.type==='prophecyBook'&&place==='village'){prophecyBook();return}
+  if(place==='village'&&Object.hasOwn(villageStations,o.type)){villageService(villageStations[o.type]);return}
   if(o.type==='shop'||o.type==='workshop'){trade(o.type);return}
   if(o.type==='training'){trainingStart();return}
   if(o.type==='event'||o.type==='event-trigger'){
@@ -1638,7 +1713,9 @@ function defeat(){
   }
   const note=document.createElement('p');note.className='rise-note';note.textContent='간직한 약속은 다음 여정에도 함께합니다.';
   $('panelBody').append(verse,ledger,note);
-  action('다시 일어나 걷기',restart);
+  const hasRecord=prophecyEntries(s).length>0;
+  if(hasRecord)action('예언서에서 돌아가기',()=>prophecyBook(defeat));
+  action('다시 일어나 걷기',restart,hasRecord?'secondary':'primary');
 }
 function returnWorld(){display('world');visible('caption',false);captionEnd=0;captionNext=null;lastHud=0;prev=performance.now()}
 function pause(){if(mode==='world')pauseScreen()}
@@ -1666,6 +1743,7 @@ function pauseScreen(){
   action('설정',()=>settings(pauseScreen),'secondary');
   action('게임 방법',()=>guide(pauseScreen),'secondary');
   action('기술과 빌드',()=>skillReference(pauseScreen),'secondary');
+  if(!practice&&!sim.locked&&!pendingPickup&&canWriteProphecy(s))action('예언서',()=>prophecyBook(pauseScreen),'secondary');
   if(place==='church'&&!practice)action('쉼터로 돌아가기',()=>confirmAbandon(pauseScreen),'secondary');
   if(practice)action('수련 마치기',goVillage,'secondary');
   action('타이틀로',()=>{if(!practice){recordBroken();if(!sim?.locked)rememberCombatResources();save()}startTitle()},'secondary');
@@ -1749,7 +1827,8 @@ function updateSigns(width,height){
     const signRange=p.type==='antipasClue'?3.5:p.type==='missionStation'&&!p.index?2.5:range;
     if((gate&&locked)||d>signRange){if(!node.hidden)node.hidden=true;continue}
     const chest=isChest(p),isLoot=physicalDrop(p);
-    const pt=gl.project(p.x,gate?2.85:p.type==='resident'?2.48:chest?(p.type==='treasure'?1.2:1):isLoot?.92:1.9,p.z);
+    const height=p.signHeight??(gate?2.85:p.type==='resident'?2.48:chest?(p.type==='treasure'?1.2:1):isLoot?.92:1.9);
+    const pt=gl.project(p.x,height,p.z);
     const offscreen=pt.x<36||pt.x>width-36||pt.y<44||pt.y>height-45;
     if(node.hidden!==offscreen)node.hidden=offscreen;
     if(chest){const disabled=d>1.7||doorGrace>0||!controlsAvailable();if(node.disabled!==disabled)node.disabled=disabled}
@@ -1920,6 +1999,8 @@ function contextualPickup(){
 }
 function actionName(object){
   if(object.type==='missionStation')return object.action;
+  if(object.type==='prophecyBook')return '책 펼치기';
+  if(Object.hasOwn(villageStations,object.type))return villageStations[object.type].action;
   if(object.target!==undefined){
     if(object.target==='village')return '쉼터로';
     return object.sealed?'봉인 확인':'문 열기';

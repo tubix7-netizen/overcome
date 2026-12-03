@@ -5,6 +5,7 @@ import {encounterDetails} from './encounters.js';
 import {churchDesigns,buildChurch,animateChurch} from './church-environment.js';
 import {churchCourt,paveCourt,encloseCourt,solidSegment} from './church-geometry.js';
 import {antipasPalette,carveWitnessTablet,buildWitnessRefuge} from './antipas-geometry.js';
+import {buildVillagePrep} from './village-prep.js';
 
 const PALETTES = {
   village: {floor:'#647a58',tile:'#9b947d',edge:'#3b4c45',stone:'#c2ac88',shade:'#68755c',metal:'#aa8852',accent:'#367770',roof:'#85564a',glow:'#ffd5a0'},
@@ -740,6 +741,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     g.box(2.1,.44,-5.85,.95,.88,.77,p.shade);g.box(2.1,.94,-5.85,1.20,.12,.88,p.metal);
     g.box(2.05,1.04,-5.85,.79,.09,.59,'#e0c99f');rect(2.1,-5.85,.9,.75);
     objects.push({x:2.15,z:-4.88,type:'journal',label:'여정 기록'});
+    buildVillagePrep(g,{objects,folk,rect});
     const tx=7.15,tz=.45;
     g.taper(tx,.055,tz,1.58,1.58,.11,p.edge,12);g.taper(tx,.12,tz,1.43,1.43,.07,'#aa8e70',12);
     g.beam(tx,.14,tz,tx,2.01,tz,.11,'#74593f');g.beam(tx-.63,1.49,tz,tx+.63,1.49,tz,.13,'#8d7252');

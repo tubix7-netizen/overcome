@@ -486,7 +486,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const ward=hero.potionWardUntil>time?potions.ward.damageScale:1;
     const shelter=activeUtility('wand');
     const sheltered=shelter&&dist(shelter,hero)<=shelter.radius;
-    const incoming=points*(1-clamp(hero.defense||0,0,.85))*ward;
+    const incoming=points*(1-clamp(hero.defense||0,0,.85))*ward*(hero.incomingDamageMultiplier??1);
     const damage=Math.max(1,Math.round(incoming*(sheltered?1-shelter.defense:1)));
     if(sheltered&&Math.round(incoming)>damage)
       flourish('utilityContact',hero,1.05,shelter.color,.35,{kind:'wand',angle,mounted:hero.mounted});

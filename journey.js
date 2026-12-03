@@ -9,6 +9,7 @@ import {roomRandom} from './pilgrimage-economy.js';
 import {recordHuntClear,sanitizeHunt} from './hunt.js';
 import {antipasComplete} from './antipas-record.js';
 import { awardAmbush, chooseEncounter, committedEncounterChoice, encounterDetails, encounterIds, encounterOptions } from './encounters.js';
+import {normalizeProphecies} from './prophecy.js';
 export { PROMISES };
 
 const hpGifts = {second_life:12,fruit:10,crown:15,white_robe:12,pillar:18,new_person:15};
@@ -393,6 +394,7 @@ export function clearRoom(state, remainingHp) {
   room.cleared = true;
   run.map.checkpoint = room.id;
   run.battleWins++;
+  delete run.villagePrayer;
   if (room.event?.status==='active') {
     room.eventResult=awardAmbush(run,room);
     const gear=encounterDetails(room.event.id)?.ambush?.gear;
@@ -630,7 +632,7 @@ export function normalizeState(raw) {
     if (run.phase==='combat') {run.map.current=run.map.checkpoint;run.phase='map';}
     retireAntipas(state);
     if (run.phase==='reward' && !run.map.rooms.some(q=>q.id===run.map.current&&q.kind==='boss'&&q.cleared)) return null;
-    run.visitingVillage=false;
+    run.visitingVillage=old.phase==='map'&&old.visitingVillage===true&&run.map.current===run.map.checkpoint&&currentRoom(run)?.cleared===true;
     // Old saves have no entry inventory. Protect what was already saved on migration.
     if(!record(run.entryLoadout)){
       run.entryLoadout=JSON.parse(JSON.stringify({...run,entryLoadout:undefined,map:null,church:null,phase:'hub'}));
@@ -642,6 +644,9 @@ export function normalizeState(raw) {
     run.entryLoadout.pilgrimBuild=old.entryLoadout?.pilgrimBuild;
     applyBuildHealth(run.entryLoadout,state.pilgrim?.gender);
   }
+  const prophecies=normalizeProphecies(raw.prophecies,normalizeState);
+  if(prophecies.length)state.prophecies=prophecies;
+  else delete state.prophecies;
   return state;
 }
 
@@ -649,12 +654,14 @@ export function saveSlot(slot, state) {
   const key = slotKeys.get(slot);
   if (!key) return false;
   // Serialize a checkpoint, never a fight without its actors and timers.
-  const saved = JSON.parse(JSON.stringify(state));
-  if (saved.run.phase === 'combat') {
-    const room=currentRoom(saved.run);
+  let saved=state;
+  if (state.run.phase === 'combat') {
+    const run=JSON.parse(JSON.stringify(state.run));
+    const room=currentRoom(run);
     if (room.event?.status==='active') room.event.status='ready';
-    saved.run.map.current = saved.run.map.checkpoint;
-    saved.run.phase = 'map';
+    run.map.current=run.map.checkpoint;
+    run.phase='map';
+    saved={...state,run};
   }
   const json = JSON.stringify(saved);
   sessionSlots.set(key, json);

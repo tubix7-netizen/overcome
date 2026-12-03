@@ -1,0 +1,127 @@
+#panel[data-tone="village-rest"]{--panel-accent:#f0ae84;--panel-back:#30231f}
+#panel[data-tone="village-supplies"]{--panel-accent:#9bd4cb;--panel-back:#203237}
+#panel[data-tone="village-provisions"]{--panel-accent:#ebcb88;--panel-back:#363026}
+#panel[data-tone="prophecy"]{--panel-accent:#e5c38c;--panel-back:#242a3a}
+#panel:is([data-tone="village-rest"],[data-tone="village-supplies"],[data-tone="village-provisions"],[data-tone="prophecy"]) .panel-frame{
+  width:min(874px,100%);border-color:color-mix(in srgb,var(--panel-accent) 43%,#26292e)
+}
+#panel:is([data-tone="village-rest"],[data-tone="village-supplies"],[data-tone="village-provisions"],[data-tone="prophecy"]) .panel-card{
+  padding:clamp(9px,2.6cqh,22px) clamp(12px,3.3cqw,35px);
+  background:radial-gradient(ellipse at 20% -30%,color-mix(in srgb,var(--panel-accent) 22%,transparent),transparent 63%),
+    linear-gradient(150deg,var(--panel-back),#181b23 85%);
+}
+#panel:is([data-tone="village-rest"],[data-tone="village-supplies"],[data-tone="village-provisions"],[data-tone="prophecy"]) #panelTitle{
+  margin:1px 0 8px;padding-bottom:5px;font:750 clamp(22px,5.9cqh,34px)/1.18 var(--serif);
+  background:linear-gradient(90deg,var(--panel-accent),transparent) left bottom/86px 1px no-repeat;
+}
+.village-service,.prophecy-book{display:grid;gap:7px;white-space:normal}
+.village-service{--service-tone:#f0ae84;--service-shade:#4a3028}
+.village-service[data-service="supplies"]{--service-tone:#a6d9cb;--service-shade:#29484a}
+.village-service[data-service="provisions"]{--service-tone:#f2cf8c;--service-shade:#54442e}
+.village-service-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.05fr);gap:clamp(6px,1.8cqw,16px)}
+.village-service-side{
+  display:grid;align-content:center;gap:clamp(7px,2cqh,14px);min-width:0;padding:clamp(7px,1.9cqh,16px);
+  border:1px solid color-mix(in srgb,var(--service-tone) 46%,#32343d);border-radius:6px;
+  background:radial-gradient(ellipse at 50% 17%,var(--service-shade),#24242a 75%);box-shadow:inset 0 0 0 2px #12131b72;
+}
+.village-service-seal{display:grid;justify-items:center;align-items:center;min-height:clamp(46px,16.5cqh,106px)}
+.village-service-seal>.reward-icon{
+  width:clamp(41px,14cqh,86px);height:clamp(41px,14cqh,86px);padding:clamp(8px,2.6cqh,18px);border-radius:50%;
+  color:var(--service-tone);border:1px solid color-mix(in srgb,var(--service-tone) 55%,#33313a);
+  background:radial-gradient(var(--service-shade),#27262c 78%);box-shadow:0 0 19px color-mix(in srgb,var(--service-tone) 12%,transparent),inset 0 0 0 2px #17191c70;
+}
+.village-service-seal .bazaar-illustration{display:block;width:100%;height:auto;max-width:260px;border-radius:5px}
+.village-service-health{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px;align-items:center;color:#f5cfad;font-size:clamp(11px,3cqh,15px);font-weight:700}
+.village-service-health .reward-icon{width:16px;height:16px;color:#f2a282}
+.village-service-health progress{
+  grid-column:1/-1;appearance:none;width:100%;height:8px;border:0;border-radius:8px;background:#1c1920;color:#ed9e79;overflow:hidden
+}
+.village-service-health progress::-webkit-progress-bar{background:#1c1920}
+.village-service-health progress::-webkit-progress-value{background:linear-gradient(90deg,#c76063,#f4ba88);border-radius:8px}
+.village-service-health progress::-moz-progress-bar{background:linear-gradient(90deg,#c76063,#f4ba88);border-radius:8px}
+.village-service-stats,.prophecy-details{display:grid;gap:3px;margin:0;min-width:0}
+.village-service-stats>div,.prophecy-details>div{display:flex;justify-content:space-between;align-items:baseline;gap:7px;padding-block:2px;border-top:1px solid #c4bca631}
+.village-service-stats dt,.prophecy-details dt{flex:none;color:#c4c8c7;font-size:clamp(10px,2.8cqh,13px)}
+.village-service-stats dd,.prophecy-details dd{margin:0;color:#fff0d6;text-align:right;font-size:clamp(12px,3.3cqh,15px);font-weight:700;overflow-wrap:anywhere}
+.village-service-options{display:grid;align-content:center;gap:clamp(5px,1.55cqh,9px);min-width:0}
+.village-service-options:has(>:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
+.village-service-option{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:clamp(5px,1.35cqw,12px);
+  min-height:clamp(47px,13cqh,72px);padding:clamp(5px,1.4cqh,9px);text-align:left;border-radius:6px;letter-spacing:0;
+  color:#fff2d9;border:1px solid color-mix(in srgb,var(--service-tone) 45%,#343743);
+  background:linear-gradient(125deg,color-mix(in srgb,var(--service-shade) 78%,#242b33),#242631);
+}
+.village-service-option:enabled:is(:hover,:focus-visible){border-color:var(--service-tone);background:linear-gradient(125deg,color-mix(in srgb,var(--service-tone) 24%,#3b3734),#2e3037)}
+.village-service-option:disabled{opacity:.61}
+.village-option-icon{display:grid;place-items:center;width:clamp(28px,8.7cqh,43px);aspect-ratio:1;color:var(--service-tone);background:#1d222b;border:1px solid #d2b58e56;border-radius:5px}
+.village-option-icon .reward-icon{width:72%;height:72%}
+.village-option-copy{display:grid;min-width:0;gap:1px}
+#panelBody .village-option-copy strong{color:#fff1d7;font:760 clamp(13px,3.6cqh,18px)/1.2 var(--sans)}
+.village-option-copy small{color:#ddd7c8;font-size:clamp(11px,2.85cqh,14px);line-height:1.27;word-break:keep-all}
+.village-option-price{color:var(--service-tone);font-size:clamp(11px,2.9cqh,14px);font-weight:720;white-space:nowrap}
+.village-service-options:has(>:nth-child(4)) .village-option-price{grid-column:2;justify-self:start}
+#panelBody :is(.village-service-notice,.prophecy-notice){margin:0;padding:3px 7px;border-left:2px solid var(--panel-accent);color:#f3d6a8;background:#211e27;font-size:clamp(11px,2.85cqh,14px);line-height:1.28}
+#panelBody :is(.village-service-empty,.prophecy-empty){margin:0;padding:9px;color:#ddd2c2;font-size:clamp(11px,3cqh,14px);line-height:1.3}
+
+.prophecy-toolbar{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:clamp(5px,1.5cqw,13px);padding:5px 7px;
+  background:radial-gradient(ellipse at 0% 50%,#78593f54,transparent 62%),linear-gradient(120deg,#393440,#292c3c);
+  border:1px solid #aa865d91;border-radius:5px 5px 3px 3px;
+}
+.prophecy-mark,.prophecy-entry-icon{display:grid;place-items:center;width:clamp(27px,9.5cqh,48px);aspect-ratio:1;color:#efcd94;background:#262536;border:1px solid #e0b77e6e;border-radius:4px}
+.prophecy-mark svg{width:67%;height:67%;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.prophecy-current,.prophecy-entry-copy{display:grid;gap:1px;min-width:0;line-height:1.22}
+#panelBody :is(.prophecy-current,.prophecy-entry-copy) strong{font-size:clamp(12px,3.2cqh,15px);color:#fff0d5}
+.prophecy-current small,.prophecy-entry-copy small{font-size:clamp(10px,2.6cqh,13px);color:#dcd1be;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prophecy-capacity{color:#eed3a6;font-size:clamp(11px,2.85cqh,14px);font-variant-numeric:tabular-nums;white-space:nowrap}
+.prophecy-book button:not(.prophecy-entry){
+  min-height:34px;padding:4px 9px;border:1px solid #9d8065;border-radius:4px;letter-spacing:0;color:#f3e5d3;
+  background:linear-gradient(#454253,#323346);font:710 clamp(11px,3cqh,14px)/1.25 var(--sans);white-space:nowrap;
+}
+.prophecy-book button:not(.prophecy-entry):enabled:is(:hover,:focus-visible){border-color:#ffe0aa;filter:brightness(1.17)}
+.prophecy-book button:disabled{opacity:.52}
+.prophecy-book :is(button.prophecy-record,button.prophecy-restore){border-color:#f3cd92;background:linear-gradient(#f1d6a4,#c89b64);color:#281b20}
+.prophecy-book button.prophecy-confirm{border-color:#c88372;background:linear-gradient(#834d49,#664149);color:#fff2d9}
+.prophecy-spread{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:7px}
+.prophecy-index,.prophecy-preview{min-width:0;padding:6px;border:1px solid #ac866e75;border-radius:5px;background:linear-gradient(125deg,#322d3e,#232736)}
+.prophecy-preview{display:flex;flex-direction:column;gap:6px;padding:clamp(7px,1.85cqh,13px);background:radial-gradient(ellipse at 90% 5%,#66524442,transparent 76%),#292c3a}
+.prophecy-entries{display:grid;gap:4px}
+.prophecy-entry{
+  display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"icon name" "icon time";align-items:center;
+  gap:2px 6px;width:100%;padding:4px 5px;border:1px solid #a594786c;border-radius:4px;
+  background:linear-gradient(120deg,#383449,#2b2e3f);color:#fbedd8;text-align:left;letter-spacing:0;
+}
+.prophecy-entry:is([aria-pressed="true"],:hover){border-color:#f9d29b;background:linear-gradient(116deg,#534539,#383746)}
+.prophecy-entry[aria-pressed="true"]{box-shadow:inset 2px 0 #f7d197}
+.prophecy-entry-icon{grid-area:icon;width:clamp(28px,8.2cqh,42px)}
+.prophecy-entry-icon .reward-icon{width:73%;height:73%}
+.prophecy-entry-copy{grid-area:name}
+.prophecy-entry-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prophecy-entry-stamp{grid-area:time;display:flex;align-items:center;min-width:0;line-height:1.12}
+.prophecy-date{color:#cfc2b1;font-size:clamp(10px,2.6cqh,13px);font-variant-numeric:tabular-nums}
+.prophecy-pager{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:5px;color:#e7cfa9;font-size:clamp(11px,2.85cqh,13px);font-variant-numeric:tabular-nums}
+.prophecy-book button.prophecy-page{width:34px;min-height:26px;padding:0;font-size:19px;line-height:1}
+.prophecy-preview-title{display:grid;gap:2px;padding:0 0 4px}
+.prophecy-preview-title h3{margin:0;color:#fff0d6;font:750 clamp(14px,3.65cqh,19px)/1.21 var(--serif);word-break:keep-all;overflow-wrap:anywhere}
+.prophecy-preview-title time:empty{display:none}
+.prophecy-actions{display:flex;justify-content:flex-end;align-items:end;gap:4px;margin-top:auto;flex-wrap:wrap}
+#panelBody .prophecy-warning{margin:0;padding:6px;border-left:2px solid #e2957b;color:#ffdfca;background:#663e4358;font-size:clamp(12px,3.1cqh,15px);line-height:1.4;word-break:keep-all}
+
+@container (max-height:365px){
+  #panel:is([data-tone="village-rest"],[data-tone="village-supplies"],[data-tone="village-provisions"],[data-tone="prophecy"]) .panel-card{padding-block:7px}
+  #panel:is([data-tone="village-rest"],[data-tone="village-supplies"],[data-tone="village-provisions"],[data-tone="prophecy"]) #panelTitle{font-size:clamp(19px,5.7cqh,24px);margin-bottom:4px;padding-bottom:3px}
+  #panel:is([data-tone="village-rest"],[data-tone="village-supplies"],[data-tone="village-provisions"],[data-tone="prophecy"]) .first-guide{margin-bottom:4px;padding-block:3px}
+  .prophecy-book,.prophecy-preview{gap:4px}
+  .prophecy-toolbar,.prophecy-entry{padding-block:3px}
+  .prophecy-index,.prophecy-preview{padding:4px}
+  .prophecy-entry-copy small{display:none}
+  .prophecy-preview-title{padding-bottom:1px}
+  .prophecy-details>div{padding-block:1px}
+}
+@container (max-width:500px){
+  .village-service-layout{grid-template-columns:minmax(0,.8fr) minmax(0,2fr)}
+  .village-service-option{padding-inline:5px;gap:4px}
+  .prophecy-spread{gap:4px}
+  .prophecy-toolbar{gap:4px}
+  .prophecy-book button:not(.prophecy-entry){padding-inline:5px}
+}
