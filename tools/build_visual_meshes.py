@@ -156,23 +156,6 @@ profile_mesh("guardianPlate", [
     (.621, .052, .010, .190)
 ], 16, plate_contour, subdivide=True)
 
-def brazier_contour(x, y, z, angle, _row):
-    # Broad flutes disappear at the plain rings around the rim and foot.
-    fluting = 1 + .05 * math.cos(angle * 12) * math.sin(math.pi * min(1, y / .72)) ** 2
-    return x * fluting, y, z * fluting
-
-
-profile_mesh("templeBrazier", [
-    (.018, .411, .411, 0), (.054, .472, .472, 0), (.085, .457, .457, 0),
-    (.107, .401, .401, 0), (.143, .346, .346, 0), (.186, .255, .255, 0),
-    (.245, .179, .179, 0), (.317, .147, .147, 0), (.385, .156, .156, 0),
-    (.436, .207, .207, 0), (.474, .274, .274, 0), (.530, .312, .312, 0),
-    (.595, .360, .360, 0), (.655, .442, .442, 0), (.688, .498, .498, 0),
-    (.722, .502, .502, 0), (.748, .476, .476, 0), (.752, .423, .423, 0),
-    (.710, .391, .391, 0), (.617, .294, .294, 0), (.575, .198, .198, 0),
-    (.570, .028, .028, 0)
-], 28, brazier_contour)
-
 HAIR_PROFILE = [
     (.260,.135,.139,-.054), (.285,.156,.151,-.042), (.320,.166,.162,-.035),
     (.362,.172,.164,-.026), (.413,.173,.163,-.025), (.457,.157,.151,-.027),
@@ -547,6 +530,85 @@ profile_mesh("vaultStone", VAULT_ROWS, 16, arch_contour)
 bake_parts("roofCourse", [
     timber(i*.251, .0, 0, .244,.064,1.02,.020) for i in (-1.5,-.5,.5,1.5)
 ])
+
+def octagon_contour(x,y,z,angle,_row):
+    flat = math.cos(math.pi/8)/math.cos(angle % (math.pi/4) - math.pi/8)
+    return x*flat,y,z*flat
+
+
+profile_mesh("brazierPlinth", [
+    (.018,.310,.310,0), (.042,.329,.329,0), (.092,.328,.328,0),
+    (.12,.309,.309,0), (.145,.284,.284,0), (.184,.281,.281,0),
+    (.206,.250,.250,0), (.218,.203,.203,0),
+], 16, octagon_contour)
+
+
+def cast_bowl_contour(x,y,z,angle,_row):
+    flute = 1 + .036*math.cos(12*angle)*math.sin(math.pi*max(0,min(1,(y-.26)/.49)))**2
+    return x*flute,y,z*flute
+
+
+profile_mesh("castOilBowl", [
+    (.197,.132,.132,0), (.223,.194,.194,0), (.250,.196,.196,0),
+    (.285,.147,.147,0), (.322,.117,.117,0), (.387,.127,.127,0),
+    (.435,.180,.180,0), (.480,.248,.248,0), (.535,.314,.314,0),
+    (.599,.380,.380,0), (.664,.443,.443,0), (.711,.478,.478,0),
+    (.728,.496,.496,0), (.751,.495,.495,0), (.763,.477,.477,0),
+    (.756,.449,.449,0), (.734,.442,.442,0), (.700,.415,.415,0),
+    (.639,.355,.355,0), (.584,.291,.291,0), (.556,.180,.180,0),
+    (.552,.020,.020,0),
+], 24, cast_bowl_contour)
+
+
+def forge_brazier_handle():
+    points = []
+    segments, ring = 22, 8
+    for i in range(segments):
+        turn = TAU*i/segments
+        uy,uz = math.sin(turn),math.cos(turn)
+        cy,cz = .634+.119*uy,.442+.113*uz
+        thickness = .018+.007*max(0,-uy)
+        for j in range(ring):
+            across = TAU*j/ring
+            radius = math.sin(across)*thickness
+            points.append((math.cos(across)*thickness,cy+uy*radius,cz+uz*radius))
+    faces = []
+    for i in range(segments):
+        for j in range(ring):
+            a,b = i*ring+j,i*ring+(j+1)%ring
+            c,d = ((i+1)%segments)*ring+(j+1)%ring,((i+1)%segments)*ring+j
+            faces.append((a,d,c,b))
+    bake_surface("brazierHandle",points,faces)
+
+
+forge_brazier_handle()
+
+
+def bake_ivy():
+    points, faces = [], []
+    # Five lobes and a raised central vein make a shallow, curved leaf.
+    perimeter = [(0,1),(-.27,.67),(-.60,.69),(-.50,.38),(-.84,.27),
+                 (-.52,.04),(-.48,-.38),(-.18,-.42),(0,-.25),(.18,-.42),
+                 (.48,-.38),(.52,.04),(.84,.27),(.50,.38),(.60,.69),(.27,.67)]
+    for i in range(22):
+        y = i*.061
+        stem = -.21*math.sin(i*.20) + .063*math.sin(i*.71)
+        x = stem + (.12+.029*(i%3))*(-1 if i%2 else 1)
+        size = .092+(i%4)*.009
+        direction = -.77 if i%2 else .69
+        co, si = math.cos(direction),math.sin(direction)
+        z = .009+.026*(i%3)
+        first = len(points)
+        points.append((x,y+.016,z+.031))
+        for u,v in perimeter:
+            points.append((x+size*(u*co-v*si),y+size*(u*si+v*co),z+.012*(1-abs(u))))
+        for j in range(len(perimeter)):
+            faces.append((first,first+1+j,first+1+(j+1)%len(perimeter)))
+    bake_surface("chapelIvy",points,faces)
+
+
+bake_ivy()
+
 
 def cypress_contour(x, y, z, angle, row):
     bulges = 1 + .107 * math.cos(5 * angle + row * .53)

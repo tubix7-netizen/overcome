@@ -334,6 +334,33 @@ void main(){
   }
   return {attributes,sprites,glowSprites,beginGlow,finishGlow};
 }
+let stoneSurfaceImage;
+function createStoneSurface(gl){
+  const texture=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,texture);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([128,128,128,255]));
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.activeTexture(gl.TEXTURE0);
+  if(!stoneSurfaceImage){
+    stoneSurfaceImage=new Image();
+    stoneSurfaceImage.src=globalThis.WAO_MATERIALS?.stone||new URL('./assets/materials/stone-surface.webp',import.meta.url).href;
+  }
+  let ready=false;
+  return ()=>{
+    if(!ready&&stoneSurfaceImage.naturalWidth){
+      gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,texture);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,stoneSurfaceImage);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.BROWSER_DEFAULT_WEBGL);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+      gl.activeTexture(gl.TEXTURE0);ready=true;
+    }
+    return ready;
+  };
+}
+
 export function createRenderer(canvas){
   const gl=canvas.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'});if(!gl)throw Error('3D 그래픽을 시작하지 못했습니다. WebGL을 지원하는 브라우저에서 열어 주세요.');
   const program=gl.createProgram();
@@ -350,6 +377,8 @@ void main(){
 }`],[gl.FRAGMENT_SHADER,`precision highp float;
 varying vec3 color,world; varying vec4 surface; varying vec2 ndc;
 uniform float material,setting,seconds,pavement;
+uniform sampler2D stoneSurface;
+uniform bool stoneReady;
 uniform vec2 follow;
 uniform vec3 eye,specDirection;
 uniform vec4 effectLamp[${shockLightLimit}];
@@ -388,12 +417,23 @@ void main(){
   float leather=step(2.5,finish)*(1.-step(3.5,finish));
   float skin=step(3.5,finish)*(1.-step(4.5,finish));
   float stone=step(4.5,finish);
+  float mineralColor=.5;
+  if(stoneReady && material>.5 && setting>.5){
+    if(n.y>.62 && world.y>-.15 && world.y<.115){
+      vec3 detail=texture2D(stoneSurface,world.xz*.72).rgb;
+      n=normalize(n+vec3((detail.r-.5)*1.02,0.,(detail.g-.5)*1.02));
+      mineralColor=detail.b;
+    }else if(stone>.5){
+      vec2 projection=abs(n.x)>abs(n.z)?world.zy:world.xy;
+      mineralColor=texture2D(stoneSurface,projection*.88).b;
+    }
+  }
   float facing=dot(n,vec3(-.49,.79,.37));
   float key=max(0.,facing);
   float sky=.5+.5*n.y;
   vec3 indirect=mix(vec3(.48,.41,.36),vec3(.57,.67,.77),sky);
   // Key light and cool sky fill recover volume on cheeks and cloth folds.
-  vec3 c=color*(indirect+vec3(.54,.47,.39)*key);
+  vec3 c=color*(indirect+vec3(.54,.47,.39)*key)*(1.+.79*(mineralColor-.5));
   float angleToView=1.-clamp(dot(n,eye),0.,1.);
   float grazing=angleToView*angleToView;
   if(finish>.5){
@@ -548,6 +588,9 @@ void main(){
   gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(col);gl.enableVertexAttribArray(normal);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   const material=gl.getUniformLocation(program,'material'),setting=gl.getUniformLocation(program,'setting'),seconds=gl.getUniformLocation(program,'seconds');
   const pavement=gl.getUniformLocation(program,'pavement');
+  const stoneReady=gl.getUniformLocation(program,'stoneReady');
+  gl.uniform1i(gl.getUniformLocation(program,'stoneSurface'),2);
+  const prepareStoneSurface=createStoneSurface(gl);
   const follow=gl.getUniformLocation(program,'follow'),lamps=gl.getUniformLocation(program,'lamps[0]');
   const lampPower=gl.getUniformLocation(program,'lampPower[0]'),lampCount=gl.getUniformLocation(program,'lampCount'),eyeUniform=gl.getUniformLocation(program,'eye');
   const specUniform=gl.getUniformLocation(program,'specDirection'),inkWidth=gl.getUniformLocation(program,'inkWidth');
@@ -652,6 +695,7 @@ void main(){
     const eye=cam.direction||[.58,1.06,1],forward=norm(...eye),right=norm(...cross([0,1,0],forward)),up=cross(forward,right);
     const center=[cam.x||0,cam.y||0,cam.z||0],sy=2/(cam.size||13),sx=sy*h/w;
     const now=performance.now()/1000;
+    gl.uniform1i(stoneReady,prepareStoneSurface()?1:0);
     gl.uniform1f(pavement,cam.pavement||0);gl.uniform2f(follow,center[0],center[2]);gl.uniform3f(eyeUniform,...forward);
     gl.uniform3f(specUniform,...norm(forward[0]-.49,forward[1]+.79,forward[2]+.37));
     uploadEffects(cam.effectLights,center);

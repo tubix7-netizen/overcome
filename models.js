@@ -411,18 +411,85 @@ const fieldOutfits={
   gilded_guard:{base:'warden',cloth:'#8d6554',gold:'#edc66d'},
   abyss_lantern:{base:'wisp',cloth:'#544a87',gold:'#dbc7fc'}
 };
+function wispSurface(profile,contour){
+  const sections=12,points=[],indices=[];
+  for(const ring of profile)for(let i=0;i<sections;i++){
+    points.push(contour(ring,i*TAU/sections));
+  }
+  const normals=points.map((p,k)=>{
+    const i=k%sections, row=k-i, last=points.length-sections;
+    const before=points[row+(i+sections-1)%sections], after=points[row+(i+1)%sections];
+    const low=points[Math.max(0,row-sections)+i], high=points[Math.min(last,row+sections)+i];
+    const [u,v,w]=after.map((n,j)=>n-before[j]),[x,y,z]=high.map((n,j)=>n-low[j]);
+    return [v*z-w*y,w*x-u*z,u*y-v*x];
+  });
+  for(let k=0;k<points.length-sections;k++){
+    const next=k%sections===sections-1?k-sections+1:k+1;
+    indices.push(k,next,k+sections,next,next+sections,k+sections);
+  }
+  return {positions:Float32Array.from(points.flat()),normals:Float32Array.from(normals.flat()),
+    indices:Uint16Array.from(indices)};
+}
+const wispCup=wispSurface([
+  [-.24,.008],[-.23,.044],[-.18,.071],[-.15,.110],[-.11,.155],[-.061,.183],
+  [-.028,.188],[-.012,.173],[-.027,.145],[-.063,.130],[-.086,.089],[-.087,.009]
+],([y,r],turn)=>{
+  const flute=r*(1+.047*Math.cos(6*turn));
+  return [flute*Math.sin(turn),y,flute*Math.cos(turn)*.89];
+});
+const wispFin=wispSurface([
+  [.047,-.068,.061,.018,.016],[.110,-.059,.044,.056,.027],[.192,-.024,.027,.093,.033],
+  [.286,.022,-.006,.105,.033],[.379,.087,-.054,.089,.023],[.462,.163,-.102,.065,.015],
+  [.519,.231,-.126,.035,.012],[.553,.291,-.129,.004,.004]
+],([x,y,z,width,depth],turn)=>[x,y-width*Math.sin(turn),z+depth*Math.cos(turn)]);
+const wispFlame=wispSurface([
+  [-.043,.012,.010],[-.031,.068,.058],[.010,.097,.084],[.067,.113,.093],
+  [.128,.091,.077],[.175,.054,.056],[.214,.029,.032],[.256,.003,.004]
+],([y,width,depth],turn)=>{
+  const tip=Math.max(0,y/.256);
+  return [width*Math.sin(turn)+.058*tip**2,y,depth*Math.cos(turn)-.055*tip**2];
+});
+
+function lanternWisp(g,a,t,variant){
+  const abyss=!!variant, phase=t*(abyss?5:7)+(a.id||0), wind=clamp(a.windup);
+  const bob=(abyss?.60:.43)+(abyss?.041:.080)*Math.sin(phase);
+  const patina=a.hit?'#d1aa74':a.tint||variant?.cloth||'#506170';
+  const copper=variant?.gold||'#b8875a';
+  const core=wind>.05?'#ffd19a':abyss?'#dbc2ff':'#d1e7ed';
+  const mist=wind>.05?'#b35a55':abyss?'#8d68b6':'#678bab';
+  const flare=.93+.073*Math.sin(phase*1.17);
+  node(g,0,bob,0,()=>{
+    if(abyss)g.scale(1.24,1.11,1.16);
+    g.mesh(wispCup.positions,wispCup.normals,wispCup.indices,patina,'metal');
+    g.taper(0,-.029,0,.183,.190,.019,copper,18);
+    g.taper(0,-.162,0,.087,.085,.022,copper,14);
+    // Two nested tongues leave the curved tip visible when the cast rises.
+    node(g,0,.023+wind*.043,.008,()=>{
+      g.scale(flare,.97+wind*.42,flare);
+      g.mesh(wispFlame.positions,wispFlame.normals,wispFlame.indices,mist,'cloth');
+      node(g,-.009,.014,.056,()=>{
+        g.scale(.64,.73,.62);
+        g.mesh(wispFlame.positions,wispFlame.normals,wispFlame.indices,core,'cloth');
+      });
+    },0,phase*.17,.10*Math.sin(phase));
+    for(const side of [-1,1]){
+      node(g,side*.025,-.014,-.015,()=>{
+        g.scale(side,1,1);
+        g.mesh(wispFin.positions,wispFin.normals,wispFin.indices,patina,'metal');
+        for(const [x,y,z] of [[.148,-.01,.080],[.251,.040,.060],[.346,.106,.019]]){
+          g.ball(x,y,z,.020,.025,.016,copper);
+        }
+        g.beam(.149,-.012,.074,.268,.053,.046,.012,copper);
+        g.beam(.268,.053,.046,.391,.139,-.012,.009,copper);
+      },-.06+wind*.17,-side*(.12+wind*.23),side*(.10*Math.sin(phase+side)+wind*.14));
+    }
+  },.048*Math.sin(t*2.7),.10*Math.sin(phase*.52),.06*Math.sin(phase*.60));
+}
 function fieldEnemy(g,a,t,outfit){
   const {base,weapon,cloth,gold}=outfit;
   const tint=a.tint||cloth,breath=.035*Math.sin(t*7+(a.id||0)),wind=clamp(a.windup);
   if(base==='wisp'){
-    const y=.61+breath;
-    g.taper(0,y,0,.25,.04,.40,tint,6);
-    g.taper(0,y+.20,0,.22,.04,.34,gold,5);
-    for(const s of [-1,1]){
-      g.tri([s*.10,y,0,s*.73,y+.32+breath,-.18,s*.38,y-.20,-.10],'#4a4c7c');
-      g.beam(s*.13,y+.02,.012,s*.73,y+.32+breath,-.18,.023,gold);
-    }
-    g.ball(0,y+.075,.15,.082,.113,.047,wind?'#ffcf9a':'#d5f4ff');
+    lanternWisp(g,a,t,outfit);
     return;
   }
   const costume={...a,role:base,weapon:weapon||a.weapon,tint};
@@ -495,14 +562,8 @@ function drawActor(g,a,t){
     if(a.modelScale&&a.modelScale!==1)g.scale(a.modelScale,a.modelScale,a.modelScale);
     if(a.wrath&&!a.boss)wrathGrowth(g,a,t);
     if(Object.hasOwn(fieldOutfits,a.role))fieldEnemy(g,a,t,fieldOutfits[a.role]);
-    else if(a.role==='wisp'){
-      const bob=.39+.095*Math.sin(t*7+a.id);
-      const flare=.12*Math.sin(t*8+a.id);
-      g.taper(0,bob,0,.22,.08,.39,a.hit?'#fff2b5':a.tint||'#637997',6);
-      g.taper(0,bob+.24,0,.13,.013,.26,'#9ab6bc',5);
-      for(const side of [-1,1])g.tri([side*.10,bob,0,side*.54,bob+.26+flare,-.16,side*.28,bob-.08,-.12],'#787bac');
-      g.box(0,bob+.055,.132,.14,.06,.03,a.windup?'#ffac7c':'#c2edf4');
-    }else if(a.role==='shade')drawSpectralHound(g,a,t);
+    else if(a.role==='wisp')lanternWisp(g,a,t);
+    else if(a.role==='shade')drawSpectralHound(g,a,t);
     else if(a.role==='warden')drawStoneGuard(g,a,t);
     else if(a.role==='antipas')antipas(g,a,t);
     else if(a.role==='hero'&&a.mounted)drawMountedAdventurer(g,a,t);

@@ -1,5 +1,7 @@
 // Each district is described from its own north wall to its south entrance.
 // X/Z remain in actor units; the largest room expands the gaps between objects.
+import {vaultStone} from './visual-meshes.js';
+
 const TAU=Math.PI*2;
 export const churchDesigns={
   ephesus:{size:[10.4,9.5],sections:[[-1,-.40,.40],[-.72,-.40,.40],[-.72,-.76,.76],[-.43,-.76,.76],[-.43,-1,1],[.35,-1,1],[.64,-.82,.82],[1,-.56,.56]],build:theatre},
@@ -25,6 +27,45 @@ function ring(g,x,y,z,r,width,color,start=0,end=TAU,n=32){
     wallPiece(g,x+Math.sin(a)*r,z+Math.cos(a)*r,x+Math.sin(b)*r,z+Math.cos(b)*r,width,.018,y,color);
   }
 }
+function marbleSeat(g,x,z,u,v,h,tier,index,p){
+  const length=Math.hypot(u-x,v-z);
+  g.push();g.translate((x+u)/2,0,(z+v)/2);g.rotateY(Math.atan2(u-x,v-z));
+  g.box(0,h*.47,0,.67,h*.94,length,p.shade);
+  g.box(0,h-.205,0,.705,.080,length-.02,p.tile);
+  g.box(0,h-.098,0,.729,.086,length-.013,p.shade);
+  g.box(0,h+.014,0,.740,.112,length-.022,index%3===0||tier===2?p.stone:'#a1ad9e');
+  for(const sign of [-1,1]){
+    g.box(sign*.366,h-.128,0,.026,.048,length-.030,p.stone);
+    g.box(sign*.342,h*.46,0,.021,h*.75,length-.040,index%4===1?p.tile:p.shade);
+  }
+  g.pop();
+}
+
+function bronzeStand(g,p,hot){
+  g.taper(0,.102,0,.97,.91,.204,p.shade,12);
+  g.taper(0,.243,0,.91,.73,.116,p.stone,12);
+  g.taper(0,.33,0,.55,.46,.073,p.metal,16);
+  g.taper(0,.495,0,.34,.182,.258,'#675740',16);
+  g.taper(0,1.50,0,.172,.116,1.90,'#ad8d60',16);
+  for(const y of [.66,1.12,1.78,2.35])g.taper(0,y,0,.190-y*.022,.183-y*.022,.078,p.metal,18);
+  for(let i=-3;i<=3;i++){
+    const reach=i*.403,y=2.75-Math.abs(i)*.17;
+    if(i){
+      const shoulder=1.08+Math.abs(i)*.13;
+      g.beam(0,shoulder,0,reach*.61,y-.76,0,.083,'#73583d');
+      g.beam(reach*.61,y-.76,0,reach*.95,y-.51,0,.081,p.metal);
+      g.beam(reach*.95,y-.51,0,reach,y-.17,0,.070,'#a9884f');
+      g.ball(reach*.62,y-.73,.02,.102,.093,.099,p.metal);
+    }
+    for(const [height,bottom,top,depth,tone] of [
+      [-.204,.134,.170,.082,'#7f6543'],[-.094,.168,.251,.156,p.metal],[-.022,.24,.24,.054,'#c1a16a'],[.010,.18,.17,.027,p.edge]
+    ])g.taper(reach,y+height,0,bottom,top,depth,tone,14);
+    if(hot&&i!==0)continue;
+    g.taper(reach,y+.230,0,.162,.012,.454,hot?'#eda162':'#e5b879',12);
+    g.ball(reach-.022,y+.151,.032,.074,.136,.058,'#fff0c3');
+  }
+}
+
 function crest(g,x,z,h,p,hot){
   g.taper(x,h-.08,z,.24,.43,.20,p.metal,8);
   g.taper(x,h+.27,z,.29,.015,.62,hot?'#ff875a':p.glow,6);
@@ -67,15 +108,22 @@ function theatre({g,p,wrath,pair,stagger}){
         if(j===4)continue;
         const a=1.177+j*.437,b=a+.434;
         const x=Math.sin(a)*radius,z=Math.cos(a)*radius,u=Math.sin(b)*radius,v=Math.cos(b)*radius;
-        wallPiece(g,x,z,u,v,.69,h,h/2,p.shade);
-        wallPiece(g,x,z,u,v,.72,.11,h+.04,tier===2?p.stone:'#a2ada1');
+        marbleSeat(g,x,z,u,v,h,tier,j,p);
         solid.line(x,z,u,v,.34);
       }
     }
     ring(g,0,.027,0,1.02,.09,p.metal);
+    ring(g,0,.026,0,.936,.046,p.tile);
     for(let i=0;i<8;i++){
       const a=i*TAU/8;
       g.tri([[0,.038,0],[.79*Math.sin(a),.038,.79*Math.cos(a)],[.35*Math.sin(a+.4),.038,.35*Math.cos(a+.4)]],p.accent);
+    }
+    const field=wrath?'#7f4e46':'#b9aba0';
+    for(let i=0;i<24;i++){
+      const a=i*TAU/24,x=Math.sin(a)*.898,z=Math.cos(a)*.898;
+      g.push();g.translate(x,.038,z);g.rotateY(a+TAU*.125);
+      g.box(0,0,0,.069,.010,.069,i%3===0?field:p.tile);
+      g.pop();
     }
     // Brass strings on inlaid stone mark the orchestra's center.
     const surface=.052,tone=wrath?'#6a4d58':'#bda176';
@@ -85,17 +133,9 @@ function theatre({g,p,wrath,pair,stagger}){
     for(const x of [-.20,0,.20])wallPiece(g,x,-.28,x,.14,.035,.014,surface,p.stone);
   });
   pair(.51,.40,solid=>{
-    g.taper(0,.14,0,.98,.83,.28,p.stone,8);solid.disk(0,0,.94);
+    solid.disk(0,0,.94);
     solid.motion(0,0,2.93,'wick');
-    g.taper(0,.44,0,.67,.29,.37,p.metal,8);
-    g.taper(0,1.51,0,.18,.12,1.92,'#b18b50',8);
-    for(let i=-3;i<=3;i++){
-      const width=i*.38,h=2.73-Math.abs(i)*.17;
-      g.beam(0,1.02+Math.abs(i)*.13,0,width,h-.52,0,.075,p.metal);
-      g.beam(width,h-.52,0,width,h-.16,0,.074,p.metal);
-      if(wrath&&i!==0)g.taper(width,h-.08,0,.19,.28,.18,'#3a322f',8);
-      else crest(g,width,0,h,p,wrath);
-    }
+    bronzeStand(g,p,wrath);
   });
 }
 
@@ -248,18 +288,36 @@ function rampart({g,p,wrath,pair,stagger}){
 function thresholds({g,p,wrath,site,pair,stagger}){
   // Separate footings keep the opening underneath each lintel walkable.
   function portal(solid,span,h,broken){
+    const spring=h*.802;
     for(const side of [-1,1]){
       const x=side*span;
       g.box(x,.14,0,.76,.28,.95,p.edge);solid.box(x,0,.76,.95);
-      g.box(x,h*.43,0,.44,h*.74,.55,p.stone);
-      g.box(x,h*.46,.29,.20,h*.56,.042,p.roof);
-      g.box(x,h*.80,0,.68,.19,.79,p.metal);
-      const peakX=broken&&side>0?.45:0,peakY=broken&&side>0?h*.95:h*1.27;
-      g.beam(x,h*.83,0,peakX,peakY,0,.205,p.stone);
-      g.beam(x,h*.78,.27,peakX,peakY-.14,.27,.07,p.metal);
+      g.box(x,.314,0,.64,.105,.77,p.stone);
+      for(let row=0;row<5;row++){
+        const step=(spring-.48)/5;
+        g.box(x,.375+(row+.5)*step,0,.48,step-.015,.59,row%3===0?p.tile:p.stone);
+      }
+      for(const face of [-1,1]){
+        g.box(x,h*.435,face*.300,.276,h*.486,.051,p.shade);
+        g.box(x,h*.435,face*.332,.18,h*.431,.034,p.accent);
+        for(const y of [.298,.563])g.box(x,h*y,face*.352,.14,.036,.028,p.metal);
+      }
+      g.box(x,spring-.128,0,.59,.093,.72,p.tile);
+      g.box(x,spring-.039,0,.66,.091,.80,p.stone);
+      g.box(x,spring+.021,0,.69,.048,.83,p.metal);
     }
+    const scale=span/1.182;
+    g.push();g.translate(0,spring,0);g.scale(scale,scale,1.09);
+    for(let k=0;k<13;k++){
+      if(broken&&(k===3||k===4))continue;
+      g.push();g.rotateZ(Math.PI*(k+.5)/13);
+      g.mesh(vaultStone.positions,vaultStone.normals,vaultStone.indices,k===6?p.metal:k%3===0?p.tile:p.stone,'stone');
+      g.pop();
+    }
+    g.pop();
+    g.ball(0,spring+span*1.015,.323,.141,.121,.053,p.shade);
+    g.ball(0,spring+span*1.015,.362,.099,.090,.042,wrath?'#c98058':p.metal);
     solid.motion(.28,0,h*1.13,'chips');
-    g.taper(0,h*1.25,0,.25,.34,.42,wrath?'#e99063':p.metal,4);
     for(let i=0;i<5;i++)g.box(0,.025,.31*(i-2),span*1.66,.042,.08,p.metal);
   }
   pair(.54,-.29+stagger,s=>portal(s,1.16,2.62,wrath));

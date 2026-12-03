@@ -119,6 +119,15 @@ function lamps(sb, world, t) {
     if (l.extinguished) continue;
     const y = (l.y ?? .95) - .05, f = .5 + .5*Math.sin(t*9 + l.x*2.1) + .25*Math.sin(t*23 + l.z*3);
     const lean = .05*Math.sin(t*5.2 + l.z);
+    if(l.brazier){
+      sb.decal(l.x,.618,l.z,.63,'glow',lit('#ff592c',.64+.19*f));
+      for(let i=0;i<2;i++){
+        const direction=l.x*.9+i*2.60;
+        const wave=Math.sin(t*(7+i*3)+l.z+i*2);
+        sb.billboard(l.x+.13*Math.sin(direction),.76+.08*wave,l.z+.13*Math.cos(direction),
+          .29+.035*wave,'flame',lit('#ff983a',.61+.14*wave),lean*(i?1:-1),1.30);
+      }
+    }
     sb.billboard(l.x, y + .25, l.z, 1.7 + .2*f, 'glow', lit('#ff9a4a', .32 + .08*f));
     sb.billboard(l.x + lean, y + .26, l.z, .5 + .06*f, 'flame', lit('#ff7a2a', .85), lean*.8, 1.55 + .15*f);
     sb.billboard(l.x + lean*.5, y + .2, l.z, .3, 'flame', lit('#ffd27a', 1), lean*.5, 1.4 + .1*f);

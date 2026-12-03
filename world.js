@@ -1,4 +1,4 @@
-import {cypressCanopy,roofCourse,vaultStone,templeColumnCapital,templeColumnShaft,templeBrazier,oliveCrown,waterAmphora,dyersVat,saltUrn,clayJar} from './visual-meshes.js';
+import {chapelIvy,cypressCanopy,roofCourse,vaultStone,templeColumnCapital,templeColumnShaft,brazierPlinth,castOilBowl,brazierHandle,oliveCrown,waterAmphora,dyersVat,saltUrn,clayJar} from './visual-meshes.js';
 // The walkable floor and its model are built from the same room description.
 // Y is vertical. Doors, actors, routes and interaction points use X/Z.
 import {encounterDetails} from './encounters.js';
@@ -159,6 +159,53 @@ function cypress(g,x,z,h,p) {
   }
 }
 
+function limestoneFacing(g,span,doorway,p) {
+  const courses=3;
+  const width=span/Math.ceil(span/.96);
+  for(let row=0;row<courses;row++){
+    const y=.29+row*.15;
+    const start=-span/2+(row%2?width*.48:0);
+    for(let left=start-(row%2?width:0);left<span/2;left+=width){
+      const a=Math.max(left,-span/2),b=Math.min(left+width,span/2);
+      if(b-a<.10)continue;
+      if(doorway&&a<.42&&b>-.42)continue;
+      const tone=(row+Math.floor(left/width)+20)%3;
+      g.box((a+b)/2,y,.018,b-a-.024,.126,.055,[p.shade,p.tile,p.stone][tone]);
+    }
+  }
+}
+
+function shutter(g,x,y,z,width,height,p) {
+  g.box(x,y,z,width+.13,height+.14,.090,p.stone);
+  g.box(x,y,z+.053,width,height,.04,p.edge);
+  g.box(x,y-.02,z+.074,width*.78,height*.74,.018,'#3f514c');
+  for(const side of [-1,1]){
+    g.box(x+side*width*.25,y,z+.089,.026,height*.77,.031,'#6f7054');
+    g.box(x+side*width*.43,y,z+.072,.044,height+.052,.051,p.shade);
+  }
+  for(let i=-1;i<=1;i++)g.box(x,y+i*height*.21,z+.094,width*.81,.035,.024,'#777254');
+  g.box(x,y-height*.54,z+.024,width+.21,.053,.15,p.tile);
+}
+
+function timberDoor(g,z,p) {
+  g.box(0,.88,z,.86,1.54,.064,p.edge);
+  for(let i=-2;i<=2;i++){
+    const x=i*.124;
+    g.box(x,.897,z+.042,.121,1.33,.054,i%2?'#604d3e':'#755941');
+    g.box(x-.047,.829,z+.071,.011,1.12,.009,'#8c6c4f');
+  }
+  for(const h of [.59,1.18]){
+    g.box(0,h,z+.075,.65,.066,.028,'#425250');
+    for(const x of [-.252,.253])g.ball(x,h,z+.096,.024,.026,.014,p.metal);
+  }
+  g.box(.16,.87,z+.088,.094,.107,.028,p.metal);
+  g.ball(.16,.86,z+.113,.022,.024,.016,p.edge);
+  for(const x of [-.40,.40])g.box(x,.94,z+.024,.125,1.55,.084,p.stone);
+  g.box(0,1.72,z+.029,.99,.131,.103,p.stone);
+  g.box(0,1.82,z+.030,.92,.069,.119,p.tile);
+  g.box(0,.166,z+.039,1.01,.090,.155,p.stone);
+}
+
 function dwelling(g,x,z,w,d,h,p,shade) {
   hardShadow(g,x,z,w+.20,d+.20,h+.55,p);
   g.box(x,.062,z,w+.47,.12,d+.47,p.shade);
@@ -188,17 +235,56 @@ function dwelling(g,x,z,w,d,h,p,shade) {
     }
   }
 
-  g.box(x,.84,z+d/2+.018,.78,1.52,.045,p.edge);
-  g.box(x,.83,z+d/2+.05,.57,1.42,.04,'#66503f');
-  g.box(x+w*.30,h*.57,z+d/2+.03,.47,.65,.06,'#435654');
-  g.box(x+w/2+.03,h*.57,z,.05,.60,.47,'#435654');
-  g.box(x+w*.30,h*.57,z+d/2+.067,.34,.43,.035,'#dcab69');
-  g.box(x+w*.30,h*.57,z+d/2+.091,.045,.47,.028,p.shade);
-  // Warm stones and exposed brick below the plaster, placed along existing walls.
-  for(let i=0;i<4;i++){
-    const xx=x-w*.42+(i%2)*.40;
-    g.box(xx,.40+Math.floor(i/2)*.17,z+d/2+.025,.34,.12,.035,p.shade);
+  for(let side=0;side<4;side++){
+    const front=side%2===0,depth=front?d/2:w/2,span=front?w:d;
+    g.push();g.translate(x,0,z);g.rotateY(side*PI/2);g.translate(0,0,depth);
+    limestoneFacing(g,span,side===0,p);
+    g.box(0,.68,.020,span,.067,.057,'#ae9b7c');
+    const lintel=h+.018,brackets=Math.max(3,Math.floor(span/.53));
+    g.box(0,lintel,.031,span,.095,.077,p.shade);
+    for(let i=0;i<brackets;i++)g.box((i+.5)*span/brackets-span/2,lintel+.076,.053,.106,.118,.121,p.stone);
+    if(side===0){
+      timberDoor(g,.036,p);
+      for(const sign of [-1,1])shutter(g,sign*w*.30,h*.56+.14,.034,.41,.51,p);
+    }else if(side===1||side===3){
+      shutter(g,0,h*.62+.15,.034,.42,.57,p);
+    }
+    g.pop();
   }
+}
+
+function chapelPortico(g,p){
+  // Low stairs and a framed relief catch the sides of the dusk light.
+  for(let i=0;i<3;i++)
+    g.box(0,.034+i*.043,-6.76-i*.135,5.75-i*.22,.062+i*.087,.34,p.stone);
+  g.box(0,3.005,-7.44,6.31,.14,.92,p.shade);
+  g.box(0,3.12,-7.43,6.43,.144,1.01,p.stone);
+  g.box(0,3.207,-7.44,6.54,.065,1.08,p.metal);
+  for(let i=-9;i<=9;i++)g.box(i*.334,3.061,-6.91,.117,.080,.109,p.tile);
+  for(const [z,reverse] of [[-6.985,false],[-7.61,true]]){
+    const left=[-3.1,3.23,z],right=[3.1,3.23,z],top=[0,4.54,z];
+    g.tri(reverse?[left,top,right]:[left,right,top],p.tile);
+    g.beam(...left,...top,.125,p.stone);g.beam(...top,...right,.125,p.stone);
+  }
+  for(const side of [-1,1]){
+    // Fill the raking cornice so the side reads as carved stone at an angle.
+    const left=[0,4.54,-6.985],right=[side*3.1,3.23,-6.985];
+    const back=[0,4.54,-7.61],lower=[side*3.1,3.23,-7.61];
+    g.tri([left,right,back],p.shade);g.tri([right,lower,back],p.shade);
+    g.beam(side*.08,3.57,-6.94,side*.81,3.84,-6.94,.033,'#84937b');
+    for(let i=0;i<4;i++){
+      const x=side*(.20+i*.156),y=3.62+i*.057;
+      g.ball(x,y+.081,-6.918,.123,.041,.037,'#a2a087');
+      g.ball(x+side*.077,y-.055,-6.919,.112,.041,.036,'#647969');
+    }
+  }
+  g.ball(0,3.827,-6.939,.218,.216,.061,p.shade);
+  g.ball(0,3.827,-6.892,.165,.168,.061,p.metal);
+  for(let i=0;i<8;i++){
+    const an=i*PI*.25;
+    g.ball(Math.cos(an)*.096,3.827+Math.sin(an)*.096,-6.837,.041,.043,.016,p.stone);
+  }
+  g.ball(0,3.826,-6.824,.043,.043,.021,p.accent);
 }
 
 function lowTree(g,x,z,h,p) {
@@ -215,18 +301,22 @@ function lowTree(g,x,z,h,p) {
 
 function brazier(g,x,z,p) {
   g.push();g.translate(x,0,z);
-  g.mesh(templeBrazier.positions,templeBrazier.normals,templeBrazier.indices,p.metal,'metal');
-  g.taper(0,.073,0,.470,.456,.029,p.edge,24);
-  g.taper(0,.714,0,.503,.500,.014,p.edge,32);
-  g.taper(0,.433,0,.210,.227,.028,p.edge,24);
-  for(let i=0;i<6;i++){
-    const a=i*PI/3;
-    const at=(radius,y)=>[radius*Math.sin(a),y,radius*Math.cos(a)];
-    g.beam(...at(.216,.441),...at(.341,.554),.020,p.metal);
-    g.ball(...at(.353,.57),.034,.031,.034,p.metal);
+  g.mesh(brazierPlinth.positions,brazierPlinth.normals,brazierPlinth.indices,p.shade,'stone');
+  g.mesh(castOilBowl.positions,castOilBowl.normals,castOilBowl.indices,'#685141','metal');
+  g.taper(0,.736,0,.497,.497,.019,p.metal,32);
+  g.taper(0,.510,0,.287,.308,.014,'#7e614b',24);
+  for(let i=0;i<3;i++){
+    const angle=i*2*PI/3+.31;
+    g.push();g.rotateY(angle);
+    g.mesh(brazierHandle.positions,brazierHandle.normals,brazierHandle.indices,'#b18959','metal');
+    g.ball(0,.722,.469,.044,.035,.028,p.metal);
+    g.pop();
   }
-  g.taper(0,.591,0,.236,.212,.032,'#572e2b',15);
-  g.taper(0,.621,0,.171,.107,.033,'#db8e54',12);
+  for(let i=0;i<7;i++){
+    const angle=i*2.399, radius=.055+.024*i;
+    const coalX=radius*Math.sin(angle), coalZ=radius*Math.cos(angle);
+    g.ball(coalX,.574+.009*(i%3),coalZ,.078,.048,.066,i%3?'#684139':'#9e5741');
+  }
   g.pop();
 }
 function inlayBand(g,x,z,r,w,color,n=12,offset=.13){
@@ -482,7 +572,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   }
   function lamp(x,z,reach=6.2){
     if(!canWalk(x,z,.40)||doors.some(d=>Math.hypot(d.x-x,d.z-z)<2.0))return;
-    brazier(g,x,z,p);lightSpots.push({x,z,y:.95,radius:reach});disk(x,z,.34);
+    brazier(g,x,z,p);lightSpots.push({x,z,y:.95,radius:reach,brazier:true});disk(x,z,.34);
   }
   function gate(x,z,dx,dz,target,label,theme=p,sealed=false){
     const door={x,z,dx,dz,target,label,tint:theme.glow,sealed};
@@ -530,18 +620,35 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     rect(0,-10.3,6.4,3.6);
     g.box(0,.13,-7.6,6.2,.25,1.65,p.stone);
     for(const x of [-2.5,-.9,.9,2.5])pillar(x,-7.45,2.8);
-    g.box(0,3.05,-7.45,6.30,.31,.83,p.stone);
-    g.tri([-3.1,3.20,-7.0,3.1,3.20,-7.0,0,4.48,-7.0],p.tile);
-    g.box(0,3.18,-7.0,6.4,.16,.19,p.metal);
+    chapelPortico(g,p);
+    // Shallow foliage is held against the chapel masonry, clear of the path.
+    for(const [wall,z,height,scale,color] of [
+      [1,-10.97,.23,1,'#49644c'],[1,-11.34,.24,.82,'#657756'],
+      [1,-9.77,.17,.62,'#4c6950'],[-1,-9.18,.40,1.05,'#4f6b4a']
+    ]){
+      g.push();g.translate(wall*3.225,height,z);g.rotateY(wall*PI/2);g.scale(scale,scale*1.32,scale);
+      g.mesh(chapelIvy.positions,chapelIvy.normals,chapelIvy.indices,color,'cloth');
+      g.pop();
+    }
     // The bell loggia sits on the chapel roof, visible above the road to either gate.
     const bx=-1.93,bz=-10.40;
     g.box(bx,4.55,bz,1.55,1.13,1.45,p.tile);
     g.box(bx,5.10,bz,1.76,.16,1.65,p.metal);
-    for(const ox of [-.59,.59])for(const oz of [-.54,.54])
-      g.taper(bx+ox,5.57,bz+oz,.14,.11,.97,p.stone,6);
-    g.taper(bx,5.51,bz,.39,.16,.58,'#98743f',8);
-    g.ball(bx,5.17,bz,.12,.09,.12,'#614c37');
-    g.taper(bx,6.35,bz,1.23,.06,.77,p.roof,4);
+    for(const ox of [-.59,.59])for(const oz of [-.54,.54]){
+      g.taper(bx+ox,5.59,bz+oz,.142,.113,.95,p.stone,12);
+      for(const y of [5.24,5.99])g.box(bx+ox,y,bz+oz,.284,.093,.254,p.tile);
+    }
+    g.box(bx,5.96,bz,1.43,.105,.119,'#614b39');
+    g.beam(bx,5.72,bz,bx,5.94,bz,.04,p.metal);
+    for(const [y,w1,w2,h] of [[5.62,.22,.148,.173],[5.459,.335,.22,.145],[5.348,.418,.335,.085]])
+      g.taper(bx,y,bz,w1,w2,h,'#ab8249',16);
+    g.taper(bx,5.299,bz,.423,.419,.049,'#6c523b',20);
+    g.ball(bx,5.19,bz,.057,.093,.057,'#594838');
+    g.box(bx,6.052,bz,1.74,.081,1.58,p.shade);
+    g.push();g.translate(bx,0,bz);g.rotateY(PI/4);
+    g.taper(0,6.125,0,1.10,1.04,.12,'#864d3d',4);
+    g.taper(0,6.39,0,1.04,.10,.45,'#a16f55',4);
+    g.pop();
     g.taper(bx,6.83,bz,.10,.01,.40,p.metal,6);
     // A seated reader under the portico. A smith rolls up a sleeve at the forge.
     worker(g,1.45,-7.62,'#91909d','#ab7a55','#cfb792');
