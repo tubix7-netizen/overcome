@@ -1,4 +1,5 @@
 import {firstGuides,discoverGuide} from './first-guide.js';
+import {prepareIconArt} from './icon-art.js';
 import {prepareHiddenMission,missionObjectVisible,beginSideMission,useMissionStation,spillMissionWater,sideMissionHint,drawSideMission} from './hidden-missions.js';
 import {pathToService} from './service-route.js';
 import {relics,legends,hasRelicChest,stockRelicChest,claimSealedChest,scriptureChapters,scriptureBonuses} from './treasures.js';
@@ -1923,7 +1924,10 @@ function updateHUD(){
   $('mobilityLabel').textContent='대시 '+h.dashCharges;
   updateDashMeter();
   const mount=$('mount'),mounted=h.mountTime>0,ready=h.mountCharge>=100;
-  if(mount.firstElementChild.dataset.weapon!==hero.weapon)mount.firstElementChild.dataset.weapon=hero.weapon;
+  if(mount.firstElementChild.dataset.weapon!==hero.weapon){
+    if(hero.weapon!=='sword')prepareIconArt('skill-mounted');
+    mount.firstElementChild.dataset.weapon=hero.weapon;
+  }
   mount.hidden=hero.weapon==='sword';
   const mountState=!h.mountUnlocked?'locked':mounted?'active':ready?'ready':'charging';
   if(mount.dataset.state==='charging'&&mountState==='ready')sound('ultimateReady');
@@ -2501,4 +2505,5 @@ screenShape.addEventListener('change',resetInput);
 $('gameCanvas').addEventListener('webglcontextlost',e=>{e.preventDefault();if(s)save();panel('WEBGL','그래픽 연결이 끊겼습니다','마지막 완료한 방에 기록이 남아 있습니다.');action('다시 열기',()=>location.reload())});
 setVolumes({effects:effectVolume,music:musicVolume});enableSound(enabled);enableMusic(musicEnabled);setHaptics(hapticsEnabled);
 warmInitialPortraits();
+prepareIconArt('skill-motifs');
 startTitle();requestAnimationFrame(loop);

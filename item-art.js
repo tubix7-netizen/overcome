@@ -1,7 +1,10 @@
+import {prepareIconArt} from './icon-art.js';
+
 export function paintedIcon(collection,key,className='reward-icon'){
   const {id,columns,rows,keys}=collection;
   const index=keys.indexOf(key);
   if(index<0)return null;
+  prepareIconArt(id);
   const image=document.createElement('span');
   const column=index%columns,row=Math.floor(index/columns);
   image.className=className+' painted-icon';

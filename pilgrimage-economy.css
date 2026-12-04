@@ -74,7 +74,9 @@
   position:relative;width:clamp(32px,9.5cqh,53px);border:1px solid #b2905d5c;border-radius:5px;
   background:radial-gradient(circle at 50% 45%,#775d474d,#1e2028 77%);
 }
-.bazaar-row-art .reward-icon{width:88%;height:88%;filter:drop-shadow(0 2px 2px #101018)}
+.bazaar-row:not([data-rarity="sealed"]) .bazaar-row-art:has(>.gear-art){border-color:transparent;background:none}
+.bazaar-row-art .reward-icon{width:88%;height:88%}
+.bazaar-row-art .reward-icon:not(.gear-art){filter:drop-shadow(0 2px 2px #101018)}
 .bazaar-row[data-rarity="sealed"] .bazaar-row-art .reward-icon{filter:brightness(.74) sepia(.43)}
 .bazaar-row[data-rarity="sealed"] .bazaar-row-art::after{
   content:"";position:absolute;bottom:2px;right:2px;width:8px;height:8px;border-radius:50%;

@@ -4,6 +4,7 @@ import {equipmentWeapons,gearAppearance} from './gear-appearance.js';
 import {maxGearLevel} from './gear-builds.js';
 import {uniqueGear} from './unique-gear.js';
 import {paintedIcon,paintedRelic} from './item-art.js';
+import {prepareIconArt} from './icon-art.js';
 
 const pathTones={fire:'fire',frost:'frost',light:'light',lightning:'light',burst:'light',tempo:'frost',pierce:'light',split:'light',control:'storm',unlock:'light',
   focus:'frost',saddle:'light',heart:'fruit',chalice:'fruit',river:'frost',branch:'fruit',dash:'frost',shield:'fruit'};
@@ -55,6 +56,7 @@ export function setSkillArt(image,weapon,slot,actor={}){
     if(slot===1&&elementalTraining(actor,slot).element==='frost')variant='ice';
   }else if(actor.mounted)variant='mounted';
   else if(actor.evolved)variant='evolved';
+  prepareIconArt(variant==='mounted'?'skill-mounted':variant?'skill-evolutions':'skills-'+type);
   if(image.dataset.weapon!==type)image.dataset.weapon=type;
   if(image.dataset.slot!==String(slot))image.dataset.slot=String(slot);
   if(image.dataset.variant!==variant)image.dataset.variant=variant;
@@ -66,6 +68,7 @@ export function skillArt(weapon,slot,actor){
   return image;
 }
 export function mountArt(weapon){
+  prepareIconArt('skill-mounted');
   const image=document.createElement('span');
   image.className='reward-icon ability-art mounted-art';
   image.dataset.weapon=weapon;
