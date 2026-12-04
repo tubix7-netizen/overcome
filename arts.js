@@ -1,8 +1,9 @@
 import {majorGraceCards,graceLink} from './major-graces.js';
 import {churchBlessings} from './campaign.js';
 import {selectedTechnique} from './techniques.js';
+import {isTechniqueTraining,techniqueTraining,techniqueTrainingPreview} from './technique-training.js';
 
-// The two arts occupy the same slots throughout a journey. Training follows the slot.
+// Legacy inscriptions occupy weapon slots. New mastery follows the individual technique.
 export const arts={
   sword:{
     names:['빛살 참격','에덴의 화염검'],
@@ -216,7 +217,7 @@ const unionForecasts={
 };
 export function isWeaponTraining(path){
   const target=Object.hasOwn(unionForecasts,path)?unionForecasts[path][0]:null;
-  return /^(?:rune[0-4]|(?:first|second)(?:-light|-frost|-fire)?)$/.test(path)||target==='first'||target==='second';
+  return isTechniqueTraining(path)||/^(?:rune[0-4]|(?:first|second)(?:-light|-frost|-fire)?)$/.test(path)||target==='first'||target==='second';
 }
 function forecast(target,behavior,behaviorIcon,before,after,targetLabel=targetLabels[target]){
   return {target,targetLabel,behavior,behaviorIcon,before,after};
@@ -233,45 +234,11 @@ export function artUnlockCard(run,index){
     ...forecast(target,'사용 가능','unlock','봉인','해제')};
 }
 function rankForecast(run,path,next){
-  const prior=trainingRank(run,path),weapon=run.weapon||'sword';
+  const prior=trainingRank(run,path);
   if(path==='focus')return forecast('basic','모아치기 위력','focus','+'+prior*20+'%','+'+next*20+'%','모아치기');
   if(path==='saddle')return forecast('shared','기마 강림 지속','saddle',shown(8+prior*.8,'초'),shown(8+next*.8,'초'));
-  if(path==='tempo'){
-    const cooldown=rank=>shown(.45+.55/(1+.25*rank),'배');
-    return forecast('shared','두 고유기 재사용','tempo',cooldown(prior),cooldown(next));
-  }
-  if(path==='second'){
-    if(selectedTechnique(run,1)?.id!=='origin'){
-      return forecast('second','유틸기 효과 강화','tempo',prior+'단계',next+'단계');
-    }
-    const duration=rank=>'+'+shown(.32*rank*(weapon==='greatsword'?.65:1),'초');
-    return forecast('second','수련 지속 보너스','tempo',duration(prior),duration(next));
-  }
-  if(selectedTechnique(run,0)?.id!=='origin'){
-    return forecast('first','공격 고유기 위력','burst','+'+prior*13+'%p','+'+next*13+'%p');
-  }
-  switch(weapon){
-    case 'sword': {
-      const reach=rank=>shown(6+rank*1.2,'m')+(swordArtPierce(rank)?' · 관통 +1':'');
-      return forecast('first','검기 사거리','pierce',reach(prior),reach(next));
-    }
-    case 'greatsword': {
-      const radius=rank=>shown(1.62+.22*rank,'m');
-      return forecast('first','균열 반경','burst',radius(prior),radius(next));
-    }
-    case 'bow': {
-      const arrows=rank=>(5+2*rank+(run.evolved?4:0))+'발';
-      return forecast('first','소나기 화살 수','split',arrows(prior),arrows(next));
-    }
-    case 'wand': {
-      const interval=rank=>shown(1.16/(1+rank*.16),'초');
-      return forecast('first','소환령 사격 간격','tempo',interval(prior),interval(next));
-    }
-    default: {
-      const chain=rank=>'+'+rank+'명';
-      return forecast('first','수련 연쇄 표적','lightning',chain(prior),chain(next));
-    }
-  }
+  const cooldown=rank=>shown(.45+.55/(1+.25*rank),'배');
+  return forecast('shared','두 고유기 재사용','tempo',cooldown(prior),cooldown(next));
 }
 function runeForecast(run,seat,next){
   const weapon=run.weapon||'sword',prior=trainingRank(run,'rune'+seat),slot=inscriptionSlot(weapon,seat);
@@ -306,11 +273,6 @@ function elementalForecast(run,slot,element,rank){
     if(element==='frost')return ['냉각 반경 · 지속','frost',shown(first.radius,'m')+' · '+shown(1+.35*first.chillRank,'초')];
     return ['화염 폭발 반경 · 횟수','fire',shown(first.radius,'m')+' · '+(first.followUp?2:1)+'회'];
   }
-  if(selectedTechnique(run,1)?.id!=='origin'){
-    if(element==='light')return ['보조 효과 지속','tempo',second.lightWard?rank+'단계 · 보호막':rank+'단계'];
-    if(element==='frost')return ['시전 시 냉각','frost','추가 반경 '+shown(second.frostRadius,'m')];
-    return ['보조 효과 강화','fire',rank+'단계'];
-  }
   if(element==='light'){
     const duration=second.extraDuration*(weapon==='greatsword'?.65:1);
     return ['보조 효과 추가 지속','tempo','+'+shown(duration,'초')+(second.lightWard?' · 보호막':'')];
@@ -334,6 +296,10 @@ function elementalForecast(run,slot,element,rank){
 }
 const firstForms={light:'조준 방향에 관통 빛살을 추가합니다.',frost:'표적 주위에 냉각 고리를 펼칩니다.',fire:'표적 주위에 지연 화염 폭발을 일으킵니다. 3단계부터 한 번 더 폭발합니다.'};
 const secondForms={light:'보조 효과가 오래 지속됩니다. 4단계부터 시전할 때 잠시 보호막을 얻습니다.',frost:'보조 효과를 펼칠 때 주변 적을 냉각합니다.',fire:'무기별 보조 효과의 강도를 높입니다.'};
+const originElements={
+  sword:[['light'],['fire','frost']],greatsword:[['fire'],['fire','light']],
+  bow:[[],['light']],scales:[[],['frost']],wand:[[],['light','fire']]
+};
 export function weaponDeck(run,includeMastered=false){
   const cards=(decks[run.weapon]||decks.sword).map(([name,description],seat)=>{
     const path='rune'+seat,rank=trainingRank(run,path)+1;
@@ -359,21 +325,27 @@ export function weaponDeck(run,includeMastered=false){
     cards.push({path:'discipline-'+id,name:style.name,rank:prior+1,maxRank:3,description:style.description,switchLabel,
       ...forecast(style.target,style.summary,style.icon,prior?'Lv. '+prior:'미습득','Lv. '+(prior+1),'전투 훈련')});
   }
-  for(const [index,path] of artPaths.entries()){
-    const rank=trainingRank(run,path)+1;
-    cards.push({path,rank,maxRank:4,name:index===2?'속행':artName(run,index)+' 수련',
-      ...rankForecast(run,path,rank),
-      description:[
-        '공격 고유기의 기본 위력 +13%p · 범위 또는 공격 패턴 확장',
-        '보조 고유기의 지속 시간이 늘고 무기별 효과가 강해집니다.',
-        '두 고유기의 재사용 시간이 줄어듭니다.'
-      ][index]});
+  for(const [slot,target] of artPaths.slice(0,2).entries()){
+    const technique=selectedTechnique(run,slot);
+    const profile=techniqueTraining(run,slot,technique?.id);
+    const preview=techniqueTrainingPreview(run,slot,technique?.id,includeMastered);
+    if(profile&&preview&&(includeMastered||profile.rank<preview.maxRank))cards.push({
+      ...preview,target,targetLabel:targetLabels[target],name:artName(run,slot)+' 수련',
+      mastery:true,artTechnique:technique?.id||'origin',techniqueSlot:slot,evolved:run.evolved
+    });
   }
+  const tempo=trainingRank(run,'tempo')+1;
+  cards.push({path:'tempo',rank:tempo,maxRank:4,name:'속행',...rankForecast(run,'tempo',tempo),
+    description:'두 고유기의 재사용 시간이 줄어듭니다.'});
   for(const [slot,path] of artPaths.slice(0,2).entries()){
+    if(selectedTechnique(run,slot)?.id!=='origin')continue;
     const active=elementalTraining(run,slot);
-    if(!trainingRank(run,path)&&!active.rank)continue;
+    const priorTraining=trainingRank(run,path)||active.rank;
+    if(!priorTraining&&!techniqueTraining(run,slot)?.rank)continue;
+    const matching=(originElements[run.weapon]||originElements.sword)[slot];
     for(const [element,label] of Object.entries(elementNames)){
       if(includeMastered&&element!==active.element)continue;
+      if(!priorTraining&&!matching.includes(element))continue;
       if(!includeMastered&&element===active.element&&active.rank>=maxElementRank)continue;
       const rank=includeMastered?active.rank:Math.min(maxElementRank,active.rank+1);
       const switchLabel=active.element&&active.element!==element?elementNames[active.element]+' → '+label+' · '+active.rank+'단계 승계':undefined;
@@ -385,7 +357,7 @@ export function weaponDeck(run,includeMastered=false){
         original&&element==='light'&&run.weapon==='greatsword'?'광야의 불기둥이 더 오래 지속됩니다.':
         (slot?secondForms:firstForms)[element];
       cards.push({path:path+'-'+element,rank,maxRank:maxElementRank,name:elementCardName(run.weapon,run.evolved,slot,element,run),
-        description,switchLabel,...forecast(path,behavior,behaviorIcon,before,after)});
+        inscription:true,description,switchLabel,...forecast(path,behavior,behaviorIcon,before,after,'기본형 각인')});
     }
   }
   for(const pair of Object.values(pairs)){
@@ -404,7 +376,10 @@ export function weaponDeck(run,includeMastered=false){
     }
   }
   if(includeMastered)return cards;
+  const originSlot=slot=>selectedTechnique(run,slot)?.id==='origin';
   return cards.filter(c=>c.rank<=c.maxRank
+    &&(!c.path.startsWith('rune')||originSlot(inscriptionSlot(run.weapon,Number(c.path.slice(4)))))
+    &&(!['aurora','haven','crown'].includes(c.path)||originSlot(c.target==='first'?0:1))
     &&(c.target!=='first'||artUnlocked(run,0))
     &&(c.target!=='second'||artUnlocked(run,1))
     &&(c.path!=='tempo'||artUnlocked(run,0)||artUnlocked(run,1)));
@@ -417,15 +392,16 @@ export function artReference(run){
   const skills=[0,1].map(index=>({
     name:artName(run,index),motif:index===1&&selectedTechnique(run,index)?.id==='origin'?utilityMotifs[weapon]:null,
     description:artEffect(run,index),unlocked:artUnlocked(run,index),
-    rank:trainingRank(run,artPaths[index]),inscriptionPower:inscriptionPower(run,index),inscriptions:[]
+    rank:techniqueTraining(run,index)?.rank||0,inscriptionPower:inscriptionPower(run,index),inscriptions:[]
   }));
   const link=graceLink(run);
   const shared=majorGraceCards(run,true).map(({name,rank,description})=>({name,rank,description}));
   if(link)shared.push({name:link.name,description:(trainingRank(run,link.path)?'4초 이내 연계 · ':'중간보스 이상 격파 시 획득 가능 · ')+link.description+' · '+link.reference});
   for(const card of learned){
     const {path,name,description}=card,rank=trainingRank(run,path);
-    if(path==='first'||path==='second')continue;
-    if(path.startsWith('rune')){
+    if(card.mastery){
+      skills[card.techniqueSlot].inscriptions.push({name,rank,description});
+    }else if(path.startsWith('rune')){
       const seat=Number(path.slice(4)),slot=inscriptionSlot(weapon,seat);
       const awakened=rank>=5&&run.fruitPower?.[awakeningFruits[seat]]>0;
       skills[slot].inscriptions.push({name,rank,description:(decks[weapon]||decks.sword)[seat][1],awakening:awakened?awakeningText(weapon,seat):null});

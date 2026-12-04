@@ -1817,6 +1817,7 @@ function abilityCard(choice,tier,build,select){
   b.dataset.color=card.tone||tone;b.dataset.target=card.target||'shared';
   if(choice.openingTechnique)b.classList.add('opening-training');
   if(card.major)b.dataset.major='true';
+  if(card.mastery)b.dataset.mastery='true';
   if(card.unlock)b.dataset.unlock='true';
   b.title=[card.description+quality,card.switchLabel,card.synergy].filter(Boolean).join('\n');
   const title=document.createElement('span'),rank=document.createElement('span'),summary=document.createElement('small');
@@ -1839,7 +1840,7 @@ function abilityCard(choice,tier,build,select){
   title.className='art-card-name';title.textContent=card.name;
   rank.className='art-rank';rank.textContent=tier;
   summary.className='art-card-summary';
-  summary.textContent=card.technique?description:card.unlock?description.split('. ')[0]:card.behavior||description;
+  summary.textContent=card.technique||card.mastery?description:card.unlock?description.split('. ')[0]:card.behavior||description;
   b.append(header,title,summary);
   if(!card.unlock&&card.before!==undefined&&card.after!==undefined){
     const growth=document.createElement('small');

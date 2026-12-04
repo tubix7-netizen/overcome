@@ -14,7 +14,16 @@ const graces={love:'tempo',joy:'burst',peace:'light',patience:'frost',kindness:'
   zeal:'fire',abundance:'chalice',radiance:'light',river:'river',recover:'heart',health:'shield',attack:'weapon'};
 const runeEmblems=['light','echo','fire','frost','burst'];
 const weaponTone={sword:'light',greatsword:'fire',bow:'frost',wand:'fruit',scales:'storm'};
-const techniqueInk={sword:'#ffdda0',greatsword:'#ffc38e',bow:'#bcf1ff',wand:'#c2ffe3',scales:'#e7c9ff'};
+const techniqueFrames=new Map([
+  'crosscut','dawn-reprisal','pilgrim-guard','watchful-step',
+  'bell-breaker','wheel-cleave','fault-hammer','iron-stance',
+  'stone-step','anchor','gathering-standard','needle',
+  'skyfall','crosswind-volley','feather-step','snare',
+  'hunter-mark','trail-mark','verdict','confluence',
+  'forked-verdict','grounding','condenser','repulse',
+  'weighing-field','guardian-spirit','spirit-bloom','echo-seal',
+  'attendant','relay','spirit-haste','spirit-lantern',
+].map((id,index)=>[id,`${index%4*100/3}% ${Math.floor(index/4)*100/7}%`]));
 const skillMotifs={id:'skill-motifs',columns:5,rows:5,keys:[
   'fire','frost','light','lightning','burst',
   'pierce','split','unlock','control','tempo',
@@ -48,26 +57,25 @@ const trophyArt={id:'trophy',columns:4,rows:4,keys:[
   'fallen_angel','dragon','serpent','sin'
 ]};
 const uniqueArt={id:'unique-gear',columns:4,rows:3,keys:Object.keys(uniqueGear)};
+const promotedWeapons=equipmentWeapons.filter(shape=>shape!=='sword');
+const signatureWeaponArt={id:'signature-weapons',columns:promotedWeapons.length,rows:4,
+  keys:['set','sin','lampblade','splitEdge'].flatMap(mark=>promotedWeapons.map(shape=>`${mark}-${shape}`))};
 export function relicIcon(id){
   return paintedRelic(id)||paintedRelic(relicMotif(id))||paintedRelic('light');
 }
 export function setSkillArt(image,weapon,slot,actor={},technique=selectedTechnique(actor,slot)){
   const type=Object.hasOwn(arts,weapon)?weapon:'sword';
-  const emblem=!actor.mounted&&technique?.icon?technique:null;
-  let variant=emblem?'technique':'';
-  if(!emblem&&type==='sword'){
+  const frame=actor.mounted?null:techniqueFrames.get(technique?.id);
+  let variant=frame?'technique':'';
+  if(!frame&&type==='sword'){
     if(slot===1&&elementalTraining(actor,slot).element==='frost')variant='ice';
   }else if(actor.mounted)variant='mounted';
-  else if(!emblem&&actor.evolved)variant='evolved';
-  if(!emblem)prepareIconArt(variant==='mounted'?'skill-mounted':variant?'skill-evolutions':'skills-'+type);
-  const id=emblem?.id||'';
+  else if(!frame&&actor.evolved)variant='evolved';
+  if(!frame)prepareIconArt(variant==='mounted'?'skill-mounted':variant?'skill-evolutions':'skills-'+type);
+  const id=frame?technique.id:'';
   if(image.dataset.technique!==id){
     image.dataset.technique=id;
-    const path=emblem?.icon;
-    const svg=path&&`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${path}" stroke="#101729" stroke-width="3.4"/><path d="${path}" stroke="${techniqueInk[type]}" stroke-width="1.65"/></g></svg>`;
-    image.style.backgroundImage=svg?`url("data:image/svg+xml,${encodeURIComponent(svg)}")`:'';
-    image.style.backgroundSize=svg?'78% 78%':'';
-    image.style.backgroundPosition=svg?'center':'';
+    image.style.backgroundPosition=frame||'';
   }
   if(image.dataset.weapon!==type)image.dataset.weapon=type;
   if(image.dataset.slot!==String(slot))image.dataset.slot=String(slot);
@@ -99,7 +107,9 @@ export function gearIcon(slot,weapon,item){
   const art=familyArt[`family-${kind}-${group}`];
   const classWeapon=slot==='weapon'&&shape!=='sword';
   const visual=rar==='set'&&!classWeapon?'set-'+slot:shape;
-  const signatureArt=!classWeapon&&(paintedIcon(uniqueArt,unique)||paintedIcon(trophyArt,trophy));
+  const signature=unique||trophy||(rar==='set'?'set':null);
+  const signatureArt=classWeapon?paintedIcon(signatureWeaponArt,`${signature}-${shape}`):
+    paintedIcon(uniqueArt,unique)||paintedIcon(trophyArt,trophy);
   const image=signatureArt||
     (family&&rar!=='set'&&paintedIcon(art,`${family}-${shape}`))||
     paintedIcon(equipmentArt,visual)||paintedIcon(equipmentArt,'sword');
@@ -123,6 +133,7 @@ export function gearIcon(slot,weapon,item){
 }
 export function abilityIcon(choice,weapon){
   const card=choice.art||choice, path=card.path;
+  if(card.mastery)return {image:skillArt(weapon,card.techniqueSlot,{weapon,evolved:card.evolved},{id:card.artTechnique}),tone:weaponTone[weapon]||'light'};
   if(card.technique)return {image:skillArt(weapon,card.techniqueSlot,{weapon},card.technique),tone:weaponTone[weapon]||'light'};
   const motif=card.behaviorIcon||choice.behaviorIcon;
   if(awakeningMotifs.keys.includes(path))return {image:abilityArt(path,awakeningMotifs),tone:card.tone||pathTones[motif]||'light'};

@@ -1,7 +1,7 @@
 import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,upgradePreview} from './equipment.js';
 import {gearFamilies,familyStatus,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
-import {artEffect,artName,artNames,artReference,artUnlocked,elementCardName,elementalTraining,nextArtUnlock,trainingRank,weaponAspects,weaponDeck} from './arts.js';
-import {buildChoices,buildTechniques,learnedSteps,recommendedBuild} from './build-guide.js';
+import {artEffect,artName,artNames,artReference,artUnlocked,nextArtUnlock,weaponAspects,weaponDeck} from './arts.js';
+import {buildChoices,buildTechniques,buildTraining,learnedSteps,recommendedBuild} from './build-guide.js';
 import {chargeDescription,combatLoadout,horseLoadout,maxMana,skillCost} from './combat-builds.js';
 import {weaponLabels} from './campaign.js';
 import {legends,relics} from './treasures.js';
@@ -11,6 +11,7 @@ import {potionCount,potionDescription,potions,selectedPotion} from './potions.js
 import {gearIcon,mountArt,relicIcon,skillArt} from './reward-icons.js';
 import {showGearComparison} from './journey-panels.js';
 import {selectedTechnique,techniqueChoices,techniqueOwned} from './techniques.js';
+import {techniqueTrainingPreview} from './technique-training.js';
 import {mixBonuses,uniqueGear} from './unique-gear.js';
 
 const packPageSize=6;
@@ -343,15 +344,12 @@ function buildReference(run,gear,selection,openTechnique){
     }
     const checklist=node('ul','build-milestones');
     const milestones=build.paths.map(path=>{
-      const rank=trainingRank(run,path),card=cards.get(path);
-      if(card)return {name:card.name,rank};
-      const [base,element]=path.split('-'),slot=base==='second'?1:0;
-      const prerequisite=trainingRank(run,base)||elementalTraining(run,slot).rank?null:cards.get(base)?.name;
-      return {name:elementCardName(run.weapon,run.evolved,slot,element,run),rank,prerequisite};
+      const training=buildTraining(run,build,path),card=cards.get(training.path);
+      return {name:training.choice?artName(run,training.slot,training.choice)+' 수련':card.name,rank:training.rank};
     });
-    for(const {name,rank,prerequisite} of milestones){
+    for(const {name,rank} of milestones){
       const item=node('li','');item.dataset.learned=String(rank>0);
-      item.append(node('span','',name),node('small','',rank?rank+'단계':prerequisite?'기본 수련 필요':'미습득'));
+      item.append(node('span','',name),node('small','',rank?rank+'단계':'미습득'));
       checklist.append(item);
     }
     const family=gearFamilies[build.family],count=gear.familyCounts[build.family]||0;
@@ -366,7 +364,7 @@ function buildReference(run,gear,selection,openTechnique){
         '은사 카드에서 '+artName(run,need.slot,need.choice)+' 찾기');
     const next=pairNext||openingHint||(unlock?'다음 은사 카드 · '+unlock.name:
       !artUnlocked(run,1)?'유틸기 · 첫 교회 정화 또는 레벨 3 이후 카드에서 해금':
-      nextMilestone?(nextMilestone.prerequisite?'먼저 수련 · '+nextMilestone.prerequisite:'카드에서 찾기 · '+nextMilestone.name):
+      nextMilestone?'카드에서 찾기 · '+nextMilestone.name:
       count<2?'장비 목표 · '+family.name+' '+(2-count)+'부위 더 착용':'추천 수련과 계열 장비를 갖췄습니다.');
     detail.replaceChildren();
     if(pair.length){
@@ -386,7 +384,7 @@ function buildReference(run,gear,selection,openTechnique){
     detail.append(combo);
     if(build.trigger){
       const trigger=node('p','build-trigger');
-      trigger.append(node('strong','','발동 조건'),node('span','',build.trigger));detail.append(trigger);
+      trigger.append(node('strong','','발동 조건'),node('span','',typeof build.trigger==='function'?build.trigger(run):build.trigger));detail.append(trigger);
     }
     if(!pair.length&&build.steps.some(step=>typeof step==='number'&&selectedTechnique(run,step)?.id!=='origin'))
       detail.append(node('small','kit-meta','기본 고유기 기준 순서'));
@@ -448,6 +446,8 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip},openB
     const numbers=node('div','technique-costs');
     numbers.append(node('span','','마나 '+skillCost(actor,slot,chosen)),
       node('span','','재사용 '+Number(skillCooldownSeconds(actor,slot,chosen).toFixed(2))+'초'));
+    const trained=ready&&techniqueTrainingPreview(run,slot,chosen.id,true);
+    if(trained)numbers.append(node('span','',`수련 ${trained.rank}/${trained.maxRank}`));
     if(active&&seconds)numbers.append(node('span','technique-cooling','대기 '+seconds+'초'));
     summary.append(node('h3','',artName(run,slot,chosen)),numbers);
     header.append(skillArt(run.weapon,slot,run,chosen),summary);
@@ -466,7 +466,9 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip},openB
     }
     const pairing=buildChoices(run).find(build=>buildTechniques(run,build).some(item=>item.slot===slot&&item.choice.id===chosen.id));
     if(pairing)action.append(button('technique-build-link','연계 보기',()=>openBuild(pairing.id)));
-    detail.replaceChildren(header,node('p','technique-description',artEffect(run,slot,chosen)),action);
+    const description=node('p','technique-description',artEffect(run,slot,chosen));
+    if(trained?.rank)description.append(node('span','technique-training',trained.description));
+    detail.replaceChildren(header,description,action);
   }
   draw();
   return page;

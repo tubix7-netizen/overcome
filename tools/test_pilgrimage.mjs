@@ -8,6 +8,7 @@ import {restoreProphecy,writeProphecy} from '../prophecy.js';
 import {grantBossGrace,grantShards,graceOptions,chooseGrace,prepareGraceLot,rerollGrace,consumePotion,growthHero,swordTrainingRefund} from '../growth.js';
 import {weaponDeck,weaponAspects,chooseAspect,artUnlocked,elementalTraining,isWeaponTraining} from '../arts.js';
 import {equipTechnique,openingTechniques,selectedTechnique,techniqueChoices,techniqueOwned,techniquePair} from '../techniques.js';
+import {techniqueTraining,techniqueTrainingEffects} from '../technique-training.js';
 import {earnLoot,claimLoot,compareGear,equipItem,salvageGear,reforgeGear} from '../equipment.js';
 import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest,claimScriptureChapter,preferredScriptures,scriptureBonuses} from '../treasures.js';
 const arena={canWalk:()=>true,hazards:[],enemySpawns:[{x:0,z:4},{x:3,z:4}]};
@@ -45,16 +46,20 @@ assert(abandonChurch(resumed));assert.equal(resumed.run.kills||0,0);
 assert(startChurch(resumed,'ephesus',()=>.3));assert.notEqual(resumed.run.map.seed,s.run.map.seed);
 assert(hit.some(h=>h.who==='enemy'));
 const included=new Set();
+let fruitDrafts=0;
 for(let i=0;i<150;i++){
   const draft=newGame();draft.run.gracePending=1;draft.run.graceRoll=i;
   draft.run.artUnlocks={first:true,second:true};
   const options=graceOptions(draft);
   assert.equal(new Set(options.map(c=>c.id)).size,3);
-  assert(options.some(o=>o.fruit));assert(options.some(o=>o.art));
-  const skill=options.find(o=>['first','second','tempo'].includes(o.art?.path));
-  if(skill){assert(chooseGrace(draft,skill.id));assert.equal(draft.run.artTraining[skill.art.path],1);included.add(skill.art.path)}
+  if(options.some(o=>o.fruit))fruitDrafts++;
+  const skill=options.find(o=>o.art?.mastery);
+  assert(skill&&chooseGrace(draft,skill.id));
+  assert.equal(draft.run.artTraining[skill.art.path],1);
+  included.add(skill.art.path);
 }
-assert.equal(included.size,3);
+assert.deepEqual(included,new Set(['mastery:sword:0:origin','mastery:sword:1:origin']));
+assert(fruitDrafts>0);
 assert(!weaponDeck({weapon:'sword',artTraining:{first:4,rune0:5}}).some(c=>['first','rune0'].includes(c.path)));
 const sealed=newGame();
 sealed.run.gracePending=1;sealed.run.level=2;
@@ -307,10 +312,10 @@ assert.equal(lightCard.art.after,'7명');
 assert(chooseGrace(elements,lightCard.id));
 assert.deepEqual(elementalTraining(normalizeState(JSON.parse(JSON.stringify(elements))).run,0),{element:'light',rank:5});
 
-// Three paid sword cards return as three new choices, even across a save and reload.
+// Three paid sword mastery choices return on class change, even across a save and reload.
 let horseChoice=newGame();
 horseChoice.run.artUnlocks={first:true,second:true};
-for(const path of ['first','second','first-frost']){
+for(const path of ['mastery:sword:0:origin','mastery:sword:1:origin','mastery:sword:0:origin']){
   horseChoice.run.gracePending=1;
   let selected=null;
   for(let roll=0;roll<250&&!selected;roll++){
@@ -320,6 +325,9 @@ for(const path of ['first','second','first-frost']){
   assert(selected,path);
   assert(chooseGrace(horseChoice,selected.id));
 }
+assert.equal(techniqueTraining(horseChoice.run,0).rank,2);
+assert.equal(techniqueTrainingEffects(horseChoice.run,0,'origin').range,1.7);
+assert.equal(techniqueTrainingEffects(horseChoice.run,0,'crosscut').radius,0);
 horseChoice.run.phase='class';
 horseChoice.run.clearedChurches=['ephesus','smyrna'];
 grantBossGrace(horseChoice.run);

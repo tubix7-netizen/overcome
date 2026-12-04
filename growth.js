@@ -4,6 +4,7 @@ import {baseMana} from './combat-builds.js';
 import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
 import {canUseQuickPotion,grantPotion,potionCount,selectedPotion} from './potions.js';
 import {equipTechnique,learnOpeningTechnique,openingTechniques,selectedTechnique,techniqueChoices,techniqueOwned,techniquePair,unlockTechnique} from './techniques.js';
+import {isTechniqueTraining} from './technique-training.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
   ['hp','강건한 몸','최대 생명 +10',[4,7,10,14,18]],
@@ -174,7 +175,8 @@ export function refundSwordTraining(run){
   }
   const training={...run.artTraining};
   for(const [path,total] of spent){
-    if(path.startsWith('rune')){
+    if(isTechniqueTraining(path))delete training[path];
+    else if(path.startsWith('rune')){
       // Oils earned in rooms can add a separate rank to the same inscription.
       const remaining=trainingRank(run,path)-total;
       if(remaining>0)training[path]=remaining;
@@ -264,7 +266,9 @@ export function graceOptions(state){
     const training=pool.filter(card=>isWeaponTraining(card.path));
     for(const target of ['first','second']){
       if(choices.some(choice=>choice.art.target===target))continue;
-      offerArt(training.filter(card=>card.target===target),training);
+      const matching=training.filter(card=>card.target===target);
+      const mastery=matching.filter(card=>card.mastery);
+      offerArt(mastery.length?mastery:matching,training);
     }
     while(choices.length<3&&training.length)offerArt(training,training);
     if(choices.length)return choices;
@@ -294,6 +298,7 @@ export function graceOptions(state){
     const discovery=deck[Math.floor(random()*deck.length)];
     if(discovery)choices.push({id:discovery.path,art:discovery});
   }
+  if(choices.length<(boss?3:2))offerArt(pool.filter(card=>card.mastery));
   if(!unlock&&choices.length<2){
     const routes=pool.filter(card=>card.path.startsWith('discipline-'));
     const practiced=routes.some(card=>card.rank>1);
@@ -315,6 +320,13 @@ export function graceOptions(state){
     const deck=GRACES.filter(gift=>gift.tier===tier&&(!wounded||gift.health||gift.potions||gift.fullHeal));
     const gift=deck[Math.floor(random()*deck.length)];
     choices.push({...gift,...giftPreview(run,gift)});
+  }
+  if(!unlock&&!boss&&choices.length===2&&choices.every(choice=>choice.art)&&random()<.48){
+    // Rotate a supporting build card alongside mastery and discoveries.
+    const support=pool.filter(card=>!card.mastery);
+    const inscriptions=support.filter(card=>card.inscription);
+    if(inscriptions.length&&random()<.55)offerArt(inscriptions);
+    else offerArt(support);
   }
   const fruits=FRUITS.filter(f=>fruitRank(run,f.id)<3&&(f.id!=='peace'||artUnlocked(run,0)));
   while(choices.length<3){

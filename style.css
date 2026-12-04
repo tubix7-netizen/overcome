@@ -568,6 +568,7 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
   --icon-source-skill-awakenings:url("art/skill-awakenings.webp");
   --icon-source-skill-evolutions:url("art/skill-evolutions.webp");
   --icon-source-skill-mounted:url("art/skill-mounted.webp");
+  --icon-source-skill-techniques:url("art/skill-techniques.webp");
 }
 .skill-art{
   display:block;aspect-ratio:1;background-size:200% 100%;background-repeat:no-repeat;
@@ -578,6 +579,9 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
 .skill-art[data-weapon="scales"]{background-image:var(--icon-art-skills-scales,none)}
 .skill-art[data-weapon="wand"]{background-image:var(--icon-art-skills-wand,none)}
 .skill-art[data-slot="1"]{background-position:right center}
+.skill-art[data-variant="technique"]{
+  background-image:var(--icon-source-skill-techniques);background-size:400% 800%;
+}
 .ability-art{
   display:block;aspect-ratio:1;background:var(--icon-art-skill-motifs,none) 50% 0 / 500% 500% no-repeat;
 }
@@ -983,6 +987,7 @@ html,body{touch-action:manipulation}
 .technique-detail-head .skill-art{width:43px}
 .technique-summary{display:grid;min-width:0;gap:2px}
 #panelBody .technique-description{margin:0;color:#e7ded0;line-height:1.35}
+.technique-training{display:block;margin-top:.28em;color:var(--tech-accent);font-size:.91em;font-variant-numeric:tabular-nums}
 .technique-costs{display:flex;gap:4px 9px;flex-wrap:wrap;font-variant-numeric:tabular-nums;color:var(--tech-accent)}
 .technique-cooling{color:#b6d8ec}
 .technique-command{display:flex;align-items:center;gap:5px;min-height:28px;color:#c6bba9;border-top:1px solid #afa38b49;padding-top:4px;line-height:1.28}
@@ -1156,13 +1161,17 @@ html,body{touch-action:manipulation}
 .painted-icon[data-art-collection="family-weapon-a"]{background-image:var(--icon-art-family-weapon-a,none)}
 .painted-icon[data-art-collection="family-weapon-b"]{background-image:var(--icon-art-family-weapon-b,none)}
 .painted-icon[data-art-collection="unique-gear"]{background-image:var(--icon-art-unique-gear,none)}
+.painted-icon[data-art-collection="signature-weapons"]{background-image:url("art/signature-weapon-atlas.webp")}
 .painted-icon:is(.gear-art,.ability-art){background-color:transparent}
 .gear-art{
   --gear-halo:transparent;border-radius:0;
   filter:drop-shadow(0 1px 2px #090c16b3) drop-shadow(0 0 2px var(--gear-halo));
 }
-.gear-art:not([data-gear-rarity="common"]){--gear-halo:color-mix(in srgb,var(--gear-metal) 30%,transparent)}
-.gear-art[data-gear-greater]{--gear-halo:color-mix(in srgb,var(--gear-trim) 55%,transparent)}
+.gear-art[data-gear-rarity="rare"]{--gear-halo:color-mix(in srgb,var(--gear-trim) 23%,transparent)}
+.gear-art[data-gear-rarity="epic"]{--gear-halo:color-mix(in srgb,#cba8ee 33%,transparent)}
+.gear-art[data-gear-rarity="legend"]{--gear-halo:color-mix(in srgb,var(--gear-accent) 43%,transparent)}
+.gear-art[data-gear-rarity="set"]{--gear-halo:color-mix(in srgb,#f1d495 52%,transparent)}
+.gear-art[data-gear-greater]{--gear-halo:color-mix(in srgb,var(--gear-trim) 65%,transparent)}
 .gear-art[data-gear-level]:not([data-gear-level="0"])::after{
   content:"";position:absolute;left:7%;bottom:5%;height:2px;width:calc(var(--gear-forge) * .86);border-radius:2px;
   background:linear-gradient(90deg,var(--gear-metal),var(--gear-trim));pointer-events:none;
