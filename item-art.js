@@ -24,7 +24,7 @@ const supplies={id:'supplies',columns:4,rows:4,keys:[
 ]};
 const aliases={
   horn:'echo',censer:'cinder',olive:'dove',flintKnife:'flint',jar:'mannaJar',oilFlask:'lampOil',linenCloth:'linen',
-  lyre:'psalm',hailStaff:'hail',crown:'watch',measuringReed:'reed',ironRod:'kiln',morningStar:'star',sevenStars:'spirit',
+  lyre:'psalm',hailStaff:'hail',measuringReed:'reed',sevenStars:'spirit',kiln:'cinder',watch:'shield',star:'light',
   traveller:'survey',oath:'archive',snare:'chest'
 };
 

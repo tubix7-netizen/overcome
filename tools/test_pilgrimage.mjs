@@ -391,6 +391,8 @@ console.log({normalRoomKills:drops.length,peakEnemies:cap,meanFirstChurchLevelUp
 const forms=newGame();
 assert.equal(weaponAspects(forms).filter(form=>form.unlocked).length,1);
 assert(!chooseAspect(forms,'split'));
+forms.promises=['fruit','new_person','fall_of_babylon','last_victory'];
+assert.equal(weaponAspects(forms).filter(form=>form.unlocked).length,1,'finale rewards are recorded separately from church blessings');
 forms.promises=['fruit','crown','manna','white_stone'];
 for(const weapon of ['sword','wand','bow','greatsword','scales']){
   forms.run.weapon=weapon;
@@ -470,11 +472,15 @@ for(const difficulty of ['normal','hard','truth']){
   assert(!startChurch(state,'inner'));
   clear(churches[6]);
   assert.equal(churchBlessings(state).length,7);
+  assert(churchBlessings(state).every(gift=>gift.rar==='epic'));
   const remaining=availableAreas(state).filter(area=>area!=='inner');
   assert.equal(remaining.length,5);
   assert(startChurch(state,'inner'));
   assert(abandonChurch(state));
-  clear('inner');
+  assert(startChurch(state,'inner'));
+  state.run.phase='reward';
+  assert.equal(rewardOptions(state)[0].rar,undefined);
+  assert(claimPromise(state,rewardOptions(state)[0].id));
   assert(availableAreas(state).includes('babylon'));
   remaining.forEach(clear);
   assert.equal(churchBlessings(state).length,12);

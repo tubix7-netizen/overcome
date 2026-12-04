@@ -1,4 +1,5 @@
 import {majorGraceCards,graceLink} from './major-graces.js';
+import {churchBlessings} from './campaign.js';
 
 // The two arts occupy the same slots throughout a journey. Training follows the slot.
 export const arts={
@@ -56,12 +57,12 @@ const aspects={
   bow:['흰 활','쌍현궁','성벽의 활']
 };
 export function weaponAspects(state){
-  const names=aspects[state.run.weapon]||aspects.sword;
+  const names=aspects[state.run.weapon]||aspects.sword,blessings=churchBlessings(state).length;
   return [
     {id:'origin',name:names[0],need:0,description:'무기 고유의 위력과 재사용 시간'},
     {id:'split',name:names[1],need:2,description:'첫 고유기에 부채꼴 투사체 2발 추가 · 해당 기술의 재사용 시간 +20%'},
     {id:'bastion',name:names[2],need:4,description:'보조 고유기를 쓰면 0.8초 보호막을 펼칩니다.'}
-  ].map(a=>({...a,unlocked:state.promises.length>=a.need}));
+  ].map(a=>({...a,unlocked:blessings>=a.need}));
 }
 export function chooseAspect(state,id){
   const run=state.run,option=weaponAspects(state).find(a=>a.id===id);

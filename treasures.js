@@ -1,3 +1,34 @@
+import {roomRandom} from './pilgrimage-economy.js';
+
+// Primordial chapters are collected once per save slot. Their bonuses are derived from the collection.
+export const scriptureChapters={
+  matthew24:{name:'마태복음 24장',theme:'깨어 있으라',reference:'마 24:42–44',stat:'defense',bonus:.03,description:'피해 감소율 +3%p'},
+  matthew25:{name:'마태복음 25장',theme:'달란트 비유',reference:'마 25:14–30',stat:'attackBonus',bonus:2,description:'공격력 +2'},
+  deuteronomy28:{name:'신명기 28장',theme:'순종하여 받는 복',reference:'신 28:1–2',stat:'skillDamage',bonus:.05,description:'기술 피해 +5%'}
+};
+export function scriptureChapterIds(ids){
+  return Array.isArray(ids)?[...new Set(ids.filter(id=>typeof id==='string'&&Object.hasOwn(scriptureChapters,id)))]:[];
+}
+export function scriptureBonuses(state){
+  const bonus={defense:0,attackBonus:0,skillDamage:0};
+  for(const id of scriptureChapterIds(state.scriptureChapters)){
+    const chapter=scriptureChapters[id];
+    bonus[chapter.stat]+=chapter.bonus;
+  }
+  return bonus;
+}
+export function claimScriptureChapter(state,room){
+  const collected=scriptureChapterIds(state.scriptureChapters);
+  const remaining=Object.keys(scriptureChapters).filter(id=>!collected.includes(id));
+  if(!remaining.length)return null;
+  const stream=room.layoutSeed==null?'scripture chapter '+(state.run.church??'')+' '+(room.id??0):'scripture chapter';
+  const random=roomRandom(room.layoutSeed??state.run.map?.seed,stream);
+  if(random()>=.10)return null;
+  const id=remaining[Math.floor(random()*remaining.length)];
+  state.scriptureChapters=[...collected,id];
+  return scriptureChapters[id];
+}
+
 // Relics work while carried. A legendary inscription only works from its equipped slot.
 export const relics={
   echo:['여리고의 양각나팔','적중한 자리에 두 번째 충격파가 일어납니다.','수 6:4–5, 20'],
@@ -6,7 +37,7 @@ export const relics={
   sling:['다윗의 물맷돌','열 번째 처치마다 가까운 적을 꿰뚫는 물맷돌을 던집니다.','삼상 17:40, 49'],
   trumpet:['기드온의 나팔','대시 공격의 직접 피해가 40% 증가합니다.','삿 7:16, 20'],
   locks:['삼손의 일곱 머리털','생명이 절반 이하일 때 기본 공격이 30% 빨라집니다.','삿 16:17, 19'],
-  mannaJar:['만나를 담은 항아리','전투방을 마칠 때 생명 5를 회복합니다.','출 16:32–34'],
+  mannaJar:['사르밧의 가루통','전투방을 마칠 때 생명 5를 회복합니다.','왕상 17:12–16'],
   dove:['감람 잎사귀','대시를 시작할 때 서리 고리가 가까운 적을 냉각합니다.','창 8:11'],
   almond:['아론의 싹 난 지팡이','영을 불러낼 때 영의 수명이 5초 늘어납니다.','민 17:8'],
   linen:['바울의 손수건','치명타를 가하면 생명 1을 회복합니다.','행 19:11–12'],
@@ -53,6 +84,10 @@ export function claimRelicChest(run,room){
   run.gold=(run.gold||0)+gold;
   return {gold};
 }
+export function claimSealedChest(state,room){
+  const reward=claimRelicChest(state.run,room);
+  return reward?{...reward,chapter:claimScriptureChapter(state,room)}:null;
+}
 export const legends={
   mantle:['엘리야의 겉옷','둘째 고유기 시전 지점에 0.4초 뒤 반경 3.5m 추가 충격파.','왕하 2:13–14'],
   jaw:['삼손의 나귀 턱뼈','검·큰 칼·저울의 기본 공격 3연타째에 목표 지점에서 충격파.','삿 15:15–17'],
@@ -60,10 +95,10 @@ export const legends={
   brazier:['제단 불의 향로','대시가 끝난 자리에 지연 불꽃.','민 16:46–48'],
   psalm:['다윗의 수금','첫 번째 기술에 부채꼴 빛살 세 발 추가.','삼상 16:23'],
   hail:['모세가 들어 올린 지팡이','두 번째 기술이 목표 근처를 냉각.','출 9:23–24'],
-  star:['새벽 별','풀차지 공격으로 목표 지점에 별 두 개 낙하.','계 2:26–28'],
-  watch:['생명의 면류관','6초마다 적 투사체 한 발 무효화.','계 2:10'],
+  star:['기브온의 해와 달','풀차지 공격으로 목표 지점에 빛 두 줄기 낙하.','수 10:12–13'],
+  watch:['성벽을 지키는 파수','6초마다 적 투사체 한 발 무효화.','느 4:9, 16'],
   reed:['성전을 재는 갈대','자신이 쏘는 투사체에 기본 관통 +1 (영의 탄환 제외).','계 11:1'],
-  kiln:['질그릇을 깨는 철장','대시 공격에 맞은 자리에서 화염 폭발.','계 2:27'],
+  kiln:['갈멜산의 제단 불','대시 공격에 맞은 자리에서 화염 폭발.','왕상 18:36–38'],
   spirit:['일곱 별','첫 번째 기술 사용 시 호위령 하나 소환.','계 1:16, 20'],
   balm:['길르앗의 유향','기름병을 사용하면 1초간 무적.','렘 8:22']
 };

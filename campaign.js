@@ -28,15 +28,22 @@ const builds={
 export const pilgrimBuild=gender=>builds[gender]||builds.neutral;
 export const DIFFICULTIES=['normal','hard','truth'];
 const gift=(id,label,description)=>({id,label,description});
+const blessing=(id,label,description)=>({...gift(id,label,description),rar:'epic'});
 export const PROMISES={
- ephesus:[gift('fruit','생명나무 과실','최대 생명이 10 증가합니다.')],
- smyrna:[gift('crown','생명의 면류관','최대 생명이 15 증가합니다.'),gift('second_life','둘째 사망을 이기는 복','최대 생명이 12 증가합니다.')],
- pergamum:[gift('manna','감추었던 만나','전투방을 정화하면 생명을 3 회복합니다.'),gift('white_stone','흰 돌','흰 말의 활이 진화합니다.')],
- thyatira:[gift('iron_rod','철장','붉은 말의 큰 칼이 진화합니다.'),gift('morning_star','새벽 별','검은 말의 저울이 진화합니다.')],
- sardis:[gift('white_robe','흰 옷','최대 생명이 12 증가합니다.'),gift('life_book','생명책 녹명','청황색 말의 완드가 진화합니다.')],
- philadelphia:[gift('pillar','성전의 기둥','최대 생명이 18 증가합니다.'),gift('seal','하나님의 인','공격력이 3 증가합니다.')],
- laodicea:[gift('throne','보좌에 함께 앉음','공격력이 5 증가합니다.')],
+ ephesus:[blessing('fruit','생명나무 과실','최대 생명이 10 증가합니다.')],
+ smyrna:[blessing('crown','생명의 면류관','최대 생명이 15 증가합니다.'),blessing('second_life','둘째 사망을 이기는 복','최대 생명이 12 증가합니다.')],
+ pergamum:[blessing('manna','감추었던 만나','전투방을 정화하면 생명을 3 회복합니다.'),blessing('white_stone','흰 돌','흰 말의 활이 진화합니다.')],
+ thyatira:[blessing('iron_rod','철장','붉은 말의 큰 칼이 진화합니다.'),blessing('morning_star','새벽 별','검은 말의 저울이 진화합니다.')],
+ sardis:[blessing('white_robe','흰 옷','최대 생명이 12 증가합니다.'),blessing('life_book','생명책 녹명','청황색 말의 완드가 진화합니다.')],
+ philadelphia:[blessing('pillar','성전의 기둥','최대 생명이 18 증가합니다.'),blessing('seal','하나님의 인','공격력이 3 증가합니다.')],
+ laodicea:[blessing('throne','보좌에 함께 앉음','공격력이 5 증가합니다.')],
  inner:[gift('new_person','새 사람','최대 생명이 15 증가합니다.')],
  babylon:[gift('fall_of_babylon','무너진 성의 증표','영계로 가는 길이 열립니다.')],
  spirit:[gift('last_victory','승리의 기록','마지막 싸움의 결말을 봅니다.')]
 };
+
+const allBlessings=CHURCH_IDS.flatMap(church=>PROMISES[church]);
+export function churchBlessings(state,id){
+  const gifts=id?(CHURCH_IDS.includes(id)?PROMISES[id]:[]):allBlessings;
+  return gifts.filter(gift=>state.promises.includes(gift.id));
+}

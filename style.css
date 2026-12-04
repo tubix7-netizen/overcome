@@ -514,6 +514,10 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
 .world-signs{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}
 .landmark-label{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;padding:2px 7px;border-bottom:1px solid #c4a66e88;background:linear-gradient(90deg,transparent,#172022cc 15%,#172022cc 85%,transparent);font:600 clamp(10px,1.65cqh,15px)/1.4 var(--serif);color:#fff0c8;text-shadow:0 1px 3px #000}
 .relic-label{color:#c0f0ec}
+.ground-loot-label{
+  width:max-content;max-width:min(42cqw,280px);white-space:normal;overflow-wrap:anywhere;
+  text-align:center;background:#172022e8;border-radius:3px;
+}
 .world-signs:has(.chest-label:enabled:not([hidden])){z-index:3}
 .chest-label{
   border:1px solid #c6a977;background:linear-gradient(110deg,#181c26f0,#514032f5,#181c26f0);
@@ -707,6 +711,7 @@ html,body{touch-action:manipulation}
   border-radius:3px;padding:3px 7px;background:#14212ad9;color:#fff0cc;font-size:clamp(10px,1.8cqh,13px);
   text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
+#actionHint[data-pickup]{white-space:normal;overflow:visible;overflow-wrap:anywhere}
 
 .landmark-label .door-preview:not([hidden]){display:block;text-align:center;color:#bde4d6;font-size:.94em}
 
@@ -716,6 +721,7 @@ html,body{touch-action:manipulation}
 #panelActions .forge-total{padding-top:4px;margin-top:4px;border-top:1px solid #b2926c4a;color:#c3e4d2}
 .gain{color:#a8ddba}.loss{color:#f4a599}
 [data-rarity="rare"]{color:#abdcec}[data-rarity="epic"]{color:#d3b5ee}[data-rarity="legend"]{color:#f4c47a}[data-rarity="set"]{color:#bcdb99}
+[data-rarity="primordial"]{color:#f2b2db}
 
 /* Brass sockets and a stitched pack share the existing landscape dialog. */
 #panel:is([data-tone="inventory"],[data-tone="skill-reference"]) {
@@ -1378,6 +1384,26 @@ html,body{touch-action:manipulation}
   #panel[data-tone="travel"] .travel-map{min-height:clamp(184px,63cqh,218px)}
   .atlas-destination{gap:4px}
   #panelBody .atlas-gifts{margin-bottom:0}
+}
+@container (min-width:421px) and (max-height:370px){
+  #panel[data-tone="travel"] .panel-card{display:flex;flex-direction:column;overflow:hidden}
+  #panel[data-tone="travel"] :is(.panel-top,#panelTitle,.first-guide){flex:none}
+  #panel[data-tone="travel"] #panelBody{
+    display:grid;grid-template-rows:minmax(0,1fr);min-height:0;flex:0 1 clamp(184px,63cqh,218px)
+  }
+  #panel[data-tone="travel"] .travel-map{min-height:0}
+  .atlas-destination{min-height:0;padding-block:6px}
+  .atlas-destination .atlas-court{width:min(100%,40cqh);margin:0 auto}
+  .atlas-destination> :is(.atlas-court,.atlas-destination-header,.atlas-destination-summary,.atlas-enter){flex:none}
+  #panelBody .atlas-gifts{min-height:0;align-content:start;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+}
+@container (min-width:421px) and (max-height:280px){
+  .atlas-destination .atlas-court{display:none}
+}
+@container (min-width:536px) and (min-height:281px) and (max-height:370px){
+  .travel-sheet{grid-template-columns:minmax(0,1.62fr) minmax(172px,1fr)}
+  .atlas-destination{gap:3px;padding-block:5px}
+  .atlas-destination .atlas-court{width:min(100%,33cqh)}
 }
 #panel .pilgrim-traits{margin:5px 0 0;padding-left:7px;border-left:2px solid #c69b57;color:#ffdda5;font:600 clamp(10px,2.4cqh,14px)/1.4 var(--serif)}
 

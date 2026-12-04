@@ -1,10 +1,10 @@
-import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION, PROMISES, weaponLabels } from './campaign.js';
+import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION, PROMISES, weaponLabels, churchBlessings } from './campaign.js';
 import { applyStartingGrowth, grantRoomGrowth, refundSwordTraining, rollOmen } from './growth.js';
 import { grantPotion, roomPotion } from './potions.js';
 import {grantEventGear} from './equipment.js';
 import {awardAntipasVictory} from './antipas-record.js';
 import {sanitizeFieldLoot,trophyCatalog} from './loot.js';
-import {drawRelic,relics} from './treasures.js';
+import {drawRelic,relics,scriptureChapterIds} from './treasures.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {recordHuntClear,sanitizeHunt} from './hunt.js';
 import {antipasComplete} from './antipas-record.js';
@@ -99,7 +99,7 @@ export function pilgrimName(state){
   return state?.pilgrim?.written&&state.pilgrim.name?state.pilgrim.name:'성도';
 }
 export function newGame() {
-  const state = {version: 2, difficulty:'normal', unlockedDifficulty:'hard', talents: 0, upgradeLevel: 0, promises: []};
+  const state = {version: 2, difficulty:'normal', unlockedDifficulty:'hard', talents: 0, upgradeLevel: 0, promises: [], scriptureChapters: []};
   state.run = freshRun(state);
   applyStartingGrowth(state);
   return state;
@@ -278,10 +278,7 @@ function makeMap(rank, seed) {
   return {seed,rooms,sealRoomId,current:0,checkpoint:0};
 }
 
-export function churchBlessings(state,id){
-  const gifts=id?PROMISES[id]:CHURCH_IDS.flatMap(church=>PROMISES[church]);
-  return gifts.filter(gift=>state.promises.includes(gift.id));
-}
+export {churchBlessings};
 
 export function availableAreas(state) {
   const run = state.run;
@@ -582,6 +579,7 @@ export function normalizeState(raw) {
   state.talents=clampInt(state.talents,0,1e8);
   state.upgradeLevel=clampInt(state.upgradeLevel,0,1000);
   state.promises=[...new Set(raw.promises.filter(id=>allGifts.has(id)))];
+  state.scriptureChapters=scriptureChapterIds(raw.scriptureChapters);
   const trophyIds=new Set(trophyCatalog({}).map(entry=>entry.id));
   state.trophies=Array.isArray(raw.trophies)?[...new Set(raw.trophies.filter(id=>trophyIds.has(id)))]:[];
   state.trophyPity=Object.fromEntries(Object.entries(record(raw.trophyPity)?raw.trophyPity:{})

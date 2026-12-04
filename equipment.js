@@ -1,5 +1,5 @@
 import {pilgrimBuild} from './campaign.js';
-import {legends,relics,drawRelic,stockRelicChest,claimRelicChest} from './treasures.js';
+import {legends,relics,drawRelic,stockRelicChest,claimRelicChest,claimScriptureChapter,scriptureBonuses} from './treasures.js';
 import {grantPotion,potions} from './potions.js';
 import {equipmentLore,familyLore,setLore,sourceNote,supplyLore,trophyFromName,trophyLore} from './item-lore.js';
 import {roomRandom} from './pilgrimage-economy.js';
@@ -91,6 +91,19 @@ function makeItem(run,r,quality,familyId,availableSlots=Object.keys(slots),great
 function gearMotif(item){
   return item.slot==='weapon'?(equipmentLore.weapon[item.motifWeapon]||equipmentLore.weapon.sword):equipmentLore[item.slot];
 }
+const retiredGearName=/솔로몬|solomon|^(?:생명나무(?:의)? 과실|생명의 면류관|둘째 사망을 이기는 복|감추었던 만나|흰 돌|질그릇.*철장|철장|새벽\s*별|흰 옷|생명책 녹명|성전의 기둥|하나님의 인|보좌에 함께 앉음)(?=$|[\s·•・])/i;
+function replacementGearName(item){
+  const legend=Object.hasOwn(legends,item.legend)?legends[item.legend]:null;
+  if(legend&&Object.hasOwn(gearSlotNames,item.slot))return legend[0]+' · '+gearSlotNames[item.slot];
+  if(item.rar==='set'&&Object.hasOwn(setPieces,item.slot))return setPieces[item.slot][0];
+  const motif=gearMotif(item)?.[0]||'순례자의 장비',family=gearFamilies[item.family];
+  return family?family.name+' · '+motif:motif;
+}
+export function recordGearName(item){
+  const trophy=trophyFromName(item.name);
+  if(trophy)return trophyLore[trophy][0];
+  return retiredGearName.test(item.name)?replacementGearName(item):item.name;
+}
 function restoreGearLore(item,run){
   const unique=uniqueGearDesign(item);
   if(unique){
@@ -109,7 +122,7 @@ function restoreGearLore(item,run){
     item.motifWeapon=Object.entries(weaponName).find(([,name])=>item.name.endsWith(' '+name))?.[0]||run.weapon;
   }
   const family=gearFamilies[item.family];
-  if(item.legend&&legends[item.legend]&&item.name.endsWith(' · '+gearSlotNames[item.slot]))item.name=legends[item.legend][0]+' · '+gearSlotNames[item.slot];
+  if(retiredGearName.test(item.name)||item.legend&&legends[item.legend]&&item.name.endsWith(' · '+gearSlotNames[item.slot]))item.name=replacementGearName(item);
   else if(family&&(item.name.startsWith(family.name+'의 '+rarity[item.rar][4]+' ')||item.name.startsWith(family.name+' · ')))item.name=family.name+' · '+gearMotif(item)[0];
 }
 export function validGearItem(i){return i && typeof i.id==='string' && typeof i.name==='string' && Object.hasOwn(slots,i.slot) && Object.hasOwn(rarity,i.rar) && Array.isArray(i.aff) && i.aff.every(a=>a&&Object.hasOwn(attributes,a.k)&&Number.isFinite(a.v)&&a.v>=0);}
@@ -276,7 +289,8 @@ function present(run,i){
 }
 const compareLabels={frostStrike:'냉각 대상 피해 보너스',rushSpeed:'대시 직후 공격속도 보너스',finisher:'모아치기 피해 보너스',nova:'폭발 반경 보너스',attackBonus:'추가 공격력',maxHpBonus:'최대 생명',manaCapacity:'최대 마나',defense:'피해 감소',speedBonus:'이동 속도 보너스',critChance:'치명타 확률',critDamage:'치명타 배율',attackSpeed:'공격 속도 보너스',lifeSteal:'흡혈',goldBonus:'골드 보너스',skillDamage:'기술 피해 보너스',faithShield:'믿음의 방패',setCount:'전신갑주 부위'};
 const onOff=v=>v?'활성':'없음';
-function gearChanges(run,before,after){
+function gearChanges(state,before,after){
+  const run=state.run,chapter=scriptureBonuses(state);
   const changes=[];
   function row(key,label,from,to,format,up=to>from,deltaFormat=format){
     const left=format(from),right=format(to);
@@ -289,7 +303,8 @@ function gearChanges(run,before,after){
     const fruit=run.fruitPower||{};
     if(key==='maxHpBonus')return run.maxHp-run.gearHealth+stats[key];
     if(key==='manaCapacity')return baseMana(run.level)+pilgrimBuild(run.pilgrimBuild).mana+stats[key];
-    if(key==='attackBonus')return (run.attackBonus||0)+pilgrimBuild(run.pilgrimBuild).attack+stats[key];
+    if(key==='attackBonus')return (run.attackBonus||0)+pilgrimBuild(run.pilgrimBuild).attack+stats[key]+chapter.attackBonus;
+    if(key==='defense'||key==='skillDamage')return stats[key]+chapter[key];
     if(key==='speedBonus')return stats[key]+pilgrimBuild(run.pilgrimBuild).speed+.06*(fruit.goodness||0);
     if(key==='critChance')return Math.min(.8,stats[key]+.05*(fruit.gentle||0));
     if(key==='critDamage')return 1.5+stats[key];
@@ -347,7 +362,7 @@ export function compareGear(state,item,{remove=false}={}){
   const run=ensureGear(state),worn=wornItems(run);
   const next=worn.filter(i=>i.slot!==item.slot);
   if(!remove)next.push(item);
-  return gearChanges(run,statSum(run,worn),statSum(run,next));
+  return gearChanges(state,statSum(run,worn),statSum(run,next));
 }
 export function inventoryItems(state){const run=ensureGear(state);return run.inventory.map(i=>present(run,i));}
 export function equipItem(state,id){
@@ -438,7 +453,7 @@ export function claimTreasureRoom(state,room){
   run.gold+=gold;
   room.offeringAvailable=false;
   room.gearClaimed=true;
-  return {item:claimFieldGear(state,gear),relic:relic?.id,gold:gold+(relic?.gold||0)};
+  return {item:claimFieldGear(state,gear),relic:relic?.id,gold:gold+(relic?.gold||0),chapter:claimScriptureChapter(state,room)};
 }
 
 // Event gear reaches the same inventory/drop pipeline as combat gear.
@@ -554,7 +569,7 @@ export function upgradePreview(state,item){
   if(!lines.length)return null;
   const equipped=run.equipment[item.slot]===item.id;
   const wear=wornItems(run).filter(i=>i.slot!==item.slot);
-  const changes=gearChanges(run,statSum(run,[...wear,item]),statSum(run,[...wear,next]));
+  const changes=gearChanges(state,statSum(run,[...wear,item]),statSum(run,[...wear,next]));
   return {id:item.id,name:item.name,cost:18+12*level,level,nextLevel:next.level,lines,changes,
     description:(equipped?'착용 중':'배낭')+' · +'+level+' → +'+next.level+' / '+maxGearLevel+' · '+lines.join(' / ')+
       '　착용 합계 · '+(changes.map(c=>c.text).join(' / ')||'변화 없음 (상한 또는 반올림)')};

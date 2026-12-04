@@ -1,0 +1,280 @@
+{
+  "characters": [
+    {
+      "id": "pilgrim-brother", "name": "순례자 형제", "body": "brother", "outfit": "pilgrim",
+      "height": 1.00, "width": 1.00, "frame": "balanced",
+      "face": {"skin": "CB8D64", "hair": "352424", "age": "young", "beard": "none", "hair_style": "swept"},
+      "colors": {"flax": "D3B184", "mantle": "253950", "scarf": "8E3E32", "leather": "57413A", "pants": "3F4948"}
+    },
+    {
+      "id": "pilgrim-sister", "name": "순례자 자매", "body": "sister", "outfit": "pilgrim",
+      "height": 1.00, "width": 0.96, "frame": "balanced",
+      "face": {"skin": "D69A75", "hair": "352424", "age": "young", "beard": "none", "hair_style": "long"},
+      "colors": {"flax": "DCC099", "mantle": "386376", "scarf": "9C4950", "leather": "57413A", "pants": "3F4948"}
+    },
+    {
+      "id": "ezra", "name": "길잡이 에스라", "body": "brother", "outfit": "elder",
+      "height": 0.98, "width": 0.97, "frame": "slender",
+      "face": {"skin": "B58462", "hair": "CDC3AF", "age": "elder", "beard": "short", "hair_style": "swept"},
+      "colors": {"flax": "686A51", "mantle": "6E7159", "scarf": "CCB387", "leather": "664936", "pants": "4C5045"}
+    },
+    {
+      "id": "uri", "name": "대장장이 우리", "body": "brother", "outfit": "smith",
+      "height": 1.05, "width": 1.22, "frame": "sturdy",
+      "face": {"skin": "B87751", "hair": "44302C", "age": "adult", "beard": "short", "hair_style": "swept"},
+      "colors": {"flax": "53656A", "mantle": "3C5156", "scarf": "B69874", "leather": "884730", "pants": "424442"}
+    },
+    {
+      "id": "hananiah", "name": "수련지기 하나냐", "body": "brother", "outfit": "guard",
+      "height": 1.02, "width": 1.10, "frame": "balanced",
+      "face": {"skin": "C98A5D", "hair": "513329", "age": "young", "beard": "none", "hair_style": "swept"},
+      "colors": {"flax": "804E39", "mantle": "536479", "scarf": "AB8360", "leather": "603E30", "pants": "564A40"}
+    },
+    {
+      "id": "guard", "name": "동쪽 다리의 파수꾼", "body": "brother", "outfit": "guard",
+      "height": 1.07, "width": 1.12, "frame": "sturdy",
+      "face": {"skin": "BE825C", "hair": "392D2D", "age": "adult", "beard": "short", "hair_style": "short"},
+      "colors": {"flax": "697278", "mantle": "343850", "scarf": "4A465C", "leather": "79543D", "pants": "414853"}
+    },
+    {
+      "id": "villager", "name": "마을 주민", "body": "brother", "outfit": "villager",
+      "height": 0.96, "width": 0.99, "frame": "balanced",
+      "face": {"skin": "BF8C63", "hair": "4A3830", "age": "adult", "beard": "none", "hair_style": "short"},
+      "colors": {"flax": "926D4F", "mantle": "68857C", "scarf": "AF9A78", "leather": "634B3A", "pants": "554D40"}
+    },
+    {
+      "id": "village-elder", "name": "마을 장로", "body": "brother", "outfit": "elder",
+      "height": 0.91, "width": 0.93, "frame": "slender",
+      "face": {"skin": "A97B60", "hair": "A9A095", "age": "elder", "beard": "long", "hair_style": "short"},
+      "colors": {"flax": "8A8372", "mantle": "586960", "scarf": "A99678", "leather": "5D4F41", "pants": "454D46"}
+    },
+    {
+      "id": "courtyard-reader", "name": "회랑의 독서가", "body": "brother", "outfit": "scribe",
+      "height": 0.92, "width": 0.88, "frame": "slender",
+      "face": {"skin": "AB7A55", "hair": "59483D", "age": "adult", "beard": "short", "hair_style": "short"},
+      "colors": {"flax": "91909D", "mantle": "6F6F83", "scarf": "CFB792", "leather": "685443", "pants": "505465"}
+    },
+    {
+      "id": "traveler", "name": "길 잃은 여행자", "body": "brother", "outfit": "villager",
+      "height": 0.99, "width": 0.94, "frame": "slender",
+      "face": {"skin": "A97856", "hair": "50392E", "age": "adult", "beard": "short", "hair_style": "swept"},
+      "colors": {"flax": "A59576", "mantle": "576E7C", "scarf": "88715B", "leather": "644936", "pants": "47514C"}
+    },
+    {
+      "id": "merchant", "name": "길 위의 상인", "body": "brother", "outfit": "merchant",
+      "height": 0.96, "width": 1.08, "frame": "full",
+      "face": {"skin": "B78C69", "hair": "4A372E", "age": "adult", "beard": "none", "hair_style": "short"},
+      "colors": {"flax": "8B6E51", "mantle": "5B6764", "scarf": "D2BEA2", "leather": "685443", "pants": "514B42"}
+    },
+    {
+      "id": "john", "name": "요한", "body": "brother", "outfit": "scribe",
+      "height": 1.00, "width": 0.96, "frame": "slender",
+      "face": {"skin": "AB805F", "hair": "D7C6A8", "age": "elder", "beard": "long", "hair_style": "long"},
+      "colors": {"flax": "384C69", "mantle": "9E5A45", "scarf": "C8AE83", "leather": "72513D", "pants": "2C344B"}
+    },
+    {
+      "id": "radiant", "name": "인자 같은 이", "body": "brother", "outfit": "clergy",
+      "height": 1.13, "width": 1.08, "frame": "balanced",
+      "face": {"skin": "DEA56F", "hair": "FFF5DD", "age": "adult", "beard": "long", "hair_style": "long"},
+      "colors": {"flax": "FFF2CB", "mantle": "F0D9A4", "scarf": "FFF1C8", "leather": "C7A569", "pants": "AC9376"}
+    },
+    {
+      "id": "nicolas", "name": "니골라", "body": "brother", "outfit": "clergy",
+      "height": 1.05, "width": 1.06, "frame": "balanced",
+      "face": {"skin": "AE806A", "hair": "514246", "age": "adult", "beard": "short", "hair_style": "short"},
+      "colors": {"flax": "AEA084", "mantle": "774756", "scarf": "94384B", "leather": "63453E", "pants": "463B46"}
+    },
+    {
+      "id": "false-shepherd", "name": "거짓 목자", "body": "brother", "outfit": "clergy",
+      "height": 1.03, "width": 0.93, "frame": "slender",
+      "face": {"skin": "98768D", "hair": "3A2A45", "age": "adult", "beard": "none", "hair_style": "short"},
+      "colors": {"flax": "73707C", "mantle": "52485D", "scarf": "87788A", "leather": "584451", "pants": "3C334F"}
+    },
+    {
+      "id": "accuser-shadow", "name": "참소의 그림자", "body": "brother", "outfit": "clergy",
+      "height": 1.13, "width": 1.15, "frame": "balanced",
+      "face": {"skin": "4D435B", "hair": "272739", "age": "adult", "beard": "none", "hair_style": "short"},
+      "colors": {"flax": "3C3D55", "mantle": "282A43", "scarf": "787093", "leather": "3D3548", "pants": "282938"}
+    },
+    {
+      "id": "balaam", "name": "발람", "body": "brother", "outfit": "clergy",
+      "height": 1.03, "width": 0.98, "frame": "slender",
+      "face": {"skin": "A77A5B", "hair": "573B3E", "age": "elder", "beard": "short", "hair_style": "long"},
+      "colors": {"flax": "81766C", "mantle": "6C4269", "scarf": "A59A84", "leather": "745344", "pants": "403C42"}
+    },
+    {
+      "id": "balak", "name": "발락", "body": "brother", "outfit": "guard",
+      "height": 1.14, "width": 1.25, "frame": "sturdy",
+      "face": {"skin": "BC8761", "hair": "492F34", "age": "adult", "beard": "none", "hair_style": "swept"},
+      "colors": {"flax": "87413C", "mantle": "71383A", "scarf": "C78755", "leather": "69483A", "pants": "343245"}
+    },
+    {
+      "id": "jezebel", "name": "이세벨", "body": "sister", "outfit": "clergy",
+      "height": 1.06, "width": 1.07, "frame": "balanced",
+      "face": {"skin": "BA856F", "hair": "32272F", "age": "adult", "beard": "none", "hair_style": "long"},
+      "colors": {"flax": "79376C", "mantle": "9D537E", "scarf": "CCC6AD", "leather": "784E53", "pants": "482E52"}
+    },
+    {
+      "id": "sardis-watchman", "name": "잠든 파수꾼", "body": "brother", "outfit": "guard",
+      "height": 1.10, "width": 1.23, "frame": "sturdy",
+      "face": {"skin": "8D8580", "hair": "4F4E50", "age": "adult", "beard": "short", "hair_style": "short"},
+      "colors": {"flax": "777C7F", "mantle": "4E5964", "scarf": "888276", "leather": "6F5B46", "pants": "3E454C"}
+    },
+    {
+      "id": "philadelphia-guardian", "name": "빗장의 수호자", "body": "brother", "outfit": "guard",
+      "height": 1.13, "width": 1.22, "frame": "sturdy",
+      "face": {"skin": "9C8F78", "hair": "55483F", "age": "adult", "beard": "short", "hair_style": "short"},
+      "colors": {"flax": "878477", "mantle": "515D66", "scarf": "AE9664", "leather": "584D42", "pants": "3C454B"}
+    },
+    {
+      "id": "laodicea-warden", "name": "놋빛 파수꾼", "body": "brother", "outfit": "guard",
+      "height": 1.14, "width": 1.25, "frame": "sturdy",
+      "face": {"skin": "8E8270", "hair": "4E4846", "age": "adult", "beard": "none", "hair_style": "short"},
+      "colors": {"flax": "846C57", "mantle": "4D7771", "scarf": "C19A62", "leather": "695240", "pants": "384E51"}
+    },
+    {
+      "id": "ephesus-ash-lantern", "name": "재의 등불", "body": "brother", "outfit": "clergy",
+      "height": 1.00, "width": 0.91, "frame": "slender",
+      "face": {"skin": "9C7A6B", "hair": "4B3B43", "age": "adult", "beard": "none", "hair_style": "short"},
+      "colors": {"flax": "7A706D", "mantle": "514852", "scarf": "AD835B", "leather": "5A443C", "pants": "3E3B46"}
+    },
+    {
+      "id": "smyrna-chain-keeper", "name": "사슬 간수", "body": "brother", "outfit": "clergy",
+      "height": 1.05, "width": 1.09, "frame": "sturdy",
+      "face": {"skin": "9B7E74", "hair": "3C3942", "age": "adult", "beard": "short", "hair_style": "short"},
+      "colors": {"flax": "677A88", "mantle": "465B71", "scarf": "92BDD0", "leather": "464152", "pants": "394153"}
+    },
+    {
+      "id": "pergamum-spring-watchman", "name": "쓴 샘의 파수꾼", "body": "brother", "outfit": "clergy",
+      "height": 1.02, "width": 1.02, "frame": "balanced",
+      "face": {"skin": "AA8268", "hair": "4D3E37", "age": "adult", "beard": "short", "hair_style": "short"},
+      "colors": {"flax": "75856B", "mantle": "4C6454", "scarf": "94BC90", "leather": "655242", "pants": "4E554E"}
+    },
+    {
+      "id": "thyatira-kiln-keeper", "name": "가마지기", "body": "brother", "outfit": "clergy",
+      "height": 1.00, "width": 1.12, "frame": "full",
+      "face": {"skin": "AA715E", "hair": "50353A", "age": "adult", "beard": "short", "hair_style": "swept"},
+      "colors": {"flax": "936A64", "mantle": "714651", "scarf": "D99A85", "leather": "613B39", "pants": "543D4A"}
+    },
+    {
+      "id": "sardis-drowsy-sentry", "name": "졸던 감시자", "body": "brother", "outfit": "clergy",
+      "height": 0.97, "width": 1.05, "frame": "full",
+      "face": {"skin": "AD8D81", "hair": "54525D", "age": "elder", "beard": "short", "hair_style": "short"},
+      "colors": {"flax": "858895", "mantle": "5D657E", "scarf": "A4ACC8", "leather": "62595B", "pants": "494B5B"}
+    },
+    {
+      "id": "philadelphia-gatekeeper", "name": "문지기", "body": "brother", "outfit": "clergy",
+      "height": 1.04, "width": 1.10, "frame": "sturdy",
+      "face": {"skin": "A98363", "hair": "4F4238", "age": "adult", "beard": "short", "hair_style": "short"},
+      "colors": {"flax": "9B8B6D", "mantle": "666C60", "scarf": "D8C38E", "leather": "6B5743", "pants": "565449"}
+    },
+    {
+      "id": "laodicea-ash-merchant", "name": "잿빛 상인", "body": "brother", "outfit": "clergy",
+      "height": 0.99, "width": 1.02, "frame": "full",
+      "face": {"skin": "A38A8B", "hair": "50434E", "age": "adult", "beard": "none", "hair_style": "short"},
+      "colors": {"flax": "777185", "mantle": "565067", "scarf": "ACA3BF", "leather": "5C4954", "pants": "4B4555"}
+    },
+    {
+      "id": "old-self-brother", "name": "옛 사람 · 형제", "body": "brother", "outfit": "pilgrim",
+      "height": 1.00, "width": 1.00, "frame": "balanced",
+      "face": {"skin": "A48791", "hair": "332C3D", "age": "young", "beard": "none", "hair_style": "swept"},
+      "colors": {"flax": "8C7D91", "mantle": "4F4D66", "scarf": "9A627E", "leather": "483E4D", "pants": "353344"}
+    },
+    {
+      "id": "old-self-sister", "name": "옛 사람 · 자매", "body": "sister", "outfit": "pilgrim",
+      "height": 1.00, "width": 0.96, "frame": "balanced",
+      "face": {"skin": "AB8A98", "hair": "392E40", "age": "young", "beard": "none", "hair_style": "long"},
+      "colors": {"flax": "9A879F", "mantle": "50536F", "scarf": "A06885", "leather": "483E4D", "pants": "38364A"}
+    },
+    {
+      "id": "babylon-harlot", "name": "큰 음녀", "body": "sister", "outfit": "clergy",
+      "height": 1.08, "width": 1.13, "frame": "full",
+      "face": {"skin": "C88F75", "hair": "4B3139", "age": "adult", "beard": "none", "hair_style": "long"},
+      "colors": {"flax": "AD3E50", "mantle": "8F5176", "scarf": "D5A76A", "leather": "75454D", "pants": "652E46"}
+    },
+    {
+      "id": "horned-king", "name": "열 뿔의 왕", "body": "brother", "outfit": "guard",
+      "height": 1.07, "width": 1.16, "frame": "sturdy",
+      "face": {"skin": "B18261", "hair": "503736", "age": "adult", "beard": "short", "hair_style": "short"},
+      "colors": {"flax": "6C5146", "mantle": "71515A", "scarf": "C39C68", "leather": "654A41", "pants": "493C3D"}
+    },
+    {
+      "id": "eighth-king", "name": "여덟째 왕", "body": "brother", "outfit": "guard",
+      "height": 1.15, "width": 1.26, "frame": "sturdy",
+      "face": {"skin": "C28C65", "hair": "423039", "age": "adult", "beard": "none", "hair_style": "short"},
+      "colors": {"flax": "4D445F", "mantle": "A35B55", "scarf": "C5A56D", "leather": "63464A", "pants": "322D40"}
+    },
+    {
+      "id": "fallen-angel", "name": "범죄한 천사", "body": "brother", "outfit": "clergy",
+      "height": 1.14, "width": 1.18, "frame": "balanced",
+      "face": {"skin": "A89B9B", "hair": "D8CDB6", "age": "adult", "beard": "none", "hair_style": "long"},
+      "colors": {"flax": "677089", "mantle": "828398", "scarf": "AFA3A0", "leather": "5A566B", "pants": "424154"}
+    },
+    {
+      "id": "antipas", "name": "안디바", "body": "brother", "outfit": "guard",
+      "height": 1.06, "width": 1.05, "frame": "balanced",
+      "face": {"skin": "AB775B", "hair": "8F817C", "age": "elder", "beard": "short", "hair_style": "swept"},
+      "colors": {"flax": "415364", "mantle": "667C85", "scarf": "F1DCA5", "leather": "72513D", "pants": "2C344B"}
+    },
+    {
+      "id": "lampkeeper", "name": "등잔지기", "body": "brother", "outfit": "elder",
+      "height": 0.94, "width": 0.92, "frame": "slender",
+      "face": {"skin": "A77A59", "hair": "C4B5AB", "age": "elder", "beard": "long", "hair_style": "short"},
+      "colors": {"flax": "716D58", "mantle": "6C7465", "scarf": "C9AB76", "leather": "5D4F41", "pants": "454D46"}
+    },
+    {
+      "id": "travelling-sister", "name": "길 잃은 여행자", "body": "sister", "outfit": "villager",
+      "height": 0.98, "width": 0.93, "frame": "slender",
+      "face": {"skin": "B78368", "hair": "4B3736", "age": "young", "beard": "none", "hair_style": "long"},
+      "colors": {"flax": "806E55", "mantle": "486B6E", "scarf": "A7B5A3", "leather": "644936", "pants": "47514C"}
+    },
+    {
+      "id": "bezalel", "name": "브살렐의 공방 장인", "body": "brother", "outfit": "smith",
+      "height": 1.01, "width": 1.12, "frame": "sturdy",
+      "face": {"skin": "B88964", "hair": "724F37", "age": "adult", "beard": "none", "hair_style": "short"},
+      "colors": {"flax": "506D77", "mantle": "71614F", "scarf": "C09D72", "leather": "884730", "pants": "424442"}
+    },
+    {
+      "id": "publican", "name": "금화 자루를 든 세리", "body": "brother", "outfit": "merchant",
+      "height": 1.02, "width": 1.19, "frame": "full",
+      "face": {"skin": "BE8963", "hair": "523635", "age": "adult", "beard": "short", "hair_style": "short"},
+      "colors": {"flax": "95643F", "mantle": "744D57", "scarf": "D2AD74", "leather": "685443", "pants": "514B42"}
+    },
+    {
+      "id": "demetrius", "name": "은장색 데메드리오", "body": "brother", "outfit": "smith",
+      "height": 1.06, "width": 1.16, "frame": "sturdy",
+      "face": {"skin": "A77B5A", "hair": "635347", "age": "adult", "beard": "short", "hair_style": "short"},
+      "colors": {"flax": "677875", "mantle": "465759", "scarf": "D0CABC", "leather": "79543D", "pants": "414853"}
+    },
+    {
+      "id": "elymas", "name": "박수 엘루마", "body": "brother", "outfit": "clergy",
+      "height": 1.01, "width": 0.97, "frame": "slender",
+      "face": {"skin": "A98078", "hair": "3F354D", "age": "elder", "beard": "short", "hair_style": "long"},
+      "colors": {"flax": "61597B", "mantle": "464260", "scarf": "B9B4DA", "leather": "584451", "pants": "3C334F"}
+    },
+    {
+      "id": "opening-archer", "name": "재의 궁수", "body": "sister", "outfit": "guard",
+      "height": 1.04, "width": 1.01, "frame": "balanced",
+      "face": {"skin": "BE8767", "hair": "4B3335", "age": "young", "beard": "none", "hair_style": "long"},
+      "colors": {"flax": "865B4C", "mantle": "6C4842", "scarf": "EEB159", "leather": "5A443C", "pants": "3E3B46"}
+    },
+    {
+      "id": "mirror-echo", "name": "거울의 잔상", "body": "brother", "outfit": "clergy",
+      "height": 1.00, "width": 0.96, "frame": "slender",
+      "face": {"skin": "A994AB", "hair": "5B4B67", "age": "adult", "beard": "none", "hair_style": "swept"},
+      "colors": {"flax": "707CAA", "mantle": "51486C", "scarf": "CDDFFF", "leather": "483E4D", "pants": "353344"}
+    },
+    {
+      "id": "gilded-guard", "name": "금관 창위병", "body": "brother", "outfit": "guard",
+      "height": 1.08, "width": 1.18, "frame": "sturdy",
+      "face": {"skin": "B88E69", "hair": "614735", "age": "adult", "beard": "short", "hair_style": "short"},
+      "colors": {"flax": "8D6554", "mantle": "71463C", "scarf": "EDC66D", "leather": "79543D", "pants": "414853"}
+    },
+    {
+      "id": "smyrna-executioner", "name": "서머나의 집행관", "body": "brother", "outfit": "guard",
+      "height": 1.12, "width": 1.22, "frame": "sturdy",
+      "face": {"skin": "AD735F", "hair": "483B43", "age": "adult", "beard": "short", "hair_style": "short"},
+      "colors": {"flax": "575464", "mantle": "443943", "scarf": "DF9965", "leather": "79543D", "pants": "414853"}
+    }
+  ]
+}

@@ -3,6 +3,7 @@ import {drawAdventurer,drawMountedAdventurer,drawSpectralHound,drawStoneGuard,ex
 import {drawResident, residentLooks} from './sculpt.js';
 import {linenRobe,drakeSkull,drakeHorn,drakeWing,drakeBody,drakeTail,drakeLimb,pilgrimHeads,
   pilgrimHair,pilgrimTiedHair,scholarFringe} from './visual-meshes.js';
+import {drawWorkshopHead,workshopSkin} from './wao-character-runtime.js';
 const TAU = Math.PI * 2;
 const INK = '#252834';
 const GOLD = '#e7bc69';
@@ -101,10 +102,16 @@ function beard(g,p,long){
   g.tri([-.08,1.732,.200,0,long?1.563:1.669,.199,.08,1.732,.200],p.hair);
   g.tri([-.08,1.732,.200,.08,1.732,.200,0,1.766,.216],p.hair);
 }
-function head(g,p,a){
+const hideNeck=['neck'];
+const hideCapHair=['neck','scalp','fringe'];
+const workshopBlink=(t,eyes=1)=>eyes*(1-.86*Math.max(0,Math.sin(t*1.57+1.9))**180);
+function head(g,p,a,t){
   const role=a.role,old=['john','elder','radiant','nicolas','balaam'].includes(role);
   const mood=expressionPose(a.expression);
-  g.taper(0,1.64,0,.09,.095,.19,p.skin.shadow,7);
+  g.taper(0,1.64,0,.09,.095,.19,workshopSkin(a)||p.skin.shadow,7);
+  const cap=['elder','villager','balaam'].includes(role);
+  if(drawWorkshopHead(g,a,{y:1.895,z:.025,scale:1.63,hide:cap?hideCapHair:hideNeck,
+    blink:workshopBlink(t,mood.eyes)}))return;
   ringMesh(g,[[1.71,.071,.076,0,.036],[1.766,.143,.141,0,.026],[1.92,.194,.177],[2.045,.179,.156],[2.089,.115,.096]],p.skin.base,9);
   for(const s of [-1,1]){
     g.ball(s*.172,1.865,.004,.037,.057,.034,p.skin.base);
@@ -371,7 +378,7 @@ function humanoid(g,a,t){
     node(g,0,1.66,0,()=>{
       g.translate(0,-1.66,0);
       if(a.court||role==='antipas')courtHead(g,p,a,t);
-      else if(role==='seer')hood(g,p);else head(g,p,a);
+      else if(role==='seer')hood(g,p);else head(g,p,a,t);
       if((role==='nicolas'||role==='balak')&&!a.court)crown(g,p,role);
       if(role==='radiant')halo(g,t);
       if((role==='elder'||role==='villager')&&!a.court){
@@ -515,40 +522,44 @@ function courtAttire(g,p,role,t,m){
 
 function courtHead(g,p,a,t){
   const role=a.court||a.role,woman=role==='jezebel'||role==='harlot',antipas=role==='antipas';
-  bossPiece(g,courtNeck,p.skin.base,0,1.628,.01,woman?.84:1,1,1,'skin');
+  bossPiece(g,courtNeck,workshopSkin(a,role)||p.skin.base,0,1.628,.01,woman?.84:1,1,1,'skin');
   node(g,0,1.599,.015,()=>{
-    const face=pilgrimHeads[woman?'female':'male'];
-    const skin=role==='fallen_angel'?'#bda394':p.skin.light;
-    const hair=antipas?'#8f817c':p.hair;
     g.scale(woman?1.04:1.07,antipas?1.08:1,woman?1.02:1.08);
-    bossPiece(g,face.head,skin,0,0,0,1,1,1,'skin');
-    bossPiece(g,woman?pilgrimTiedHair:pilgrimHair,hair,0,0,0,1,1,1,'hair');
-    if(woman)bossPiece(g,scholarFringe,p.hair,0,0,-.018,.94,.99,.92,'hair');
-    if(antipas)bossPiece(g,antipasBeard,'#a1998e',0,.173,0,1,1,1,'hair');
-    if(role==='eighth_king'||role==='ten_kings')bossPiece(g,antipasBeard,p.hair,0,.172,0,.90,.74,1,'hair');
-    if(woman||role==='fallen_angel')for(const s of [-1,1]){
-      node(g,s*.164,.345,-.023,()=>bossPiece(g,courtHair,hair,0,0,0,.90,role==='harlot'?1.20:.96,1,'hair'),
-        .12+.05*Math.sin(t*2+s),s*.35,s*.10);
-      if(woman)bossPiece(g,courtJewel,p.trim,s*.168,.215,.024,.34,.68,.5,'metal');
-    }
-    const drawFace=()=>{
-      const paint=(mesh,color)=>bossPiece(g,mesh,color,0,0,0,1,1,1,'faceDetail');
-      if(Math.sin(t*1.57+1.9)>.9996)paint(face.closedLid,'#49363a');
-      else{
-        paint(face.sclera,'#dccbb6');paint(face.iris,role==='jezebel'?'#418079':'#715047');
-        paint(face.pupil,'#29262b');paint(face.lid,'#463239');
-      }
-      paint(face.brow,antipas?'#67524d':p.hair);
-      paint(face.mouth,woman?'#915956':'#7e5049');
-    };
-    if(g.unink)g.unink(drawFace);else drawFace();
+    if(!drawWorkshopHead(g,a,{role,hide:hideNeck,blink:workshopBlink(t,expressionPose(a.expression).eyes)}))
+      courtFallbackFace(g,p,role,t,woman,antipas);
     if(woman&&!antipas){
+      for(const s of [-1,1])bossPiece(g,courtJewel,p.trim,s*.168,.215,.024,.34,.68,.5,'metal');
       bossPiece(g,courtFillet,p.trim,0,0,0,1.03,1,1.02,'metal');
       bossPiece(g,courtJewel,role==='jezebel'?'#58a3aa':'#b25c60',0,.389,.157,.52,.64,.41,'metal');
     }
   });
   if(woman)bossPiece(g,courtCollar,p.trim,0,.533,.012,1,1,1,'metal');
   if(role==='harlot'||role==='eighth_king'||role==='ten_kings')diadem(g,p,role);
+}
+function courtFallbackFace(g,p,role,t,woman,antipas){
+  const face=pilgrimHeads[woman?'female':'male'];
+  const skin=role==='fallen_angel'?'#bda394':p.skin.light;
+  const hair=antipas?'#8f817c':p.hair;
+  bossPiece(g,face.head,skin,0,0,0,1,1,1,'skin');
+  bossPiece(g,woman?pilgrimTiedHair:pilgrimHair,hair,0,0,0,1,1,1,'hair');
+  if(woman)bossPiece(g,scholarFringe,p.hair,0,0,-.018,.94,.99,.92,'hair');
+  if(antipas)bossPiece(g,antipasBeard,'#a1998e',0,.173,0,1,1,1,'hair');
+  if(role==='eighth_king'||role==='ten_kings')bossPiece(g,antipasBeard,p.hair,0,.172,0,.90,.74,1,'hair');
+  if(woman||role==='fallen_angel')for(const s of [-1,1]){
+    node(g,s*.164,.345,-.023,()=>bossPiece(g,courtHair,hair,0,0,0,.90,role==='harlot'?1.20:.96,1,'hair'),
+      .12+.05*Math.sin(t*2+s),s*.35,s*.10);
+  }
+  const drawFace=()=>{
+    const paint=(mesh,color)=>bossPiece(g,mesh,color,0,0,0,1,1,1,'faceDetail');
+    if(Math.sin(t*1.57+1.9)>.9996)paint(face.closedLid,'#49363a');
+    else{
+      paint(face.sclera,'#dccbb6');paint(face.iris,role==='jezebel'?'#418079':'#715047');
+      paint(face.pupil,'#29262b');paint(face.lid,'#463239');
+    }
+    paint(face.brow,antipas?'#67524d':p.hair);
+    paint(face.mouth,woman?'#915956':'#7e5049');
+  };
+  if(g.unink)g.unink(drawFace);else drawFace();
 }
 // Splintered growths keep the empowered silhouette visible during a charge.
 function wrathGrowth(g,a,t){
@@ -623,6 +634,9 @@ const wispFlame=wispSurface([
   return [width*Math.sin(turn)+.058*tip**2,y,depth*Math.cos(turn)-.055*tip**2];
 });
 const lampCrown=castShape([[0,.221],[.021,.237],[.066,.192],[.112,.115],[.153,.049],[.179,.011]]);
+const lanternBezel=castShape([[-.021,.105],[-.013,.133],[.008,.135],[.021,.122],[.012,.097],[-.008,.096]]);
+const lampFrame=bossLoft([[-.189,.024,.024],[-.102,.099,.099],[-.012,.115,.115],
+  [.064,.090,.090],[.134,.062,.062],[.174,.016,.016]],8);
 const hangingLamp=castShape([[-.20,.001],[-.16,.072],[-.11,.125],[-.07,.154],[-.038,.157],[-.016,.13],[-.028,.106],[-.073,.087],[-.098,.001]]);
 const watchBell=castShape([[-.19,.161],[-.152,.168],[-.13,.132],[-.055,.107],[.035,.091],[.099,.072],[.124,.038],[.139,.016]]);
 const furnaceMaul=castShape([[-.32,.06,.71],[-.29,.195,.69],[-.23,.22,.67],[-.15,.177,.68],[.13,.177,.68],[.23,.22,.67],[.29,.195,.69],[.32,.06,.71]]);
@@ -639,45 +653,67 @@ const wispColors={
   babylon:['#674650','#d4a170','#be7490','#f9d1af'],
   spirit:['#4c497e','#c5adce','#9473c6','#e7d9ff']
 };
+// Profile variations also read when the lanterns have the same combat tint.
+const wispProfiles={
+  ephesus:[1.10,.91,.88], smyrna:[.84,1.22,.65], pergamum:[.97,1.17,.95],
+  thyatira:[1.12,.86,1.02], sardis:[.96,.94,.64], philadelphia:[.86,1.22,1.03],
+  laodicea:[1.09,.96,.77], inner:[.87,1.17,1.02], babylon:[1.08,1.05,.88], spirit:[.93,1.19,1.08]
+};
 
 function lanternWisp(g,a,t,variant){
   const abyss=!!variant, phase=t*(abyss?5:7)+(a.id||0), wind=clamp(a.windup);
   const bob=(abyss?.60:.43)+(abyss?.041:.080)*Math.sin(phase);
-  const [metal,edge,light,heart]=wispColors[abyss?'spirit':a.church]||wispColors.ephesus;
+  const district=abyss?'spirit':a.church;
+  const [metal,edge,light,heart]=wispColors[district]||wispColors.ephesus;
+  const [breadth,height,fin]=wispProfiles[district]||wispProfiles.ephesus;
   const patina=a.hit?'#d1aa74':a.tint||variant?.cloth||metal,copper=variant?.gold||edge;
-  const core=wind>.05?'#ffd19a':heart,mist=wind>.05?'#b77155':light;
+  const core=wind>.05?'#ffe3ad':heart,mist=wind>.05?'#c78160':light;
   const flare=.93+.073*Math.sin(phase*1.17);
   node(g,0,bob,0,()=>{
-    g.scale(abyss?1.24:1.02,abyss?1.17:1.06,abyss?1.15:1.02);
+    g.scale(breadth*(abyss?1.24:1.02),height*(abyss?1.17:1.06),abyss?1.15:1.02);
     shaped(g,wispCup,patina,'metal');
-    g.taper(0,-.033,0,.214,.225,.024,copper,18);
+    bossPiece(g,lanternBezel,copper,0,-.044,0,1.65,1.2,1.50,'metal');
     g.taper(0,-.155,0,.105,.100,.022,copper,14);
     node(g,0,.251+wind*.07,0,()=>shaped(g,lampCrown,patina,'metal'));
     g.taper(0,.26+wind*.07,0,.222,.220,.022,copper,18);
     for(let i=0;i<3;i++){
       const angle=.98+i*TAU/3;
       const x=Math.sin(angle),z=Math.cos(angle);
-      g.beam(x*.164,-.055,z*.164,x*.245,.112,z*.245,.025,patina);
-      g.beam(x*.245,.112,z*.245,x*.191,.279+wind*.07,z*.191,.020,copper);
+      node(g,x*.205,.105,z*.205,()=>{
+        bossPiece(g,lampFrame,patina,0,0,0,.30,1+wind*.17,.40,'metal');
+        if(abyss)bossPiece(g,courtJewel,copper,0,.007,.051,.43,.69,.38,'metal');
+      },.10,angle,.10);
     }
     node(g,0,.023+wind*.043,.008,()=>{
       g.scale(flare,.97+wind*.42,flare);
       shaped(g,wispFlame,mist,'faceDetail');
-      node(g,-.009,.014,.056,()=>{
-        g.scale(.64,.73,.62);
-        shaped(g,wispFlame,core,'faceDetail');
-      });
     },0,phase*.17,.10*Math.sin(phase));
+    // The warmer lobe stays visible through the front of the cage while the
+    // outer flame turns. It sits above the cup and clear of the brass roof.
+    node(g,-.012,.025+wind*.038,.073,()=>bossPiece(g,wispFlame,core,0,0,0,.54,.76+wind*.14,.46,'faceDetail'),
+      .08,.13,.14*Math.sin(phase));
     for(const side of [-1,1]){
       node(g,side*.025,-.014,-.015,()=>{
         g.scale(side,1,1);
-        g.scale(abyss?1.09:.82,abyss?1.09:.86,1);
+        g.scale(fin*(abyss?1.09:.82),fin*(abyss?1.09:.86),1);
         shaped(g,wispFin,patina,'metal');
         g.beam(.143,-.013,.069,.306,.068,.043,.015,copper);
         g.beam(.306,.068,.043,.450,.197,-.070,.010,copper);
       },-.06+wind*.17,-side*(.12+wind*.23),side*(.23+.10*Math.sin(phase+side)+wind*.14));
     }
   },.048*Math.sin(t*2.7),.10*Math.sin(phase*.52),.06*Math.sin(phase*.60));
+}
+
+function fieldQuiver(g,green,trim){
+  node(g,.30,1.31,-.32,()=>{
+    bossPiece(g,oracleBottle,green?'#536656':'#70453e',0,0,0,.62,1.62,.46,'leather');
+    g.taper(0,.372,0,.062,.062,.026,trim,12);
+    for(const [i,x] of [-.052,.012,.050].entries()){
+      g.beam(x,.24,0,x*1.40,.468+i*.031,0,.008,'#b9a27b');
+      const tip=.446+i*.031;
+      g.tri([x*1.4,tip-.027,0,x*1.4,tip,.045,x*1.4,tip+.039,0],green?'#d4d8a0':'#c48864');
+    }
+  },-.24,.20,-.33);
 }
 function fieldEnemy(g,a,t,outfit){
   const {base,weapon,cloth,gold}=outfit;
@@ -695,9 +731,20 @@ function fieldEnemy(g,a,t,outfit){
     case 'demetrius':
       node(g,.43,y-.051,.30,()=>{
         g.beam(0,-.39,0,0,.09,0,.049,'#6b523f');
-        node(g,0,.072,0,()=>{g.scale(.63,.71,.74);shaped(g,furnaceMaul,'#b1b9b8','metal')},0,0,Math.PI*.5);
+        node(g,0,.072,0,()=>{
+          bossPiece(g,furnaceMaul,'#a6b5b6',0,0,0,.68,.77,.68,'metal');
+          for(const end of [-1,1])bossPiece(g,lanternBezel,gold,0,end*.203,0,.92,.68,.57,'metal');
+        },0,0,Math.PI*.5);
         g.taper(0,-.36,0,.048,.048,.042,gold,12);
       },-.18*wind,0,.19);
+      break;
+    case 'elymas':
+      // A suspended bronze seal distinguishes his curse from the wand's glow.
+      node(g,-.44,y+.05,.24,()=>{
+        bossPiece(g,lanternBezel,gold,0,0,0,1.12,1,1.12,'metal');
+        bossPiece(g,courtJewel,'#77658e',0,.006,.016,1.65,1.42,.91,'metal');
+        for(const s of [-1,1])kite(g,s*.045,.001,.047,.022,.040,'#baaddb');
+      },1.23-.17*wind,t*.48,-.13);
       break;
     case 'cinder_keeper':
       node(g,-.46,y-.11,.36,()=>{
@@ -706,22 +753,20 @@ function fieldEnemy(g,a,t,outfit){
         g.beam(0,.14,0,.12,-.03,.064,.018,gold);
         shaped(g,hangingLamp,'#795347','metal');
         g.taper(0,-.035,0,.158,.158,.023,gold,16);
+        bossPiece(g,lampCrown,'#957064',0,.081,0,.60,.54,.60,'metal');
         node(g,0,-.028,0,()=>{g.scale(.68,.81+wind*.25,.68);shaped(g,wispFlame,'#feb066','faceDetail')});
       },.14+breath,0,-.10-wind*.18);
       break;
     case 'chain_hound':
       ringMesh(g,[[.59,.23,.198,0,.29],[.666,.268,.23,0,.30],[.716,.22,.19,0,.33]],gold,8);
       for(let i=0;i<4;i++)chainLink(g,-.245-i*.034,.63-i*.108,.28-i*.127,.035,.058,gold);
+      bossPiece(g,courtJewel,'#667788',0,.634,.532,1.55,1.07,.87,'metal');
+      break;
+    case 'opening_archer':
+      fieldQuiver(g,false,gold);
       break;
     case 'spring_archer':
-      node(g,.30,1.31,-.32,()=>{
-        g.scale(.62,1.62,.46);shaped(g,oracleBottle,'#665344','leather');
-        g.taper(0,.234,0,.076,.076,.023,gold,12);
-        for(const x of [-.055,.015,.050]){
-          g.beam(x,.17,0,x*1.40,.445,0,.010,'#b9a27b');
-          g.beam(x*1.48,.406,-.035,x*1.48,.438,.018,.021,'#e5e9bc');
-        }
-      },-.24,.20,-.33);
+      fieldQuiver(g,true,gold);
       break;
     case 'furnace_keeper':
       node(g,.55,y+.49,.31,()=>{
@@ -729,7 +774,7 @@ function fieldEnemy(g,a,t,outfit){
         node(g,0,0,0,()=>{
           shaped(g,furnaceMaul,'#70565a','metal');
           for(const end of [-1,1])g.taper(0,end*.261,0,.205,.205,.023,gold,12);
-          g.beam(0,-.13,.126,0,.13,.126,.043,'#bb6d53');
+          bossPiece(g,courtJewel,'#bd6e53',0,0,.126,1.17,2.10,.84,'metal');
         },0,0,Math.PI*.5);
       },-.20*wind,0,-.13);
       break;
@@ -739,21 +784,27 @@ function fieldEnemy(g,a,t,outfit){
         g.beam(.06,.22,0,0,.123,0,.022,gold);
         shaped(g,watchBell,'#a77b4e','metal');
         g.taper(0,-.158,0,.167,.168,.025,gold,18);
+        bossPiece(g,lanternBezel,'#cfac73',0,-.086,0,1.08,.56,1.08,'metal');
         g.beam(0,-.08,0,-.025,-.205,.035,.025,'#654b46');
         g.ball(-.025,-.211,.035,.039,.040,.042,'#c39c67');
       },.10*Math.sin(t*5),0,-.18-wind*.20);
       break;
     case 'gate_lancer':
       g.beam(.44,y-.64,.37,.52,y+.52,.97,.051,'#715940');
-      g.beam(.52,y+.50,.94,.56,y+.80,1.24,.055,gold);
+      node(g,.52,y+.50,.94,()=>{
+        g.taper(0,.064,0,.052,.052,.124,'#897154',8);
+        bossPiece(g,crownLeaf,gold,0,.110,0,2.62,1.57,.72,'metal');
+      },.79,0,-.10);
       g.taper(-.44,y,.46,.29,.35,.12,'#536783',6);
       g.beam(-.47,y-.24,.53,-.47,y+.22,.53,.049,gold);
+      g.beam(-.67,y+.038,.52,-.24,y+.038,.52,.034,'#d2a874');
       break;
     case 'steam_oracle':
       for(const s of [-1,1]){
         node(g,s*.30,1.10,-.285,()=>{
           shaped(g,oracleBottle,'#568383','metal');
           g.taper(0,.221,0,.068,.068,.032,gold,16);
+          bossPiece(g,lanternBezel,gold,0,-.033,0,1.11,.63,1.11,'metal');
           node(g,0,.248,-.018,()=>{g.scale(.4,.55+wind*.2,.49);shaped(g,wispFlame,'#9bc9bd','faceDetail')});
         },-.26,0,-s*.24);
       }
@@ -765,6 +816,7 @@ function fieldEnemy(g,a,t,outfit){
           g.beam(.102,-.045,.087,.342,.116,.017,.015,gold);
         },-.66,0,-s*(1.47+wind*.12));
       }
+      bossPiece(g,courtJewel,'#b0c1e6',0,y+.17,.306,2.08,1.83,.73,'metal');
       break;
     case 'gilded_guard':
       for(const x of [-.48,.48]){
@@ -772,15 +824,18 @@ function fieldEnemy(g,a,t,outfit){
         g.taper(x,1.68,.10,.13,.017,.09,'#ffe4a2',4);
       }
       kite(g,0,1.24,.34,.235,.31,gold);kite(g,0,1.24,.352,.169,.24,'#94625a');
+      bossPiece(g,courtJewel,'#dfb45f',0,1.256,.376,1.36,1.43,.69,'metal');
       break;
   }
 }
 const coinPouch=castShape([[-.15,.024],[-.127,.102],[-.079,.153],[.020,.154],[.111,.113],[.172,.050],[.216,.081],[.233,.075]]);
 function taxCollector(g,a,t){
-  drawResident(g,{...a,role:'villager',appearance:'merchant'},t);
+  drawResident(g,{...a,role:'villager',appearance:'merchant',modelId:'publican'},t);
   node(g,-.35,.96+.022*Math.sin((a.phase||0)*TAU*2),.23,()=>{
     shaped(g,coinPouch,'#b58c51','leather');
     g.taper(0,.165,0,.056,.057,.026,'#78553c',14);
+    bossPiece(g,lanternBezel,'#dbc68e',0,.145,0,.57,.63,.63,'metal');
+    bossPiece(g,courtJewel,'#a47848',-.017,.038,.146,.73,.83,.36,'leather');
     g.beam(.048,.169,.028,.103,.098,.036,.013,'#ceaa6c');
   },-.20,0,.17);
 }
@@ -846,12 +901,15 @@ function talonWing(g,s,y,angle){
 }
 const angelFeather=bossLoft([[0,.026,.021], [.12,.077,.032,.008], [.39,.093,.036,.023],
   [.63,.076,.025,.039,.034],[.82,.049,.021,.024,.064],[1,.004,.007,-.003,.098]],9);
-function angelWing(g,s,t){
+const angelPlumage=[['#817d91','#aaa2ab'],['#746e85','#958b9b'],['#718490','#96a3ad'],['#796987','#aa9aaf']];
+function angelWing(g,s,t,variant){
+  const [dark,light]=angelPlumage[variant];
   node(g,s*.27,1.48,-.14,()=>{
     drakeJoint(g,[.035*s,0,-.01],[s*.74,.76,-.28],.140,'#696c80');
     for(let i=0;i<8;i++){
       const f=i/7,x=s*(.11+.65*f),y=.09+.77*f,z=-.035-.23*f;
-      node(g,x,y,z,()=>bossPiece(g,angelFeather,i%2?'#9d9aab':'#858497',0,0,0,s*1.10,.46+.40*f,1.17),
+      const broken=i===4+variant%3&&s===(variant%2?1:-1);
+      node(g,x,y,z,()=>bossPiece(g,angelFeather,i%2?light:dark,0,0,0,s*1.10,(.46+.40*f)*(broken?.57:1),1.17),
         -.46+s*.014,s*.24,-s*(1.82+.98*f));
       if(i>1)node(g,x*.94,y*.90,z-.031,()=>bossPiece(g,angelFeather,'#60647b',0,0,0,s*.86,.38+.25*f,1.17),
         -.56,s*.22,-s*(1.58+.92*f));
@@ -873,6 +931,9 @@ const wyrmJaw=bossLoft([[.039,.057,.038,.159],[.12,.192,.066,.158],[.244,.169,.0
   [.370,.129,.051,.181],[.502,.087,.041,.164],[.565,.051,.029,.156]],14);
 const wyrmPlate=bossLoft([[0,.018,.012],[.043,.088,.026],[.122,.109,.027,-.011],
   [.20,.073,.022,-.019],[.261,.004,.008,-.053]],12);
+const wyrmScute=bossLoft([[-.068,.038,.029,-.070],[-.044,.166,.107,-.057],
+  [.016,.218,.135,-.082],[.073,.179,.090,-.098],[.105,.044,.029,-.101]],12,
+  (p,x,z)=>[p[0],p[1]+.042*Math.abs(x),p[2]-.016*x*x]);
 const wyrmFang=bossLoft([[0,.056,.057],[.066,.050,.053,-.008],[.169,.039,.039,-.039,.025],
   [.275,.019,.022,-.105,.058],[.355,.003,.004,-.181,.081]],8);
 // A short upper lid reads as a clear line at combat distance. Keep the small
@@ -895,9 +956,9 @@ function dragonHead(g,x,y,z,size,yaw,n,neckFrom,wind){
   drakeJoint(g,shoulder,base,.204*size,'#995454');
   node(g,x,y,z,()=>{
     g.scale(size,size,size);
-    bossPiece(g,drakeSkull,'#a8544f',0,0,0,1,1,1,'leather');
-    node(g,0,-.009,-.015,()=>bossPiece(g,wyrmJaw,'#87555a',0,0,0,1,1,1,'leather'),Math.PI/2+.14*wind);
-    bossPiece(g,wyrmPlate,'#b77a60',0,.155,.202,.65,.56,1,'leather');
+    bossPiece(g,drakeSkull,n===3?'#b46b59':'#9c514c',0,0,0,1,1,1,'leather');
+    node(g,0,-.009,-.015,()=>bossPiece(g,wyrmJaw,'#73434d',0,0,0,1,1,1,'leather'),Math.PI/2+.14*wind);
+    bossPiece(g,wyrmScute,'#bb7b60',0,.174,.309,.77,.96,1,'leather');
     for(const s of [-1,1]){
       g.beam(s*.049,-.016,.558,s*.089,-.012,.531,.012,'#54323b');
       node(g,s*.198,.029,.023,()=>bossPiece(g,wyrmPlate,'#a9685a',0,0,0,.58,1.13,1,'leather'),
@@ -905,7 +966,7 @@ function dragonHead(g,x,y,z,size,yaw,n,neckFrom,wind){
     }
     // One gold diadem on each of the seven heads.
     bossPiece(g,courtFillet,'#b98a5f',0,-.156,.012,1.34,.89,1.74,'metal');
-    bossPiece(g,courtJewel,'#dbb470',0,.208,.274,.68,.93,.42,'metal');
+    bossPiece(g,courtJewel,n===3?'#edce90':'#c69965',0,.208,.274,.68,.93,.42,'metal');
     for(const s of [-1,1]){
       node(g,s*.119,-.130,.411,()=>bossPiece(g,wyrmFang,'#e0c19a',0,0,0,s*.55,.38,.62,'leather'),
         Math.PI*.95,0,s*.14);
@@ -927,6 +988,11 @@ function dragon(g,a,t){
   const m=clamp(a.move),wave=Math.sin((a.phase||0)*TAU)*m,fire=clamp(a.windup);
   g.translate(0,.05*Math.abs(wave),0);
   bossPiece(g,drakeBody,'#914b50',0,1.245,0,1,1,1,'leather');
+  // Overlapping throat scales throw the light forward as the seven necks rise.
+  bossPiece(g,wyrmScute,'#c69373',0,1.46,1.228,1.37,1.29,1,'leather');
+  bossPiece(g,wyrmScute,'#b77e63',0,1.34,1.211,1.24,1.21,1,'leather');
+  bossPiece(g,wyrmScute,'#ae715c',0,1.22,1.101,1.12,1.14,1,'leather');
+  bossPiece(g,wyrmScute,'#995c52',0,1.11,1.011,.87,1.08,.97,'leather');
   for(let i=0;i<6;i++){
     const front=i/5,z=-.78+front*1.58,top=1.62+(1-Math.abs(front-.56)*1.50)*.32;
     node(g,0,top,z,()=>bossPiece(g,wyrmPlate,front>.5?'#b07862':'#a26b60',0,0,0,.96,.87,.94,'leather'),.36);
@@ -965,13 +1031,13 @@ const serpentJaw=bossLoft([[-.062,.071,.030,.061],[.058,.149,.042,.087],[.180,.1
 const serpentSkin=new Float32Array((serpentRings+1)*serpentSides*3);
 const serpentNormals=new Float32Array(serpentSkin.length);
 const serpentIndices=(()=>{
-  const crown=[],belly=[];
+  const flank=[],belly=[],spine=[];
   for(let row=0;row<serpentRings;row++)for(let i=0;i<serpentSides;i++){
     const a=row*serpentSides+i,b=row*serpentSides+(i+1)%serpentSides;
-    const surface=i>=5&&i<11?belly:crown;
+    const surface=i>=5&&i<11?belly:i<2||i>=13?spine:flank;
     surface.push(a,a+serpentSides,b,b,a+serpentSides,b+serpentSides);
   }
-  return [Uint16Array.from(crown),Uint16Array.from(belly)];
+  return [Uint16Array.from(flank),Uint16Array.from(belly),Uint16Array.from(spine)];
 })();
 function serpentCoil(g,points){
   // Transport a radial frame along the spine so the underside follows the
@@ -995,8 +1061,9 @@ function serpentCoil(g,points){
       serpentNormals[p+2]=nz;
     }
   }
-  g.mesh(serpentSkin,serpentNormals,serpentIndices[0],'#62796e','leather');
-  g.mesh(serpentSkin,serpentNormals,serpentIndices[1],'#a19a76','leather');
+  g.mesh(serpentSkin,serpentNormals,serpentIndices[0],'#687b6d','leather');
+  g.mesh(serpentSkin,serpentNormals,serpentIndices[1],'#a59b76','leather');
+  g.mesh(serpentSkin,serpentNormals,serpentIndices[2],'#475b58','leather');
 }
 function serpent(g,a,t){
   const lunge=Math.sin(clamp(a.attack)*Math.PI),wind=clamp(a.windup),phase=t*(a.move?3:1.6);
@@ -1031,6 +1098,8 @@ function serpent(g,a,t){
   node(g,x,y,z,()=>{
     node(g,0,.018,.005,()=>bossPiece(g,serpentSkull,'#718775',0,0,0,1,1,1,'leather'),Math.PI/2);
     node(g,0,0,0,()=>bossPiece(g,serpentJaw,'#a69d78',0,0,0,1,1,1,'leather'),Math.PI/2+.12*wind);
+    bossPiece(g,wyrmScute,'#718174',0,.128,.184,.78,.95,.78,'leather');
+    bossPiece(g,wyrmScute,'#8b9376',0,.096,.305,.59,.63,.68,'leather');
     for(const s of [-1,1]){
       g.beam(s*.046,.030,.512,s*.063,.035,.492,.007,'#4d665c');
       node(g,s*.109,-.046,.303,()=>bossPiece(g,wyrmFang,'#d5c6a1',0,0,0,s*.32,.29,.34,'leather'),Math.PI*.94);
@@ -1050,6 +1119,18 @@ const sinShard=bossLoft([[0,.006,.009],[.073,.059,.044],[.21,.105,.066,-.026],
   [.38,.078,.046,-.048],[.55,.012,.011,-.080]],7);
 const sinRib=bossLoft([[-.38,.019,.017,-.015],[-.25,.084,.044,.047],[0,.106,.063,.113],
   [.20,.081,.050,.100],[.40,.035,.024,.023],[.53,.005,.008,-.045]],10);
+const sinSeed=bossLoft([[-.272,.017,.014],[-.18,.079,.061],[-.045,.122,.086],
+  [.112,.103,.081],[.216,.055,.049],[.277,.008,.012]],8,
+  (p,x,z,row)=>[p[0]+.017*z*Math.sin(row),p[1]+.037*x,p[2]+.018*x*x]);
+const vesselCrack=[[-.021,.411,.238],[-.104,.235,.391],[-.050,.075,.472],[-.119,-.041,.464],
+  [-.049,-.178,.434],[-.104,-.304,.295],[-.045,-.419,.196]];
+function vesselSeam(g,mirror,color){
+  for(let i=1;i<vesselCrack.length;i++){
+    const [x,y,z]=vesselCrack[i-1],[u,v,w]=vesselCrack[i];
+    g.tri([[x*mirror,y,z],[(x+.024)*mirror,y-.014,z],[u*mirror,v,w]],color);
+    g.tri([[(x+.024)*mirror,y-.014,z],[(u+.020)*mirror,v-.011,w],[u*mirror,v,w]],color);
+  }
+}
 function sinCore(g,a,t){
   const y=1.31+Math.sin(t*2.15)*.16;
   node(g,0,y,0,()=>{
@@ -1059,9 +1140,10 @@ function sinCore(g,a,t){
       const mood=expressionPose(a.expression);
       const gap=.10+.28*(1-clamp(a.hp/a.maxHp))+.09*(1-mood.eyes);
       for(const side of [-1,1])node(g,side*gap,0,0,()=>{
-        bossPiece(g,sinRib,'#87575c',side*.13,0,.046,1.21,.96,1.28,'metal');
-        bossPiece(g,sinRib,'#5d4553',side*.14,-.089,-.046,.94,.88,1.11,'metal');
-        bossPiece(g,sinRib,'#9b7065',side*.044,.031,.096,.77,.84,1.06,'leather');
+        bossPiece(g,sinRib,'#937166',side*.13,0,.046,1.33,1.09,1.28,'stone');
+        bossPiece(g,sinRib,'#4e4053',side*.14,-.089,-.046,.94,.88,1.11,'stone');
+        bossPiece(g,sinRib,'#be9b87',side*.044,.031,.096,.77,.84,1.06,'stone');
+        kite(g,side*.113,.133,.223,.050,.069,'#473e4d');
       },0,0,-side*.18);
       for(let i=0;i<4;i++){
         const an=i*TAU/4+t*.45;
@@ -1071,7 +1153,10 @@ function sinCore(g,a,t){
       if(a.expression)bossPiece(g,courtJewel,'#e0a58a',0,.043,.156,.63,1.33*mood.eyes,.41,'metal');
       return;
     }
-    bossPiece(g,sinVessel,'#75475e',0,0,0,.95,.94,.94,'metal');
+    bossPiece(g,sinVessel,'#654058',0,0,0,.95,.94,.94,'metal');
+    bossPiece(g,sinSeed,'#ac6d91',0,.039,.416,.83,.93,.55,'metal');
+    vesselSeam(g,1,'#d7a2b1');
+    node(g,0,0,0,()=>vesselSeam(g,-1,'#a67089'),0,Math.PI*.93);
     for(let i=0;i<7;i++){
       const an=i*TAU/7,rad=.46+.033*Math.sin(t*2.4+i);
       node(g,Math.sin(an)*rad,.024*Math.sin(t+i),Math.cos(an)*rad,()=>{
@@ -1111,7 +1196,8 @@ const regal={
 function courtModel(g,a,t){
   const R=a.role;
   if(R==='fallen_angel'){
-    for(const s of [-1,1])angelWing(g,s,t);
+    const variant=(a.rotationOffset||0)%angelPlumage.length;
+    for(const s of [-1,1])angelWing(g,s,t,variant);
     humanoid(g,{...a,role:'balak',court:R,palette:regal[R]},t);
     for(const s of [-1,1]){
       chainLink(g,s*.34,.98,.129,.071,.089,'#b39176');
@@ -1131,6 +1217,12 @@ const accuserRobe=bossLoft([[.09,.168,.130],[.18,.273,.193],[.49,.225,.182],[.83
 const accuserHood=bossLoft([[1.398,.134,.105,-.024],[1.431,.165,.151,-.014],[1.54,.215,.187,-.021],
   [1.66,.198,.183,-.031],[1.757,.138,.123,-.070],[1.839,.060,.065,-.115],[1.876,.009,.013,-.123]],16,
   (p,x,z,row)=>[p[0]+.017*Math.sin(row*.59),p[1]+.022*Math.sin(row*.70)*z,p[2]-.038*z*(Math.abs(x)<.65&&row===2)]);
+const accuserVoid=bossLoft([[-.125,.045,.022],[-.077,.086,.038],[.027,.115,.054],
+  [.081,.095,.045],[.126,.045,.023],[.135,.019,.013]],12,
+  (p,x,z,row)=>[p[0]+.008*Math.sin(row*.71),p[1]+.022*x*x,p[2]]);
+const accuserDrape=bossLoft([[.213,.048,.028,.018],[.32,.089,.039,.008],[.52,.102,.044],
+  [.77,.095,.049,-.026],[.929,.039,.025,-.030]],10,
+  (p,x,z,row)=>[p[0]-.037*(1-row/4),p[1]+.038*x,p[2]+.012*z*Math.sin(row)]);
 function congregation(g,a,t){
   const mood=expressionPose(a.expression);
   for(let i=0;i<3;i++){
@@ -1140,13 +1232,14 @@ function congregation(g,a,t){
       const high=i===0?'#82778b':'#605c72',low=i===0?'#515064':'#42465c';
       bossPiece(g,accuserRobe,low);
       bossPiece(g,accuserHood,high);
-      for(const s of [-1,1])node(g,s*.19,1.219,.062,()=>bossPiece(g,courtSleeve,high,0,0,0,.98,1.28,.91),
-        -.49,0,-s*.27);
-      const shackle='#98929c';
-      chainLink(g,-.153,1.05,.177,.057,.086,shackle);
-      chainLink(g,.147,1.05,.177,.057,.086,shackle);
+      for(const s of [-1,1]){
+        node(g,s*.19,1.219,.062,()=>bossPiece(g,courtSleeve,high,0,0,0,.98,1.28,.91),-.49,0,-s*.27);
+        node(g,s*.123,.223,.121,()=>bossPiece(g,accuserDrape,high,0,0,0,.89,1,1),-.11,s*.17,s*.091);
+      }
+      chainLink(g,-.153,1.05,.177,.057,.086,'#a09aa6');
+      chainLink(g,.147,1.05,.177,.057,.086,'#a09aa6');
       for(let k=0;k<3;k++)chainLink(g,(k-1)*.078,.90+Math.abs(k-1)*.035,.165,k%2?.039:.065,.042,'#676779');
-      g.ball(.010,1.596,.137,.113,.121,.042,'#353644');
+      bossPiece(g,accuserVoid,'#292c3f',.009,1.594,.145,1,1,1,'faceDetail');
       if(a.expression){
         const slit=1.60+mood.brow*.5;
         for(const side of [-1,1])g.beam(side*.012,slit-mood.tilt*.028,.207,side*.073,slit+mood.tilt*.028,.198,.011*mood.eyes,'#e2ac91');
@@ -1164,16 +1257,22 @@ const flightFeather=wispSurface([
 const familiarBeak=wispSurface([
   [.162,.054,.036,.069],[.208,.045,.028,.067],[.247,.023,.019,.056],[.270,.002,.003,.043]
 ],([z,width,depth,y],angle)=>[width*Math.sin(angle),y-depth*Math.cos(angle),z]);
+const familiarBody=wispSurface([
+  [-.214,.010,.014,.023],[-.171,.057,.058,.027],[-.115,.091,.077,.028],[-.041,.118,.101,.031],
+  [.042,.115,.115,.040],[.103,.084,.085,.053],[.161,.040,.046,.060],[.177,.009,.011,.067]
+],([z,width,depth,y],angle)=>[width*Math.sin(angle),y-depth*Math.cos(angle),z]);
 function familiar(g,a,t){
   const flap=Math.sin(t*8.4),lift=.77+.13*Math.sin(t*3.44);
   node(g,0,lift,0,()=>{
-    g.ball(0,.021,-.025,.114,.109,.216,'#71877f');
+    shaped(g,familiarBody,'#69847e','cloth');
     g.ball(0,-.032,.039,.103,.085,.133,'#dfd8b5');
     g.ball(0,.092,.124,.101,.090,.108,'#ebe4ca');
     shaped(g,familiarBeak,'#b68d55','metal');
+    node(g,0,.027,-.17,()=>bossPiece(g,flightFeather,'#b1b8a1',0,0,0,.73,.78,.81),0,-.13,-.09);
     for(const s of [-1,1]){
       g.ball(s*.078,.113,.188,.016,.020,.017,'#333a38');
       g.ball(s*.083,.120,.196,.004,.005,.005,'#f6e7be');
+      node(g,s*.069,.071,.175,()=>bossPiece(g,wyrmEye,'#9ba697',0,0,0,.56,.60,.50,'hair'),.27,s*.47,s*.18);
       node(g,s*.066,.025,-.025,()=>{
         g.scale(s,1,1);
         for(let i=0;i<5;i++)node(g,.092+i*.075,.005+i*.006,-.035-i*.023,()=>{

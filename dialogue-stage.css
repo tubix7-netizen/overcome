@@ -1,22 +1,15 @@
-/* Dialogue plates leave the original character art intact. */
+/* Keep the characters over the scene as speakers take turns. */
 .talk-portrait,.talker{display:none}
 .hero-portrait{position:relative;overflow:hidden}
-.hero-portrait img{display:block;width:100%;height:100%;object-fit:cover}
-.portrait-expression{
-  position:absolute;inset:0;
-  --face-mask:radial-gradient(ellipse 17% 13% at 51% 27%,#000 71%,transparent 100%);
-  -webkit-mask-image:var(--face-mask);mask-image:var(--face-mask);
-}
+.hero-portrait canvas{display:block;width:100%;height:100%;object-fit:cover}
 .talk-portrait.absent,.talker.absent{display:none!important}
 #caption .talk-portrait,#panel.conversing .talker{
-  background:#29252c;object-fit:cover;object-position:center 33%;
-  border:1px solid #a586645f;border-radius:clamp(3px,1.15cqh,10px) clamp(3px,1.15cqh,10px) 3px 3px;
-  transition:opacity .24s,box-shadow .24s;
+  background:transparent;border:0;box-shadow:none;object-fit:cover;object-position:center 33%;
+  transition:opacity .24s;
   opacity:.77;
 }
 #caption .talk-portrait:is(.speaking,:has(> .speaking)),#panel.conversing .talker:is(.speaking,:has(> .speaking)){
-  opacity:1;border-color:#dbb87c;
-  box-shadow:0 0 0 2px #151722a8,0 1px 22px #c89d5f49;
+  opacity:1;
 }
 #caption :is(.talk-portrait.reacting,.hero-portrait:has(> [data-expression]:not(.speaking))),
 #panel.conversing :is(.talker.reacting,.hero-portrait:has(> [data-expression]:not(.speaking))){opacity:.87}
@@ -34,18 +27,18 @@
 #panel.conversing[data-voice="other"]{--speaker-color:#efc58d}
 #panel.conversing .talker{
   display:block;position:absolute;bottom:0;z-index:0;width:var(--portrait-width);height:auto;aspect-ratio:4/5;
-  border:0;border-radius:12% 12% 0 0;box-shadow:none;object-fit:cover;background:#253344;
+  object-fit:cover;
   filter:drop-shadow(0 9px 24px #040911a8);
   mask-image:linear-gradient(0deg,transparent,#000 16%,#000 94%,transparent);
   animation:portrait-plate-enter .24s ease-out both;pointer-events:none;
 }
 #panel.conversing .talker.stage-cutout{
   width:min(41cqw,80cqh,520px);height:min(85cqh,610px);aspect-ratio:auto;
-  object-fit:contain;object-position:center bottom;background:transparent;border-radius:0;box-shadow:none;
+  object-fit:contain;object-position:center bottom;
   mask-image:linear-gradient(0deg,transparent,#000 14%);
 }
 #panel.conversing .hero-portrait{left:max(1cqw,calc(var(--safe-left) + 5px))}
-#panel.conversing .hero-portrait.stage-cutout img{object-fit:contain;object-position:center bottom}
+#panel.conversing .hero-portrait.stage-cutout canvas{object-fit:contain;object-position:center bottom}
 #panel.conversing :is(.npc-portrait,#panelOther){right:max(1cqw,calc(var(--safe-right) + 5px))}
 #panel.conversing[data-voice="hero"] :is(.npc-portrait,#panelOther),
 #panel.conversing[data-voice="other"] .hero-portrait{display:none}
@@ -106,7 +99,7 @@
 }
 #caption .hero-portrait{grid-column:1;grid-row:1}
 #caption .dialogue-wrap{grid-column:2;grid-row:1}
-#caption :is(#captionOther,#captionNpc){grid-column:3;grid-row:1}
+#caption #captionOther{grid-column:3;grid-row:1}
 #caption.in-world .talk-portrait,#game.cinematic #caption .talk-portrait{display:block;width:clamp(42px,12cqh,85px);height:auto;aspect-ratio:4/5}
 #caption[data-presentation="field"] .dialogue-wrap{display:flex;align-items:center}
 

@@ -6,7 +6,8 @@ import {abandonChurch,loadSlot,newGame,normalizeState,saveSlot,startChurch} from
 import {createFight} from '../fight.js';
 import {roomRandom} from '../pilgrimage-economy.js';
 import {pullFieldGold} from '../collection.js';
-import {relics} from '../treasures.js';
+import {restoreProphecy,writeProphecy} from '../prophecy.js';
+import {claimSealedChest,relics,scriptureChapters,scriptureBonuses,stockRelicChest} from '../treasures.js';
 
 const point={x:3.14,z:-5.6};
 const nicolas={role:'nicolas',boss:true,rewardKey:'0/1'};
@@ -228,16 +229,70 @@ for(const allOwned of [false,true]){
   }
   const room=state.run.map.rooms.find(room=>room.kind==='treasure');
   room.offeringAvailable=true;
+  room.cleared=true;
+  room.layoutSeed=allOwned?137:945;
   state.run.map.current=state.run.map.checkpoint=room.id;
   state.run.items=allOwned?Object.keys(relics):[];
+  const before=writeProphecy(state,'보물 열기 전');
+  assert(before);
   const preGold=state.run.gold,reward=claimTreasureRoom(state,room);
   assert(['epic','legend'].includes(reward.item.rar));
   assert.equal(state.run.gold-preGold,reward.gold);
   assert.equal(reward.gold,allOwned?135:75);
   assert.equal(Boolean(reward.relic),!allOwned);
+  assert.equal(Boolean(reward.chapter),!allOwned,'the chapter roll is independent of carried relics');
   assert.equal(claimTreasureRoom(state,room),null);
+  const after=writeProphecy(state,'보물 연 뒤');
+  assert(after);
   saveSlot(1,state);
   const resumed=loadSlot(1),savedRoom=resumed.run.map.rooms.find(r=>r.id===room.id);
   assert.equal(claimTreasureRoom(resumed,savedRoom),null);
   assert.equal(resumed.run.inventory.filter(i=>i.id===reward.item.id).length,1);
+  assert.deepEqual(resumed.scriptureChapters,state.scriptureChapters);
+  assert(restoreProphecy(resumed,before.id));
+  assert.deepEqual(resumed.scriptureChapters,[]);
+  const rewindRoom=resumed.run.map.rooms.find(entry=>entry.id===room.id);
+  assert.deepEqual(claimTreasureRoom(resumed,rewindRoom).chapter,reward.chapter);
+  assert(restoreProphecy(resumed,after.id));
+  assert.deepEqual(resumed.scriptureChapters,state.scriptureChapters);
+  assert.equal(claimTreasureRoom(resumed,resumed.run.map.rooms.find(entry=>entry.id===room.id)),null);
+}
+
+{
+  const state=game();
+  const sealed=seed=>{
+    const room={layoutSeed:seed};
+    stockRelicChest(state.run,room,()=>0);
+    return room;
+  };
+  const missed=sealed(137);
+  assert.equal(claimSealedChest(state,missed).chapter,null);
+  assert.equal(claimSealedChest(state,missed),null,'a miss cannot be retried');
+  assert.deepEqual(state.scriptureChapters,[]);
+  for(const seed of [945,16,56]){
+    const room=sealed(seed);
+    assert(claimSealedChest(state,room).chapter);
+    assert.equal(claimSealedChest(state,room),null);
+  }
+  assert.equal(claimSealedChest(state,sealed(69)).chapter,null);
+  assert.deepEqual(new Set(state.scriptureChapters),new Set(Object.keys(scriptureChapters)));
+  assert.deepEqual(scriptureBonuses(state),{defense:.03,attackBonus:2,skillDamage:.05});
+  assert(abandonChurch(state));
+  assert.deepEqual(scriptureBonuses(state),{defense:.03,attackBonus:2,skillDamage:.05});
+  assert.deepEqual(normalizeState({...state,scriptureChapters:undefined}).scriptureChapters,[]);
+  const restored=normalizeState({...state,scriptureChapters:['matthew25','matthew25','__proto__',{}]});
+  assert.deepEqual(restored.scriptureChapters,['matthew25']);
+  assert.deepEqual(scriptureBonuses(restored),{defense:0,attackBonus:2,skillDamage:0});
+}
+
+{
+  const state=newGame();
+  state.run.inventory=[
+    {id:'gear-1',slot:'shield',name:'질그릇 깨뜨리는 철장•방패',rar:'legend',legend:'kiln',aff:[]},
+    {id:'gear-2',slot:'helm',name:'솔로몬의 투구',rar:'rare',aff:[]}
+  ];
+  const [shield,helm]=inventoryItems(state);
+  assert.equal(shield.name,'갈멜산의 제단 불 · 방패');
+  assert.equal(shield.legend,'kiln');
+  assert.equal(helm.name,'놋 투구');
 }

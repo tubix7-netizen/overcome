@@ -103,11 +103,12 @@ export function travelMap(campaign,stops,enter,cleared,wrath){
     giftsList.replaceChildren(...gifts.map(gift=>{
       const line=element('li','');
       const icon=element('span','atlas-gift-icon',gift.owned?'✓':'◇');
-      icon.setAttribute('aria-hidden','true');line.dataset.owned=String(gift.owned);
-      const reward=[gift.label,gift.description,gift.owned?'획득':''].filter(Boolean).join(' · ');
+      icon.setAttribute('aria-hidden','true');line.dataset.owned=String(gift.owned);line.dataset.rarity=gift.rar;
+      const reward=['에픽',gift.label,gift.description,gift.owned?'획득':''].filter(Boolean).join(' · ');
       line.append(icon,element('span','',reward));
       return line;
     }));
+    giftsList.scrollTop=0;
     button.disabled=!canEnter(state);
     button.textContent=state==='active'?'순례 계속하기':state==='revisit'?'다시 입장하기':
       state==='cleared'?'정화 완료':state==='sealed'?'입장 불가':'입장하기';

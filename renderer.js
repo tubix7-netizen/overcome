@@ -193,7 +193,8 @@ class Builder{
   }
   mesh(positions,normals,indices,color,material='cloth',restPositions=positions){
     this.reserve(this.n+(this.indexing?positions.length/3:indices.length)*stride);
-    const m=this.m,col=packedColor(...rgb(color)),surface=surfaces[material]||1;
+    const m=this.m,vertexPaint=color instanceof Uint32Array;
+    const col=vertexPaint?0:packedColor(...rgb(color)),surface=surfaces[material]||1;
     const coordinates=surface<=surfaces.leather?packedCoordinates(restPositions):null;
     const finish=surface|this.illustration|this.combatOccluder;
     // Cofactor columns transform perpendiculars correctly through nested
@@ -215,7 +216,7 @@ class Builder{
       vertices[start]=m[0]*x+m[3]*y+m[6]*z+m[9];
       vertices[start+1]=m[1]*x+m[4]*y+m[7]*z+m[10];
       vertices[start+2]=m[2]*x+m[5]*y+m[8]*z+m[11];
-      bytes[start+3]=col;
+      bytes[start+3]=vertexPaint?color[j]:col;
       bytes[start+4]=packedNormal(sign*(cx[0]*nx+cy[0]*ny+cz[0]*nz),sign*(cx[1]*nx+cy[1]*ny+cz[1]*nz),
         sign*(cx[2]*nx+cy[2]*ny+cz[2]*nz),finish);
       bytes[start+5]=coordinates?coordinates[j]:0;

@@ -5,8 +5,8 @@ const collection={
   sling:'sling',flint:'flintKnife',trumpet:'horn',ramHorn:'horn',mannaJar:'jar',lampOil:'oilFlask',
   pitcher:'oilFlask',balm:'oilFlask',almond:'branch',hyssop:'branch',staff:'staff',pearl:'pearl',
   linen:'linenCloth',plumb:'plumb',sandal:'sandal',lampstand:'lamp',brazier:'censer',
-  mantle:'mantle',jaw:'jaw',psalm:'lyre',hail:'hailStaff',watch:'crown',reed:'measuringReed',kiln:'ironRod',
-  star:'morningStar',spirit:'sevenStars'
+  mantle:'mantle',jaw:'jaw',psalm:'lyre',hail:'hailStaff',reed:'measuringReed',kiln:'censer',
+  spirit:'sevenStars'
 };
 
 export function relicMotif(id){return Object.hasOwn(collection,id)?collection[id]:id;}

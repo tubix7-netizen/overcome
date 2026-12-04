@@ -109,7 +109,7 @@ def build():
              for p in sorted((ROOT / "sfx").iterdir())
              if p.suffix in {".m4a", ".mp3"}}
     art = {'./' + p.relative_to(ROOT).as_posix(): resource(p.relative_to(ROOT).as_posix())
-           for p in sorted((ROOT / "assets" / "visions").glob("*.jpg"))}
+           for p in sorted((ROOT / "assets" / "visions").glob("portrait-*.webp"))}
     materials = {"stone": resource("assets/materials/stone-surface.webp")}
     globals_to_pack = {"WAO_SFX": clips, "WAO_ART": art, "WAO_MATERIALS": materials}
     packed = "".join(f'<script>globalThis.{name}={json.dumps(data, separators=(",", ":"))};</script>\n'

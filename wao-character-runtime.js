@@ -1,0 +1,154 @@
+import * as workshop from './wao-character-meshes.js';
+import {workshopHeadId} from './wao-character-cast.js';
+
+const {characterGeometry,characterMeshData,characterPaint}=workshop;
+const hiddenNone=[];
+const geometryCache=new Map(),paintCache=new Map(),lodCache=new WeakMap();
+const coordinatesPerUnit=10000;
+
+function bytes(base64){
+  const binary=atob(base64),result=new Uint8Array(binary.length);
+  for(let i=0;i<binary.length;i++)result[i]=binary.charCodeAt(i);
+  return result;
+}
+
+function decodeShorts(base64,signed){
+  const source=bytes(base64),view=new DataView(source.buffer);
+  const values=signed?new Int16Array(source.length/2):new Uint16Array(source.length/2);
+  for(let i=0;i<values.length;i++)values[i]=signed?view.getInt16(i*2,true):view.getUint16(i*2,true);
+  return values;
+}
+
+function smoothNormals(points,positions,indices){
+  // Painted/material seams may duplicate vertices. Use the quantized position
+  // to accumulate one normal at each shared point within this mesh piece.
+  const roots=new Uint32Array(points.length/3),shared=new Map();
+  const sums=new Float32Array(points.length);
+  for(let i=0,j=0;i<points.length;i+=3,j++){
+    const key=points[i]*4294967296+(points[i+1]&65535)*65536+(points[i+2]&65535);
+    let root=shared.get(key);
+    if(root===undefined){root=i;shared.set(key,root)}
+    roots[j]=root;
+  }
+  for(let j=0;j<indices.length;j+=3){
+    const a=indices[j]*3,b=indices[j+1]*3,c=indices[j+2]*3;
+    const ux=positions[b]-positions[a],uy=positions[b+1]-positions[a+1],uz=positions[b+2]-positions[a+2];
+    const vx=positions[c]-positions[a],vy=positions[c+1]-positions[a+1],vz=positions[c+2]-positions[a+2];
+    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+    for(let corner=j;corner<j+3;corner++){
+      const i=roots[indices[corner]];
+      sums[i]+=nx;sums[i+1]+=ny;sums[i+2]+=nz;
+    }
+  }
+  const directions=new Float32Array(points.length);
+  for(let i=0,j=0;i<points.length;i+=3,j++){
+    const root=roots[j],x=sums[root],y=sums[root+1],z=sums[root+2];
+    const length=Math.hypot(x,y,z);
+    if(length){directions[i]=x/length;directions[i+1]=y/length;directions[i+2]=z/length}
+    else directions[i+2]=1;
+  }
+  return directions;
+}
+
+function geometry(id){
+  if(geometryCache.has(id))return geometryCache.get(id);
+  const {vertices,normals,indices}=characterGeometry[id];
+  const points=typeof vertices==='string'?decodeShorts(vertices,true):vertices;
+  const faces=typeof indices==='string'?decodeShorts(indices,false):indices;
+  const positions=new Float32Array(points.length);
+  let lowY=Infinity,highY=-Infinity;
+  for(let i=0;i<positions.length;i++){
+    const position=points[i]/coordinatesPerUnit;
+    positions[i]=position;
+    if(i%3===1){lowY=Math.min(lowY,position);highY=Math.max(highY,position)}
+  }
+  const signedNormals=typeof normals==='string'?new Int8Array(bytes(normals).buffer):normals;
+  const directions=signedNormals?Float32Array.from(signedNormals,value=>value/127):smoothNormals(points,positions,faces);
+  const data={positions,normals:directions,indices:faces,eyePivot:(lowY+highY)*.5,top:highY};
+  geometryCache.set(id,data);
+  return data;
+}
+
+function paint(id){
+  if(paintCache.has(id))return paintCache.get(id);
+  const code=characterPaint[id];
+  if(typeof code==='string'&&code.startsWith('#'))return code;
+  const channels=typeof code==='string'?bytes(code):code,colors=new Uint32Array(channels.length/3);
+  for(let i=0,j=0;i<colors.length;i++,j+=3){
+    colors[i]=channels[j]|channels[j+1]<<8|channels[j+2]<<16;
+  }
+  paintCache.set(id,colors);
+  return colors;
+}
+
+function parts(scan){
+  if(lodCache.has(scan))return lodCache.get(scan);
+  const decoded=scan.map(([finish,meshId,paintId,layer='face'])=>({
+    finish,layer,geometry:geometry(meshId),color:paint(paintId),
+  }));
+  lodCache.set(scan,decoded);
+  return decoded;
+}
+
+function actorAsset(actor,role){
+  return characterMeshData[workshopHeadId(actor,role)];
+}
+
+function lod(asset,detail){
+  if(Array.isArray(asset))return asset;
+  const preferred=detail==='field'?asset?.field:asset?.portrait;
+  return preferred?.length?preferred:asset?.field?.length?asset.field:asset?.portrait;
+}
+
+export function hasWorkshopHead(actor,role=actor.role,detail=actor.detail){
+  return Boolean(lod(actorAsset(actor,role),detail)?.length);
+}
+
+export function workshopSkin(actor,role=actor.role){
+  return actorAsset(actor,role)?.skin;
+}
+
+// The caller owns the costume attachment and animated head pivot. Blender's
+// face center is the mesh origin, so the in-game pivot reaches the same eyes
+// and chin as the original head while allowing different authored silhouettes.
+export function drawWorkshopHead(g,actor,{role=actor.role,detail=actor.detail,
+  hide=hiddenNone,blink=1,sway=0,x=0,y=.310,z=-.010,scale=1.47}={}){
+  const scan=lod(actorAsset(actor,role),detail);
+  return drawParts(g,scan,x,y,z,scale,hide,blink,sway);
+}
+
+export function drawWorkshopOutfit(g,actor,layer,{role=actor.role,detail=actor.detail,
+  x=0,y=0,z=0,scale=1}={}){
+  const outfit=workshop.characterOutfits?.[workshopHeadId(actor,role)]?.[layer];
+  return drawParts(g,lod(outfit,detail),x,y,z,scale,hiddenNone,1,0);
+}
+
+function drawParts(g,scan,x,y,z,scale,hide,blink,sway){
+  if(!scan?.length)return false;
+  g.push();
+  try{
+    g.translate(x,y,z);
+    if(Array.isArray(scale))g.scale(...scale);else g.scale(scale,scale,scale);
+    const closure=Math.max(.11,Math.min(1.08,blink));
+    for(const part of parts(scan)){
+      const {layer,finish,color,geometry:{positions,normals,indices,eyePivot,top}}=part;
+      if(hide.includes(layer))continue;
+      const draw=()=>g.mesh(positions,normals,indices,color,finish);
+      const blinkEye=layer==='eye'&&closure<.99,looseHair=layer==='long'&&sway!==0;
+      const posed=blinkEye||looseHair;
+      if(posed)g.push();
+      try{
+        if(blinkEye){
+          g.translate(0,eyePivot*(1-closure),0);
+          g.scale(1,closure,1);
+        }else if(looseHair){
+          g.translate(0,top,0);
+          g.rotateX(sway);
+          g.translate(0,-top,0);
+        }
+        if((blinkEye||finish==='faceDetail')&&g.unink)g.unink(draw);else draw();
+      }finally{if(posed)g.pop()}
+    }
+  }finally{g.pop()}
+  return true;
+}

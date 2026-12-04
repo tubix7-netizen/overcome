@@ -27,6 +27,16 @@ const trophyFinish={
   serpent:['#a19271','#d6cbab','#8db197'],sin:['#a1b6c9','#ebf9ff','#a4c5fb']
 };
 
+export function armorAppearanceFamily(piece){
+  if(!piece)return null;
+  if(piece.unique==='pilgrimCoat')return 'wayfarer';
+  if(piece.unique==='reedMail')return 'scout';
+  if(piece.trophy==='ten_kings')return 'watchman';
+  if(piece.trophy==='balak')return 'cantor';
+  if(piece.rar==='set')return 'set';
+  return Object.hasOwn(familyAccent,piece.family)?piece.family:'watchman';
+}
+
 // A stable visual identity from the existing save fields, shared by the item art and the wearer.
 export function gearAppearance(slot,currentWeapon,item){
   const design=uniqueGearDesign(item);

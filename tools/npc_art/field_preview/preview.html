@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>이기는 자 · NPC 미리보기</title>
+<style>
+  :root {color-scheme:dark; --text:#f4e9d8; --muted:#b9bac0; --canvas:#111820; --surface:#1a232c; --line:#394751; --accent:#e6bd83;}
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--canvas); color:var(--text); font-family:system-ui,sans-serif; }
+  main { width:min(1180px, 100%); margin:auto; padding:clamp(16px,3vw,35px); display:grid; gap:18px; }
+  h1 { font-size:clamp(22px,3.2vw,32px); font-weight:650; letter-spacing:-.04em; margin:0; }
+  header,.controls,.segments { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  header { justify-content:space-between; gap:14px; }
+  .controls { gap:10px 16px; }
+  button,select { min-height:42px; padding:8px 14px; border-radius:6px; border:1px solid var(--line); background:var(--surface); color:var(--text); font:inherit; cursor:pointer; }
+  select { max-width:100%; }
+  button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#241b12; }
+  button:focus-visible,select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  canvas { display:block; width:100%; height:clamp(335px,55vw,630px); border:1px solid var(--line); border-radius:9px; background:#13202c; touch-action:none; cursor:grab; }
+  canvas:active { cursor:grabbing; }
+  p { margin:0; color:var(--muted); font-size:14px; }
+</style>
+<script type="importmap">__IMPORT_MAP__</script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>이기는 자 · NPC 미리보기</h1>
+    <div class="controls">
+      <label for="npc-choice">캐릭터</label>
+      <select id="npc-choice">__NPC_OPTIONS__</select>
+      <div class="segments" role="group" aria-label="장소">
+        <button type="button" data-scene="village" aria-pressed="true">마을 쉼터</button>
+        <button type="button" data-scene="ephesus" aria-pressed="false">에베소</button>
+      </div>
+      <div class="segments" role="group" aria-label="카메라">
+        <button type="button" data-zoom="game" aria-pressed="true">게임 시점</button>
+        <button type="button" data-zoom="detail" aria-pressed="false">확대</button>
+        <button type="button" data-zoom="portrait" aria-pressed="false">얼굴 확대</button>
+      </div>
+    </div>
+  </header>
+  <canvas role="img" aria-label="NPC 3D 미리보기"></canvas>
+  <p role="status">모델을 준비하는 중…</p>
+</main>
+__ASSETS__
+<script type="module">
+__FIELD_SCRIPT__
+</script>
+</body>
+</html>

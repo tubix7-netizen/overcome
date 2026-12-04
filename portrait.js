@@ -1,71 +1,189 @@
 import {createRenderer} from './renderer.js';
 import {drawModel} from './models.js';
 import {hexColor, packColor} from './sprite-batch.js';
-import {paintIllustratedPortrait} from './vision-art.js';
-// Speakers without an illustration use a small render of their current model.
+import {armorAppearanceFamily} from './gear-appearance.js';
+import {getWarmPortraitImage, warmPortraitImage} from './portrait-image-cache.js';
+import {paintPortraitGear} from './portrait-gear-art.js';
+import {cancelIllustratedPortrait, paintIllustratedPortrait, warmVisionPortrait} from './vision-art.js';
+
 let stage = null, renderer = null, failed = false;
 const W = 240, H = 300;
+const canvasRequests = new WeakMap();
+const imageRequests = new WeakMap();
+const originalArmorArt = new Set(['watchman', 'scout', 'cantor', 'set']);
+let expressionLayer;
 
-function pilgrimPortraitImage(gender, look) {
-  const id = gender === 'female' ? 'female' : 'male';
-  const portraits = document.getElementById('pilgrimPortraits').content;
-  const selector = `[data-pilgrim="${id}"]`;
-  const base = portraits.querySelector(`${selector}:not([data-outfit], [data-expression])`);
-  const armor = look?.armor;
-  if (!armor) return base;
+function templateImage(template, selector) {
+  return document.getElementById(template)?.content.querySelector(selector);
+}
 
-  let outfit = 'watchman';
-  if (armor.rar === 'set') outfit = 'set';
-  else if (armor.family === 'scout' || armor.family === 'cantor') outfit = armor.family;
-  return portraits.querySelector(`${selector}[data-outfit="${outfit}"]`) ?? base;
+function pilgrimArt(gender, look, expression) {
+  const body = gender === 'female' ? 'female' : 'male';
+  const selector = `[data-pilgrim="${body}"]`;
+  const base = templateImage('pilgrimPortraits', `${selector}:not([data-outfit],[data-expression])`);
+  const family = armorAppearanceFamily(look?.armor);
+  const armor = family && templateImage('pilgrimPortraits', `${selector}[data-outfit="${family}"]`);
+  const face = ['alert', 'resolved'].includes(expression) && (!family || originalArmorArt.has(family))
+    ? templateImage('pilgrimPortraits', `${selector}[data-expression="${expression}"]`) : null;
+  const cutout = templateImage('dialoguePortraits', `[data-stage-pilgrim="${body}"]`);
+  return {base, armor, face, cutout};
+}
+
+function imagePath(node) { return node?.getAttribute('src'); }
+
+export function warmPilgrimPortrait(gender, look) {
+  const {base, armor} = pilgrimArt(gender, look);
+  warmPortraitImage(imagePath(armor || base));
+  if (armor) warmPortraitImage(imagePath(base));
 }
 
 export function setPilgrimPortraitImage(target, gender, look) {
-  const image = pilgrimPortraitImage(gender, look);
-  const source = image.getAttribute('src');
-  const outfit = image.dataset.outfit;
-  if (outfit) target.dataset.outfit = outfit;
-  else delete target.dataset.outfit;
-  target.onerror = () => {
-    if (outfit) {
-      setPilgrimPortraitImage(target, gender);
-      return;
+  const {base, armor, cutout} = pilgrimArt(gender, look);
+  const choices = [armor, base, cutout].filter(Boolean);
+  const source = imagePath(choices[0]);
+  if (!source || imageRequests.get(target)?.source === source) return;
+  const request = {source};
+  imageRequests.set(target, request);
+  const show = node => {
+    if (imageRequests.get(target) !== request) return;
+    target.decoding = 'sync';
+    if (node) target.src = imagePath(node);
+    else target.removeAttribute('src');
+    if (node?.dataset.outfit) target.dataset.outfit = node.dataset.outfit;
+    else delete target.dataset.outfit;
+  };
+  const ready = choices.find(node => getWarmPortraitImage(imagePath(node)));
+  show(ready);
+  if (ready !== choices[0]) load();
+
+  async function load() {
+    for (const option of choices) {
+      if (await warmPortraitImage(imagePath(option))) {
+        show(option);
+        return;
+      }
+      if (imageRequests.get(target) !== request) return;
     }
-    const id = gender === 'female' ? 'female' : 'male';
-    const backup = document.getElementById('dialoguePortraits')?.content.querySelector(`[data-stage-pilgrim="${id}"]`);
-    const clear = () => {
-      target.onerror = null;
-      target.removeAttribute('src');
-    };
-    if (!backup) return clear();
-    target.onerror = clear;
-    target.src = backup.getAttribute('src');
-  };
-  if (target.getAttribute('src') !== source) target.src = source;
-}
-
-export function setPilgrimPortraitExpression(target, gender, expression) {
-  const overlay = target.nextElementSibling;
-  const reset = () => {
-    overlay.hidden = true;
-    overlay.removeAttribute('src');
-    delete target.dataset.expression;
-  };
-  if (expression !== 'alert' && expression !== 'resolved') { reset(); return; }
-  const id = gender === 'female' ? 'female' : 'male';
-  const portraits = document.getElementById('pilgrimPortraits').content;
-  const image = portraits.querySelector(`[data-pilgrim="${id}"][data-expression="${expression}"]`);
-  if (!image) { reset(); return; }
-  const source = image.getAttribute('src');
-  if (overlay.getAttribute('src') !== source) {
-    overlay.onerror = reset;
-    overlay.src = source;
+    imageRequests.delete(target);
   }
-  overlay.hidden = false;
-  target.dataset.expression = expression;
 }
 
-// Model and backdrop provide a portrait while the illustration is loading.
+function drawOptions(canvas, key, choices, draw) {
+  const previous = canvasRequests.get(canvas);
+  if (previous?.key === key && previous.rank === 0) return true;
+  const request = {key, rank: Infinity};
+  canvasRequests.set(canvas, request);
+  canvas.style.visibility = previous?.key === key && previous.rank !== Infinity ? 'visible' : 'hidden';
+  choices.forEach(({node, cutout = false}, rank) => {
+    const src = imagePath(node);
+    if (!src) return;
+    const commit = image => {
+      if (!image || canvasRequests.get(canvas) !== request || request.rank <= rank) return;
+      request.rank = rank;
+      draw(image, cutout);
+      canvas.style.visibility = 'visible';
+    };
+    const cached = getWarmPortraitImage(src);
+    if (cached) commit(cached);
+    else warmPortraitImage(src).then(commit);
+  });
+  return choices.some(choice => choice.node);
+}
+
+function drawPortrait(canvas, image, cutout) {
+  const width = cutout ? image.naturalWidth : 480;
+  const height = cutout ? image.naturalHeight : 600;
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  const context = canvas.getContext('2d');
+  context.clearRect(0, 0, width, height);
+  const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
+  const drawnWidth = image.naturalWidth * scale;
+  const drawnHeight = image.naturalHeight * scale;
+  context.drawImage(image, (width - drawnWidth) / 2, height - drawnHeight, drawnWidth, drawnHeight);
+  return context;
+}
+
+function paintMood(context, image) {
+  if (!expressionLayer) {
+    expressionLayer = document.createElement('canvas');
+    expressionLayer.width = 480;
+    expressionLayer.height = 600;
+  }
+  const layer = expressionLayer.getContext('2d');
+  layer.clearRect(0, 0, 480, 600);
+  layer.drawImage(image, 0, 0, 480, 600);
+  const fadingEdge = layer.createRadialGradient(245, 163, 53, 245, 163, 78);
+  fadingEdge.addColorStop(0, '#000');
+  fadingEdge.addColorStop(1, 'transparent');
+  layer.globalCompositeOperation = 'destination-in';
+  layer.fillStyle = fadingEdge;
+  layer.fillRect(0, 0, 480, 600);
+  layer.globalCompositeOperation = 'source-over';
+  context.save();
+  context.globalCompositeOperation = 'source-atop';
+  context.drawImage(expressionLayer, 0, 0);
+  context.restore();
+}
+
+export function paintPilgrimArtwork(canvas, settings) {
+  const {gender, look, weapon, expression, wide} = settings;
+  const {base, armor, face, cutout} = pilgrimArt(gender, look, expression);
+  const isDressed = Object.values(look || {}).some(Boolean);
+  const useCutout = wide && !isDressed && !face;
+  const faceSource = imagePath(face);
+  const faceArt = getWarmPortraitImage(faceSource);
+  const key = JSON.stringify([gender, look, weapon, expression, useCutout, Boolean(faceArt)]);
+  const options = useCutout ? [{node:cutout,cutout:true},{node:base}]
+    : armor ? [{node:armor},{node:base}] : [{node:base}];
+  const drawn = drawOptions(canvas, key, options, (image, cropped) => {
+    const context = drawPortrait(canvas, image, cropped);
+    canvas.parentElement.classList.toggle('stage-cutout', cropped);
+    if (!cropped) {
+      if (faceArt) paintMood(context, faceArt);
+      if (isDressed) paintPortraitGear(context, look, weapon, {gender});
+    }
+  });
+  if (faceSource && !faceArt) {
+    const request = canvasRequests.get(canvas);
+    warmPortraitImage(faceSource).then(image => {
+      if (image && canvasRequests.get(canvas) === request) paintPilgrimArtwork(canvas, settings);
+    });
+  }
+  return drawn;
+}
+
+export function warmInitialPortraits() {
+  for (const gender of ['male', 'female']) {
+    const {base, cutout} = pilgrimArt(gender);
+    warmPortraitImage(imagePath(base));
+    warmPortraitImage(imagePath(cutout));
+    for (const mood of ['alert', 'resolved']) {
+      warmPortraitImage(imagePath(pilgrimArt(gender, null, mood).face));
+    }
+  }
+  for (const key of ['ezra', 'uri', 'hananiah', 'guard', 'john', 'antipas', 'lamp', 'water', 'silver', 'elymas', 'mirror']) {
+    warmPortraitImage(imagePath(templateImage('villagePortraits', `[data-npc="${key}"]`)));
+    warmPortraitImage(imagePath(templateImage('dialoguePortraits', `[data-stage-npc="${key}"]`)));
+  }
+  warmVisionPortrait('son');
+}
+
+const regionPortraits = {
+  ephesus:'nicolas', smyrna:'congregation', pergamum:'balaam', thyatira:'jezebel',
+  sardis:'sardis', philadelphia:'philadelphia', laodicea:'laodicea', inner:'oldSelf',
+  babylon:'kings', spirit:'angels',
+};
+
+export function warmRegionPortraits(region) {
+  if (region === 'babylon') warmVisionPortrait('harlot');
+  if (region === 'spirit') warmVisionPortrait('sin');
+  if (region === 'inner') warmPortraitImage(imagePath(templateImage('villagePortraits', '[data-npc="mirror"]')));
+  warmVisionPortrait(regionPortraits[region]);
+}
+
 const cast = {
   '인자 같은 이': {role:'radiant', tone:'#f6d38a', illustration:'son'},
   '요한': {role:'john', tone:'#8fb6d9', art:'john'},
@@ -75,21 +193,21 @@ const cast = {
   '동쪽 다리의 파수꾼': {role:'villager', appearance:'watchman', tone:'#9fb0b8', art:'guard'},
   '니골라당의 그림자': {role:'nicolas', tone:'#d06a6a', illustration:'nicolas'},
   '안디바': {role:'antipas',tone:'#d1b679',art:'antipas'},
-  '등잔지기': {role:'elder',tone:'#d6bb82',art:'lamp'},
+  '등잔지기': {role:'elder',appearance:'lampkeeper',tone:'#d6bb82',art:'lamp'},
   '물을 긷는 이': {role:'villager',appearance:'traveller',tone:'#9fc7c2',art:'water'},
-  '은장색 데메드리오': {role:'warden',tone:'#d0b28a',art:'silver'},
-  '박수 엘루마': {role:'seer',tone:'#b6a1eb',art:'elymas'},
+  '은장색 데메드리오': {role:'demetrius',tone:'#d0b28a',art:'silver'},
+  '박수 엘루마': {role:'elymas',tone:'#b6a1eb',art:'elymas'},
   '참소의 그림자': {role:'congregation', tone:'#8a7aa8', illustration:'congregation'},
   '발람과 발락': {role:'balaam', tone:'#b07ab0', illustration:'balaam'},
   '발락': {role:'balak', tone:'#b07ab0', illustration:'balaam'},
   '발람': {role:'balaam', tone:'#b07ab0', illustration:'balaam'},
   '이세벨': {role:'jezebel', tone:'#d6729a', illustration:'jezebel'},
   '여자 이세벨': {role:'jezebel', tone:'#d6729a', illustration:'jezebel'},
-  '잠든 파수꾼': {role:'warden', tone:'#8a9aa8', illustration:'sardis'},
-  '빗장의 수호자': {role:'warden', tone:'#c9b27a', illustration:'philadelphia'},
-  '문턱의 시험': {role:'warden', tone:'#c9b27a', illustration:'philadelphia'},
-  '놋빛 파수꾼': {role:'warden', tone:'#c99a5a', illustration:'laodicea'},
-  '미지근함의 그림자': {role:'warden', tone:'#c99a5a', illustration:'laodicea'},
+  '잠든 파수꾼': {role:'warden',church:'sardis',tone:'#8a9aa8',illustration:'sardis'},
+  '빗장의 수호자': {role:'warden',church:'philadelphia',tone:'#c9b27a',illustration:'philadelphia'},
+  '문턱의 시험': {role:'warden',church:'philadelphia',tone:'#c9b27a',illustration:'philadelphia'},
+  '놋빛 파수꾼': {role:'warden',church:'laodicea',tone:'#c99a5a',illustration:'laodicea'},
+  '미지근함의 그림자': {role:'warden',church:'laodicea',tone:'#c99a5a',illustration:'laodicea'},
   '옛 사람': {role:'old_self', tone:'#8d7aa8', bossIllustration:'oldSelf',art:'mirror'},
   '큰 성 바벨론': {role:'harlot', tone:'#d9a25a', illustration:'harlot'},
   '큰 음녀': {role:'harlot', tone:'#d9a25a', illustration:'harlot'},
@@ -103,13 +221,6 @@ const cast = {
   '죄의 근원 · 거짓 현신': {role:'sin', tone:'#a06a8a', illustration:'incarnation', falseIncarnation:true, hp:1, maxHp:1},
   '죄의 근원': {role:'sin', tone:'#cc725d', illustration:'sin', hp:1, maxHp:1}
 };
-// Framing: [center height, frame height, yaw] at model scale 1.
-const framing = {
-  default:[1.66, 1.4, .32], old_self:[1.74, 1.22, .3], seer:[1.7, 1.4, .32],
-  radiant:[1.82, 1.7, .25], john:[1.65, 1.55, .3], elder:[1.6, 1.5, .3], smith:[1.62, 1.55, .3], villager:[1.6, 1.5, .3],
-  nicolas:[1.78, 1.55, .3], balaam:[1.78, 1.55, .3], warden:[1.45, 2.1, .35], congregation:[1.4, 2.4, .2],
-  jezebel:[1.85, 1.7, .3], harlot:[1.3, 2.0, .25], fallen_angel:[1.5, 2.1, .25], sin:[1.4, 2.8, 0]
-};
 export function speakerPortrait(name, pilgrim) {
   if (!name) return null;
   if (name === '성도' || name === '이름 없는 성도') return {hero:true};
@@ -119,13 +230,48 @@ export function speakerPortrait(name, pilgrim) {
   return null;
 }
 
+export function clearSpeakerArtwork(canvas) {
+  canvasRequests.delete(canvas);
+  cancelIllustratedPortrait(canvas);
+  canvas.style.visibility = 'hidden';
+}
+
+export function paintSpeakerArtwork(canvas, actor, wide) {
+  if (!actor) {
+    clearSpeakerArtwork(canvas);
+    return false;
+  }
+  const {art, illustration} = actor;
+  if (art) {
+    cancelIllustratedPortrait(canvas);
+    const stage = templateImage('dialoguePortraits', `[data-stage-npc="${art}"]`);
+    const small = templateImage('villagePortraits', `[data-npc="${art}"]`);
+    if (stage || small) {
+      const choices = stage ? [{node:stage,cutout:wide},{node:small}] : [{node:small}];
+      return drawOptions(canvas, `${art}/${wide}`, choices, (image, cutout) => {
+        drawPortrait(canvas, image, cutout);
+        canvas.classList.toggle('stage-cutout', cutout);
+      });
+    }
+  }
+  canvasRequests.delete(canvas);
+  canvas.classList.remove('stage-cutout');
+  const shown = paintIllustratedPortrait(canvas, illustration, () => { canvas.style.visibility = 'visible'; });
+  canvas.style.visibility = shown ? 'visible' : 'hidden';
+  return Boolean(illustration);
+}
+
 const bossBadges = new WeakMap();
 export function updateBossPortrait(status, name) {
   const actor = speakerPortrait(name);
   const key = actor?.bossIllustration || actor?.illustration;
   let badge = bossBadges.get(status);
   if (!key) {
-    if (badge && !badge.hidden) badge.hidden = true;
+    if (badge) {
+      cancelIllustratedPortrait(badge);
+      badge.hidden = true;
+      delete badge.dataset.illustration;
+    }
     return;
   }
   if (!badge) {
@@ -134,14 +280,14 @@ export function updateBossPortrait(status, name) {
     badge = document.createElement('canvas');
     badge.setAttribute('aria-hidden', 'true');
     Object.assign(badge.style, {width:'clamp(26px, 6.7cqh, 42px)', aspectRatio:'4/5', height:'auto', flexShrink:'0',
-      border:'1px solid #c49a75', borderRadius:'5px', boxShadow:'0 2px 6px #111522'});
+      filter:'drop-shadow(0 2px 3px #111522)'});
     status.before(row);
     row.append(badge, status);
     bossBadges.set(status, badge);
   }
-  if (!badge.hidden && badge.dataset.illustration === key) return;
-  badge.hidden = !paintIllustratedPortrait(badge, key);
-  badge.dataset.illustration = badge.hidden ? '' : key;
+  if (badge.dataset.illustration === key) return;
+  badge.dataset.illustration = key;
+  badge.hidden = !paintIllustratedPortrait(badge, key, () => { badge.hidden = false; });
 }
 
 function ensure() {
@@ -159,13 +305,6 @@ function shade(hex, k) {
   const c = hexColor(hex);
   return [c[0]*k, c[1]*k, c[2]*k];
 }
-// Draws `actor` into the 2D canvas `target`. `tone` tints the backdrop light.
-export function paintPortrait(target, actor, tone = '#c9b48a', t = 0) {
-  if (!target) return false;
-  if (paintIllustratedPortrait(target, actor.illustration)) return true;
-  return paintModelPortrait(target,actor,tone,t,framing[actor.role]||framing.default);
-}
-
 export function paintEquipmentPreview(target,actor,back){
   if(!target)return false;
   const model={role:'hero',reducedMotion:true,peaceful:!actor.look?.weapon,...actor};
