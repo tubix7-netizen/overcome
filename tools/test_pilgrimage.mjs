@@ -7,7 +7,7 @@ import {makeWorld} from '../world.js';
 import {restoreProphecy,writeProphecy} from '../prophecy.js';
 import {grantBossGrace,grantShards,graceOptions,chooseGrace,prepareGraceLot,rerollGrace,consumePotion,growthHero,swordTrainingRefund} from '../growth.js';
 import {weaponDeck,weaponAspects,chooseAspect,artUnlocked,elementalTraining,isWeaponTraining} from '../arts.js';
-import {equipTechnique,selectedTechnique,techniqueChoices,techniqueOwned} from '../techniques.js';
+import {equipTechnique,openingTechniques,selectedTechnique,techniqueChoices,techniqueOwned,techniquePair} from '../techniques.js';
 import {earnLoot,claimLoot,compareGear,equipItem,salvageGear,reforgeGear} from '../equipment.js';
 import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest,claimScriptureChapter,preferredScriptures,scriptureBonuses} from '../treasures.js';
 const arena={canWalk:()=>true,hazards:[],enemySpawns:[{x:0,z:4},{x:3,z:4}]};
@@ -82,7 +82,7 @@ const legacySeal=JSON.parse(JSON.stringify(sealed));
 delete legacySeal.run.artUnlocks;
 assert(artUnlocked(normalizeState(legacySeal).run,0)&&artUnlocked(normalizeState(legacySeal).run,1));
 
-for(const technique of techniqueChoices('sword',0)){
+for(const technique of openingTechniques()){
   const id='opening-'+technique.id;
   let opening=newGame();
   assert(startChurch(opening,'ephesus',()=>.3));
@@ -140,10 +140,10 @@ for(const technique of techniqueChoices('sword',0)){
 
 const acquired=newGame();
 acquired.run.rerolls=0;
-Object.assign(acquired.run,{phase:'class',gracePending:7,artUnlocks:{first:true,second:true}});
+Object.assign(acquired.run,{phase:'class',gracePending:9,artUnlocks:{first:true,second:true}});
 assert(chooseClass(acquired,'bow'));
-assert.equal(techniqueChoices('bow',0).length,3);
-assert.equal(techniqueChoices('bow',1).length,4);
+assert.equal(techniqueChoices('bow',0).length,4);
+assert.equal(techniqueChoices('bow',1).length,5);
 assert.equal(selectedTechnique(acquired.run,0).id,'origin');
 assert(!equipTechnique(acquired.run,0,'needle'));
 assert(prepareGraceLot(acquired.run));
@@ -154,7 +154,8 @@ assert(!rerollGrace(acquired));
 saveSlot(2,acquired);
 const resumedArt=loadSlot(2);
 assert(!prepareGraceLot(resumedArt.run),'reloading the same choices does not award another lot');
-for(let i=0;i<5;i++){
+const bowDiscoveries=techniqueChoices('bow',0).length+techniqueChoices('bow',1).length-2;
+for(let i=0;i<bowDiscoveries;i++){
   const reward=graceOptions(resumedArt).find(choice=>choice.art?.technique);
   assert(reward&&chooseGrace(resumedArt,reward.id));
   assert(techniqueOwned(resumedArt.run,reward.art.techniqueSlot,reward.art.technique.id));
@@ -165,6 +166,24 @@ assert(!graceOptions(resumedArt).some(choice=>choice.art?.technique));
 assert(equipTechnique(resumedArt.run,0,'needle'));
 saveSlot(2,resumedArt);
 assert.equal(selectedTechnique(loadSlot(2).run,0).id,'needle');
+
+for(const weapon of ['sword','greatsword','bow','scales','wand']){
+  const study=newGame(),run=study.run;
+  Object.assign(run,{weapon,artUnlocks:{first:true,second:true},bossGracePending:2,gracePending:2});
+  const pair=techniquePair(weapon);
+  let firstSlot;
+  for(let i=0;i<2;i++){
+    const options=graceOptions(study),card=options.find(({art})=>art?.technique)?.art;
+    assert.equal(options.length,3);
+    assert(options.some(({art})=>art?.major));
+    assert(card&&card.technique.id===pair[card.techniqueSlot]);
+    if(i===0)firstSlot=card.techniqueSlot;
+    else assert(card.techniqueSlot!==firstSlot&&card.completesPair);
+    assert(chooseGrace(study,card.path));
+    assert(equipTechnique(run,card.techniqueSlot,card.technique.id));
+  }
+  assert.deepEqual([0,1].map(slot=>selectedTechnique(run,slot).id),pair);
+}
 
 const returning=newGame();
 assert(startChurch(returning,'ephesus',()=>.3));

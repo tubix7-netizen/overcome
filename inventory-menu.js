@@ -1,7 +1,7 @@
 import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,upgradePreview} from './equipment.js';
 import {gearFamilies,familyStatus,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {artEffect,artName,artNames,artReference,artUnlocked,elementCardName,elementalTraining,nextArtUnlock,trainingRank,weaponAspects,weaponDeck} from './arts.js';
-import {buildChoices,learnedSteps,recommendedBuild} from './build-guide.js';
+import {buildChoices,buildTechniques,learnedSteps,recommendedBuild} from './build-guide.js';
 import {chargeDescription,combatLoadout,horseLoadout,maxMana,skillCost} from './combat-builds.js';
 import {weaponLabels} from './campaign.js';
 import {legends,relics} from './treasures.js';
@@ -311,7 +311,7 @@ function openingArtHint(run,slot=artUnlocked(run,0)?1:0){
   return seal&&!seal.cleared?'봉인의 수호자를 이기면 남은 고유기 해금':'';
 }
 
-function buildReference(run,gear){
+function buildReference(run,gear,selection,openTechnique){
   const options=buildChoices(run),recommended=recommendedBuild(run,gear.familyCounts);
   const cards=new Map(weaponDeck(run,true).map(card=>[card.path,card]));
   const names=artNames(run.weapon,run.evolved);
@@ -319,15 +319,28 @@ function buildReference(run,gear){
   choices.setAttribute('role','group');choices.setAttribute('aria-label',weaponLabels[run.weapon]+' 추천 빌드');
   const pickers=options.map(build=>{
     const pick=button('build-choice','',()=>showRoute(build));
+    pick.dataset.build=build.id;
+    pick.title=build.focus;
+    const pair=buildTechniques(run,build);
     pick.append(node('strong','',build.name),node('span','',build.focus),
-      node('small','',`추천 수련 ${learnedSteps(run,build)}/${build.paths.length}`));
+      node('small','',pair.length?`연계 기술 ${pair.filter(item=>item.status==='equipped').length}/${pair.length} 장착`:
+        `추천 수련 ${learnedSteps(run,build)}/${build.paths.length}`));
     choices.append(pick);
     return pick;
   });
   function showRoute(build){
+    selection.route=build.id;
     for(const [index,pick] of pickers.entries())pick.setAttribute('aria-pressed',String(options[index]===build));
+    const pair=buildTechniques(run,build);
+    detail.dataset.pair=String(pair.length>0);
     const combo=node('ol','build-sequence');
-    for(const step of build.steps)combo.append(node('li','',typeof step==='number'?names[step]:step));
+    for(const step of build.steps){
+      const technique=pair.find(item=>item.slot===step);
+      const text=technique?artName(run,step,technique.choice):typeof step==='number'?names[step]:step;
+      const point=node('li','',text);
+      if(technique)point.dataset.slot=String(step);
+      combo.append(point);
+    }
     const checklist=node('ul','build-milestones');
     const milestones=build.paths.map(path=>{
       const rank=trainingRank(run,path),card=cards.get(path);
@@ -347,22 +360,51 @@ function buildReference(run,gear){
     const nextMilestone=milestones.find(step=>!step.rank);
     const unlock=nextArtUnlock(run);
     const openingHint=openingArtHint(run);
-    const next=openingHint||(unlock?'다음 은사 카드 · '+unlock.name:
+    const need=pair.find(item=>item.status==='locked')||pair.find(item=>item.status==='owned');
+    const pairNext=need&&(need.status==='owned'?artName(run,need.slot,need.choice)+' 장착':
+      !artUnlocked(run,need.slot)?techniqueSlots[need.slot]+' 해금 후 은사 카드에서 습득':
+        '은사 카드에서 '+artName(run,need.slot,need.choice)+' 찾기');
+    const next=pairNext||openingHint||(unlock?'다음 은사 카드 · '+unlock.name:
       !artUnlocked(run,1)?'유틸기 · 첫 교회 정화 또는 레벨 3 이후 카드에서 해금':
       nextMilestone?(nextMilestone.prerequisite?'먼저 수련 · '+nextMilestone.prerequisite:'카드에서 찾기 · '+nextMilestone.name):
       count<2?'장비 목표 · '+family.name+' '+(2-count)+'부위 더 착용':'추천 수련과 계열 장비를 갖췄습니다.');
-    detail.replaceChildren(combo);
-    if(build.steps.some(step=>typeof step==='number'&&selectedTechnique(run,step)?.id!=='origin'))
+    detail.replaceChildren();
+    if(pair.length){
+      const parts=node('div','build-pair');
+      parts.setAttribute('role','group');parts.setAttribute('aria-label','추천 연계 기술');
+      for(const {slot,choice,status} of pair){
+        const name=artName(run,slot,choice),label=techniqueStatusLabel[status];
+        const pick=button('build-pair-choice','',()=>openTechnique(slot,choice.id));
+        pick.dataset.slot=String(slot);pick.dataset.status=status;pick.dataset.technique=choice.id;
+        pick.setAttribute('aria-label',name+' · '+label+' · 기술 살펴보기');
+        const title=node('span','build-pair-name');
+        title.append(node('strong','',name),node('small','',label));
+        pick.append(skillArt(run.weapon,slot,run,choice),title);parts.append(pick);
+      }
+      detail.append(parts);
+    }
+    detail.append(combo);
+    if(build.trigger){
+      const trigger=node('p','build-trigger');
+      trigger.append(node('strong','','발동 조건'),node('span','',build.trigger));detail.append(trigger);
+    }
+    if(!pair.length&&build.steps.some(step=>typeof step==='number'&&selectedTechnique(run,step)?.id!=='origin'))
       detail.append(node('small','kit-meta','기본 고유기 기준 순서'));
-    detail.append(node('p','build-next',next),equipment,checklist,node('p','build-why',build.why));
+    const training=node('details','build-training');
+    training.append(node('summary','',`추천 수련 ${learnedSteps(run,build)}/${build.paths.length} · ${family.name} ${Math.min(2,count)}/2부위`));
+    const notes=node('p','build-why',build.why);
+    if(pair.length)training.append(notes);else detail.append(notes);
+    training.append(equipment,checklist);
+    detail.append(node('p','build-next',next),training);
   }
-  showRoute(recommended);
+  showRoute(options.find(build=>build.id===selection.route)||recommended);
   layout.append(choices,detail);
   return layout;
 }
 
 const techniqueSlots=['공격 고유기','유틸기'];
-function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip}){
+const techniqueStatusLabel={equipped:'장착 중',owned:'습득',locked:'잠김'};
+function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip},openBuild){
   const run=state.run,page=node('div','technique-codex'),slots=node('div','technique-slots');
   const layout=node('div','technique-layout'),list=node('div','technique-list'),detail=node('section','technique-detail');
   slots.setAttribute('role','group');slots.setAttribute('aria-label','장착 기술 종류');
@@ -386,6 +428,7 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip}){
     const slot=selection.slot,choices=techniqueChoices(run.weapon,slot),equipped=selectedTechnique(run,slot);
     const chosen=choices.find(choice=>choice.id===selection.ids[slot])||equipped;
     page.dataset.slot=String(slot);
+    layout.dataset.expanded=String(choices.length>4);
     list.replaceChildren();
     for(const choice of choices){
       const has=owned(slot,choice),active=has&&equipped.id===choice.id;
@@ -394,18 +437,20 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip}){
       pick.dataset.technique=choice.id;
       pick.dataset.status=active?'equipped':has?'owned':'locked';
       pick.append(skillArt(run.weapon,slot,run,choice),node('strong','',artName(run,slot,choice)),
-        node('small','',active?'장착 중':has?'습득':'잠김'));
+        node('small','',techniqueStatusLabel[pick.dataset.status]));
       list.append(pick);
       if(focus==='option'&&chosen.id===choice.id)pick.focus({preventScroll:true});
     }
     const ready=owned(slot,chosen),active=ready&&equipped.id===chosen.id;
     const header=node('div','technique-detail-head');
-    header.append(skillArt(run.weapon,slot,run,chosen),node('h3','',artName(run,slot,chosen)));
+    const summary=node('div','technique-summary');
     const actor={...hero,mounted:false},seconds=Math.ceil(cooldowns[slot]||0);
     const numbers=node('div','technique-costs');
     numbers.append(node('span','','마나 '+skillCost(actor,slot,chosen)),
       node('span','','재사용 '+Number(skillCooldownSeconds(actor,slot,chosen).toFixed(2))+'초'));
     if(active&&seconds)numbers.append(node('span','technique-cooling','대기 '+seconds+'초'));
+    summary.append(node('h3','',artName(run,slot,chosen)),numbers);
+    header.append(skillArt(run.weapon,slot,run,chosen),summary);
     const action=node('div','technique-command');
     if(active)action.append(node('strong','','장착 중'));
     else if(!ready){
@@ -419,7 +464,9 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip}){
       equip.setAttribute('aria-label',artName(run,slot,chosen)+' 장착하기');
       action.append(equip);
     }
-    detail.replaceChildren(header,node('p','technique-description',artEffect(run,slot,chosen)),numbers,action);
+    const pairing=buildChoices(run).find(build=>buildTechniques(run,build).some(item=>item.slot===slot&&item.choice.id===chosen.id));
+    if(pairing)action.append(button('technique-build-link','연계 보기',()=>openBuild(pairing.id)));
+    detail.replaceChildren(header,node('p','technique-description',artEffect(run,slot,chosen)),action);
   }
   draw();
   return page;
@@ -530,17 +577,25 @@ function combatEffects(run,hero,reference,gear){
 export function showSkillReference(root,state,hero,cooldowns=[],options={}){
   const run=state.run,gear=gearStats(state);
   const groundHero=()=>({...hero,mounted:false});
-  const selection={slot:0,ids:[]};
+  const selection={slot:0,ids:[],route:null};
   const page=node('div','kit kit-reference'),tabs=node('div','build-tabs'),content=node('div','build-content');
   tabs.setAttribute('role','group');tabs.setAttribute('aria-label','기술과 빌드 메뉴');
-  const views=[['장착 기술',()=>techniquePicker(state,hero,cooldowns,selection,options)],
+  const views=[['장착 기술',()=>techniquePicker(state,hero,cooldowns,selection,options,openBuild)],
     ['수련·각인',()=>{const actor=groundHero();return skillDetails(state,actor,combatLoadout(actor),artReference(run),gear,cooldowns)}],
-    ['추천 빌드',()=>buildReference(run,gear)],['추가 효과',()=>combatEffects(run,groundHero(),artReference(run),gear)]];
+    ['추천 빌드',()=>buildReference(run,gear,selection,openTechnique)],['추가 효과',()=>combatEffects(run,groundHero(),artReference(run),gear)]];
   const picks=views.map(([label],index)=>button('build-tab',label,()=>view(index)));
   function view(index){
     for(const [i,pick] of picks.entries())pick.setAttribute('aria-pressed',String(i===index));
     content.replaceChildren(views[index][1]());
     root.closest('.panel-card')?.scrollTo(0,0);
+  }
+  function openTechnique(slot,id){
+    selection.slot=slot;selection.ids[slot]=id;view(0);
+    content.querySelector('.technique-option[aria-pressed="true"]')?.focus({preventScroll:true});
+  }
+  function openBuild(id){
+    selection.route=id;view(2);
+    content.querySelector('.build-choice[aria-pressed="true"]')?.focus({preventScroll:true});
   }
   tabs.append(...picks);page.append(tabs,content);
   root.replaceChildren(page);

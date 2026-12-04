@@ -3,7 +3,7 @@ import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,artUnlockCard,nextArtU
 import {baseMana} from './combat-builds.js';
 import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
 import {canUseQuickPotion,grantPotion,potionCount,selectedPotion} from './potions.js';
-import {equipTechnique,learnOpeningTechnique,techniqueChoices,techniqueOwned,unlockTechnique} from './techniques.js';
+import {equipTechnique,learnOpeningTechnique,openingTechniques,selectedTechnique,techniqueChoices,techniqueOwned,techniquePair,unlockTechnique} from './techniques.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
   ['hp','강건한 몸','최대 생명 +10',[4,7,10,14,18]],
@@ -232,12 +232,16 @@ function giftPreview(run,gift){
 export const isOpeningGrace=id=>typeof id==='string'&&id.startsWith('opening-');
 function techniqueCard(run,slot,technique){
   const card=artUnlockCard(run,slot);
+  const pair=techniquePair(run.weapon),other=1-slot;
+  const partner=pair[slot]===technique.id&&selectedTechnique(run,other)?.id===pair[other]&&
+    techniqueChoices(run.weapon,other).find(entry=>entry.id===pair[other]);
   return {...card,path:'technique-'+slot+'-'+technique.id,name:artName(run,slot,technique),
-    description:artEffect(run,slot,technique),technique,techniqueSlot:slot};
+    description:artEffect(run,slot,technique),technique,techniqueSlot:slot,
+    ...(partner?{completesPair:true,synergy:partner.name+' · 함께 장착하면 연계'}:{})};
 }
 export function graceOptions(state){
   const run=state.run;
-  if(run.firstRoomGracePending===true)return techniqueChoices('sword',0).map(technique=>({
+  if(run.firstRoomGracePending===true)return openingTechniques().map(technique=>({
     id:'opening-'+technique.id,openingTechnique:true,art:techniqueCard(run,0,technique)
   }));
   if(!run.gracePending)return [];
@@ -275,11 +279,19 @@ export function graceOptions(state){
     const otherRank=major.filter(card=>card.rank!==choices.at(-1).art?.rank);
     if(choices.length<2&&major.length)offerArt(otherRank.length?otherRank:major,major);
   }
-  if(!unlock&&!refund&&choices.length<2){
+  if(!unlock&&!refund&&choices.length<(boss?3:2)){
     const discoveries=[0,1].filter(slot=>artUnlocked(run,slot)).flatMap(slot=>
       techniqueChoices(run.weapon,slot).filter(technique=>!techniqueOwned(run,slot,technique.id))
         .map(technique=>techniqueCard(run,slot,technique)));
-    const discovery=discoveries[Math.floor(random()*discoveries.length)];
+    const pair=techniquePair(run.weapon);
+    const linked=discoveries.filter(card=>pair[card.techniqueSlot]===card.technique.id);
+    const partners=linked.filter(card=>card.completesPair);
+    // Give a missing counterpart room in a boss draft without displacing the
+    // two awakening offers. Ordinary drafts still rotate other discoveries.
+    let deck=choices.length<2?discoveries:[];
+    if(boss&&linked.length)deck=linked;
+    else if(deck.length&&partners.length&&random()<.75)deck=partners;
+    const discovery=deck[Math.floor(random()*deck.length)];
     if(discovery)choices.push({id:discovery.path,art:discovery});
   }
   if(!unlock&&choices.length<2){

@@ -72,14 +72,15 @@ export function createReactions(room, {effect, cue, hurt}) {
       }
     } else if (type === 'shock') {
       const carriesShock = pool => pool.type === 'water' && pool.until > time && pool.quiet <= time;
-      const chain = nearby.filter(carriesShock);
-      if (!chain.length) return;
+      const clear = options?.lineOfSight;
+      const chain = nearby.filter(pool => carriesShock(pool) && (!clear || clear(point,pool)));
+      if (!chain.length) return false;
       const conductive = patches.filter(carriesShock);
       const from = new Map(chain.map(pool => [pool,point]));
       // Follow each connected pool once, regardless of the order the room listed them.
       for (let i=0; i<chain.length; i++) {
         const pool=chain[i];
-        for (const neighbor of conductive) if (!from.has(neighbor) && reach(pool,neighbor)) {
+        for (const neighbor of conductive) if (!from.has(neighbor) && reach(pool,neighbor) && (!clear || clear(pool,neighbor))) {
           from.set(neighbor,pool);
           chain.push(neighbor);
         }
@@ -90,6 +91,7 @@ export function createReactions(room, {effect, cue, hurt}) {
         announce('shock', pool, pool.r * 1.25, .45, .75, side, from.get(pool));
         hurt(pool, side, power * 7.6, 'shock', touched);
       }
+      return true;
     }
   }
   function step(dt, actors) {

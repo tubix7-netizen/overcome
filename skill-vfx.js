@@ -961,6 +961,16 @@ function drawSpiritCall(sb,f,p){
   }
 }
 
+function drawSpiritMark(sb,f,t,p){
+  const fade=clamp(p*20)*clamp((1-p)*10),y=f.height+.035*Math.sin(t*4);
+  const [rx,,rz]=sb.right;
+  sb.billboard(f.x,y,f.z,.46,'wisp',lit(WAND[4],1.03*fade),0,1.04);
+  for(let i=0;i<f.remaining;i++){
+    const offset=(i-(f.remaining-1)*.5)*.23;
+    sb.billboard(f.x+rx*offset,y-.23,f.z+rz*offset,.115,'spark4',lit(WAND[3],.88*fade));
+  }
+}
+
 function drawOne(sb, f, t) {
   const pal = lightPalette(f), x = f.x, z = f.z, r = f.radius || 1, p = clamp(f.progress);
   const floor = groundTint(f,pal[2]);
@@ -969,6 +979,7 @@ function drawOne(sb, f, t) {
     case 'utilityBlock': drawUtilityCast(sb,f); break;
     case 'utilityContact': drawUtilityContact(sb,f); break;
     case 'wandPulse': drawWandPulse(sb,f,p,(f.charge||0)*.24); break;
+    case 'spiritEchoMark': drawSpiritMark(sb,f,t,p); break;
     case 'chargeBurst': {
       const remaining=strikePhase(f,0);
       if(remaining>0)break;
@@ -1004,6 +1015,18 @@ function drawOne(sb, f, t) {
       const enemy=f.side==='enemy'||f.hostile;
       const drawRim=enemy?drawDangerRim:drawPlayerRim;
       const strength=enemy?.85:.64;
+      if(f.technique==='forked-verdict'){
+        const contact=(f.strikeAt??0)/(f.duration||1);
+        if(p<contact){
+          const gather=clamp(p*6);
+          sb.billboard(x,.37,z,.64,'plumb',lit(VIOLET[3],gather*.96));
+        }else{
+          const age=clamp((p-contact)/(1-contact)),fade=(1-age)**1.5,height=2.75+age*.76;
+          sb.axial(x,height*.5,z,0,1,0,height*.52,.30,'bolt',lit(VIOLET[4],1.29*fade));
+          sb.billboard(x,.48,z,.73+age*.43,'spark6',lit(VIOLET[3],1.13*fade));
+        }
+        break;
+      }
       if (f.fissure) {
         const remaining = strikePhase(f, .25), hit = clamp(-remaining/(1 - f.strikeAt/f.duration)), lift = Math.sin(Math.PI*hit);
         const a = f.angle || 0, fx = Math.sin(a), fz = Math.cos(a), sx = Math.cos(a), sz = -Math.sin(a);
@@ -1060,6 +1083,11 @@ function drawOne(sb, f, t) {
     }
     case 'summonSeal': {
       if (f.interruptible) break;
+      if(f.echo){
+        const contact=(f.strikeAt??0)/(f.duration||1);
+        if(p>=contact)drawWandPulse(sb,f,clamp((p-contact)/(1-contact)),.56);
+        break;
+      }
       if(f.art==='wand'){drawSpiritCall(sb,f,p);break;}
       const k = clamp(p*6)*clamp((1 - p)*2.5);
       if(f.side==='hero'&&pal===CYAN){

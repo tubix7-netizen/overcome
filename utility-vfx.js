@@ -212,6 +212,15 @@ export function drawUtility(sb,hero,actors,t,time){
     return;
   }
   if(art.kind==='bow'){
+    if(art.technique==='trail-mark'){
+      const target=art.trailMark?.target;
+      if(target?.hp>0){
+        const low=target.role==='wisp'||target.profile?.visual==='wisp';
+        const height=target.boss?3.82*(target.modelScale||1):low?1.49:target.role==='shade'?1.89:2.89;
+        sb.billboard(target.x,(target.y||0)+height,target.z,.43,'chev',lit(look.core,.86*fade),Math.PI);
+      }
+      return;
+    }
     bowWind(sb,hero,wave,look,fade);
     return;
   }
