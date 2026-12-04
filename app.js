@@ -644,11 +644,19 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   else if(q.hiddenMission?.active&&w.sideMission)firstGuide('mission-'+w.sideMission.id);
   delete q.combo;delete q.lastKillTime;
   if(fromGate){
-    const {entry,letter,letterReference}=CAMPAIGN[church];
-    if(CHURCH_IDS.includes(church)&&!(s.readLetters||[]).includes(church)){
-      s.readLetters=[...(s.readLetters||[]),church];save();
+    if(CHURCH_IDS.includes(church)){
+      if(!(s.readLetters||[]).includes(church)){
+        s.readLetters=[...(s.readLetters||[]),church];save();
+      }
+      redraw(0);
+      showChurchLetter(church,()=>{
+        returnWorld();
+        if(church==='ephesus')showEphesusEntrance();
+      });
+    }else{
+      const {entry,letter,letterReference}=CAMPAIGN[church];
+      announce(entry,letter,8,{reference:letterReference});
     }
-    announce(entry,letter,8,{reference:letterReference});
   }
   else if(target)toast(target==='captain'?'수색 의뢰 · 수색대장을 처치하세요.':'수색 의뢰 · 표식이 있는 방을 정화하세요.',3);
   else if(q.omen&&!q.cleared){const omen=OMENS[q.omen];if(omen)toast(omen.name+' · '+omen.description,3)}
@@ -728,7 +736,7 @@ function dialogueTapAction(){
 }
 let dialogueTouch=null;
 game.addEventListener('pointerdown',event=>{
-  const interactive=event.target.closest('button,input,select,textarea,a,[role="button"]');
+  const interactive=event.target.closest('button,input,select,textarea,a,summary,[role="button"]');
   const action=event.isPrimary&&event.button===0&&!interactive&&dialogueTapAction();
   dialogueTouch=action?{action,mode,id:event.pointerId,x:event.clientX,y:event.clientY,text:$('captionText').textContent}:null;
 },true);
@@ -762,6 +770,12 @@ function converse(name,cue){
   const heroSpeaking=cue?.heroSpeaking??!!speakerPortrait(name,pilgrimName(s))?.hero;
   const stage=$('panel');stage.classList.add('conversing');stage.dataset.voice=heroSpeaking?'hero':'other';
   paintTalkers($('panelHero'),$('panelOther'),name,{...cue,heroSpeaking,stage:true});
+}
+function showResidentDialogue({kicker,title,name,line,onBack,tone,cue}){
+  panel(kicker,title,'',onBack,tone,null);
+  $('panel').classList.add('resident-dialogue');
+  dialogueLine($('panelBody'))(name,line,cue.heroSpeaking);
+  converse(name,cue);
 }
 // Korean particles follow the last syllable of the chosen name.
 function josa(word,withFinal,without){
@@ -824,6 +838,10 @@ function openTravel(){
   panel('로마령 아시아','일곱 교회 순례 지도','',returnWorld,'travel');
   $('panelBody').append(travelMap(CAMPAIGN,stops,id=>{unlockSound();sound('interact');confirmTravel(id,openTravel)},run.clearedChurches.length,run.clearedChurches.length>=3));
 }
+function showEphesusEntrance(){
+  churchEntrance.hidden=false;
+  churchEntranceUntil=performance.now()+2800;
+}
 function enterTravel(target,scriptureLoadout){
   const resuming=r().map&&r().church===target;
   if((r().map&&!resuming)||(!resuming&&!availableAreas(s).includes(target)))return;
@@ -832,10 +850,7 @@ function enterTravel(target,scriptureLoadout){
     if(!r().map&&!startChurch(s,target,Math.random,scriptureLoadout)){returnWorld();return}
     r().visitingVillage=false;save();
     loadRoom(null,!resuming);sound('travel');
-    if(target==='ephesus'){
-      churchEntrance.hidden=false;
-      churchEntranceUntil=performance.now()+2800;
-    }
+    if(resuming&&target==='ephesus')showEphesusEntrance();
   });
 }
 function confirmTravel(target,backTo){
@@ -1073,12 +1088,12 @@ function speakToResident(person){
   const scene=scenes[person.service]||scenes.guide;
   function speak(heroSpeaking=false){
     const focus=$('panelActions').contains(document.activeElement);
-    panel('순례자의 마을 · '+scene.location,person.label,'',returnWorld,scene.tone,null);
-    $('panel').classList.add('resident-dialogue');
     const name=heroSpeaking?pilgrimName(s):person.label;
-    const words=heroSpeaking?scene.reply:addressed(scene.words);
-    dialogueLine($('panelBody'))(name,words,heroSpeaking);
-    converse(name,{heroSpeaking,partner:person.label,hero:'resolved'});
+    showResidentDialogue({
+      kicker:'순례자의 마을 · '+scene.location,title:person.label,name,
+      line:heroSpeaking?scene.reply:addressed(scene.words),onBack:returnWorld,tone:scene.tone,
+      cue:{heroSpeaking,partner:person.label,hero:'resolved'}
+    });
     const button=heroSpeaking?action(scene.option,scene.open,'choice',scene.detail):action('다음 대화',()=>speak(true));
     if(heroSpeaking){
       action('말씀 함께 읽기',()=>readChapter(scene.chapter,()=>speak(true)),'secondary');
@@ -1672,19 +1687,30 @@ function journal(){
   }
   action('기록 덮기',returnWorld,'secondary')
 }
-function letterArchive(letters,id=letters[0]){
-  const {entry,letter,letterReference}=CAMPAIGN[id];
-  panel('순례자의 기록 · '+scriptureReference(letterReference),entry,letter, journal,'letter-archive');
-  if(s.bossIntroductions?.includes(id)){
+function showChurchLetter(id,onBack,archived=false){
+  const {name,entry,letter,letterReference}=CAMPAIGN[id];
+  showResidentDialogue({
+    kicker:archived?'순례자의 기록':name+' · 순례길 입구',title:entry,name:entry,line:letter,
+    onBack,tone:'church-letter',cue:{heroSpeaking:false,hideHero:true}
+  });
+  const reference=document.createElement('small');
+  reference.className='church-letter-reference';reference.title=scriptureAttribution;
+  reference.textContent=scriptureReference(letterReference);
+  $('panelBody').append(reference);
+  if(archived&&s.bossIntroductions?.includes(id)){
     const {speaker,line,answer,answerReference}=confrontations[id];
     const memory=document.createElement('details'),toggle=document.createElement('summary'),exchange=document.createElement('p');
     memory.className='comparison-traits';toggle.textContent='성소에서 들은 대화';
     exchange.textContent=speaker+' · '+line+'\n성도 · '+answer+' ('+scriptureReference(answerReference)+')';
     memory.append(toggle,exchange);$('panelBody').append(memory);
   }
+  action(archived?'닫기':'순례 계속하기',onBack).focus({preventScroll:true});
+}
+function letterArchive(letters,previous){
+  panel('순례자의 기록','교회의 편지','다시 읽을 편지를 고르세요.',journal,'letter-archive');
   for(const area of letters){
-    const button=action(churchNames[area],()=>letterArchive(letters,area),'secondary');
-    button.setAttribute('aria-pressed',String(area===id));
+    const button=action(churchNames[area],()=>showChurchLetter(area,()=>letterArchive(letters,area),true),'secondary');
+    if(area===previous)button.focus({preventScroll:true});
   }
 }
 function aspectPanel(){
