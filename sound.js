@@ -187,7 +187,7 @@ function createAudio(){
   }catch{ctx=null}
 }
 function preloadEffects(){
-  enqueue(['interact1','shore','horn','swing1','hit1','dash','warning','coin','pickup','swing2','hit2','step1','block','skill','bow-release']);
+  enqueue(['interact1','shore','horn','swing1','hit1','dash','warning','slash','heavy','coin','pickup','swing2','hit2','step1','block','skill','bow-release']);
 }
 function resumeAudio(gesture=false){
   if(!ctx||!wanted()||!foreground()||ctx.state==='running'||ctx.state==='closed')return;
@@ -351,18 +351,27 @@ function vibrate(kind,strength){
 
 export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan=0,weapon,attack}={}){
   const force=Math.max(0,Math.min(1,Math.max(strength,weight)));
-  vibrate(kind==='parry'||kind==='evade'?'block':kind,force);
+  const finisher=attack==='finisher',finisherImpact=finisher&&kind==='impact';
+  vibrate(kind==='parry'||kind==='evade'?'block':kind,finisherImpact?Math.max(.79,force):force);
   if(!running()||throttle('combat:'+kind+(self&&kind==='impact'?':hurt':''),kind==='impact'?.063:.10))return;
   const stereo=Number.isFinite(pan)?Math.max(-.78,Math.min(.78,pan)):0;
   const play=(key,volume,rate=1,priority=2,delay=0)=>playClip(key,volume,{rate,priority,delay,pan:stereo});
   const weaponRate={sword:1,greatsword:.82,bow:1.13,scales:.94,wand:1.18}[weapon]||1;
   if(kind==='impact'){
     play(self?'hurt':'hit',self?.61+force*.25:.39+force*.39,1,3);
-    if(force>.72){play('heavy',.19+force*.29,.89,4,.012);duck(force)}
+    if(force>.72||finisherImpact){
+      play('heavy',.19+force*.29,finisherImpact?.84:.89,4,.012);
+      duck(finisherImpact?Math.max(.56,force):force);
+    }
   }else if(kind==='swing'||kind==='slash'){
     const cast=attack==='cast'||attack==='mounted'&&(weapon==='wand'||weapon==='scales');
-    play(cast?'skill':weapon==='bow'?'bow-release':kind,cast?.22+force*.28:.32+force*.34,weaponRate,kind==='slash'?4:2);
-    if(kind==='slash'&&weapon==='greatsword')play('heavy',.15,.81,2,.025);
+    if(self&&finisher){
+      play('slash',.39+force*.25,weaponRate*.93,4);
+      play('step',.25,weaponRate,2);
+    }else{
+      play(cast?'skill':weapon==='bow'?'bow-release':kind,cast?.22+force*.28:.32+force*.34,weaponRate,kind==='slash'?4:2);
+      if(kind==='slash'&&weapon==='greatsword')play('heavy',.15,.81,2,.025);
+    }
   }else if(kind==='charge'){
     play(force>.8?'chargeFull':'charge',.38+force*.28,1+(force%1)*.12,3);
   }else if(kind==='evade'){

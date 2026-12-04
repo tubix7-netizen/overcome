@@ -643,29 +643,36 @@ function slashPoint(f, q, u, radius, dy = 0) {
 }
 function swordRibbon(sb,f,pal){
   const q=strokeShape(f),force=q.charge/3;
+  const finisher=f.finisher===true;
   const head=f.contactInstant?1:q.head;
-  const fade=(1-clamp((q.p-.36)/.61))**(force>.3?1.26:1.65);
+  const fade=(1-clamp((q.p-.36)/(finisher?.44:.61)))**(force>.3?1.26:1.65);
   if(fade<.016||!(f.radius>0)||!(q.sweep>0))return;
   const heavy=f.weapon==='greatsword';
   const layered=q.charge>=2||q.sweep>=5.75;
   const steps=Math.max(5,Math.ceil(q.sweep*head/(budget<.75?.245:.188)));
   const heading=f.angle||0,entry=heading-q.direction*q.sweep*.5;
-  const h=(f.mounted?1.91:.81)*(f.modelScale||1);
-  const width=(heavy?.69:.51)+force*.52+(f.dash?.14:0);
+  const modelScale=f.modelScale||1;
+  const h=(f.mounted?1.91:.81)*modelScale;
+  const width=(heavy?.69:.51)+force*.52+(f.dash?.14:0)+(finisher?.22:0);
   const outer=[],inner=[],hot=[],body=[],hem=[],pleat=[],gloss=[];
   for(let i=0;i<=steps;i++){
-    const u=i/steps,a=entry+q.direction*q.sweep*head*u;
+    const u=i/steps,path=head*u,a=entry+q.direction*q.sweep*path;
     // The outer line shares the exact contact radius and swept angle. All
     // lift and billow is vertical or inward, even for a complete turn.
     const taper=Math.sin(Math.PI*u)**.62;
     const twist=Math.sin(a*2-q.p*9)*force;
     const w=Math.min(f.radius*.33,width*(.034+.966*taper)*(.92+.10*twist));
-    const rise=h+.24*taper+.09*Math.sin(a-heading)+.19*twist*taper;
-    const slope=.047+(layered?.21+.11*twist:.062)*taper;
+    // The third cut falls from over the shoulder through the same contact arc.
+    // Distance along the full arc keeps the top anchored as the cut travels.
+    const rise=finisher
+      ?(2.23-1.68*path**1.06)*modelScale
+      :h+.24*taper+.09*Math.sin(a-heading)+.19*twist*taper;
+    const slope=.047+(finisher?.25:layered?.21+.11*twist:.062)*taper;
     outer.push(point(f.x,rise,f.z,f.radius,a));
     inner.push(point(f.x,rise-slope,f.z,f.radius-w,a));
-    const brightness=fade*(.86+.19*force+.10*Number(heavy))*(.30+.70*taper);
-    hot.push(lit(pal[3],brightness));
+    const strike=finisher?.12+.20*taper*clamp((path-.36)/.32)*(1-clamp((q.p-.33)/.30)):0;
+    const brightness=fade*(.86+.19*force+.10*Number(heavy)+strike)*(.30+.70*taper);
+    hot.push(lit(finisher?pal[4]:pal[3],brightness));
     body.push(lit(pal[2],brightness*(layered?.76:.84)));
     if(layered){
       // A single raised fold turns through the inside of the same crescent.

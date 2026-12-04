@@ -556,10 +556,11 @@ function scene(w,where,kind,pos,face=0,training=false){
       // Keep the rest of a single sweep moving after its first contact.
       if(swept&&hit.sweepId===lastPausedSweep&&!sameFrame)return;
       const heavyHit=hit.critical||hit.chargeLevel===3;
+      const finisher=hit.finisher===true;
       const stop=swept
-        ? (hit.killed ? .066 : heavyHit ? .056 : hit.charged ? .044 : .034)
+        ? (hit.killed ? .066 : finisher ? .061 : heavyHit ? .056 : hit.charged ? .044 : .034)
         : (hit.killed ? .085 : heavyHit ? .073 : hit.charged||hit.kind!=='weapon' ? .05 : .028);
-      if(hit.kind==='weapon')kick=Math.max(kick,hit.killed?.16:.07);
+      if(hit.kind==='weapon')kick=Math.max(kick,hit.killed ? .16 : finisher ? .12 : .07);
       if(!sameFrame&&clock-lastHitStop<.10)return;
       if(swept)lastPausedSweep=hit.sweepId;
       impactPause=sameFrame?Math.max(impactPause,stop):stop;

@@ -9,7 +9,8 @@ function practice(weapon,attackSpeed=0){
   const beats=[];
   const fight=createFight({hero,room,onCue(cue){
     if(cue.self&&['swing','slash','skill'].includes(cue.kind))
-      beats.push({kind:cue.kind,time:fight.elapsed,combo:hero.combo,charge:hero.strikeCharge,dash:hero.strikeDash});
+      beats.push({kind:cue.kind,time:fight.elapsed,combo:hero.combo,charge:hero.strikeCharge,dash:hero.strikeDash,
+        finisher:cue.attack==='finisher'});
   }});
   const tick=(frames=1)=>{for(let i=0;i<frames;i++)fight.update(dt)};
   const tap=()=>{fight.attackDown();fight.attackUp()};
@@ -28,11 +29,35 @@ for(const [weapon,recovery,firstBeat,secondBeat] of [['sword',.40,.24,.30],['gre
     const {beats,tap,waitUntil}=practice(weapon,attackSpeed);
     waitUntil(()=>beats.length===5,tap);
     assert.deepEqual(beats.map(beat=>beat.combo),[1,2,3,1,2]);
+    assert.deepEqual(beats.map(beat=>beat.finisher),[false,false,true,false,false]);
     if(!attackSpeed){
       assert(beats[1].time-beats[0].time>=firstBeat);
       assert(beats[2].time-beats[1].time>=secondBeat);
     }
     assert(beats[3].time-beats[2].time>=recovery,weapon+' full third-swing recovery');
+  }
+}
+
+for(const [weapon,wind,bladeDuration] of [['sword',.208,.215],['greatsword',.238,.272]]){
+  for(const [attackSpeed,haste] of [[0,1],[.60,1.42]]){
+    const {hero,beats,fight,tap,waitUntil}=practice(weapon,attackSpeed);
+    waitUntil(()=>hero.attackFinisher&&hero.attackStage==='gather',tap);
+    const gatheredAt=fight.elapsed;
+    assert.equal(beats.length,2,'the third swing gathers before the release cue');
+    waitUntil(()=>beats.length===3);
+    const releasedAt=beats[2].time;
+    assert(Math.abs(releasedAt-gatheredAt-wind/haste)<=dt+1e-8);
+    assert.equal(hero.attackStage,'strike');
+    assert.equal(hero.attackPhase,0);
+    assert.equal(hero.bladeProgress,bladeFront(0));
+    waitUntil(()=>hero.attackStage==='recover');
+    const contactTime=bladeDuration*(1-bladeFront(0))/2.52;
+    const actualTime=fight.elapsed-releasedAt;
+    assert(actualTime>=contactTime&&actualTime<=contactTime+dt+1e-8);
+    assert.equal(hero.bladeProgress,1,'recovery begins when the third blade has crossed its full arc');
+    assert.equal(hero.attackPhase,0);
+    waitUntil(()=>!hero.attackStage);
+    assert.equal(hero.attackFinisher,false);
   }
 }
 
@@ -53,6 +78,16 @@ for(const [weapon,recovery,firstBeat,secondBeat] of [['sword',.40,.24,.30],['gre
   assert.equal(beats.length,3,'dash does not cancel the pause');
   waitUntil(()=>beats.length===4);
   assert(beats[3].dash,'buffered dash attack still releases');
+}
+
+{
+  const {hero,beats,fight,tap,tick,waitUntil}=practice('greatsword');
+  waitUntil(()=>hero.attackFinisher&&hero.attackStage==='gather',tap);
+  fight.move(1,0);tick(4);
+  assert(hero.x>.15&&hero.attackStage==='gather','the player can still move during the third windup');
+  fight.mobilityDown();fight.mobilityUp();tap();
+  waitUntil(()=>beats.length===3);
+  assert(beats[2].dash&&!beats[2].finisher,'dash can replace a third swing before the blade commits');
 }
 
 for(const action of ['skill','charge']){
@@ -80,8 +115,9 @@ for(const [weapon,combo] of [['bow',[1,1,1,1,1]],['wand',[1,1,1,1,1]],['scales',
 const radians=degrees=>degrees*Math.PI/180;
 const near=(actual,expected)=>assert(Math.abs(actual-expected)<1e-8,`${actual} differs from ${expected}`);
 function contactPractice(weapon,points,stats={}){
-  const hero={x:0,z:0,weapon,critChance:0,...stats},hits=[];
-  const fight=createFight({hero,room,kind:'normal',onHit(hit){hits.push({...hit,time:fight.elapsed})}});
+  const hero={x:0,z:0,weapon,critChance:0,...stats},hits=[],impactCues=[];
+  const fight=createFight({hero,room,kind:'normal',onHit(hit){hits.push({...hit,time:fight.elapsed})},
+    onCue(cue){if(cue.kind==='impact')impactCues.push({...cue,time:fight.elapsed})}});
   const tick=(count=1)=>{for(let i=0;i<count;i++)fight.update(dt)};
   tick(24);
   const enemies=fight.actors.slice(1);
@@ -102,7 +138,7 @@ function contactPractice(weapon,points,stats={}){
     assert.fail('The melee contact event was not emitted');
   }
   const hitOf=(i,blade)=>hits.filter(hit=>hit.sweepId===blade.sweepId&&hit.x===enemies[i].x&&hit.z===enemies[i].z);
-  return {hero,fight,tick,slash,hitOf};
+  return {hero,fight,tick,slash,hitOf,impactCues};
 }
 
 {
@@ -138,6 +174,25 @@ function contactPractice(weapon,points,stats={}){
   const finish=slash();
   assert.equal(finish.direction,1);
   assert.equal(finish.sweep,3.50);
+}
+
+for(const [weapon,radius] of [['sword',2.50],['greatsword',3.10]]){
+  const {slash,tick,hitOf,impactCues}=contactPractice(weapon,[[0,.75],[-98,radius-.10],[98,radius-.10],[108,radius-.10],[0,radius+.18]]);
+  const first=slash();tick(7);const normal=hitOf(0,first)[0];
+  assert.equal(normal.finisher,false);
+  const second=slash();tick(7);
+  assert.equal(hitOf(0,second)[0].damage,normal.damage);
+  const third=slash();tick(10);
+  assert(third.finisher);
+  assert.equal(third.sweep,3.50);
+  assert.equal(third.radius,radius);
+  for(const i of [0,1,2]){
+    const [hit,...others]=hitOf(i,third);
+    assert(hit.finisher&&others.length===0);
+    assert(impactCues.some(cue=>cue.time===hit.time&&cue.x===hit.x&&cue.z===hit.z&&cue.attack==='finisher'));
+  }
+  assert.equal(hitOf(3,third).length+hitOf(4,third).length,0);
+  assert(Math.abs(hitOf(0,third)[0].damage-normal.damage*1.28)<1.3,'the third keeps its damage multiplier');
 }
 
 for(const orbit of [false,true]){
