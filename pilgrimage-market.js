@@ -108,14 +108,16 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
     heading.append(mark,identity);
     const copy=element('div','bazaar-detail-copy');
     const current=item&&inventory.find(gear=>gear.equipped&&gear.slot===item.slot);
+    const restriction=item?.equippable===false?(item.equipRestriction||'현재 직업으로 착용 불가'):'';
     copy.append(element('p','bazaar-description',description));
-    if(recommendedFamily&&activeShelf!=='sell'&&item?.family===recommendedFamily){
+    if(restriction)copy.append(element('small','bazaar-tag',restriction));
+    if(!restriction&&recommendedFamily&&activeShelf!=='sell'&&item?.family===recommendedFamily){
       const projected=equippedFamily+Number(current?.family!==recommendedFamily);
       const fit=projected!==equippedFamily?`계열 ${equippedFamily} → ${projected}부위`:`계열 ${equippedFamily}부위`;
       copy.append(element('p','bazaar-fit',(buildLabel||'추천 계열')+' · '+fit));
     }
     detail.replaceChildren(heading,copy);
-    if(item&&changes){
+    if(item&&changes&&!restriction){
       const comparison=element('details','bazaar-comparison');
       comparison.append(element('summary','','착용 시 능력치 비교'));
       const full=element('div','bazaar-comparison-body');

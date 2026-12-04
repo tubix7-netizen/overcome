@@ -1391,8 +1391,13 @@ function wearPickup(item){
   Object.assign(hero,heroStats());hero.hp=Math.min(hero.hp,hero.maxHp);save();
 }
 function comparePickup(item,done=returnWorld,goBack=done){
-  const worn=inventoryItems(s).find(i=>r().equipment[item.slot]===i.id);
   panel((item.greater?'✦ 정금 · ':'')+item.rarity+' · '+item.slotName,'장비 획득','',goBack,'loot');
+  if(item.equippable===false){
+    lootBody(item.name,item.description,gearIcon(item.slot,r().weapon,item),item.equipRestriction+' · 판매 가능');
+    action('가방에 보관',done);
+    return;
+  }
+  const worn=inventoryItems(s).find(i=>r().equipment[item.slot]===i.id);
   showGearComparison($('panelBody'),{weapon:r().weapon,current:worn,item,changes:compareGear(s,item),acquired:true});
   action('바로 착용',()=>{
     wearPickup(item);done();updateHUD();

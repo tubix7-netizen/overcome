@@ -1,7 +1,7 @@
 import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION, PROMISES, weaponLabels, churchBlessings } from './campaign.js';
 import { applyStartingGrowth, grantRoomGrowth, refundSwordTraining, rollOmen } from './growth.js';
 import { grantPotion, roomPotion } from './potions.js';
-import {grantEventGear} from './equipment.js';
+import {ensureGear,grantEventGear} from './equipment.js';
 import {awardAntipasVictory} from './antipas-record.js';
 import {sanitizeFieldLoot,trophyCatalog} from './loot.js';
 import {drawRelic,relics,preferredScriptures,scriptureBonuses,scriptureChapterIds,scriptureSelection} from './treasures.js';
@@ -492,8 +492,10 @@ export function claimPromise(state, id) {
 export function chooseClass(state, weapon) {
   const run = state.run;
   if (run.phase !== 'class' || !Object.hasOwn(EVOLUTION, weapon)) return false;
+  ensureGear(state);
   refundSwordTraining(run);
   run.weapon = weapon;
+  ensureGear(state);
   run.artUnlocks={...run.artUnlocks,first:true,second:true};
   normalizeTechniques(run);
   run.evolved = state.promises.includes(EVOLUTION[weapon]);

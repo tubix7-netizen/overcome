@@ -97,8 +97,10 @@ export function gearIcon(slot,weapon,item){
   const group=familyGroups.a.includes(family)?'a':'b';
   const kind=slot==='weapon'?'weapon':'armor';
   const art=familyArt[`family-${kind}-${group}`];
-  const visual=rar==='set'?'set-'+slot:shape;
-  const image=paintedIcon(uniqueArt,unique)||paintedIcon(trophyArt,trophy)||
+  const classWeapon=slot==='weapon'&&shape!=='sword';
+  const visual=rar==='set'&&!classWeapon?'set-'+slot:shape;
+  const signatureArt=!classWeapon&&(paintedIcon(uniqueArt,unique)||paintedIcon(trophyArt,trophy));
+  const image=signatureArt||
     (family&&rar!=='set'&&paintedIcon(art,`${family}-${shape}`))||
     paintedIcon(equipmentArt,visual)||paintedIcon(equipmentArt,'sword');
   image.classList.add('gear-art');

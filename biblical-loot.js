@@ -15,8 +15,9 @@ export function gearRelicMotif(item){
   return key?relicMotif(key):null;
 }
 export function gearWeaponShape(item,currentWeapon){
+  if(item?.motifWeapon)return item.motifWeapon;
   if(item?.rar==='set'||item?.trophy==='sin')return 'sword';
-  return item?.motifWeapon||currentWeapon;
+  return currentWeapon;
 }
 
 function carving(g,points,weight,tint){

@@ -1,4 +1,4 @@
-import {pilgrimBuild} from './campaign.js';
+import {horseNames,pilgrimBuild,weaponLabels} from './campaign.js';
 import {legends,relics,drawRelic,stockRelicChest,claimRelicChest,scriptureBonuses} from './treasures.js';
 import {grantPotion,potions} from './potions.js';
 import {equipmentLore,familyLore,setLore,sourceNote,supplyLore,trophyFromName,trophyLore} from './item-lore.js';
@@ -19,7 +19,7 @@ Object.assign(attributes,{
 });
 const rarity={common:['일반',1,0,8,'청동'],rare:['희귀',1.15,1,20,'은'],epic:['영웅',1.3,2,45,'수정'],legend:['전설',1.55,3,90,'진주'],set:['전신갑주',1.5,2,80,'']};
 const setPieces={belt:['진리의 허리띠',{crit:.08,critDmg:.2}],armor:['의의 흉배',{dr:.1,hp:30}],boots:['평안의 복음의 신',{spd:.1,cdr:.08}],shield:['믿음의 방패',{dr:.06,faith:1}],helm:['구원의 투구',{hp:45,ls:.01}],weapon:['성령의 검',{atk:.2,aspd:.08}]};
-const weaponName={sword:'검',bow:'활',wand:'완드',greatsword:'큰 칼',scales:'저울'};
+const uniqueWeaponTitles={lampblade:'꺼지지 않는 등불',splitEdge:'갈라진 빛'};
 const checkedRuns = new WeakSet();
 const integer=n=>Number.isFinite(Number(n))?Math.max(0,Math.floor(Number(n))):0;
 const gearLevel=i=>Math.min(maxGearLevel,integer(i.level));
@@ -28,6 +28,24 @@ const dropDepth=run=>(run.clearedChurches?.length||0)+(run.clearedFinals?.length
 const greaterBonus=1.5;
 const buybackLimit=8;
 const sealedSlots=['weapon','armor','helm'],sealedCost=55;
+const runWeapon=run=>Object.hasOwn(weaponLabels,run.weapon)?run.weapon:'sword';
+function weaponCategory(item,run){
+  if(Object.hasOwn(weaponLabels,item.motifWeapon))return item.motifWeapon;
+  if(item.rar==='set'||item.trophy==='sin'||item.name===trophyLore.sin[0]||trophyFromName(item.name)==='sin'||uniqueGearDesign(item))return 'sword';
+  const named=Object.keys(weaponLabels).find(weapon=>[weaponLabels[weapon],equipmentLore.weapon[weapon][0]].some(label=>
+    item.name===label||item.name.endsWith(' '+label)));
+  if(named)return named;
+  if(item.name.endsWith(' 지팡이'))return 'wand';
+  if(item.name.endsWith(' 칼'))return 'sword';
+  return runWeapon(run);
+}
+function canEquip(run,item){
+  return item.slot!=='weapon'||!Object.hasOwn(horseNames,run.weapon)||weaponCategory(item,run)===run.weapon;
+}
+function namedGear(item,name,variant){
+  const weapon=item.motifWeapon;
+  return item.slot==='weapon'&&weapon!=='sword'&&Object.hasOwn(weaponLabels,weapon)?variant+' · '+weaponLabels[weapon]:name;
+}
 // Cumulative odds are expressed from the rarest result upward.
 const gearOdds={
   field:[.00003,.00015,.0025,.035],
@@ -61,13 +79,13 @@ function makeItem(run,r,quality,familyId,availableSlots=Object.keys(slots),great
   const roll=r();const tier=quality||(roll<.52?'common':roll<.83?'rare':roll<.96?'epic':'legend');
   const slot=choose(availableSlots,r), mul=1+depth*.08;
   const item={slot,rar:tier,id:itemId(run),name:'',level:0,aff:[]};
+  if(slot==='weapon')item.motifWeapon=runWeapon(run);
   if(tier==='set'){
-    item.name=setPieces[slot][0];
+    item.name=namedGear(item,setPieces[slot][0],'전신갑주');
     item.aff=Object.entries(setPieces[slot][1]).map(([k,v])=>({k,v:k==='hp'?Math.round(v*mul):k==='faith'?v:v*mul}));
   }else{
     item.family=familyId||rollFamily(run.weapon,r);
     const family=gearFamilies[item.family];
-    if(slot==='weapon')item.motifWeapon=Object.hasOwn(weaponName,run.weapon)?run.weapon:'sword';
     item.name=family.name+' · '+gearMotif(item)[0];
     const keys=[slot==='weapon'?family.primary:slots[slot][1]];
     if(slot==='armor')keys.push('hp');
@@ -95,7 +113,7 @@ const retiredGearName=/솔로몬|solomon|^(?:생명나무(?:의)? 과실|생명�
 function replacementGearName(item){
   const legend=Object.hasOwn(legends,item.legend)?legends[item.legend]:null;
   if(legend&&Object.hasOwn(gearSlotNames,item.slot))return legend[0]+' · '+gearSlotNames[item.slot];
-  if(item.rar==='set'&&Object.hasOwn(setPieces,item.slot))return setPieces[item.slot][0];
+  if(item.rar==='set'&&Object.hasOwn(setPieces,item.slot))return namedGear(item,setPieces[item.slot][0],'전신갑주');
   const motif=gearMotif(item)?.[0]||'순례자의 장비',family=gearFamilies[item.family];
   return family?family.name+' · '+motif:motif;
 }
@@ -105,24 +123,23 @@ export function recordGearName(item){
   return retiredGearName.test(item.name)?replacementGearName(item):item.name;
 }
 function restoreGearLore(item,run){
+  if(item.slot==='weapon')item.motifWeapon=weaponCategory(item,run);
   const unique=uniqueGearDesign(item);
   if(unique){
-    item.name=unique.name;item.family=unique.family;
-    if(item.slot==='weapon')item.motifWeapon='sword';
+    item.name=namedGear(item,unique.name,uniqueWeaponTitles[item.unique]);item.family=unique.family;
     delete item.trophy;delete item.legend;
     return;
   }
   delete item.unique;
-  const trophy=Object.hasOwn(trophyLore,item.trophy)?item.trophy:trophyFromName(item.name);
+  const trophy=Object.hasOwn(trophyLore,item.trophy)?item.trophy:
+    item.slot==='weapon'&&item.name===trophyLore.sin[0]?'sin':trophyFromName(item.name);
   if(trophy){
-    item.trophy=trophy;item.name=trophyLore[trophy][0];return;
+    item.trophy=trophy;item.name=namedGear(item,trophyLore[trophy][0],'요나단의 유산');return;
   }
   delete item.trophy;
-  if(item.slot==='weapon'&&!Object.hasOwn(weaponName,item.motifWeapon)){
-    item.motifWeapon=Object.entries(weaponName).find(([,name])=>item.name.endsWith(' '+name))?.[0]||run.weapon;
-  }
   const family=gearFamilies[item.family];
-  if(retiredGearName.test(item.name)||item.legend&&legends[item.legend]&&item.name.endsWith(' · '+gearSlotNames[item.slot]))item.name=replacementGearName(item);
+  const namedSetWeapon=item.slot==='weapon'&&item.rar==='set'&&item.name===setPieces.weapon[0];
+  if(namedSetWeapon||retiredGearName.test(item.name)||item.legend&&legends[item.legend]&&item.name.endsWith(' · '+gearSlotNames[item.slot]))item.name=replacementGearName(item);
   else if(family&&(item.name.startsWith(family.name+'의 '+rarity[item.rar][4]+' ')||item.name.startsWith(family.name+' · ')))item.name=family.name+' · '+gearMotif(item)[0];
 }
 export function validGearItem(i){return i && typeof i.id==='string' && typeof i.name==='string' && Object.hasOwn(slots,i.slot) && Object.hasOwn(rarity,i.rar) && Array.isArray(i.aff) && i.aff.every(a=>a&&Object.hasOwn(attributes,a.k)&&Number.isFinite(a.v)&&a.v>=0);}
@@ -172,7 +189,8 @@ export function ensureGear(state){
   if(!Array.isArray(run.inventory))run.inventory=[];
   if(!run.equipment||typeof run.equipment!=='object'||Array.isArray(run.equipment))run.equipment={};
   run.gearSerial=integer(run.gearSerial);run.gold=integer(run.gold);run.potions=integer(run.potions);
-  if(!checkedRuns.has(run)){
+  const firstCheck=!checkedRuns.has(run);
+  if(firstCheck){
     const inventoryIds=new Set();
     run.inventory=run.inventory.filter(item=>{
       if(!validGearItem(item)||inventoryIds.has(item.id))return false;
@@ -216,6 +234,7 @@ export function ensureGear(state){
           if(!i){
             i={id:itemId(run),slot:old.slot,name:old.name,rar:old.rar,aff:old.aff.map(a=>({...a})),level:gearLevel(old)};
             if(!validGearItem(i))continue;
+            if(i.slot==='weapon'&&Object.hasOwn(weaponLabels,old.motifWeapon))i.motifWeapon=old.motifWeapon;
             if(Object.hasOwn(legends,old.legend))i.legend=old.legend;
             if(old.uid!=null)byUid.set(String(old.uid),i);
             run.inventory.push(i);existing.push(i);
@@ -241,9 +260,13 @@ export function ensureGear(state){
     if(!Array.isArray(run.extracted))delete run.extracted;
     else run.extracted=run.extracted.filter(id=>Object.hasOwn(legends,id));
     run.gearReady=true;
-    reconcileHealth(run);
     checkedRuns.add(run);
   }
+  const wornWeapon=run.equipment.weapon&&run.inventory.find(item=>item.slot==='weapon'&&item.id===run.equipment.weapon);
+  if(run.equipment.weapon&&(!wornWeapon||!canEquip(run,wornWeapon))){
+    delete run.equipment.weapon;
+    reconcileHealth(run);
+  }else if(firstCheck)reconcileHealth(run);
   return run;
 }
 export function gearStats(state){return statSum(ensureGear(state));}
@@ -278,6 +301,7 @@ function familyLine(item){
 function saleValue(i){return Math.max(1,Math.round(rarity[i.rar][3]*(1+.2*gearLevel(i))*.65));}
 function present(run,i){
   const lines=affixLines(i),uniquePower=uniqueGearDesign(i)?.effect;
+  const equippable=canEquip(run,i);
   const reference=uniquePower?null:trophyLore[i.trophy]?.[1]||(i.rar==='set'?setLore[i.slot]:legends[i.legend]?.[2]||gearMotif(i)[1]);
   return {...i,slotName:gearSlotNames[i.slot],rarity:rarity[i.rar][0],affixLines:lines,greater:i.aff.some(affix=>affix.greater===true),
     source:uniquePower?'고유 장비':sourceNote(reference),uniquePower,
@@ -285,7 +309,8 @@ function present(run,i){
     familySource:sourceNote(familyLore[i.family],true),
     imprintLine:legends[i.imprint]?'각인 · '+legends[i.imprint][0]+' — '+legends[i.imprint][1]:'',
     familyLine:familyLine(i),description:[uniquePower,...lines,familyLine(i),legends[i.legend]?.[1],legends[i.imprint]&&'각인 · '+legends[i.imprint][1]].filter(Boolean).join(' · '),
-    equipped:run.equipment[i.slot]===i.id,saleValue:saleValue(i)};
+    equipped:run.equipment[i.slot]===i.id,equippable,
+    equipRestriction:equippable?'':weaponLabels[weaponCategory(i,run)]+' 계열 전용',saleValue:saleValue(i)};
 }
 const compareLabels={frostStrike:'냉각 대상 피해 보너스',rushSpeed:'대시 직후 공격속도 보너스',finisher:'모아치기 피해 보너스',nova:'폭발 반경 보너스',attackBonus:'추가 공격력',maxHpBonus:'최대 생명',manaCapacity:'최대 마나',defense:'피해 감소',speedBonus:'이동 속도 보너스',critChance:'치명타 확률',critDamage:'치명타 배율',attackSpeed:'공격 속도 보너스',lifeSteal:'흡혈',goldBonus:'골드 보너스',skillDamage:'기술 피해 보너스',faithShield:'믿음의 방패',setCount:'전신갑주 부위'};
 const onOff=v=>v?'활성':'없음';
@@ -362,6 +387,7 @@ function gearChanges(state,before,after){
 }
 export function compareGear(state,item,{remove=false}={}){
   const run=ensureGear(state),worn=wornItems(run);
+  if(!remove&&!canEquip(run,item))return [];
   const next=worn.filter(i=>i.slot!==item.slot);
   if(!remove)next.push(item);
   return gearChanges(state,statSum(run,worn),statSum(run,next));
@@ -369,6 +395,7 @@ export function compareGear(state,item,{remove=false}={}){
 export function inventoryItems(state){const run=ensureGear(state);return run.inventory.map(i=>present(run,i));}
 export function equipItem(state,id){
   const run=ensureGear(state),item=run.inventory.find(i=>i.id===id);if(!item)return false;
+  if(!canEquip(run,item))return false;
   if(run.equipment[item.slot]===id)delete run.equipment[item.slot];else run.equipment[item.slot]=id;
   reconcileHealth(run);return true;
 }
@@ -408,11 +435,13 @@ export function claimFieldGear(state,item){
 function rollUniqueItem(run,random,quality,slot,greater){
   const choices=Object.entries(uniqueGear).filter(([,design])=>design.rar===quality&&(!slot||design.slot===slot));
   if(!choices.length)return null;
-  const owned=new Set(run.inventory.map(item=>item.unique));
+  const owned=new Set();
+  const remember=item=>{if(item?.unique&&canEquip(run,item))owned.add(item.unique);};
+  run.inventory.forEach(remember);
   for(const room of run.map?.rooms||[]){
-    owned.add(room.lootGear?.unique);
-    if(Array.isArray(room.fieldLoot))for(const drop of room.fieldLoot)owned.add(drop?.gear?.unique);
-    if(Array.isArray(room.merchantBuyback))for(const sale of room.merchantBuyback)owned.add(sale?.item?.unique);
+    remember(room.lootGear);
+    if(Array.isArray(room.fieldLoot))for(const drop of room.fieldLoot)remember(drop?.gear);
+    if(Array.isArray(room.merchantBuyback))for(const sale of room.merchantBuyback)remember(sale?.item);
   }
   const missing=choices.filter(([key])=>!owned.has(key));
   const [unique,design]=choose(missing.length?missing:choices,random);
@@ -424,7 +453,10 @@ function rollUniqueItem(run,random,quality,slot,greater){
     return exceptional?{k,v,greater:true}:{k,v};
   });
   const item={id:itemId(run),name:design.name,slot:design.slot,rar:design.rar,family:design.family,unique,level:0,aff};
-  if(item.slot==='weapon')item.motifWeapon='sword';
+  if(item.slot==='weapon'){
+    item.motifWeapon=runWeapon(run);
+    item.name=namedGear(item,design.name,uniqueWeaponTitles[unique]);
+  }
   return item;
 }
 
@@ -440,7 +472,7 @@ export function rollFieldGear(state,random,{quality,family,slot,legend,name,trop
     item.legend=legend;item.name=legends[legend][0]+' · '+gearSlotNames[item.slot];
   }
   if(trophy&&Object.hasOwn(trophyLore,trophy)&&item.rar==='legend'){
-    item.trophy=trophy;item.name=trophyLore[trophy][0];
+    item.trophy=trophy;item.name=namedGear(item,trophyLore[trophy][0],'요나단의 유산');
   }else if(name)item.name=name;
   return item;
 }
@@ -495,6 +527,11 @@ function merchant(run,room){
     const quality=gearQuality('vendor',special(),run.tribulation);
     const featured=makeItem(run,special,quality,preferred,featuredSlots,quality!=='common'&&special()<.06);
     run.gearVendors[key]=[first,second,featured];
+  }else if(run.gearVendors[key].some(item=>!canEquip(run,item))){
+    const seed=room.layoutSeed??run.map.seed;
+    run.gearVendors[key]=run.gearVendors[key].map(item=>canEquip(run,item)?item:
+      makeItem(run,roomRandom(seed,key+' '+item.id+' '+run.weapon),item.rar,preferredFamily(run.weapon),
+        [item.slot],item.aff.some(affix=>affix.greater===true)));
   }
   if(!room.merchantSupplies||typeof room.merchantSupplies!=='object'||Array.isArray(room.merchantSupplies))room.merchantSupplies={};
   if(!Array.isArray(room.merchantRelics)){
