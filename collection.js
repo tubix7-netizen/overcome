@@ -88,14 +88,50 @@ export function drawGear(g,drop,t){
   }
   g.pop();
 }
+
+// A curved parchment sheet between two rolled edges, with a wax seal.
+const scrollPage=(()=>{
+  const positions=[],normals=[],indices=[];
+  for(let i=0;i<=8;i++){
+    const x=(i-4)*.069,z=.038-.66*x*x;
+    for(const y of [-.207,.207]){
+      positions.push(x,y,z);normals.push(1.32*x,0,1);
+    }
+    if(i>0){const left=(i-1)*2;indices.push(left,left+2,left+1,left+1,left+2,left+3)}
+  }
+  return [new Float32Array(positions),new Float32Array(normals),new Uint16Array(indices)];
+})();
+function drawScriptureScroll(g){
+  g.rotateX(-.54);
+  g.rotateZ(-.13);
+  g.mesh(...scrollPage,'#efe0b1','cloth');
+  for(const side of [-1,1]){
+    const x=side*.264;
+    g.taper(x,0,0,.051,.049,.417,'#d4b787',10);
+    for(const y of [-.221,.221]){
+      g.taper(x,y,0,.039,.039,.046,'#805641',10);
+      g.ball(x,y*1.06,0,.040,.026,.040,gold);
+    }
+  }
+  for(const [y,reach] of [[.113,.16],[.052,.184],[-.009,.142]]){
+    g.beam(-.168,y,.030,.002,y,.047,.008,'#8e654f');
+    g.beam(.026,y,.047,reach,y,.031,.008,'#8e654f');
+  }
+  g.beam(.058,-.053,.045,.123,-.121,.049,.012,'#6c4466');
+  g.ball(.123,-.121,.060,.059,.058,.019,'#925371');
+  g.ball(.123,-.121,.080,.029,.029,.007,'#e0a7a2');
+}
+
 export function drawFieldLoot(g,drop,t){
   if(drop.type==='fieldGear'){drawGear(g,drop,t);return}
-  const potion=drop.type==='fieldPotion',saddle=drop.type==='fieldSaddle',money=drop.type==='fieldGold';
+  const potion=drop.type==='fieldPotion',saddle=drop.type==='fieldSaddle',money=drop.type==='fieldGold',scripture=drop.type==='fieldScripture';
   const pale=potion?(drop.potion==='ward'?'#ace8e2':'#fcaaa1'):cream;
   const accent=potion?(drop.potion==='ward'?'#3c9da8':'#bc455b'):gold;
   g.taper(drop.x,.049,drop.z,money?.28:.40,money?.25:.36,.063,'#40373d',8);
-  g.push();g.translate(drop.x,(money?.30:.58)+.075*Math.sin(t*2.65+drop.x),drop.z);g.rotateY(t*1.48);
-  if(potion){
+  g.push();g.translate(drop.x,(money?.30:.58)+.075*Math.sin(t*2.65+drop.x),drop.z);
+  g.rotateY(scripture?.46+.54*Math.sin(t*1.28):t*1.48);
+  if(scripture)drawScriptureScroll(g);
+  else if(potion){
     g.taper(0,-.065,0,.13,.16,.20,accent,10);
     g.taper(0,.075,0,.16,.085,.096,pale,10);
     g.box(0,.143,0,.115,.055,.115,'#ae805c');

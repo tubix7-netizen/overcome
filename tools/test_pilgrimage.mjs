@@ -8,7 +8,7 @@ import {restoreProphecy,writeProphecy} from '../prophecy.js';
 import {grantBossGrace,grantShards,graceOptions,chooseGrace,rerollGrace,consumePotion,growthHero,swordTrainingRefund} from '../growth.js';
 import {weaponDeck,weaponAspects,chooseAspect,artUnlocked,elementalTraining,isWeaponTraining} from '../arts.js';
 import {earnLoot,claimLoot,compareGear,equipItem,salvageGear,reforgeGear} from '../equipment.js';
-import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest} from '../treasures.js';
+import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest,claimScriptureChapter,preferredScriptures,scriptureBonuses} from '../treasures.js';
 const arena={canWalk:()=>true,hazards:[],enemySpawns:[{x:0,z:4},{x:3,z:4}]};
 const tick=(sim,frames)=>{for(let i=0;i<frames;i++)sim.update(1/60)};
 const pilgrim=(extra={})=>({x:0,z:0,weapon:'sword',...extra});
@@ -502,4 +502,45 @@ for(const [gender,delta] of [['female',-6],['male',10]]){
   assert.equal(recovered.run.maxHp,hp+delta);
   assert(abandonChurch(recovered));
   assert.equal(recovered.run.maxHp,hp+delta);
+}
+
+{
+  const state=newGame(),maxHp=state.run.maxHp;
+  state.run.mana=24;
+  const selection=['john1','john1','unknown','ephesians6','samuel17','psalm23'];
+  assert(startChurch(state,'ephesus',()=>.3,selection));
+  assert.deepEqual(state.run.scriptureLoadout,['john1','samuel17','psalm23']);
+  assert.equal(state.run.maxHp,maxHp+6);
+  assert.equal(state.run.hp,maxHp+6);
+  assert.equal(state.run.mana,28);
+  assert.equal(scriptureBonuses(state).bossDamage,.15);
+  const checkpoint=writeProphecy(state);
+  assert(checkpoint);
+  assert(claimScriptureChapter(state,'ephesians6'));
+  assert.equal(scriptureBonuses(state).projectileDefense,0,'new chapters wait for the next departure');
+  const room=state.run.map.rooms.find(room=>room.kind==='normal');
+  state.run.map.current=room.id;
+  state.run.phase='combat';
+  assert(clearRoom(state,40));
+  assert.equal(state.run.hp,44);
+  const resumed=normalizeState(structuredClone(state));
+  assert.equal(resumed.run.maxHp,maxHp+6);
+  assert.equal(resumed.run.hp,44);
+  assert.equal(resumed.run.mana,28);
+  assert(restoreProphecy(state,checkpoint.id));
+  assert.deepEqual(state.scriptureChapters,[]);
+  assert.equal(state.run.maxHp,maxHp+6);
+  assert.equal(state.run.mana,28);
+  assert(abandonChurch(state));
+  assert.equal(state.run.maxHp,maxHp);
+  assert.equal(state.run.mana,24);
+  assert(startChurch(state,'ephesus',()=>.3,[]));
+  assert.deepEqual(preferredScriptures(normalizeState(state)),[]);
+  assert.equal(state.run.maxHp,maxHp);
+  assert(abandonChurch(state));
+  assert(startChurch(state,'ephesus',()=>.3,['john1']));
+  die(state);
+  assert.equal(state.run.hp,0);
+  assert.equal(state.run.maxHp,maxHp);
+  assert.equal(state.run.mana,24);
 }

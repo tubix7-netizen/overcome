@@ -155,7 +155,7 @@ export function showUpgradeAltar(root,{options,talents,selected,onBuy}){
   details.append(balance,name,description,confirm);altar.append(stones,details);root.append(altar);update();
 }
 
-export function showChronicle(root,{churches,difficulty,blessings,chapters,finalRewards,relics}){
+export function showChronicle(root,{churches,difficulty,blessings,chapters,active=[],finalRewards,relics}){
   const book=element('section','chronicle-book');
   const route=element('div','chronicle-page'),collection=element('div','chronicle-page');
   const clears=churches.filter(church=>church.cleared).length;
@@ -178,7 +178,8 @@ export function showChronicle(root,{churches,difficulty,blessings,chapters,final
     collection.append(list);
   }
   section('교회의 복 '+blessings.length+' / 12',blessings,gift=>gift.label+' · '+gift.reference,'epic');
-  section('말씀 기록',chapters,chapter=>[chapter.name,chapter.theme,chapter.reference].join(' · '),'primordial');
+  if(active.length)section('마음에 새긴 말씀 · '+active.length+' / 3',active,chapter=>chapter.name+' · '+chapter.description,'primordial');
+  section('발견한 태초 말씀 · '+chapters.length+' / 8',chapters,chapter=>[chapter.name,chapter.theme].join(' · '),'primordial');
   section('현재 유물',relics,name=>name);
   if(finalRewards.length)section('마지막 순례의 보상',finalRewards,gift=>gift.label);
   book.append(route,collection);root.append(book);

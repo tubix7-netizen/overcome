@@ -291,6 +291,7 @@ const compareLabels={frostStrike:'냉각 대상 피해 보너스',rushSpeed:'대
 const onOff=v=>v?'활성':'없음';
 function gearChanges(state,before,after){
   const run=state.run,chapter=scriptureBonuses(state);
+  const fruit=run.fruitPower||{},build=pilgrimBuild(state.pilgrim?.gender??run.pilgrimBuild);
   const changes=[];
   function row(key,label,from,to,format,up=to>from,deltaFormat=format){
     const left=format(from),right=format(to);
@@ -300,15 +301,16 @@ function gearChanges(state,before,after){
     changes.push({key,label,up,before:from,after:to,beforeText:left,afterText:right,deltaText:delta,text:label+' '+left+' → '+right});
   }
   const total=(stats,key)=>{
-    const fruit=run.fruitPower||{};
-    if(key==='maxHpBonus')return run.maxHp-run.gearHealth+stats[key];
-    if(key==='manaCapacity')return baseMana(run.level)+pilgrimBuild(run.pilgrimBuild).mana+stats[key];
-    if(key==='attackBonus')return (run.attackBonus||0)+pilgrimBuild(run.pilgrimBuild).attack+stats[key]+chapter.attackBonus;
-    if(key==='defense'||key==='skillDamage')return stats[key]+chapter[key];
-    if(key==='speedBonus')return stats[key]+pilgrimBuild(run.pilgrimBuild).speed+.06*(fruit.goodness||0);
-    if(key==='critChance')return Math.min(.8,stats[key]+.05*(fruit.gentle||0));
-    if(key==='critDamage')return 1.5+stats[key];
-    return stats[key];
+    const value=typeof stats[key]==='number'?stats[key]+(chapter[key]??0):stats[key];
+    // The current life cap already contains any equipped chapter's life bonus.
+    if(key==='maxHpBonus')return Math.max(1,run.maxHp-run.gearHealth+stats[key]);
+    if(key==='manaCapacity')return Math.max(1,baseMana(run.level)+build.mana+stats[key]+(chapter.maxMana??0));
+    if(key==='attackBonus')return (run.attackBonus||0)+build.attack+value;
+    if(key==='defense')return Math.min(.85,Math.max(0,value));
+    if(key==='speedBonus')return Math.max(0,value+build.speed+.06*(fruit.goodness||0));
+    if(key==='critChance')return Math.min(.8,value+.05*(fruit.gentle||0));
+    if(key==='critDamage')return 1.5+value;
+    return value;
   };
   function effectRow(key,label,effect,before,after){
     if(before===after)return;
@@ -339,7 +341,7 @@ function gearChanges(state,before,after){
   }
   if(before.cooldownReduction!==after.cooldownReduction){
     const cd=(stats,index)=>skillCooldownSeconds({...run,aspect:run.aspects?.[run.weapon],
-      cooldownReduction:stats.cooldownReduction+.05*(run.fruitPower?.love||0)},index);
+      cooldownReduction:total(stats,'cooldownReduction')+.05*(fruit.love||0)},index);
     for(const index of [0,1]){
       const from=cd(before,index),to=cd(after,index);
       row('cooldown'+index,'고유기 '+(index+1)+' 재사용',from,to,n=>number(n)+'초',to<from);

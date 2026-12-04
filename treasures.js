@@ -1,22 +1,65 @@
-// Readings are recorded once per save slot, including when loaded from an older journey.
+// The first readings are available for every departure. The rest are found on pilgrimage.
+export const startingScriptureIds=Object.freeze(['john1','samuel17','psalm23']);
+export const collectableScriptureIds=Object.freeze(['joshua6','ephesians6','matthew24','matthew25','deuteronomy28']);
+export const maxScriptureSelection=3;
+
 export const scriptureChapters={
-  matthew24:{name:'마태복음 24장',theme:'깨어 있으라',reference:'마 24:42–44',reflection:'주님이 오실 때를 모르니 깨어 준비하라는 말씀입니다.',stat:'defense',bonus:.03,description:'피해 감소율 +3%p'},
-  matthew25:{name:'마태복음 25장',theme:'달란트 비유',reference:'마 25:14–30',reflection:'종들이 주인에게 맡은 것을 어떻게 사용했는지 돌아보는 비유입니다.',stat:'attackBonus',bonus:2,description:'공격력 +2'},
-  deuteronomy28:{name:'신명기 28장',theme:'순종하여 받는 복',reference:'신 28:1–2',reflection:'하나님의 말씀을 듣고 그 명령을 지켜 행하는 이에게 주신 약속입니다.',stat:'skillDamage',bonus:.05,description:'기술 피해 +5%'}
+  john1:{name:'요한복음 1장',theme:'생명의 빛',reference:'요 1:1–5',icon:'light',
+    reflection:'말씀 안에 생명이 있었고 그 생명은 사람들의 빛이었습니다.',
+    description:'생명 +6 · 마나 +4 · 공격력 +1 · 피해 감소율과 치명타 확률 +2%p · 이동 속도와 기술 피해 +3% · 재사용 시간 −2%',
+    effects:{maxHp:6,maxMana:4,attackBonus:1,defense:.02,speedBonus:.03,skillDamage:.03,critChance:.02,cooldownReduction:.02}},
+  samuel17:{name:'사무엘상 17장',theme:'다윗과 골리앗',reference:'삼상 17:45–50',icon:'sling',
+    reflection:'다윗은 여호와의 이름을 의지해 골리앗에게 맞섰습니다.',
+    description:'보스에게 주는 피해 +15%',effects:{bossDamage:.15}},
+  psalm23:{name:'시편 23편',theme:'나의 목자',reference:'시 23:1–4',icon:'staff',
+    reflection:'여호와께서 목자가 되셔서 어두운 골짜기에서도 함께하십니다.',
+    description:'전투방 정화 시 생명 4 회복',effects:{roomHeal:4}},
+  joshua6:{name:'여호수아 6장',theme:'여리고의 나팔',reference:'수 6:15–20',icon:'echo',
+    reflection:'백성이 정해진 때에 나팔 소리를 듣고 외치자 여리고 성벽이 무너졌습니다.',
+    description:'모아치기 피해 +12%',effects:{chargeDamage:.12}},
+  ephesians6:{name:'에베소서 6장',theme:'믿음의 방패',reference:'엡 6:10–17',icon:'shield',
+    reflection:'믿음의 방패를 들어 악한 자의 불화살을 막으라고 권합니다.',
+    description:'적 투사체 피해 10% 감소',effects:{projectileDefense:.10}},
+  matthew24:{name:'마태복음 24장',theme:'깨어 있으라',reference:'마 24:42–44',icon:'lamp',
+    reflection:'주님이 오실 때를 모르니 깨어 준비하라는 말씀입니다.',
+    description:'피해 감소율 +3%p',effects:{defense:.03}},
+  matthew25:{name:'마태복음 25장',theme:'달란트 비유',reference:'마 25:14–30',icon:'gold',
+    reflection:'종들이 주인에게 맡은 것을 어떻게 사용했는지 돌아보는 비유입니다.',
+    description:'공격력 +2',effects:{attackBonus:2}},
+  deuteronomy28:{name:'신명기 28장',theme:'순종하여 받는 복',reference:'신 28:1–2',icon:'archive',
+    reflection:'하나님의 말씀을 듣고 지키는 이에게 주신 약속입니다.',
+    description:'기술 피해 +5%',effects:{skillDamage:.05}}
 };
 export function scriptureChapterIds(ids){
-  return Array.isArray(ids)?[...new Set(ids.filter(id=>typeof id==='string'&&Object.hasOwn(scriptureChapters,id)))]:[];
+  return Array.isArray(ids)?[...new Set(ids.filter(id=>collectableScriptureIds.includes(id)))]:[];
 }
+
+export function availableScriptures(state){
+  const acquired=scriptureChapterIds(state?.scriptureChapters);
+  return [...startingScriptureIds,...collectableScriptureIds.filter(id=>acquired.includes(id))];
+}
+
+export function scriptureSelection(state,ids){
+  if(!Array.isArray(ids))return [];
+  const owned=availableScriptures(state);
+  return [...new Set(ids.filter(id=>owned.includes(id)))].slice(0,maxScriptureSelection);
+}
+
+export function preferredScriptures(state){
+  const preferred=state?.scripturePreference;
+  return scriptureSelection(state,Array.isArray(preferred)?preferred:startingScriptureIds);
+}
+
 export function scriptureBonuses(state){
-  const bonus={defense:0,attackBonus:0,skillDamage:0};
-  for(const id of scriptureChapterIds(state.scriptureChapters)){
-    const chapter=scriptureChapters[id];
-    bonus[chapter.stat]+=chapter.bonus;
+  const bonus={maxHp:0,maxMana:0,attackBonus:0,defense:0,speedBonus:0,skillDamage:0,critChance:0,cooldownReduction:0,
+    bossDamage:0,chargeDamage:0,roomHeal:0,projectileDefense:0};
+  for(const id of scriptureSelection(state,state?.run?.scriptureLoadout)){
+    for(const [stat,amount] of Object.entries(scriptureChapters[id].effects))bonus[stat]+=amount;
   }
   return bonus;
 }
 export function claimScriptureChapter(state,id){
-  if(!Object.hasOwn(scriptureChapters,id))return null;
+  if(!collectableScriptureIds.includes(id))return null;
   const collected=scriptureChapterIds(state.scriptureChapters);
   if(collected.includes(id))return null;
   state.scriptureChapters=[...collected,id];

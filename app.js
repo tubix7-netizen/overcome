@@ -2,7 +2,7 @@ import {firstGuides,discoverGuide} from './first-guide.js';
 import {prepareIconArt} from './icon-art.js';
 import {prepareHiddenMission,missionObjectVisible,beginSideMission,useMissionStation,spillMissionWater,sideMissionHint,drawSideMission} from './hidden-missions.js';
 import {pathToService} from './service-route.js';
-import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest,claimScriptureChapter,scriptureChapters,scriptureBonuses} from './treasures.js';
+import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest,availableScriptures,preferredScriptures,scriptureChapters,scriptureBonuses} from './treasures.js';
 import {relicIcon,gearIcon,abilityIcon,setSkillArt,skillArt} from './reward-icons.js';
 import {travelMap} from './travel.js';
 import {coinsAt,updateCoins,pullFieldGold,drawCoins,drawGear,drawChest,drawFieldLoot} from './collection.js';
@@ -32,7 +32,8 @@ import {skillCooldownSeconds} from './gear-builds.js';
 import {showInventory,showSkillReference} from './inventory-menu.js';
 import {showChestView,stopChestView} from './sealed-chest.js';
 import {showClassSelection,showGearComparison,showUpgradeAltar,showChronicle} from './journey-panels.js';
-import {spawnEnemyLoot,queueBrokenPropLoot,groundLootObjects,claimGroundLoot,celestialSaddleName,trophyCatalog} from './loot.js';
+import {showScriptureSelection} from './scripture-selection.js';
+import {spawnEnemyLoot,queueBrokenPropLoot,queueScriptureDrop,groundLootObjects,claimGroundLoot,celestialSaddleName,trophyCatalog} from './loot.js';
 import {showBazaar,showCamp,showPilgrimEvent,showWorkshop,showHunt} from './pilgrimage-market.js';
 import {commissionHunt,huntOptions,huntTarget} from './hunt.js';
 import {campBenefits,campProgress,campWarmth,roomRandom,stepCamp} from './pilgrimage-economy.js';
@@ -459,8 +460,11 @@ function heroStats(){
     aspect:r().aspects?.[r().weapon]||'origin',modifications:r().modifications||[],vows:r().vows||{},tribulation:r().tribulation||0,
     attackBonus:r().attackBonus+gear.attackBonus+build.attack+chapter.attackBonus,maxHp:r().maxHp,mountUnlocked:!!r().celestialSaddle,
     defense:gear.defense+chapter.defense,skillDamage:gear.skillDamage+chapter.skillDamage,
-    speedBonus:gear.speedBonus+build.speed+.06*(fruit.goodness||0),cooldownReduction:gear.cooldownReduction+.05*(fruit.love||0),
-    critChance:Math.min(.8,gear.critChance+.05*(fruit.gentle||0))};
+    manaCapacity:gear.manaCapacity+chapter.maxMana,
+    speedBonus:gear.speedBonus+chapter.speedBonus+build.speed+.06*(fruit.goodness||0),
+    cooldownReduction:gear.cooldownReduction+chapter.cooldownReduction+.05*(fruit.love||0),
+    critChance:Math.min(.8,gear.critChance+chapter.critChance+.05*(fruit.gentle||0)),
+    scriptureBossDamage:chapter.bossDamage,scriptureChargeDamage:chapter.chargeDamage,scriptureProjectileDefense:chapter.projectileDefense};
 }
 function makeHero(pos){return {role:'hero',modelScale:.78,...pos,...heroStats(),angle:Math.PI,phase:0,hp:r().hp,weapon:r().weapon,mana:r().mana,
   mountCharge:r().mountCharge??(r().celestialSaddle?100:0),wings:r().wings,evolved:r().evolved,items:r().items||[],skillTier:1+(s.promises.length>=3)+(s.promises.length>=6)}}
@@ -818,14 +822,14 @@ function openTravel(){
     return [id,{state,gifts}];
   }));
   panel('로마령 아시아','일곱 교회 순례 지도','',returnWorld,'travel');
-  $('panelBody').append(travelMap(CAMPAIGN,stops,id=>{unlockSound();sound('interact');enterTravel(id)},run.clearedChurches.length,run.clearedChurches.length>=3));
+  $('panelBody').append(travelMap(CAMPAIGN,stops,id=>{unlockSound();sound('interact');confirmTravel(id,openTravel)},run.clearedChurches.length,run.clearedChurches.length>=3));
 }
-function enterTravel(target){
+function enterTravel(target,scriptureLoadout){
   const resuming=r().map&&r().church===target;
   if((r().map&&!resuming)||(!resuming&&!availableAreas(s).includes(target)))return;
   fade(()=>{
     rememberCombatResources();
-    if(!r().map&&!startChurch(s,target)){returnWorld();return}
+    if(!r().map&&!startChurch(s,target,Math.random,scriptureLoadout)){returnWorld();return}
     r().visitingVillage=false;save();
     loadRoom(null,!resuming);sound('travel');
     if(target==='ephesus'){
@@ -837,14 +841,13 @@ function enterTravel(target){
 function confirmTravel(target,backTo){
   const name=churchNames[target],resuming=r().map&&r().church===target;
   if(r().map&&!resuming){toast(churchNames[r().church]+' 순례가 진행 중입니다.');return}
-  panel(resuming?'순례 계속':'순례 출발',name+'에 입장할까요?',resuming?'마지막으로 머문 방에서 이어갑니다.':'도중에 쉼터로 돌아오면 이번 입장에서 얻은 장비·유물·골드는 그곳에 두고 옵니다.',backTo);
-  if(s.difficulty==='hard'&&finaleIds.includes(target)){
-    const hint=document.createElement('p');
-    hint.textContent='교회의 복 '+churchBlessings(s).length+' / 12 · 여덟 번째 복부터 하나마다 마지막 세 지역의 보스에게 주는 피해가 4% 증가합니다.';
-    $('panelBody').append(hint);
-  }
-  action('입장하기',()=>enterTravel(target));
-  action('돌아가기',backTo,'secondary');
+  if(resuming){enterTravel(target);return}
+  if(!availableAreas(s).includes(target))return;
+  panel('순례 준비 · '+name,'마음에 새길 말씀','',backTo,'scripture-selection',null);
+  const chapters=availableScriptures(s).map(id=>({id,...scriptureChapters[id]}));
+  showScriptureSelection($('panelBody'),{areaName:name,chapters,selected:preferredScriptures(s),onEnter(ids){
+    unlockSound();sound('interact');enterTravel(target,ids);
+  }});
 }
 function startCoins(){
   if(place==='church'&&!practice&&here()?.goldDrop>0)
@@ -861,7 +864,7 @@ function collectBurst(o,style){
   collectBursts.push({x:o.x,z:o.z,age:0,style});
 }
 const fieldDrop=o=>typeof o?.type==='string'&&o.type.startsWith('field');
-const autoFieldDrop=o=>o.type==='fieldGold'||o.type==='fieldPotion'||o.type==='fieldGear'&&o.rar==='common';
+const autoFieldDrop=o=>o.type==='fieldGold'||o.type==='fieldPotion'||o.type==='fieldScripture'||o.type==='fieldGear'&&o.rar==='common';
 const physicalDrop=o=>fieldDrop(o)||['wing','gear','promise'].includes(o.type);
 const isChest=o=>o?.type==='chest'||o?.type==='treasure';
 const chestOpenTime=.62;
@@ -965,6 +968,7 @@ function wonRoom(result={}){
   hero.hp=r().hp;
   recordBroken();rememberCombatResources();
   q.dropAnchor=safePoint(world,at||hero);
+  const [reading]=queueScriptureDrop(s,q,safePoint(world,q.dropAnchor,-2.2,1.65));
   if(!had&&r().wings){r().wings=false;q.wingDrop=true}
   const specialAmbush=q.eventResult&&encounterDetails(q.event?.id)?.ambush;
   if(q.hiddenCache)stockRelicChest(r(),q,roomRandom(q.layoutSeed,'hidden cache'));
@@ -972,6 +976,7 @@ function wonRoom(result={}){
   earnLoot(s,q,{deferItem:true,deferGold:true,skipItem:true});startCoins();
   fieldChanged=false;save();setupSigns();
   sound(q.kind==='boss'?'bossClear':'roomClear');
+  if(reading){collectBurst(reading,'event');sound('rareEvent')}
   Object.assign(hero,heroStats());
   if(q.kind==='antipasTrial'&&q.witnessRewardId){
     const item=inventoryItems(s).find(gear=>gear.id===q.witnessRewardId);
@@ -985,7 +990,8 @@ function wonRoom(result={}){
       return;
     }
   }
-  const notice=q.eventResult||q.huntResult||(q.hiddenCache?'벽 틈에서 봉인된 상자가 드러났습니다.':'')||({oil:q.oiledPath?'기름병으로 보유 각인이 강화되었습니다.':'포도주 부대 +1',talent:'정산 달란트 +2',potion:potions[roomPotion(q)].name+' +1'})[q.doorReward]||(q.id===seal.roomId?'봉인이 풀렸습니다. 이제 보스의 성소로 갈 수 있습니다.':q.kind==='boss'?sanctuaryHint(q)+'.':q.wingDrop?'독수리 날개가 내려왔습니다.':'문이 열렸습니다.');
+  const routeNotice=q.eventResult||q.huntResult||(q.hiddenCache?'벽 틈에서 봉인된 상자가 드러났습니다.':'')||({oil:q.oiledPath?'기름병으로 보유 각인이 강화되었습니다.':'포도주 부대 +1',talent:'정산 달란트 +2',potion:potions[roomPotion(q)].name+' +1'})[q.doorReward]||(q.id===seal.roomId?'봉인이 풀렸습니다. 이제 보스의 성소로 갈 수 있습니다.':q.kind==='boss'?sanctuaryHint(q)+'.':q.wingDrop?'독수리 날개가 내려왔습니다.':'문이 열렸습니다.');
+  const notice=reading?'태초 말씀이 떨어졌습니다. '+routeNotice:routeNotice;
   if(q.hiddenCache||specialAmbush){collectBurst(q.dropAnchor,'event');sound('rareEvent')}
   else if(q.eventResult){collectBurst(q.dropAnchor,'event');sound('event')}
   const openedArts=sealedArts.filter(index=>artUnlocked(r(),index));
@@ -1018,6 +1024,8 @@ function pickupField(object,automatic=false){
   collectBurst(object,object.rar==='legend'||object.greater?'event':'pickup');
   if(reward.type==='fieldSaddle'){
     registerSaddle();sound('dropLegend');toast(celestialSaddleName+' 획득 · '+sourceNote(saddleLore.reference),3,relicIcon('saddle'));
+  }else if(reward.chapter){
+    sound('gift');toast(reward.chapter.name+' 획득 · 다음 교회부터 선택 가능',3.5,relicIcon(reward.chapter.icon));
   }else if(reward.item){
     dropCue(reward.item);
     if(!automatic&&!sim.locked&&reward.item.rar!=='common'){
@@ -1081,16 +1089,10 @@ function speakToResident(person){
   speak();
 }
 function readChapter(id,back){
-  const chapter=scriptureChapters[id],saved=s.scriptureChapters.includes(id);
-  panel('말씀 기록 · '+chapter.reference,chapter.name,chapter.reflection,back,'journal');
-  if(saved){action('돌아가기',back,'secondary');return}
-  action('말씀 기록 남기기',()=>{
-    if(claimScriptureChapter(s,id)){
-      Object.assign(hero,heroStats());save();sound('gift');
-      toast('마을 순례 준비 · '+chapter.description,3);
-    }
-    back();
-  });
+  const chapter=scriptureChapters[id],found=availableScriptures(s).includes(id);
+  const note=found?'교회로 떠나기 전에 이 말씀을 마음에 새길 수 있습니다.':'순례 중 떨어진 말씀을 발견하면 다음 교회부터 마음에 새길 수 있습니다.';
+  panel('말씀 읽기 · '+chapter.reference,chapter.name,chapter.reflection+'\n\n'+note+'\n순례 효과 · '+chapter.description,back,'journal');
+  action('돌아가기',back,'secondary');
 }
 function sideMissionConversation(mission,ending=false){
   const q=here(),story=mission.story,lines=ending?story.closing:story.opening;
@@ -1290,6 +1292,7 @@ function finishSanctuary(id){
   const gift=rewardOptions(s).find(option=>option.id===id);
   if(!gift)return;
   const q=here();
+  if(q.fieldLoot?.some(drop=>drop.type==='fieldScripture')){toast('떨어진 태초 말씀을 먼저 챙기세요.');return}
   if(q.fieldLoot?.some(drop=>drop.id.startsWith('boss:'))){toast('보스가 떨어뜨린 전리품을 먼저 챙기세요.');return}
   collectGold();
   if(q.wingDrop)claimWings(q);
@@ -1627,12 +1630,13 @@ function recordCards(back){
   $('panelBody').append(deck);
 }
 function journal(){
-  const blessings=churchBlessings(s),chapters=s.scriptureChapters.map(id=>scriptureChapters[id]);
+  const blessings=churchBlessings(s),chapters=availableScriptures(s).map(id=>scriptureChapters[id]);
+  const active=(r().scriptureLoadout||[]).map(id=>scriptureChapters[id]);
   const finalRewards=finaleIds.flatMap(id=>PROMISES[id]).filter(gift=>s.promises.includes(gift.id));
   panel('순례 일지','순례자의 기록','',returnWorld,'chronicle');
   showChronicle($('panelBody'),{
     churches:CHURCH_IDS.map(id=>({name:churchNames[id],cleared:r().clearedChurches.includes(id)})),
-    difficulty:difficulties[s.difficulty]||'기본',blessings,chapters,finalRewards,relics:(r().items||[]).map(id=>relics[id]?.[0]||id)
+    difficulty:difficulties[s.difficulty]||'기본',blessings,chapters,active,finalRewards,relics:(r().items||[]).map(id=>relics[id]?.[0]||id)
   });
   const letters=CHURCH_IDS.filter(id=>(s.readLetters||[]).includes(id)||r().clearedChurches.includes(id)||churchBlessings(s,id).length);
   if(letters.length)action('교회의 편지 다시 읽기',()=>letterArchive(letters),'secondary');

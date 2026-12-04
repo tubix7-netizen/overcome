@@ -15,6 +15,7 @@ import {antipasEvacuation,antipasEvacuationGoal,antipasTrialStages,antipasWaveMe
 const TAU = Math.PI * 2;
 const GOLD = '#ffdc8f', TEAL = '#9ce8e5', RED = '#f08e79', VIOLET = '#bc9cff', FIRE = '#ff9e60';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const scriptureRate = value => Number.isFinite(value) ? clamp(value,0,1) : 0;
 const dist = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 const facing = (a,b) => Math.atan2(b.x-a.x,b.z-a.z);
 const delta = (a,b) => Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -164,6 +165,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   function ridingDamage(){
     return hero.mounted?1.16:1;
   }
+  const scriptureChargePower=level=>level>0?1+scriptureRate(hero.scriptureChargeDamage):1;
   const disciplineRank=id=>Math.min(3,trainingRank(hero,'discipline-'+id));
   const gracePower=()=> (30+(hero.attackBonus||0))*(hero.damageMultiplier||1)*(1+Math.max(0,hero.skillDamage||0));
   const availableMana=()=>Math.min(maxMana(hero),hero.mana);
@@ -385,7 +387,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const frostBonus=chilled?1+(hero.frostStrike||0):1;
     const multiplier=(trait(e,'bond')&&enemies.some(g=>g.hp>0&&g.captain===e&&dist(g,e)<4)?.72:1)*frostBonus*(charged?1+(hero.finisher||0):1)*(e.captain?.hp>0&&dist(e,e.captain)<4?.78:1)*exposed*(critical?1.5+(hero.critDamage||0):1)*(trait(e,'plated')?.77:1);
     const bossPower=precisionFinal?(exposed>1?1.65:.82):blessingPower;
-    const damage=Math.max(1,Math.round(points*multiplier*(e.boss?bossPower:1)));
+    const baseDamage=points*multiplier*(e.boss?bossPower:1);
+    const scriptureBossPower=e.boss?1+scriptureRate(hero.scriptureBossDamage):1;
+    const damage=Math.max(1,Math.round(baseDamage*scriptureBossPower));
     if(critical&&kind==='weapon'&&trainingRank(hero,'brand'))zone(e,1.5,points*.32,.25,FIRE,'fire');
     if(critical&&item('linen'))healingCredit++;
     if(kind!=='companion')healingCredit+=Math.min(damage,remaining)*Math.max(0,hero.lifeSteal||0);
@@ -417,7 +421,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const lane=((e.numberLane??e.id)%3)-1;e.numberLane=(e.numberLane??e.id)+1;
       effect('text',e.x+lane*.42,e.z-lane*.21,.6,.55,GOLD,{text:String(damage),critical,reflected,target:e.id,lift:(e.id%3)*.15});
     }
-    if(allowEcho && item('echo'))echoes.push({x:e.x,z:e.z,at:time+.36,damage:damage*.52});
+    // The echo can hit different targets. Apply the boss bonus separately at its own contact.
+    if(allowEcho && item('echo'))echoes.push({x:e.x,z:e.z,at:time+.36,damage:Math.max(1,Math.round(baseDamage))*.52});
     if(e.hp===0)endEnemy(e,angle);
     else if(e.boss){
       if(!e.poiseBroken&&(e.exposedUntil<=time||!e.exposedUntil)){
@@ -514,7 +519,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const sheltered=shelter&&dist(shelter,hero)<=shelter.radius;
     const reed=unique('reedMail')&&hero.hp<=hero.maxHp*.60 ? .90 : 1;
     const gate=projectile&&unique('stoneGate') ? .84 : 1;
-    const incoming=points*(1-clamp(hero.defense||0,0,.85))*ward*reed*gate*(hero.incomingDamageMultiplier??1);
+    const scriptureGuard=projectile?1-scriptureRate(hero.scriptureProjectileDefense):1;
+    const incoming=points*(1-clamp(hero.defense||0,0,.85))*ward*reed*gate*scriptureGuard*(hero.incomingDamageMultiplier??1);
     const damage=Math.max(1,Math.round(incoming*(sheltered?1-shelter.defense:1)));
     if(sheltered&&Math.round(incoming)>damage)
       flourish('utilityContact',hero,1.05,shelter.color,.35,{kind:'wand',angle,mounted:hero.mounted});
@@ -613,8 +619,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const mage=hero.weapon==='scales',summoner=hero.weapon==='wand';
     const work=hero.modifications||[];
     const weaponDamage=heavy?24:bow?12:summoner?15:mage?14:16;
+    // Build damage at the charge release so its projectiles and splash inherit it once.
+    const chargePower=scriptureChargePower(level);
     const amount=(weaponDamage+(+hero.attackBonus||0))*(hero.damageMultiplier||1)*(hero.evolved?1.38:1)*ridingDamage()*
-      strikeScale[level]*(level>=2?1+.20*trainingRank(hero,'focus'):1)*(combo===(mage?4:3)?1.28:1)*(dashAttack?1.36*(item('trumpet')?1.4:1):1)*(level===3&&hero.move<.05&&item('plumb')?1.2:1);
+      strikeScale[level]*chargePower*(level>=2?1+.20*trainingRank(hero,'focus'):1)*(combo===(mage?4:3)?1.28:1)*(dashAttack?1.36*(item('trumpet')?1.4:1):1)*(level===3&&hero.move<.05&&item('plumb')?1.2:1);
     const angle=hero.angle;
     const weight=clamp((heavy?.62:.35)+level*.15+(dashAttack?.17:0)+(combo>2?.11:0),0,1);
     cue(level>=2&&!bow&&!mage&&!summoner?'slash':'swing',weight,hero,angle,mage||summoner?'cast':undefined);
@@ -628,7 +636,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         if(volleyHits)bolt.volleyHits=volleyHits;
         if(middle&&level>=2){
           bolt.maneuver.element='shock';
-          bolt.chargeImpact={kind:'scales',radius:1.10+.14*level};
+          bolt.chargeImpact={kind:'scales',radius:1.10+.14*level,waterPower:chargePower};
         }
       }
       if(hero.evolved && foe && combo===4)zone(foe,2.25,amount*.64,.31,VIOLET);
@@ -681,7 +689,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const weapon=hero.weapon,{color}=horseLoadout(weapon),angle=hero.angle,weight=.54+.11*level;
     const power={greatsword:28,bow:19,scales:20,wand:19}[weapon];
     const damage=(power+(hero.attackBonus||0))*(hero.damageMultiplier||1)*(hero.evolved?1.30:1)*
-      strikeScale[level]*(dashAttack?1.28:1)*(level>=2?1+.20*trainingRank(hero,'focus'):1);
+      strikeScale[level]*scriptureChargePower(level)*(dashAttack?1.28:1)*(level>=2?1+.20*trainingRank(hero,'focus'):1);
     const target=foe?.hp>0?foe:hero;
     cue(level>=2&&weapon==='greatsword'?'slash':'swing',weight,hero,angle,'mounted');
     if(weapon==='greatsword'){
@@ -2026,10 +2034,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         if(p.water){mechanics.expose('water',e,1.45,'hero');effect('water',e.x,e.z,1.45,.46,TEAL,{side:'hero'})}
         damageEnemy(e,damage,p.angle,e.boss?.085:.26,true,p.skill?'skill':'weapon',p.charged,p.maneuver);
         if(p.chargeImpact){
-          const {kind,radius}=p.chargeImpact;p.chargeImpact=null;
+          const {kind,radius,waterPower}=p.chargeImpact;p.chargeImpact=null;
           flourish('chargeBurst',e,radius,p.color,.45,{weapon:kind,charge:p.charge,angle:p.angle,strikeAt:kind==='wand'?.10:0});
           if(kind==='wand')zone(e,radius,damage*.60,.10,p.color,null,true,new Set([e.id]));
-          else mechanics.expose('shock',e,radius,'hero');
+          else mechanics.expose('shock',e,radius,'hero',waterPower);
         }
         const arrow=p.type==='arrow'&&!p.fragment;
         if(arrow&&rune(1)&&!p.split){

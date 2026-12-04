@@ -172,8 +172,8 @@ function duel(weapon,uniquePowers=[],heroStats={}){
   assert.equal(hero.hp,97);
 }
 
-function archerFight(uniquePowers=[],hp=400){
-  const hero={weapon:'bow',x:0,z:0,maxHp:400,hp,mana:10,mountUnlocked:true,mountCharge:0,uniquePowers};
+function archerFight(uniquePowers=[],hp=400,stats={}){
+  const hero={weapon:'bow',x:0,z:0,maxHp:400,hp,mana:10,mountUnlocked:true,mountCharge:0,uniquePowers,...stats};
   const hits=[],blocks=[];
   const room={id:1,canWalk:()=>true,openingDrill:true,enemySpawns:[{x:0,z:6},{x:-5,z:4},{x:5,z:4}]};
   const fight=createFight({hero,room,kind:'normal',onHit:hit=>hits.push(hit),onCue:cue=>{
@@ -201,32 +201,48 @@ function archerFight(uniquePowers=[],hp=400){
 }
 
 {
-  function firstHit(gear,hp){
-    const {fight,hits}=archerFight(gear,hp);
+  function firstHit(gear,hp,stats){
+    const {fight,hits}=archerFight(gear,hp,stats);
     for(let n=0;n<140&&!hits.length;n++)tick(fight,1);
     return hits.find(hit=>hit.who==='hero').damage;
   }
   const baseline=firstHit([],240);
   assert.equal(firstHit(['reedMail'],241),baseline,'health reduction uses the current pre-hit threshold');
   assert.equal(firstHit(['reedMail','stoneGate'],240),Math.round(baseline*.90*.84));
+  assert.equal(firstHit([],240,{scriptureProjectileDefense:.10}),Math.round(baseline*.90));
+  assert.equal(firstHit(['stoneGate'],240,{scriptureProjectileDefense:.10}),Math.round(baseline*.84*.90));
 }
 
 {
-  function deflect(gear){
-    const {fight,hero}=archerFight(gear);
+  function hazardDamage(scriptureProjectileDefense){
+    const hero={x:0,z:0,weapon:'sword',maxHp:100,hp:100,scriptureProjectileDefense};
+    const room={canWalk:()=>true,hazards:[{x:0,z:0,r:2,type:'embers'}]};
+    const fight=createFight({hero,room,kind:'normal'});
+    tick(fight,60);
+    return hero.maxHp-hero.hp;
+  }
+  const baseline=hazardDamage(0);
+  assert(baseline>0);
+  assert.equal(hazardDamage(.10),baseline,'floor hazards are not hostile projectiles');
+}
+
+{
+  function deflect(gear,stats){
+    const {fight,hero}=archerFight(gear,400,stats);
     for(let n=0;n<120;n++){
       const bolt=fight.fx.find(fx=>fx.shot&&fx.side==='enemy');
       if(bolt&&Math.hypot(bolt.x-hero.x,bolt.z-hero.z)<2.2){
         fight.move(bolt.x-hero.x,bolt.z-hero.z);fight.mobilityDown();fight.mobilityUp();fight.move(0,0);
         tick(fight,14);
         assert(fight.fx.some(fx=>fx.type==='block'));
-        return {mana:hero.mana,mount:hero.mountCharge,dashes:fight.hud().dashCharges};
+        return {mana:hero.mana,mount:hero.mountCharge,dashes:fight.hud().dashCharges,hp:hero.hp};
       }
       tick(fight,1);
     }
     assert.fail('opening archer did not produce a reflectable bolt');
   }
   const baseline=deflect([]),enhanced=deflect(['thunderCrown','stormSandals']);
+  assert.deepEqual(deflect([],{scriptureProjectileDefense:.10}),baseline,'reflected projectiles consume no defense and award the same resources');
   assert(Math.abs(enhanced.mana-baseline.mana-8)<1e-8);
   assert.equal(enhanced.mount-baseline.mount,8);
   assert.equal(enhanced.dashes-baseline.dashes,1);

@@ -2,7 +2,7 @@ import {claimFieldGear,ensureGear,gearQuality,rollFieldGear,validGearItem} from 
 import {preferredFamily} from './gear-builds.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {grantPotion,potions} from './potions.js';
-import {drawRelic,relics} from './treasures.js';
+import {claimScriptureChapter,collectableScriptureIds,drawRelic,relics,scriptureChapterIds,scriptureChapters} from './treasures.js';
 import {saddleLore} from './item-lore.js';
 
 export const celestialSaddleName=saddleLore.name;
@@ -49,9 +49,11 @@ function validDrop(drop){
   if(drop.type==='fieldSaddle')return true;
   if(drop.type==='fieldPotion')return Object.hasOwn(potions,drop.potion);
   if(drop.type==='fieldGold')return Number.isInteger(drop.amount)&&drop.amount>=1&&drop.amount<=100;
+  if(drop.type==='fieldScripture')return collectableScriptureIds.includes(drop.scripture);
   return drop.type==='fieldRelic'&&Object.hasOwn(relics,drop.relic);
 }
 export function sanitizeFieldLoot(room){
+  if(room.scriptureDropRolled!==true)delete room.scriptureDropRolled;
   if(Array.isArray(room.fieldLootClaims))room.fieldLootClaims=[...new Set(room.fieldLootClaims.filter(validId))].slice(0,sourceLimit);
   else delete room.fieldLootClaims;
   if(!Array.isArray(room.fieldLoot)){delete room.fieldLoot;return}
@@ -62,9 +64,9 @@ export function sanitizeFieldLoot(room){
   }).slice(0,dropLimit);
 }
 function queue(room,source,p,drop){
-  const claims=room.fieldLootClaims??=[];
-  const pending=room.fieldLoot??=[];
-  if(claims.includes(source)||pending.some(item=>item.id===source)||claims.length>=sourceLimit||pending.length>=dropLimit)return [];
+  const claims=Array.isArray(room.fieldLootClaims)?room.fieldLootClaims:(room.fieldLootClaims=[]);
+  const pending=Array.isArray(room.fieldLoot)?room.fieldLoot:(room.fieldLoot=[]);
+  if(claims.includes(source)||pending.some(item=>item?.id===source)||claims.length>=sourceLimit||pending.length>=dropLimit)return [];
   claims.push(source);
   const field={...drop,id:source,x:p.x,z:p.z};
   pending.push(field);
@@ -73,6 +75,27 @@ function queue(room,source,p,drop){
 const alreadyDropped=(room,id)=>room.fieldLootClaims?.includes(id)||room.fieldLoot?.some(drop=>drop.id===id);
 const waitingSaddle=run=>run.map?.rooms.some(r=>r.fieldLoot?.some(drop=>drop.type==='fieldSaddle'));
 const gearReward=(state,random,options)=>({type:'fieldGear',gear:rollFieldGear(state,random,options)});
+const scriptureCombatRooms=new Set(['normal','elite','mid','boss','antipasTrial']);
+export function queueScriptureDrop(state,room,point){
+  if(!state?.run||room?.cleared!==true||room.scriptureDropRolled===true||!physicalPoint(point))return [];
+  if(!scriptureCombatRooms.has(room.kind)&&!(room.kind==='event'&&room.eventResult))return [];
+  // Record misses as well as successful drops so reopening a checkpoint cannot reroll a room.
+  room.scriptureDropRolled=true;
+  const source='scripture:room';
+  const random=roomRandom(roomSeed(state,room),source+':'+room.id);
+  if(random()>=(room.kind==='boss'?.20:.025))return [];
+  const unavailable=new Set(scriptureChapterIds(state.scriptureChapters));
+  const rooms=Array.isArray(state.run.map?.rooms)?state.run.map.rooms:[];
+  for(const candidate of [room,...rooms]){
+    if(!Array.isArray(candidate?.fieldLoot))continue;
+    for(const drop of candidate.fieldLoot){
+      if(drop?.type==='fieldScripture'&&validDrop(drop))unavailable.add(drop.scripture);
+    }
+  }
+  const pool=collectableScriptureIds.filter(id=>!unavailable.has(id));
+  return pool.length?queue(room,source,point,{type:'fieldScripture',scripture:pool[Math.floor(random()*pool.length)]}):[];
+}
+
 function greaterRoll(run,seed,source,quality){
   const base={rare:.012,epic:.045,legend:.12}[quality]||0;
   const rate=Math.min(.27,base*(1+.09*(run.clearedChurches?.length||0)+.06*(run.tribulation||0)));
@@ -180,21 +203,23 @@ export function groundLootObjects(state,room){
     if(drop.type==='fieldPotion')label=potions[drop.potion].name;
     if(drop.type==='fieldGold')label='골드 '+drop.amount;
     if(drop.type==='fieldRelic')label=relics[drop.relic][0];
+    if(drop.type==='fieldScripture')label='태초 말씀 · '+scriptureChapters[drop.scripture].name;
     const greater=drop.gear?.aff.some(affix=>affix.greater===true);
     if(greater)label='✦ '+label;
-    return {...drop,label:label+' 줍기',sourceLabel:label,greater,rar:drop.gear?.rar||({fieldSaddle:'legend',fieldRelic:'rare'})[drop.type],
+    return {...drop,label:label+' 줍기',sourceLabel:label,greater,rar:drop.gear?.rar||({fieldSaddle:'legend',fieldRelic:'rare',fieldScripture:'epic'})[drop.type],
       slot:drop.gear?.slot,weapon:state.run.weapon};
   });
 }
 
 export function claimGroundLoot(state,room,id){
   if(!Array.isArray(room?.fieldLoot))return null;
-  const index=room.fieldLoot.findIndex(drop=>drop.id===id&&validDrop(drop));
+  const index=room.fieldLoot.findIndex(drop=>drop?.id===id&&validDrop(drop));
   if(index<0)return null;
   const run=ensureGear(state),[drop]=room.fieldLoot.splice(index,1);
   const claims=room.fieldLootClaims??=[];
   if(!claims.includes(drop.id)&&claims.length<sourceLimit)claims.push(drop.id);
   if(drop.type==='fieldGear')return {...drop,item:claimFieldGear(state,drop.gear)};
+  if(drop.type==='fieldScripture')return {...drop,chapter:claimScriptureChapter(state,drop.scripture)};
   if(drop.type==='fieldSaddle')run.celestialSaddle=true;
   if(drop.type==='fieldPotion')grantPotion(run,drop.potion);
   if(drop.type==='fieldRelic'){

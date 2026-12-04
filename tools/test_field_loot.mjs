@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {celestialSaddleName,claimGroundLoot,groundLootObjects,queueBrokenPropLoot,spawnEnemyLoot} from '../loot.js';
+import {celestialSaddleName,claimGroundLoot,groundLootObjects,queueBrokenPropLoot,queueScriptureDrop,sanitizeFieldLoot,spawnEnemyLoot} from '../loot.js';
 import {claimTreasureRoom,compareGear,equipItem,gearQuality,gearStats,inventoryItems,reforgeGear,rollFieldGear} from '../equipment.js';
 import {gearFamilies} from '../gear-builds.js';
 import {abandonChurch,loadSlot,newGame,normalizeState,saveSlot,startChurch} from '../journey.js';
@@ -7,7 +7,7 @@ import {createFight} from '../fight.js';
 import {roomRandom} from '../pilgrimage-economy.js';
 import {pullFieldGold} from '../collection.js';
 import {restoreProphecy,writeProphecy} from '../prophecy.js';
-import {claimRelicChest,claimScriptureChapter,relics,scriptureChapters,scriptureBonuses,stockRelicChest} from '../treasures.js';
+import {availableScriptures,claimRelicChest,claimScriptureChapter,collectableScriptureIds,relics,scriptureChapters,scriptureBonuses,startingScriptureIds,stockRelicChest} from '../treasures.js';
 
 const point={x:3.14,z:-5.6};
 const nicolas={role:'nicolas',boss:true,rewardKey:'0/1'};
@@ -266,32 +266,50 @@ for(const allOwned of [false,true]){
   assert.equal(claimRelicChest(state.run,sealed),null);
   assert.deepEqual(state.scriptureChapters,[]);
   assert(abandonChurch(state));
-  const before=writeProphecy(state,'마을에서 말씀을 읽기 전');
+  const before=writeProphecy(state,'말씀을 발견하기 전');
   assert(before);
+  assert.deepEqual(startingScriptureIds,['john1','samuel17','psalm23']);
+  assert.equal(collectableScriptureIds.length,5);
+  assert.deepEqual(availableScriptures(state),startingScriptureIds);
   assert.equal(claimScriptureChapter(state,'__proto__'),null);
-  for(const [id,chapter] of Object.entries(scriptureChapters)){
-    assert.equal(claimScriptureChapter(state,id),chapter);
+  for(const id of startingScriptureIds)assert.equal(claimScriptureChapter(state,id),null);
+  for(const id of collectableScriptureIds){
+    assert.equal(claimScriptureChapter(state,id),scriptureChapters[id]);
     assert.equal(claimScriptureChapter(state,id),null);
   }
-  assert.deepEqual(new Set(state.scriptureChapters),new Set(Object.keys(scriptureChapters)));
-  assert.deepEqual(scriptureBonuses(state),{defense:.03,attackBonus:2,skillDamage:.05});
-  const after=writeProphecy(state,'마을에서 말씀을 읽은 뒤');
+  assert.deepEqual(state.scriptureChapters,collectableScriptureIds);
+  assert.deepEqual(new Set(availableScriptures(state)),new Set(Object.keys(scriptureChapters)));
+  assert(Object.values(scriptureBonuses(state)).every(value=>value===0));
+  const legacy=['matthew24','matthew25','deuteronomy28'];
+  const checkBonuses=(saved,expected)=>{
+    const {defense,attackBonus,skillDamage}=scriptureBonuses(saved);
+    assert.deepEqual([defense,attackBonus,skillDamage],expected);
+  };
+  const legacyBonuses=[.03,2,.05];
+  assert(startChurch(state,'ephesus',()=>.86,legacy));
+  checkBonuses(state,legacyBonuses);
+  const after=writeProphecy(state,'말씀을 고르고 교회에 도착한 뒤');
   assert(after);
-  assert(startChurch(state,'ephesus',()=>.86));
   assert(abandonChurch(state));
+  assert.deepEqual(state.scriptureChapters,collectableScriptureIds);
+  assert(Object.values(scriptureBonuses(state)).every(value=>value===0));
   saveSlot(1,state);
   const resumed=loadSlot(1);
-  assert.deepEqual(scriptureBonuses(resumed),{defense:.03,attackBonus:2,skillDamage:.05});
+  assert.deepEqual(resumed.scriptureChapters,collectableScriptureIds);
+  assert(Object.values(scriptureBonuses(resumed)).every(value=>value===0));
   assert(restoreProphecy(resumed,before.id));
   assert.deepEqual(resumed.scriptureChapters,[]);
-  assert.deepEqual(scriptureBonuses(resumed),{defense:0,attackBonus:0,skillDamage:0});
+  assert.deepEqual(availableScriptures(resumed),startingScriptureIds);
+  assert(Object.values(scriptureBonuses(resumed)).every(value=>value===0));
   assert(restoreProphecy(resumed,after.id));
   assert.deepEqual(resumed.scriptureChapters,state.scriptureChapters);
+  checkBonuses(resumed,legacyBonuses);
   assert.equal(claimScriptureChapter(resumed,'matthew25'),null);
   assert.deepEqual(normalizeState({...state,scriptureChapters:undefined}).scriptureChapters,[]);
-  const restored=normalizeState({...state,scriptureChapters:['matthew25','matthew25','__proto__',{}]});
+  const restored=normalizeState({...resumed,scriptureChapters:['matthew25','matthew25','__proto__','john1',{}],
+    run:{...resumed.run,scriptureLoadout:undefined}});
   assert.deepEqual(restored.scriptureChapters,['matthew25']);
-  assert.deepEqual(scriptureBonuses(restored),{defense:0,attackBonus:2,skillDamage:0});
+  checkBonuses(restored,[0,2,0]);
 }
 
 {
@@ -304,4 +322,59 @@ for(const allOwned of [false,true]){
   assert.equal(shield.name,'갈멜산의 제단 불 · 방패');
   assert.equal(shield.legend,'kiln');
   assert.equal(helm.name,'놋 투구');
+}
+
+{
+  const state=game();
+  const [first,second]=state.run.map.rooms.filter(room=>room.kind==='normal');
+  const boss=state.run.map.rooms.find(room=>room.kind==='boss');
+  const pickSeed=(room,low,high)=>{
+    for(let seed=0;seed<4096;seed++){
+      const roll=roomRandom(seed,'scripture:room:'+room.id)();
+      if(roll>=low&&roll<high){room.layoutSeed=seed;return}
+    }
+    assert.fail('No matching scripture seed');
+  };
+  state.scriptureChapters=['matthew24','matthew25','deuteronomy28'];
+  assert.deepEqual(queueScriptureDrop(state,first,point),[],'uncleared rooms cannot roll');
+  assert.equal(first.scriptureDropRolled,undefined);
+  first.cleared=second.cleared=boss.cleared=true;
+  pickSeed(first,.025,.20);
+  assert.deepEqual(queueScriptureDrop(state,first,point),[],'ordinary fights use the lower rate');
+  const initial=normalizeState(JSON.parse(JSON.stringify(state)));
+  const missed=initial.run.map.rooms.find(room=>room.id===first.id);
+  pickSeed(missed,0,.025);
+  assert.equal(missed.scriptureDropRolled,true);
+  assert.deepEqual(queueScriptureDrop(initial,missed,point),[],'a saved miss is not retried');
+
+  pickSeed(second,0,.025);
+  const [ordinary]=queueScriptureDrop(state,second,point);
+  assert.equal(ordinary.type,'fieldScripture');
+  assert(['joshua6','ephesians6'].includes(ordinary.scripture));
+  assert.deepEqual(queueScriptureDrop(state,second,point),[]);
+  pickSeed(boss,.025,.20);
+  const [reward]=queueScriptureDrop(state,boss,point);
+  assert.equal(reward.type,'fieldScripture');
+  assert.notEqual(reward.scripture,ordinary.scripture,'pending scriptures are reserved across the map');
+  assert.deepEqual([reward.x,reward.z],[point.x,point.z]);
+  assert.deepEqual(queueScriptureDrop(state,boss,point),[]);
+
+  const restored=normalizeState(JSON.parse(JSON.stringify(state)));
+  const restoredBoss=restored.run.map.rooms.find(room=>room.id===boss.id);
+  assert.equal(restoredBoss.scriptureDropRolled,true);
+  assert(groundLootObjects(restored,restoredBoss)[0].label.startsWith('태초 말씀 · '));
+  assert.equal(claimGroundLoot(restored,restoredBoss,reward.id).chapter,scriptureChapters[reward.scripture]);
+  assert(restored.scriptureChapters.includes(reward.scripture));
+  assert.equal(claimGroundLoot(restored,restoredBoss,reward.id),null);
+  assert.deepEqual(queueScriptureDrop(restored,restoredBoss,point),[],'collecting a drop never opens another roll');
+
+  const invalid={scriptureDropRolled:'yes',fieldLoot:[null,
+    {...reward,id:'invalid-chapter',scripture:'__proto__'},
+    {...reward,id:'starter-chapter',scripture:'john1'},
+    {...reward,id:'invalid-position',x:Infinity},reward,reward]};
+  assert.equal(claimGroundLoot(restored,invalid,'invalid-chapter'),null);
+  sanitizeFieldLoot(invalid);
+  assert.equal(invalid.scriptureDropRolled,undefined);
+  assert.deepEqual(invalid.fieldLoot,[reward]);
+  assert.equal(claimGroundLoot(restored,invalid,reward.id).chapter,null,'a legacy duplicate cannot grant the same scripture');
 }

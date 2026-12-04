@@ -4,7 +4,7 @@ import { grantPotion, roomPotion } from './potions.js';
 import {grantEventGear} from './equipment.js';
 import {awardAntipasVictory} from './antipas-record.js';
 import {sanitizeFieldLoot,trophyCatalog} from './loot.js';
-import {drawRelic,relics,scriptureChapterIds} from './treasures.js';
+import {drawRelic,relics,preferredScriptures,scriptureBonuses,scriptureChapterIds,scriptureSelection} from './treasures.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {recordHuntClear,sanitizeHunt} from './hunt.js';
 import {antipasComplete} from './antipas-record.js';
@@ -291,7 +291,24 @@ export function availableAreas(state) {
   return next ? [next,...revisits] : revisits;
 }
 
-export function startChurch(state, church, random = Math.random) {
+// Resource caps travel with the active church. Keep a ledger so loading or
+// restoring a checkpoint can reconcile them without granting the bonuses again.
+function setScriptureLoadout(state,ids,run=state.run){
+  if(ids===undefined)delete run.scriptureLoadout;
+  else run.scriptureLoadout=scriptureSelection(state,ids);
+  const {maxHp,maxMana}=scriptureBonuses({...state,run});
+  const health=maxHp-clampInt(run.scriptureHealth,0,1000);
+  const mana=maxMana-clampInt(run.scriptureMana,0,1000);
+  if(health){
+    run.maxHp=Math.max(1,run.maxHp+health);
+    if(run.hp>0)run.hp=Math.min(run.maxHp,Math.max(1,run.hp+health));
+  }
+  if(mana&&Number.isFinite(run.mana))run.mana=Math.max(0,run.mana+mana);
+  if(maxHp)run.scriptureHealth=maxHp;else delete run.scriptureHealth;
+  if(maxMana)run.scriptureMana=maxMana;else delete run.scriptureMana;
+}
+
+export function startChurch(state, church, random = Math.random, scriptureLoadout) {
   const run = state.run;
   if (!availableAreas(state).includes(church)) return false;
   const seed=Math.floor(random()*0x100000000)>>>0;
@@ -300,6 +317,8 @@ export function startChurch(state, church, random = Math.random) {
   run.map=makeMap(run.clearedChurches.length,seed===run.lastChurchSeed?(seed+1)>>>0:seed);
   if(church==='pergamum'&&!antipasComplete(state))initializeAntipas(run.map);
   run.phase = 'map';
+  setScriptureLoadout(state,scriptureLoadout??[]);
+  if(scriptureLoadout!==undefined)state.scripturePreference=[...run.scriptureLoadout];
   return true;
 }
 
@@ -307,6 +326,7 @@ export function abandonChurch(state){
   const run=state.run;
   if(!run.map||!run.entryLoadout)return false;
   state.run={...run.entryLoadout,mounted:false,celestialSaddle:ownsSaddle(run.entryLoadout),lastChurchSeed:run.map.seed,church:null,map:null,phase:'hub',visitingVillage:false};
+  setScriptureLoadout(state);
   return true;
 }
 
@@ -392,7 +412,7 @@ export function clearRoom(state, remainingHp, outcome) {
   if (run.phase !== 'combat' || !Number.isFinite(remainingHp) || remainingHp <= 0) return false;
   const room = currentRoom(run);
   if (room.kind==='antipasTrial'&&outcome?.rescuedGroups!==antipasEvacuationGoal) return false;
-  const heal = state.promises.includes('manna') ? 3 : 0;
+  const heal = (state.promises.includes('manna') ? 3 : 0) + scriptureBonuses(state).roomHeal;
   run.hp = Math.min(run.maxHp, Math.ceil(remainingHp) + heal);
   room.cleared = true;
   run.map.checkpoint = room.id;
@@ -451,6 +471,7 @@ export function claimPromise(state, id) {
   if(firstClear)run.clearedChurches.push(area);
   if(!isChurch)run.clearedFinals.push(area);
   if(firstClear && run.clearedChurches.length===3)run.thirdBellPending=true;
+  setScriptureLoadout(state);
   run.church = null;
   run.map = null;
   run.visitingVillage = false;
@@ -500,6 +521,7 @@ export function die(state) {
   if (!['combat','map','reward'].includes(run.phase)) return 0;
   state.deaths=(state.deaths||0)+1;
   run.hp = 0;
+  setScriptureLoadout(state);
   bankJourney(state,run.battleWins+2*run.clearedChurches.length);
   run.phase = 'defeat';
   return run.earnedTalents;
@@ -582,6 +604,7 @@ export function normalizeState(raw) {
   state.upgradeLevel=clampInt(state.upgradeLevel,0,1000);
   state.promises=[...new Set(raw.promises.filter(id=>allGifts.has(id)))];
   state.scriptureChapters=scriptureChapterIds(raw.scriptureChapters);
+  state.scripturePreference=preferredScriptures(state);
   state.readLetters=[...new Set((Array.isArray(raw.readLetters)?raw.readLetters:[]).filter(id=>CHURCH_IDS.includes(id)))];
   state.bossIntroductions=[...new Set((Array.isArray(raw.bossIntroductions)?raw.bossIntroductions:[]).filter(id=>Object.hasOwn(CAMPAIGN,id)))];
   const trophyIds=new Set(trophyCatalog({}).map(entry=>entry.id));
@@ -618,6 +641,7 @@ export function normalizeState(raw) {
   }
   if (['map','reward','combat'].includes(run.phase)) {
     if (!Object.hasOwn(CAMPAIGN,run.church) || !validMap(run.map,run.church)) return null;
+    setScriptureLoadout(state,Array.isArray(old.scriptureLoadout)?old.scriptureLoadout:state.scriptureChapters);
     run.map={...run.map,checkpoint:run.map.checkpoint??0,rooms:run.map.rooms.map(q=>{
       const at=q.id===antipasId?antipasPosition(run.map.antipas):{x:q.id%4,y:Math.floor(q.id/4)};
       const room={...q,...at};
@@ -643,10 +667,11 @@ export function normalizeState(raw) {
     if(!record(run.entryLoadout)){
       run.entryLoadout=JSON.parse(JSON.stringify({...run,entryLoadout:undefined,map:null,church:null,phase:'hub'}));
     }else run.entryLoadout={...run.entryLoadout,celestialSaddle:ownsSaddle(run.entryLoadout)};
-  } else {run.church=null;run.map=null;delete run.entryLoadout;}
+  } else {run.church=null;run.map=null;delete run.entryLoadout;setScriptureLoadout(state);}
   run.pilgrimBuild=old.pilgrimBuild;
   applyBuildHealth(run,state.pilgrim?.gender);
   if(run.entryLoadout){
+    setScriptureLoadout(state,undefined,run.entryLoadout);
     run.entryLoadout.pilgrimBuild=old.entryLoadout?.pilgrimBuild;
     applyBuildHealth(run.entryLoadout,state.pilgrim?.gender);
   }

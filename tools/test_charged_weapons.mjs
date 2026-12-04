@@ -142,4 +142,71 @@ for(const weapon of ['sword','greatsword']){
   assert.equal(foes[1].hp<hp,weapon==='sword','the charged sword sweeps across a wider arc');
 }
 
+const chargeScripture={scriptureChargeDamage:.12},bossScripture={scriptureBossDamage:.15};
+const matchesScale=(actual,base,factor)=>assert(Math.abs(actual-base*factor)<=1.1,`${actual} differs from ${base} × ${factor}`);
+function weaponHit(weapon,level,power={},kind='normal',mounted=false){
+  const reach=weapon==='wand'&&level<2?1.40:['sword','greatsword'].includes(weapon)?1.85:4.3;
+  const hero={attackBonus:125,mountUnlocked:mounted,mountCharge:100,...power};
+  const {fight,hits,foes}=setup(weapon,[[0,reach]],{kind,hero});
+  if(mounted)assert(fight.activateMount());
+  if(kind==='elite'){foes[0].title='지도에 표시되는 정예';foes[0].wrath=true}
+  release(fight,level);tick(fight,54);
+  return hits.find(hit=>hit.kind==='weapon').damage;
+}
+
+for(const weapon of ['sword','greatsword','bow','scales','wand']){
+  assert.equal(weaponHit(weapon,0,chargeScripture),weaponHit(weapon,0));
+  matchesScale(weaponHit(weapon,3,chargeScripture),weaponHit(weapon,3),1.12);
+}
+matchesScale(weaponHit('bow',3,chargeScripture,'normal',true),weaponHit('bow',3,{},'normal',true),1.12);
+for(const kind of ['normal','elite'])assert.equal(weaponHit('bow',3,bossScripture,kind),weaponHit('bow',3,{},kind));
+matchesScale(weaponHit('bow',3,{...chargeScripture,...bossScripture},'boss'),weaponHit('bow',3,{},'boss'),1.12*1.15);
+
+function midbossHit(power){
+  const {fight,hits,hero}=setup('bow',[],{kind:'mid',hero:{attackBonus:125,...power}});
+  for(let wave=1;wave<3;wave++){
+    assert.equal(fight.hud().wave,wave);
+    for(const foe of fight.actors)if(!foe.ally&&foe!==hero)foe.hp=0;
+    tick(fight,65);
+  }
+  const warden=fight.actors.find(foe=>foe.boss);
+  assert.equal(warden.role,'warden');
+  for(const foe of fight.actors)if(foe!==hero)Object.assign(foe,{x:foe===warden?0:28,z:4.3,anchor:true,ward:false});
+  release(fight,0);tick(fight,22);
+  return hits.find(hit=>hit.kind==='weapon').damage;
+}
+matchesScale(midbossHit(bossScripture),midbossHit({}),1.15);
+
+function wandImpact(power){
+  const {fight,hits}=setup('wand',[[0,5.5],[1.55,5.5]],{hero:{attackBonus:125,...power}});
+  release(fight,3);tick(fight,14);
+  for(const ally of fight.actors.filter(a=>a.ally))ally.ready=60;
+  tick(fight,46);
+  return hits.find(hit=>hit.kind==='skill'&&hit.x===1.55).damage;
+}
+matchesScale(wandImpact(chargeScripture),wandImpact({}),1.12);
+
+function chargedWater(power){
+  const room={...arena,surfaces:[{type:'water',x:.8,z:5.6,r:1.40}]};
+  const {fight,foes}=setup('scales',[[0,5.5],[1.75,5.9]],{room,hero:power});
+  release(fight,2);tick(fight,39);
+  return hp-foes[1].hp;
+}
+assert.equal(chargedWater(chargeScripture),Math.round(7.6*1.12));
+assert.equal(chargedWater({}),Math.round(7.6));
+
+function relicEcho(power){
+  const {fight,hits}=setup('wand',[[0,1.4],[0,2.52]],{kind:'boss',hero:{items:['echo'],attackBonus:125,...power}});
+  release(fight,0);tick(fight,12);
+  for(const ally of fight.actors.filter(a=>a.ally))ally.ready=60;
+  tick(fight,37);
+  const first=hits.filter(hit=>hit.z===1.4).map(hit=>hit.damage);
+  const neighbor=hits.filter(hit=>hit.z===2.52).map(hit=>hit.damage);
+  assert.equal(first.length,2);assert.equal(neighbor.length,1);
+  return {first,neighbor};
+}
+const ordinaryEcho=relicEcho({}),scriptureEcho=relicEcho(bossScripture);
+assert.deepEqual(scriptureEcho.neighbor,ordinaryEcho.neighbor,'boss damage never propagates to a regular foe by echo');
+for(let i=0;i<2;i++)matchesScale(scriptureEcho.first[i],ordinaryEcho.first[i],1.15);
+
 console.log('Weapon charge shapes, mounts, bolt impacts, reactions and wand summon visuals passed.');
