@@ -132,7 +132,7 @@ for(const weapon of ['sword','greatsword']){
   function charged(count){
     const {sim,hero}=fight(build(weapon,'watchman',count),'normal');
     const [target]=targets(sim,hero,[weapon==='sword'?4.55:5.15]);
-    sim.attackDown();tick(sim,68);sim.attackUp();tick(sim,20);
+    assert(sim.restoreAttackCharge({weapon,strike:3,progress:0}));tick(sim,68);sim.attackUp();tick(sim,20);
     return {target,hero,sim};
   }
   assert.equal(charged(0).target.hp,500);
@@ -140,7 +140,7 @@ for(const weapon of ['sword','greatsword']){
   assert(target.hp<500,weapon+' extended hit');assert(hero.aegisUntil>sim.elapsed);
   const firstWard=hero.aegisUntil;
   Object.assign(target,{x:hero.x,z:hero.z+2,vx:0,vz:0});
-  sim.attackDown();tick(sim,21);sim.attackUp();tick(sim,20);
+  assert(sim.restoreAttackCharge({weapon,strike:3,progress:0}));tick(sim,21);sim.attackUp();tick(sim,20);
   assert.equal(hero.aegisUntil,firstWard,'ward has a 3s lockout');
 }
 

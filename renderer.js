@@ -55,7 +55,7 @@ function frustum(bottom,top,sides){
   let v=[];for(let i=0;i<sides;i++){const a=i*2*Math.PI/sides,b=(i+1)*2*Math.PI/sides,p=[Math.sin(a)*bottom,-.5,Math.cos(a)*bottom],q=[Math.sin(b)*bottom,-.5,Math.cos(b)*bottom],r=[Math.sin(b)*top,.5,Math.cos(b)*top],s=[Math.sin(a)*top,.5,Math.cos(a)*top];v.push(p,q,r,p,r,s,[0,.5,0],s,r,[0,-.5,0],q,p)}
   if(primitives.size<512)primitives.set(key,v);return v
 }
-// Each vertex uploads position, packed RGB, packed normal + finish and
+// Each vertex uploads position, packed RGB + actor transition, packed normal + finish and
 // a pair of signed short coordinates in undeformed mesh space.
 const stride=6;
 const surfaces={cloth:1,metal:2,leather:3,skin:4,stone:5,hair:6,faceDetail:7,earth:8};
@@ -88,7 +88,7 @@ class Builder{
     this.m=new Float64Array(identity);this.stack=[this.m];this.depth=0;this.n=0;
     this.a=new Float32Array(16384);this.bytes=new Uint32Array(this.a.buffer);
     this.shadows=[];this.silhouettes=[];this.inkRanges=[];this.inkStart=null;this.illustration=0;
-    this.indexing=false;this.indexCount=0;this.indices=null;this.combatOccluder=0;
+    this.indexing=false;this.indexCount=0;this.indices=null;this.combatOccluder=0;this.actorFade=0;
   }
   reserve(need){
     if(need<=this.a.length)return;
@@ -106,10 +106,15 @@ class Builder{
   get drawCount(){return this.indexing?this.indexCount:this.n/stride}
   reset(indexing=false){
     this.n=0;this.depth=0;this.m=this.stack[0];this.m.set(identity);this.shadows.length=0;
-    this.inkRanges.length=0;this.inkStart=null;this.silhouettes.length=0;this.illustration=0;this.combatOccluder=0;
+    this.inkRanges.length=0;this.inkStart=null;this.silhouettes.length=0;this.illustration=0;this.combatOccluder=0;this.actorFade=0;
     this.indexing=indexing;this.indexCount=0;
   }
   markCombatOccluder(active){this.combatOccluder=active?combatOccluderFlag:0;}
+  actorTransition(kind,progress,draw){
+    const previous=this.actorFade,p=Math.max(0,Math.min(1,progress));
+    this.actorFade=(kind==='purify'?128+Math.round(127*p):1+Math.round(126*p))<<24;
+    try{return draw()}finally{this.actorFade=previous;}
+  }
   silhouette(player,draw){
     const start=this.drawCount;draw();
     this.silhouettes.push({start,n:this.drawCount-start,player});
@@ -169,7 +174,7 @@ class Builder{
   }
   emit(p,x,y,z,sx,sy,sz,color){
     this.reserve(this.n+p.length*stride);
-    const m=this.m,col=packedColor(...rgb(color)),a=this.a;
+    const m=this.m,col=packedColor(...rgb(color))|this.actorFade,a=this.a;
     if(this.indexing){
       const first=this.n/stride;
       const end=this.indexCount+p.length;
@@ -198,7 +203,7 @@ class Builder{
   mesh(positions,normals,indices,color,material='cloth',restPositions=positions){
     this.reserve(this.n+(this.indexing?positions.length/3:indices.length)*stride);
     const m=this.m,vertexPaint=color instanceof Uint32Array;
-    const col=vertexPaint?0:packedColor(...rgb(color)),surface=surfaces[material]||1;
+    const col=vertexPaint?0:packedColor(...rgb(color)),surface=surfaces[material]||1,fade=this.actorFade;
     const coordinates=surface<=surfaces.leather?packedCoordinates(restPositions):null;
     const finish=surface|this.illustration|this.combatOccluder;
     // Cofactor columns transform perpendiculars correctly through nested
@@ -220,7 +225,7 @@ class Builder{
       vertices[start]=m[0]*x+m[3]*y+m[6]*z+m[9];
       vertices[start+1]=m[1]*x+m[4]*y+m[7]*z+m[10];
       vertices[start+2]=m[2]*x+m[5]*y+m[8]*z+m[11];
-      bytes[start+3]=vertexPaint?color[j]:col;
+      bytes[start+3]=(vertexPaint?color[j]:col)|fade;
       bytes[start+4]=packedNormal(sign*(cx[0]*nx+cy[0]*ny+cz[0]*nz),sign*(cx[1]*nx+cy[1]*ny+cz[1]*nz),
         sign*(cx[2]*nx+cy[2]*ny+cz[2]*nz),finish);
       bytes[start+5]=coordinates?coordinates[j]:0;
@@ -467,23 +472,25 @@ function createStoneSurface(gl){
 export function createRenderer(canvas){
   const gl=canvas.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'});if(!gl)throw Error('3D 그래픽을 시작하지 못했습니다. WebGL을 지원하는 브라우저에서 열어 주세요.');
   const program=gl.createProgram();
-  for(const [type,source] of [[gl.VERTEX_SHADER,`attribute vec3 aPos,aColor;
-attribute vec4 aNormal;
+  for(const [type,source] of [[gl.VERTEX_SHADER,`attribute vec3 aPos;
+attribute vec4 aColor,aNormal;
 attribute vec2 aGrain;
 uniform mat4 view;
 uniform float inkWidth;
 varying vec3 color,world;
 varying vec4 surface;
 varying vec2 ndc,grainUV;
+varying float actorFade;
 void main(){
   float packedFinish=mod(floor(aNormal.w*127.+.5),${combatOccluderFlag}.);
   bool paintedActor=packedFinish>${illustrationFlag-.5};
   bool paintedSkin=abs(packedFinish-${illustrationFlag+surfaces.skin}.)<.5;
   float outline=inkWidth*(paintedSkin?.49:paintedActor?.72:1.);
   gl_Position=view*vec4(aPos+aNormal.xyz*outline,1.);
-  ndc=gl_Position.xy;color=aColor;world=aPos;surface=aNormal;grainUV=aGrain/4096.;
+  ndc=gl_Position.xy;color=aColor.rgb;actorFade=aColor.a;world=aPos;surface=aNormal;grainUV=aGrain/4096.;
 }`],[gl.FRAGMENT_SHADER,`precision highp float;
 varying vec3 color,world; varying vec4 surface; varying vec2 ndc,grainUV;
+varying float actorFade;
 uniform float material,setting,seconds,pavement,outdoor;
 uniform sampler2D stoneSurface,costumeSurface;
 uniform bool stoneReady;
@@ -529,6 +536,18 @@ void main(){
     vec3 gn=surface.xyz*inversesqrt(max(.0001,dot(surface.xyz,surface.xyz)));
     float rim=1.-clamp(dot(gn,eye),0.,1.);
     gl_FragColor=vec4(ghostTint*ghostAlpha*glowScale*(.07+.16*rim+.72*rim*rim*rim),1.);return;
+  }
+  float phaseByte=floor(actorFade*255.+.5), phase=0., edge=0.;
+  bool purifying=phaseByte>=128.;
+  if(phaseByte>0.){
+    // The break-up stays on the world geometry. A little screen dither keeps
+    // the edge legible even when a whole costume is only a handful of pixels.
+    phase=purifying?(phaseByte-128.)/127.:(phaseByte-1.)/126.;
+    float grit=.76*noise(world.xz*8.+vec2(world.y*7.9,-world.y*4.3))+.24*hash(floor(gl_FragCoord.xy));
+    float height=clamp(world.y*.15,0.,.24);
+    float veil=purifying?1.10-phase*1.43+height:phase*1.37-height;
+    if(grit>veil)discard;
+    edge=1.-smoothstep(.012,.133,veil-grit);
   }
   if(material>6.5){gl_FragColor=vec4(.93,.61,.41,.22);return;}
   if(material>5.5){gl_FragColor=vec4(.48,.80,.86,.26);return;}
@@ -749,6 +768,15 @@ void main(){
   float falloff=dot(ndc*vec2(.77,.9),ndc*vec2(.77,.9));
   c*=1.-mix(.19,.10,outdoor)*smoothstep(.19,1.14,falloff);
   c+=vec3(.011,.013,.021);
+  if(phaseByte>0.){
+    if(purifying){
+      float light=smoothstep(.015,.37,phase);
+      c=mix(c,vec3(.96,.78,.49),light*.86)+vec3(.54,.44,.23)*edge;
+    }else{
+      float emerging=smoothstep(.08,.86,phase);
+      c=mix(vec3(.036,.026,.060)+color*.13,c,emerging)+vec3(.145,.084,.253)*edge*(1.-emerging);
+    }
+  }
   // Retain color in the brightest areas instead of clipping whole channels.
   vec3 excess=max(vec3(0.),c-.86);
   c=min(c,.86)+.14*excess/(.14+excess);
@@ -814,7 +842,7 @@ void main(){
     const bytes=stride*4;
     gl.bindBuffer(gl.ARRAY_BUFFER,buf);
     gl.vertexAttribPointer(pos,3,gl.FLOAT,false,bytes,0);
-    gl.vertexAttribPointer(col,3,gl.UNSIGNED_BYTE,true,bytes,12);
+    gl.vertexAttribPointer(col,4,gl.UNSIGNED_BYTE,true,bytes,12);
     gl.vertexAttribPointer(normal,4,gl.BYTE,true,bytes,16);
     gl.vertexAttribPointer(grain,2,gl.SHORT,false,bytes,20);
   }

@@ -17,10 +17,162 @@ function setup(weapon,points=[],{kind='normal',room=arena,hero={}}={}){
 }
 
 function release(fight,level){
-  fight.attackDown();
+  const {chargeStrike}=fight.hud();
+  if(level&&chargeStrike)assert(fight.restoreAttackCharge({weapon:fight.actors[0].weapon,strike:chargeStrike,progress:0}));
+  else assert(fight.attackDown());
   tick(fight,[0,21,45,68][level]);
   assert.equal(fight.hud().charge,level);
   fight.attackUp();
+}
+
+function chargeRoom(weapon='sword',stats={}){
+  const hero={x:0,z:0,weapon,...stats},cues=[];
+  const fight=createFight({hero,room:arena,onCue:cue=>cues.push(cue)});
+  return {hero,fight,cues};
+}
+
+function prepareWithTaps(fight){
+  const {chargeStrike}=fight.hud();
+  for(let i=1;i<chargeStrike;i++){
+    assert(fight.attackDown());fight.attackUp();tick(fight,29);
+  }
+  if(chargeStrike)assert.equal(fight.hud().nextStrike,chargeStrike);
+}
+
+for(const [weapon,mounted] of [['sword',false],['greatsword',false],['greatsword',true],['wand',false],['wand',true]]){
+  const {hero,fight,cues}=chargeRoom(weapon,{mountUnlocked:mounted,mountCharge:100});
+  if(mounted)assert(fight.activateMount());
+  const attacks=()=>cues.filter(cue=>cue.self&&['swing','slash'].includes(cue.kind));
+  const required=weapon==='wand'?2:3;
+  assert.equal(fight.hud().chargeStrike,required);
+  for(let strike=1;strike<required;strike++){
+    assert.equal(fight.hud().nextStrike,strike);
+    assert(fight.attackDown());tick(fight,75);
+    assert.equal(fight.hud().charge,0);
+    assert(!fight.hud().charging);
+    assert.equal(attacks().length,strike-1);
+    fight.attackUp();fight.attackUp();tick(fight,29);
+    assert.equal(hero.combo,strike);
+    assert.equal(hero.strikeCharge,0);
+    assert.equal(attacks().length,strike,'an ineligible hold releases exactly one normal attack');
+  }
+  assert(!cues.some(cue=>cue.kind==='charge'));
+  assert(fight.attackDown());tick(fight,75);
+  assert(fight.hud().charging);
+  assert.equal(fight.hud().charge,3);
+  assert.equal(fight.hud().nextStrike,required,'a prepared charge holds its combo slot beyond the combo timeout');
+  fight.attackUp();tick(fight,13);
+  assert.equal(hero.combo,required);
+  assert.equal(hero.strikeCharge,3);
+  assert.equal(fight.hud().nextStrike,1);
+  assert.equal(attacks().length,required);
+}
+
+for(const weapon of ['bow','scales']){
+  const {fight}=chargeRoom(weapon);
+  assert.equal(fight.hud().chargeStrike,0);
+  assert(fight.attackDown());tick(fight,68);
+  assert.equal(fight.hud().charge,3,'a ranged first attack can charge immediately');
+  fight.cancelAttack();
+  if(weapon==='scales'){
+    assert(fight.attackDown());fight.attackUp();tick(fight,24);
+    assert.equal(fight.hud().nextStrike,2);
+    assert(fight.attackDown());tick(fight,22);
+    assert.equal(fight.hud().charge,1,'a later scales hit can also charge');
+  }
+}
+
+for(const [weapon,sprint] of [['sword',false],['bow',true],['wand',false]]){
+  function travel(held){
+    const {hero,fight}=chargeRoom(weapon);
+    prepareWithTaps(fight);
+    fight.move(0,1);
+    if(held)assert(fight.attackDown());
+    if(sprint)fight.mobilityDown();
+    tick(fight,78);
+    if(held)assert.equal(fight.hud().charge,3);
+    return hero.z;
+  }
+  assert.equal(travel(true),travel(false),weapon+' moves at full speed while charging');
+}
+
+for(const [weapon,strike] of [['sword',3],['greatsword',3],['wand',2]]){
+  const before=chargeRoom(weapon);
+  prepareWithTaps(before.fight);
+  before.fight.move(1,0);
+  assert(before.fight.attackDown());
+  tick(before.fight,45);
+  assert.equal(before.fight.hud().charge,2);
+  const partial=before.hero.charge;
+  const carry=before.fight.takeAttackCharge();
+  assert.deepEqual(carry,{weapon,strike,progress:partial});
+  assert.equal(before.fight.takeAttackCharge(),null);
+  assert.equal(before.hero.charge,0);
+  const beforeAttacks=before.cues.filter(cue=>['swing','slash'].includes(cue.kind)).length;
+  before.fight.attackUp();tick(before.fight,20);
+  assert.equal(before.cues.filter(cue=>['swing','slash'].includes(cue.kind)).length,beforeAttacks,
+    'leaving a room does not release the old attack');
+
+  const after=chargeRoom(weapon);
+  tick(after.fight,19);
+  assert(after.fight.restoreAttackCharge(carry));
+  assert.equal(after.fight.hud().nextStrike,strike);
+  assert.equal(after.hero.charge,partial);
+  assert.equal(after.fight.hud().charge,2);
+  assert(!after.fight.attackDown(),'a duplicate input cannot restart the transferred hold');
+  after.fight.move(0,1);tick(after.fight,34);
+  assert(after.hero.z>3);
+  assert.equal(after.fight.hud().charge,3);
+  assert.deepEqual(after.cues.filter(cue=>cue.kind==='charge').map(cue=>cue.strength),[1],
+    'the next tier rings once without replaying the tiers from the previous room');
+  assert.equal(after.fight.fx.length,0,'continued holding on arrival does not attack');
+
+  const ready=after.fight.takeAttackCharge(),arrival=chargeRoom(weapon);
+  assert.deepEqual(ready,{weapon,strike,progress:1});
+  tick(arrival.fight,13);
+  assert(arrival.fight.restoreAttackCharge(ready));
+  assert.equal(arrival.fight.hud().charge,3);
+  arrival.fight.attackUp();arrival.fight.attackUp();tick(arrival.fight,16);
+  assert.equal(arrival.cues.filter(cue=>['swing','slash'].includes(cue.kind)).length,1);
+  assert.equal(arrival.hero.combo,strike);
+  const charged=arrival.fight.fx.find(fx=>fx.weapon===weapon&&fx.charge===3);
+  assert(charged);
+  if(weapon!=='wand')assert.equal(charged.combo,3);
+}
+
+{
+  const before=chargeRoom();
+  prepareWithTaps(before.fight);
+  assert(before.fight.attackDown());
+  const fresh=before.fight.takeAttackCharge();
+  assert.deepEqual(fresh,{weapon:'sword',strike:3,progress:0},'the start of an eligible hold can also cross a door');
+  const next=chargeRoom();
+  for(const invalid of [null,undefined,{...fresh,progress:-.1},{...fresh,progress:1.1},{...fresh,progress:NaN},
+    {...fresh,strike:1},{...fresh,weapon:'wand'},{...fresh,progress:null}])assert(!next.fight.restoreAttackCharge(invalid));
+  assert(next.fight.restoreAttackCharge(fresh));
+  assert.equal(next.fight.hud().charge,0);
+  next.fight.cancelInput();next.fight.attackUp();tick(next.fight,20);
+  assert.equal(next.fight.fx.length,0,'cancelled input cannot make a stray attack after the transition');
+}
+
+{
+  const before=chargeRoom();
+  assert(before.fight.attackDown());tick(before.fight,30);
+  const carried=before.fight.takeAttackCharge(),after=chargeRoom();
+  assert.deepEqual(carried,{weapon:'sword',strike:1,progress:null});
+  assert(after.fight.restoreAttackCharge(carried));tick(after.fight,90);
+  assert(!after.fight.hud().charging);
+  assert.equal(after.fight.hud().charge,0);
+  after.fight.attackUp();tick(after.fight,24);
+  assert.equal(after.hero.combo,1);
+  assert.equal(after.hero.strikeCharge,0);
+}
+
+for(const [weapon,damage] of [['sword',41],['greatsword',62]]){
+  const {fight,hits,hero}=setup(weapon,[[0,.75]]);
+  release(fight,3);tick(fight,24);
+  assert.equal(hero.combo,3);
+  assert.equal(hits.find(hit=>hit.charged).damage,damage,'the charged third uses its original power without the normal finisher bonus');
 }
 
 {

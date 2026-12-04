@@ -3,6 +3,7 @@ import {packColor, hexColor} from './sprite-batch.js';
 import {TAU, clamp, sat, splitmix, palettes, lightPalette, point, strokeShape, strikePhase, lightBladeSwing} from './fx-shape.js';
 import {emitUtility,drawUtility,drawUtilityCast,drawUtilityContact} from './utility-vfx.js';
 import {playerGroundColor, dangerGroundColor, drawPlayerRim, drawDangerRim} from './ground-cues.js';
+import {drawMonsterImpact} from './hit-vfx.js';
 // The light layer of combat: energy trails, magic circles, sparks, smoke and
 // flashes. Fight effects are read, never written; per-effect memory lives here.
 const rand = (a, b) => a + Math.random()*(b-a);
@@ -143,6 +144,7 @@ function begin(f) {
       break;
     }
     case 'impact': {
+      if(f.impactStyle)break;
       // Area skills strike many foes at once; later hits in the same frame stay quieter.
       const crowd = 1/(1 + .6*impacts++);
       const w = clamp(f.weight ?? .34), crit = !!f.critical, y = f.wall ? .45 : .95;
@@ -1060,8 +1062,17 @@ function drawHero(sb, hero, t, actors) {
 
 export function drawFxSprites(sb, fx, t = 0, hero, actors, inView) {
   drawFoes(sb, actors, t, inView);
+  let contactCount=0;
   for (const f of Array.isArray(fx) ? fx : []) {
     if (f.shot || !Number.isFinite(f.x) || !Number.isFinite(f.z)) continue;
+    if(f.type==='impact'&&f.impactStyle){
+      if(f.progress>=.79||inView&&!inView(f.x,f.z,1.65,f.height))continue;
+      const detail=contactCount<(budget>=.75?5:3);
+      if(contactCount<20||f.critical||f.impactStyle==='counter')
+        drawMonsterImpact(sb,f,detail,detail?1:.70);
+      contactCount++;
+      continue;
+    }
     drawOne(sb, f, t);
   }
   if (last !== null) drawShots(sb, last, inView);

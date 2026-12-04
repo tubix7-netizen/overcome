@@ -47,7 +47,7 @@ for(const sidestep of [false,true]){
   assert.equal(fight.hud().exposed,sidestep);
   // Identical static spacing and charge. Only the earned opening differs.
   hero.x=boss.x;hero.z=boss.z-2;hero.vx=hero.vz=boss.vx=boss.vz=0;
-  fight.cancelInput();fight.attackDown();
+  fight.cancelInput();assert(fight.restoreAttackCharge({weapon:hero.weapon,strike:3,progress:0}));
   for(let i=0;i<23;i++)tick(fight);
   fight.attackUp();
   const hit=until(fight,()=>hits.find(h=>h.who==='enemy'&&h.charged),'charged punish');

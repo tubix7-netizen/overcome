@@ -18,7 +18,7 @@ function arena(a,b,link){
   const trigger={
     gravity(){assert(sim.useSkill(1));tick(25);},
     rift(){const prior=pos(hero);sim.move(0,1);sim.mobilityDown();sim.mobilityUp();tick(15);sim.move(0,0);assert(Math.hypot(hero.x-prior.x,hero.z-prior.z)>.4);},
-    stars(){sim.attackDown();tick(72);sim.attackUp();tick(21);},
+    stars(){assert(sim.restoreAttackCharge({weapon:'sword',strike:3,progress:0}));tick(72);sim.attackUp();tick(21);},
     reprisal(){
       const n=signals.filter(c=>c.kind==='parry').length;
       for(let i=0;i<2400;i++){

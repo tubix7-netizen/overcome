@@ -27,10 +27,11 @@ function flatLine(g,x,z,tx,tz,y,thick,col){
   quad(g,[x+nx,y,z+nz],[tx+nx,y,tz+nz],[tx-nx,y,tz-nz],[x-nx,y,z-nz],col);
 }
 const shadowSizes={dragon:1.28,serpent:1.07,sin:.80,congregation:.83,fallen_angel:.65,eighth_king:.63,ten_kings:.72,familiar:.19,harlot:.53,jezebel:.52,warden:.63,balak:.55,nicolas:.55,balaam:.55,shade:.46};
-export function shadow(g,a){
+export function shadow(g,a,opacity=1){
+  if(opacity<=0)return;
   const r=(a.mounted?.53:shadowSizes[a.role]||.38)*(a.modelScale||1);
   const depth=r*(a.mounted?2.6:a.role==='shade'?1.48:.86);
-  if(g.contactShadow)g.contactShadow(a.x||0,a.z||0,r*1.46,depth*1.22,a.angle||0,.52);
+  if(g.contactShadow)g.contactShadow(a.x||0,a.z||0,r*1.46,depth*1.22,a.angle||0,.52*opacity);
   else{
     g.push();g.translate(a.x||0,.082,a.z||0);g.rotateY(a.angle||0);
     g.scale(r,.018,depth);g.taper(0,0,0,1,1,.12,'#363b3f',12);g.pop();

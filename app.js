@@ -16,6 +16,7 @@ import {fieldEnemies} from './field-enemies.js';
 import {drawFx,drawTelegraphs,drawUrgentTelegraphs,combatLights,shadow,drawLoot,paintMap,mapDestination,stepFx,drawFxSprites,screenFlash,resetFx,resetCombatLights,captureBladePose} from './effects.js';
 import {stepAfterimages,drawAfterimages,resetAfterimages} from './afterimage.js';
 import {stepWorldFx,drawWorldSprites,drawHazardCues} from './world-vfx.js';
+import {enemyLifecycle,drawEnemyLifecycleSprites} from './enemy-lifecycle.js';
 import {introLength,renderIntro} from './cinema.js?v=living-courts1';
 import {bellLength,renderThirdBell} from './third-bell.js';
 import {endingLength,renderEnding} from './ending.js?v=krv1961';
@@ -91,7 +92,7 @@ let renderLevel=0,slowRender=0,fastRender=0;
 const goldFlights=new Map();
 let coins=[],collectBursts=[],pendingPickup=null,pickupQueue=[],fieldChanged=false;
 let trial=null;
-let interactionPress=null,bridgeMapOpened=false;
+let interactionPress=null,bridgeMapOpened=false,attackOwner=null,passageCharge=null;
 const keys=new Set(),held=new Map();let joy=[0,0],joyAnchor=null,joyWidth=0;
 const r=()=>s.run, here=()=>r().map?.rooms.find(q=>q.id===r().map.current);
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -149,7 +150,7 @@ function resetStick(){
   $('stick').style.transform='translate(-50%,-50%)';
 }
 function resetInput(){
-  keys.clear();resetStick();interactionPress=null;
+  keys.clear();resetStick();interactionPress=attackOwner=passageCharge=null;
   const captures=[...held];held.clear();
   for(const [id,pointer] of captures){
     const element=$(id);
@@ -259,7 +260,7 @@ function guide(ret){
   notes.append(movement);
   for(const [heading,copy] of [
     ['이동과 대시','왼쪽 화면을 누르고 밀어 이동하세요. 이동기 버튼을 짧게 누르면 대시하고 길게 누르면 달립니다. 날아오는 탄환을 향해 대시하면 되받을 수 있습니다.'],
-    ['기본 공격과 고유기','공격 버튼을 짧게 누르면 베고, 길게 눌렀다 놓으면 3단계까지 모아칩니다. 회복 동작이 끝나기 직전에 다시 눌러 연계하세요. 고유기에 마나를 쓰고, 명중과 되받아치기로 회복합니다.'],
+    ['기본 공격과 모아치기','짧게 눌러 연계를 잇고, 검·큰 칼은 3타, 재앙(완드)은 2타, 활·저울은 첫 타부터 길게 눌러 모아치세요. 모으면서 걸을 수 있고, 문을 넘어도 충전이 이어집니다. 고유기에 쓴 마나는 명중과 되받아치기로 회복합니다.'],
     ['은사와 각성','새 여정의 첫 전투방을 정화하면 화염검 연타와 모아치기 반격 중 하나를 고릅니다. 어느 쪽을 골라도 빛살 참격이 열립니다. 에덴의 화염검은 화염검 연타를 고르거나 봉인의 수호자를 쓰러뜨려 해금합니다. 이후 레벨업하거나 중간보스 이상을 쓰러뜨리면 은사 카드를 고릅니다. 전투 각성은 대시·유틸기·최대 모아치기·정확한 회피에 새로운 동작을 더합니다.'],
     ['원소 반응','서리에 언 적을 번개로 치면 깨뜨림(피해 60% 증가), 불로 녹이면 녹아내림(잠시 약점 노출)이 일어납니다. 불에 그을린 적이 쓰러지면 불길이 이웃에게 번집니다.'],
     ['빌드와 파밍','브살렐의 공방에서 전설 장비를 분해하면 그 능력이 추출됩니다. 추출한 능력은 정금 6개로 일반·희귀·영웅 장비에 새길 수 있고, 옵션 하나는 정금으로 다시 재련할 수 있습니다. 보스마다 이름 붙은 전리품이 있으며 얻지 못할수록 다음 확률이 오릅니다. 환난 단계가 높을수록 희귀한 장비가 잘 나옵니다.'],
@@ -585,6 +586,7 @@ function scene(w,where,kind,pos,face=0,training=false){
   cam={x:hero.x,y:.95,z:hero.z,size:fieldSize(world.kind,game.clientWidth/Math.max(1,game.clientHeight))};lastHud=0;impactPause=0;kick=0;shake=0;lastHitStop=-1;captionEnd=0;captionNext=null;
   damageFlash=0;heartbeatAge=Infinity;
   startCoins();
+  if(passageCharge)sim.restoreAttackCharge(passageCharge.charge);
   display('world');visible('caption',false);updateHUD();setupSigns();
 }
 function goVillage(firstArrival=false){
@@ -793,7 +795,17 @@ function josa(word,withFinal,without){
 }
 // The village speaks the name after the pilgrim returns from the mirror trial.
 function addressed(line){return s.pilgrim?.written?line.replace(/^“/,'“'+s.pilgrim.name+', '):line}
-function fade(fn){if(transitionAction)return;resetInput();transition=.32;transitionAction=fn}
+function fade(fn,carryAttack=false){
+  if(transitionAction)return;
+  const charge=carryAttack&&mode==='world'&&attackOwner!==null?sim?.takeAttackCharge()??null:null;
+  if(charge===null)resetInput();
+  else{
+    // Keep the physical attack and movement controls held until the new scene.
+    passageCharge={charge,released:false};
+    sim.mobilityUp();sim.cancelInput();
+  }
+  transition=.32;transitionAction=fn;
+}
 function through(d){
   if(practice||sim.locked||r().phase==='reward')return;
   if(place==='village'){
@@ -814,7 +826,7 @@ function through(d){
 function enterRoom(id){
   const old=here().id;recordBroken();rememberCombatResources();
   if(!visitRoom(s,id))return;
-  save();fade(()=>{loadRoom(old);sound('open')});
+  save();fade(()=>{loadRoom(old);sound('open')},true);
 }
 function witnessGate(destination){
   panel('버가모 · 요한계시록 2:13','증인의 피난처','안디바의 증언에서 영감을 받은 이야기입니다. 여덟 파도를 막고 세 무리가 오른쪽 출구로 대피할 길을 열어 주세요.',returnWorld,'witness');
@@ -1417,7 +1429,7 @@ function nextTrialRoom(){
   const floor=++trial.floor,church=Object.keys(CAMPAIGN)[(floor-1)%7];
   const kind=floor===10?'boss':floor%3===0?'elite':'normal';
   const w=makeWorld({kind,church,id:floor,neighbors:[],layoutSeed:Math.floor(Math.random()*0xffffffff)});
-  fade(()=>{scene(w,'training',kind,w.spawn,Math.PI,true);toast('인내의 시련 · '+floor+' / 10',1.4)});
+  fade(()=>{scene(w,'training',kind,w.spawn,Math.PI,true);toast('인내의 시련 · '+floor+' / 10',1.4)},true);
 }
 function basicTraining(){
   const w=makeWorld({kind:'normal',id:4,church:'ephesus',neighbors:[]});scene(w,'training','elite',w.spawn,Math.PI,true);firstGuide('practice');toast('수련 전투 · 여정의 생명과 기록은 보존됩니다.')
@@ -2019,6 +2031,12 @@ function updateHUD(){
   if(!fieldTip.hidden&&clock>=guideUntil)fieldTip.hidden=true;
   const h=sim.hud(),q=here();
   $('controls').classList.toggle('in-combat',sim.locked);
+  const chargeHint=$('attackChargeHint');
+  const canCharge=!h.chargeStrike||h.nextStrike===h.chargeStrike;
+  const chargeCopy=h.charging?'충전 중':canCharge?'길게 · 모아치기':'다음 '+h.nextStrike+'타 · '+h.chargeStrike+'타에 모으기';
+  chargeHint.hidden=place==='village'||!!bossShot||!h.nextStrike;
+  if(chargeHint.textContent!==chargeCopy)chargeHint.textContent=chargeCopy;
+  $('attack').classList.toggle('charge-ready',!chargeHint.hidden&&canCharge);
   $('area').textContent=place==='village'?'순례자의 마을':practice?(trial?'시련 '+trial.floor+'/10 · '+Math.ceil(trial.remaining)+'초':'수련장'):churchNames[r().church]+' · '+rooms[q?.kind];
   $('hpText').textContent=Math.ceil(h.hp)+' / '+h.maxHp;$('hpFill').style.width=Math.min(100,100*h.hp/h.maxHp)+'%';
   const mana=Math.floor(h.mana),maxMana=h.maxMana;
@@ -2180,6 +2198,11 @@ function updateActionHints(action=contextualAction(),loot=contextualPickup()){
   const name=action?actionName(action):'공격';
   const attack=$('attack'),pickupButton=$('pickup'),hint=$('actionHint');
   if(attack.hasAttribute('data-interaction')!==!!action)attack.toggleAttribute('data-interaction',!!action);
+  const describe=!action&&!$('attackChargeHint').hidden;
+  if(attack.hasAttribute('aria-describedby')!==describe){
+    if(describe)attack.setAttribute('aria-describedby','attackChargeHint');
+    else attack.removeAttribute('aria-describedby');
+  }
   if($('attackLabel').textContent!==name){$('attackLabel').textContent=name;attack.setAttribute('aria-label',name)}
   if(pickupButton.hidden===!!loot)pickupButton.hidden=!loot;
   hint.toggleAttribute('data-pickup',!!loot);
@@ -2208,12 +2231,16 @@ function pickupNearby(){
   startPickup(drop);updateActionHints();
 }
 function logic(dt){
-  if(!sim||transitionAction)return;
+  if(!sim||transitionAction||(passageCharge&&transition>0))return;
   if(bossShot>0){
     const was=bossShot;bossShot=Math.max(0,bossShot-dt);
     const {speaker,answer,answerReference,reaction}=confrontations[r().church];
     if(was>2.6&&bossShot<=2.6)announce(pilgrimName(s),'나는 들은 말씀을 지키겠다.',2.6,{heroSpeaking:true,hero:'resolved',other:reaction,partner:speaker});
-    if(!bossShot){announce('인자 같은 이',answer,2.6,{reference:answerReference});resetInput()}return
+    if(!bossShot){
+      announce('인자 같은 이',answer,2.6,{reference:answerReference});
+      if(!passageCharge)resetInput();
+    }
+    return;
   }
   if(trial){trial.remaining-=dt;if(trial.remaining<=0){trainingEnd('시련의 시간이 끝났습니다.');return}}
   if(impactPause>0){impactPause=Math.max(0,impactPause-dt);return}
@@ -2224,7 +2251,13 @@ function logic(dt){
     if(opening||draft){r().hp=hero.hp;graces();return}
   }
   const v=pendingPickup?[0,0]:inputVector();
-  sim.move(...v);sim.update(dt);if(!sim||mode!=='world'||transitionAction)return;
+  sim.move(...v);
+  if(passageCharge){
+    const {released}=passageCharge;
+    passageCharge=null;
+    if(released)sim.attackUp();
+  }
+  sim.update(dt);if(!sim||mode!=='world'||transitionAction)return;
   if(world.sideMission){
     const spilled=spillMissionWater(here(),world.sideMission,hero,sim.elapsed);
     if(spilled){save();setupSigns();toast(spilled,2.6)}
@@ -2320,18 +2353,26 @@ function redraw(dt){
     }
     for(const a of actors){
       if(a!==hero&&!g.inView(a.x,a.z,a.boss?7:3.5))continue;
-      shadow(g,a);
+      const life=enemyLifecycle(a,fightTime);
+      if(life?.visibility===0)continue;
+      shadow(g,a,life?.visibility??1);
       const detail=a.boss||a===hero&&renderLevel<2?undefined:fieldDetail;
       const church=a===hero?a.church:a.church||world.church;
       const modelDetail=a===hero&&!bossShot?'field':undefined;
       const figure=detail||modelDetail||church!==a.church?{...a,church,detail,modelDetail}:a;
-      if(a===hero||a.boss||a.title){
+      if(life){
+        g.actorTransition(life.kind,life.progress,()=>{
+          if(a.boss||a.title)g.silhouette(false,()=>drawModel(g,figure,clock));
+          else drawModel(g,figure,clock);
+        });
+      }
+      else if(a===hero||a.boss||a.title){
         const model=a===hero&&staged?{...figure,expression:bossShot>2.6?'alert':'resolved'}:figure;
         const capture=a===hero&&a.attackStage&&!a.skillPose&&(a.weapon==='sword'||a.weapon==='greatsword');
         g.silhouette(a===hero,()=>drawModel(g,capture?{...model,captureBlade:captureBladePose}:model,clock));
       }
       else drawModel(g,figure,clock);
-      if(a!==hero&&!a.ally)drawHealth(g,a,clock);
+      if(a!==hero&&!a.ally&&(!life||life.visibility>.64))drawHealth(g,a,clock);
     }
     for(const shard of shards){
       if(!g.inView(shard.x,shard.z,1,.24))continue;
@@ -2345,6 +2386,7 @@ function redraw(dt){
     {sprites:b=>{
       drawWorldSprites(b,world,clock,scene);
       drawFxSprites(b,effects,clock,hero,actors,scene.inView);
+      drawEnemyLifecycleSprites(b,actors,fightTime,scene.inView,fxQuality,hero.reducedMotion);
       drawTelegraphs(b,effects,clock,scene.inView,scene.locked);
       drawHazardCues(b,world,fightTime,scene.locked,scene.inView);
     },prioritySprites:scene.locked?b=>drawUrgentTelegraphs(b,effects,scene.inView):null,coverActors,
@@ -2528,37 +2570,44 @@ function moveStick(event){
   const [x,y]=joy.map(component=>component*joyWidth*.29);
   $('stick').style.transform=`translate(calc(-50% + ${x}px),calc(-50% + ${y}px))`;
 }
-function press(which){
-  if(mode!=='world'||!sim||bossShot>0||transitionAction||pendingPickup)return;
+function press(which,owner){
+  if(mode!=='world'||!sim||bossShot>0||transition>0||pendingPickup)return;
   sim.move(...inputVector());
   if(which==='attack'){
+    if(attackOwner!==null)return;
+    attackOwner=owner;
     interactionPress=contextualAction();
     if(interactionPress)performInteraction(interactionPress);
-    else sim.attackDown();
+    else if(!sim.attackDown())attackOwner=null;
   }else if(which==='mobility'){sim.mobilityDown();updateHUD()}
 }
-function release(which){
-  if(!sim||mode!=='world')return;
-  sim.move(...inputVector());
+function release(which,owner,completed=true){
   if(which==='attack'){
+    if(attackOwner!==owner)return;
+    attackOwner=null;
     const object=interactionPress;
     interactionPress=null;
-    if(!object)sim.attackUp();
-  }else if(which==='mobility')sim.mobilityUp();
+    if(!completed){
+      passageCharge=null;
+      sim?.cancelAttack();
+    }else if(passageCharge)passageCharge.released=true;
+    else if(sim&&mode==='world'&&!object){
+      sim.move(...inputVector());sim.attackUp();
+    }
+  }else if(sim&&mode==='world'){
+    sim.move(...inputVector());sim.mobilityUp();
+  }
 }
-const worldInput=()=>mode==='world'&&!bossShot&&!transitionAction&&!pendingPickup;
+const worldInput=()=>mode==='world'&&!bossShot&&!transition&&!pendingPickup;
 bindPointerControl($('joystickZone'),held,{
   enabled:worldInput,start:event=>{unlockSound();beginStick(event)},move:moveStick,end:resetStick
 });
 for(const id of ['attack','mobility']){
   bindPointerControl($(id),held,{
-    enabled:worldInput,start:()=>{unlockSound();press(id)},
-    end:(_event,completed)=>{
-      if(completed||id==='mobility')release(id);
-      else{interactionPress=null;sim?.cancelAttack()}
-    }
+    enabled:worldInput,start:event=>{unlockSound();press(id,event.pointerId)},
+    end:(event,completed)=>release(id,event.pointerId,completed)
   });
-  $(id).onclick=event=>{if(event.detail===0&&!held.has(id)&&worldInput()){press(id);release(id)}};
+  $(id).onclick=event=>{if(event.detail===0&&!held.has(id)&&worldInput()){press(id,id);release(id,id)}};
 }
 for(const [id,activate] of Object.entries({mapMini:largeMap,bag:inventory,pause})){
   $(id).onclick=()=>{if(mode==='world'){unlockSound();activate()}};
@@ -2574,6 +2623,7 @@ for(const [id,activate] of Object.entries(tapActions)){
   // Keyboard and assistive activation use click. Each touch, including a secondary one, uses its own pointer.
   button.onclick=event=>{if(event.detail===0&&!held.has(id)&&!button.disabled)activate()};
 }
+const attackKey=code=>code==='Space'||code==='KeyJ';
 document.addEventListener('keydown',e=>{
   if(e.code==='Escape'&&['film','arrival','ending','third-bell'].includes(mode)){e.preventDefault();skipStory();return}
   if(e.repeat&&e.code==='Escape')return;
@@ -2585,14 +2635,19 @@ document.addEventListener('keydown',e=>{
   if(mode!=='world')return;
   if(e.code==='Space'&&e.target.closest?.('button'))return;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyJ','KeyK','KeyB','KeyE','Escape','ShiftLeft'].includes(e.code))e.preventDefault();
-  if(keys.has(e.code))return;keys.add(e.code);
-  if(e.code==='Space'||e.code==='KeyJ')press('attack');
+  if(keys.has(e.code)||(e.repeat&&attackKey(e.code)))return;
+  keys.add(e.code);
+  if(attackKey(e.code))press('attack',e.code);
   if(e.code==='ShiftLeft'||e.code==='KeyK')press('mobility');
   if(e.code==='KeyE')pickupNearby();if(e.code==='KeyU')cast(0);if(e.code==='KeyL')cast(1);if(e.code==='KeyQ')potion();
   if(e.code==='KeyB')mountToggle();if(e.code==='KeyI')inventory();if(e.code==='KeyM')largeMap();
   if(e.code==='Escape')pause()
 });
-document.addEventListener('keyup',e=>{if(!keys.delete(e.code))return;if(e.code==='Space'||e.code==='KeyJ')release('attack');if(e.code==='ShiftLeft'||e.code==='KeyK')release('mobility')});
+document.addEventListener('keyup',e=>{
+  if(!keys.delete(e.code))return;
+  if(attackKey(e.code))release('attack',e.code);
+  if(e.code==='ShiftLeft'||e.code==='KeyK')release('mobility');
+});
 window.addEventListener('blur',()=>{if(mode==='world')pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='world')pause()});
 // Keep menu activation, keyboard focus and scrolling native. Only the held appearance is delegated.
 let menuPress=null;

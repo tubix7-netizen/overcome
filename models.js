@@ -1,5 +1,5 @@
 // Y is up and each character faces +Z at rest.
-import {drawAdventurer,drawMountedAdventurer,drawSpectralHound,drawStoneGuard,expressionPose} from './sculpt.js';
+import {drawAdventurer,drawMountedAdventurer,drawSpectralHound,drawStoneGuard,enemyFlinch,expressionPose} from './sculpt.js';
 import {drawResident, residentLooks} from './sculpt.js';
 import {linenRobe,drakeSkull,drakeHorn,drakeWing,drakeBody,drakeTail,drakeLimb,pilgrimHeads,
   pilgrimHair,pilgrimTiedHair,scholarFringe} from './visual-meshes.js';
@@ -325,6 +325,8 @@ function arms(g,p,a,s,step,t){
 function humanoid(g,a,t){
   const p=a.palette||styles[a.role]||styles.villager, role=a.role;
   const m=clamp(a.move), dash=clamp(a.dash), atk=clamp(a.attack), wind=clamp(a.windup);
+  const flinch=enemyFlinch(a);
+  const impactPitch=a.ally||a.peaceful?-.06*clamp(a.hit):flinch.depth*.36;
   const gait=Math.sin((a.phase||0)*TAU)*m, sway=Math.sin(t*2.1)*.011;
   const idle=.006*(1+Math.sin(t*2.5));
   const long=['john','radiant','elder','seer','nicolas','balaam'].includes(role);
@@ -334,7 +336,7 @@ function humanoid(g,a,t){
   if(caster&&role==='seer')g.translate(0,.095+Math.sin(t*2.3)*.044,0);
   g.translate(0,idle+Math.abs(gait)*.047-dash*.12,0);
   leg(g,p,-1,gait,heavy);leg(g,p,1,-gait,heavy);
-  node(g,0,.92,0,()=>{
+  node(g,flinch.side*.046,.92-flinch.weight*.036,flinch.depth*.05,()=>{
     g.translate(0,-.92,0);
     if(a.court)courtAttire(g,p,a.court,t,m+dash*.7);
     else robe(g,p,long,heavy);
@@ -389,9 +391,10 @@ function humanoid(g,a,t){
         g.taper(0,2.055,-.02,.209,.162,.10,p.cloak,8);
         kite(g,0,2.043,.193,.036,.058,p.trim);
       }
-    },role==='john'?.105:0,Math.sin(t*1.18)*.045*(1-m));
+    },(role==='john'?.105:0)+flinch.depth*.17,Math.sin(t*1.18)*.045*(1-m)-flinch.side*.18);
     arms(g,p,a,-1,gait,t);arms(g,p,a,1,-gait,t);
-  },m*.080+dash*.35+clamp(a.hit)*-.06,Math.sin(atk*Math.PI)*-.34, sway*(1-m)+gait*.033+wind*.047);
+  },m*.080+dash*.35+impactPitch,Math.sin(atk*Math.PI)*-.34-flinch.side*.19,
+    sway*(1-m)+gait*.033+wind*.047-flinch.side*.34);
 }
 function antipas(g,a,t){
   if(a.ally&&a.hp>0){
@@ -662,14 +665,15 @@ const wispProfiles={
 
 function lanternWisp(g,a,t,variant){
   const abyss=!!variant, phase=t*(abyss?5:7)+(a.id||0), wind=clamp(a.windup);
-  const bob=(abyss?.60:.43)+(abyss?.041:.080)*Math.sin(phase);
+  const flinch=enemyFlinch(a), fall=clamp(a.fall);
+  const bob=(abyss?.60:.43)+(abyss?.041:.080)*Math.sin(phase)+flinch.weight*.065-fall*.16;
   const district=abyss?'spirit':a.church;
   const [metal,edge,light,heart]=wispColors[district]||wispColors.ephesus;
   const [breadth,height,fin]=wispProfiles[district]||wispProfiles.ephesus;
-  const patina=a.hit?'#d1aa74':a.tint||variant?.cloth||metal,copper=variant?.gold||edge;
+  const patina=a.tint||variant?.cloth||metal,copper=variant?.gold||edge;
   const core=wind>.05?'#ffe3ad':heart,mist=wind>.05?'#c78160':light;
-  const flare=.93+.073*Math.sin(phase*1.17);
-  node(g,0,bob,0,()=>{
+  const flare=.93+.073*Math.sin(phase*1.17), ember=1-flinch.weight*.47-fall*.42;
+  node(g,flinch.side*.14,bob,flinch.depth*.14,()=>{
     g.scale(breadth*(abyss?1.24:1.02),height*(abyss?1.17:1.06),abyss?1.15:1.02);
     shaped(g,wispCup,patina,'metal');
     bossPiece(g,lanternBezel,copper,0,-.044,0,1.65,1.2,1.50,'metal');
@@ -685,12 +689,12 @@ function lanternWisp(g,a,t,variant){
       },.10,angle,.10);
     }
     node(g,0,.023+wind*.043,.008,()=>{
-      g.scale(flare,.97+wind*.42,flare);
+      g.scale(flare,(.97+wind*.42)*ember,flare);
       shaped(g,wispFlame,mist,'faceDetail');
     },0,phase*.17,.10*Math.sin(phase));
     // The warmer lobe stays visible through the front of the cage while the
     // outer flame turns. It sits above the cup and clear of the brass roof.
-    node(g,-.012,.025+wind*.038,.073,()=>bossPiece(g,wispFlame,core,0,0,0,.54,.76+wind*.14,.46,'faceDetail'),
+    node(g,-.012,.025+wind*.038,.073,()=>bossPiece(g,wispFlame,core,0,0,0,.54,(.76+wind*.14)*ember,.46,'faceDetail'),
       .08,.13,.14*Math.sin(phase));
     for(const side of [-1,1]){
       node(g,side*.025,-.014,-.015,()=>{
@@ -699,9 +703,10 @@ function lanternWisp(g,a,t,variant){
         shaped(g,wispFin,patina,'metal');
         g.beam(.143,-.013,.069,.306,.068,.043,.015,copper);
         g.beam(.306,.068,.043,.450,.197,-.070,.010,copper);
-      },-.06+wind*.17,-side*(.12+wind*.23),side*(.23+.10*Math.sin(phase+side)+wind*.14));
+      },-.06+wind*.17,-side*(.12+wind*.23),side*(.23+.10*Math.sin(phase+side)+wind*.14+flinch.weight*.25));
     }
-  },.048*Math.sin(t*2.7),.10*Math.sin(phase*.52),.06*Math.sin(phase*.60));
+  },.048*Math.sin(t*2.7)+flinch.depth*.49,.10*Math.sin(phase*.52)+flinch.rattle*.22,
+    .06*Math.sin(phase*.60)-flinch.side*.58+flinch.rattle*.20+fall*.43);
 }
 
 function fieldQuiver(g,green,trim){
@@ -986,6 +991,7 @@ function dragonHead(g,x,y,z,size,yaw,n,neckFrom,wind){
 const dragonHeadHeight=[2.95,2.67,2.64,2.29],dragonHeadReach=[1.22,1.14,.76,.46];
 function dragon(g,a,t){
   const m=clamp(a.move),wave=Math.sin((a.phase||0)*TAU)*m,fire=clamp(a.windup);
+  const flinch=enemyFlinch(a);
   g.translate(0,.05*Math.abs(wave),0);
   bossPiece(g,drakeBody,'#914b50',0,1.245,0,1,1,1,'leather');
   // Overlapping throat scales throw the light forward as the seven necks rise.
@@ -1018,7 +1024,9 @@ function dragon(g,a,t){
     // from the field camera when the central head leads a breath.
     const sway=Math.sin(t*2.1+i*.62),y=dragonHeadHeight[row]+sway*.056+fire*(row===0?.073:.031);
     const z=dragonHeadReach[row]+fire*(row===0?.18:.09)+sway*.025;
-    dragonHead(g,x,y,z,1.02-.107*row,n*.176+sway*.022,i,[n*.127,1.66,.52],fire);
+    const react=(row===0?1:.64);
+    dragonHead(g,x+flinch.side*.21*react,y-flinch.weight*.12*react,z+flinch.depth*.24*react,
+      1.02-.107*row,n*.176+sway*.022+flinch.side*.14*react,i,[n*.127,1.66,.52],fire);
   }
 }
 
@@ -1067,6 +1075,7 @@ function serpentCoil(g,points){
 }
 function serpent(g,a,t){
   const lunge=Math.sin(clamp(a.attack)*Math.PI),wind=clamp(a.windup),phase=t*(a.move?3:1.6);
+  const flinch=enemyFlinch(a);
   const body=[];
   const neckStart=serpentRings-8;
   for(let i=0;i<=neckStart;i++){
@@ -1074,8 +1083,8 @@ function serpent(g,a,t){
     body.push([Math.sin(u)*(1.00-.41*s)+Math.sin(phase+i*.27)*.06,.16+.48*s+.96*s**4,Math.cos(u)*(.78-.33*s)+s*.25]);
   }
   const start=body[neckStart],prev=body[neckStart-1],endAngle=Math.PI*2.13+.72;
-  const head=[(Math.sin(endAngle)*.59+Math.sin(phase+(serpentRings-1)*.27)*.06)*.94,
-    1.69+.18*wind,.90+.40*lunge];
+  const head=[(Math.sin(endAngle)*.59+Math.sin(phase+(serpentRings-1)*.27)*.06)*.94+flinch.side*.27,
+    1.69+.18*wind-flinch.weight*.14,.90+.40*lunge+flinch.depth*.27];
   const departure=start.map((component,axis)=>component+2.65*(component-prev[axis]));
   const approach=[head[0]-.105,head[1]-.245,head[2]-.22];
   for(let i=neckStart+1;i<=serpentRings;i++){
@@ -1110,7 +1119,7 @@ function serpent(g,a,t){
       for(const s of [-1,1])wyrmGaze(g,s,.141,.099,.221,.76,.14,.94,'#d7b17e');
     };
     if(g.unink)g.unink(eyes);else eyes();
-  },-.12+.19*wind,Math.sin(t*1.35)*.18);
+  },-.12+.19*wind+flinch.depth*.28,Math.sin(t*1.35)*.18+flinch.side*.25,-flinch.side*.20);
 }
 const sinVessel=bossLoft([[-.56,.018,.018],[-.44,.194,.181],[-.23,.397,.378],[-.018,.497,.469],
   [.23,.418,.382],[.447,.218,.191],[.554,.026,.022]],12,
@@ -1132,8 +1141,9 @@ function vesselSeam(g,mirror,color){
   }
 }
 function sinCore(g,a,t){
-  const y=1.31+Math.sin(t*2.15)*.16;
-  node(g,0,y,0,()=>{
+  const flinch=enemyFlinch(a);
+  const y=1.31+Math.sin(t*2.15)*.16-flinch.weight*.12;
+  node(g,flinch.side*.21,y,flinch.depth*.22,()=>{
     g.rotateY(t*.63);
     if(a.falseIncarnation){
       // A hollow husk. The two halves separate as its last health drains away.
@@ -1169,7 +1179,7 @@ function sinCore(g,a,t){
       const x=Math.sin(an)*rad,z=Math.cos(an)*rad,h=Math.sin(an*2+t)*.42;
       node(g,x,h-.11,z,()=>bossPiece(g,sinShard,i%2?'#895d70':'#b68679',0,0,0,1,.68,1,'metal'),.53,an);
     }
-  });
+  },flinch.depth*.26,flinch.rattle*.20,-flinch.side*.30);
 }
 const royalCrown=bossLoft([[0,.169,.143],[.008,.184,.156],[.035,.185,.161],
   [.055,.179,.154],[.064,.172,.148],[.055,.164,.137]],18);
@@ -1224,10 +1234,11 @@ const accuserDrape=bossLoft([[.213,.048,.028,.018],[.32,.089,.039,.008],[.52,.10
   [.77,.095,.049,-.026],[.929,.039,.025,-.030]],10,
   (p,x,z,row)=>[p[0]-.037*(1-row/4),p[1]+.038*x,p[2]+.012*z*Math.sin(row)]);
 function congregation(g,a,t){
-  const mood=expressionPose(a.expression);
+  const mood=expressionPose(a.expression),flinch=enemyFlinch(a);
   for(let i=0;i<3;i++){
     const x=[0,-.48,.48][i],z=[.24,-.18,-.25][i],scale=[1.00,.73,.80][i];
-    node(g,x,.10+Math.sin(t*1.69+i)*.055,z,()=>{
+    const react=i===0?1:.63;
+    node(g,x+flinch.side*.11*react,.10+Math.sin(t*1.69+i)*.055-flinch.weight*.07,z+flinch.depth*.13*react,()=>{
       g.scale(scale,scale,scale);
       const high=i===0?'#82778b':'#605c72',low=i===0?'#515064':'#42465c';
       bossPiece(g,accuserRobe,low);
@@ -1244,7 +1255,7 @@ function congregation(g,a,t){
         const slit=1.60+mood.brow*.5;
         for(const side of [-1,1])g.beam(side*.012,slit-mood.tilt*.028,.207,side*.073,slit+mood.tilt*.028,.198,.011*mood.eyes,'#e2ac91');
       }else g.beam(-.065,1.60,.198,.065,1.60,.198,.011,'#e2ac91');
-    });
+    },flinch.depth*.24*react,0,-flinch.side*.25*react);
   }
 }
 const familiarWing=wispSurface([

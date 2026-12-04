@@ -99,10 +99,21 @@ for(const action of ['skill','charge']){
   waitUntil(()=>beats.length===4);
   assert(beats[3].time-beats[2].time>=.45);
   if(action==='skill')assert.equal(beats[3].kind,'skill');
-  else assert.equal(beats[3].charge,1);
+  else assert.equal(beats[3].charge,0,'a hold after the third swing becomes the next normal attack');
 }
 
-for(const [weapon,combo] of [['bow',[1,1,1,1,1]],['wand',[1,1,1,1,1]],['scales',[1,2,3,4,1]]]){
+{
+  const {hero,beats,fight,tap,tick,waitUntil}=practice('greatsword');
+  waitUntil(()=>hero.combo===2&&hero.attackStage==='gather',tap);
+  assert(fight.attackDown());tick(22);fight.attackUp();
+  assert.equal(beats.length,2);
+  waitUntil(()=>beats.length===3);
+  assert.equal(beats[2].combo,3);
+  assert.equal(beats[2].charge,1,'a legal charged third buffers during the second swing');
+  assert.equal(beats[2].finisher,false);
+}
+
+for(const [weapon,combo] of [['bow',[1,1,1,1,1]],['wand',[1,2,1,2,1]],['scales',[1,2,3,4,1]]]){
   const {beats,tap,waitUntil}=practice(weapon);
   waitUntil(()=>beats.length===5,tap);
   assert.deepEqual(beats.map(beat=>beat.combo),combo);
@@ -129,7 +140,9 @@ function contactPractice(weapon,points,stats={}){
   });
   function slash(level=0){
     const last=fight.fx.findLast(fx=>fx.blade)?.sweepId??0;
-    fight.attackDown();tick([0,21,45,68][level]);fight.attackUp();
+    if(level)assert(fight.restoreAttackCharge({weapon,strike:3,progress:0}));
+    else assert(fight.attackDown());
+    tick([0,21,45,68][level]);fight.attackUp();
     for(let i=0;i<35;i++){
       tick();
       const blade=fight.fx.find(fx=>fx.blade&&fx.sweepId>last);

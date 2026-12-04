@@ -72,7 +72,7 @@ function fight(grace,rank=2){
 }
 {
   const {sim,tick}=fight('stars');tick(24);
-  sim.attackDown();tick(72);sim.attackUp();tick(18);
+  assert(sim.restoreAttackCharge({weapon:'sword',strike:3,progress:0}));tick(72);sim.attackUp();tick(18);
   assert(sim.fx.filter(fx=>fx.type==='starfall').length>=4);
 }
 {

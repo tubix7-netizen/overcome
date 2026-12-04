@@ -9,7 +9,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="icon" href="./icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=pilgrim-play1">
+<link rel="stylesheet" href="style.css?v=pilgrim-combat-flow1">
 <link rel="stylesheet" href="pilgrimage-economy.css?v=icon-depth1">
 <link rel="stylesheet" href="journey-panels.css?v=scripture-loadout1">
 <link rel="stylesheet" href="dialogue-stage.css?v=church-dialogue1">
@@ -119,7 +119,7 @@
 <div class="action-pad">
 <button id="pickup" type="button" class="pickup-button" hidden>줍기</button>
 <button id="mobility" class="control-button" aria-label="이동기"><span class="ability-art command-art" data-ability-art="dash" aria-hidden="true"></span><svg class="dash-meter" viewBox="0 0 100 100" aria-hidden="true"><circle id="dashRefill" cx="50" cy="50" r="46" pathLength="100"/></svg><span id="mobilityLabel">대시</span></button>
-<button id="attack" class="control-button" aria-label="공격"><span class="ability-art command-art" data-ability-art="weapon" aria-hidden="true"></span><span id="attackLabel">공격</span></button>
+<button id="attack" class="control-button" aria-label="공격" aria-describedby="attackChargeHint"><span class="ability-art command-art" data-ability-art="weapon" aria-hidden="true"></span><span id="attackLabel">공격</span><small id="attackChargeHint" hidden></small></button>
 </div>
 </div>
 </section>
@@ -157,12 +157,13 @@ document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='En
     "./combat-builds.js": "./combat-builds.js?v=four-horses1",
     "./dialogue-stage.js": "./dialogue-stage.js?v=atlas12",
     "./direction.js": "./direction.js?v=pilgrim-play1",
-    "./effects.js": "./effects.js?v=crescent-combat1",
+    "./effects.js": "./effects.js?v=pilgrim-combat-flow1",
     "./encounters.js": "./encounters.js?v=pilgrimage-balance1",
+    "./enemy-lifecycle.js": "./enemy-lifecycle.js?v=pilgrim-combat-flow1",
     "./equipment.js": "./equipment.js?v=scripture-loadout1",
     "./field-enemies.js": "./field-enemies.js?v=combat-readability1",
-    "./fight.js": "./fight.js?v=finisher-beat1",
-    "./first-guide.js": "./first-guide.js?v=scripture-loadout1",
+    "./fight.js": "./fight.js?v=pilgrim-combat-flow1",
+    "./first-guide.js": "./first-guide.js?v=pilgrim-combat-flow1",
     "./fx-shape.js": "./fx-shape.js?v=combat-readability1",
     "./gear-appearance.js": "./gear-appearance.js?v=workshop-blessings1",
     "./gear-builds.js": "./gear-builds.js?v=combat-readability1",
@@ -170,6 +171,7 @@ document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='En
     "./hidden-missions.js": "./hidden-missions.js?v=pilgrim-play1",
     "./hunt.js": "./hunt.js?v=atlas12",
     "./inventory-menu.js": "./inventory-menu.js?v=art-gear1",
+    "./hit-vfx.js": "./hit-vfx.js?v=pilgrim-combat-flow1",
     "./icon-art.js": "./icon-art.js?v=icon-depth1",
     "./icon-matte.js": "./icon-matte.js?v=icon-depth1",
     "./item-art.js": "./item-art.js?v=icon-depth1",
@@ -179,7 +181,7 @@ document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='En
     "./landscape.js": "./landscape.js?v=rise1",
     "./loot.js": "./loot.js?v=scripture-loadout1",
     "./major-graces.js": "./major-graces.js?v=combat-readability1",
-    "./models.js": "./models.js?v=workshop-blessings1",
+    "./models.js": "./models.js?v=pilgrim-combat-flow1",
     "./particles.js": "./particles.js?v=build-paths1",
     "./pergamum-trial.js": "./pergamum-trial.js?v=pilgrim-play1",
     "./pilgrimage-economy.js": "./pilgrimage-economy.js?v=pilgrimage-balance1",
@@ -189,15 +191,15 @@ document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='En
     "./portrait.js": "./portrait.js?v=pilgrim-play1",
     "./potions.js": "./potions.js?v=art-gear1",
     "./prophecy.js": "./prophecy.js?v=prophecy1",
-    "./renderer.js": "./renderer.js?v=pilgrim-play1",
+    "./renderer.js": "./renderer.js?v=pilgrim-combat-flow1",
     "./reward-icons.js": "./reward-icons.js?v=icon-depth1",
     "./scenery.js": "./scenery.js?v=studio1",
     "./scripture-selection.js": "./scripture-selection.js?v=scripture-loadout1",
     "./scripture.js": "./scripture.js?v=pilgrim-play1",
-    "./sculpt.js": "./sculpt.js?v=finisher-beat1",
+    "./sculpt.js": "./sculpt.js?v=pilgrim-combat-flow1",
     "./sealed-chest.js": "./sealed-chest.js?v=pilgrim-play1",
     "./service-route.js": "./service-route.js?v=route-map1",
-    "./skill-vfx.js": "./skill-vfx.js?v=finisher-beat1",
+    "./skill-vfx.js": "./skill-vfx.js?v=pilgrim-combat-flow1",
     "./sound.js": "./sound.js?v=finisher-beat1",
     "./telegraph.js": "./telegraph.js?v=combat-readability1",
     "./treasures.js": "./treasures.js?v=scripture-loadout1",
@@ -227,5 +229,5 @@ document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='En
   }
 }
 </script>
-<script type="module" src="./app.js?v=finisher-beat1"></script>
+<script type="module" src="./app.js?v=pilgrim-combat-flow1"></script>
 </body></html>

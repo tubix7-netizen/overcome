@@ -151,7 +151,7 @@ function duel(weapon,uniquePowers=[],heroStats={}){
   function chargedCooldown(gear,charge){
     const {fight}=duel('sword',gear);
     assert(fight.useSkill(0));tick(fight,18);
-    fight.attackDown();tick(fight,charge);
+    assert(fight.restoreAttackCharge({weapon:'sword',strike:3,progress:0}));tick(fight,charge);
     assert.equal(fight.hud().charge,charge===68?3:2);
     fight.attackUp();tick(fight,18);
     return fight.hud().skillCooldowns[0];
