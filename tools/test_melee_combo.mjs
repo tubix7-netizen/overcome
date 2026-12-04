@@ -61,6 +61,37 @@ for(const [weapon,wind,bladeDuration] of [['sword',.208,.215],['greatsword',.238
   }
 }
 
+for(const weapon of ['sword','greatsword']){
+  for(const attackSpeed of [0,.60]){
+    for(const action of ['tap','dash','charge']){
+      const {hero,fight,tick,waitUntil}=practice(weapon,attackSpeed);
+      if(action==='dash'){
+        fight.mobilityDown();fight.mobilityUp();tick(13);
+      }
+      if(action==='charge')assert(fight.restoreAttackCharge({weapon,strike:3,progress:1}));
+      else assert(fight.attackDown());
+      fight.attackUp();
+      waitUntil(()=>fight.fx.some(fx=>fx.blade));
+      const blade=fight.fx.find(fx=>fx.blade);
+      assert.equal(blade.dash,action==='dash');
+      assert.equal(blade.charge,action==='charge'?3:0);
+      fight.move(1,0);
+      const start=bladeFront(0);
+      let turnedBeforeContactEnded=false;
+      while(hero.bladeProgress<1){
+        assert.equal(hero.attackStage,'strike',weapon+' '+action+' stays in contact through the hit arc');
+        const progress=bladeFront((fight.elapsed-blade.contactStart)/blade.duration);
+        assert(Math.abs(hero.attackPhase-(progress-start)/(1-start))<1e-8);
+        if(hero.angle!==blade.angle)turnedBeforeContactEnded=true;
+        tick();
+      }
+      assert.equal(hero.attackStage,'recover');
+      assert.equal(hero.attackPhase,0);
+      assert(turnedBeforeContactEnded,weapon+' '+action+' preserves early movement steering');
+    }
+  }
+}
+
 {
   const {hero,beats,tap,waitUntil}=practice('sword');
   waitUntil(()=>hero.combo===3&&hero.attackStage==='gather',tap);

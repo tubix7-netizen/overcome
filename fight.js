@@ -24,6 +24,7 @@ const strikeScale=[.48,.80,1.40,2.24];
 const volleyFalloff=[1,.52,.28];
 const swordCombo=[{wind:.088,duration:.334},{wind:.10,duration:.365},{wind:.208,duration:.638,recovery:.43,bladeDuration:.215}];
 const greatswordCombo=[{wind:.112,duration:.409},{wind:.132,duration:.446},{wind:.238,duration:.728,recovery:.49,bladeDuration:.272}];
+const quickStrikePhase=.055;
 const bladeHead=(blade,time)=>bladeFront((time-blade.contactStart)/blade.duration);
 const comboLengths={sword:3,greatsword:3,wand:2,bow:1,scales:4};
 const chargeStrikes={sword:3,greatsword:3,wand:2};
@@ -752,7 +753,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const blade=arcStrike(hero,reach,duration,imbue?.color||(hero.evolved?TEAL:GOLD),{
         weight,sweep:hero.bladeSweep,direction:hero.bladeDirection,blade:true,contactStart:time,sweepId:nextSweep++,finisher
       });
-      if(finisher)attackMotion.finisherBlade=blade;
+      attackMotion.blade=blade;
       hero.bladeAngle=blade.angle;
       activeBlade={blade,previous:0,amount,imbue,poiseBonus:heavy&&level>=2?level*3:0,hit:new Set()};
       strikeContacts();
@@ -863,12 +864,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }
       if(hero.attackStage==='gather')hero.attackPhase=clamp((time-motion.start)/(motion.contact-motion.start),0,1);
       else if(hero.attackStage==='strike'){
-        const blade=motion.finisherBlade,start=bladeFront(0);
-        const phase=blade?(bladeHead(blade,time)-start)/(1-start):(time-motion.contact)/.055;
+        const blade=motion.blade,start=bladeFront(0);
+        const phase=blade?(bladeHead(blade,time)-start)/(1-start):(time-motion.contact)/quickStrikePhase;
         if(phase<1)hero.attackPhase=clamp(phase,0,1);
         else{
           hero.attackStage='recover';
-          motion.recoverAt=blade?time:motion.contact+.055;
+          motion.recoverAt=blade?time:motion.contact+quickStrikePhase;
         }
       }
       if(hero.attackStage==='recover')hero.attackPhase=clamp((time-motion.recoverAt)/(motion.finish-motion.recoverAt),0,1);
@@ -924,7 +925,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         groundSpeed=Math.hypot(hero.x-x,hero.z-z)/dt;
         const turn=delta(Math.atan2(velocityX,velocityZ),hero.angle);
         hero.turn+=(clamp(turn*.68,-1,1)-hero.turn)*(1-Math.exp(-13*dt));
-        if(!attackMotion||hero.attackStage==='recover')hero.angle+=turn*(1-Math.exp(-22*dt));
+        // Quick swings keep their original steering window while the pose
+        // follows the rest of the live sweep. The finisher already waits.
+        const steerDuringSweep=attackMotion?.blade&&!attackMotion.blade.finisher&&
+          (time-attackMotion.contact)/quickStrikePhase>=1;
+        if(!attackMotion||hero.attackStage==='recover'||steerDuringSweep)hero.angle+=turn*(1-Math.exp(-22*dt));
         if(moved&&hero.mounted&&time>=hoofReady){
           const behind={x:hero.x-Math.sin(hero.angle)*.55,z:hero.z-Math.cos(hero.angle)*.55};
           effect('hooves',behind.x,behind.z,.53,.32,saddleRank()?GOLD:'#caa28a',{angle:hero.angle});

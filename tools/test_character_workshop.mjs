@@ -51,6 +51,7 @@ function render(actor){
     illustrated:draw=>draw(),
     ink:draw=>draw(),
     unink:draw=>draw(),
+    worldPoint:(x,y,z)=>[x,y,z],
     mesh(positions,normals,indices,color){
       assert(positions.length===normals.length&&indices.length%3===0);
       if(color instanceof Uint32Array){
