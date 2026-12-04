@@ -148,6 +148,24 @@ function oldStoneRoad(g,x,z,w,d,r){
     patch(g,xx+offset,.056,zz,.44*unit,.41*depth,tints,r,6,.13);
   }
 }
+
+function villageFootpath(g,r,from,to){
+  const dx=to[0]-from[0],dz=to[1]-from[1],length=Math.hypot(dx,dz);
+  const acrossX=dz/length,acrossZ=-dx/length;
+  const cobbles=['#8a8975','#9a947c','#aba08b','#858b77'];
+  const stations=Math.ceil(length/.46);
+  for(let i=0;i<stations;i++){
+    const p=(i+.5)/stations,x=from[0]+p*dx,z=from[1]+p*dz;
+    patch(g,x,.046,z,.50,.38,'#8c846a',r,7,.15);
+    for(const side of [-1,1]){
+      const rim=side*(.45+r()*.12);
+      if(r()<.16)continue;
+      patch(g,x+acrossX*rim,.050,z+acrossZ*rim,.16+r()*.06,.13+r()*.06,cobbles,r,5,.23);
+    }
+    if(i%2===0)patch(g,x,.052,z,.25,.16,cobbles,r,6,.20);
+  }
+}
+
 function villageLand(g,r,altitude,{bounds,canal}) {
   // Keep the stone on paths and let the outdoor earth material show between them.
   const {halfX}=bounds;
@@ -157,6 +175,11 @@ function villageLand(g,r,altitude,{bounds,canal}) {
   oldStoneRoad(g,-17,1.6,2.38,13.2,r);oldStoneRoad(g,19.36,-4.15,2.3,6.22,r);
   oldStoneRoad(g,-8.2,-15.4,2.12,4.2,r);oldStoneRoad(g,8.6,-14.0,2.28,5.4,r);
   oldStoneRoad(g,-9.6,13.3,1.98,4.4,r);oldStoneRoad(g,9.9,11.9,7.12,2.1,r);
+  const lane=rng('village station footpaths');
+  for(const [from,to] of [
+    [[-1.72,6.72],[-4.64,7.07]],[[1.72,5.98],[4.45,5.58]],
+    [[-1.72,2.45],[-4.54,2.62]],[[1.72,2.72],[6,1.84]]
+  ])villageFootpath(g,lane,from,to);
   // Crescent of herringbone inlay at the central plaza, defining a place to gather.
   for(let i=0;i<48;i++){
     const angle=i*TAU/48,rr=2.60+(i%2)*.19;

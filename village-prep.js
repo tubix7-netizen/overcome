@@ -3,6 +3,32 @@ import {clayJar} from './visual-meshes.js';
 const limestone='#bdab8d',cutStone='#898571';
 const walnut='#6e4f37',cedar='#a3754d',gold='#bc934e';
 
+function awning(g,width,colors,height){
+  const half=width*.5,back=-.54,front=.45;
+  for(const side of [-1,1]){
+    const x=side*(half-.093);
+    g.box(x,.11,back,.22,.22,.23,cutStone);
+    g.beam(x,.20,back,x,height+.04,back,.063,walnut);
+    g.beam(x,height-.61,back,x,height-.20,front,.045,walnut);
+    g.beam(x,height+.055,back,x,height-.16,front,.046,cedar);
+  }
+  g.beam(-half,height+.055,back,half,height+.055,back,.048,cedar);
+  g.beam(-half,height-.16,front,half,height-.16,front,.037,cedar);
+  const fold=x=>.026*Math.sin((x/half+1)*Math.PI*.5);
+  for(let i=0;i<7;i++){
+    const x=-half+width*i/7,nx=x+width/7;
+    const color=colors[i%colors.length],hem=.17+(i%2)*.020;
+    const upper=[x,height+.06,back],next=[nx,height+.06,back];
+    const lower=[x,height-.157-fold(x),front],outer=[nx,height-.157-fold(nx),front];
+    g.tri([...upper,...lower,...outer],color);
+    g.tri([...upper,...outer,...next],color);
+    const a=[x,lower[1]-hem,front+.038],b=[nx,outer[1]-hem,front+.038];
+    g.tri([...lower,...a,...outer],color);
+    g.tri([...a,...b,...outer],color);
+    g.beam(...a,...b,.009,colors[1]);
+  }
+}
+
 function place(g,x,z,draw,y=0,angle=0){
   g.push();
   g.translate(x,y,z);
@@ -25,6 +51,9 @@ function jug(g,x,y,z,color,size){
 
 function restBench(g){
   slab(g,.071,2.34,.15,1.26);
+  awning(g,2.38,['#a39978','#c6b78d','#a39978','#aba584'],2.22);
+  g.box(0,.191,.11,1.92,.017,1.00,'#776f59');
+  for(const z of [-.32,.54])g.box(0,.204,z,1.91,.015,.038,'#c0a87a');
   for(const x of [-.86,.86])g.box(x,.319,.008,.25,.37,.68,cutStone);
   g.box(0,.55,0,2.17,.12,.84,cedar);
   g.box(0,.901,-.427,2.16,.48,.082,walnut);
@@ -38,6 +67,9 @@ function restBench(g){
   g.ball(0,0,0,.233,.097,.171,'#ad8261');g.pop();
   jug(g,1.08,.152,.026,'#837d67',.63);
   g.box(.94,.685,.235,.27,.035,.25,'#ba9e77');
+  g.taper(-.97,.728,.22,.051,.041,.11,'#b98762',8);
+  g.box(-.42,.688,-.408,.49,.092,.16,'#9e8671');
+  g.box(-.26,.752,-.410,.34,.049,.148,'#a59c81');
 }
 
 function bottle(g,x,z,color,h){
@@ -50,6 +82,16 @@ function bottle(g,x,z,color,h){
 
 function supplyBench(g){
   slab(g,.055,2.56,.115,1.37);
+  awning(g,2.63,['#63837c','#b4a079','#63837c'],2.40);
+  g.box(0,1.48,-.526,2.08,.07,.31,cedar);
+  g.beam(-1.04,1.58,-.40,1.04,1.58,-.40,.016,cedar);
+  g.box(-.88,.36,-.32,.37,.39,.47,'#ae815d');
+  g.box(.81,.30,-.34,.50,.27,.35,'#7d603f');
+  for(const x of [-.68,.07,.68]){
+    const color=x<0?'#a98061':x>.2?'#a1a086':'#798e87';
+    g.taper(x,1.66,-.51,.069,.102,.30,color,8);
+    g.taper(x,1.84,-.51,.101,.035,.10,color,8);
+  }
   for(const x of [-.91,.91])g.box(x,.46,-.015,.21,.83,.83,walnut);
   g.box(0,.483,-.24,2.16,.64,.099,walnut);
   g.box(0,.893,0,2.39,.171,1.04,cedar);
@@ -78,6 +120,16 @@ function prayerAltar(g){
   slab(g,.245,1.64,.11,1.04);
   g.taper(0,.569,0,.371,.294,.555,cutStone,8);
   slab(g,.913,1.73,.142,.99);
+  g.box(0,1.01,-.44,1.74,.28,.15,cutStone);
+  g.box(0,1.165,-.429,1.82,.067,.18,limestone);
+  for(const x of [-.75,.75]){
+    g.box(x,1.435,-.46,.24,.63,.24,'#a7a08a');
+    g.box(x,1.751,-.46,.32,.08,.33,limestone);
+  }
+  g.box(0,1.626,-.46,1.31,.10,.125,walnut);
+  g.box(0,1.332,-.408,1.15,.488,.033,'#775d61');
+  g.box(0,1.115,-.387,1.15,.051,.027,'#bfa67e');
+  for(const side of [-1,1])g.box(side*.517,1.37,-.384,.038,.414,.024,'#b39873');
   g.box(0,.996,.068,.45,.023,.789,'#704f5a');
   g.tri([-.222,1.009,.463,0,.613,.558,.222,1.009,.463],'#805661');
   g.beam(-.222,.989,.474,0,.629,.558,.013,'#ceae76');
@@ -92,6 +144,10 @@ function prayerAltar(g){
 function prophecyLectern(g){
   slab(g,.083,1.19,.16,.98);
   slab(g,.203,.94,.088,.76);
+  g.box(0,.371,-.235,.85,.42,.38,'#775941');
+  g.box(0,.596,-.222,.94,.079,.40,cedar);
+  for(const x of [-.315,.315])g.box(x,.377,-.022,.08,.37,.043,'#ae8054');
+  g.box(0,.427,-.021,.058,.049,.036,gold);
   g.taper(0,.539,0,.285,.226,.60,cutStone,8);
   g.taper(0,.811,0,.245,.315,.10,limestone,8);
   g.push();g.translate(0,.981,.005);g.rotateX(.30);
