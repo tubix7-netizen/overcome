@@ -488,6 +488,7 @@ function safePoint(w,base,angle=0,distance=0){
 function scene(w,where,kind,pos,face=0,training=false){
   bridgeMapOpened=false;goldFlights.clear();
   world=w;place=where;practice=training;bossShot=0;epoch++;resetFx();resetCombatLights();resetAfterimages();doorGrace=.36;pendingPickup=null;pickupQueue=[];collectBursts=[];coins=[];shards=[];lootSlow=0;fieldChanged=false;hero=makeHero(pos||world.spawn);hero.angle=face;
+  let lastPausedSweep;
   if(training){hero.hp=trial?.hp??hero.maxHp;hero.mana=undefined;hero.mountCharge=hero.mountUnlocked?100:0}
   const campaignRoom=where==='church'&&!training;
   sim=createFight({hero,room:world,wrath:campaignRoom&&r().clearedChurches.length>=3,
@@ -551,11 +552,18 @@ function scene(w,where,kind,pos,face=0,training=false){
       if(hit.who!=='enemy')return;
       if(!practice){const q=here();if(q)q.maxHit=Math.max(q.maxHit||0,hit.damage)}
       if(!['weapon','skill','deflect'].includes(hit.kind)||reducedMotion.matches)return;
-      const stop=hit.killed ? .085 : hit.critical||hit.chargeLevel===3 ? .073 :
-        hit.charged||hit.kind!=='weapon' ? .05 : .028;
+      const swept=hit.sweepId!==undefined,sameFrame=clock===lastHitStop;
+      // Keep the rest of a single sweep moving after its first contact.
+      if(swept&&hit.sweepId===lastPausedSweep&&!sameFrame)return;
+      const heavyHit=hit.critical||hit.chargeLevel===3;
+      const stop=swept
+        ? (hit.killed ? .066 : heavyHit ? .056 : hit.charged ? .044 : .034)
+        : (hit.killed ? .085 : heavyHit ? .073 : hit.charged||hit.kind!=='weapon' ? .05 : .028);
       if(hit.kind==='weapon')kick=Math.max(kick,hit.killed?.16:.07);
-      if(clock-lastHitStop>=.10){lastHitStop=clock;impactPause=stop}
-      else if(clock===lastHitStop)impactPause=Math.max(impactPause,stop);
+      if(!sameFrame&&clock-lastHitStop<.10)return;
+      if(swept)lastPausedSweep=hit.sweepId;
+      impactPause=sameFrame?Math.max(impactPause,stop):stop;
+      lastHitStop=clock;
     },
     onKill(enemy,point){
       if(enemy.falseIncarnation){sound('vision');announce('부서진 형상','껍질만 남았다. 진짜 심장은 이곳에 없다.',3.5,{hero:'resolved',other:'anger'})}

@@ -258,9 +258,13 @@ export function combatLights(fx,hero,time=0){
       const y=f.type==='starfall'?1.94:f.type==='eruption'?1.24:.67;
       cast(f,f,y,3.65+Math.min(3.3,scale*.95),f.type==='radiance'?'#bfe0ff':color,pulse*(f.type==='summonSeal'?.44:.93));
     }else if(f.type==='slash'){
-      const amid=(f.angle||0)+.42*p*(f.direction||1);
-      const swing={x:f.x+Math.sin(amid)*scale*.51,z:f.z+Math.cos(amid)*scale*.51};
-      cast(f,swing,f.mounted?2.28:1.02,2.75+scale*.69,color,(.34+.52*clamp(f.weight)+.11*(f.charge||0))*(1-p)**1.65*(lightBladeSwing(f)?.48:1));
+      const stroke=strokeShape(f),blade=f.blade&&!f.skill&&stroke.hero;
+      const head=f.contactInstant?1:stroke.head;
+      const angle=(f.angle||0)+stroke.direction*(blade?stroke.sweep*(head-.5):.42*p);
+      const offset=scale*(blade?.72:.51);
+      const swing={x:f.x+Math.sin(angle)*offset,z:f.z+Math.cos(angle)*offset};
+      const intensity=(.34+.52*stroke.weight+.11*stroke.charge)*(1-p)**1.65;
+      cast(f,swing,f.mounted?2.28:1.02,2.75+scale*.69,color,intensity*(lightBladeSwing(f)?.57:1));
     }else if(f.type==='impact'&&(f.weight>.5||f.critical)){
       cast(f,f,1.04,3.45,f.critical?'#ffd27a':color,(f.critical?.5:f.weight*.42)*(1-p)**2.3);
     }else if(f.type==='vanish'&&scale>1.4){

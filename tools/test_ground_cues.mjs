@@ -5,6 +5,8 @@ import {drawHazardCues} from '../world-vfx.js';
 import {drawTelegraphs,drawUrgentTelegraphs} from '../telegraph.js';
 import {packColor,hexColor} from '../sprite-batch.js';
 import {dangerGroundColor,playerGroundColor} from '../ground-cues.js';
+import {bladeFront} from '../arts.js';
+import {combatLights,drawFxSprites,resetCombatLights,resetFx,stepFx} from '../effects.js';
 
 // An ignited pool and the oil it spreads to must signal the same side they hurt.
 for(const side of ['hero','enemy']){
@@ -103,4 +105,28 @@ const cast=[];
 for(let i=0;i<40;i++){fight.update(1/60);cast.push(...fight.fx)}
 assert(cast.some(f=>f.type==='eruption'&&f.side==='hero'));
 assert(cast.some(f=>f.type==='fire'&&f.persistent&&f.side==='hero'));
+
+// The painted edge is the same radius and angular front as the damage sweep,
+// including at lower detail, while the light follows just inside that edge.
+const close=(a,b)=>assert(Math.abs(a-b)<1e-6,`${a} differs from ${b}`);
+for(const [charge,direction,sweep,instant] of [[0,1,Math.PI,false],[0,-1,Math.PI,false],[3,1,326*Math.PI/180,false],[2,1,3.56,true]]){
+  for(const quality of [.5,1])for(const age of [.08,.24,.43]){
+    resetFx();resetCombatLights();
+    stepFx([],0,undefined,[],quality);
+    const f={type:'slash',side:'hero',blade:true,weapon:instant?'greatsword':'sword',mounted:instant,
+      x:1,z:-2,angle:.6,radius:2.64+charge*.44,sweep,direction,charge,weight:.72,progress:age,contactInstant:instant};
+    const paint=[];
+    drawFxSprites({band:(outer,inner,_colors,texture)=>paint.push({outer,inner,texture})},[f]);
+    const edge=paint.find(band=>band.texture==='slash');
+    assert(edge,'A sword attack draws a crescent rather than a ground ring');
+    const aimedAt=f.angle+direction*sweep*((instant?1:bladeFront(age))-.5);
+    const leading=edge.outer.at(-1);
+    close(leading[0],f.x+Math.sin(aimedAt)*f.radius);
+    close(leading[2],f.z+Math.cos(aimedAt)*f.radius);
+    for(const point of edge.outer)close(Math.hypot(point[0]-f.x,point[2]-f.z),f.radius);
+    for(const point of edge.inner)assert(Math.hypot(point[0]-f.x,point[2]-f.z)<=f.radius+1e-6);
+    const [light]=combatLights([f],undefined,age);
+    close(Math.atan2(light.x-f.x,light.z-f.z),Math.atan2(Math.sin(aimedAt),Math.cos(aimedAt)));
+  }
+}
 console.log('Fire ownership, spread, damage, concentric ring order, true radius and greatsword casting passed.');

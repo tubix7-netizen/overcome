@@ -401,9 +401,38 @@ const shieldPatterns={
   set:[shieldAlmond,.295,.382,'#eee5cf']
 };
 
+function swordStroke(a,segment) {
+  const gather=a.attackStage==='gather', recovering=a.attackStage==='recover';
+  const combo=a.combo||1, charge=a.strikeCharge||0, full=charge===3;
+  const {bladeDirection:direction,bladeSweep:span,bladeAngle:aim}=a;
+  // The blade is already crossing the first part of the arc when contact begins.
+  const head=gather?.18*between(segment,.72,1):clamp(a.bladeProgress);
+  const release=recovering?between(segment,.28,.98):0;
+  const loaded=gather?ease(segment):1;
+  const weight=loaded*(1-release);
+  const arc=direction*(head-.5)*span;
+  const turnEnd=Math.min(2.45,span*.43);
+  const returnTurn=full?direction*(tau-turnEnd)*release:0;
+  const pivot=full?direction*loaded*mix(-1.16,turnEnd,head)+returnTurn:0;
+  const turnSinceRelease=(a.angle??aim)-aim;
+  const recoveryHeading=Math.atan2(Math.sin(turnSinceRelease),Math.cos(turnSinceRelease))*release;
+  const elevation=charge?mix(.24,-.13,head)+.20*Math.sin(Math.PI*head):
+    combo===3?mix(.98,-.38,head):combo===2?mix(-.20,.33,head):mix(.36,-.16,head);
+  const twist=clamp(arc-pivot,-1.35,1.35);
+  return {
+    power:weight, sweep:twist*.54*weight, lift:-.50*weight, follow:head*weight,
+    sword:{weight,pivot,heading:aim+arc+returnTurn+recoveryHeading,elevation,
+      step:full?(Math.sin(Math.PI*head)*.11+Math.sin(Math.PI*release)*.075)*weight:0,
+      yaw:twist*.62,pitch:mix(-1.07,-.72,head)-elevation*.43,
+      elbow:mix(-1.18,-.29,Math.sin(head*Math.PI*.68)),spread:mix(.42,.71,Math.sin(head*Math.PI))}
+  };
+}
+
 function stroke(a) {
   const attack = clamp(a.attack);
   const segment=clamp(a.attackPhase??a.attackProgress);
+  if(attack&&a.attackStage&&a.bladeSweep>0&&a.role==='hero'&&a.weapon==='sword'&&!a.mounted&&!a.skillPose&&!a.peaceful&&!a.unarmed)
+    return swordStroke(a,segment);
   // Windup stays loaded, contact crosses the target, and follow-through eases out.
   let p=1-attack;
   if(a.attackStage==='gather')p=mix(.01,.125,segment);
@@ -526,9 +555,10 @@ function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted,gait,skirt) {
   const dashLift=gait?(s<0?.035:skirt?.166:.225)*gait.dashDrive:.13*dash;
   const pitch=foot.rock-pose.follow*s*.11-dash*(gait&&s<0?.08:.31)+recoil*.12;
   // The long garment allows a broad step with a lower knee lift.
-  const stepLift=foot.lift*(skirt?.36:1);
+  const pivotStep=s>0?(pose.sword?.step||0):0;
+  const stepLift=foot.lift*(skirt?.36:1)+pivotStep*(skirt?.58:1);
   const y=mounted?hip-.66:.112+stepLift+dashLift+(gait?bootGroundLift(pitch):0);
-  const z=mounted?-.16:foot.z+(s<0?.18:-.14)*(1-m)+s*(.18+pose.follow*.2)*pose.power-s*(gait?.dashDrive??dash)*.32;
+  const z=mounted?-.16:foot.z+(s<0?.18:-.14)*(1-m)+s*(.18+pose.follow*.2)*pose.power-s*(gait?.dashDrive??dash)*.32+pivotStep*.64;
   const hY=hip-.01;
   const dy=y-hY,dz=z,span=Math.hypot(dy,dz)||1;
   const bend=Math.sqrt(Math.max(.008,.459*.459-span*span/4));
@@ -826,6 +856,21 @@ function fieldHand(g,p,a,side){
   draw(g,handShape,p.skin,0,-.008,0,.79*size,.89*size,.83*size,'skin');
   node(g,[-side*.032,-.029,.028],()=>draw(g,finger,p.skin,0,0,0,.66,.70,.70,'skin'),-.38,0,side*.32);
 }
+function steerBlade(g,sword){
+  if(!sword?.weight||!g.worldPoint)return;
+  const origin=g.worldPoint(0,0,0);
+  const axis=(x,y,z)=>g.worldPoint(x,y,z).map((value,index)=>value-origin[index]);
+  const x=axis(1,0,0),y=axis(0,1,0),z=axis(0,0,1);
+  const flat=Math.cos(sword.elevation);
+  const dx=Math.sin(sword.heading)*flat,dy=Math.sin(sword.elevation),dz=Math.cos(sword.heading)*flat;
+  // Project the slash direction into the grip so the blade pivots in the hand.
+  const local=(a,b)=>dx*(a[1]*b[2]-a[2]*b[1])+dy*(a[2]*b[0]-a[0]*b[2])+dz*(a[0]*b[1]-a[1]*b[0]);
+  const lx=local(y,z),ly=local(z,x),lz=local(x,y);
+  const heading=Math.atan2(lx,lz);
+  g.rotateY(heading);
+  g.rotateX(Math.atan2(Math.hypot(lx,lz),ly)*sword.weight);
+  g.rotateY(-heading);
+}
 function arm(g,p,a,s,m,cycle,pose,dash,gait){
   const bow=a.weapon==='bow',caster=a.weapon==='scales'||a.weapon==='wand'||a.role==='seer';
   const c=chargePose(a), armed=!a.peaceful&&!a.unarmed, equipped=armed&&(bow?s<0:s>0);
@@ -855,6 +900,13 @@ function arm(g,p,a,s,m,cycle,pose,dash,gait){
       elbow-=c*.63;
       spread+=c*.32;
     }
+  }
+  if(equipped&&pose.sword){
+    const {weight,pitch,elbow:bend,yaw:aim,spread:reach}=pose.sword;
+    up=mix(up,pitch,weight);
+    elbow=mix(elbow,bend,weight);
+    yaw=mix(yaw,aim,weight);
+    spread=mix(spread,reach,weight);
   }
   if(a.mounted&&!equipped&&!pose.power&&!bow){
     up=-.95;
@@ -922,7 +974,10 @@ function arm(g,p,a,s,m,cycle,pose,dash,gait){
         if(equipped){
           const bladeTilt=bow?-.07:caster?.2:mix(1.05-.94*pose.follow,-.59,c);
           const bladeRoll=caster?.13:.14+pose.sweep*.33-.77*pose.follow;
-          node(g,hero?[s*.003,-.045,.029]:[0,-.043,.033],()=>weapon(g,p,a,pose),bladeTilt-up-elbow,-yaw*.24,s*bladeRoll);
+          node(g,hero?[s*.003,-.045,.029]:[0,-.043,.033],()=>{
+            steerBlade(g,pose.sword);
+            weapon(g,p,a,pose);
+          },bladeTilt-up-elbow,-yaw*.24,s*bladeRoll);
         }
       },pose.follow*s*.17);
     },elbow,.11*s,0);
@@ -1790,7 +1845,7 @@ export function drawAdventurer(g,a,t){
         for(const s of [-1,1])arm(g,p,a,s,m,s*armPhase,pose,dash,gait);
       },root,pose.sweep*.60-turn*.24+shoulderTurn,shoulderRoll-.19*turn+.20*recoil-.21*pickup);
     },fall*.86,0,fall*.89);
-  });
+  },0,pose.sword?.pivot);
 }
 
 const horseBody=loft([

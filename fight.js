@@ -209,7 +209,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const chargeProgress=()=>chargeStart===null?0:(time-chargeStart)/fullChargeSeconds(hero);
   const chargeLevel=()=>tier(chargeProgress()*1.12);
   let watchmanReady=0;
-  let basicCount=0,killCount=0,queuedSkill=null,nextShot=1;
+  let basicCount=0,killCount=0,queuedSkill=null,nextShot=1,nextSweep=1;
   function walkable(x,z,r){return room.canWalk(x,z,r)}
   function shift(a, vx,vz, radius) {
     const moved=slide(a,vx,vz,radius,walkable);
@@ -225,7 +225,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   }
   function effect(type,x,z,radius,duration,color,options={}) {
     if(effects.length>=104)effects.shift();
-    effects.push({type,x,z,radius,angle:0,toX:x,toZ:z,progress:0,color,life:duration,duration,...options});
+    const event={type,x,z,radius,angle:0,toX:x,toZ:z,progress:0,color,life:duration,duration,...options};
+    effects.push(event);
+    return event;
   }
   function cue(kind,strength,p=hero,angle=p.angle||0,attack){
     onCue?.({kind,strength:clamp(strength,0,1),x:p.x,z:p.z,angle,self:p===hero,weapon:p.weapon,attack});
@@ -239,7 +241,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     cue(sound,.62,e);
   }
   function arcStrike(a, radius, t, color, options={}){
-    effect('slash',a.x,a.z,radius,t,color,{
+    return effect('slash',a.x,a.z,radius,t,color,{
       angle:a.angle,combo:a.combo||1,charge:a.strikeCharge||0,weight:.6,
       modelScale:a.modelScale||1,direction:a.combo===2||a.combo===4?-1:1,dash:!!a.strikeDash,mounted:a.mounted,weapon:a.weapon,skill:a.skillPose||0,side:a===hero?'hero':'enemy',...options
     });
@@ -445,7 +447,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(trait(e,'thorns')&&kind==='weapon'&&dist(e,hero)<1.5&&time>=e.reflectReady){
       e.reflectReady=time+1;damageHero(3,false,facing(e,hero),.9)
     }
-    onHit?.({who:'enemy',damage,x:e.x,z:e.z,critical,angle,weight,kind,charged,chargeLevel:maneuver?.level||0,killed:e.hp===0});
+    const blade=maneuver?.blade;
+    onHit?.({who:'enemy',damage,x:e.x,z:e.z,critical,angle,weight,kind,charged,chargeLevel:maneuver?.level||0,
+      killed:e.hp===0,...(blade&&{sweepId:blade.sweepId,sweepAngle:blade.angle})});
   }
   function needsResponse(e){return e.phaseAnswered===false}
   function settleBossHealth(e){
@@ -576,6 +580,14 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(action.skill!==undefined)beginSkill(action.skill);
     else beginStrike(action.level);
   }
+  function groundBladeSweep(heavy,level,dashAttack){
+    if(level&&hero.modifications?.includes('orbit'))return TAU;
+    if(level===3&&!heavy)return Math.PI*163/90;
+    if(level)return heavy?2*(1.24+level*.14):2*(1.28+level*.40);
+    if(combo===3)return 3.50;
+    if(dashAttack)return 2.80;
+    return heavy?1.76:Math.PI;
+  }
   function beginStrike(level){
     const bow=hero.weapon==='bow',heavy=hero.weapon==='greatsword',mage=hero.weapon==='scales',summoner=hero.weapon==='wand',mounted=hero.mounted;
     const dashAttack=time<dashStrike,melee=!bow&&!mage&&!summoner;
@@ -598,6 +610,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(level>=2)recovery+=.035;
     const ready=Math.max(duration,wind+recovery);
     hero.combo=combo;hero.strikeCharge=level;hero.strikeDash=dashAttack;hero.skillPose=0;
+    hero.bladeProgress=0;hero.bladeSweep=melee&&!mounted?groundBladeSweep(heavy,level,dashAttack):0;
+    hero.bladeDirection=combo===2?-1:1;hero.bladeAngle=hero.angle;
     dashStrike=0;
     beginMotion(wind,duration,ready,()=>{
       // Mobility can leave a strike animation, while its commitment stays active.
@@ -659,14 +673,13 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(dashAttack)for(const off of [-.16,.16])rangedShot(angle+off,15,amount*.60,12,GOLD,'arrow');
     }else{
       const reach=bladeReach(hero.weapon,hero)+level*.44+(dashAttack ? .48 :0);
-      const chargedSweep=heavy?1.24+level*.14:1.28+level*.40;
-      const sweep=level&&work.includes('orbit')?Math.PI:level?chargedSweep:combo===3?1.75:dashAttack?1.40:.88;
       if(!foe||dist(hero,foe)>.98)impulse(hero,angle,1.18+weight*2.26);
-      breakNear(hero.x,hero.z,reach,angle,sweep);
       const duration=.22+weight*.09,imbue=activeUtility('sword');
-      arcStrike(hero,reach,duration,imbue?.color||(hero.evolved?TEAL:GOLD),{weight,sweep:sweep*2,blade:true});
-      activeBlade={x:hero.x,z:hero.z,radius:reach,angle,halfAngle:sweep,start:time,duration,direction:combo===2?-1:1,previous:0,
-        amount,level,dashAttack,weight,imbue,poiseBonus:heavy&&level>=2?level*3:0,hit:new Set()};
+      const blade=arcStrike(hero,reach,duration,imbue?.color||(hero.evolved?TEAL:GOLD),{
+        weight,sweep:hero.bladeSweep,direction:hero.bladeDirection,blade:true,contactStart:time,sweepId:nextSweep++
+      });
+      hero.bladeAngle=blade.angle;
+      activeBlade={blade,previous:0,amount,imbue,poiseBonus:heavy&&level>=2?level*3:0,hit:new Set()};
       strikeContacts();
     }
     if(work.includes('fork')&&(bow||mage||summoner)&&level){
@@ -695,10 +708,13 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(weapon==='greatsword'){
       const radius=3.60+.46*level,halfAngle=level?1.78:1.10;
       impulse(hero,angle,2+.55*level);
-      arcStrike(hero,radius,.31,color,{weight,sweep:halfAngle*2,blade:true});
-      breakNear(hero.x,hero.z,radius,angle,halfAngle);
-      for(const enemy of enemies)if(enemy.hp>0&&bladeTouches({...hero,radius,halfAngle},enemy)&&freeLine(hero,enemy)){
-        damageEnemy(enemy,damage,facing(hero,enemy),enemy.boss?.19:.76,true,'weapon',level>0,{level,dash:dashAttack});
+      const blade=arcStrike(hero,radius,.31,color,{
+        weight,sweep:halfAngle*2,blade:true,contactStart:time,contactInstant:true,sweepId:nextSweep++
+      });
+      const contact={x:blade.x,z:blade.z,radius:blade.radius,angle:blade.angle,halfAngle:blade.sweep*.5};
+      breakNear(contact.x,contact.z,contact.radius,contact.angle,contact.halfAngle);
+      for(const enemy of enemies)if(enemy.hp>0&&bladeTouches(contact,enemy)&&freeLine(contact,enemy)){
+        damageEnemy(enemy,damage,facing(contact,enemy),enemy.boss?.19:.76,true,'weapon',level>0,{level,dash:dashAttack,blade});
       }
       if(level>=2||dashAttack)zone(target,2.20,damage*.66,.18,color,'fire');
     }else if(weapon==='bow'){
@@ -723,29 +739,34 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   function strikeContacts(){
     const swing=activeBlade;
     if(!swing)return;
-    const head=bladeFront((time-swing.start)/swing.duration);
-    const contact={x:swing.x,z:swing.z,radius:swing.radius,
-      angle:swing.angle+swing.direction*swing.halfAngle*(head+swing.previous-1),
-      halfAngle:swing.halfAngle*(head-swing.previous)};
+    const {blade,imbue}=swing;
+    const head=bladeFront((time-blade.contactStart)/blade.duration);
+    if(head<=swing.previous)return;
+    const halfSweep=blade.sweep*.5;
+    const contact={x:blade.x,z:blade.z,radius:blade.radius,
+      angle:blade.angle+blade.direction*halfSweep*(head+swing.previous-1),
+      halfAngle:halfSweep*(head-swing.previous)};
     swing.previous=head;
+    hero.bladeProgress=head;
     if(head>=1)activeBlade=null;
+    breakNear(contact.x,contact.z,contact.radius,contact.angle,contact.halfAngle);
+    const level=blade.charge,dash=blade.dash,strong=level>0||dash;
     for(const e of enemies){
-      if(e.hp<=0||swing.hit.has(e.id)||!bladeTouches(contact,e)||!freeLine(swing,e))continue;
+      if(e.hp<=0||swing.hit.has(e.id)||!bladeTouches(contact,e)||!freeLine(blade,e))continue;
       swing.hit.add(e.id);
-      if(swing.level>0&&paired('watchman')&&time>=watchmanReady){
+      if(level>0&&paired('watchman')&&time>=watchmanReady){
         watchmanReady=time+wardRecovery;
         guard=Math.max(guard,wardSeconds);
         hero.aegisUntil=Math.max(hero.aegisUntil,time+wardSeconds);
       }
-      const strong=swing.level>0||swing.dashAttack;
-      const push=e.boss ? .17+swing.level*.058 : strong ? .245+swing.weight*.51 : .10+swing.weight*.22;
-      const imbue=swing.imbue,infused=imbue&&!e.ward;
+      const push=e.boss ? .17+level*.058 : strong ? .245+blade.weight*.51 : .10+blade.weight*.22;
+      const infused=imbue&&!e.ward;
       if(infused&&imbue.frost)chillEnemy(e,imbue.chill);
-      const amount=swing.amount*(1.2-Math.min(.22,dist(swing,e)*.06))*(infused?1+imbue.damage:1);
-      const health=e.hp,angle=facing(swing,e);
-      damageEnemy(e,amount,angle,push,true,'weapon',swing.level>0,{level:swing.level,dash:swing.dashAttack,poiseBonus:swing.poiseBonus});
+      const amount=swing.amount*(1.2-Math.min(.22,dist(blade,e)*.06))*(infused?1+imbue.damage:1);
+      const health=e.hp,angle=facing(blade,e);
+      damageEnemy(e,amount,angle,push,true,'weapon',level>0,{level,dash,poiseBonus:swing.poiseBonus,blade});
       if(infused&&e.hp<health)
-        flourish('utilityContact',e,swing.level?.91:.61,imbue.color,.31,{kind:'sword',frost:imbue.frost,angle});
+        flourish('utilityContact',e,level?.91:.61,imbue.color,.31,{kind:'sword',frost:imbue.frost,angle});
       if(infused&&!imbue.frost)mechanics.expose('fire',e,.65,'hero',Math.min(1.8,.7+amount*.014));
     }
   }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {bladeFront} from '../arts.js';
 import {createFight} from '../fight.js';
 
 const room={canWalk:()=>true};
@@ -76,4 +77,93 @@ for(const [weapon,combo] of [['bow',[1,1,1,1,1]],['wand',[1,1,1,1,1]],['scales',
   }),weapon+' measured ranged cadence while buffering continuous taps');
 }
 
-console.log('Melee beat timing, finishing recovery, buffered attacks and skills, dash and ranged cadence passed.');
+const radians=degrees=>degrees*Math.PI/180;
+const near=(actual,expected)=>assert(Math.abs(actual-expected)<1e-8,`${actual} differs from ${expected}`);
+function contactPractice(weapon,points,stats={}){
+  const hero={x:0,z:0,weapon,critChance:0,...stats},hits=[];
+  const fight=createFight({hero,room,kind:'normal',onHit(hit){hits.push({...hit,time:fight.elapsed})}});
+  const tick=(count=1)=>{for(let i=0;i<count;i++)fight.update(dt)};
+  tick(24);
+  const enemies=fight.actors.slice(1);
+  assert(enemies.length>=points.length);
+  enemies.forEach((enemy,i)=>{
+    const [degrees,distance,hurtRadius=.04]=points[i]??[0,20+i];
+    Object.assign(enemy,{x:Math.sin(radians(degrees))*distance,z:Math.cos(radians(degrees))*distance,hurtRadius,
+      hp:1000,maxHp:1000,anchor:true,ward:false,recover:60,windLeft:0,vx:0,vz:0});
+  });
+  function slash(level=0){
+    const last=fight.fx.findLast(fx=>fx.blade)?.sweepId??0;
+    fight.attackDown();tick([0,21,45,68][level]);fight.attackUp();
+    for(let i=0;i<35;i++){
+      tick();
+      const blade=fight.fx.find(fx=>fx.blade&&fx.sweepId>last);
+      if(blade)return blade;
+    }
+    assert.fail('The melee contact event was not emitted');
+  }
+  const hitOf=(i,blade)=>hits.filter(hit=>hit.sweepId===blade.sweepId&&hit.x===enemies[i].x&&hit.z===enemies[i].z);
+  return {hero,fight,tick,slash,hitOf};
+}
+
+{
+  const points=[[0,1.4],[-87,2.2],[87,2.2],[-96,2.15],[96,2.15],[12,2.49],[12,2.55],[-22,2.52]];
+  const {hero,fight,tick,slash,hitOf}=contactPractice('sword',points);
+  const blade=slash();
+  assert.equal(blade.sweep,Math.PI);
+  assert.equal(blade.radius,2.50);
+  assert.equal(blade.direction,1);
+  assert.equal(blade.contactStart,fight.elapsed);
+  assert.equal(hero.bladeSweep,blade.sweep);
+  near(hero.bladeProgress,bladeFront(blade.progress));
+  assert.equal(hitOf(1,blade).length,1,'the leading side contacts on the release frame');
+  assert.equal(hitOf(2,blade).length,0,'the far side is untouched before the blade reaches it');
+  tick(3);
+  near(hero.bladeProgress,bladeFront(blade.progress));
+  tick(10);
+  assert.equal(hero.bladeProgress,1);
+  for(const i of [0,1,2,5,7]){
+    const landed=hitOf(i,blade);
+    assert.equal(landed.length,1,`target ${i} takes exactly one sweep contact`);
+    near(landed[0].angle,radians(points[i][0]));
+    assert.equal(landed[0].sweepAngle,blade.angle);
+  }
+  for(const i of [3,4,6])assert.equal(hitOf(i,blade).length,0,'the sweep misses past the angle or radius');
+  assert(hitOf(2,blade)[0].time>hitOf(1,blade)[0].time);
+  assert(!fight.fx.some(fx=>fx.type==='ring'),'a sword contact creates no ground warning ring');
+  const reverse=slash();
+  assert.equal(reverse.direction,-1);
+  assert(reverse.sweepId>blade.sweepId);
+  assert.equal(reverse.sweep,Math.PI);
+  tick(9);
+  const finish=slash();
+  assert.equal(finish.direction,1);
+  assert.equal(finish.sweep,3.50);
+}
+
+for(const orbit of [false,true]){
+  const {slash,tick,hitOf}=contactPractice('sword',[[0,1.4],[-160,2.7],[160,2.7],[-169,2.7],[169,2.7],[180,3.15],[0,4.8]],
+    {modifications:orbit?['orbit']:[],bladeReach:.25});
+  const blade=slash(3);
+  near(blade.sweep,orbit?Math.PI*2:radians(326));
+  near(blade.radius,4.07);
+  tick(16);
+  for(const i of [0,1,2])assert.equal(hitOf(i,blade).length,1);
+  for(const i of [3,4,5])assert.equal(hitOf(i,blade).length,orbit?1:0,'only the full orbit hits the rear wedge');
+  assert.equal(hitOf(6,blade).length,0,'full charge still stops at its visible outer edge');
+}
+
+{
+  const {fight,slash,tick,hitOf}=contactPractice('greatsword',[[0,1.4],[-99,3.9],[99,3.9],[110,3.9],[0,5.2]],
+    {mountUnlocked:true,mountCharge:100});
+  assert(fight.activateMount());
+  const blade=slash(3);
+  assert(blade.contactInstant&&blade.mounted);
+  near(blade.sweep,3.56);
+  near(blade.radius,4.98);
+  for(const i of [0,1,2])assert.equal(hitOf(i,blade)[0].time,blade.contactStart);
+  tick(16);
+  for(const i of [0,1,2])assert.equal(hitOf(i,blade).length,1);
+  for(const i of [3,4])assert.equal(hitOf(i,blade).length,0);
+}
+
+console.log('Melee timing, buffering, swept contact geometry, one-hit identity, and ranged cadence passed.');
