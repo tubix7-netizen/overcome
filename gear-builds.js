@@ -1,5 +1,6 @@
 // Each family supports one play style. Gear survives choosing a different weapon.
 import {trainingRank} from './arts.js';
+import {selectedTechnique} from './techniques.js';
 
 export const maxGearLevel=5;
 export const wardSeconds=.4, wardRecovery=3, cadenceRadius=2.4;
@@ -71,9 +72,10 @@ export function familyStatus(id,stats){
 }
 export function fullChargeSeconds(hero){return 1.12*(1-(hero.drawReduction||0));}
 export function bladeReach(weapon,stats){return (weapon==='greatsword'?3.1:2.5)+(stats.bladeReach||0);}
-export function skillCooldownSeconds(hero,index){
+export function skillCooldownSeconds(hero,index,technique=selectedTechnique(hero,index)){
   const base=index===0?3.6:6.5;
   const aspect=index===0&&hero.aspect==='split'?1.2:1;
   const reduction=Math.min(.65,Math.max(0,hero.cooldownReduction||0));
-  return base*aspect*(1-reduction)*(.45+.55/(1+.25*trainingRank(hero,'tempo')));
+  const scale=hero.mounted?1:technique?.cooldownScale??1;
+  return base*aspect*(1-reduction)*(.45+.55/(1+.25*trainingRank(hero,'tempo')))*scale;
 }

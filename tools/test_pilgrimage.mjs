@@ -5,8 +5,9 @@ import {createFight} from '../fight.js';
 import {fieldWaves} from '../field-enemies.js';
 import {makeWorld} from '../world.js';
 import {restoreProphecy,writeProphecy} from '../prophecy.js';
-import {grantBossGrace,grantShards,graceOptions,chooseGrace,rerollGrace,consumePotion,growthHero,swordTrainingRefund} from '../growth.js';
+import {grantBossGrace,grantShards,graceOptions,chooseGrace,prepareGraceLot,rerollGrace,consumePotion,growthHero,swordTrainingRefund} from '../growth.js';
 import {weaponDeck,weaponAspects,chooseAspect,artUnlocked,elementalTraining,isWeaponTraining} from '../arts.js';
+import {equipTechnique,selectedTechnique,techniqueChoices,techniqueOwned} from '../techniques.js';
 import {earnLoot,claimLoot,compareGear,equipItem,salvageGear,reforgeGear} from '../equipment.js';
 import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest,claimScriptureChapter,preferredScriptures,scriptureBonuses} from '../treasures.js';
 const arena={canWalk:()=>true,hazards:[],enemySpawns:[{x:0,z:4},{x:3,z:4}]};
@@ -72,7 +73,7 @@ assert(chooseGrace(sealed,unlock[0].id));
 assert(artUnlocked(sealed.run,0)&&!artUnlocked(sealed.run,1));
 assert(!weaponDeck(sealed.run).some(card=>card.target==='second'));
 sealed.run.gracePending=1;
-assert(!graceOptions(sealed).some(card=>card.art?.unlock));
+assert(!graceOptions(sealed).some(card=>card.art?.path==='unlock-second'));
 sealed.run.level=3;
 unlock=graceOptions(sealed);
 assert.equal(unlock[0].id,'art-unlock-second');
@@ -81,7 +82,8 @@ const legacySeal=JSON.parse(JSON.stringify(sealed));
 delete legacySeal.run.artUnlocks;
 assert(artUnlocked(normalizeState(legacySeal).run,0)&&artUnlocked(normalizeState(legacySeal).run,1));
 
-for(const [id,index,path] of [['opening-flurry',1,'discipline-flow'],['opening-counter',0,'discipline-counter']]){
+for(const technique of techniqueChoices('sword',0)){
+  const id='opening-'+technique.id;
   let opening=newGame();
   assert(startChurch(opening,'ephesus',()=>.3));
   const firstRoom=opening.run.map.rooms.find(room=>room.id===0).neighbors[0];
@@ -93,7 +95,7 @@ for(const [id,index,path] of [['opening-flurry',1,'discipline-flow'],['opening-c
   assert(!clearRoom(opening,80));
   saveSlot(2,opening);
   opening=loadSlot(2);
-  assert.deepEqual(graceOptions(opening).map(card=>card.id),['opening-flurry','opening-counter']);
+  assert.deepEqual(graceOptions(opening).map(card=>card.id),['opening-origin','opening-crosscut']);
   opening.run.gracePending=3;
   opening.run.bossGracePending=1;
   opening.run.trainingRefundPending=1;
@@ -113,25 +115,56 @@ for(const [id,index,path] of [['opening-flurry',1,'discipline-flow'],['opening-c
   assert(restoreProphecy(opening,chosen.id));
   assert(!chooseGrace(opening,id));
   assert(artUnlocked(opening.run,0),'either opening choice unlocks the attack art');
-  assert.equal(artUnlocked(opening.run,1),index===1);
-  assert.equal(opening.run.artTraining[path],1);
+  assert(!artUnlocked(opening.run,1));
+  assert.equal(selectedTechnique(opening.run,0).id,technique.id);
+  assert(techniqueOwned(opening.run,0,technique.id));
+  const alternative=techniqueChoices('sword',0).find(entry=>entry!==technique);
+  assert(!techniqueOwned(opening.run,0,alternative.id));
+  assert(!equipTechnique(opening.run,0,alternative.id));
   const fight=createFight({hero:pilgrim(growthHero(opening)),room:arena});
-  assert(fight.useSkill(index));
-  if(index===0)assert(!fight.useSkill(1));
+  assert(fight.useSkill(0));
+  assert(!fight.useSkill(1));
   tick(fight,24);
-  assert(fight.hud().skillCooldowns[index]>0);
-  if(index===1)assert(fight.hud().utilityTime>0);
+  assert(fight.hud().skillCooldowns[0]>0);
   opening.run.map.current=opening.run.map.rooms.find(room=>room.kind==='normal'&&!room.cleared).id;
   opening.run.phase='combat';
   assert(clearRoom(opening,80));
-  assert(graceOptions(opening).every(card=>!card.openingTraining));
-  assert.equal(artUnlocked(opening.run,1),index===1);
+  assert(graceOptions(opening).every(card=>!card.openingTechnique));
+  assert(!artUnlocked(opening.run,1));
   opening.run.map.current=opening.run.map.sealRoomId;
   opening.run.phase='combat';
   assert(clearRoom(opening,80));
   assert(artUnlocked(opening.run,0)&&artUnlocked(opening.run,1));
-  assert(graceOptions(opening).every(card=>!card.openingTraining));
+  assert(graceOptions(opening).every(card=>!card.openingTechnique));
 }
+
+const acquired=newGame();
+acquired.run.rerolls=0;
+Object.assign(acquired.run,{phase:'class',gracePending:7,artUnlocks:{first:true,second:true}});
+assert(chooseClass(acquired,'bow'));
+assert.equal(techniqueChoices('bow',0).length,3);
+assert.equal(techniqueChoices('bow',1).length,4);
+assert.equal(selectedTechnique(acquired.run,0).id,'origin');
+assert(!equipTechnique(acquired.run,0,'needle'));
+assert(prepareGraceLot(acquired.run));
+assert.equal(acquired.run.rerolls,1);
+assert(rerollGrace(acquired));
+assert(!prepareGraceLot(acquired.run));
+assert(!rerollGrace(acquired));
+saveSlot(2,acquired);
+const resumedArt=loadSlot(2);
+assert(!prepareGraceLot(resumedArt.run),'reloading the same choices does not award another lot');
+for(let i=0;i<5;i++){
+  const reward=graceOptions(resumedArt).find(choice=>choice.art?.technique);
+  assert(reward&&chooseGrace(resumedArt,reward.id));
+  assert(techniqueOwned(resumedArt.run,reward.art.techniqueSlot,reward.art.technique.id));
+  assert(prepareGraceLot(resumedArt.run));
+  assert.equal(resumedArt.run.rerolls,1,'an unused lot does not accumulate');
+}
+assert(!graceOptions(resumedArt).some(choice=>choice.art?.technique));
+assert(equipTechnique(resumedArt.run,0,'needle'));
+saveSlot(2,resumedArt);
+assert.equal(selectedTechnique(loadSlot(2).run,0).id,'needle');
 
 const returning=newGame();
 assert(startChurch(returning,'ephesus',()=>.3));
@@ -139,8 +172,9 @@ returning.run.battleWins=1; // Prior optional combat without a normal-room clear
 returning.run.artUnlocks.first=true;
 assert(visitRoom(returning,returning.run.map.rooms.find(room=>room.id===0).neighbors[0]));
 assert(clearRoom(returning,80));
-assert(chooseGrace(returning,'opening-flurry'));
-assert(artUnlocked(returning.run,0)&&artUnlocked(returning.run,1));
+assert(chooseGrace(returning,'opening-crosscut'));
+assert(techniqueOwned(returning.run,0,'origin')&&techniqueOwned(returning.run,0,'crosscut'));
+assert(!artUnlocked(returning.run,1));
 
 const legacyOpening=newGame();
 assert(startChurch(legacyOpening,'ephesus',()=>.3));
@@ -150,7 +184,7 @@ legacyOpening.run.battleWins=1;
 legacyOpening.run.map.current=legacyOpening.run.map.rooms.find(room=>room.kind==='normal'&&!room.cleared).id;
 legacyOpening.run.phase='combat';
 assert(clearRoom(legacyOpening,80));
-assert(chooseGrace(legacyOpening,'opening-counter'));
+assert(chooseGrace(legacyOpening,'opening-origin'));
 assert(artUnlocked(legacyOpening.run,0));
 
 const legacyAtSeal=newGame();

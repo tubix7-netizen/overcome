@@ -1,5 +1,6 @@
 import {majorGraceCards,graceLink} from './major-graces.js';
 import {churchBlessings} from './campaign.js';
+import {selectedTechnique} from './techniques.js';
 
 // The two arts occupy the same slots throughout a journey. Training follows the slot.
 export const arts={
@@ -44,6 +45,12 @@ export function artNames(weapon,evolved){
   const art=arts[weapon]||arts.sword;
   return evolved&&art.evolved?art.evolved:art.names;
 }
+export function artName(run,slot,technique=selectedTechnique(run,slot)){
+  return technique?.name||artNames(run.weapon,run.evolved)[slot];
+}
+export function artEffect(run,slot,technique=selectedTechnique(run,slot)){
+  return technique?.description||(arts[run.weapon]||arts.sword).effects[slot];
+}
 export const artPaths=['first','second','tempo'];
 export const maxSaddleRank=3;
 export function artUnlocked(run,index){
@@ -83,8 +90,8 @@ export function combatDiscipline(run){
   return id?{id,rank:Math.min(3,trainingRank(run,'discipline-'+id)),...disciplines[id]}:null;
 }
 const elementNames={light:'빛',frost:'서리',fire:'불'};
-export function elementCardName(weapon,evolved,slot,element){
-  return artNames(weapon,evolved)[slot]+' · '+elementNames[element];
+export function elementCardName(weapon,evolved,slot,element,run={weapon,evolved}){
+  return artName(run,slot)+' · '+elementNames[element];
 }
 export const maxElementRank=5;
 export function elementalTraining(run,slot){
@@ -234,8 +241,14 @@ function rankForecast(run,path,next){
     return forecast('shared','두 고유기 재사용','tempo',cooldown(prior),cooldown(next));
   }
   if(path==='second'){
+    if(selectedTechnique(run,1)?.id!=='origin'){
+      return forecast('second','유틸기 효과 강화','tempo',prior+'단계',next+'단계');
+    }
     const duration=rank=>'+'+shown(.32*rank*(weapon==='greatsword'?.65:1),'초');
     return forecast('second','수련 지속 보너스','tempo',duration(prior),duration(next));
+  }
+  if(selectedTechnique(run,0)?.id!=='origin'){
+    return forecast('first','공격 고유기 위력','burst','+'+prior*13+'%p','+'+next*13+'%p');
   }
   switch(weapon){
     case 'sword': {
@@ -293,6 +306,11 @@ function elementalForecast(run,slot,element,rank){
     if(element==='frost')return ['냉각 반경 · 지속','frost',shown(first.radius,'m')+' · '+shown(1+.35*first.chillRank,'초')];
     return ['화염 폭발 반경 · 횟수','fire',shown(first.radius,'m')+' · '+(first.followUp?2:1)+'회'];
   }
+  if(selectedTechnique(run,1)?.id!=='origin'){
+    if(element==='light')return ['보조 효과 지속','tempo',second.lightWard?rank+'단계 · 보호막':rank+'단계'];
+    if(element==='frost')return ['시전 시 냉각','frost','추가 반경 '+shown(second.frostRadius,'m')];
+    return ['보조 효과 강화','fire',rank+'단계'];
+  }
   if(element==='light'){
     const duration=second.extraDuration*(weapon==='greatsword'?.65:1);
     return ['보조 효과 추가 지속','tempo','+'+shown(duration,'초')+(second.lightWard?' · 보호막':'')];
@@ -319,7 +337,7 @@ const secondForms={light:'보조 효과가 오래 지속됩니다. 4단계부터
 export function weaponDeck(run,includeMastered=false){
   const cards=(decks[run.weapon]||decks.sword).map(([name,description],seat)=>{
     const path='rune'+seat,rank=trainingRank(run,path)+1;
-    const skill=artNames(run.weapon,run.evolved)[inscriptionSlot(run.weapon,seat)];
+    const skill=artName(run,inscriptionSlot(run.weapon,seat));
     const bonus=inscriptionSlot(run.weapon,seat)===0?' 위력 +10%p.':' 지속 시간 증가.';
     return {path,name,rank,maxRank:5,description:description+' '+skill+bonus+' 5단계 + '+fruitNames[seat]+' → '+awakeningText(run.weapon,seat),
       ...runeForecast(run,seat,rank)};
@@ -343,7 +361,7 @@ export function weaponDeck(run,includeMastered=false){
   }
   for(const [index,path] of artPaths.entries()){
     const rank=trainingRank(run,path)+1;
-    cards.push({path,rank,maxRank:4,name:index===2?'속행':artNames(run.weapon,run.evolved)[index]+' 수련',
+    cards.push({path,rank,maxRank:4,name:index===2?'속행':artName(run,index)+' 수련',
       ...rankForecast(run,path,rank),
       description:[
         '공격 고유기의 기본 위력 +13%p · 범위 또는 공격 패턴 확장',
@@ -362,10 +380,11 @@ export function weaponDeck(run,includeMastered=false){
       const [behavior,behaviorIcon,after]=elementalForecast(run,slot,element,rank);
       const before=switchLabel?elementNames[active.element]+' '+active.rank+'단계':
         active.rank?elementalForecast(run,slot,active.element,active.rank)[2]:'미습득';
-      const description=slot&&element==='frost'&&run.weapon==='sword'?'얼음검으로 바꿔 베기에 맞은 적을 냉각합니다.':
-        slot&&element==='light'&&run.weapon==='greatsword'?'광야의 불기둥이 더 오래 지속됩니다.':
+      const original=slot&&selectedTechnique(run,slot)?.id==='origin';
+      const description=original&&element==='frost'&&run.weapon==='sword'?'얼음검으로 바꿔 베기에 맞은 적을 냉각합니다.':
+        original&&element==='light'&&run.weapon==='greatsword'?'광야의 불기둥이 더 오래 지속됩니다.':
         (slot?secondForms:firstForms)[element];
-      cards.push({path:path+'-'+element,rank,maxRank:maxElementRank,name:elementCardName(run.weapon,run.evolved,slot,element),
+      cards.push({path:path+'-'+element,rank,maxRank:maxElementRank,name:elementCardName(run.weapon,run.evolved,slot,element,run),
         description,switchLabel,...forecast(path,behavior,behaviorIcon,before,after)});
     }
   }
@@ -395,8 +414,9 @@ export function weaponDeck(run,includeMastered=false){
 export function artReference(run){
   const weapon=run.weapon||'sword',art=arts[weapon]||arts.sword;
   const learned=weaponDeck(run,true).filter(card=>trainingRank(run,card.path)>0);
-  const skills=artNames(weapon,run.evolved).map((name,index)=>({
-    name,motif:index===1?utilityMotifs[weapon]:null,description:art.effects[index],unlocked:artUnlocked(run,index),
+  const skills=[0,1].map(index=>({
+    name:artName(run,index),motif:index===1&&selectedTechnique(run,index)?.id==='origin'?utilityMotifs[weapon]:null,
+    description:artEffect(run,index),unlocked:artUnlocked(run,index),
     rank:trainingRank(run,artPaths[index]),inscriptionPower:inscriptionPower(run,index),inscriptions:[]
   }));
   const link=graceLink(run);

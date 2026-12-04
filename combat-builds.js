@@ -1,5 +1,6 @@
-import {arts,artNames,combatDiscipline,elementalTraining,trainingRank} from './arts.js';
+import {artName,artEffect,combatDiscipline,elementalTraining,trainingRank} from './arts.js';
 import {horseNames} from './campaign.js';
+import {selectedTechnique} from './techniques.js';
 
 const horseArts={
   greatsword:{name:horseNames.greatsword+'의 강림',color:'#ff925f',skills:['심홍의 돌진','기마 방진'],descriptions:['말을 달려 앞길을 가르고 착지점에 불길을 일으킵니다.','기마 방진을 펼쳐 잠시 공격을 막고 주변 적을 밀어냅니다.']},
@@ -28,27 +29,26 @@ const chargeStyles={
 export const chargeName=(weapon,level,mounted=false)=>mounted?'기마 모아치기':chargeStyles[weapon]?.names[level-1]||'모아치기';
 export const chargeDescription=weapon=>chargeStyles[weapon]?.description||null;
 
-export function skillCost(actor,slot){
+export function skillCost(actor,slot,technique=selectedTechnique(actor,slot)){
   const base=(baseCosts[actor.weapon]||baseCosts.sword)[slot];
   const training=Math.min(4,trainingRank(actor,slot===0?'first':'second'));
   const script=Math.min(3,trainingRank(actor,'discipline-script'));
   const riding=actor.mounted&&horseLoadout(actor.weapon);
-  return Math.max(12,base-(riding?5:0)-script-Math.floor(training/2));
+  return Math.max(12,base+(riding?-5:technique?.manaDelta||0)-script-Math.floor(training/2));
 }
 
 export function combatLoadout(actor){
   const weapon=actor.weapon||'sword',horse=horseLoadout(weapon),riding=actor.mounted&&horse;
   const discipline=combatDiscipline(actor);
-  const names=artNames(weapon,actor.evolved);
-  const effects=(arts[weapon]||arts.sword).effects;
   const skillCosts=[skillCost(actor,0),skillCost(actor,1)];
   const variants=[0,1].map(slot=>{
+    const name=artName(actor,slot),effect=artEffect(actor,slot);
     const {element}=elementalTraining(actor,slot);
     const detail=(slot===0?attackEffects:utilityEffects)[element];
     const modifier=disciplineNames[discipline?.id]?.[slot];
     const suffix=[elements[element],modifier].filter(Boolean).join(' · ');
-    return {name:suffix?names[slot]+' · '+suffix:names[slot],
-      description:[effects[slot],detail,discipline?.description].filter(Boolean).join(' ')};
+    return {name:suffix?name+' · '+suffix:name,
+      description:[effect,detail,discipline?.description].filter(Boolean).join(' ')};
   });
   return {artNames:riding?horse.skills:variants.map(art=>art.name),
     artDescriptions:riding?horse.descriptions:variants.map(art=>art.description),skillCosts,discipline,

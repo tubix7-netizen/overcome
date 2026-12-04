@@ -1,8 +1,9 @@
 import {pilgrimBuild} from './campaign.js';
-import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,artUnlockCard,nextArtUnlock,applyTrainingCard,isWeaponTraining} from './arts.js';
+import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,artUnlockCard,nextArtUnlock,applyTrainingCard,isWeaponTraining,artName,artEffect} from './arts.js';
 import {baseMana} from './combat-builds.js';
 import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
 import {canUseQuickPotion,grantPotion,potionCount,selectedPotion} from './potions.js';
+import {equipTechnique,learnOpeningTechnique,techniqueChoices,techniqueOwned,unlockTechnique} from './techniques.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
   ['hp','강건한 몸','최대 생명 +10',[4,7,10,14,18]],
@@ -74,7 +75,7 @@ export function applyStartingGrowth(state){
     run.gold+=40*rank(state,'gold');
     run.potions+=1+rank(state,'potion');
     grantPotion(run,'ward');
-    run.rerolls+=rank(state,'reroll');
+    run.rerolls=Math.max(1,run.rerolls+rank(state,'reroll'));
     run.growthStarted=true;
   }
   return run;
@@ -158,7 +159,7 @@ export function grantBossGrace(run){
   run.gracePending=nonnegative(run.gracePending)+1;
   run.bossGracePending=nonnegative(run.bossGracePending)+1;
 }
-const swordTrainingChoice=id=>typeof id==='string'&&id.startsWith('art-')&&isWeaponTraining(id.slice(4));
+const swordTrainingChoice=id=>typeof id==='string'&&(id.startsWith('technique-')||id.startsWith('art-')&&isWeaponTraining(id.slice(4)));
 export function swordTrainingRefund(run){
   return run.weapon==='sword'&&Array.isArray(run.graces)?run.graces.filter(swordTrainingChoice).length:0;
 }
@@ -167,7 +168,7 @@ export function refundSwordTraining(run){
   if(!count)return;
   // Choices record every paid rank, even when a later element replaced it.
   const spent=new Map();
-  for(const id of run.graces)if(swordTrainingChoice(id)){
+  for(const id of run.graces)if(swordTrainingChoice(id)&&id.startsWith('art-')){
     const path=id.slice(4);
     spent.set(path,(spent.get(path)||0)+1);
   }
@@ -228,15 +229,16 @@ function giftPreview(run,gift){
   return {target:'shared',targetLabel:'공통',behavior:gift.fullHeal?'즉시 완전 회복 · 전투방 회복':'전투방 회복',
     behaviorIcon:'heart',before:'+'+recovery,after:'+'+(recovery+(gift.heal||0))};
 }
-export const isOpeningGrace=id=>id==='opening-flurry'||id==='opening-counter';
-const openingGraces=[
-  ['flurry',1,'화염검 연타','discipline-flow','에덴의 화염검과 바람걸음. 화염검을 쓴 뒤 기본 공격을 맞히면 마나를 더 회복합니다.'],
-  ['counter',0,'모아치기 반격','discipline-counter','빛살 참격과 틈새 읽기. 2단계 이상 모아치기를 맞히거나 탄을 되받은 뒤 참격에 충격파를 더합니다.']
-];
+export const isOpeningGrace=id=>typeof id==='string'&&id.startsWith('opening-');
+function techniqueCard(run,slot,technique){
+  const card=artUnlockCard(run,slot);
+  return {...card,path:'technique-'+slot+'-'+technique.id,name:artName(run,slot,technique),
+    description:artEffect(run,slot,technique),technique,techniqueSlot:slot};
+}
 export function graceOptions(state){
   const run=state.run;
-  if(run.firstRoomGracePending===true)return openingGraces.map(([id,index,name,path,description])=>({
-    id:'opening-'+id,openingTraining:{path,rank:Math.max(1,trainingRank(run,path))},art:{...artUnlockCard(run,index),name,description}
+  if(run.firstRoomGracePending===true)return techniqueChoices('sword',0).map(technique=>({
+    id:'opening-'+technique.id,openingTechnique:true,art:techniqueCard(run,0,technique)
   }));
   if(!run.gracePending)return [];
   const random=chooser([run.graceSeed||'journey',run.graceRoll||0,run.graces?.length||0].join('/'));
@@ -272,6 +274,13 @@ export function graceOptions(state){
     offerArt(major,major);
     const otherRank=major.filter(card=>card.rank!==choices.at(-1).art?.rank);
     if(choices.length<2&&major.length)offerArt(otherRank.length?otherRank:major,major);
+  }
+  if(!unlock&&!refund&&choices.length<2){
+    const discoveries=[0,1].filter(slot=>artUnlocked(run,slot)).flatMap(slot=>
+      techniqueChoices(run.weapon,slot).filter(technique=>!techniqueOwned(run,slot,technique.id))
+        .map(technique=>techniqueCard(run,slot,technique)));
+    const discovery=discoveries[Math.floor(random()*discoveries.length)];
+    if(discovery)choices.push({id:discovery.path,art:discovery});
   }
   if(!unlock&&choices.length<2){
     const routes=pool.filter(card=>card.path.startsWith('discipline-'));
@@ -310,6 +319,12 @@ export function graceOptions(state){
   return choices;
 
 }
+export function prepareGraceLot(run){
+  if(run.firstRoomGracePending===true||!run.gracePending||run.graceLotIssued)return false;
+  run.graceLotIssued=true;
+  if(!run.rerolls)run.rerolls=1;
+  return true;
+}
 export function rerollGrace(state){
   const run=state.run;
   if(run.firstRoomGracePending===true||!run.gracePending||!run.rerolls)return false;
@@ -319,21 +334,26 @@ export function chooseGrace(state,id){
   const g=graceOptions(state).find(o=>o.id===id);
   if(!g)return false;
   const run=applyStartingGrowth(state);
-  if(g.art)applyTrainingCard(run,g.art);
-  if(g.openingTraining){
-    if(!artUnlocked(run,0))applyTrainingCard(run,artUnlockCard(run,0));
-    applyTrainingCard(run,g.openingTraining);
-  }
+  if(g.openingTechnique){
+    const selected=g.art.technique.id;
+    if(artUnlocked(run,0)){
+      if(!techniqueOwned(run,0,selected)&&!unlockTechnique(run,0,selected))return false;
+      if(!equipTechnique(run,0,selected))return false;
+    }else if(!learnOpeningTechnique(run,selected))return false;
+  }else if(g.art?.technique){
+    if(!unlockTechnique(run,g.art.techniqueSlot,g.art.technique.id))return false;
+  }else if(g.art)applyTrainingCard(run,g.art);
   if(g.fruit){
     run.fruitPower??={};
     run.fruitPower[id]=(run.fruitPower[id]||0)+fruitMultipliers[g.quality];
   }
   run.cardNames??=[];const name=g.art?.name||g.name;if(!run.cardNames.includes(name))run.cardNames.push(name);
-  if(g.openingTraining)delete run.firstRoomGracePending;
+  if(g.openingTechnique)delete run.firstRoomGracePending;
   else{
     if(run.trainingRefundPending>0)run.trainingRefundPending--;
     else if(run.bossGracePending>0)run.bossGracePending--;
     run.gracePending--;
+    delete run.graceLotIssued;
   }
   run.graces.push(id);
   run.maxHp+=g.health||0;
@@ -346,6 +366,7 @@ export function growthHero(state){
   return {
     artTraining:run.artTraining||{},
     artUnlocks:run.artUnlocks,
+    techniques:run.techniques,learnedTechniques:run.learnedTechniques,swordAttackOrigin:run.swordAttackOrigin,
     mountTier:Math.min(maxSaddleRank,trainingRank(run,'saddle')),
     maxMana:baseMana(run.level)+pilgrimBuild(state.pilgrim?.gender).mana,
     damageMultiplier:1+.05*rank(state,'atk')+(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.attack||0),0),

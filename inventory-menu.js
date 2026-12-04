@@ -1,8 +1,8 @@
 import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,upgradePreview} from './equipment.js';
 import {gearFamilies,familyStatus,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
-import {artNames,artReference,artUnlocked,elementCardName,elementalTraining,nextArtUnlock,trainingRank,weaponAspects,weaponDeck} from './arts.js';
+import {artEffect,artName,artNames,artReference,artUnlocked,elementCardName,elementalTraining,nextArtUnlock,trainingRank,weaponAspects,weaponDeck} from './arts.js';
 import {buildChoices,learnedSteps,recommendedBuild} from './build-guide.js';
-import {chargeDescription,combatLoadout,horseLoadout,maxMana} from './combat-builds.js';
+import {chargeDescription,combatLoadout,horseLoadout,maxMana,skillCost} from './combat-builds.js';
 import {weaponLabels} from './campaign.js';
 import {legends,relics} from './treasures.js';
 import {saddleLore,sourceNote,supplyLore} from './item-lore.js';
@@ -10,6 +10,7 @@ import {paintEquipmentPreview,setPilgrimPortraitImage} from './portrait.js';
 import {potionCount,potionDescription,potions,selectedPotion} from './potions.js';
 import {gearIcon,mountArt,relicIcon,skillArt} from './reward-icons.js';
 import {showGearComparison} from './journey-panels.js';
+import {selectedTechnique,techniqueChoices,techniqueOwned} from './techniques.js';
 import {mixBonuses,uniqueGear} from './unique-gear.js';
 
 const packPageSize=6;
@@ -141,7 +142,7 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
     pick.append(relicIcon('potion-'+id),qty);potionSlot.append(pick);
     return {id,potion,pick,qty};
   });
-  bar.append(resource,potionSlot,button('kit-link','기술·빌드 ›',openSkills));
+  bar.append(resource,potionSlot,button('kit-link','기술도감 ›',openSkills));
   layout.append(worn,bag);
   shell.append(bar,layout);
 
@@ -286,7 +287,7 @@ function openingArtHint(run,slot=artUnlocked(run,0)?1:0){
   if(run.weapon!=='sword'||run.clearedChurches.length)return '';
   if(artUnlocked(run,slot))return '';
   if(run.firstRoomGracePending===true||!run.battleWins)return slot===0?
-    '첫 전투방 보상에서 빛살 참격 해금':'화염검 연타 선택 또는 봉인의 수호자 격파로 해금';
+    '첫 전투방에서 공격 고유기 선택':'봉인의 수호자 격파 또는 레벨 3 이후 은사 카드';
   const seal=run.map?.rooms?.find(room=>room.id===run.map.sealRoomId);
   return seal&&!seal.cleared?'봉인의 수호자를 이기면 남은 고유기 해금':'';
 }
@@ -314,7 +315,7 @@ function buildReference(run,gear){
       if(card)return {name:card.name,rank};
       const [base,element]=path.split('-'),slot=base==='second'?1:0;
       const prerequisite=trainingRank(run,base)||elementalTraining(run,slot).rank?null:cards.get(base)?.name;
-      return {name:elementCardName(run.weapon,run.evolved,slot,element),rank,prerequisite};
+      return {name:elementCardName(run.weapon,run.evolved,slot,element,run),rank,prerequisite};
     });
     for(const {name,rank,prerequisite} of milestones){
       const item=node('li','');item.dataset.learned=String(rank>0);
@@ -331,11 +332,78 @@ function buildReference(run,gear){
       !artUnlocked(run,1)?'유틸기 · 첫 교회 정화 또는 레벨 3 이후 카드에서 해금':
       nextMilestone?(nextMilestone.prerequisite?'먼저 수련 · '+nextMilestone.prerequisite:'카드에서 찾기 · '+nextMilestone.name):
       count<2?'장비 목표 · '+family.name+' '+(2-count)+'부위 더 착용':'추천 수련과 계열 장비를 갖췄습니다.');
-    detail.replaceChildren(combo,node('p','build-next',next),equipment,checklist,node('p','build-why',build.why));
+    detail.replaceChildren(combo);
+    if(build.steps.some(step=>typeof step==='number'&&selectedTechnique(run,step)?.id!=='origin'))
+      detail.append(node('small','kit-meta','기본 고유기 기준 순서'));
+    detail.append(node('p','build-next',next),equipment,checklist,node('p','build-why',build.why));
   }
   showRoute(recommended);
   layout.append(choices,detail);
   return layout;
+}
+
+const techniqueSlots=['공격 고유기','유틸기'];
+function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip}){
+  const run=state.run,page=node('div','technique-codex'),slots=node('div','technique-slots');
+  const layout=node('div','technique-layout'),list=node('div','technique-list'),detail=node('section','technique-detail');
+  slots.setAttribute('role','group');slots.setAttribute('aria-label','장착 기술 종류');
+  list.setAttribute('role','group');list.setAttribute('aria-label','선택할 기술');
+  layout.append(list,detail);page.append(slots,layout);
+
+  const owned=(slot,choice)=>artUnlocked(run,slot)&&techniqueOwned(run,slot,choice.id);
+  function draw(focus){
+    slots.replaceChildren();
+    for(const [slot,label] of techniqueSlots.entries()){
+      const equipped=selectedTechnique(run,slot),ready=owned(slot,equipped);
+      const pick=button('technique-slot','',()=>{selection.slot=slot;draw('slot')});
+      pick.setAttribute('aria-pressed',String(selection.slot===slot));
+      pick.dataset.slot=String(slot);
+      const title=node('span','technique-slot-name');
+      title.append(node('small','',label),node('strong','',ready?artName(run,slot,equipped):'봉인 중'));
+      pick.append(skillArt(run.weapon,slot,run,equipped),title);
+      slots.append(pick);
+      if(focus==='slot'&&selection.slot===slot)pick.focus({preventScroll:true});
+    }
+    const slot=selection.slot,choices=techniqueChoices(run.weapon,slot),equipped=selectedTechnique(run,slot);
+    const chosen=choices.find(choice=>choice.id===selection.ids[slot])||equipped;
+    page.dataset.slot=String(slot);
+    list.replaceChildren();
+    for(const choice of choices){
+      const has=owned(slot,choice),active=has&&equipped.id===choice.id;
+      const pick=button('technique-option','',()=>{selection.ids[slot]=choice.id;draw('option')});
+      pick.setAttribute('aria-pressed',String(chosen.id===choice.id));
+      pick.dataset.technique=choice.id;
+      pick.dataset.status=active?'equipped':has?'owned':'locked';
+      pick.append(skillArt(run.weapon,slot,run,choice),node('strong','',artName(run,slot,choice)),
+        node('small','',active?'장착 중':has?'습득':'잠김'));
+      list.append(pick);
+      if(focus==='option'&&chosen.id===choice.id)pick.focus({preventScroll:true});
+    }
+    const ready=owned(slot,chosen),active=ready&&equipped.id===chosen.id;
+    const header=node('div','technique-detail-head');
+    header.append(skillArt(run.weapon,slot,run,chosen),node('h3','',artName(run,slot,chosen)));
+    const actor={...hero,mounted:false},seconds=Math.ceil(cooldowns[slot]||0);
+    const numbers=node('div','technique-costs');
+    numbers.append(node('span','','마나 '+skillCost(actor,slot,chosen)),
+      node('span','','재사용 '+Number(skillCooldownSeconds(actor,slot,chosen).toFixed(2))+'초'));
+    if(active&&seconds)numbers.append(node('span','technique-cooling','대기 '+seconds+'초'));
+    const action=node('div','technique-command');
+    if(active)action.append(node('strong','','장착 중'));
+    else if(!ready){
+      const hint=chosen.id==='origin'&&openingArtHint(run,slot);
+      action.append(node('span','',hint||'은사 보상에서 해금'));
+    }else if(!canEquip||!onEquip)action.append(node('span','','전투가 끝나면 장착할 수 있습니다.'));
+    else{
+      const equip=button('kit-equip technique-equip','장착하기',()=>{
+        if(onEquip(slot,chosen.id)!==false)draw('option');
+      });
+      equip.setAttribute('aria-label',artName(run,slot,chosen)+' 장착하기');
+      action.append(equip);
+    }
+    detail.replaceChildren(header,node('p','technique-description',artEffect(run,slot,chosen)),numbers,action);
+  }
+  draw();
+  return page;
 }
 
 function skillDetails(state,hero,loadout,reference,gear,cooldowns){
@@ -348,9 +416,10 @@ function skillDetails(state,hero,loadout,reference,gear,cooldowns){
   if(gear.skillDamage)summary.append(node('span','','기술 피해 +'+Number((100*gear.skillDamage).toFixed(1))+'%'));
   const cards=node('div','kit-arts');
   for(const [index,skill] of reference.skills.entries()){
+    const technique=selectedTechnique(run,index);
     const card=section(loadout.artNames[index]);
-    card.querySelector('h3').prepend(skillArt(run.weapon,index,run));
-    const unlocked=artUnlocked(run,index);
+    card.querySelector('h3').prepend(skillArt(run.weapon,index,run,technique));
+    const unlocked=artUnlocked(run,index)&&techniqueOwned(run,index,technique.id);
     card.prepend(node('div','kit-meta',(index===0?'공격 고유기':'유틸기')+
       (unlocked?skill.rank?' · 수련 '+skill.rank+'단계':' · 사용 가능':' · 봉인 중')));
     const seconds=Math.ceil(cooldowns[index]||0);
@@ -439,13 +508,15 @@ function combatEffects(run,hero,reference,gear){
   return pane;
 }
 
-export function showSkillReference(root,state,hero,cooldowns){
-  const run=state.run,gear=gearStats(state),reference=artReference(run);
-  const groundHero={...hero,mounted:false},loadout=combatLoadout(groundHero);
+export function showSkillReference(root,state,hero,cooldowns=[],options={}){
+  const run=state.run,gear=gearStats(state);
+  const groundHero=()=>({...hero,mounted:false});
+  const selection={slot:0,ids:[]};
   const page=node('div','kit kit-reference'),tabs=node('div','build-tabs'),content=node('div','build-content');
   tabs.setAttribute('role','group');tabs.setAttribute('aria-label','기술과 빌드 메뉴');
-  const views=[['추천 빌드',()=>buildReference(run,gear)],['내 기술',()=>skillDetails(state,groundHero,loadout,reference,gear,cooldowns)],
-    ['추가 효과',()=>combatEffects(run,groundHero,reference,gear)]];
+  const views=[['장착 기술',()=>techniquePicker(state,hero,cooldowns,selection,options)],
+    ['수련·각인',()=>{const actor=groundHero();return skillDetails(state,actor,combatLoadout(actor),artReference(run),gear,cooldowns)}],
+    ['추천 빌드',()=>buildReference(run,gear)],['추가 효과',()=>combatEffects(run,groundHero(),artReference(run),gear)]];
   const picks=views.map(([label],index)=>button('build-tab',label,()=>view(index)));
   function view(index){
     for(const [i,pick] of picks.entries())pick.setAttribute('aria-pressed',String(i===index));

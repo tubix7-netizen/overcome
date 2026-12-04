@@ -5,6 +5,7 @@ import {maxGearLevel} from './gear-builds.js';
 import {uniqueGear} from './unique-gear.js';
 import {paintedIcon,paintedRelic} from './item-art.js';
 import {prepareIconArt} from './icon-art.js';
+import {selectedTechnique} from './techniques.js';
 
 const pathTones={fire:'fire',frost:'frost',light:'light',lightning:'light',burst:'light',tempo:'frost',pierce:'light',split:'light',control:'storm',unlock:'light',
   focus:'frost',saddle:'light',heart:'fruit',chalice:'fruit',river:'frost',branch:'fruit',dash:'frost',shield:'fruit'};
@@ -13,6 +14,7 @@ const graces={love:'tempo',joy:'burst',peace:'light',patience:'frost',kindness:'
   zeal:'fire',abundance:'chalice',radiance:'light',river:'river',recover:'heart',health:'shield',attack:'weapon'};
 const runeEmblems=['light','echo','fire','frost','burst'];
 const weaponTone={sword:'light',greatsword:'fire',bow:'frost',wand:'fruit',scales:'storm'};
+const techniqueInk={sword:'#ffdda0',greatsword:'#ffc38e',bow:'#bcf1ff',wand:'#c2ffe3',scales:'#e7c9ff'};
 const skillMotifs={id:'skill-motifs',columns:5,rows:5,keys:[
   'fire','frost','light','lightning','burst',
   'pierce','split','unlock','control','tempo',
@@ -49,22 +51,32 @@ const uniqueArt={id:'unique-gear',columns:4,rows:3,keys:Object.keys(uniqueGear)}
 export function relicIcon(id){
   return paintedRelic(id)||paintedRelic(relicMotif(id))||paintedRelic('light');
 }
-export function setSkillArt(image,weapon,slot,actor={}){
+export function setSkillArt(image,weapon,slot,actor={},technique=selectedTechnique(actor,slot)){
   const type=Object.hasOwn(arts,weapon)?weapon:'sword';
-  let variant='';
-  if(type==='sword'){
+  const emblem=!actor.mounted&&technique?.icon?technique:null;
+  let variant=emblem?'technique':'';
+  if(!emblem&&type==='sword'){
     if(slot===1&&elementalTraining(actor,slot).element==='frost')variant='ice';
   }else if(actor.mounted)variant='mounted';
-  else if(actor.evolved)variant='evolved';
-  prepareIconArt(variant==='mounted'?'skill-mounted':variant?'skill-evolutions':'skills-'+type);
+  else if(!emblem&&actor.evolved)variant='evolved';
+  if(!emblem)prepareIconArt(variant==='mounted'?'skill-mounted':variant?'skill-evolutions':'skills-'+type);
+  const id=emblem?.id||'';
+  if(image.dataset.technique!==id){
+    image.dataset.technique=id;
+    const path=emblem?.icon;
+    const svg=path&&`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${path}" stroke="#101729" stroke-width="3.4"/><path d="${path}" stroke="${techniqueInk[type]}" stroke-width="1.65"/></g></svg>`;
+    image.style.backgroundImage=svg?`url("data:image/svg+xml,${encodeURIComponent(svg)}")`:'';
+    image.style.backgroundSize=svg?'78% 78%':'';
+    image.style.backgroundPosition=svg?'center':'';
+  }
   if(image.dataset.weapon!==type)image.dataset.weapon=type;
   if(image.dataset.slot!==String(slot))image.dataset.slot=String(slot);
   if(image.dataset.variant!==variant)image.dataset.variant=variant;
 }
-export function skillArt(weapon,slot,actor){
+export function skillArt(weapon,slot,actor,technique){
   const image=document.createElement('span');
   image.className='skill-art';image.setAttribute('aria-hidden','true');
-  setSkillArt(image,weapon,slot,actor);
+  setSkillArt(image,weapon,slot,actor,technique);
   return image;
 }
 export function mountArt(weapon){
@@ -109,6 +121,7 @@ export function gearIcon(slot,weapon,item){
 }
 export function abilityIcon(choice,weapon){
   const card=choice.art||choice, path=card.path;
+  if(card.technique)return {image:skillArt(weapon,card.techniqueSlot,{weapon},card.technique),tone:weaponTone[weapon]||'light'};
   const motif=card.behaviorIcon||choice.behaviorIcon;
   if(awakeningMotifs.keys.includes(path))return {image:abilityArt(path,awakeningMotifs),tone:card.tone||pathTones[motif]||'light'};
   if(motif)return {image:abilityArt(blessingMotifs[choice.id]||motif),tone:pathTones[motif]||'light'};

@@ -877,7 +877,7 @@ html,body{touch-action:manipulation}
 .kit-mounted-heading{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
 .kit-reference .kit-heading .mounted-art{width:34px;height:auto;border-radius:4px}
 .kit-reference summary{cursor:pointer}
-.build-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:3px;border:1px solid #8a725579;background:#151922}
+.build-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:3px;border:1px solid #8a725579;background:#151922}
 .build-tab,.build-choice{
   min-width:0;border:1px solid #807059;background:linear-gradient(140deg,#2c292c,#222630);
   color:#e1d3c2;text-align:left;
@@ -918,6 +918,46 @@ html,body{touch-action:manipulation}
 .build-pane .kit-heading:only-child{margin-bottom:0}
 .build-pane .kit-ready+.kit-compare{margin-top:6px}
 #panelBody .build-skill-effect{margin-bottom:4px;line-height:1.32}
+.technique-codex{--tech-accent:#dcab76;--tech-dark:#40332d;display:grid;gap:8px}
+.technique-codex[data-slot="1"]{--tech-accent:#a8d0bf;--tech-dark:#29403e}
+.technique-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.technique-slot,.technique-option{
+  display:flex;align-items:center;min-width:0;gap:8px;padding:4px 8px;color:#e6dbca;text-align:left;
+  border:1px solid #82756379;border-radius:4px;background:#24282d;touch-action:manipulation;
+}
+.technique-slot{min-height:49px;background:linear-gradient(115deg,#322d2c,#22282f)}
+.technique-slot[data-slot="1"]{background:linear-gradient(115deg,#2b3b3a,#232a31)}
+.technique-slot[aria-pressed="true"],.technique-option[aria-pressed="true"]{
+  border-color:var(--tech-accent);box-shadow:inset 2px 0 var(--tech-accent);
+}
+.technique-slot-name{display:grid;gap:1px;min-width:0;line-height:1.2}
+.technique-slot-name small{color:#cabbab;font-size:.87em}
+.technique-codex .skill-art{position:relative;width:34px;flex:none;border-radius:3px}
+.technique-slot:focus-visible,.technique-option:focus-visible,.technique-equip:focus-visible{
+  outline:2px solid #ffeed0;outline-offset:-2px;
+}
+.technique-layout{display:grid;grid-template-columns:minmax(0,.79fr) minmax(0,1.21fr);gap:8px;align-items:start}
+.technique-list{display:grid;gap:4px}
+.technique-option{width:100%;min-height:40px;font-size:1em;line-height:1.16}
+.technique-option[aria-pressed="true"]{background:var(--tech-dark)}
+.technique-option .skill-art{width:24px}
+.technique-option strong{flex:1;min-width:0}
+.technique-option small{flex:none;font-size:.88em;color:#babbbe}
+.technique-option[data-status="locked"] .skill-art{filter:saturate(.5) brightness(.78) var(--skill-shadow)}
+.technique-option[data-status="equipped"] small{color:#d0e8c0}
+.technique-detail{
+  display:grid;gap:7px;min-width:0;padding:9px 12px;border:1px solid #afa38b69;border-radius:5px;
+  background:radial-gradient(ellipse at 0 0,var(--tech-dark),#20262e 77%);box-shadow:inset 0 0 0 2px #22262d91;
+}
+.technique-detail-head{display:flex;align-items:center;gap:7px;min-width:0}
+.technique-detail-head h3{margin:0;color:#fff1d7;font:700 clamp(16px,4.2cqh,22px)/1.16 var(--serif)}
+.technique-detail-head .skill-art{width:43px}
+#panelBody .technique-description{margin:0;color:#e7ded0;line-height:1.35}
+.technique-costs{display:flex;gap:4px 9px;flex-wrap:wrap;font-variant-numeric:tabular-nums;color:var(--tech-accent)}
+.technique-cooling{color:#b6d8ec}
+.technique-command{display:flex;align-items:center;min-height:28px;color:#c6bba9;border-top:1px solid #afa38b49;padding-top:4px;line-height:1.28}
+.technique-command strong{font-size:.95em}
+.technique-command .technique-equip{padding:3px 12px;min-height:29px;font-weight:750}
 @container (max-height:350px){
   .kit-reference,.build-overview,.build-choices,.build-route,.build-pane{gap:5px}
   .build-overview{grid-template-columns:minmax(106px,.72fr) minmax(0,2.5fr)}
@@ -930,10 +970,17 @@ html,body{touch-action:manipulation}
   .build-pane .kit-arts .kit-section{padding-block:4px}
   .build-pane .kit-arts .kit-heading .skill-art{width:clamp(31px,9.3cqh,38px)}
   .build-pane .kit-ready+.kit-compare{margin-top:4px}
+  .technique-codex,.technique-layout,.technique-detail{gap:5px}
+  .technique-slot,.technique-option{min-height:35px;gap:5px;padding-block:2px}
+  .technique-slot .skill-art{width:26px}
+  .technique-option .skill-art{width:22px}
+  .technique-detail{padding:6px 8px}
+  .technique-detail-head .skill-art{width:32px}
 }
 @container (max-width:440px) and (min-height:360px){
   .build-overview{grid-template-columns:minmax(0,1fr)}
   .build-choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .technique-layout{grid-template-columns:minmax(0,1fr)}
 }
 /* Phone held sideways: keep the worn gear, pack and appraisal on one screen without scrolling. */
 @container (max-height:420px){

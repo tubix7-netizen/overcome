@@ -22,11 +22,12 @@ import {bellLength,renderThirdBell} from './third-bell.js';
 import {endingLength,renderEnding} from './ending.js?v=krv1961';
 import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.js';
 import {migrateLegacySlots} from './legacy.js';
-import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,swordTrainingRefund,isOpeningGrace,OMENS} from './growth.js';
+import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,prepareGraceLot,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,swordTrainingRefund,isOpeningGrace,OMENS} from './growth.js';
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
 import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,claimTreasureRoom,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName} from './equipment.js';
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
-import {arts,artNames,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
+import {arts,artNames,artName,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
+import {equipTechnique} from './techniques.js';
 import {buildCardHint,recommendedBuild} from './build-guide.js';
 import {chargeName,maxMana,skillCost} from './combat-builds.js';
 import {skillCooldownSeconds} from './gear-builds.js';
@@ -264,7 +265,7 @@ function guide(ret){
   for(const [heading,copy] of [
     ['이동과 대시','왼쪽 화면을 누르고 밀어 이동하세요. 이동기 버튼을 짧게 누르면 대시하고 길게 누르면 달립니다. 날아오는 탄환을 향해 대시하면 되받을 수 있습니다.'],
     ['기본 공격과 모아치기','공격을 짧게 누르면 한 타가 나갑니다. 계속 누르면 검·큰 칼은 1·2타 뒤 3타를, 재앙(완드)은 1타 뒤 2타를 모읍니다. 활·저울은 첫 타부터 모을 수 있습니다. 모으면서 이동할 수 있고, 문을 넘어도 충전이 이어집니다. 버튼을 놓으면 모아치기가 나갑니다. 고유기에 쓴 마나는 명중과 되받아치기로 회복합니다.'],
-    ['은사와 각성','새 여정의 첫 전투방을 정화하면 화염검 연타와 모아치기 반격 중 하나를 고릅니다. 어느 쪽을 골라도 빛살 참격이 열립니다. 에덴의 화염검은 화염검 연타를 고르거나 봉인의 수호자를 쓰러뜨려 해금합니다. 이후 레벨업하거나 중간보스 이상을 쓰러뜨리면 은사 카드를 고릅니다. 전투 각성은 대시·유틸기·최대 모아치기·정확한 회피에 새로운 동작을 더합니다.'],
+    ['은사와 각성','첫 전투방을 정화하면 공격 고유기 두 가지 중 하나를 고릅니다. 나머지 기술은 여정에서 얻은 뒤 기술도감에서 교체할 수 있습니다. 제비가 없으면 새 은사 선택에서 하나를 받아 후보를 다시 뽑을 수 있습니다. 전투 각성은 대시·유틸기·최대 모아치기·정확한 회피에 새로운 동작을 더합니다.'],
     ['원소 반응','서리에 언 적을 번개로 치면 깨뜨림(피해 60% 증가), 불로 녹이면 녹아내림(잠시 약점 노출)이 일어납니다. 불에 그을린 적이 쓰러지면 불길이 이웃에게 번집니다.'],
     ['빌드와 파밍','브살렐의 공방에서 전설 장비를 분해하면 그 능력이 추출됩니다. 추출한 능력은 정금 6개로 일반·희귀·영웅 장비에 새길 수 있고, 옵션 하나는 정금으로 다시 재련할 수 있습니다. 보스마다 이름 붙은 전리품이 있으며 얻지 못할수록 다음 확률이 오릅니다. 환난 단계가 높을수록 희귀한 장비가 잘 나옵니다.'],
     ['순례와 전리품','동쪽 다리를 건너 교회를 고르세요. 열린 문은 걸어서 지나갑니다. 일반 장비·골드·물약·빛 조각은 가까이 가면 줍습니다. 희귀 이상은 줍기 버튼을 누르고, 봉인 상자는 가까이서 살펴보세요. 가방에서 물약 퀵슬롯을 고를 수 있습니다.']
@@ -1036,8 +1037,7 @@ function wonRoom(result={}){
   const openedArts=sealedArts.filter(index=>artUnlocked(r(),index));
   if(openedArts.length){
     firstGuide(openedArts.includes(0)?'firstArt':'utility');
-    const names=artNames(r().weapon,r().evolved);
-    toast(notice+' '+openedArts.map(index=>names[index]).join(' · ')+' 해금',4);
+    toast(notice+' '+openedArts.map(index=>artName(r(),index)).join(' · ')+' 해금',4);
   }else toast(notice+'　처치 '+(q.shardClaims?.length||0)+' · 최대 일격 '+(q.maxHit||0),2.3);
   if(r().firstRoomGracePending===true)graces();
 }
@@ -1618,8 +1618,17 @@ function inventory(){
   });
 }
 function skillReference(ret){
-  panel(names[r().weapon]+' · 수련 기록','기술과 빌드','',ret,'skill-reference');
-  showSkillReference($('panelBody'),s,hero,sim?.hud().skillCooldowns||[]);
+  panel(names[r().weapon]+' · 수련 기록','기술도감','',ret,'skill-reference');
+  const canChange=()=>mode==='panel'&&sim&&!sim.locked&&!pendingPickup&&!r().firstRoomGracePending;
+  showSkillReference($('panelBody'),s,hero,sim?.hud().skillCooldowns||[],{
+    canEquip:!!canChange(),
+    onEquip(index,id){
+      if(!canChange()||!equipTechnique(r(),index,id))return false;
+      Object.assign(hero,heroStats());
+      save();sound('interact');lastHud=0;
+      return true;
+    }
+  });
 }
 function forge(selected){
   panel('성전 · 대장간','영구 강화','',returnWorld,'altar');
@@ -1767,7 +1776,7 @@ function abilityCard(choice,tier,build,select){
   const description=card.description.split(' 5단계 + ')[0].replace(' 이 기술의 세 속성 중 하나만 새길 수 있습니다.','')+quality;
   const b=action('',select,'art-card');
   b.dataset.color=card.tone||tone;b.dataset.target=card.target||'shared';
-  if(choice.openingTraining)b.classList.add('opening-training');
+  if(choice.openingTechnique)b.classList.add('opening-training');
   if(card.major)b.dataset.major='true';
   if(card.unlock)b.dataset.unlock='true';
   b.title=[card.description+quality,card.switchLabel,card.synergy].filter(Boolean).join('\n');
@@ -1791,7 +1800,7 @@ function abilityCard(choice,tier,build,select){
   title.className='art-card-name';title.textContent=card.name;
   rank.className='art-rank';rank.textContent=tier;
   summary.className='art-card-summary';
-  summary.textContent=choice.openingTraining?description:card.unlock?description.split('. ')[0]:card.behavior||description;
+  summary.textContent=card.technique?description:card.unlock?description.split('. ')[0]:card.behavior||description;
   b.append(header,title,summary);
   if(!card.unlock&&card.before!==undefined&&card.after!==undefined){
     const growth=document.createElement('small');
@@ -1818,16 +1827,18 @@ function abilityCard(choice,tier,build,select){
   }
 }
 function graces(){
+  const run=r();
+  if(prepareGraceLot(run))save();
   const choices=graceOptions(s);if(!choices.length)return;
-  const run=r(),build=recommendedBuild(run,gearStats(s).familyCounts);
+  const build=recommendedBuild(run,gearStats(s).familyCounts);
   const opening=run.firstRoomGracePending===true,refund=run.trainingRefundPending;
   const kicker=opening?'첫 전투방 정화':refund?'새 무기 수련 · 남은 선택 '+refund:
     run.bossGracePending?'수호자 격파 · 남은 선택 '+run.gracePending:'순례 레벨 '+run.level;
-  panel(kicker,opening?'첫 은사 선택':refund?'돌려받은 은사':'능력 선택',
-    opening?'어느 쪽을 골라도 빛살 참격이 열립니다. 화염검 연타는 에덴의 화염검도 바로 엽니다.':'',null,'arts',opening?'opening-grace':refund?'training-refund':'arts');
+  panel(kicker,opening?'첫 공격 고유기':refund?'돌려받은 은사':'능력 선택',
+    opening?'하나를 골라 장착하세요. 다른 기술은 순례 중에 얻을 수 있습니다.':'',null,'arts',opening?'opening-grace':refund?'training-refund':'arts');
   for(const u of choices){
     const card=u.art||u;
-    const tier=opening?'전투 훈련':card.linked?'결합 각성':card.major?'전투 각성':card.unlock?'봉인 해제':u.art?'수련 '+card.rank+'단계':(u.tier+' · '+(u.fruit?'성령의 열매':'은혜'));
+    const tier=opening?'장착':card.technique?'기술 획득':card.linked?'결합 각성':card.major?'전투 각성':card.unlock?'봉인 해제':u.art?'수련 '+card.rank+'단계':(u.tier+' · '+(u.fruit?'성령의 열매':'은혜'));
     abilityCard(u,tier,build,()=>{
       if(refund&&(r()!==run||run.trainingRefundPending!==refund))return;
       const hadFirst=artUnlocked(run,0),hadUtility=artUnlocked(run,1);
@@ -1841,8 +1852,12 @@ function graces(){
     });
   }
   const tools=document.createElement('div');tools.className='art-options';
-  tools.append(action('빌드 참고',()=>skillReference(graces),'secondary'));
-  if(!opening&&run.rerolls>0)tools.append(action('다시 묵상하기',()=>{if(rerollGrace(s)){save();graces()}},'secondary'));
+  tools.append(action('기술도감',()=>skillReference(graces),'secondary'));
+  if(!opening){
+    const lot=action('제비뽑기 · '+run.rerolls+'개',()=>{if(rerollGrace(s)){save();graces()}},'secondary');
+    lot.disabled=run.rerolls<=0;
+    tools.append(lot);
+  }
   $('panelActions').append(tools);
 }
 // The pilgrim who falls in a room is met with Proverbs 24:16 and carried back to rest, never told they lost.
@@ -1887,7 +1902,7 @@ function pauseScreen(){
   action('계속하기',returnWorld);
   action('설정',()=>settings(pauseScreen),'secondary');
   action('게임 방법',()=>guide(pauseScreen),'secondary');
-  action('기술과 빌드',()=>skillReference(pauseScreen),'secondary');
+  action('기술도감',()=>skillReference(pauseScreen),'secondary');
   if(!practice&&!sim.locked&&!pendingPickup&&canWriteProphecy(s))action('예언서',()=>prophecyBook(pauseScreen),'secondary');
   if(place==='church'&&!practice)action('쉼터로 돌아가기',()=>confirmAbandon(pauseScreen),'secondary');
   if(practice)action('수련 마치기',goVillage,'secondary');
@@ -2102,7 +2117,7 @@ function updateHUD(){
     const status=utility?'효과 '+Math.ceil(h.utilityTime)+'초':cooldown>0?'재사용 '+Math.ceil(cooldown)+'초':low?'마나 부족':'사용 가능';
     const earlyUtility=i&&opening&&!sealRoom?.cleared;
     const lockedHint=i?(earlyUtility?'수호자 격파':'레벨 3·교회 정화'):(opening?'첫 방 정화':'은사 카드');
-    const unlockCondition=earlyUtility?'화염검 연타 선택 또는 봉인의 수호자 격파':lockedHint;
+    const unlockCondition=earlyUtility?'봉인의 수호자 격파 또는 레벨 3 이후 은사 카드':lockedHint;
     b.dataset.firstUse=String(i===0&&tryArt);
     b.dataset.skillHint=unlocked?(i===0&&tryArt?'U / 터치':''):lockedHint;
     b.setAttribute('aria-label',role+' '+h.skillNames[i]+(unlocked?' · 마나 '+cost+' · '+status:' 봉인 중 · '+unlockCondition));

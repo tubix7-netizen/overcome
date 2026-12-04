@@ -61,7 +61,8 @@ export function createReactions(room, {effect, cue, hurt}) {
       }
     } else if (type === 'water') {
       const puddle = nearby.find(s => s.type === 'water');
-      const water = puddle || add('water', point, Math.max(.75,Math.min(radius,1.48)), 5);
+      const duration=Number.isFinite(options?.duration)?Math.max(.25,Math.min(options.duration,12)):5;
+      const water = puddle || add('water', point, Math.max(.75,Math.min(radius,1.48)), duration);
       if (water) for (const patch of nearby) if (patch.type === 'fire') extinguish(patch, water);
     } else if (type === 'frost') {
       for (const patch of nearby) if (patch.type === 'water') {
