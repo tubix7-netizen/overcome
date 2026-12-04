@@ -2,7 +2,7 @@ import {firstGuides,discoverGuide} from './first-guide.js';
 import {prepareHiddenMission,missionObjectVisible,beginSideMission,useMissionStation,spillMissionWater,sideMissionHint,drawSideMission} from './hidden-missions.js';
 import {pathToService} from './service-route.js';
 import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest} from './treasures.js';
-import {relicIcon,gearIcon,abilityIcon,skillArt} from './reward-icons.js';
+import {relicIcon,gearIcon,abilityIcon,setSkillArt,skillArt} from './reward-icons.js';
 import {travelMap} from './travel.js';
 import {coinsAt,updateCoins,pullFieldGold,drawCoins,drawGear,drawChest,drawFieldLoot} from './collection.js';
 import {createRenderer} from './renderer.js';
@@ -98,10 +98,14 @@ function save(){
   if(!stored)toast('저장 공간을 사용할 수 없습니다. 현재 탭의 기록으로 계속합니다.');
   return stored;
 }
-function toast(t,sec=3){
+function toast(t,sec=3,art){
   const node=$('toast');
   if(!node.hidden&&node.textContent===t)return;
-  node.textContent=t;node.hidden=false;timeToast=mode==='world'&&sim?.locked?Math.min(1.5,sec):sec;
+  if(art){
+    const label=document.createElement('span');label.textContent=t;
+    node.replaceChildren(art,label);
+  }else node.textContent=t;
+  node.hidden=false;timeToast=mode==='world'&&sim?.locked?Math.min(1.5,sec):sec;
 }
 const panelTip=document.createElement('aside');
 panelTip.className='first-guide';panelTip.hidden=true;$('panelTitle').after(panelTip);
@@ -990,20 +994,20 @@ function pickupField(object,automatic=false){
   fieldChanged=true;
   collectBurst(object,object.rar==='legend'||object.greater?'event':'pickup');
   if(reward.type==='fieldSaddle'){
-    registerSaddle();sound('dropLegend');toast(celestialSaddleName+' 획득 · '+sourceNote(saddleLore.reference),3);
+    registerSaddle();sound('dropLegend');toast(celestialSaddleName+' 획득 · '+sourceNote(saddleLore.reference),3,relicIcon('saddle'));
   }else if(reward.item){
     dropCue(reward.item);
     if(!automatic&&!sim.locked&&reward.item.rar!=='common'){
       updateFieldLoot();comparePickup(reward.item);return;
     }
-    toast(reward.item.name+' 획득',1.9);
+    toast(reward.item.name+' 획득',1.9,gearIcon(reward.item.slot,r().weapon,reward.item));
   }else if(reward.type==='fieldGold'){
     sound('coin');toast('+'+reward.amount+' 골드',1.2);
   }else if(reward.type==='fieldPotion'){
-    sound('pickup');toast(potions[reward.potion].name+' +1',1.5);
+    sound('pickup');toast(potions[reward.potion].name+' +1',1.5,relicIcon('potion-'+reward.potion));
   }else if(reward.relic){
     Object.assign(hero,heroStats());dropCue({rar:'rare'});
-    toast(relics[reward.relic][0]+' 획득 · '+sourceNote(relics[reward.relic][2]),3);
+    toast(relics[reward.relic][0]+' 획득 · '+sourceNote(relics[reward.relic][2]),3,relicIcon(reward.relic));
   }
   if(!automatic)updateFieldLoot();
 }
@@ -1204,7 +1208,7 @@ function nearbyAction(o){
   save();setupSigns();updateHUD()
 }
 function claimWings(q){
-  r().wings=hero.wings=true;q.wingDrop=false;firstGuide('wings');toast('독수리 날개 · 대시 충전 +1',3);
+  r().wings=hero.wings=true;q.wingDrop=false;firstGuide('wings');toast('독수리 날개 · 대시 충전 +1',3,relicIcon('wings'));
 }
 function beginChest(o){
   if(!controlsAvailable()||doorGrace>0||dist(o,hero)>1.7||!visibleObject(o))return;
@@ -1540,7 +1544,7 @@ function trophyShelf(back){
   const shelf=document.createElement('div');shelf.className='trophy-shelf';
   for(const t of trophyCatalog(s)){
     const card=document.createElement('div');card.className='trophy-card';card.dataset.found=String(t.found);
-    const icon=gearIcon(t.slot,r().weapon,{slot:t.slot,rar:t.found?'legend':'common'});
+    const icon=gearIcon(t.slot,r().weapon,t.found?{rar:'legend',trophy:t.id}:null);
     const copy=document.createElement('div'),name=document.createElement('strong'),where=document.createElement('small');
     name.textContent=t.found?(trophyLoreName(t.id)||legends[t.legend]?.[0]):'？ 아직 얻지 못함';
     where.textContent=t.source+(t.found?' · '+(legends[t.legend]?.[0]||''):t.pity?' · 다음 기회 +'+Math.min(100,16*t.pity)+'%':'');
@@ -1648,8 +1652,8 @@ function abilityCard(choice,tier,build,select){
   const title=document.createElement('span'),rank=document.createElement('span'),summary=document.createElement('small');
   const header=document.createElement('span'),labels=document.createElement('span'),emblem=document.createElement('span');
   header.className='art-card-header';labels.className='art-card-labels';emblem.className='art-card-emblem';
-  if(card.target==='first'||card.target==='second'){
-    emblem.append(skillArt(weapon,card.target==='first'?0:1));
+  if((card.target==='first'||card.target==='second')&&!image.classList.contains('skill-art')){
+    emblem.append(skillArt(weapon,card.target==='first'?0:1,r()));
     image.classList.add('art-effect-mark');
   }else if(card.target==='basic'){
     emblem.append(gearIcon('weapon',weapon));
@@ -1917,6 +1921,7 @@ function updateHUD(){
   $('mobilityLabel').textContent='대시 '+h.dashCharges;
   updateDashMeter();
   const mount=$('mount'),mounted=h.mountTime>0,ready=h.mountCharge>=100;
+  if(mount.firstElementChild.dataset.weapon!==hero.weapon)mount.firstElementChild.dataset.weapon=hero.weapon;
   mount.hidden=hero.weapon==='sword';
   const mountState=!h.mountUnlocked?'locked':mounted?'active':ready?'ready':'charging';
   if(mount.dataset.state==='charging'&&mountState==='ready')sound('ultimateReady');
@@ -1933,7 +1938,7 @@ function updateHUD(){
   for(let i=0;i<2;i++){
     const b=$('skill'+(i+1)),cooldown=h.skillCooldowns?.[i]||0;
     const picture=b.firstElementChild;
-    if(picture.dataset.weapon!==hero.weapon)picture.dataset.weapon=hero.weapon;
+    setSkillArt(picture,hero.weapon,i,hero);
     const unlocked=mounted||artUnlocked(r(),i),cost=h.skillCosts[i],low=mana<cost;
     b.disabled=!unlocked||cooldown>.30||low;b.dataset.locked=String(!unlocked);
     b.dataset.mounted=String(mounted);b.dataset.insufficientMana=String(unlocked&&low);b.dataset.manaCost=unlocked?String(cost):'';
@@ -1957,9 +1962,9 @@ function updateHUD(){
   }
   const potionButton=$('potion'),slotId=selectedPotion(s),bottle=potions[slotId];
   const wardActive=Number(h.potionWard)||0;
-  if(potionButton.dataset.potion!==slotId){
+  if(potionButton.dataset.potion!==slotId||!potionButton.firstElementChild){
     potionButton.dataset.potion=slotId;
-    potionButton.querySelector('use').setAttribute('href','#'+bottle.icon);
+    potionButton.replaceChildren(relicIcon('potion-'+slotId));
   }
   const stock=potionCount(r(),slotId);
   if(!practice&&stock&&fieldTip.hidden&&h.hp<h.maxHp*.6)firstGuide('supplies');

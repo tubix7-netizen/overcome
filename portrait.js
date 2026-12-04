@@ -163,20 +163,39 @@ function shade(hex, k) {
 export function paintPortrait(target, actor, tone = '#c9b48a', t = 0) {
   if (!target) return false;
   if (paintIllustratedPortrait(target, actor.illustration)) return true;
+  return paintModelPortrait(target,actor,tone,t,framing[actor.role]||framing.default);
+}
+
+export function paintEquipmentPreview(target,actor,back){
+  if(!target)return false;
+  const model={role:'hero',reducedMotion:true,peaceful:!actor.look?.weapon,...actor};
+  const yaw=back?Math.PI-.48:-.56;
+  const view=model.weapon==='greatsword'&&back?[1.18,2.86,yaw]:[1.07,2.50,yaw];
+  return paintModelPortrait(target,model,'#c9b48a',0,view,true);
+}
+
+function paintModelPortrait(target,actor,tone,t,view,whole=false){
   const r = ensure();
   if (!r) return false;
-  const [cy, size, yaw] = framing[actor.role] || framing.default;
+  const [cy, size, yaw] = view;
   const model = {phase:0, move:0, attack:0, hit:0, dash:0, windup:0, charge:0, x:0, z:0, modelScale:1, ...actor, angle:yaw};
   const glow = hexColor(tone);
-  r.render({x:0, y:cy, z:0, size, direction:[.22, .18, 1], setting:0, clear:shade(tone, .16)}, 'portrait', () => {},
+  r.render({x:0, y:cy, z:0, size, direction:[.22, .18, 1], setting:0, clear:whole?[.09,.095,.12]:shade(tone,.16)},whole?'equipment-preview':'portrait',g=>{
+    if(whole){
+      g.taper(0,-.066,0,.66,.66,.112,'#463b3e',16);
+      g.taper(0,-.014,0,.65,.667,.024,'#786049',16);
+    }
+  },
     g => drawModel(g, model, t), null, null, {
       sprites:sb => {
-        sb.billboard(0, cy + size*.12, -1.2, size*1.5, 'glow', packColor(glow[0]*.55, glow[1]*.55, glow[2]*.55, 0));
-        sb.billboard(0, cy + size*.12, -1.3, size*1.25, 'halo', packColor(glow[0]*.2, glow[1]*.2, glow[2]*.2, 0), t*.2);
+        const intensity=whole?.13:.55;
+        sb.billboard(0, cy + size*.12, -1.2, size*1.5, 'glow', packColor(glow[0]*intensity, glow[1]*intensity, glow[2]*intensity, 0));
+        if(!whole)sb.billboard(0, cy + size*.12, -1.3, size*1.25, 'halo', packColor(glow[0]*.2, glow[1]*.2, glow[2]*.2, 0), t*.2);
       },
-      bloom:.6
+      bloom:whole?.22:.6
     });
   const ctx = target.getContext('2d');
+  if (!ctx) return false;
   if (target.width !== W || target.height !== H) { target.width = W; target.height = H; }
   ctx.clearRect(0, 0, W, H);
   ctx.drawImage(stage, 0, 0, stage.width, stage.height, 0, 0, W, H);

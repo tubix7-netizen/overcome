@@ -1,6 +1,7 @@
 import {cedarChest,chestBrass,vaultedLid,lidBrass,carvedChestStand} from './visual-meshes.js';
 // Short world-space bursts and coin flight follow the hero independently of combat effects.
 import {drawRelicModel,gearRelicMotif,gearWeaponShape} from './biblical-loot.js';
+import {uniqueGearDesign} from './unique-gear.js';
 const gold='#ffd683',cream='#fff5ce';
 export function coinsAt(anchor, amount){
   const count=Math.min(12,amount);
@@ -38,15 +39,15 @@ export function drawCoins(g,coins){
 }
 export function drawGear(g,drop,t){
   const y=.68+Math.sin(t*2.5)*.12;
-  const color={legend:'#ffbe6a',epic:'#d6b3f2',rare:'#a7e9fa',set:'#b6e7a6'}[drop.rar]||'#e4dfc2';
+  const item=drop.gear??drop.item??drop,finish=uniqueGearDesign(item)?.finish;
+  const color=finish?.[2]||{legend:'#ffbe6a',epic:'#d6b3f2',rare:'#a7e9fa',set:'#b6e7a6'}[drop.rar]||'#e4dfc2';
   g.taper(drop.x,.052,drop.z,.41,.38,.069,'#463c42',8);
   // Rarity beams and seals are light, drawn in world-vfx.js.
   g.push();g.translate(drop.x,y,drop.z);g.rotateY(t*1.4);
-  const item=drop.gear??drop.item??drop;
   const motif=gearRelicMotif(item);
   if(motif&&drawRelicModel(g,motif)){g.pop();return}
   const weapon=gearWeaponShape(item,drop.weapon);
-  const trim='#ffe5b4',dark='#82605b';
+  const trim=finish?.[1]||'#ffe5b4',dark=finish?.[0]||'#82605b';
   if(drop.slot==='helm'){
     g.ball(0,.04,0,.20,.23,.165,color);
     g.box(0,-.055,.14,.31,.067,.105,dark);

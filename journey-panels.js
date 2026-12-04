@@ -45,7 +45,7 @@ export function showClassSelection(root,options,onConfirm,{refundCount=0}={}){
     story.textContent=routes[option.weapon].style;
     const skillNodes=(option.skills||[]).map((name,index)=>{
       const skill=element('span','calling-power');
-      skill.append(skillArt(option.weapon,index),element('span','',name));
+      skill.append(skillArt(option.weapon,index,option),element('span','',name));
       return skill;
     });
     powers.replaceChildren(...skillNodes);
@@ -92,7 +92,7 @@ export function showGearComparison(root,{weapon,current,item,changes=[],removing
   pair.append(gearPlate(weapon,current,'현재 착용'),gearPlate(weapon,removing?null:item,removing?'해제 후':acquired?'획득 장비':'선택 장비'));
   section.append(pair);
 
-  const numeric=changes.filter(change=>change.label&&change.beforeText!=null&&change.afterText!=null);
+  const numeric=changes.filter(change=>!change.effect&&change.label&&change.beforeText!=null&&change.afterText!=null);
   if(numeric.length){
     const table=element('table','comparison-stats');
     const header=element('tr');

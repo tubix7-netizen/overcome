@@ -72,15 +72,16 @@
 .comparison-item[data-rarity="set"]{--gear-glow:#b0efb8}
 .comparison-icon{display:grid;place-items:center;width:clamp(24px,9cqh,57px);aspect-ratio:1;border:1px solid #c2a57855;border-radius:4px;background:radial-gradient(circle,color-mix(in srgb,var(--gear-glow) 24%,#2d293a),#161c28);color:var(--gear-glow)}
 .comparison-icon .reward-icon{width:76%;height:76%}
+.comparison-icon .painted-icon{width:91%;height:91%}
 .comparison-item-copy{display:grid;min-width:0;align-content:center;line-height:1.2;overflow-wrap:anywhere}
 .comparison-item-copy strong{color:#fff0d0;font-size:clamp(11px,3.2cqh,16px)}
 .comparison-tag,.comparison-quality{color:var(--gear-glow);font-size:clamp(9px,2.4cqh,12px)}
-.comparison-stats{width:100%;border-collapse:collapse;text-align:right;font-size:clamp(10px,2.8cqh,14px);font-variant-numeric:tabular-nums;color:#eae5da}
-.comparison-stats :is(th,td){padding:3px clamp(2px,1.2cqw,8px);border-bottom:1px solid #b9a67d33;line-height:1.2}
+.comparison-stats{width:100%;table-layout:fixed;border-collapse:collapse;text-align:right;font-size:clamp(10px,2.8cqh,14px);font-variant-numeric:tabular-nums;color:#eae5da}
+.comparison-stats :is(th,td){padding:3px clamp(2px,.65cqw,6px);border-bottom:1px solid #b9a67d33;line-height:1.2;vertical-align:top;word-break:keep-all;overflow-wrap:anywhere}
 .comparison-stats th:first-child{text-align:left}
 .comparison-stats thead th{color:#d7c59e;font-size:.91em;font-weight:620}
+.comparison-stats thead th:first-child{width:30%}
 .comparison-stats tbody th{font-weight:500}
-.comparison-stats tbody td{white-space:nowrap}
 .comparison-effects,.comparison-traits ul{margin:0;padding-left:1.3em;font-size:clamp(10px,2.6cqh,13px);line-height:1.28}
 .comparison-traits,.comparison-even{color:#d5cbb9;font-size:clamp(10px,2.6cqh,13px)}
 .comparison-traits summary{min-height:22px;cursor:pointer}
@@ -234,6 +235,9 @@
 }
 .kit-portrait img{object-position:50% 23%}
 .kit-sockets .kit-cell{height:100%;max-height:72px}
+@container(max-height:420px){
+  .kit-sockets{grid-template-rows:repeat(3,clamp(29px,9.6cqh,40px));gap:3px}
+}
 @container(max-height:300px){
   #panel.creating .creation-preview{width:min(100%,52cqh);height:clamp(152px,69cqh,200px)}
 }

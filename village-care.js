@@ -10,7 +10,7 @@ const prayers={
   shelter:{id:'shelter',label:'보호의 기도',description:'다음 전투방에서 받는 피해 12% 감소',icon:'shield',incomingDamageMultiplier:.88},
   courage:{id:'courage',label:'용기의 기도',description:'다음 전투방에서 공격 피해 10% 증가',icon:'fire',damageMultiplier:1.10}
 };
-const supplies=[{id:'heal',price:14,icon:'pitcher'},{id:'ward',price:20,icon:'chalice'}];
+const supplies=[{id:'heal',price:14,icon:'potion-heal'},{id:'ward',price:20,icon:'potion-ward'}];
 const progress=run=>(run.clearedChurches?.length||0)+(run.clearedFinals?.length||0);
 const inVillage=run=>run.hp>0&&(!run.map&&['hub','complete'].includes(run.phase)||run.phase==='map'&&run.visitingVillage===true);
 

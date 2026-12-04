@@ -167,6 +167,7 @@
   box-shadow:inset 0 0 0 3px #141821,inset 0 0 0 4px #a9a78a7a,0 2px 13px #11121a99;
 }
 .encounter-seal .reward-icon{width:61%;height:61%;filter:drop-shadow(0 0 6px currentColor)}
+.encounter-seal .painted-icon{width:87%;height:87%;filter:none}
 #panel[data-tone="rare-event"] .encounter-seal{background:radial-gradient(circle,#786254,#3c2d4f 70%)}
 #panelBody .encounter-description{color:#f4e1c5;margin-bottom:8px;font-family:var(--serif)}
 .encounter-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}

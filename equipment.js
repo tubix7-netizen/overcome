@@ -5,6 +5,8 @@ import {equipmentLore,familyLore,setLore,sourceNote,supplyLore,trophyFromName,tr
 import {roomRandom} from './pilgrimage-economy.js';
 import {gearFamilies,preferredFamily,familyStats,familyAmount,familyValue,fullChargeSeconds,bladeReach,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {baseMana} from './combat-builds.js';
+import {gearAppearance} from './gear-appearance.js';
+import {mixBonuses,uniqueGear,uniqueGearDesign} from './unique-gear.js';
 // Equipment belongs to the current journey. The permanent temple progression lives in growth.js.
 const slots={weapon:['무기','atk'],helm:['투구','hp'],armor:['갑옷','dr'],belt:['허리띠','crit'],boots:['신발','spd'],shield:['방패','dr']};
 export const gearSlotNames=Object.fromEntries(Object.entries(slots).map(([id,[name]])=>[id,name]));
@@ -90,6 +92,14 @@ function gearMotif(item){
   return item.slot==='weapon'?(equipmentLore.weapon[item.motifWeapon]||equipmentLore.weapon.sword):equipmentLore[item.slot];
 }
 function restoreGearLore(item,run){
+  const unique=uniqueGearDesign(item);
+  if(unique){
+    item.name=unique.name;item.family=unique.family;
+    if(item.slot==='weapon')item.motifWeapon='sword';
+    delete item.trophy;delete item.legend;
+    return;
+  }
+  delete item.unique;
   const trophy=Object.hasOwn(trophyLore,item.trophy)?item.trophy:trophyFromName(item.name);
   if(trophy){
     item.trophy=trophy;item.name=trophyLore[trophy][0];return;
@@ -122,11 +132,22 @@ function statSum(run,worn=wornItems(run)){
     if(i.rar==='set')set++;
     i.aff.forEach((a,index)=>{sum[a.k]=(sum[a.k]||0)+affixValue(i,index)});
   }
-  const health=Math.round(((sum.hp||0)+(set>=2?25:0))*(set>=6?1.15:1));
   const families=familyStats(worn);
-  return {...families, manaCapacity:Math.round(sum.manaCapacity||0), manaRegen:Math.min(6,families.manaRegen+(sum.manaRegen||0)),
-    poisePower:Math.min(.9,families.poisePower+(sum.poisePower||0)), evadeSkill:Math.min(.75,families.evadeSkill+(sum.evadeSkill||0)),
-    frostStrike:sum.frostStrike||0,rushSpeed:sum.rushSpeed||0,finisher:sum.finisher||0,nova:sum.nova||0,legendPowers:[...new Set(worn.flatMap(i=>[i.legend,i.imprint]).filter(id=>Object.hasOwn(legends,id)))],attackBonus:Math.round(20*((sum.atk||0)+(set>=4?.1:0)+(set>=6?.15:0))),maxHpBonus:health,defense:Math.min(.68,(sum.dr||0)+(set>=4?.1:0)+(set>=6?.15:0)),speedBonus:(sum.spd||0)+(set>=6?.08:0),critChance:Math.min(.65,sum.crit||0),critDamage:sum.critDmg||0,attackSpeed:(sum.aspd||0)+(set>=6?.15:0),cooldownReduction:Math.min(.5,sum.cdr||0),lifeSteal:sum.ls||0,goldBonus:sum.gold||0,skillDamage:sum.skill||0,faithShield:!!sum.faith,fullArmor:set>=6,setCount:set};
+  const mixCount=Object.values(families.familyCounts).filter(Boolean).length;
+  const [vitality,mobility]=mixBonuses;
+  const mixedVitality=mixCount>=vitality.families, mixedMobility=mixCount>=mobility.families;
+  const health=Math.round(((sum.hp||0)+(set>=2?25:0)+(mixedVitality?vitality.hp:0))*(set>=6?1.15:1));
+  return {...families,mixCount,uniquePowers:worn.filter(uniqueGearDesign).map(i=>i.unique),
+    manaCapacity:Math.round((sum.manaCapacity||0)+(mixedVitality?vitality.mana:0)),
+    manaRegen:Math.min(6,families.manaRegen+(sum.manaRegen||0)),
+    poisePower:Math.min(.9,families.poisePower+(sum.poisePower||0)),evadeSkill:Math.min(.75,families.evadeSkill+(sum.evadeSkill||0)),
+    frostStrike:sum.frostStrike||0,rushSpeed:sum.rushSpeed||0,finisher:sum.finisher||0,nova:sum.nova||0,
+    legendPowers:[...new Set(worn.flatMap(i=>[i.legend,i.imprint]).filter(id=>Object.hasOwn(legends,id)))],
+    attackBonus:Math.round(20*((sum.atk||0)+(set>=4?.1:0)+(set>=6?.15:0))),maxHpBonus:health,
+    defense:Math.min(.68,(sum.dr||0)+(set>=4?.1:0)),speedBonus:(sum.spd||0)+(set>=6?.08:0)+(mixedMobility?mobility.speed:0),
+    critChance:Math.min(.65,sum.crit||0),critDamage:sum.critDmg||0,
+    attackSpeed:(sum.aspd||0)+(set>=6?.15:0)+(mixedMobility?mobility.attackSpeed:0),cooldownReduction:Math.min(.5,sum.cdr||0),
+    lifeSteal:sum.ls||0,goldBonus:sum.gold||0,skillDamage:sum.skill||0,faithShield:!!sum.faith,fullArmor:set>=6,setCount:set};
 }
 function reconcileHealth(run){
   const next=statSum(run).maxHpBonus,previous=integer(run.gearHealth);
@@ -139,7 +160,12 @@ export function ensureGear(state){
   if(!run.equipment||typeof run.equipment!=='object'||Array.isArray(run.equipment))run.equipment={};
   run.gearSerial=integer(run.gearSerial);run.gold=integer(run.gold);run.potions=integer(run.potions);
   if(!checkedRuns.has(run)){
-    run.inventory=run.inventory.filter(validGearItem);
+    const inventoryIds=new Set();
+    run.inventory=run.inventory.filter(item=>{
+      if(!validGearItem(item)||inventoryIds.has(item.id))return false;
+      inventoryIds.add(item.id);
+      return true;
+    });
     if(!run.gearVendors||typeof run.gearVendors!=='object'||Array.isArray(run.gearVendors))run.gearVendors={};
     for(const [key,stock] of Object.entries(run.gearVendors)){
       if(!Array.isArray(stock))delete run.gearVendors[key];
@@ -191,7 +217,7 @@ export function ensureGear(state){
       }
       state.legacyGearImported=true;
     }
-    for(const i of existing)if(i.rar==='legend'&&!Object.hasOwn(legends,i.legend)){
+    for(const i of existing)if(i.rar==='legend'&&!uniqueGearDesign(i)&&!Object.hasOwn(legends,i.legend)){
       const ids=Object.keys(legends),hash=[...i.id].reduce((h,c)=>(Math.imul(h,31)+c.charCodeAt(0))>>>0,0);
       i.legend=ids[hash%ids.length];
     }
@@ -208,11 +234,12 @@ export function ensureGear(state){
   return run;
 }
 export function gearStats(state){return statSum(ensureGear(state));}
-// What the pilgrim visibly wears: slot -> rarity and family of the equipped piece.
+// What the pilgrim visibly wears in the field and in the equipment preview.
 export function equipmentLook(state){
   const look={};
-  for(const i of wornItems(ensureGear(state))){
-    look[i.slot]={rar:i.rar,family:i.family||null,legend:i.legend};
+  const run=ensureGear(state);
+  for(const i of wornItems(run)){
+    look[i.slot]=gearAppearance(i.slot,run.weapon,i);
   }
   return look;
 }
@@ -237,14 +264,14 @@ function familyLine(item){
 }
 function saleValue(i){return Math.max(1,Math.round(rarity[i.rar][3]*(1+.2*gearLevel(i))*.65));}
 function present(run,i){
-  const lines=affixLines(i);
-  const reference=trophyLore[i.trophy]?.[1]||(i.rar==='set'?setLore[i.slot]:legends[i.legend]?.[2]||gearMotif(i)[1]);
+  const lines=affixLines(i),uniquePower=uniqueGearDesign(i)?.effect;
+  const reference=uniquePower?null:trophyLore[i.trophy]?.[1]||(i.rar==='set'?setLore[i.slot]:legends[i.legend]?.[2]||gearMotif(i)[1]);
   return {...i,slotName:gearSlotNames[i.slot],rarity:rarity[i.rar][0],affixLines:lines,greater:i.aff.some(affix=>affix.greater===true),
-    source:sourceNote(reference),
+    source:uniquePower?'고유 장비':sourceNote(reference),uniquePower,
     inscriptionSource:i.trophy?sourceNote(legends[i.legend]?.[2]):'',
     familySource:sourceNote(familyLore[i.family],true),
     imprintLine:legends[i.imprint]?'각인 · '+legends[i.imprint][0]+' — '+legends[i.imprint][1]:'',
-    familyLine:familyLine(i),description:[...lines,familyLine(i),legends[i.legend]?.[1],legends[i.imprint]&&'각인 · '+legends[i.imprint][1]].filter(Boolean).join(' · '),
+    familyLine:familyLine(i),description:[uniquePower,...lines,familyLine(i),legends[i.legend]?.[1],legends[i.imprint]&&'각인 · '+legends[i.imprint][1]].filter(Boolean).join(' · '),
     equipped:run.equipment[i.slot]===i.id,saleValue:saleValue(i)};
 }
 const compareLabels={frostStrike:'냉각 대상 피해 보너스',rushSpeed:'대시 직후 공격속도 보너스',finisher:'모아치기 피해 보너스',nova:'폭발 반경 보너스',attackBonus:'추가 공격력',maxHpBonus:'최대 생명',manaCapacity:'최대 마나',defense:'피해 감소',speedBonus:'이동 속도 보너스',critChance:'치명타 확률',critDamage:'치명타 배율',attackSpeed:'공격 속도 보너스',lifeSteal:'흡혈',goldBonus:'골드 보너스',skillDamage:'기술 피해 보너스',faithShield:'믿음의 방패',setCount:'전신갑주 부위'};
@@ -268,6 +295,13 @@ function gearChanges(run,before,after){
     if(key==='critDamage')return 1.5+stats[key];
     return stats[key];
   };
+  function effectRow(key,label,effect,before,after){
+    if(before===after)return;
+    row(key,label,before,after,onOff);
+    const change=changes.at(-1);
+    change.effect=true;
+    change.text+=' · '+effect;
+  }
   for(const [id,f] of Object.entries(gearFamilies)){
     if(f.weapons&&!f.weapons.includes(run.weapon))continue;
     const key=f.stat;
@@ -299,6 +333,12 @@ function gearChanges(run,before,after){
   for(const [id,[name,effect]] of Object.entries(legends)){
     const had=before.legendPowers.includes(id),has=after.legendPowers.includes(id);
     if(had!==has)row(id,name+' · '+effect,had,has,onOff);
+  }
+  for(const [id,{name,effect}] of Object.entries(uniqueGear)){
+    effectRow(id,name,effect,before.uniquePowers.includes(id),after.uniquePowers.includes(id));
+  }
+  for(const {families,label,effect} of mixBonuses){
+    effectRow('mix'+families,label,effect,before.mixCount>=families,after.mixCount>=families);
   }
   row('fullArmor','전신갑주 완성 · 피격 시 20% 확률로 방어',before.fullArmor,after.fullArmor,onOff);
   return changes;
@@ -348,8 +388,36 @@ export function claimFieldGear(state,item){
   run.inventory.push(item);
   return present(run,item);
 }
-export function rollFieldGear(state,random,{quality,family,slot,legend,name,trophy,greater=false}={}){
+function rollUniqueItem(run,random,quality,slot,greater){
+  const choices=Object.entries(uniqueGear).filter(([,design])=>design.rar===quality&&(!slot||design.slot===slot));
+  if(!choices.length)return null;
+  const owned=new Set(run.inventory.map(item=>item.unique));
+  for(const room of run.map?.rooms||[]){
+    owned.add(room.lootGear?.unique);
+    if(Array.isArray(room.fieldLoot))for(const drop of room.fieldLoot)owned.add(drop?.gear?.unique);
+    if(Array.isArray(room.merchantBuyback))for(const sale of room.merchantBuyback)owned.add(sale?.item?.unique);
+  }
+  const missing=choices.filter(([key])=>!owned.has(key));
+  const [unique,design]=choose(missing.length?missing:choices,random);
+  const entries=Object.entries(design.aff),multiplier=1+dropDepth(run)*.08;
+  const standout=greater?Math.floor(random()*entries.length):-1;
+  const aff=entries.map(([k,amount],index)=>{
+    const exceptional=index===standout,value=amount*multiplier*(exceptional?greaterBonus:1);
+    const v=['hp','manaCapacity'].includes(k)?Math.round(value):Number(value.toFixed(4));
+    return exceptional?{k,v,greater:true}:{k,v};
+  });
+  const item={id:itemId(run),name:design.name,slot:design.slot,rar:design.rar,family:design.family,unique,level:0,aff};
+  if(item.slot==='weapon')item.motifWeapon='sword';
+  return item;
+}
+
+export function rollFieldGear(state,random,{quality,family,slot,legend,name,trophy,greater=false,uniqueChance=0}={}){
   const run=ensureGear(state);
+  if(uniqueChance>0&&!family&&!legend&&!name&&!trophy&&['epic','legend'].includes(quality)&&
+    (!slot||Object.hasOwn(slots,slot))&&(uniqueChance>=1||random()<uniqueChance)){
+    const item=rollUniqueItem(run,random,quality,slot,greater);
+    if(item)return item;
+  }
   const item=makeItem(run,random,quality,family,slot?[slot]:undefined,greater);
   if(legend&&item.rar==='legend'&&Object.hasOwn(legends,legend)){
     item.legend=legend;item.name=legends[legend][0]+' · '+gearSlotNames[item.slot];
@@ -363,7 +431,7 @@ export function claimTreasureRoom(state,room){
   if(room?.kind!=='treasure'||!room.offeringAvailable)return null;
   const run=ensureGear(state),random=roomRandom(room.layoutSeed??run.map?.seed,'treasure room reward');
   const quality=random()<Math.min(.3,.16+.014*(run.tribulation||0))?'legend':'epic';
-  const gear=rollFieldGear(state,random,{quality,family:preferredFamily(run.weapon),greater:random()<.25});
+  const gear=rollFieldGear(state,random,{quality,greater:random()<.25,uniqueChance:1});
   const gold=75+(run.items?.includes('pearl')?20:0);
   stockRelicChest(run,room,random);
   const relic=claimRelicChest(run,room);
@@ -435,7 +503,7 @@ export function shopOffers(state){
   });
   // Sealed bundles: the pilgrim picks the slot, the seal hides the quality until it is opened.
   const sealed=sealedSlots.map(slot=>({id:'sealed:'+slot,kind:'sealed',slot,name:'봉인된 '+gearSlotNames[slot],cost:sealedCost,
-    description:'열어 보기 전까지 등급을 알 수 없습니다. 전설이 나올 확률이 상인 진열품보다 높습니다.',
+    description:'열어 보기 전까지 등급을 알 수 없습니다. 영웅 또는 전설 등급이 나오면 고유 장비를 얻습니다.',
     remaining:Math.max(0,1-integer(room.merchantSupplies['sealed:'+slot]))}));
   return [...goods,...sealed,...supplies.map(o=>({...o,source:sourceNote(supplyLore[o.id]),remaining:Math.max(0,o.limit-integer(room.merchantSupplies[o.id]))})),...buyback];
 }
@@ -447,7 +515,7 @@ export function buyOffer(state,id){
   if(offer.kind==='sealed'){
     const random=roomRandom((room.layoutSeed??run.map.seed)+integer(run.gearSerial),'sealed '+offer.slot);
     const quality=gearQuality('treasure',random(),run.tribulation);
-    const made=makeItem(run,random,quality,undefined,[offer.slot],quality!=='common'&&random()<.08);
+    const made=rollFieldGear(state,random,{quality,slot:offer.slot,greater:quality!=='common'&&random()<.08,uniqueChance:1});
     run.inventory.push(made);
     room.merchantSupplies[offer.id]=1;
     room.lastSealed=made.id;

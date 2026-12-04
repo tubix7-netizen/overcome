@@ -16,7 +16,7 @@ function button(cls,text,fn){
 }
 const itemName=item=>item.name+(item.level?' +'+item.level:'');
 const rarityNames={gear:'장비',relic:'유물',supply:'보급품',buyback:'되사기',sealed:'봉인 꾸러미'};
-const supplyIcons={potion:'pitcher',ward:'linen',bread:'mannaJar',reroll:'prism'};
+const supplyIcons={potion:'potion-heal',ward:'potion-ward',bread:'bread',reroll:'reroll'};
 
 function offerIcon(offer,weapon){
   if(offer.item)return gearIcon(offer.item.slot,weapon,offer.item);
@@ -323,7 +323,7 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
   const purse=element('span','bazaar-purse');
   purse.append(relicIcon('gold'),element('strong','',String(gold)),element('span','','골드'));
   const scraps=element('span','bazaar-purse workshop-dust');
-  scraps.append(relicIcon('prism'),element('strong','',String(dust)),element('span','','정금'));
+  scraps.append(relicIcon('dust'),element('strong','',String(dust)),element('span','','정금'));
   resources.append(purse,scraps);
   if(receipt){
     const note=element('p','forge-receipt',receipt);

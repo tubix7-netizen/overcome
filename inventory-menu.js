@@ -6,10 +6,11 @@ import {chargeDescription,combatLoadout,horseLoadout,maxMana} from './combat-bui
 import {weaponLabels} from './campaign.js';
 import {legends,relics} from './treasures.js';
 import {saddleLore,sourceNote,supplyLore} from './item-lore.js';
-import {setPilgrimPortraitImage} from './portrait.js';
+import {paintEquipmentPreview,setPilgrimPortraitImage} from './portrait.js';
 import {potionCount,potionDescription,potions,selectedPotion} from './potions.js';
-import {gearIcon,relicIcon,skillArt} from './reward-icons.js';
+import {gearIcon,mountArt,relicIcon,skillArt} from './reward-icons.js';
 import {showGearComparison} from './journey-panels.js';
+import {mixBonuses,uniqueGear} from './unique-gear.js';
 
 const packPageSize=6;
 const quality=['legend','set','epic','rare','common'];
@@ -83,9 +84,10 @@ function inspect(state,items,item,filter,locked,move){
   const actions=node('div','kit-swap-actions');
   actions.append(toggle,compare);
   const overview=node('div','kit-swap-overview');
-  overview.append(header,node('small','kit-meta',item.rarity+' · '+item.slotName+' · '+(item.equipped?'착용 중':'배낭')),summary);
+  overview.append(header,node('small','kit-meta',item.rarity+' · '+item.slotName+' · '+(item.equipped?'착용 중':'배낭')));
   showGearComparison(comparison,{weapon:state.run.weapon,current,item,changes,removing:item.equipped});
-  el.append(overview,actions,comparison);
+  el.append(overview,actions,summary,comparison);
+  if(item.uniquePower)el.append(node('p','kit-power kit-unique-power',item.uniquePower));
   if(item.source)el.append(node('small','kit-meta',item.source));
   if(locked)el.append(node('p','kit-muted','전투가 끝나면 장비를 바꿀 수 있습니다.'));
   const affixes=node('ul','kit-lines');
@@ -114,11 +116,18 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
   const worn=section('착용 장비'),bag=section('배낭');
   worn.classList.add('kit-wardrobe');bag.classList.add('kit-bag');
   const sockets=node('div','kit-sockets'),setCount=node('p','kit-set');
-  const portrait=node('div','kit-portrait'),preview=node('img');
-  preview.draggable=false;
-  portrait.append(preview);
+  const portrait=button('kit-portrait','',()=>{
+    portrait.dataset.view=portrait.dataset.view==='back'?'front':'back';
+    paintWorn();
+  });
+  const figure=node('canvas'),preview=node('img'),turn=node('span','kit-preview-turn','↻');
+  portrait.dataset.view='front';
+  figure.setAttribute('aria-hidden','true');turn.setAttribute('aria-hidden','true');
+  preview.alt='';preview.draggable=false;
+  portrait.append(figure,preview,turn);
   const families=node('div','kit-family-lines'),familyLedger=node('details','kit-compare kit-family');
-  familyLedger.append(node('summary','kit-heading','세트·계열 효과'),setCount,families);
+  const familyTitle=node('summary','kit-heading'),mixed=node('div','kit-mix');
+  familyLedger.append(familyTitle,setCount,mixed,families);
   worn.append(sockets,familyLedger);
   const resource=node('span','kit-resources');
   const potionSlot=node('div','kit-potion-slot');
@@ -128,11 +137,8 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
   const potionChoices=Object.entries(potions).map(([id,potion])=>{
     const pick=button('kit-potion','',()=>{if(swapPotion(id))syncPotionSlot()});
     pick.dataset.potion=id;
-    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),symbol=document.createElementNS(ns,'use');
-    svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
-    symbol.setAttribute('href','#'+potion.icon);svg.append(symbol);
     const qty=node('span','kit-potion-count');qty.setAttribute('aria-hidden','true');
-    pick.append(svg,qty);potionSlot.append(pick);
+    pick.append(relicIcon('potion-'+id),qty);potionSlot.append(pick);
     return {id,potion,pick,qty};
   });
   bar.append(resource,potionSlot,button('kit-link','기술·빌드 ›',openSkills));
@@ -151,18 +157,31 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
     }
   }
 
+  function paintWorn(){
+    const look=equipmentLook(state),gender=state.pilgrim?.gender,back=portrait.dataset.view==='back';
+    const drawn=paintEquipmentPreview(figure,{gender,look,weapon:state.run.weapon},back);
+    figure.hidden=!drawn;preview.hidden=drawn;turn.hidden=!drawn;portrait.disabled=!drawn;
+    const label=!drawn?'착용 모습':back?'착용 모습 · 앞면 보기':'착용 모습 · 뒷면 보기';
+    portrait.setAttribute('aria-label',label);portrait.title=label;
+    if(!drawn)setPilgrimPortraitImage(preview,gender,look);
+  }
+
   function read(){
     items=inventoryItems(state).sort((a,b)=>quality.indexOf(a.rar)-quality.indexOf(b.rar)||a.slot.localeCompare(b.slot));
-    const armor=items.find(i=>i.equipped&&i.slot==='armor');
-    preview.alt=armor?itemName(armor)+' 착용 모습':'기본 복장의 순례자';
-    setPilgrimPortraitImage(preview,state.pilgrim?.gender,equipmentLook(state));
+    paintWorn();
     const stats=gearStats(state);
     setCount.hidden=!items.some(i=>i.rar==='set');
     if(!setCount.hidden)setCount.textContent='전신갑주 '+stats.setCount+' / 6 · 2부위 생명 +25 · 4부위 공격력 +2, 피해 감소 +10% · 6부위 피격 시 20% 확률로 방어';
     families.replaceChildren();
     const active=Object.keys(gearFamilies).filter(id=>stats.familyCounts[id]);
     families.hidden=!active.length;
-    familyLedger.hidden=setCount.hidden&&!active.length;
+    familyTitle.textContent='세트·혼합 착용 · '+stats.mixCount+'계열';
+    mixed.replaceChildren(...mixBonuses.map(({families,label,effect})=>{
+      const applied=stats.mixCount>=families;
+      const line=node('p','kit-meta',label+' '+(applied?'활성':'미달성')+' · '+effect);
+      line.dataset.active=String(applied);
+      return line;
+    }));
     for(const id of active)families.append(node('p','kit-meta',familyStatus(id,stats)));
   }
   function select(item,filter){
@@ -330,7 +349,7 @@ function skillDetails(state,hero,loadout,reference,gear,cooldowns){
   const cards=node('div','kit-arts');
   for(const [index,skill] of reference.skills.entries()){
     const card=section(loadout.artNames[index]);
-    card.querySelector('h3').prepend(skillArt(run.weapon,index));
+    card.querySelector('h3').prepend(skillArt(run.weapon,index,run));
     const unlocked=artUnlocked(run,index);
     card.prepend(node('div','kit-meta',(index===0?'공격 고유기':'유틸기')+
       (unlocked?skill.rank?' · 수련 '+skill.rank+'단계':' · 사용 가능':' · 봉인 중')));
@@ -384,21 +403,31 @@ function combatEffects(run,hero,reference,gear){
     pane.append(shared);
   }
   if(horseLoadout(run.weapon)){
-    const mounted=combatLoadout({...hero,mounted:true});
+    const rider={...hero,mounted:true},mounted=combatLoadout(rider);
     const ultimate=node('details','kit-section');
-    ultimate.append(node('summary','kit-heading',mounted.mountName+(hero.mountUnlocked?' · 사용 가능':' · 봉인 중')));
+    const title=node('summary','kit-heading'),label=node('span','kit-mounted-heading');
+    label.append(mountArt(run.weapon),node('span','',mounted.mountName+(hero.mountUnlocked?' · 사용 가능':' · 봉인 중')));
+    title.append(label);
+    ultimate.append(title);
     ultimate.append(node('p','',hero.mountUnlocked?mounted.mountDescription:'다섯 번째 교회의 거짓 현신이나 드문 전리품에서 '+saddleLore.name+'을 얻으면 해금됩니다.'));
     ultimate.append(node('small','kit-meta',saddleLore.name+' · '+sourceNote(saddleLore.reference)));
     for(let i=0;i<mounted.artNames.length;i++){
-      ultimate.append(node('h4','',mounted.artNames[i]+' · 마나 '+mounted.skillCosts[i]),node('p','',mounted.artDescriptions[i]));
+      const heading=node('h4','kit-heading kit-mounted-heading',mounted.artNames[i]+' · 마나 '+mounted.skillCosts[i]);
+      heading.prepend(skillArt(run.weapon,i,rider));
+      ultimate.append(heading,node('p','',mounted.artDescriptions[i]));
     }
     pane.append(ultimate);
   }
   const powers=[...new Set(gear.legendPowers)].map(id=>legends[id]).filter(Boolean);
   const carried=(run.items||[]).filter(id=>Object.hasOwn(relics,id));
-  if(powers.length||carried.length){
+  if(gear.uniquePowers.length||powers.length||carried.length){
     const effects=node('details','kit-section');
-    effects.append(node('summary','kit-heading','착용 전설과 소지 유물'));
+    effects.append(node('summary','kit-heading','착용 고유 장비·전설과 소지 유물'));
+    for(const id of gear.uniquePowers){
+      const {name,effect,slot,rar}=uniqueGear[id],heading=node('h4','kit-relic-heading',name);
+      heading.prepend(gearIcon(slot,run.weapon,{slot,rar,unique:id}));
+      effects.append(heading,node('p','kit-unique-power',effect));
+    }
     for(const [name,description,reference] of powers)effects.append(node('h4','',name),node('p','',description),node('small','kit-meta',sourceNote(reference)));
     for(const id of carried){
       const [name,description,reference]=relics[id],heading=node('h4','kit-relic-heading',name);

@@ -36,13 +36,13 @@ export function showChestView(root,{type,opened=false,gear,gold=0,relic,weapon})
       if(detail)copy.append(element('small','',detail));
       row.append(mark,copy);list.append(row);
     }
-    if(gear)reward(gearIcon(gear.slot,weapon,gear),gear.name,gear.rarity+' · '+gear.slotName,gear.rar);
+    if(gear)reward(gearIcon(gear.slot,weapon,gear),gear.name,[gear.rarity,gear.slotName,gear.uniquePower].filter(Boolean).join(' · '),gear.rar);
     if(relic)reward(relicIcon(relic.id),relic.name,relic.description,'rare');
     if(gold)reward(relicIcon('gold'),gold+' 골드');
     contents.append(list);
   }else{
     contents.append(element('h3','chest-contents-title',type==='treasure'?'보물창고':'봉인된 전리품'));
-    contents.append(element('p','chest-description',type==='treasure'?'영웅 이상 장비와 골드가 들어 있습니다. 유물을 모두 모으면 유물 대신 골드를 받습니다.':'유물이나 골드가 들어 있습니다.'));
+    contents.append(element('p','chest-description',type==='treasure'?'영웅 또는 전설 고유 장비와 골드가 들어 있습니다. 유물을 모두 모으면 유물 대신 골드를 받습니다.':'유물이나 골드가 들어 있습니다.'));
   }
 
   let angle=.69;
@@ -58,7 +58,7 @@ export function showChestView(root,{type,opened=false,gear,gold=0,relic,weapon})
   };
   try{renderer??=createRenderer(preview)}catch{
     const fallback=element('div','chest-render-fallback','보물 상자');
-    fallback.prepend(relicIcon('gold'));
+    fallback.prepend(relicIcon('chest'));
     chamber.replaceWith(fallback);
     return;
   }

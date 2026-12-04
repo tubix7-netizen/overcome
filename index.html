@@ -9,9 +9,9 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="icon" href="./icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=combat-readability1">
-<link rel="stylesheet" href="pilgrimage-economy.css?v=build-paths1">
-<link rel="stylesheet" href="journey-panels.css?v=combat-readability1">
+<link rel="stylesheet" href="style.css?v=art-gear1">
+<link rel="stylesheet" href="pilgrimage-economy.css?v=art-gear1">
+<link rel="stylesheet" href="journey-panels.css?v=art-gear1">
 <link rel="stylesheet" href="dialogue-stage.css?v=stage-dialogue1">
 <link rel="stylesheet" href="village-services.css?v=prophecy1">
 </head>
@@ -22,15 +22,11 @@
   <symbol id="ico-slots" viewBox="0 0 24 24"><path d="M5 4h14v17l-7-4-7 4Zm3 4h8m-8 3h6"/></symbol>
   <symbol id="ico-settings" viewBox="0 0 24 24"><path d="m13.8 2 .8 2.5 2 .9 2.4-.6 1.7 3-1.7 1.9.2 2.3 1.8 1.8-1.7 3.1-2.5-.4-2 .9-.8 2.7h-3.6l-.8-2.7-2-.9-2.5.4-1.7-3.1 1.8-1.8.2-2.3L3.7 8l1.7-3 2.4.6 2-.9.8-2.5Z"/><circle cx="12.2" cy="11.4" r="3"/></symbol>
   <symbol id="ico-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
-  <symbol id="ico-boot" viewBox="0 0 32 32"><path d="M10 5h11l-2 11 6 4 3 2-1 4H6l1-6 2-3Zm-2 17h11m-8-12h6m-6 4h5"/></symbol>
   <symbol id="ico-wing" viewBox="0 0 32 32"><path d="M4 25C8 14 11 10 27 5c-1 9-7 17-18 18l-5 3Zm5-2 13-13m-9 9 7-1m-2-4 5-1"/></symbol>
-  <symbol id="ico-mount" viewBox="0 0 32 32"><path d="m9 27 2-7-1-5 3-5 6-2 2-5 2 6 4 6-2 4-5-2-3 4 2 6Zm2-7-5-1 1-8 6-5m9 7h1"/></symbol>
   <symbol id="ico-pause" viewBox="0 0 24 24"><path d="M8.5 5v14m7-14v14" stroke-width="3"/></symbol>
   <symbol id="ico-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
 <symbol id="ico-full" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
   <symbol id="ico-hand" viewBox="0 0 24 24"><path d="M7 12V8c0-2 3-2 3 0V4.5c0-2 3-2 3 0V8c0-2 3-2 3 0v1c0-2 3-2 3 0v6c0 4-2 6-6 6-3 0-4-1-6-3l-4-4c-1.5-1.5.5-3 2-2l2 1Z"/></symbol>
-  <symbol id="ico-potion-heal" viewBox="0 0 24 24"><path fill="var(--potion-liquid,#c65e62)" stroke="none" d="M5.9 13.4c2.1-1.1 3.8-1.2 6.1-.1s4 1 6.1.1c.5 1.2.9 2.3.9 3.5 0 2.5-1.9 4-4.5 4h-5C6.9 20.9 5 19.4 5 16.9c0-1.3.4-2.4.9-3.5Z"/><path d="M9 3h6m-5 1v5l-3.8 3.7A5.9 5.9 0 0 0 4.5 17 4.5 4.5 0 0 0 9 21.5h6a4.5 4.5 0 0 0 4.5-4.5c0-1.7-.6-3.1-1.7-4.3L14 9V4m-4 2h4m-2 8v5m-2.5-2.5h5"/></symbol>
-  <symbol id="ico-potion-ward" viewBox="0 0 24 24"><path fill="var(--potion-liquid,#358fa1)" stroke="none" d="m5 13 7-1.9 7 1.9v3.3c0 2.9-4.3 5-7 5.7-2.7-.7-7-2.8-7-5.7Z"/><path d="M9 3h6m-5 1v4l-5.2 3.4v4.9c0 2.7 4.6 5.1 7.2 5.7 2.6-.6 7.2-3 7.2-5.7v-4.9L14 8V4m-4 2h4m-2 7 3.1 1.1v1.8c0 1.4-2 2.6-3.1 3-1.1-.4-3.1-1.6-3.1-3v-1.8z"/></symbol>
   <symbol id="ico-art-lock" viewBox="0 0 24 24"><path d="M8 10V7a4 4 0 0 1 8 0v3M6 10h12v10H6zM12 14v3"/></symbol>
 </defs></svg>
 
@@ -112,15 +108,15 @@
 <div class="right-controls">
 <div id="actionHint" hidden></div>
 <div class="skill-pad">
-<button id="potion" class="potion-button" data-potion="heal" aria-label="기름병"><svg class="icon" aria-hidden="true"><use href="#ico-potion-heal"/></svg></button>
+<button id="potion" class="potion-button" data-potion="heal" aria-label="기름병"></button>
 <button id="skill1" class="skill-button" aria-label="공격 고유기"><span class="skill-art" data-weapon="sword" data-slot="0" aria-hidden="true"></span><svg class="icon skill-lock" aria-hidden="true"><use href="#ico-art-lock"/></svg><svg class="skill-meter" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45" pathLength="100"/></svg></button>
 <button id="skill2" class="skill-button utility-button" aria-label="유틸기"><span class="skill-art" data-weapon="sword" data-slot="1" aria-hidden="true"></span><svg class="icon skill-lock" aria-hidden="true"><use href="#ico-art-lock"/></svg><svg class="skill-meter" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45" pathLength="100"/></svg></button>
-<button id="mount" class="mount-button" type="button" aria-pressed="false" aria-label="기마 궁극기" data-state="locked" hidden><svg class="icon" aria-hidden="true"><use href="#ico-mount"/></svg><svg class="mount-meter" viewBox="0 0 100 100" aria-hidden="true"><circle id="mountMeter" cx="50" cy="50" r="46" pathLength="100"/></svg><span id="mountLabel">봉인</span></button>
+<button id="mount" class="mount-button" type="button" aria-pressed="false" aria-label="기마 궁극기" data-state="locked" hidden><span class="ability-art command-art mounted-art" aria-hidden="true"></span><svg class="mount-meter" viewBox="0 0 100 100" aria-hidden="true"><circle id="mountMeter" cx="50" cy="50" r="46" pathLength="100"/></svg><span id="mountLabel">봉인</span></button>
 </div>
 <div class="action-pad">
 <button id="pickup" type="button" class="pickup-button" hidden>줍기</button>
-<button id="mobility" class="control-button" aria-label="이동기"><svg class="icon"><use href="#ico-boot"/></svg><svg class="dash-meter" viewBox="0 0 100 100" aria-hidden="true"><circle id="dashRefill" cx="50" cy="50" r="46" pathLength="100"/></svg><span id="mobilityLabel">대시</span></button>
-<button id="attack" class="control-button" aria-label="공격"><svg class="icon"><use href="#ico-sword"/></svg><span id="attackLabel">공격</span></button>
+<button id="mobility" class="control-button" aria-label="이동기"><span class="ability-art command-art" data-ability-art="dash" aria-hidden="true"></span><svg class="dash-meter" viewBox="0 0 100 100" aria-hidden="true"><circle id="dashRefill" cx="50" cy="50" r="46" pathLength="100"/></svg><span id="mobilityLabel">대시</span></button>
+<button id="attack" class="control-button" aria-label="공격"><span class="ability-art command-art" data-ability-art="weapon" aria-hidden="true"></span><span id="attackLabel">공격</span></button>
 </div>
 </div>
 </section>
@@ -154,50 +150,53 @@ document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='En
     "./campaign.js?v=krv1961": "./campaign.js?v=four-horses1",
     "./church-environment.js": "./church-environment.js?v=combat-readability1",
     "./church-geometry.js": "./church-geometry.js?v=atlas12",
-    "./collection.js": "./collection.js?v=sanctuary-ui1",
+    "./collection.js": "./collection.js?v=art-gear1",
     "./combat-builds.js": "./combat-builds.js?v=four-horses1",
     "./dialogue-stage.js": "./dialogue-stage.js?v=atlas12",
     "./direction.js": "./direction.js?v=atlas12",
     "./effects.js": "./effects.js?v=combat-readability1",
     "./encounters.js": "./encounters.js?v=pilgrimage-balance1",
-    "./equipment.js": "./equipment.js?v=combat-readability1",
+    "./equipment.js": "./equipment.js?v=art-gear1",
     "./field-enemies.js": "./field-enemies.js?v=combat-readability1",
-    "./fight.js": "./fight.js?v=combat-readability1",
+    "./fight.js": "./fight.js?v=art-gear1",
     "./first-guide.js": "./first-guide.js?v=combat-readability1",
     "./fx-shape.js": "./fx-shape.js?v=combat-readability1",
+    "./gear-appearance.js": "./gear-appearance.js?v=art-gear1",
     "./gear-builds.js": "./gear-builds.js?v=combat-readability1",
     "./growth.js": "./growth.js?v=combat-readability1",
     "./hidden-missions.js": "./hidden-missions.js?v=loom3",
     "./hunt.js": "./hunt.js?v=atlas12",
-    "./inventory-menu.js": "./inventory-menu.js?v=combat-readability1",
+    "./inventory-menu.js": "./inventory-menu.js?v=art-gear1",
+    "./item-art.js": "./item-art.js?v=art-gear1",
     "./item-lore.js": "./item-lore.js?v=atlas12",
-    "./journey-panels.js": "./journey-panels.js?v=four-horses2",
+    "./journey-panels.js": "./journey-panels.js?v=art-gear1",
     "./journey.js": "./journey.js?v=combat-readability1",
     "./landscape.js": "./landscape.js?v=rise1",
-    "./loot.js": "./loot.js?v=forge1",
+    "./loot.js": "./loot.js?v=art-gear1",
     "./major-graces.js": "./major-graces.js?v=combat-readability1",
     "./models.js": "./models.js?v=combat-readability1",
     "./particles.js": "./particles.js?v=build-paths1",
     "./pergamum-trial.js": "./pergamum-trial.js?v=loom3",
     "./pilgrimage-economy.js": "./pilgrimage-economy.js?v=pilgrimage-balance1",
-    "./pilgrimage-market.js": "./pilgrimage-market.js?v=build-paths1",
-    "./portrait.js": "./portrait.js?v=studio1",
-    "./potions.js": "./potions.js?v=atlas12",
+    "./pilgrimage-market.js": "./pilgrimage-market.js?v=art-gear1",
+    "./portrait.js": "./portrait.js?v=art-gear1",
+    "./potions.js": "./potions.js?v=art-gear1",
     "./prophecy.js": "./prophecy.js?v=prophecy1",
     "./renderer.js": "./renderer.js?v=combat-readability1",
-    "./reward-icons.js": "./reward-icons.js?v=loom3",
+    "./reward-icons.js": "./reward-icons.js?v=art-gear1",
     "./scenery.js": "./scenery.js?v=studio1",
     "./scripture.js": "./scripture.js?v=rise1",
-    "./sculpt.js": "./sculpt.js?v=studio1",
-    "./sealed-chest.js": "./sealed-chest.js?v=sanctuary-ui1",
+    "./sculpt.js": "./sculpt.js?v=art-gear1",
+    "./sealed-chest.js": "./sealed-chest.js?v=art-gear1",
     "./service-route.js": "./service-route.js?v=route-map1",
     "./skill-vfx.js": "./skill-vfx.js?v=combat-readability1",
     "./sound.js": "./sound.js?v=prophecy1",
     "./telegraph.js": "./telegraph.js?v=combat-readability1",
     "./treasures.js": "./treasures.js?v=atlas12",
+    "./unique-gear.js": "./unique-gear.js?v=art-gear1",
     "./utility-vfx.js": "./utility-vfx.js?v=four-horses1",
     "./vfx-atlas.js": "./vfx-atlas.js?v=four-horses1",
-    "./village-care.js": "./village-care.js?v=prophecy1",
+    "./village-care.js": "./village-care.js?v=art-gear1",
     "./village-prep.js": "./village-prep.js?v=prophecy1",
     "./village-services.js": "./village-services.js?v=prophecy1",
     "./world-vfx.js": "./world-vfx.js?v=build-paths1",
@@ -209,5 +208,5 @@ document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='En
   }
 }
 </script>
-<script type="module" src="./app.js?v=combat-readability1"></script>
+<script type="module" src="./app.js?v=art-gear1"></script>
 </body></html>

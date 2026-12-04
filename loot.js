@@ -144,7 +144,7 @@ export function spawnEnemyLoot(state,room,enemy,point){
   if(!marked&&!run.celestialSaddle&&!waitingSaddle(run)&&roll<(elite?.012:.00045))return queue(room,source,point,{type:'fieldSaddle'});
   if(marked||elite||roll<(wisp?.015:.060)){
     const quality=gearQuality(enemy.boss&&room.kind==='mid'?'mid':elite?'elite':marked?'marked':'field',random(),run.tribulation);
-    return queue(room,source,point,gearReward(state,random,{quality,family:marked?preferredFamily(run.weapon):undefined,
+    return queue(room,source,point,gearReward(state,random,{quality,family:marked?preferredFamily(run.weapon):undefined,uniqueChance:marked?0:.55,
       greater:greaterRoll(run,seed,source,quality)}));
   }
   if(roll<.092&&!wisp)return queue(room,source,point,{type:'fieldGold',amount:1+Math.floor(random()*4)});
