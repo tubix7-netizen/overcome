@@ -1277,7 +1277,7 @@ function nearbyAction(o){
     const event=eventOptions(s);
     if(event){
       const ordeal=here()?.kind==='ordeal';
-      panel(ordeal?'선택 전투':event.rare?'드문 발견':'길 위의 사건',event.title,'',returnWorld,ordeal?'ordeal':event.rare?'rare-event':'event','event');
+      panel(ordeal?'선택 전투':event.rare?'드문 발견':'길 위의 사건',event.title,'',returnWorld,ordeal?'ordeal':event.rare?'rare-event':'event',ordeal?null:'event');
       showPilgrimEvent($('panelBody'),event,id=>{unlockSound();sound('interact');eventChoice(id,o)},pilgrimName(s));
       const q=here();
       if(event.rare&&!q.rareEventHeard){q.rareEventHeard=true;save();sound('rareEvent')}
