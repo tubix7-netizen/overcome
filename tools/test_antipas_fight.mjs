@@ -46,8 +46,13 @@ for(let wave=1;wave<=8;wave++){
     assert.equal(sim.hud().rescuedGroups,0);
     const familiarIds=new Set();
     for(let i=0;i<6;i++){
-      sim.attackDown();step(sim,49);sim.attackUp();step(sim,38);
-      for(const a of sim.actors)if(a.role==='familiar')familiarIds.add(a.id);
+      assert(sim.attackDown());
+      for(let frame=0;frame<100&&sim.hud().charge<2;frame++)step(sim);
+      assert.equal(sim.hud().charge,2,'the held first beat leaves enough time to charge the second');
+      sim.attackUp();step(sim,38);
+      const familiars=sim.actors.filter(a=>a.role==='familiar');
+      assert.equal(familiars.length,3,'a normal wand fills and respects the familiar cap');
+      for(const familiar of familiars)familiarIds.add(familiar.id);
       assert(sim.actors.includes(companion),'summon eviction cannot remove Antipas');
     }
     assert(familiarIds.size>3,'test exercises familiar replacement at the cap');

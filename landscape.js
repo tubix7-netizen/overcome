@@ -17,6 +17,11 @@ export function stickMotion(anchor, point, radius) {
 // Each control owns its initiating pointer until release, cancellation or a scene reset.
 export function bindPointerControl(element, held, {enabled, start, move, end}) {
   const id=element.id;
+  // iOS can start its text loupe on touchstart even when pointerdown is canceled.
+  // Pointer-handled controls do not need the native touch-to-click action.
+  element.addEventListener('touchstart',event=>{
+    if(event.cancelable)event.preventDefault();
+  },{passive:false});
   element.onpointerdown=event=>{
     if(event.button!==0||element.disabled||!enabled())return;
     // A release the browser never reported must not lock the control: a new touch takes over.

@@ -216,8 +216,11 @@ function trueUnlocked(){
 function chooseStartDifficulty(n){
   const unlocked=trueUnlocked();
   panel('새로 하기','난이도 선택','기록 '+n+'에서 시작할 여정입니다.',()=>selectSlot(true),'difficulty');
-  // Hard and normal speak for themselves; only true mode keeps its line.
-  const descriptions={truth:unlocked?'7교회 정화로 내면 개방 · 보스의 빈틈에 맞춘 회피와 반격':'하드 최종 클리어로 해금'};
+  const descriptions={
+    normal:'초보자용',
+    hard:'숙련자용',
+    truth:unlocked?'7교회 정화로 내면 개방 · 보스의 빈틈에 맞춘 회피와 반격':'하드 최종 클리어로 해금'
+  };
   for(const id of ['normal','hard','truth']){
     const button=action(difficulties[id],()=>start(n,true,id),'choice',descriptions[id]);
     button.dataset.difficulty=id;
@@ -260,7 +263,7 @@ function guide(ret){
   notes.append(movement);
   for(const [heading,copy] of [
     ['이동과 대시','왼쪽 화면을 누르고 밀어 이동하세요. 이동기 버튼을 짧게 누르면 대시하고 길게 누르면 달립니다. 날아오는 탄환을 향해 대시하면 되받을 수 있습니다.'],
-    ['기본 공격과 모아치기','짧게 눌러 연계를 잇고, 검·큰 칼은 3타, 재앙(완드)은 2타, 활·저울은 첫 타부터 길게 눌러 모아치세요. 모으면서 걸을 수 있고, 문을 넘어도 충전이 이어집니다. 고유기에 쓴 마나는 명중과 되받아치기로 회복합니다.'],
+    ['기본 공격과 모아치기','공격을 짧게 누르면 한 타가 나갑니다. 계속 누르면 검·큰 칼은 1·2타 뒤 3타를, 재앙(완드)은 1타 뒤 2타를 모읍니다. 활·저울은 첫 타부터 모을 수 있습니다. 모으면서 이동할 수 있고, 문을 넘어도 충전이 이어집니다. 버튼을 놓으면 모아치기가 나갑니다. 고유기에 쓴 마나는 명중과 되받아치기로 회복합니다.'],
     ['은사와 각성','새 여정의 첫 전투방을 정화하면 화염검 연타와 모아치기 반격 중 하나를 고릅니다. 어느 쪽을 골라도 빛살 참격이 열립니다. 에덴의 화염검은 화염검 연타를 고르거나 봉인의 수호자를 쓰러뜨려 해금합니다. 이후 레벨업하거나 중간보스 이상을 쓰러뜨리면 은사 카드를 고릅니다. 전투 각성은 대시·유틸기·최대 모아치기·정확한 회피에 새로운 동작을 더합니다.'],
     ['원소 반응','서리에 언 적을 번개로 치면 깨뜨림(피해 60% 증가), 불로 녹이면 녹아내림(잠시 약점 노출)이 일어납니다. 불에 그을린 적이 쓰러지면 불길이 이웃에게 번집니다.'],
     ['빌드와 파밍','브살렐의 공방에서 전설 장비를 분해하면 그 능력이 추출됩니다. 추출한 능력은 정금 6개로 일반·희귀·영웅 장비에 새길 수 있고, 옵션 하나는 정금으로 다시 재련할 수 있습니다. 보스마다 이름 붙은 전리품이 있으며 얻지 못할수록 다음 확률이 오릅니다. 환난 단계가 높을수록 희귀한 장비가 잘 나옵니다.'],
@@ -2033,7 +2036,8 @@ function updateHUD(){
   $('controls').classList.toggle('in-combat',sim.locked);
   const chargeHint=$('attackChargeHint');
   const canCharge=!h.chargeStrike||h.nextStrike===h.chargeStrike;
-  const chargeCopy=h.charging?'충전 중':canCharge?'길게 · 모아치기':'다음 '+h.nextStrike+'타 · '+h.chargeStrike+'타에 모으기';
+  const chargeCopy=h.charging?(h.charge?'놓으면 모아치기':'모으는 중'):h.autoChaining?'연계 중 · '+h.nextStrike+'타':
+    canCharge?'길게 · 모아치기':'길게 · 자동 연계';
   chargeHint.hidden=place==='village'||!!bossShot||!h.nextStrike;
   if(chargeHint.textContent!==chargeCopy)chargeHint.textContent=chargeCopy;
   $('attack').classList.toggle('charge-ready',!chargeHint.hidden&&canCharge);

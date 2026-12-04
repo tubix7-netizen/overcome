@@ -18,13 +18,15 @@ function shade(hex, coverage) {
   return packColor(c[0]*a, c[1]*a, c[2]*a, a);
 }
 const FIRE = palettes.fire, GOLD = palettes.gold, CYAN = palettes.cyan, VIOLET = palettes.violet, RED = palettes.red;
-// The aureole of the second sword art is dawn light, apart from the gold of a charged swing.
+// Traveling light and the dawn aureole share a pearl-blue palette.
 const DAWN = ['#1d2b4a', '#3f6fb5', '#8ec5ff', '#d6ecff', '#ffffff'];
 // Hostile power reads as crimson light over black smoke.
 const DREAD = ['#14060c', '#5a1426', '#e0304a', '#ff8a6a', '#ffd9c4'];
 const WAND = ['#173a32', '#357955', '#62d58f', '#b7f0b7', '#f6ffdf'];
+const SPIRIT = ['#263539', '#618787', '#a5e2d6', '#e3fff2', '#fff7d6'];
 const weaponLight = {sword:GOLD, greatsword:FIRE, bow:CYAN, scales:VIOLET, wand:WAND};
 const heldTier=charge=>charge>=1?3:charge>=.72/1.12?2:charge>=.32/1.12?1:0;
+const chainDelay=link=>Math.min(.25,link*.042);
 function groundTint(f, ambient) {
   if (f.side === 'enemy' || f.hostile) return dangerGroundColor;
   return f.side === 'hero' ? playerGroundColor : ambient;
@@ -235,6 +237,11 @@ function begin(f) {
     }
     case 'summonSeal': {
       const life = (f.duration || .5)*1.25;
+      if(f.art==='wand'){
+        motes(x,.26,z,10,{sprite:'feather',color:SPIRIT[4],to:SPIRIT[2],radius:[r*.24,r*.52],rise:[1.1,2.5],
+          life:[.47,.72],size:[.16,.31],out:[.35,.83],spin:2.1,k:.93});
+        break;
+      }
       const conjuring=f.side==='hero'&&pal===CYAN,tint=conjuring?WAND:pal;
       spawn({x,y:.1,z,size:Math.min(1.5,r*.65),end:r*.32,sprite:'ray',mode:'r',aspect:4.6,color:tint[3],to:tint[2],k:.85,life,fadeIn:.11,fade:1.6});
       motes(x, .2, z, 12, {color:tint[4], to:tint[2], radius:[r*.3, r*.9], rise:[1.5, 3.5], life:[.44, .75],
@@ -269,9 +276,9 @@ function begin(f) {
         sparks(tx,.37,tz,6,{color:'#e3d1ff',to:VIOLET[2],speed:[1,4],up:[.8,2.6],life:[.16,.30],size:[.045,.09],k:.88});
         break;
       }
-      const target = chain ? [tx, tz] : [x, z];
-      flare(target[0], .95, target[1], chain ? 1.25 : 1, VIOLET, {spin:rand(-5, 5), k:chain ? 1.1 : .6});
-      sparks(target[0], .9, target[1], chain ? 8 : 6, {color:'#ffffff', to:VIOLET[2], speed:[3, 8], up:[1, 4], size:[.06, .1]});
+      if(chain)break;
+      flare(x, .95, z, 1, VIOLET, {spin:rand(-5, 5), k:.6});
+      sparks(x, .9, z, 6, {color:'#ffffff', to:VIOLET[2], speed:[3, 8], up:[1, 4], size:[.06, .1]});
       break;
     }
     case 'steam':
@@ -325,6 +332,13 @@ function frame(f, st, dt) {
   const floor = groundTint(f,pal[2]);
   st.age += dt;
   switch (f.type) {
+    case 'shock': {
+      if(f.trail==='rift'||!Number.isInteger(f.link)||st.hit||p<chainDelay(f.link)+.113)break;
+      st.hit=true;
+      const tx=f.toX??x,tz=f.toZ??z;
+      sparks(tx,1.04,tz,5,{sprite:'streak',color:'#f4ddff',to:VIOLET[2],speed:[2,4.8],up:[1,3.3],size:[.06,.10],life:[.11,.24]});
+      break;
+    }
     case 'chargeBurst': {
       if(f.strikeAt>0&&!st.hit&&strikePhase(f,0)<=0){
         st.hit=true;chargeImpact(f,weaponLight[f.weapon]||pal);
@@ -379,7 +393,7 @@ function frame(f, st, dt) {
       break;
     }
     case 'eruption': case 'judgment': {
-      if (f.fissure) { fissureFrame(f, st, dt, pal); break; }
+      if (f.fissure) { fissureFrame(f, st, dt); break; }
       const remaining = strikePhase(f, .02);
       if (remaining > 0) break;
       const phase = clamp(-remaining/Math.max(.05, 1-p-remaining));
@@ -419,7 +433,7 @@ function frame(f, st, dt) {
   }
 }
 
-function fissureFrame(f, st, dt, pal) {
+function fissureFrame(f, st, dt) {
   const remaining = strikePhase(f, .25);
   if (remaining > 0) return;
   const lift = Math.sin(Math.PI*clamp(-remaining/(1-f.strikeAt/f.duration)));
@@ -427,12 +441,14 @@ function fissureFrame(f, st, dt, pal) {
   if (!st.hit) {
     st.hit = true;
     const x = f.x, z = f.z;
-    flare(x, .6, z, 1.6, FIRE, {sprite:'spark8'});
+    flare(x, .35, z, 1.45, FIRE, {sprite:'spark8',life:.12,k:.92});
     spawn({x, y:.135, z, size:2.4, end:2.6, sprite:'scorch', mode:'d', color:'#140a0a', cover:.6, life:1.8, fadeIn:.04, fade:.8, rot:a, aspect:1.3});
-    for (let i = 0; i < 9*budget; i++) {
+    for (let i = 0; i < 7*budget; i++) {
       const side = rand(-1, 1), speed = rand(1.5, 4);
-      spawn({x:x+fz*side*.4, y:.3, z:z-fx*side*.4, vx:fz*side*speed+rand(-1, 1), vy:rand(4, 8), vz:-fx*side*speed+rand(-1, 1),
-        life:rand(.6, .9), size:rand(.16, .3), end:.12, sprite:'debris', color:'#4a3439', cover:.95, gravity:-18, drag:.6, floor:.15, spin:rand(-9, 9), fade:.4});
+      const along=rand(-.68,.68);
+      spawn({x:x+fz*side*.31+fx*along, y:.21, z:z-fx*side*.31+fz*along,
+        vx:fz*side*speed+rand(-1, 1), vy:rand(3.1, 6.1), vz:-fx*side*speed+rand(-1, 1),
+        life:rand(.42, .70), size:rand(.18, .34), end:.10, sprite:'debris', color:'#7c5149', cover:.95, gravity:-18, drag:.6, floor:.15, spin:rand(-9, 9), fade:.4});
     }
     embers(x, .3, z, 20, {speed:[1, 3.5], up:[4, 8.5], gravity:-7});
     smoke(x, .2, z, 4, {color:'#5c4646', cover:.4, size:[.6, 1], out:[.8, 2], rise:[.4, 1.2]});
@@ -469,16 +485,16 @@ function trackShot(f, time, dt) {
   if (!tr) {
     tr = {id:f.id, pts:[], start:[f.x, f.z], gone:0};
     trails.set(f.id, tr);
-    const pal = lightPalette(f);
+    const pal = f.art==='sword'?DAWN:lightPalette(f);
     if (f.side !== 'enemy') spawn({x:f.x, y, z:f.z, size:f.type === 'crescent' ? 1.8 : .9, end:.4, sprite:'glow', color:pal[3], k:1.2, life:.12, fadeIn:.01});
   }
   Object.assign(tr, {x:f.x, y, z:f.z, type:f.type, color:f.color, side:f.side, radius:f.radius || .25,
     angle:f.angle || 0, evolved:f.evolved, water:f.water, needle:f.needle, fragment:f.fragment,
-    weapon:f.weapon,charge:f.charge,seen:time});
+    weapon:f.weapon,charge:f.charge,art:f.art,seen:time});
   const end = tr.pts[tr.pts.length-1];
   if (!end || Math.hypot(f.x-end[0], f.z-end[2]) > .1) { tr.pts.push([f.x, y, f.z, time]); if (tr.pts.length > 26) tr.pts.shift(); }
   if (!(dt > 0)) return;
-  const pal = lightPalette(f), a = tr.angle, sx = Math.cos(a), sz = -Math.sin(a);
+  const pal = tr.art==='sword'?DAWN:lightPalette(f), a = tr.angle, sx = Math.cos(a), sz = -Math.sin(a);
   if (f.side === 'enemy') {
     if (Math.random() < dt*12) motes(f.x, y-.1, f.z, 1, {color:RED[3], to:RED[2], radius:[0, .15], rise:[.1, .5], life:[.25, .4], size:[.12, .2]});
     return;
@@ -493,19 +509,23 @@ function trackShot(f, time, dt) {
         sprite:Math.random() < .55 ? 'spark4' : 'mote', color:pal[4], to:pal[2], k:1.3, drag:2.5, spin:rand(-5, 5)});
     }
   } else {
-    const rate = (f.type === 'arrow' ? 26 : 34)*budget;
+    const rate = (tr.art==='bow'?17:f.type==='arrow'?26:34)*budget;
     const n = Math.floor(tr.carry = (tr.carry || 0) + rate*dt); tr.carry -= n;
     for (let i = 0; i < n; i++) spawn({x:f.x+rand(-.08, .08), y:y+rand(-.08, .08), z:f.z+rand(-.08, .08), vx:rand(-.4, .4), vy:rand(-.1, .6), vz:rand(-.4, .4),
-      life:rand(.2, .4), size:rand(.1, .2), end:.02, sprite:f.water ? 'dot' : 'mote', color:f.water ? '#e6fbff' : pal[4], to:pal[2], k:1.1, drag:2, gravity:f.water ? -4 : 0});
+      life:rand(.2, .4), size:rand(.1, .2), end:.02, sprite:tr.art==='bow'?'drop':f.water?'dot':'mote',
+      color:f.water?'#e6fbff':pal[4], to:pal[2], k:1.1, drag:2, gravity:f.water?-4:0});
     if (isFire(f) && Math.random() < dt*20) embers(f.x, y, f.z, 1, {speed:[.2, 1], up:[.5, 2]});
   }
 }
 function finishShot(tr) {
-  const pal = lightPalette(tr);
+  const pal = tr.art==='sword'?DAWN:lightPalette(tr);
   if (tr.side === 'enemy') { flare(tr.x, tr.y, tr.z, .7, RED, {life:.12}); return; }
   if (tr.type === 'crescent') {
     flare(tr.x, tr.y, tr.z, 1.2 + tr.radius*1.6, pal, {sprite:'spark8', life:.22});
     sparks(tr.x, tr.y, tr.z, 8 + tr.radius*10, {sprite:'spark4', mode:'b', color:pal[4], to:pal[2], speed:[1, 4], up:[0, 2.5], gravity:-3, life:[.3, .55], size:[.18, .32], spin:5});
+  } else if(tr.art==='bow'){
+    sparks(tr.x,tr.y,tr.z,4,{sprite:'drop',mode:'b',color:pal[4],to:pal[2],speed:[.8,2.8],
+      up:[1.1,2.4],size:[.09,.16],life:[.14,.28],k:.85});
   } else {
     flare(tr.x, tr.y, tr.z, .8 + tr.radius, pal, {life:.13});
     sparks(tr.x, tr.y, tr.z, 5, {color:pal[4], to:pal[2], speed:[1.5, 4], up:[.5, 2.5], size:[.05, .08]});
@@ -758,9 +778,11 @@ function lightning(sb, f, t) {
   const p = clamp(f.progress), chain = Number.isInteger(f.link);
   const tx = Number.isFinite(f.toX) ? f.toX : f.x, tz = Number.isFinite(f.toZ) ? f.toZ : f.z;
   const len = Math.hypot(tx-f.x, tz-f.z), arms = len > .16 ? 1 : 5, r = sat(f.radius || 1, .2, 5);
-  const reveal = chain ? clamp((p - .022*f.link)*11) : 1;
+  const start=chain?chainDelay(f.link):0;
+  if(p<start)return;
+  const reveal = chain ? clamp((p-start)*8) : 1;
   const slot = Math.floor(t*19);
-  const fade = (1-p)**1.13;
+  const fade = (1-clamp((p-start)/(1-start)))**1.37;
   for (let arm = 0; arm < arms; arm++) {
     const seedBase = slot*13.1 + (chain ? f.link*7.7 : 0) + arm*3.3 + f.x*5.1;
     const a = TAU*arm/arms + .4*Math.sin(seedBase);
@@ -771,13 +793,23 @@ function lightning(sb, f, t) {
     for (let i = 0; i <= segments; i++) {
       const k = Math.min(i/segments, reveal), wave = Math.sin(Math.PI*k);
       const j = (Math.sin(seedBase + i*12.9898)*43758.5453 % 1);
-      const jig = (j - Math.floor(j) - .5)*wave*(.55 + r*.1);
-      pts.push([f.x + (ex-f.x)*k + px*jig, .95 + wave*.35 + jig*.3, f.z + (ez-f.z)*k + pz*jig]);
+      const jig = (j - Math.floor(j) - .5)*wave*((chain?.38:.55) + r*.1);
+      pts.push([f.x + (ex-f.x)*k + px*jig, .98 + wave*(chain?.57:.35) + jig*.3, f.z + (ez-f.z)*k + pz*jig]);
       if (k >= reveal) break;
     }
     if (pts.length < 2) continue;
-    sb.ribbon(pts, chain?.66:.49, lit(VIOLET[2], 1.36*fade), 'bolt');
-    sb.ribbon(pts, chain?.27:.18, lit(VIOLET[4], 1.61*fade), 'bolt');
+    sb.ribbon(pts, chain?.53:.49, lit(VIOLET[2], 1.36*fade), 'bolt');
+    sb.ribbon(pts, chain?.16:.18, lit(VIOLET[4], 1.61*fade), 'bolt');
+    if(chain&&arms===1){
+      const links=Math.min(budget<.75?3:5,Math.max(1,Math.floor(len/.72)));
+      for(let i=0;i<links;i++){
+        const u=(i+.58)/(links+.16);
+        if(reveal<u)break;
+        const x=f.x+(tx-f.x)*u,z=f.z+(tz-f.z)*u,y=.98+.57*Math.sin(Math.PI*u);
+        sb.billboard(x,y,z,.46+(i%2)*.055,'hex',lit(i%2?VIOLET[3]:VIOLET[4],.92*fade),
+          i%2?dir-.48:dir+.48,i%2?.47:.71);
+      }
+    }
     if (pts.length > 4 && arms === 1) {
       const from = pts[3], side = (Math.sin(seedBase*1.7) > 0 ? 1 : -1);
       const branch = [from, [from[0]+px*side*.6 + (ex-f.x)*.08, from[1]-.25, from[2]+pz*side*.6 + (ez-f.z)*.08],
@@ -803,8 +835,20 @@ function dashLightning(sb,f){
   sb.ribbon(points,.11+.16*fade,tints,'bolt');
 }
 function crescentHead(sb, tr, x, z, k, scale) {
-  const pal = lightPalette(tr), a = tr.angle, r = tr.radius*scale;
+  const art=tr.art==='sword',pal=art?DAWN:lightPalette(tr),a=tr.angle,r=tr.radius*scale;
   const fx = Math.sin(a), fz = Math.cos(a), sx = Math.cos(a), sz = -Math.sin(a);
+  if(art){
+    const span=r*2.34, rise=r*1.18, slope=r*.54;
+    sb.plane(x,1.02,z,sx*span,0,sz*span,fx*slope,rise,fz*slope,'crescent',shade(DAWN[0],.34*k));
+    sb.plane(x,1.045,z,sx*span,0,sz*span,fx*slope,rise,fz*slope,'crescent',lit(DAWN[2],1.14*k));
+    sb.plane(x+fx*.09,1.04,z+fz*.09,sx*span*.89,0,sz*span*.89,
+      fx*slope,rise*.91,fz*slope,'crescent',lit(DAWN[4],1.20*k));
+    if(k===1)for(const side of [-1,1]){
+      const dx=sx*span*.68*side,dz=sz*span*.68*side;
+      sb.axial(x+dx-fx*.43,1.20,z+dz-fz*.43,fx,.1,fz,span*.68,.12,'streak',lit(DAWN[3],.94));
+    }
+    return;
+  }
   const hw = 2.25*r, hd = 1.25*r, tilt = .5;
   const ux = sx*hw, uz = sz*hw, vx = fx*hd*Math.cos(tilt), vy = hd*Math.sin(tilt), vz = fz*hd*Math.cos(tilt);
   sb.plane(x, 1.07, z, ux*1.1, 0, uz*1.1, vx*1.1, vy*1.1, vz*1.1, 'crescent', shade(pal[0], .22*k));
@@ -829,13 +873,14 @@ function drawShots(sb, time, inView) {
     const gone = tr.gone ? clamp(1 - (time - tr.gone)/.22) : 1;
     if (gone <= 0) continue;
     const chargedBolt=tr.type==='bolt'&&tr.charge>0&&(tr.weapon==='wand'||tr.weapon==='scales');
-    const chargedArrow=tr.type==='arrow'&&tr.charge>=2;
+    const artArrow=tr.type==='arrow'&&tr.art==='bow';
+    const chargedArrow=tr.type==='arrow'&&!artArrow&&tr.charge>=2;
     const brightArrow=tr.type==='arrow'&&(tr.water||tr.evolved||chargedArrow);
-    const pal=chargedBolt?weaponLight[tr.weapon]:lightPalette(tr),enemy=tr.side==='enemy';
+    const pal=tr.art==='sword'?DAWN:chargedBolt?weaponLight[tr.weapon]:lightPalette(tr),enemy=tr.side==='enemy';
     const window = tr.type === 'crescent' ? .2 : enemy ? .12 : .15;
     if(inView&&!visibleShot(tr,time,window,inView))continue;
     const pts = [], cols = [], widths = [];
-    const width=tr.type==='crescent'?1.1*tr.radius*2.2:enemy?.32:tr.type==='arrow'?(brightArrow?.56:.34):.5+tr.radius*.6;
+    const width=tr.type==='crescent'?1.1*tr.radius*2.2:enemy?.32:tr.type==='arrow'?(artArrow?.37:brightArrow?.56:.34):.5+tr.radius*.6;
     for (const q of tr.pts) {
       const age = time - q[3];
       if (age > window) continue;
@@ -848,7 +893,7 @@ function drawShots(sb, time, inView) {
     if (tr.type === 'crescent') {
       // Afterimages trail the blade of light along its straight flight.
       const travelled = Math.hypot(tr.x - tr.start[0], tr.z - tr.start[1]), step = .42 + .5*tr.radius;
-      for (let k = 4; k >= 1; k--) {
+      for (let k = tr.art==='sword'?2:4; k >= 1; k--) {
         if (travelled < k*step) continue;
         crescentHead(sb, tr, tr.x - Math.sin(tr.angle)*k*step, tr.z - Math.cos(tr.angle)*k*step, .42*Math.pow(.62, k-1), 1 - .06*k);
       }
@@ -860,14 +905,19 @@ function drawShots(sb, time, inView) {
       sb.billboard(tr.x, tr.y, tr.z, .42, 'orb', lit(DREAD[4], 1));
     } else if (tr.type === 'arrow') {
       const fx = Math.sin(tr.angle), fz = Math.cos(tr.angle);
-      sb.axial(tr.x-fx*.34,tr.y,tr.z-fz*.34,fx,0,fz,chargedArrow?1.26:brightArrow?1.03:.75,brightArrow?.25:.16,'streak',lit(pal[3],1.35));
-      if(brightArrow)sb.axial(tr.x+fx*.04,tr.y+.035,tr.z+fz*.04,fx,0,fz,chargedArrow?.84:.62,.105,'lens',lit(pal[4],1.18));
-      sb.billboard(tr.x+fx*.25,tr.y,tr.z+fz*.25,brightArrow?.82:.69,'glow',lit(pal[2],.71));
+      if(artArrow){
+        sb.axial(tr.x-fx*.34,tr.y,tr.z-fz*.34,fx,.04,fz,.82,.29,'waterSheen',lit(pal[3],1.24));
+        sb.billboard(tr.x+fx*.16,tr.y+.10,tr.z+fz*.16,.40,'drop',lit(pal[4],1.38),tr.angle+1.17,1.17);
+      }else{
+        sb.axial(tr.x-fx*.34,tr.y,tr.z-fz*.34,fx,0,fz,chargedArrow?1.59:brightArrow?1.03:.75,brightArrow?.25:.16,'streak',lit(pal[3],1.35));
+        if(brightArrow)sb.axial(tr.x+fx*.04,tr.y+.035,tr.z+fz*.04,fx,0,fz,chargedArrow?1.04:.62,.105,'lens',lit(pal[4],1.18));
+        sb.billboard(tr.x+fx*.25,tr.y,tr.z+fz*.25,brightArrow?.82:.69,'glow',lit(pal[2],.71));
+      }
     } else if(chargedBolt) {
       const power=clamp(tr.charge/3),dx=Math.sin(tr.angle),dz=Math.cos(tr.angle);
       const wand=tr.weapon==='wand';
       sb.axial(tr.x-dx*.38,tr.y,tr.z-dz*.38,dx,0,dz,.63+power*.57,.16+power*.11,wand?'comet':'streak',lit(pal[3],1.21));
-      sb.billboard(tr.x,tr.y,tr.z,.55+power*.42,wand?'wardBloom':'plumb',lit(pal[4],1.26),wand?time*3+tr.id:0,1.14);
+      sb.billboard(tr.x,tr.y,tr.z,.55+power*.42,wand?'orb':'plumb',lit(pal[4],1.26),0,1.14);
       sb.billboard(tr.x,tr.y,tr.z,.94+power*.34,'glow',lit(pal[2],.49));
     } else {
       const R = Math.max(.12, Math.min(.3, tr.radius*.8));
@@ -889,6 +939,25 @@ function drawWandPulse(sb,f,progress,charge){
     const step=reach*(.75+(i%2)*.18);
     sb.axial(x+fx*step,y+.14*(i%2),z+fz*step,fx,.24,fz,r*(.26+.11*charge),.14+charge*.12,
       'streak',lit(WAND[3],fade*(.73+charge*.44)));
+  }
+}
+
+function drawSpiritCall(sb,f,p){
+  const {x,z,radius:r=1,spiritCount:count=2,angle=0}=f;
+  const open=1-(1-clamp(p*2.6))**2.3,fade=clamp(p*9)*(1-p)**.90;
+  const right=sb.right,up=sb.up;
+  for(let i=0;i<count;i++){
+    const a=angle+TAU*(i+.24)/count;
+    const [px,y,pz]=point(x,.44+open*(1.11+.18*(i%2)),z,r*(count===1?.12:.22+.24*open),a);
+    const spread=.16+.39*open,light=lit(SPIRIT[3],1.04*fade);
+    sb.axial(px,y-.28,pz,0,1,0,.47+.38*open,.22,'ray',lit(SPIRIT[2],.91*fade));
+    for(const side of [-1,1]){
+      const w=side*spread,ux=.47*side,vy=.34;
+      sb.plane(px+right[0]*w,y+.08,pz+right[2]*w,right[0]*ux,0,right[2]*ux,
+        up[0]*vy,up[1]*vy,up[2]*vy,'eagleWing',light);
+    }
+    sb.billboard(px,y,pz,.40+.15*open,'wisp',lit(SPIRIT[4],1.33*fade),0,1.42);
+    sb.billboard(px,y+.08,pz,1.07,'glow',lit(SPIRIT[2],.33*fade));
   }
 }
 
@@ -939,25 +1008,33 @@ function drawOne(sb, f, t) {
         const remaining = strikePhase(f, .25), hit = clamp(-remaining/(1 - f.strikeAt/f.duration)), lift = Math.sin(Math.PI*hit);
         const a = f.angle || 0, fx = Math.sin(a), fz = Math.cos(a), sx = Math.cos(a), sz = -Math.sin(a);
         if(enemy)drawRim(sb,x,z,r,strength*(1-hit));
+        const span=Math.min(1.34,r*.75);
+        const pts=[];
+        for(let i=0;i<=7;i++){
+          const u=i/7,along=(2*u-1)*span;
+          const seam=(splitmix(x*11+z*7+i*2.3)-.5)*.64*Math.sin(Math.PI*u);
+          pts.push([x+fx*along+sx*seam,.16,z+fz*along+sz*seam]);
+        }
         if (remaining > 0) {
-          sb.decal(x,.16,z,1.15,'glow',lit(enemy?floor:FIRE[2],.65*clamp(1-remaining*2)),a,2.9);
+          if(!enemy)sb.ribbon(pts,.085,lit(FIRE[2],.55*clamp(1-remaining*2)),'bolt','flat');
           break;
         }
-        const pts = [];
-        for (let i = 0; i <= 12; i++) {
-          const u = i/12, along = (u - .5)*2.6, seam = .19*Math.sin(8*u + f.z);
-          pts.push([x + fx*along + sx*seam, .16, z + fz*along + sz*seam]);
-        }
         const heat=(1-hit)**.80;
-        sb.ribbon(pts,.50+.32*lift,lit(FIRE[2],1.63*heat),'trail','flat');
-        sb.ribbon(pts,.12+.094*lift,lit(FIRE[4],1.51*heat),'bolt','flat');
+        sb.ribbon(pts,.46+.31*lift,shade('#24151b',.66*heat),'groundStroke','flat');
+        sb.ribbon(pts,.34+.22*lift,lit(FIRE[2],1.36*heat),'bolt','flat');
+        sb.ribbon(pts,.075+.074*lift,lit(FIRE[4],1.51*heat),'bolt','flat');
+        for(let i=0;i<2;i++){
+          const side=i===0?-1:1,from=pts[i===0?2:5],length=r*(.31+.08*i);
+          const tip=[from[0]+fx*length*.63+sx*side*length,.16,from[2]+fz*length*.63+sz*side*length];
+          const bend=[(from[0]+tip[0])*.5-fx*side*.13,.16,(from[2]+tip[2])*.5-fz*side*.13];
+          sb.ribbon([from,bend,tip],[.15,.09,.045],lit(FIRE[3],1.11*heat),'bolt','flat');
+        }
         if(heat>.03)for(let i=-1;i<=1;i++){
           const flame=(1-Math.exp(-hit*17))*(1-hit)**.97*(i===0?1.45:1.06);
           if(flame<=.03)continue;
-          const along=i*.81;
+          const along=i*span*.60;
           sb.billboard(x+fx*along,.18+flame*.78,z+fz*along,.79+.19*flame,'flame',lit(FIRE[3],1.04*heat),i*.11,1.48*flame);
         }
-        sb.decal(x,.15,z,1.75,'glow',lit(enemy?floor:FIRE[2],.52*heat),a,3.7);
         break;
       }
       const remaining = strikePhase(f, .02);
@@ -983,6 +1060,7 @@ function drawOne(sb, f, t) {
     }
     case 'summonSeal': {
       if (f.interruptible) break;
+      if(f.art==='wand'){drawSpiritCall(sb,f,p);break;}
       const k = clamp(p*6)*clamp((1 - p)*2.5);
       if(f.side==='hero'&&pal===CYAN){
         const open=1-(1-clamp(p*3.5))**3,spread=r*(.29+.39*open);
