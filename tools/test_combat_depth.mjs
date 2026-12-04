@@ -124,6 +124,61 @@ assert(!fixture('sword',{mountUnlocked:true,mountCharge:100}).fight.activateMoun
 }
 
 {
+  function afterDeflect({evadeSkill=0,wings=false,legendPowers=[],wait=45}={}){
+    const hits=[];
+    const {fight,hero,cues}=fixture('bow',{hp:500,maxHp:500,evadeSkill,legendPowers},
+      {church:'inner',kind:'boss',onHit:hit=>hits.push(hit)});
+    tick(fight,22);
+    const boss=fight.actors.find(actor=>actor.role==='old_self');
+    for(let n=0;n<280&&(!boss.cast?.beat||boss.windLeft>0);n++)tick(fight);
+    fight.move(boss.x-hero.x,boss.z-hero.z);fight.mobilityDown();fight.mobilityUp();tick(fight,20);
+    assert(cues.some(cue=>cue.kind==='parry'));
+    fight.move(0,0);
+    Object.assign(boss,{x:hero.x,z:hero.z+2.5,speed:0,anchor:true,recover:99,cast:null,windLeft:0,ward:false});
+    const skillDamage=()=>hits.filter(hit=>hit.who==='enemy'&&hit.kind==='skill').reduce((sum,hit)=>sum+hit.damage,0);
+    if(wings)assert(fight.useSkill(1));
+    tick(fight,wait);
+    const utility=skillDamage();
+    hits.length=0;
+    assert(fight.useSkill(0));tick(fight,56);
+    return {utility,attack:skillDamage()};
+  }
+  const normal=afterDeflect(),reward=afterDeflect({evadeSkill:.28});
+  assert(reward.attack>normal.attack);
+  assert.equal(afterDeflect({evadeSkill:.28,wings:true}).attack,reward.attack,'ordinary wings do not spend the reward');
+  const expired={wings:true,wait:150};
+  assert.equal(afterDeflect({...expired,evadeSkill:.28}).attack,afterDeflect(expired).attack,'the saved reward still expires');
+  const gem={wings:true,legendPowers:['mantle']};
+  const utility=afterDeflect(gem),rewardedUtility=afterDeflect({...gem,evadeSkill:.28});
+  assert(utility.utility>0&&rewardedUtility.utility>utility.utility,'damaging utility receives the reward');
+  assert.equal(rewardedUtility.attack,utility.attack,'damaging utility spends the reward once');
+}
+
+{
+  function dashRift({dove=false,wet=false,rank=1}={}){
+    const hits=[];
+    const room={...arena,surfaces:wet?[{type:'water',x:0,z:1.6,r:1.45}]:[]};
+    const {fight,hero}=fixture('sword',{artTraining:{'major-rift':rank},items:dove?['dove']:[]},
+      {room,kind:'normal',onHit:hit=>hits.push(hit)});
+    tick(fight,24);
+    const foes=fight.actors.filter(actor=>actor!==hero);
+    for(const [index,foe] of foes.entries())Object.assign(foe,{x:index*7,z:1.8,anchor:true,hp:1400,maxHp:1400,speed:0,recover:99,ward:false});
+    fight.move(0,1);fight.mobilityDown();tick(fight,12);fight.mobilityUp();fight.move(0,0);
+    tick(fight,45);
+    return {damage:hits.filter(hit=>hit.who==='enemy').map(hit=>hit.damage),chill:foes[0].chill,fx:fight.fx};
+  }
+  const plain=dashRift(),frozen=dashRift({dove:true}),wet=dashRift({wet:true});
+  assert.equal(plain.damage.length,1);
+  assert.equal(frozen.damage.length,1);
+  assert(Math.abs(frozen.damage[0]-plain.damage[0]*1.6)<1.5,'shattering applies the lightning damage multiplier');
+  assert.equal(frozen.chill,0,'lightning consumes the chill from the dash relic');
+  assert(frozen.fx.some(effect=>effect.text==='깨뜨림'));
+  assert.equal(dashRift({dove:true,rank:2}).damage.length,2,'each rank-two pulse hits a target at most once');
+  assert.deepEqual(wet.damage,plain.damage,'the overlapping rift segments do not chain through water');
+  assert(!wet.fx.some(effect=>effect.type==='shock'&&effect.reaction));
+}
+
+{
   const branches=new Set();
   for(let seed=0;seed<120;seed++){
     const run={weapon:'sword',level:4,gracePending:1,graceSeed:'route'+seed,hp:100,maxHp:100};

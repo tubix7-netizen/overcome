@@ -44,6 +44,7 @@ function marbleSeat(g,x,z,u,v,h,tier,index,p){
 function bronzeStand(g,p,hot){
   g.taper(0,.102,0,.97,.91,.204,p.shade,12);
   g.taper(0,.243,0,.91,.73,.116,p.stone,12);
+  g.markCombatOccluder?.(true);
   g.taper(0,.33,0,.55,.46,.073,p.metal,16);
   g.taper(0,.495,0,.34,.182,.258,'#675740',16);
   g.taper(0,1.50,0,.172,.116,1.90,'#ad8d60',16);
@@ -64,6 +65,7 @@ function bronzeStand(g,p,hot){
     g.taper(reach,y+.230,0,.162,.012,.454,hot?'#eda162':'#e5b879',12);
     g.ball(reach-.022,y+.151,.032,.074,.136,.058,'#fff0c3');
   }
+  g.markCombatOccluder?.(false);
 }
 
 function crest(g,x,z,h,p,hot){

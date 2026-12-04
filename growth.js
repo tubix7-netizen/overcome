@@ -1,5 +1,5 @@
 import {pilgrimBuild} from './campaign.js';
-import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,nextArtUnlock,applyTrainingCard,isWeaponTraining} from './arts.js';
+import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,artUnlockCard,nextArtUnlock,applyTrainingCard,isWeaponTraining} from './arts.js';
 import {baseMana} from './combat-builds.js';
 import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
 import {canUseQuickPotion,grantPotion,potionCount,selectedPotion} from './potions.js';
@@ -140,6 +140,15 @@ export function grantRoomGrowth(state,room){
   room.growthClaimed=true;
   grantExperience(state,total);
   if(['mid','boss','antipasTrial'].includes(room.kind))grantBossGrace(run);
+  if(run.map&&run.weapon==='sword'&&!run.clearedChurches.length){
+    const first=artUnlocked(run,0),second=artUnlocked(run,1);
+    if(room.kind==='normal'&&(!first||!second)&&!run.graces.some(isOpeningGrace)&&
+      (!first||!run.map.rooms.some(other=>other.id!==room.id&&other.kind==='normal'&&other.cleared)))run.firstRoomGracePending=true;
+    if(room.kind==='elite'&&room.id===run.map.sealRoomId){
+      if(!first)applyTrainingCard(run,artUnlockCard(run,0));
+      if(!second)applyTrainingCard(run,artUnlockCard(run,1));
+    }
+  }
   const graceHeal=run.graces.reduce((v,id)=>v+(gifts.get(id)?.heal||0),0);
   const rain=room.omen==='rain'?Math.ceil(run.maxHp*.12):0;
   run.hp=Math.min(run.maxHp,run.hp+graceHeal+rain+(run.items?.includes('mannaJar')?5:0)+Math.round(3*(run.fruitPower?.faith||0)));
@@ -219,8 +228,16 @@ function giftPreview(run,gift){
   return {target:'shared',targetLabel:'공통',behavior:gift.fullHeal?'즉시 완전 회복 · 전투방 회복':'전투방 회복',
     behaviorIcon:'heart',before:'+'+recovery,after:'+'+(recovery+(gift.heal||0))};
 }
+export const isOpeningGrace=id=>id==='opening-flurry'||id==='opening-counter';
+const openingGraces=[
+  ['flurry',1,'화염검 연타','discipline-flow','에덴의 화염검과 바람걸음. 화염검을 쓴 뒤 기본 공격을 맞히면 마나를 더 회복합니다.'],
+  ['counter',0,'모아치기 반격','discipline-counter','빛살 참격과 틈새 읽기. 2단계 이상 모아치기를 맞히거나 탄을 되받은 뒤 참격에 충격파를 더합니다.']
+];
 export function graceOptions(state){
   const run=state.run;
+  if(run.firstRoomGracePending===true)return openingGraces.map(([id,index,name,path,description])=>({
+    id:'opening-'+id,openingTraining:{path,rank:Math.max(1,trainingRank(run,path))},art:{...artUnlockCard(run,index),name,description}
+  }));
   if(!run.gracePending)return [];
   const random=chooser([run.graceSeed||'journey',run.graceRoll||0,run.graces?.length||0].join('/'));
   const luck=rank(state,'luck');
@@ -295,7 +312,7 @@ export function graceOptions(state){
 }
 export function rerollGrace(state){
   const run=state.run;
-  if(!run.gracePending||!run.rerolls)return false;
+  if(run.firstRoomGracePending===true||!run.gracePending||!run.rerolls)return false;
   run.rerolls--;run.graceRoll=(run.graceRoll||0)+1;return true;
 }
 export function chooseGrace(state,id){
@@ -303,14 +320,22 @@ export function chooseGrace(state,id){
   if(!g)return false;
   const run=applyStartingGrowth(state);
   if(g.art)applyTrainingCard(run,g.art);
+  if(g.openingTraining){
+    if(!artUnlocked(run,0))applyTrainingCard(run,artUnlockCard(run,0));
+    applyTrainingCard(run,g.openingTraining);
+  }
   if(g.fruit){
     run.fruitPower??={};
     run.fruitPower[id]=(run.fruitPower[id]||0)+fruitMultipliers[g.quality];
   }
   run.cardNames??=[];const name=g.art?.name||g.name;if(!run.cardNames.includes(name))run.cardNames.push(name);
-  if(run.trainingRefundPending>0)run.trainingRefundPending--;
-  else if(run.bossGracePending>0)run.bossGracePending--;
-  run.gracePending--;run.graces.push(id);
+  if(g.openingTraining)delete run.firstRoomGracePending;
+  else{
+    if(run.trainingRefundPending>0)run.trainingRefundPending--;
+    else if(run.bossGracePending>0)run.bossGracePending--;
+    run.gracePending--;
+  }
+  run.graces.push(id);
   run.maxHp+=g.health||0;
   run.hp=g.fullHeal?run.maxHp:Math.min(run.maxHp,run.hp+(g.health||0)+(g.instantHeal||0));
   run.potions+=g.potions||0;run.gold+=g.gold||0;

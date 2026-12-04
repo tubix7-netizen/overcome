@@ -176,7 +176,7 @@ export function inscriptionPower(run,slot){
 }
 const pairs={
   crossfire:{paths:['rune0','rune2'],name:'교차 포화',effect:'첫 번째 고유기에 폭발하는 불씨탄 3발이 추가됩니다.'},
-  shatter:{paths:['rune1','rune3'],name:'쇄빙',effect:'냉각된 적을 무기로 맞히면 냉각을 소모해 주변에 추가 피해를 줍니다.'},
+  shatter:{paths:['rune1','rune3'],name:'쇄빙',effect:'냉각된 적을 무기로 맞히면 냉각을 소모해 주변에 추가 피해를 줍니다. 불이나 번개가 반응하면 그 속성 효과가 먼저 발동합니다.'},
   comet:{paths:['focus','rune4'],name:'유성우',effect:'풀차지를 놓으면 조준한 적 주위에 별 3개가 떨어집니다.'}
 };
 export function hasPair(run,id){
@@ -216,7 +216,9 @@ function forecast(target,behavior,behaviorIcon,before,after,targetLabel=targetLa
 export function nextArtUnlock(run){
   const utilityReady=run.level>=3||run.clearedChurches?.length>0;
   const index=!artUnlocked(run,0)?0:utilityReady&&!artUnlocked(run,1)?1:-1;
-  if(index<0)return null;
+  return index<0?null:artUnlockCard(run,index);
+}
+export function artUnlockCard(run,index){
   const target=artPaths[index],weapon=run.weapon||'sword';
   return {path:'unlock-'+target,unlock:true,rank:1,maxRank:1,
     name:artNames(weapon,run.evolved)[index]+' 봉인 해제',description:(arts[weapon]||arts.sword).effects[index],

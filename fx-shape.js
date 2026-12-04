@@ -5,6 +5,11 @@ export const GOLD = '#f4ca7e', CREAM = '#fff4da', CYAN = '#a9f1df', RED = '#ec91
 export const clamp = v => Math.max(0, Math.min(1, v || 0));
 export const sat = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 export const splitmix = n => { n = Math.sin(n*17.81+.67)*7153.179; return n-Math.floor(n); };
+
+export function lightBladeSwing(f){
+  return f.side==='hero'&&(f.weapon==='sword'||f.weapon==='greatsword')&&!f.skill&&!f.charge&&!f.dash;
+}
+
 export const palettes = {
   gold:['#362635','#8f4b36','#eea65c','#ffe1a5','#fff7df'],
   cyan:['#1b3247','#32677a','#63c5c9','#bce9e5','#effbf6'],

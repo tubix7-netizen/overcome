@@ -1,6 +1,6 @@
 import {spawn, stepParticles, drawParticles, clearParticles} from './particles.js';
 import {packColor, hexColor} from './sprite-batch.js';
-import {TAU, clamp, sat, splitmix, palettes, lightPalette, point, strokeShape, strikePhase} from './fx-shape.js';
+import {TAU, clamp, sat, splitmix, palettes, lightPalette, point, strokeShape, strikePhase, lightBladeSwing} from './fx-shape.js';
 import {emitUtility,drawUtility,drawUtilityCast,drawUtilityContact} from './utility-vfx.js';
 import {playerGroundColor, dangerGroundColor, drawPlayerRim, drawDangerRim} from './ground-cues.js';
 // The light layer of combat: energy trails, magic circles, sparks, smoke and
@@ -321,7 +321,8 @@ function frame(f, st, dt) {
       const q = strokeShape(f);
       if (q.head <= q.tail || q.p > .78) break;
       const spin = (f.sweep || 0) >= 6, at = slashPoint(f, q, q.head, q.reach);
-      const rate = (q.hero ? (spin ? 150 : 55*(1 + q.charge*.6)) : 32)*budget;
+      const light=lightBladeSwing(f);
+      const rate = (light?22:q.hero?(spin?150:55*(1+q.charge*.6)):32)*budget;
       const n = Math.floor(st.carry = (st.carry || 0) + rate*dt); st.carry -= n;
       const origin = (f.angle || 0) - q.direction*q.sweep*.5, heading = origin + q.direction*q.sweep*q.head + q.direction*Math.PI/2;
       for (let i = 0; i < n; i++) {
@@ -331,7 +332,7 @@ function frame(f, st, dt) {
           vy:rand(.5, 3), vz:Math.cos(a)*speed + Math.cos(heading - q.direction*Math.PI/2)*out*2,
           life:rand(.18, .38), size:rand(.06, .11), end:.02, sprite:'streak', mode:'s', stretch:.04,
           color:pal[4], to:pal[2], k:1.4, gravity:-9, drag:2.6, floor:.14});
-        if (q.hero && Math.random() < .35) spawn({x:at[0], y:at[1], z:at[2], vx:rand(-.5, .5), vy:rand(.2, 1), vz:rand(-.5, .5),
+        if (q.hero && !light && Math.random() < .35) spawn({x:at[0], y:at[1], z:at[2], vx:rand(-.5, .5), vy:rand(.2, 1), vz:rand(-.5, .5),
           life:rand(.25, .45), size:rand(.18, .3), end:.05, sprite:'spark4', color:pal[4], to:pal[3], k:1.2, spin:rand(-4, 4), drag:2});
       }
       break;
@@ -631,14 +632,15 @@ function slashBand(sb, f) {
   const q = strokeShape(f), pal = lightPalette(f);
   if (q.head <= q.tail) return;
   const spin = (f.sweep || 0) >= 6, enemy = !q.hero;
-  const strong=Boolean(f.skill||q.charge||f.dash);
-  const tail = spin ? Math.max(0, q.head - .55) : q.tail, section = q.head - tail;
+  const strong=Boolean(f.skill||q.charge||f.dash),light=lightBladeSwing(f);
+  const tail=spin?Math.max(0,q.head-.55):light?Math.max(q.tail,q.head-.43):q.tail;
+  const section=q.head-tail;
   if (section <= .002) return;
-  const steps = spin ? 30 : 20;
-  const fade = Math.pow(1 - q.p, enemy ? 1 : .7)*(enemy ? .8 : 1);
-  const power = (spin ? .95 : .8) + q.charge*.12 + (f.dash ? .15 : 0);
+  const steps = light ? 14 : spin ? 30 : 20;
+  const fade = Math.pow(1 - q.p, light ? 1.35 : enemy ? 1 : .7)*(enemy ? .8 : 1);
+  const power = (light ? .56 : spin ? .95 : .8) + q.charge*.12 + (f.dash ? .15 : 0);
   const reach = q.reach*(f.blade ? 1 : 1.02);
-  const wide = Math.min(reach*.45, (.4 + q.weight*.55 + q.charge*.2)*(spin ? 1.25 : 1));
+  const wide = Math.min(reach*.45, (.4 + q.weight*.55 + q.charge*.2)*(light ? .62 : spin ? 1.25 : 1));
   const outer = [], inner = [], edge = [], edgeIn = [], glow = [], hot = [], dim = [];
   for (let i = 0; i <= steps; i++) {
     const u = tail + section*i/steps, s = i/steps;
@@ -647,7 +649,7 @@ function slashBand(sb, f) {
     outer.push(slashPoint(f, q, u, reach + .06));
     inner.push(slashPoint(f, q, u, Math.max(.15, reach - w), -.08*w));
     edge.push(slashPoint(f, q, u, reach + .1, .02));
-    edgeIn.push(slashPoint(f, q, u, reach - .16 - .1*swell, 0));
+    edgeIn.push(slashPoint(f, q, u, reach - (light?.10:.16) - (light?.065:.1)*swell, 0));
     const env = Math.pow(s, 1.5)*fade;
     glow.push(lit(pal[2], .85*power*env));
     dim.push(shade(enemy ? '#1a050b' : pal[0], (enemy ? .45 : .2)*env));
@@ -918,7 +920,7 @@ function drawChargeGlyph(sb,hero,charge){
   const tier=heldTier(charge),palette=weaponLight[hero.weapon]||GOLD;
   const {x,z}=hero,size=hero.mounted?2.78:2.40;
   const [dx,,dz]=sb.forward,angle=Math.atan2(dx,dz);
-  const strength=.27+.11*tier+.06*charge;
+  const strength=.32+.12*tier+.06*charge;
   sb.decal(x,.186,z,size,'chargeGlyph',lit(palette[3],strength),angle);
   const [px,,pz]=point(x,.19,z,size*.40,angle),sideX=Math.cos(angle),sideZ=-Math.sin(angle);
   for(let i=0;i<tier;i++){

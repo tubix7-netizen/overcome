@@ -568,6 +568,7 @@ const fieldOutfits={
   elymas:{base:'seer',weapon:'wand',cloth:'#61597b',gold:'#b9b4da'},
   cinder_keeper:{base:'seer',weapon:'wand',cloth:'#865b4c',gold:'#eeb159'},
   chain_hound:{base:'shade',cloth:'#48596c',gold:'#c2b393'},
+  opening_archer:{base:'seer',weapon:'bow',cloth:'#865b4c',gold:'#eeb159'},
   spring_archer:{base:'seer',weapon:'bow',cloth:'#547f6d',gold:'#d4d98d'},
   furnace_keeper:{base:'warden',cloth:'#865449',gold:'#e6a275'},
   bell_keeper:{base:'seer',weapon:'sword',cloth:'#706d49',gold:'#d4b980'},

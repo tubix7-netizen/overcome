@@ -4,9 +4,9 @@ import {drawAegisModel} from './blade-model.js';
 import {drawArrowModel} from './spell-model.js';
 import {drawFaultModel} from './earth-model.js';
 import {huntTarget} from './hunt.js';
-import {TAU,GOLD,CREAM,CYAN,RED,clamp,sat,splitmix,palettes,colors,point,strokeShape,strikePhase} from './fx-shape.js';
+import {TAU,GOLD,CREAM,CYAN,RED,clamp,sat,splitmix,palettes,colors,point,strokeShape,strikePhase,lightBladeSwing} from './fx-shape.js';
 export {drawFxSprites,stepFx,screenFlash,resetFx} from './skill-vfx.js';
-export {drawTelegraphs} from './telegraph.js';
+export {drawTelegraphs,drawUrgentTelegraphs} from './telegraph.js';
 // World-space combat cues share the movement plane and the actual hit radii.
 // Opaque geometry here carries the readable silhouettes: warnings, numbers,
 // arrows, ice and stone. Light, sparks and smoke live in skill-vfx.js.
@@ -260,7 +260,7 @@ export function combatLights(fx,hero,time=0){
     }else if(f.type==='slash'){
       const amid=(f.angle||0)+.42*p*(f.direction||1);
       const swing={x:f.x+Math.sin(amid)*scale*.51,z:f.z+Math.cos(amid)*scale*.51};
-      cast(f,swing,f.mounted?2.28:1.02,2.75+scale*.69,color,(.34+.52*clamp(f.weight)+.11*(f.charge||0))*(1-p)**1.65);
+      cast(f,swing,f.mounted?2.28:1.02,2.75+scale*.69,color,(.34+.52*clamp(f.weight)+.11*(f.charge||0))*(1-p)**1.65*(lightBladeSwing(f)?.48:1));
     }else if(f.type==='impact'&&(f.weight>.5||f.critical)){
       cast(f,f,1.04,3.45,f.critical?'#ffd27a':color,(f.critical?.5:f.weight*.42)*(1-p)**2.3);
     }else if(f.type==='vanish'&&scale>1.4){

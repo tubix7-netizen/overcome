@@ -13,7 +13,7 @@ Object.assign(attributes,{
   frostStrike:['냉각 대상 피해',.10,.20],rushSpeed:['대시 후 2초 공격속도',.11,.25],
   finisher:['모아치기 피해',.08,.18],nova:['폭발 반경',.05,.12],
   manaCapacity:['최대 마나',5,12],manaRegen:['초당 마나 회복',.25,.65],
-  poisePower:['보스 경직 누적',.035,.085],evadeSkill:['정확한 회피·반격 후 다음 기술 피해',.035,.09]
+  poisePower:['보스 경직 누적',.035,.085],evadeSkill:['정확한 회피·반격 후 고유기 피해',.035,.09]
 });
 const rarity={common:['일반',1,0,8,'청동'],rare:['희귀',1.15,1,20,'은'],epic:['영웅',1.3,2,45,'수정'],legend:['전설',1.55,3,90,'진주'],set:['전신갑주',1.5,2,80,'']};
 const setPieces={belt:['진리의 허리띠',{crit:.08,critDmg:.2}],armor:['의의 흉배',{dr:.1,hp:30}],boots:['평안의 복음의 신',{spd:.1,cdr:.08}],shield:['믿음의 방패',{dr:.06,faith:1}],helm:['구원의 투구',{hp:45,ls:.01}],weapon:['성령의 검',{atk:.2,aspd:.08}]};

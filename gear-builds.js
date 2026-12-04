@@ -36,8 +36,8 @@ export const gearFamilies={
     legends:['brazier','kiln','mantle','spirit']
   },
   wayfarer:{
-    name:'길잡이', stat:'evadeSkill', label:'정확한 회피·반격 후 다음 기술 피해', unit:'%', base:.075, step:.018, cap:.55, pairBonus:.13,
-    technique:'반격의 걸음', effect:'정확한 회피·반격 뒤 다음 기술 위력이 13%p 더 증가',
+    name:'길잡이', stat:'evadeSkill', label:'정확한 회피·반격 후 고유기 피해', unit:'%', base:.075, step:.018, cap:.55, pairBonus:.13,
+    technique:'반격의 걸음', effect:'정확한 회피·반격 뒤 2.3초 안에 쓰는 다음 공격 고유기나 피해를 주는 유틸기의 위력이 13%p 더 증가',
     primary:'evadeSkill', pool:['evadeSkill','spd','rushSpeed','crit','critDmg','skill','manaRegen'],
     legends:['reed','flint','hail','psalm']
   }

@@ -12,7 +12,7 @@ import {makeWorld} from './world.js';
 import {drawScenery} from './scenery.js';
 import {createFight} from './fight.js';
 import {fieldEnemies} from './field-enemies.js';
-import {drawFx,drawTelegraphs,combatLights,shadow,drawLoot,paintMap,mapDestination,stepFx,drawFxSprites,screenFlash,resetFx,resetCombatLights} from './effects.js';
+import {drawFx,drawTelegraphs,drawUrgentTelegraphs,combatLights,shadow,drawLoot,paintMap,mapDestination,stepFx,drawFxSprites,screenFlash,resetFx,resetCombatLights} from './effects.js';
 import {stepAfterimages,drawAfterimages,resetAfterimages} from './afterimage.js';
 import {stepWorldFx,drawWorldSprites,drawHazardCues} from './world-vfx.js';
 import {introLength,renderIntro} from './cinema.js?v=living-courts1';
@@ -20,7 +20,7 @@ import {bellLength,renderThirdBell} from './third-bell.js';
 import {endingLength,renderEnding} from './ending.js?v=krv1961';
 import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.js';
 import {migrateLegacySlots} from './legacy.js';
-import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,swordTrainingRefund,OMENS} from './growth.js';
+import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,swordTrainingRefund,isOpeningGrace,OMENS} from './growth.js';
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
 import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,claimTreasureRoom,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost} from './equipment.js';
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
@@ -253,7 +253,7 @@ function guide(ret){
   for(const [heading,copy] of [
     ['이동과 대시','왼쪽 화면을 누르고 밀어 이동하세요. 이동기 버튼을 짧게 누르면 대시하고 길게 누르면 달립니다. 날아오는 탄환을 향해 대시하면 되받을 수 있습니다.'],
     ['기본 공격과 고유기','공격 버튼을 짧게 누르면 베고, 길게 눌렀다 놓으면 3단계까지 모아칩니다. 회복 동작이 끝나기 직전에 다시 눌러 연계하세요. 고유기에 마나를 쓰고, 명중과 되받아치기로 회복합니다.'],
-    ['은사와 각성','레벨업하거나 중간보스 이상을 쓰러뜨리면 은사 카드를 고릅니다. 첫 카드에서 공격 고유기를, 첫 교회 정화 후 또는 레벨 3부터 유틸기를 해금할 수 있습니다. 전투 각성은 대시·유틸기·최대 모아치기·정확한 회피에 새로운 동작을 더합니다.'],
+    ['은사와 각성','새 여정의 첫 전투방을 정화하면 화염검 연타와 모아치기 반격 중 하나를 고릅니다. 어느 쪽을 골라도 빛살 참격이 열립니다. 에덴의 화염검은 화염검 연타를 고르거나 봉인의 수호자를 쓰러뜨려 해금합니다. 이후 레벨업하거나 중간보스 이상을 쓰러뜨리면 은사 카드를 고릅니다. 전투 각성은 대시·유틸기·최대 모아치기·정확한 회피에 새로운 동작을 더합니다.'],
     ['원소 반응','서리에 언 적을 번개로 치면 깨뜨림(피해 60% 증가), 불로 녹이면 녹아내림(잠시 약점 노출)이 일어납니다. 불에 그을린 적이 쓰러지면 불길이 이웃에게 번집니다.'],
     ['빌드와 파밍','브살렐의 공방에서 전설 장비를 분해하면 그 능력이 추출됩니다. 추출한 능력은 정금 6개로 일반·희귀·영웅 장비에 새길 수 있고, 옵션 하나는 정금으로 다시 재련할 수 있습니다. 보스마다 이름 붙은 전리품이 있으며 얻지 못할수록 다음 확률이 오릅니다. 환난 단계가 높을수록 희귀한 장비가 잘 나옵니다.'],
     ['순례와 전리품','동쪽 다리를 건너 교회를 고르세요. 열린 문은 걸어서 지나갑니다. 일반 장비·골드·물약·빛 조각은 가까이 가면 줍습니다. 희귀 이상은 줍기 버튼을 누르고, 봉인 상자는 가까이서 살펴보세요. 가방에서 물약 퀵슬롯을 고를 수 있습니다.']
@@ -498,8 +498,16 @@ function scene(w,where,kind,pos,face=0,training=false){
       if(cue.kind==='trumpet')sound('horn');
       const pan=cue.self?0:(.865*x-.502*z)/5.4;
       combatFeedback({...cue,pan,weapon:cue.weapon||(cue.self?hero.weapon:undefined)});
+      if(cue.kind==='parry'&&world.openingDrill&&sim?.hud().wave===1)toast('되받아치기 성공',1.5);
       const force=cue.strength||0;
-      if(cue.kind==='skill')kick=Math.max(kick,.11+force*.16);
+      if(cue.kind==='skill'){
+        kick=Math.max(kick,.11+force*.16);
+        if(cue.self&&cue.attack==='attack'&&openingArtPractice()){
+          r().firstAttackArtUsed=true;
+          if(fieldTip.dataset.topic==='firstArt')fieldTip.hidden=true;
+          rememberCombatResources();save();
+        }
+      }
       if(cue.kind==='evade'&&!reducedMotion.matches&&clock-lastHitStop>=.10){lastHitStop=clock;impactPause=Math.max(impactPause,.05)}
       if(cue.kind!=='impact')return;
       shake=Math.max(shake,.045+force*.15);
@@ -514,8 +522,8 @@ function scene(w,where,kind,pos,face=0,training=false){
       if(hit.who!=='enemy')return;
       if(!practice){const q=here();if(q)q.maxHit=Math.max(q.maxHit||0,hit.damage)}
       if(!['weapon','skill','deflect'].includes(hit.kind)||reducedMotion.matches)return;
-      // Slightly longer freezes make each blow land with weight; kills and charged hits bite hardest.
-      const stop=hit.killed ? .085 : (hit.critical||hit.charged) ? .07 : ['skill','deflect'].includes(hit.kind) ? .05 : .036;
+      const stop=hit.killed ? .085 : hit.critical||hit.chargeLevel===3 ? .073 :
+        hit.charged||hit.kind!=='weapon' ? .05 : .028;
       if(hit.kind==='weapon')kick=Math.max(kick,hit.killed?.16:.07);
       if(clock-lastHitStop>=.10){lastHitStop=clock;impactPause=stop}
       else if(clock===lastHitStop)impactPause=Math.max(impactPause,stop);
@@ -599,6 +607,7 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   const a=d?Math.atan2(-d.dx,-d.dz):face;
   const ambushKind=ambush?'elite':'normal';
   const combatKind=q.event?.status==='active'?ambushKind:q.cleared||q.kind==='event'?'safe':target==='captain'?'elite':q.kind;
+  w.openingDrill=combatKind==='normal'&&s.difficulty==='normal'&&q.openingDrill===true;
   scene(w,'church',combatKind,d?safePoint(w,d,a,2.05):position?safePoint(w,position):w.spawn,a);
   const prayer=sim.locked?villagePrayer(r()):null;
   if(sim.locked)firstGuide(q.kind==='boss'?'boss':'combat');
@@ -924,7 +933,9 @@ function ensureDrops(){
   return out
 }
 function wonRoom(at){
-  const q=here(),had=r().wings,seal=bossSealStatus(s);grantShards(s,q,shards);shards=[];clearRoom(s,hero.hp);hero.hp=r().hp;
+  const q=here(),had=r().wings,seal=bossSealStatus(s);
+  const sealedArts=[0,1].filter(index=>!artUnlocked(r(),index));
+  grantShards(s,q,shards);shards=[];clearRoom(s,hero.hp);hero.hp=r().hp;
   recordBroken();rememberCombatResources();
   q.dropAnchor=safePoint(world,at||hero);
   if(!had&&r().wings){r().wings=false;q.wingDrop=true}
@@ -950,7 +961,13 @@ function wonRoom(at){
   const notice=q.eventResult||q.huntResult||(q.hiddenCache?'벽 틈에서 봉인된 상자가 드러났습니다.':'')||({oil:q.oiledPath?'기름병으로 보유 각인이 강화되었습니다.':'포도주 부대 +1',talent:'정산 달란트 +2',potion:potions[roomPotion(q)].name+' +1'})[q.doorReward]||(q.id===seal.roomId?'봉인이 풀렸습니다. 이제 보스의 성소로 갈 수 있습니다.':q.kind==='boss'?'제단에서 약속을 받으세요.':q.wingDrop?'독수리 날개가 내려왔습니다.':'문이 열렸습니다.');
   if(q.hiddenCache||specialAmbush){collectBurst(q.dropAnchor,'event');sound('rareEvent')}
   else if(q.eventResult){collectBurst(q.dropAnchor,'event');sound('event')}
-  toast(notice+'　처치 '+(q.shardClaims?.length||0)+' · 최대 일격 '+(q.maxHit||0),2.3)
+  const openedArts=sealedArts.filter(index=>artUnlocked(r(),index));
+  if(openedArts.length){
+    firstGuide(openedArts.includes(0)?'firstArt':'utility');
+    const names=artNames(r().weapon,r().evolved);
+    toast(notice+' '+openedArts.map(index=>names[index]).join(' · ')+' 해금',4);
+  }else toast(notice+'　처치 '+(q.shardClaims?.length||0)+' · 최대 일격 '+(q.maxHit||0),2.3);
+  if(r().firstRoomGracePending===true)graces();
 }
 function recordBroken(){
   if(practice||place!=='church'||!world.brokenPropCount)return;
@@ -1624,6 +1641,7 @@ function abilityCard(choice,tier,build,select){
   const description=card.description.split(' 5단계 + ')[0].replace(' 이 기술의 세 속성 중 하나만 새길 수 있습니다.','')+quality;
   const b=action('',select,'art-card');
   b.dataset.color=card.tone||tone;b.dataset.target=card.target||'shared';
+  if(choice.openingTraining)b.classList.add('opening-training');
   if(card.major)b.dataset.major='true';
   if(card.unlock)b.dataset.unlock='true';
   b.title=[card.description+quality,card.switchLabel,card.synergy].filter(Boolean).join('\n');
@@ -1647,7 +1665,7 @@ function abilityCard(choice,tier,build,select){
   title.className='art-card-name';title.textContent=card.name;
   rank.className='art-rank';rank.textContent=tier;
   summary.className='art-card-summary';
-  summary.textContent=card.unlock?description.split('. ')[0]:card.behavior||description;
+  summary.textContent=choice.openingTraining?description:card.unlock?description.split('. ')[0]:card.behavior||description;
   b.append(header,title,summary);
   if(!card.unlock&&card.before!==undefined&&card.after!==undefined){
     const growth=document.createElement('small');
@@ -1676,13 +1694,14 @@ function abilityCard(choice,tier,build,select){
 function graces(){
   const choices=graceOptions(s);if(!choices.length)return;
   const run=r(),build=recommendedBuild(run,gearStats(s).familyCounts);
-  const refund=run.trainingRefundPending;
-  const kicker=refund?'새 무기 수련 · 남은 선택 '+refund:
+  const opening=run.firstRoomGracePending===true,refund=run.trainingRefundPending;
+  const kicker=opening?'첫 전투방 정화':refund?'새 무기 수련 · 남은 선택 '+refund:
     run.bossGracePending?'수호자 격파 · 남은 선택 '+run.gracePending:'순례 레벨 '+run.level;
-  panel(kicker,refund?'돌려받은 은사':'능력 선택','',null,'arts',refund?'training-refund':'arts');
+  panel(kicker,opening?'첫 은사 선택':refund?'돌려받은 은사':'능력 선택',
+    opening?'어느 쪽을 골라도 빛살 참격이 열립니다. 화염검 연타는 에덴의 화염검도 바로 엽니다.':'',null,'arts',opening?'opening-grace':refund?'training-refund':'arts');
   for(const u of choices){
     const card=u.art||u;
-    const tier=card.linked?'결합 각성':card.major?'전투 각성':card.unlock?'봉인 해제':u.art?'수련 '+card.rank+'단계':(u.tier+' · '+(u.fruit?'성령의 열매':'은혜'));
+    const tier=opening?'전투 훈련':card.linked?'결합 각성':card.major?'전투 각성':card.unlock?'봉인 해제':u.art?'수련 '+card.rank+'단계':(u.tier+' · '+(u.fruit?'성령의 열매':'은혜'));
     abilityCard(u,tier,build,()=>{
       if(refund&&(r()!==run||run.trainingRefundPending!==refund))return;
       const hadFirst=artUnlocked(run,0),hadUtility=artUnlocked(run,1);
@@ -1690,14 +1709,14 @@ function graces(){
       save();Object.assign(hero,heroStats(),{hp:run.hp});sound('gift');
       if(refund&&run.gracePending>0){graces();return}
       returnWorld();
-      if(!hadUtility&&artUnlocked(r(),1))firstGuide('utility');
-      else if(!hadFirst&&artUnlocked(r(),0))firstGuide('firstArt');
+      if(!hadFirst&&artUnlocked(r(),0))firstGuide('firstArt');
+      else if(!hadUtility&&artUnlocked(r(),1))firstGuide('utility');
       toast(card.name+' · '+tier,1.6);
     });
   }
   const tools=document.createElement('div');tools.className='art-options';
   tools.append(action('빌드 참고',()=>skillReference(graces),'secondary'));
-  if(r().rerolls>0)tools.append(action('다시 묵상하기',()=>{if(rerollGrace(s)){save();graces()}},'secondary'));
+  if(!opening&&run.rerolls>0)tools.append(action('다시 묵상하기',()=>{if(rerollGrace(s)){save();graces()}},'secondary'));
   $('panelActions').append(tools);
 }
 // The pilgrim who falls in a room is met with Proverbs 24:16 and carried back to rest, never told they lost.
@@ -1862,6 +1881,11 @@ function updateDashMeter(){
   button.classList.toggle('refilling',progress<1);
   $('dashRefill').style.strokeDashoffset=String(100*(1-progress));
 }
+function openingArtPractice(){
+  const run=r();
+  return place==='church'&&!practice&&hero.weapon==='sword'&&
+    !run.firstAttackArtUsed&&artUnlocked(run,0)&&run.graces.some(isOpeningGrace);
+}
 function updateHUD(){
   if(!sim||mode!=='world')return;
   if(!fieldTip.hidden&&clock>=guideUntil)fieldTip.hidden=true;
@@ -1870,7 +1894,7 @@ function updateHUD(){
   $('area').textContent=place==='village'?'순례자의 마을':practice?(trial?'시련 '+trial.floor+'/10 · '+Math.ceil(trial.remaining)+'초':'수련장'):churchNames[r().church]+' · '+rooms[q?.kind];
   $('hpText').textContent=Math.ceil(h.hp)+' / '+h.maxHp;$('hpFill').style.width=Math.min(100,100*h.hp/h.maxHp)+'%';
   const mana=Math.floor(h.mana),maxMana=h.maxMana;
-  $('manaLine').hidden=!artUnlocked(r(),0)&&!h.mountUnlocked;
+  $('manaLine').hidden=!artUnlocked(r(),0)&&!artUnlocked(r(),1)&&!h.mountUnlocked;
   $('manaText').textContent=mana+' / '+maxMana;
   $('manaFill').style.width=100*mana/maxMana+'%';
   $('manaMeter').setAttribute('aria-valuenow',String(mana));$('manaMeter').setAttribute('aria-valuemax',String(maxMana));
@@ -1903,6 +1927,9 @@ function updateHUD(){
   $('mountLabel').textContent=mounted?Math.ceil(h.mountTime)+'초':ready?'강림':h.mountUnlocked?Math.floor(h.mountCharge)+'%':'봉인';
   $('mountMeter').style.strokeDashoffset=String(100-(mounted?100*h.mountTime/h.mountDuration:h.mountCharge));
   mount.title=h.mountUnlocked?h.mountDescription:celestialSaddleName+'을 획득하면 봉인이 풀립니다.';
+  const opening=hero.weapon==='sword'&&!r().clearedChurches.length;
+  const sealRoom=opening&&r().map?.rooms.find(room=>room.id===r().map.sealRoomId);
+  const tryArt=openingArtPractice();
   for(let i=0;i<2;i++){
     const b=$('skill'+(i+1)),cooldown=h.skillCooldowns?.[i]||0;
     const picture=b.firstElementChild;
@@ -1919,8 +1946,13 @@ function updateHUD(){
     b.lastElementChild.firstElementChild.style.strokeDashoffset=String(100-100*Math.max(0,Math.min(1,fraction)));
     const role=i?'유틸기':'공격 고유기';
     const status=utility?'효과 '+Math.ceil(h.utilityTime)+'초':cooldown>0?'재사용 '+Math.ceil(cooldown)+'초':low?'마나 부족':'사용 가능';
-    b.setAttribute('aria-label',role+' '+h.skillNames[i]+(unlocked?' · 마나 '+cost+' · '+status:' 봉인 중'));
-    b.title=h.skillNames[i]+' · '+(unlocked?'마나 '+cost+' · '+h.skillDescriptions[i]:'능력 카드로 봉인 해제');
+    const earlyUtility=i&&opening&&!sealRoom?.cleared;
+    const lockedHint=i?(earlyUtility?'수호자 격파':'레벨 3·교회 정화'):(opening?'첫 방 정화':'은사 카드');
+    const unlockCondition=earlyUtility?'화염검 연타 선택 또는 봉인의 수호자 격파':lockedHint;
+    b.dataset.firstUse=String(i===0&&tryArt);
+    b.dataset.skillHint=unlocked?(i===0&&tryArt?'U / 터치':''):lockedHint;
+    b.setAttribute('aria-label',role+' '+h.skillNames[i]+(unlocked?' · 마나 '+cost+' · '+status:' 봉인 중 · '+unlockCondition));
+    b.title=h.skillNames[i]+' · '+(unlocked?'마나 '+cost+' · '+h.skillDescriptions[i]:'해금 조건 · '+unlockCondition);
     if(i)b.dataset.active=unlocked&&h.utilityTime>0?String(Math.ceil(h.utilityTime)):'';
   }
   const potionButton=$('potion'),slotId=selectedPotion(s),bottle=potions[slotId];
@@ -1946,6 +1978,7 @@ function updateHUD(){
   else if(place==='village')objective.textContent=r().phase==='complete'?'기록대에서 다음 여정 준비':finalTarget()?'남쪽 마지막 문 · '+churchNames[finalTarget()]:r().map?'동쪽 다리 · '+churchNames[r().church]+' 순례 계속':'동쪽 다리 · 순례 출발 · '+r().clearedChurches.length+' / 7';
   else if(q?.hiddenMission?.active&&world.sideMission)objective.textContent=sideMissionHint(q,world.sideMission);
   else if(place==='church'&&!sim.locked&&r().phase==='map'&&hero.hp<hero.maxHp*.35&&!r().map.routeService&&r().map.rooms.some(room=>room.kind==='rest'&&(!room.cleared||room.offeringAvailable)))objective.textContent='생명이 낮습니다 · 지도에서 휴식처 경로 확인';
+  else if(sim.locked&&world.openingDrill&&h.wave===1)objective.textContent='첫 파도 · 탄환이 가까워지면 탄환 쪽으로 대시';
   else if(sim.locked)objective.textContent=h.exposed?'빈틈 · 모아치기 +35% · 고유기 +25%':h.counterPending?'반격 예고 · 반격 후 누적 피해 적용':h.lamp?'촛불이 줄어듭니다 · 금빛 원 안으로':h.bossName?'보스 경직 '+h.poise+' / 100':'적의 예고 동작을 살피세요';
   else objective.textContent=r().phase==='reward'?(hasRelicChest(q)?'제단에서 약속을 받거나 봉인 상자를 살피세요':'제단에서 약속을 받으세요'):bossSealStatus(s).locked?'지도에서 봉인의 수호자를 찾으세요':'성소로 이어지는 문을 찾으세요';
   const villageGate=place==='village'&&r().phase!=='complete'?(finalTarget()?'finale':'journey'):null;
@@ -2050,7 +2083,11 @@ function logic(dt){
   if(trial){trial.remaining-=dt;if(trial.remaining<=0){trainingEnd('시련의 시간이 끝났습니다.');return}}
   if(impactPause>0){impactPause=Math.max(0,impactPause-dt);return}
   stepCollection(dt);if(!sim||mode!=='world'||transitionAction)return;
-  if(!practice&&r().gracePending>0&&(!sim.locked||sim.betweenWaves)&&!coins.length&&!pendingPickup){r().hp=hero.hp;graces();return}
+  if(!practice&&!pendingPickup){
+    const opening=r().firstRoomGracePending===true&&!sim.locked;
+    const draft=r().gracePending>0&&(!sim.locked||sim.betweenWaves)&&!coins.length;
+    if(opening||draft){r().hp=hero.hp;graces();return}
+  }
   const v=pendingPickup?[0,0]:inputVector();
   sim.move(...v);sim.update(dt);if(!sim||mode!=='world'||transitionAction)return;
   if(world.sideMission){
@@ -2108,6 +2145,8 @@ function redraw(dt){
   const scene={hero,drops:ctxObj,bursts:collectBursts,actors,locked:sim.locked,marks,focus:loot||action,effects,quality:fxQuality};
   stepWorldFx(world,fightTime,scene);
   stepFx(effects,fightTime,hero,actors,fxQuality);stepAfterimages(fightTime,hero,actors);
+  const coverActors=scene.locked&&!bossShot&&world.court&&world.church==='ephesus'
+    ?[hero,...actors.filter(a=>a!==hero&&a.hp>0&&dist(a,hero)<7).slice(0,3)]:[];
   gl.render({...cam,x:cam.x+j*Math.sin(shakeAngle+.38),z:cam.z+j*Math.cos(shakeAngle+.38),size:cam.size-kick*motion,pixelScale:renderScales[renderLevel],setting:place==='village'?1:world.wrath?3:2,outdoors:place==='village',region:world.church,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
     epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);drawScenery(g,world)},g=>{
     scene.inView=g.inView;
@@ -2169,9 +2208,10 @@ function redraw(dt){
     {sprites:b=>{
       drawWorldSprites(b,world,clock,scene);
       drawFxSprites(b,effects,clock,hero,actors,scene.inView);
-      drawTelegraphs(b,effects,clock,scene.inView);
+      drawTelegraphs(b,effects,clock,scene.inView,scene.locked);
       drawHazardCues(b,world,fightTime,scene.locked,scene.inView);
-    },ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns(width,height)
+    },prioritySprites:scene.locked?b=>drawUrgentTelegraphs(b,effects,scene.inView):null,coverActors,
+    ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns(width,height)
 }
 function updateDamageFeedback(dt){
   const active=mode==='world'&&!document.hidden&&hero?.hp>0;
@@ -2322,7 +2362,8 @@ function largeMap(){
       btn.onclick=()=>{if(atlas.routeService===kind)delete atlas.routeService;else atlas.routeService=kind;save();refresh();setupSigns()};
       nav.append(btn);buttons.push(btn);
     }
-    $('panelBody').append(nav,note);refresh();
+    const toolbar=document.createElement('div');toolbar.className='atlas-route-toolbar';
+    toolbar.append(nav,note);map.before(toolbar);refresh();
   }
   if(place==='church'&&!practice&&!sim.locked&&r().phase==='map'){
     const hint=document.createElement('small');hint.textContent='오른쪽에서 이미 정화한 방을 누르면 그곳으로 돌아갑니다.';$('panelBody').append(hint);

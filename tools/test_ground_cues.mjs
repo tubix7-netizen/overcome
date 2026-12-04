@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createReactions} from '../reactions.js';
 import {createFight} from '../fight.js';
 import {drawHazardCues} from '../world-vfx.js';
-import {drawTelegraphs} from '../telegraph.js';
+import {drawTelegraphs,drawUrgentTelegraphs} from '../telegraph.js';
 import {packColor,hexColor} from '../sprite-batch.js';
 import {dangerGroundColor,playerGroundColor} from '../ground-cues.js';
 
@@ -60,6 +60,31 @@ bands.length=0;
 drawTelegraphs(batch,[{...hazard,type:'ring',side:'hero'}],0);
 assert(fireWidth>0&&fireWidth<width(bands[0])*.5,'Fire uses a finer outline than other attack warnings');
 
+
+const warnings={
+  band:(_outer,_inner,_color,texture)=>bands.push(texture),
+  ribbon:(_points,_width,_color,texture)=>bands.push(texture),
+  decal(){}
+};
+for(const type of ['dangerZone','dangerLane']){
+  const warning={type,x:0,z:0,angle:0,radius:1,range:5,progress:.50};
+  bands.length=0;
+  drawUrgentTelegraphs(warnings,[warning]);
+  assert.equal(bands.length,0,'Distant warnings stay out of the priority pass');
+  drawTelegraphs(warnings,[warning],0,undefined,true);
+  assert(bands.includes('groundStroke'),'Early warnings still show the boundary');
+  bands.length=0;
+  warning.progress=.9;
+  drawTelegraphs(warnings,[warning],0);
+  assert(bands.includes('groundStroke'),'Single-pass callers still render the whole warning');
+  bands.length=0;
+  drawTelegraphs(warnings,[warning],0,undefined,true);
+  assert(!bands.includes('groundStroke'),'Imminent warning boundaries are drawn once');
+  drawUrgentTelegraphs(warnings,[warning],()=>false);
+  assert(!bands.includes('groundStroke'),'Off-screen warnings do not add a priority stroke');
+  drawUrgentTelegraphs(warnings,[warning],()=>true);
+  assert(bands.includes('groundStroke'),'Imminent attacks have a crisp priority boundary');
+}
 
 // Omen fire turns off when combat ends; periodic grates keep cycling.
 const ember={type:'embers',x:0,z:0,r:.75};

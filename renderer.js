@@ -59,7 +59,7 @@ function frustum(bottom,top,sides){
 // a pair of signed short coordinates in undeformed mesh space.
 const stride=6;
 const surfaces={cloth:1,metal:2,leather:3,skin:4,stone:5,hair:6,faceDetail:7,earth:8};
-const illustrationFlag=16;
+const illustrationFlag=16,combatOccluderFlag=32;
 const texturedCoordinates=new WeakMap();
 function packedColor(r,g,b){
   return Math.round(r*255)|Math.round(g*255)<<8|Math.round(b*255)<<16;
@@ -88,7 +88,7 @@ class Builder{
     this.m=new Float64Array(identity);this.stack=[this.m];this.depth=0;this.n=0;
     this.a=new Float32Array(16384);this.bytes=new Uint32Array(this.a.buffer);
     this.shadows=[];this.silhouettes=[];this.inkRanges=[];this.inkStart=null;this.illustration=0;
-    this.indexing=false;this.indexCount=0;this.indices=null;
+    this.indexing=false;this.indexCount=0;this.indices=null;this.combatOccluder=0;
   }
   reserve(need){
     if(need<=this.a.length)return;
@@ -106,9 +106,10 @@ class Builder{
   get drawCount(){return this.indexing?this.indexCount:this.n/stride}
   reset(indexing=false){
     this.n=0;this.depth=0;this.m=this.stack[0];this.m.set(identity);this.shadows.length=0;
-    this.inkRanges.length=0;this.inkStart=null;this.silhouettes.length=0;this.illustration=0;
+    this.inkRanges.length=0;this.inkStart=null;this.silhouettes.length=0;this.illustration=0;this.combatOccluder=0;
     this.indexing=indexing;this.indexCount=0;
   }
+  markCombatOccluder(active){this.combatOccluder=active?combatOccluderFlag:0;}
   silhouette(player,draw){
     const start=this.drawCount;draw();
     this.silhouettes.push({start,n:this.drawCount-start,player});
@@ -185,7 +186,7 @@ class Builder{
       const u=first+stride,v=u+stride;
       const ux=a[u]-a[first],uy=a[u+1]-a[first+1],uz=a[u+2]-a[first+2];
       const vx=a[v]-a[first],vy=a[v+1]-a[first+1],vz=a[v+2]-a[first+2];
-      const normal=packedNormal(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx,this.illustration);
+      const normal=packedNormal(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx,this.illustration|this.combatOccluder);
       this.bytes[first+4]=normal;this.bytes[u+4]=normal;this.bytes[v+4]=normal;
     }
     this.n=k;
@@ -194,7 +195,7 @@ class Builder{
     this.reserve(this.n+(this.indexing?positions.length/3:indices.length)*stride);
     const m=this.m,col=packedColor(...rgb(color)),surface=surfaces[material]||1;
     const coordinates=surface<=surfaces.leather?packedCoordinates(restPositions):null;
-    const finish=surface|this.illustration;
+    const finish=surface|this.illustration|this.combatOccluder;
     // Cofactor columns transform perpendiculars correctly through nested
     // rotations and nonuniform scales, including the articulated limbs.
     const cx=cross([m[3],m[4],m[5]],[m[6],m[7],m[8]]);
@@ -470,7 +471,7 @@ varying vec3 color,world;
 varying vec4 surface;
 varying vec2 ndc,grainUV;
 void main(){
-  float packedFinish=aNormal.w*127.;
+  float packedFinish=mod(floor(aNormal.w*127.+.5),${combatOccluderFlag}.);
   bool paintedActor=packedFinish>${illustrationFlag-.5};
   bool paintedSkin=abs(packedFinish-${illustrationFlag+surfaces.skin}.)<.5;
   float outline=inkWidth*(paintedSkin?.49:paintedActor?.72:1.);
@@ -491,6 +492,8 @@ uniform float ghostAlpha,glowScale;
 uniform vec4 lamps[8];
 uniform float lampPower[8];
 uniform int lampCount;
+uniform vec3 coverActor[4];
+uniform int coverCount;
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 vec3 illustratedLight(vec3 n,float facing,float grazing,float metal,float hair,float textileLight){
@@ -525,8 +528,21 @@ void main(){
   if(material>6.5){gl_FragColor=vec4(.93,.61,.41,.22);return;}
   if(material>5.5){gl_FragColor=vec4(.48,.80,.86,.26);return;}
   if(material>4.5){gl_FragColor=vec4(color,.23);return;}
-  bool paintedActor=surface.w*127.>${illustrationFlag-.5};
-  float finish=floor(surface.w*127.+.5)-(paintedActor?${illustrationFlag}.:0.);
+  float packedFinish=floor(surface.w*127.+.5);
+  if(packedFinish>=${combatOccluderFlag}.){
+    float cover=0.;
+    for(int i=0;i<4;i++){
+      if(i>=coverCount)break;
+      vec3 offset=world-coverActor[i];
+      float forward=dot(offset,eye);
+      float distanceSquared=dot(offset,offset)-forward*forward;
+      cover=max(cover,smoothstep(.15,.43,forward)*(1.-smoothstep(.38,1.24,distanceSquared)));
+    }
+    if(cover>0.&&hash(floor(gl_FragCoord.xy))<.86*cover)discard;
+    packedFinish-=${combatOccluderFlag}.;
+  }
+  bool paintedActor=packedFinish>${illustrationFlag-.5};
+  float finish=packedFinish-(paintedActor?${illustrationFlag}.:0.);
   bool paintedSkin=paintedActor && finish==${surfaces.skin}.;
   if(material>3.5){
     gl_FragColor=paintedSkin
@@ -752,6 +768,8 @@ void main(){
   const lampPower=gl.getUniformLocation(program,'lampPower[0]'),lampCount=gl.getUniformLocation(program,'lampCount'),eyeUniform=gl.getUniformLocation(program,'eye');
   const specUniform=gl.getUniformLocation(program,'specDirection'),inkWidth=gl.getUniformLocation(program,'inkWidth');
   const keyUniform=gl.getUniformLocation(program,'keyDirection');
+  const coverCount=gl.getUniformLocation(program,'coverCount'),coverActor=gl.getUniformLocation(program,'coverActor[0]');
+  const coverData=new Float32Array(12);
   const effectLamp=gl.getUniformLocation(program,'effectLamp[0]'),effectColor=gl.getUniformLocation(program,'effectColor[0]');
   const effectCount=gl.getUniformLocation(program,'effectCount');
   const ghostTint=gl.getUniformLocation(program,'ghostTint'),ghostAlpha=gl.getUniformLocation(program,'ghostAlpha');
@@ -871,6 +889,17 @@ void main(){
     gl.uniform1f(pavement,cam.pavement||0);gl.uniform2f(follow,center[0],center[2]);gl.uniform3f(eyeUniform,...forward);
     gl.uniform3f(specUniform,...norm(forward[0]+sun[0],forward[1]+sun[1],forward[2]+sun[2]));
     uploadEffects(cam.effectLights,center);
+    let coverLength=0;
+    for(const actor of extra.coverActors||[]){
+      if(coverLength===4)break;
+      if(!Number.isFinite(actor?.x)||!Number.isFinite(actor.z))continue;
+      const i=coverLength++*3;
+      coverData[i]=actor.x;
+      coverData[i+1]=(actor.y||0)+(actor.mounted?1.40:.93);
+      coverData[i+2]=actor.z;
+    }
+    gl.uniform1i(coverCount,coverLength);
+    if(coverLength)gl.uniform3fv(coverActor,coverData);
     lightData.fill(0);
     lightPower.fill(0);
     let visibleLampCount=0;
@@ -957,6 +986,8 @@ void main(){
       fx.finishGlow(cw,ch,extra.bloom,extra.flash);
       gl.enable(gl.DEPTH_TEST);gl.useProgram(program);fx.attributes(4);
     }
+    // Keep impact boundaries legible even when the light buffer blooms over the floor.
+    if(extra.prioritySprites)fx.sprites(mat,right,up,forward,extra.prioritySprites);
   }
   return {render,frameSize(){return [canvas.width,canvas.height]},project(x,y,z){return {x:(1+mat[0]*x+mat[4]*y+mat[8]*z+mat[12])*viewWidth/2,y:(1-mat[1]*x-mat[5]*y-mat[9]*z-mat[13])*viewHeight/2}}}
 }

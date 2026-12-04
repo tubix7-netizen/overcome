@@ -161,11 +161,12 @@
 }
 
 #panel[data-tone="atlas"]{--panel-accent:#9adac4;--panel-back:#14262b}
-.atlas-routes{display:flex;justify-content:center;gap:6px;margin-top:5px}
+.atlas-route-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-bottom:6px}
+.atlas-routes{display:flex;flex-wrap:wrap;gap:6px}
 .atlas-routes button{padding:5px 13px;border:1px solid #698987;background:#22393d;color:#d8efdf;border-radius:4px}
 .atlas-routes button[aria-pressed="true"]{color:#182724;background:#a3dcc8}
 .atlas-routes button:disabled{opacity:.45}
-.atlas-route-note{color:#c6e6da;font-size:clamp(10px,2.8cqh,14px)}
+#panelBody .atlas-route-note{margin:0;color:#c6e6da;font-size:clamp(10px,2.8cqh,14px)}
 .landmark-label.route-sign{color:#b4ffe0;border-color:#82d3b6}
 
 .kit-scripture{color:#efcc83;font-size:.85em}

@@ -14,6 +14,7 @@ export const fieldEnemies={
       account:'구브로 섬의 바보에서 총독 서기오 바울이 말씀을 듣고자 하자 엘루마가 가로막았습니다. 내면의 거울은 그 방해의 순간을 비춥니다.',
       tactic:'전투에서는 발밑 양옆에 갈라진 서리 표식을 새깁니다. 두 표식 사이에서 버틴 뒤 부채꼴 탄막이 날아올 때 옆으로 빠지세요.'}
   },
+  opening_archer:{name:'재의 궁수',visual:'seer',body:[12,1.7,6.1,8.6,1.14,1.78],moves:['bolt'],color:'#e4935d',ranged:true,boltSpeed:4.1},
   cinder_keeper:{name:'그을음 등불지기',visual:'seer',body:[48,1.44,5.6,6.6,.85,1.55],moves:['rain','bolt'],wrathMove:{pattern:'fan',reach:7.2},color:'#e4935d',ranged:true,rain:'twin',radius:1.46},
   chain_hound:{name:'쇠사슬 추격견',visual:'shade',body:[50,2.64,6.2,4.7,.60,1.36],moves:['rush','swing'],wrathMove:{pattern:'rush',reach:5.4},color:'#a9cadf',rushTime:.39,rushSpeed:12.7,chill:true},
   spring_archer:{name:'샘의 궁수',visual:'seer',body:[39,1.65,5.5,9.1,.95,1.38],moves:['fan','bolt'],wrathMove:{pattern:'rain',reach:8},color:'#a8dcb6',ranged:true,fan:5,arrow:true,rain:'twin',radius:1.35,element:'water'},
@@ -60,7 +61,9 @@ export function fieldWaves(room,area,kind,rank,difficulty,wrath=false){
   });
   // Low-chance surprises drawn after the squads, so the usual rooms keep their exact make-up.
   if(standard){
-    if(roll(100)<5)plans[roll(span)].push('publican');
+    const opening=room.openingDrill===true&&difficulty==='normal'&&rank===0;
+    if(opening)plans[0]=['opening_archer','shade','shade'];
+    if(roll(100)<5)plans[Math.max(roll(span),opening?1:0)].push('publican');
     if(roll(100)<7)plans[span-1].champion=true;
   }
   return plans;

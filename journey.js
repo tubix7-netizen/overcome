@@ -374,6 +374,10 @@ export function visitRoom(state, id) {
   run.map.current = id;
   retireAntipas(state);
   if (!next.cleared && combatKinds.has(next.kind)) {
+    // Keep the same enemy keys if an older save had already started the first fight.
+    const fought=next.maxHit>0||next.shardClaims?.length||next.fieldLootClaims?.some(key=>!key.startsWith('prop:'));
+    if(next.kind==='normal'&&state.difficulty==='normal'&&!run.battleWins&&!run.clearedChurches.length&&!fought)
+      next.openingDrill=true;
     run.phase = 'combat';
     return true;
   }

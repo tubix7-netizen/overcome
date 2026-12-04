@@ -46,7 +46,8 @@ for(const level of [2,3]){
   assert(foes[0].hp<hp&&foes[1].hp<hp,'the distant impact damages its neighbors');
   assert.equal(foes[2].hp,hp,'the small burst leaves farther targets alone');
   assert.equal(hits.filter(hit=>hit.x===0&&hit.z===5.5).length,1,'the direct target cannot be hit again by its own burst');
-  assert(hits.some(hit=>hit.charged&&hit.kind==='weapon'));
+  assert(hits.some(hit=>hit.charged&&hit.kind==='weapon'&&hit.chargeLevel===level),
+    'a charged spell reports its release tier at impact');
   assert(!fight.fx.some(fx=>fx.type==='slash'||fx.type==='ring'));
 }
 
@@ -83,12 +84,22 @@ for(const level of [2,3]){
 }
 
 for(const level of [0,2,3]){
-  const {fight,foes}=setup('bow',[[0,2.5],[0,4.5],[0,6.6]]);
-  release(fight,level);tick(fight,65);
-  const losses=foes.map(foe=>hp-foe.hp);
-  assert.equal(losses.filter(Boolean).length,level||1);
-  if(level>=2)assert(losses[0]>losses[1]);
-  if(level===3)assert(losses[1]>losses[2]);
+  const gearOptions=[[{},0],[{familyCounts:{scout:2}},1],[{legendPowers:['reed']},1],
+    [{familyCounts:{scout:2},legendPowers:['reed']},2]];
+  for(const [hero,bonus] of gearOptions){
+    const {fight,foes}=setup('bow',[[0,2.5],[0,4.5],[0,6.6],[0,8.7],[0,10.8]],{hero});
+    release(fight,level);tick(fight,65);
+    const losses=foes.map(foe=>hp-foe.hp).filter(Boolean);
+    assert.equal(losses.length,(level||1)+bonus,'gear pierce adds to the bow charge');
+    if(level>=2)assert(losses.slice(1).every((loss,j)=>losses[j]>loss),'extra targets retain charge damage falloff');
+  }
+}
+
+{
+  const {fight,foes}=setup('bow',[[0,2.5],[0,4.5],[0,6.6],[0,8.7],[0,10.8]],
+    {hero:{artTraining:{rune0:3},familyCounts:{scout:2}}});
+  release(fight,3);tick(fight,65);
+  assert(foes.every(foe=>foe.hp<hp),'Needle can still supply a higher pierce count before gear');
 }
 
 {
@@ -100,6 +111,27 @@ for(const level of [0,2,3]){
   assert(fight.fx.some(fx=>fx.text==='깨뜨림'));
   assert(fight.fx.some(fx=>fx.type==='chargeBurst'&&fx.weapon==='scales'&&fx.charge===2));
   assert(foes[1].hp<hp,'charged scales shot conducts through water even when the bolt misses the neighbor');
+}
+
+{
+  const lane=[[0,5.5],[1.5,5.5]],shatter={rune1:1,rune3:1};
+  function shootScales(level,artTraining,frostStrike=0){
+    const {fight,foes,hits}=setup('scales',lane,{hero:{artTraining,frostStrike,critChance:0}});
+    foes[0].chill=4;
+    release(fight,level);tick(fight,54);
+    assert.equal(foes[0].chill,0);
+    return {fight,foes,hits};
+  }
+  const normal=shootScales(2,{}),paired=shootScales(2,shatter),bonus=shootScales(2,shatter,.20);
+  assert.equal(paired.foes[0].hp,normal.foes[0].hp,'the rune pair does not replace the lightning reaction');
+  assert(paired.fight.fx.some(fx=>fx.text==='깨뜨림'));
+  assert(paired.foes[0].stagger>.35,'lightning retains its stagger bonus');
+  assert.equal(paired.foes[1].hp,hp,'lightning does not also trigger the rune blast');
+  assert.equal(paired.hits.filter(hit=>hit.kind==='weapon').length,1);
+  assert(bonus.foes[0].hp<paired.foes[0].hp,'the consuming hit gets the chilled-target damage bonus');
+  const basic=shootScales(0,shatter);
+  assert(basic.foes[1].hp<hp,'neutral weapon hits still trigger the rune blast');
+  assert(!basic.fight.fx.some(fx=>fx.text==='깨뜨림'));
 }
 
 for(const weapon of ['sword','greatsword']){

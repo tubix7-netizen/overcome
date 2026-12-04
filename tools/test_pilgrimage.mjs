@@ -1,9 +1,11 @@
 // Run with node tools/test_pilgrimage.mjs. Encounters use the same fixed-step combat as the game.
 import assert from 'node:assert/strict';
-import {churchBlessings,availableAreas,setPilgrim,newGame,startChurch,claimPromise,chooseClass,rewardOptions,normalizeState,abandonChurch,saveSlot,loadSlot,clearRoom,setVow,setTribulation,die} from '../journey.js';
+import {churchBlessings,availableAreas,setPilgrim,newGame,startChurch,visitRoom,claimPromise,chooseClass,rewardOptions,normalizeState,abandonChurch,saveSlot,loadSlot,clearRoom,setVow,setTribulation,die} from '../journey.js';
 import {createFight} from '../fight.js';
+import {fieldWaves} from '../field-enemies.js';
 import {makeWorld} from '../world.js';
-import {grantBossGrace,grantShards,graceOptions,chooseGrace,consumePotion,growthHero,swordTrainingRefund} from '../growth.js';
+import {restoreProphecy,writeProphecy} from '../prophecy.js';
+import {grantBossGrace,grantShards,graceOptions,chooseGrace,rerollGrace,consumePotion,growthHero,swordTrainingRefund} from '../growth.js';
 import {weaponDeck,weaponAspects,chooseAspect,artUnlocked,elementalTraining,isWeaponTraining} from '../arts.js';
 import {earnLoot,claimLoot,compareGear,equipItem,salvageGear,reforgeGear} from '../equipment.js';
 import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest} from '../treasures.js';
@@ -78,6 +80,151 @@ assert(chooseGrace(sealed,unlock[0].id)&&artUnlocked(sealed.run,1));
 const legacySeal=JSON.parse(JSON.stringify(sealed));
 delete legacySeal.run.artUnlocks;
 assert(artUnlocked(normalizeState(legacySeal).run,0)&&artUnlocked(normalizeState(legacySeal).run,1));
+
+for(const [id,index,path] of [['opening-flurry',1,'discipline-flow'],['opening-counter',0,'discipline-counter']]){
+  let opening=newGame();
+  assert(startChurch(opening,'ephesus',()=>.3));
+  const firstRoom=opening.run.map.rooms.find(room=>room.id===0).neighbors[0];
+  assert(visitRoom(opening,firstRoom));
+  assert.deepEqual(graceOptions(opening),[]);
+  assert(clearRoom(opening,80));
+  assert.equal(opening.run.level,1);
+  assert.equal(opening.run.gracePending,0);
+  assert(!clearRoom(opening,80));
+  saveSlot(2,opening);
+  opening=loadSlot(2);
+  assert.deepEqual(graceOptions(opening).map(card=>card.id),['opening-flurry','opening-counter']);
+  opening.run.gracePending=3;
+  opening.run.bossGracePending=1;
+  opening.run.trainingRefundPending=1;
+  opening.run.rerolls=1;
+  const pending=writeProphecy(opening);
+  assert(pending);
+  assert(!rerollGrace(opening));
+  assert(chooseGrace(opening,id));
+  assert.equal(opening.run.gracePending,3,'the first room reward is independent of other drafts');
+  assert.equal(opening.run.bossGracePending,1);
+  assert.equal(opening.run.trainingRefundPending,1);
+  assert.equal(opening.run.rerolls,1);
+  assert(!chooseGrace(opening,id));
+  const chosen=writeProphecy(opening);
+  assert(chosen&&restoreProphecy(opening,pending.id));
+  assert(graceOptions(opening).some(card=>card.id===id));
+  assert(restoreProphecy(opening,chosen.id));
+  assert(!chooseGrace(opening,id));
+  assert(artUnlocked(opening.run,0),'either opening choice unlocks the attack art');
+  assert.equal(artUnlocked(opening.run,1),index===1);
+  assert.equal(opening.run.artTraining[path],1);
+  const fight=createFight({hero:pilgrim(growthHero(opening)),room:arena});
+  assert(fight.useSkill(index));
+  if(index===0)assert(!fight.useSkill(1));
+  tick(fight,24);
+  assert(fight.hud().skillCooldowns[index]>0);
+  if(index===1)assert(fight.hud().utilityTime>0);
+  opening.run.map.current=opening.run.map.rooms.find(room=>room.kind==='normal'&&!room.cleared).id;
+  opening.run.phase='combat';
+  assert(clearRoom(opening,80));
+  assert(graceOptions(opening).every(card=>!card.openingTraining));
+  assert.equal(artUnlocked(opening.run,1),index===1);
+  opening.run.map.current=opening.run.map.sealRoomId;
+  opening.run.phase='combat';
+  assert(clearRoom(opening,80));
+  assert(artUnlocked(opening.run,0)&&artUnlocked(opening.run,1));
+  assert(graceOptions(opening).every(card=>!card.openingTraining));
+}
+
+const returning=newGame();
+assert(startChurch(returning,'ephesus',()=>.3));
+returning.run.battleWins=1; // Prior optional combat without a normal-room clear.
+returning.run.artUnlocks.first=true;
+assert(visitRoom(returning,returning.run.map.rooms.find(room=>room.id===0).neighbors[0]));
+assert(clearRoom(returning,80));
+assert(chooseGrace(returning,'opening-flurry'));
+assert(artUnlocked(returning.run,0)&&artUnlocked(returning.run,1));
+
+const legacyOpening=newGame();
+assert(startChurch(legacyOpening,'ephesus',()=>.3));
+const clearedBeforePatch=legacyOpening.run.map.rooms.find(room=>room.kind==='normal');
+clearedBeforePatch.cleared=clearedBeforePatch.growthClaimed=true;
+legacyOpening.run.battleWins=1;
+legacyOpening.run.map.current=legacyOpening.run.map.rooms.find(room=>room.kind==='normal'&&!room.cleared).id;
+legacyOpening.run.phase='combat';
+assert(clearRoom(legacyOpening,80));
+assert(chooseGrace(legacyOpening,'opening-counter'));
+assert(artUnlocked(legacyOpening.run,0));
+
+const legacyAtSeal=newGame();
+assert(startChurch(legacyAtSeal,'ephesus',()=>.3));
+legacyAtSeal.run.map.current=legacyAtSeal.run.map.sealRoomId;
+legacyAtSeal.run.phase='combat';
+assert(clearRoom(legacyAtSeal,80));
+assert(artUnlocked(legacyAtSeal.run,0)&&artUnlocked(legacyAtSeal.run,1));
+
+// Only the first Basic combat teaches deflection. Its smaller formation has
+// stable reward keys when a player closes the game in the middle of the room.
+{
+  const enterFirst=(difficulty='normal',progress=false)=>{
+    const state=newGame();state.difficulty=difficulty;
+    assert(startChurch(state,'ephesus',()=>.3));
+    const map=state.run.map,id=map.rooms.find(q=>q.kind==='entry').neighbors[0];
+    const room=map.rooms.find(q=>q.id===id);
+    if(progress)room.shardClaims=['0/1'];
+    assert(visitRoom(state,id));
+    return {state,room};
+  };
+  const {state,room}=enterFirst();
+  assert.equal(room.openingDrill,true);
+  saveSlot(3,state);
+  const resumed=loadSlot(3);
+  assert(visitRoom(resumed,room.id));
+  const replay=resumed.run.map.rooms.find(q=>q.id===room.id);
+  assert.equal(replay.openingDrill,true);
+  assert.equal(enterFirst('hard').room.openingDrill,undefined);
+  assert.equal(enterFirst('truth').room.openingDrill,undefined);
+  assert.equal(enterFirst('normal',true).room.openingDrill,undefined,'existing fight keeps its reward keys');
+  assert(clearRoom(state,80));
+  assert(visitRoom(state,0));
+  const second=state.run.map.rooms.find(q=>q.kind==='entry').neighbors.find(id=>id!==room.id);
+  assert(visitRoom(state,second));
+  assert.equal(state.run.map.rooms.find(q=>q.id===second).openingDrill,undefined);
+
+  const withoutPublican=plan=>plan.filter(role=>role!=='publican');
+  for(let seed=0;seed<200;seed++){
+    const room={id:1,layoutSeed:seed},drill={...room,openingDrill:true};
+    const normal=fieldWaves(room,'ephesus','normal',0,'normal'),opening=fieldWaves(drill,'ephesus','normal',0,'normal');
+    assert.deepEqual(opening[0],['opening_archer','shade','shade']);
+    assert.deepEqual(opening.slice(1).map(withoutPublican),normal.slice(1).map(withoutPublican));
+    assert.equal(opening.at(-1).champion,normal.at(-1).champion);
+    assert.equal(opening.flat().includes('publican'),normal.flat().includes('publican'));
+    assert.deepEqual(fieldWaves(drill,'ephesus','normal',0,'hard'),fieldWaves(room,'ephesus','normal',0,'hard'));
+  }
+
+  const hero=pilgrim(),cues=[],hits=[];
+  const fight=createFight({hero,room:{...arena,id:1,openingDrill:true,enemySpawns:[{x:0,z:7.8},{x:-6,z:3},{x:6,z:3}]},
+    kind:'normal',onCue:event=>cues.push(event),onHit:event=>hits.push(event)});
+  tick(fight,23);
+  assert.deepEqual(fight.actors.filter(a=>a!==hero).map(a=>a.role),['opening_archer','shade','shade']);
+  // Keep the melee actors out of the return lane so the entire bolt trip can be measured.
+  for(const a of fight.actors.filter(a=>a.role==='shade'))a.anchor=true;
+  let previous,reflected=false;
+  for(let frame=0;frame<320&&!reflected;frame++){
+    const shots=fight.fx.filter(effect=>effect.shot&&effect.side==='enemy');
+    assert(shots.length<=1);
+    const bolt=shots[0];
+    if(bolt){
+      if(previous)assert(Math.hypot(previous.x-bolt.x,previous.z-bolt.z)*60<4.2);
+      previous=bolt;
+      if(Math.hypot(bolt.x-hero.x,bolt.z-hero.z)<2.30){
+        fight.move(bolt.x-hero.x,bolt.z-hero.z);fight.mobilityDown();fight.mobilityUp();fight.move(0,0);
+        tick(fight,72);reflected=cues.some(cue=>cue.kind==='parry');break;
+      }
+    }
+    tick(fight,1);
+  }
+  assert(reflected&&hits.some(event=>event.kind==='deflect'&&event.killed));
+  assert.equal(hero.hp,hero.maxHp);
+}
+
 const elements=newGame();
 delete elements.run.artUnlocks;
 elements.run.artTraining={first:1,'first-fire':2,'second-light':4};

@@ -47,19 +47,45 @@ function gearCell(slot,item,worn,active,onSelect,locked,weapon){
 }
 
 function inspect(state,items,item,filter,locked,move){
-  const el=section('장비 감정');
-  el.classList.add('kit-inspect');
+  const el=node('section','kit-section kit-inspect');
+  el.setAttribute('aria-label','장비 감정');
   if(!item){
     const label=gearSlotNames[filter];
-    el.append(node('p','kit-empty',label?label+' 슬롯이 비어 있습니다. 배낭에서 착용할 장비를 고르세요.':'순례길에서 얻은 장비를 선택하면 옵션을 확인할 수 있습니다.'));
+    el.append(node('h3','kit-heading','장비 감정'),node('p','kit-empty',label?label+' 슬롯이 비어 있습니다. 배낭에서 착용할 장비를 고르세요.':'순례길에서 얻은 장비를 선택하면 옵션을 확인할 수 있습니다.'));
     return el;
   }
   const header=node('div','kit-item-title');
   header.dataset.rarity=item.rar;
-  header.append(gearIcon(item.slot,state.run.weapon,item),node('h4','',itemName(item)));
+  header.append(gearIcon(item.slot,state.run.weapon,item),node('h3','',itemName(item)));
   const toggle=button('kit-equip',item.equipped?'장착 해제':'장착하기',()=>move(item,!item.equipped));
   toggle.disabled=locked;
-  el.append(header,node('small','kit-meta',item.rarity+' · '+item.slotName+' · '+(item.equipped?'착용 중':'배낭')),toggle);
+  const changes=compareGear(state,item,{remove:item.equipped});
+  const numeric=changes.filter(change=>change.deltaText);
+  const primary=['attackBonus','maxHpBonus','defense'];
+  const previewRows=[...numeric.filter(change=>primary.includes(change.key)),...numeric.filter(change=>!primary.includes(change.key))].slice(0,3);
+  const loss=numeric.find(change=>!change.up);
+  if(loss&&previewRows.length===3&&previewRows.every(change=>change.up))previewRows[2]=loss;
+  const summary=node('div','kit-swap-preview');
+  summary.append(node('strong','',item.equipped?'해제 시':'장착 시'));
+  for(const change of previewRows)summary.append(node('span',change.up?'gain':'loss',change.label+' '+change.deltaText));
+  if(!previewRows.length)summary.append(node('span','kit-muted',changes.length?'효과 변경':'능력치 변화 없음'));
+  const current=items.find(i=>i.slot===item.slot&&i.equipped);
+  const comparison=node('div','kit-compare kit-swap-details');
+  comparison.id='kit-swap-details';
+  comparison.hidden=true;
+  const compare=button('kit-link kit-swap-toggle','상세 비교',()=>{
+    comparison.hidden=!comparison.hidden;
+    compare.textContent=comparison.hidden?'상세 비교':'비교 닫기';
+    compare.setAttribute('aria-expanded',String(!comparison.hidden));
+  });
+  compare.setAttribute('aria-expanded','false');
+  compare.setAttribute('aria-controls',comparison.id);
+  const actions=node('div','kit-swap-actions');
+  actions.append(toggle,compare);
+  const overview=node('div','kit-swap-overview');
+  overview.append(header,node('small','kit-meta',item.rarity+' · '+item.slotName+' · '+(item.equipped?'착용 중':'배낭')),summary);
+  showGearComparison(comparison,{weapon:state.run.weapon,current,item,changes,removing:item.equipped});
+  el.append(overview,actions,comparison);
   if(item.source)el.append(node('small','kit-meta',item.source));
   if(locked)el.append(node('p','kit-muted','전투가 끝나면 장비를 바꿀 수 있습니다.'));
   const affixes=node('ul','kit-lines');
@@ -70,11 +96,6 @@ function inspect(state,items,item,filter,locked,move){
     el.append(node('p','kit-power',legends[item.legend][1]));
     if(item.inscriptionSource)el.append(node('small','kit-meta','각인 '+item.inscriptionSource));
   }
-  const current=items.find(i=>i.slot===item.slot&&i.equipped);
-  const comparison=node('details','kit-compare');
-  comparison.append(node('summary','kit-heading',item.equipped?'해제 시 능력치':'착용 시 능력치 비교'));
-  showGearComparison(comparison,{weapon:state.run.weapon,current,item,changes:compareGear(state,item,{remove:item.equipped}),removing:item.equipped});
-  el.append(comparison);
   const preview=upgradePreview(state,item);
   if(preview){
     const forge=node('details','kit-compare');
@@ -242,6 +263,15 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
   return open;
 }
 
+function openingArtHint(run,slot=artUnlocked(run,0)?1:0){
+  if(run.weapon!=='sword'||run.clearedChurches.length)return '';
+  if(artUnlocked(run,slot))return '';
+  if(run.firstRoomGracePending===true||!run.battleWins)return slot===0?
+    '첫 전투방 보상에서 빛살 참격 해금':'화염검 연타 선택 또는 봉인의 수호자 격파로 해금';
+  const seal=run.map?.rooms?.find(room=>room.id===run.map.sealRoomId);
+  return seal&&!seal.cleared?'봉인의 수호자를 이기면 남은 고유기 해금':'';
+}
+
 function buildReference(run,gear){
   const options=buildChoices(run),recommended=recommendedBuild(run,gear.familyCounts);
   const cards=new Map(weaponDeck(run,true).map(card=>[card.path,card]));
@@ -274,13 +304,14 @@ function buildReference(run,gear){
     }
     const family=gearFamilies[build.family],count=gear.familyCounts[build.family]||0;
     const equipment=node('div','build-gear');
-    equipment.append(node('strong','',family.name+' '+Math.min(count,2)+'/2부위'),node('span','',family.effect));
+    equipment.append(node('strong','',family.name+' '+(count>2?count:count+'/2')+'부위'),node('span','',family.effect));
     const nextMilestone=milestones.find(step=>!step.rank);
     const unlock=nextArtUnlock(run);
-    const next=unlock?'다음 은사 카드 · '+unlock.name:
+    const openingHint=openingArtHint(run);
+    const next=openingHint||(unlock?'다음 은사 카드 · '+unlock.name:
       !artUnlocked(run,1)?'유틸기 · 첫 교회 정화 또는 레벨 3 이후 카드에서 해금':
       nextMilestone?(nextMilestone.prerequisite?'먼저 수련 · '+nextMilestone.prerequisite:'카드에서 찾기 · '+nextMilestone.name):
-      count<2?'장비 목표 · '+family.name+' '+(2-count)+'부위 더 착용':'추천 수련과 계열 장비를 갖췄습니다.';
+      count<2?'장비 목표 · '+family.name+' '+(2-count)+'부위 더 착용':'추천 수련과 계열 장비를 갖췄습니다.');
     detail.replaceChildren(combo,node('p','build-next',next),equipment,checklist,node('p','build-why',build.why));
   }
   showRoute(recommended);
@@ -308,7 +339,7 @@ function skillDetails(state,hero,loadout,reference,gear,cooldowns){
     const [main,...details]=skill.description.split('. ');
     card.append(node('p','build-skill-effect',details.length?main+'.':main),node('small','kit-ready',unlocked?
       '마나 '+loadout.skillCosts[index]+' · 재사용 '+duration+'초'+(seconds?' · 대기 '+seconds+'초':''):
-      index===0?'첫 은사 카드에서 해금':'첫 교회 정화 또는 레벨 3 이후 은사 카드에서 해금'));
+      openingArtHint(run,index)||(index===0?'은사 카드에서 해금':'첫 교회 정화 또는 레벨 3 이후 은사 카드에서 해금')));
     const additions=node('details','kit-compare');
     additions.append(node('summary','kit-heading','세부 효과와 각인'));
     if(details.length)additions.append(node('p','',details.join('. ')));

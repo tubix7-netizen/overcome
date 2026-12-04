@@ -60,7 +60,13 @@ function seedRandom(seed) {
 // Static commands are generated once. The renderer may also batch their meshes.
 function recorder() {
   const commands=[];
-  const result={play(g){ for (const [method,args] of commands) g[method](...args); }};
+  const result={play(g){
+    for(const [method,args] of commands){
+      if(method==='markCombatOccluder')g.markCombatOccluder?.(...args);
+      else g[method](...args);
+    }
+  }};
+  result.markCombatOccluder=active=>commands.push(['markCombatOccluder',[active]]);
   for (const fn of ['push','pop','translate','scale','rotateX','rotateY','rotateZ','box','ball','taper','tri','beam','mesh']) {
     result[fn]=(...args)=>commands.push([fn,args]);
   }

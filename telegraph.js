@@ -26,19 +26,17 @@ function sector(sb, x, z, outer, inner, from, to, color, sprite, steps, y = Y) {
   sb.band(arcPoints(x, z, outer, from, to, steps, y), arcPoints(x, z, inner, from, to, steps, y), color, sprite);
 }
 function rim(sb, x, z, r, from, to, steps, k, color = HOT) {
-  sector(sb, x, z, r + .16, r + .02, from, to, paint(INK, .42), 'trail', steps, Y - .004);
-  sector(sb, x, z, r + .06, r - .07, from, to, lit(color, k), 'trail', steps, Y + .006);
+  sector(sb, x, z, r + .12, r - .12, from, to, paint(INK, k*.68), 'groundStroke', steps);
+  sector(sb, x, z, r + .065, r - .065, from, to, paint(color, k), 'groundStroke', steps, Y + .006);
 }
 function edgeLine(sb, ax, az, bx, bz, k, color = HOT) {
-  sb.ribbon([[ax, Y - .004, az], [bx, Y - .004, bz]], .3, paint(INK, .42), 'trail', 'flat');
-  sb.ribbon([[ax, Y + .006, az], [bx, Y + .006, bz]], .13, lit(color, k), 'trail', 'flat');
+  sb.ribbon([[ax, Y - .004, az], [bx, Y - .004, bz]], .26, paint(INK, k*.68), 'groundStroke', 'flat');
+  sb.ribbon([[ax, Y + .006, az], [bx, Y + .006, bz]], .13, paint(color, k), 'groundStroke', 'flat');
 }
-// Brighten continuously in the last quarter so the danger line stays legible.
-function urgency(p) {
-  return 1 + .55*clamp((p - .72)/.28);
-}
+const imminent=f=>f.moving||f.progress>=.75;
+const urgency=p=>.43+.57*clamp((p-.32)/.68);
 
-function zone(sb, f, t) {
+function zone(sb, f, t, pass) {
   const {x, z} = f, r = Math.max(.2, f.radius || 1), p = clamp(f.progress), beat = urgency(p);
   const inner = Math.max(0, Math.min(r, f.innerRadius || 0));
   const half = Math.min(Math.PI, f.halfAngle ?? Math.PI), a = f.angle || 0, full = half >= Math.PI - 1e-3;
@@ -46,15 +44,22 @@ function zone(sb, f, t) {
   const steps = Math.max(8, Math.ceil(32*half/Math.PI));
   const appear = clamp(p*7);
   if(!appear)return;
-  const fill = f.moving ? .49 : .16 + .11*p;
-  sector(sb, x, z, r, inner, from, to, paint(CORE, fill*appear), 'zone', steps);
-  if (full) {
-    drawDangerRim(sb,x,z,r,beat*appear,Y+.008);
-    if (inner) drawDangerRim(sb,x,z,inner,beat*appear,Y+.008);
-  } else {
-    rim(sb,x,z,r,from,to,steps,.85*beat*appear);
-    if (inner) rim(sb,x,z,inner,from,to,steps,.79*beat*appear);
+  if(pass!=='outline')sector(sb,x,z,r,inner,from,to,paint(CORE,(f.moving?.44:.08+.16*p)*appear),'zone',steps);
+  if(pass!=='fill'){
+    const strength=imminent(f)?Math.max(.90,beat):beat*appear;
+    if(full){
+      drawDangerRim(sb,x,z,r,strength,Y+.008);
+      if(inner)drawDangerRim(sb,x,z,inner,strength,Y+.008);
+    }else{
+      rim(sb,x,z,r,from,to,steps,strength);
+      if(inner)rim(sb,x,z,inner,from,to,steps,strength);
+      for(const edge of [from,to]){
+        const [ex,,ez]=point(x,Y,z,r,edge),[ix,,iz]=point(x,Y,z,inner,edge);
+        edgeLine(sb,ix,iz,ex,ez,strength);
+      }
+    }
   }
+  if(pass==='outline')return;
   if(f.turnArc){
     const tip=f.moving?a:a+f.turnArc*(p-.5);
     const [ix,,iz]=point(x,Y, z,inner,tip),[ox,,oz]=point(x,Y,z,r,tip);
@@ -66,11 +71,6 @@ function zone(sb, f, t) {
     sector(sb,x,z,next+.05,next-.05,0,TAU,lit(WHITE,.76*appear),'trail',steps,Y+.008);
   }
   if (!full) {
-    for (const edge of [from, to]) {
-      const [ex, , ez] = point(x, Y, z, r, edge);
-      const [ix, , iz] = point(x, Y, z, inner, edge);
-      edgeLine(sb, ix, iz, ex, ez, .8*beat*appear);
-    }
     // A leading chevron shows the direction without a second sweep outline.
     if (!f.turnArc) {
       const u = (t*1.4) % 1, d = inner + (r-inner)*(.18 + .7*u), fade = Math.sin(Math.PI*u);
@@ -89,29 +89,33 @@ function zone(sb, f, t) {
   }
 }
 
-function lane(sb, f, t) {
+function lane(sb, f, t, pass) {
   const {x, z} = f, a = f.angle || 0, len = Math.max(.1, f.range || 1), w = Math.max(.1, f.radius || .4);
   const p = clamp(f.progress), beat = urgency(p), appear = clamp(p*7);
   if(!appear)return;
   const dx = Math.sin(a), dz = Math.cos(a), sx = Math.cos(a), sz = -Math.sin(a);
   const along = (d, side = 0, y = Y) => [x + dx*d + sx*side, y, z + dz*d + sz*side];
-  sb.ribbon([along(0),along(len)], w*2, paint(CORE, (.20+.10*p)*appear), 'lane', 'flat');
-  // The bright crossbar travels from the origin to the end as it charges.
-  const front = len*Math.pow(p, .85);
-  for (const side of [-1, 1]) {
-    const [ax, , az] = along(0, side*w), [bx, , bz] = along(len, side*w);
-    edgeLine(sb, ax, az, bx, bz, .85*beat*appear);
+  if(pass!=='outline')sb.ribbon([along(0),along(len)],w*2,paint(CORE,(.08+.15*p)*appear),'lane','flat');
+  if(pass!=='fill'){
+    const strength=imminent(f)?Math.max(.90,beat):beat*appear;
+    for(const side of [-1,1]){
+      const [ax,,az]=along(0,side*w),[bx,,bz]=along(len,side*w);
+      edgeLine(sb,ax,az,bx,bz,strength);
+    }
+    const [ex,,ez]=along(len,-w),[fx,,fz]=along(len,w);
+    edgeLine(sb,ex,ez,fx,fz,strength);
   }
-  const [ex, , ez] = along(len, -w), [fx, , fz] = along(len, w);
-  edgeLine(sb, ex, ez, fx, fz, .85*beat*appear);
+  if(pass==='outline')return;
+  // The crossbar and arrows show direction and timing.
+  const front = len*Math.pow(p, .85);
   if (p > .12 && front < len - .015) {
-    sb.ribbon([along(front, -w, Y+.008), along(front, w, Y+.008)], .11, lit(WHITE, .62*appear), 'trail', 'flat');
+    sb.ribbon([along(front, -w, Y+.008), along(front, w, Y+.008)], .11, lit(WHITE, .62*appear*beat), 'trail', 'flat');
   }
   const size = Math.min(1.1, w*1.5), spacing = Math.max(1.2, size*1.6, len/5), shift = (t*3.2) % spacing;
   for (let d = shift; d < len - size*.3; d += spacing) {
     const fade = Math.min(1, d/.6, (len - d)/.6);
     const [cx, , cz] = along(d, 0, Y + .01);
-    sb.decal(cx, Y + .01, cz, size, 'chev', lit(WHITE, .65*fade*appear), a);
+    sb.decal(cx, Y + .01, cz, size, 'chev', lit(WHITE, .65*fade*appear*beat), a);
   }
 }
 
@@ -160,7 +164,16 @@ function visible(f,inView){
   return inView(x,z,radius,Y);
 }
 
-export function drawTelegraphs(sb, fx, t, inView) {
+export function drawUrgentTelegraphs(sb, fx, inView){
+  if(!Array.isArray(fx))return;
+  for(const f of fx){
+    if((f.type!=='dangerZone'&&f.type!=='dangerLane')||!imminent(f)||!Number.isFinite(f.x)||!Number.isFinite(f.z)||!visible(f,inView))continue;
+    if(f.type==='dangerZone')zone(sb,f,0,'outline');
+    else lane(sb,f,0,'outline');
+  }
+}
+
+export function drawTelegraphs(sb, fx, t, inView, deferUrgent=false) {
   if (!Array.isArray(fx)) return;
   // Paint enemy boundaries last. Their gaps leave the friendly stroke visible
   // even when two areas have exactly the same centre and radius.
@@ -188,8 +201,9 @@ export function drawTelegraphs(sb, fx, t, inView) {
   }
   drawCinderTrail(sb,cinder);
   for(const f of threats){
-    if(f.type==='dangerZone')zone(sb,f,t);
-    else if(f.type==='dangerLane')lane(sb,f,t);
+    const pass=deferUrgent&&imminent(f)?'fill':'all';
+    if(f.type==='dangerZone')zone(sb,f,t,pass);
+    else if(f.type==='dangerLane')lane(sb,f,t,pass);
     else if(f.type==='beam')releasedBeam(sb,f);
     else if(f.type==='bossRing'){
       const radius=f.innerRadius+(f.radius-f.innerRadius)*clamp(f.progress*1.4);
