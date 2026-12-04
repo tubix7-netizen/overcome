@@ -35,7 +35,7 @@ import {showInventory,showSkillReference} from './inventory-menu.js';
 import {showChestView,stopChestView} from './sealed-chest.js';
 import {showClassSelection,showGearComparison,showUpgradeAltar,showChronicle} from './journey-panels.js';
 import {showScriptureSelection} from './scripture-selection.js';
-import {spawnEnemyLoot,queueBrokenPropLoot,queueScriptureDrop,groundLootObjects,claimGroundLoot,celestialSaddleName,trophyCatalog} from './loot.js';
+import {spawnEnemyLoot,queueBrokenPropLoot,queueScriptureDrop,groundLootObjects,claimGroundLoot,restoreGroundPositions,celestialSaddleName,trophyCatalog} from './loot.js';
 import {showBazaar,showCamp,showPilgrimEvent,showWorkshop,showHunt} from './pilgrimage-market.js';
 import {showWaterworks,waterworksProgress} from './waterworks.js';
 import {commissionHunt,huntOptions,huntTarget} from './hunt.js';
@@ -649,6 +649,7 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   const activeOrdeal=q.kind==='ordeal'&&activeEvent;
   const target=huntTarget(m,q);
   const w=makeWorld({kind:q.kind,id:q.id,church,wrath,neighbors:ns,cleared:q.cleared,omen:ambush?.omen||q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,shapeIndex:q.shapeIndex,decorVariant:q.decorVariant,event:q.event,hiddenPassage:m.antipas?.host===q.id&&!m.antipas.discovered?m.antipas:null});
+  restoreGroundPositions(q,w);
   w.sideMission=prepareHiddenMission(s,q,w);
   if(w.sideMission)w.objects.push(...w.sideMission.stations);
   const d=w.doors.find(p=>p.target===(fromGate?'village':previous));

@@ -414,6 +414,10 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
   c.fill();const village=world.kind==='village';
   if(village){
     line(c,[pt(0,-6.8),pt(0,10.2)],'#746c58',1);line(c,[pt(-12.7,-4.15),pt(12.7,-4.15)],'#746c58',1);
+    if(world.canal?.footbridgeZ!==undefined){
+      const {west,east,footbridgeZ}=world.canal;
+      line(c,[pt(10.3,11.9),pt(west,footbridgeZ),pt(east,footbridgeZ),pt(19.2,footbridgeZ),pt(19.4,-2)],'#746c58',1);
+    }
   }else{
     for(const pool of world.waterBasins||[]){
       const {x,z,w,d}=pool;

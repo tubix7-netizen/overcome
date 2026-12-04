@@ -42,11 +42,22 @@ export function buildWitnessRefuge(g,court,tools){
     g.taper(x,.46,-halfZ*.58,.40,.34,.66,'#766081',7);
     for(let i=0;i<4;i++)g.taper(x+(i-1.5)*.13,.87,-halfZ*.58,.10,.06,.23,i%2?gold:violet,5);
   }
-  for(const r of [1.45,3.10,5.12])for(let i=0;i<44;i++){
-    if((i+Math.floor(r*3))%15===0)continue;
-    const a=i*Math.PI/22,b=(i+1)*Math.PI/22,radial=t=>[Math.cos(t)*r,Math.sin(t)*r];
-    const [x,z]=radial(a),[u,v]=radial(b);
-    g.beam(x,.042,z,u,.042,v,r===3.10?.043:.027,i%6===0?violet:gold);
+  // Two staggered galleries flank the evacuation street. Their ends stay
+  // open so the pilgrims can head straight across while defenders circle.
+  for(const [x,z,length,slope] of [[-2.55,-3.45,3.04,1],[3.40,3.16,3.48,-1]]){
+    if(![-1,0,1].every(t=>tools.canWalk(x+t*(length*.5+.24),z,.59)))continue;
+    tools.rect(x,z,length,.67);
+    g.box(x,.178,z,length,.356,.67,'#483d54');
+    g.box(x,.379,z,length+.13,.104,.71,'#857484');
+    for(let i=0;i<7;i++){
+      const at=x+((i+.5)/7-.5)*length;
+      g.box(at,.215,z+slope*.34,length/7*.79,.146,.027,i%2?'#6a5269':'#77637b');
+    }
+    for(const edge of [-1,1]){
+      const at=x+edge*(length*.5-.17);
+      g.box(at,.49,z,.32,.14,.68,'#736276');
+      g.taper(at,.581,z,.146,.091,.109,gold,6);
+    }
   }
   for(let i=0;i<8;i++){
     const a=i*Math.PI/4,x=Math.cos(a)*4.30,z=Math.sin(a)*4.30;
@@ -64,6 +75,10 @@ export function buildWitnessRefuge(g,court,tools){
 function buildEvacuationGate(g){
   const {start,exit}=antipasEvacuation;
   const gold='#cdbb91',stone='#665870',safe='#8bc4bc';
+  for(let i=0;i<20;i++){
+    const width=(exit.x-start.x)/20;
+    g.box(start.x+(i+.5)*width,.016,exit.z,width*.93,.026,1.31,i%4===0?'#6a8d86':'#4f686b');
+  }
   for(let x=start.x+.82;x<exit.x-.92;x+=1.39)for(const side of [-1,1]){
     g.beam(x,.066,exit.z+side*.64,x+.67,.066,exit.z+side*.64,.022,'#587d7a');
   }

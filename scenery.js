@@ -180,6 +180,12 @@ function villageLand(g,r,altitude,{bounds,canal}) {
     [[-1.72,6.72],[-4.64,7.07]],[[1.72,5.98],[4.45,5.58]],
     [[-1.72,2.45],[-4.54,2.62]],[[1.72,2.72],[6,1.84]]
   ])villageFootpath(g,lane,from,to);
+  const quayZ=canal.footbridgeZ;
+  for(const [from,to] of [
+    [[1.6,11.9],[5.4,12.8]],[[5.4,12.8],[8.4,11.93]],
+    [[13.15,11.85],[14.8,quayZ]],[[17.68,quayZ],[19.18,quayZ]],
+    [[19.18,quayZ],[19.38,-1.94]]
+  ])villageFootpath(g,lane,from,to);
   // Crescent of herringbone inlay at the central plaza, defining a place to gather.
   for(let i=0;i<48;i++){
     const angle=i*TAU/48,rr=2.60+(i%2)*.19;

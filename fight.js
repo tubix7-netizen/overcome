@@ -1728,7 +1728,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(supplied.length<waves[wave].length || room.bounds){
       for(const radius of [5,3,1.6])for(let j=0;j<12;j++){
         const a=j*TAU/12,p={x:hero.x+Math.sin(a)*radius,z:hero.z+Math.cos(a)*radius};
-        if(walkable(p.x,p.z,.5))fallback.push(p);
+        if(walkable(p.x,p.z,.5)&&(!room.isReachable||room.isReachable(p.x,p.z)))fallback.push(p);
       }
     }
     const approachDistance = p => Math.abs(dist(p,hero)-6.8);

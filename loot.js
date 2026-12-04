@@ -196,6 +196,25 @@ export function queueBrokenPropLoot(state,room,props,brokenIds){
   return changes;
 }
 
+export function restoreGroundPositions(room,world){
+  const reachable=(x,z)=>world.canWalk(x,z,.40)&&world.isReachable(x,z);
+  function moveOffBlockedFloor(point){
+    if(!physicalPoint(point)||reachable(point.x,point.z))return;
+    for(const radius of [.65,1.25,2,3.2]){
+      for(let i=0;i<12;i++){
+        const angle=i*Math.PI/6,x=point.x+Math.sin(angle)*radius,z=point.z+Math.cos(angle)*radius;
+        if(!reachable(x,z))continue;
+        Object.assign(point,{x,z});
+        return;
+      }
+    }
+    Object.assign(point,world.spawn);
+  }
+  if(room.dropAnchor&&!physicalPoint(room.dropAnchor))room.dropAnchor={...world.spawn};
+  else moveOffBlockedFloor(room.dropAnchor);
+  if(Array.isArray(room.fieldLoot))for(const drop of room.fieldLoot)moveOffBlockedFloor(drop);
+}
+
 export function groundLootObjects(state,room){
   return (Array.isArray(room?.fieldLoot)?room.fieldLoot:[]).filter(validDrop).map(drop=>{
     let label;

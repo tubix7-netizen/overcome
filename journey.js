@@ -195,10 +195,27 @@ export function discoverAntipas(state){
   return room;
 }
 
+// The harbor bends around long docks, the rampart follows its edge, and the
+// open doors of Philadelphia lead through a staggered series of thresholds.
+const districtRoutes={
+  smyrna:['ENNEEN','NEENNE','ENNNEE','NEEENN'],
+  pergamum:['NNENEE','EENENN','NENEEN','NNEENE'],
+  thyatira:['EENNEN','NNEENE','ENEENN','EENENN'],
+  sardis:['EEENNN','NNNEEE','NEEENN','ENNNEE'],
+  philadelphia:['ENENEN','NENENE','NEENEN','ENENNE'],
+  laodicea:['ENNNEE','NENNEE','NEEENN','ENNEEN'],
+  inner:['NENENE','ENEENN','NNEEEN','ENNENE'],
+  babylon:['EEENNN','EENNNE','NEEENN','ENEENN'],
+  spirit:['NNEENE','NNENEE','NEENEN','NENENE']
+};
+
 // Two opening routes rejoin before the seal. The remaining branches hold optional rooms.
-function makeMap(rank, seed) {
+function makeMap(rank,seed,church) {
   const random=seeded(seed),spine=[0];
-  for (const step of shuffle([1,1,1,4,4,4],random)) spine.push(spine[spine.length-1]+step);
+  const shuffled=shuffle([1,1,1,4,4,4],random),routes=districtRoutes[church];
+  const route=routes?.[Math.floor(roomRandom(seed,church+' route')()*routes.length)];
+  const steps=route?[...route].map(step=>step==='E'?1:4):shuffled;
+  for(const step of steps)spine.push(spine[spine.length-1]+step);
   const graph=new Map(spine.map(id=>[id,new Set()]));
   const connect=(a,b)=>{graph.get(a).add(b);graph.get(b).add(a);};
   for (let i=1; i<spine.length; i++) connect(spine[i-1],spine[i]);
@@ -316,7 +333,7 @@ export function startChurch(state, church, random = Math.random, scriptureLoadou
   const seed=Math.floor(random()*0x100000000)>>>0;
   run.entryLoadout=JSON.parse(JSON.stringify(run));
   run.church=church;
-  run.map=makeMap(run.clearedChurches.length,seed===run.lastChurchSeed?(seed+1)>>>0:seed);
+  run.map=makeMap(run.clearedChurches.length,seed===run.lastChurchSeed?(seed+1)>>>0:seed,church);
   if(church==='pergamum'&&!antipasComplete(state))initializeAntipas(run.map);
   run.phase = 'map';
   setScriptureLoadout(state,scriptureLoadout??[]);

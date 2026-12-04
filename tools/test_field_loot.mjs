@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {celestialSaddleName,claimGroundLoot,groundLootObjects,queueBrokenPropLoot,queueScriptureDrop,sanitizeFieldLoot,spawnEnemyLoot} from '../loot.js';
+import {celestialSaddleName,claimGroundLoot,groundLootObjects,queueBrokenPropLoot,queueScriptureDrop,restoreGroundPositions,sanitizeFieldLoot,spawnEnemyLoot} from '../loot.js';
 import {claimTreasureRoom,compareGear,equipItem,gearQuality,gearStats,inventoryItems,reforgeGear,rollFieldGear} from '../equipment.js';
 import {gearFamilies} from '../gear-builds.js';
 import {abandonChurch,loadSlot,newGame,normalizeState,saveSlot,startChurch} from '../journey.js';
@@ -10,6 +10,26 @@ import {restoreProphecy,writeProphecy} from '../prophecy.js';
 import {availableScriptures,claimRelicChest,claimScriptureChapter,collectableScriptureIds,preferredScriptures,relics,scriptureChapters,scriptureBonuses,stockRelicChest} from '../treasures.js';
 
 const point={x:3.14,z:-5.6};
+const changedFloor={
+  spawn:{x:0,z:3.85},
+  canWalk:(x,z)=>Math.abs(x)<9&&Math.abs(z)<9&&!(x>2&&z<0),
+  isReachable:(_x,z)=>z<7
+};
+const oldDrops={dropAnchor:{x:8,z:-8},fieldLoot:[
+  {id:'boss:legacy',x:5,z:-2,gear:{rar:'legend'}},
+  {id:'clear:scripture',x:0,z:7.25,scripture:'john1'},
+  {id:'prop:1',x:0,z:0,amount:8}
+]};
+restoreGroundPositions(oldDrops,changedFloor);
+assert.deepEqual(oldDrops.dropAnchor,changedFloor.spawn);
+for(const drop of oldDrops.fieldLoot){
+  assert(changedFloor.canWalk(drop.x,drop.z)&&changedFloor.isReachable(drop.x,drop.z));
+}
+assert.deepEqual(oldDrops.fieldLoot.map(({x,z,...drop})=>drop),[
+  {id:'boss:legacy',gear:{rar:'legend'}},{id:'clear:scripture',scripture:'john1'},{id:'prop:1',amount:8}
+]);
+assert.deepEqual(oldDrops.fieldLoot[2],{id:'prop:1',x:0,z:0,amount:8});
+
 const nicolas={role:'nicolas',boss:true,rewardKey:'0/1'};
 const incarnation={role:'sin',boss:true,falseIncarnation:true,rewardKey:'1/1'};
 const combat=(state,room)=>{
