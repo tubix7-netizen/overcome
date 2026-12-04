@@ -28,7 +28,7 @@ for(const [city,v] of Object.entries(themes)){
   PALETTES[city]={floor,tile,edge,stone,shade,metal,accent,roof,glow};
 }
 const PI = Math.PI;
-const ROOMS = {entry:'입구',normal:'순례길',elite:'강한 적',mid:'중간 보스',rest:'로뎀나무',treasure:'보물 창고',boss:'보스전',shop:'상인',workshop:'브살렐의 공방',event:'발견할 일',village:'쉼터',antipasTrial:'증인의 피난처'};
+const ROOMS = {entry:'입구',normal:'순례길',elite:'강한 적',mid:'중간 보스',rest:'로뎀나무',treasure:'보물 창고',boss:'보스전',shop:'상인',workshop:'브살렐의 공방',event:'발견할 일',village:'쉼터',antipasTrial:'증인의 피난처',waterworks:'물길의 방',ordeal:'파수의 시험'};
 const between = (n,a,b) => Math.max(a,Math.min(b,n));
 const districtProps={
   ephesus:{jar:'#9f9373',rim:'#d1bc90',wood:'#754f3b',strap:'#c0a276'},
@@ -455,6 +455,57 @@ function furnishBay(g,x,z,kind,p){
   }
   g.pop();
 }
+const sluiceLanes=[-1.05,0,1.05];
+function buildSluices(g,p){
+  const z=-2.15;
+  g.box(0,.14,z,3.72,.28,1.91,p.edge);
+  g.box(0,.30,z,3.47,.065,1.62,'#254d59');
+  for(const side of [-1,1]){
+    g.box(side*1.70,.37,z,.27,.46,1.93,p.shade);
+    g.box(side*1.70,.64,z,.35,.10,1.97,p.stone);
+    g.box(side*1.11,.54,z+.92,.93,.23,.22,p.tile);
+  }
+  g.box(0,.46,z-.79,3.33,.47,.26,p.shade);
+  g.box(0,.74,z-.81,3.48,.11,.34,p.stone);
+  for(const x of sluiceLanes){
+    g.box(x,.36,z+.78,.82,.11,.22,p.edge);
+    g.box(x,.79,z-.36,.76,.10,.33,p.stone);
+    for(const side of [-1,1]){
+      g.box(x+side*.33,.54,z-.37,.12,.44,.23,p.tile);
+      g.box(x+side*.28,.49,z+.67,.078,.25,.25,p.metal);
+    }
+    // Show three individual gates and their screw handles above the water.
+    g.box(x,.52,z-.31,.48,.38,.073,'#937651');
+    g.box(x,.70,z-.267,.51,.055,.021,'#c3a775');
+    g.beam(x,.67,z-.31,x,.99,z-.31,.044,'#897050');
+    g.beam(x-.141,.96,z-.31,x+.141,.96,z-.31,.057,'#bf9f6b');
+    g.box(x,.034,z+1.64,.49,.042,1.55,'#37494e');
+    g.box(x,.061,z+1.64,.24,.014,1.53,'#45727c');
+    for(const side of [-1,1])g.box(x+side*.19,.061,z+1.64,.035,.016,1.49,'#899991');
+  }
+  g.box(0,.055,.37,2.68,.054,.43,p.edge);
+  g.box(0,.083,.37,2.47,.012,.21,'#56777b');
+}
+
+function buildOrdealBell(g,x,z,p){
+  g.box(x,.14,z,1.61,.28,1.23,p.edge);
+  g.box(x,.29,z,1.67,.10,1.28,p.stone);
+  for(const side of [-1,1]){
+    g.box(x+side*.63,.92,z,.24,1.25,.32,p.shade);
+    g.box(x+side*.63,.55,z,.30,.22,.37,p.stone);
+    g.beam(x+side*.54,1.40,z+.067,x+side*.36,1.59,z+.067,.053,p.metal);
+  }
+  g.box(x,1.57,z,1.67,.18,.54,p.edge);
+  g.box(x,1.71,z,1.76,.10,.57,p.stone);
+  g.beam(x,1.48,z,x,1.28,z,.080,'#8e7450');
+  const profile=[[.94,1.03,.72],[1.03,.72,.55],[1.16,.55,.48],[1.29,.48,.33]];
+  for(const [y,bottom,top] of profile)g.taper(x,y,z,bottom,top,.13,'#8e6d4a',14);
+  g.taper(x,.897,z,1.02,1.04,.069,'#b49056',14);
+  g.taper(x,.855,z,.81,.94,.028,'#4b413e',14);
+  g.beam(x,.83,z,x,.70,z,.045,'#614a3c');
+  g.ball(x,.70,z,.079,.088,.079,'#b08b56');
+}
+
 export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,decorVariant,event,wrath=false,hiddenPassage=null}={}) {
   const village=kind==='village',witness=kind==='antipasTrial';
   const p=witness?antipasPalette:PALETTES[village?'village':church]||PALETTES.ephesus;
@@ -796,7 +847,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   } else {
     if(court){
       if(witness)buildWitnessRefuge(g,court,{disk,canWalk});
-      else{
+      else if(kind!=='waterworks'&&kind!=='ordeal'){
         districtMotion=buildChurch(design,g,p,court,wrath,{rect,disk,segment,waterHole});
         if(combat&&kind!=='boss')raiseStructures();
       }
@@ -983,7 +1034,27 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         if(hazards.filter(h=>h.omen===omen).length===3)break;
       }
     }
-    if(kind==='rest'){
+    if(kind==='waterworks'){
+      buildSluices(g,p);
+      rect(0,-2.15,3.72,1.91);
+      objects.push({x:0,z:-.53,type:'waterworks',label:'수로 살피기'});
+      for(const x of [-3.15,3.15])lamp(x,-2.15,5.1);
+    }else if(kind==='ordeal'){
+      const x=-2.7,z=-3.55;
+      buildOrdealBell(g,x,z,p);
+      rect(x,z,1.76,1.28);
+      objects.push({x,z:z+1.14,type:'event',mapKind:'ordeal',label:'시험 선택'});
+      for(const side of [-1,1]){
+        const edge=side*2.76;
+        lamp(edge,2.78,4.85);
+        for(const distance of [-1.88,1.57]){
+          // Broken brass L marks are low-contrast floor ornament, not an attack radius.
+          g.box(edge,.031,distance,.094,.024,.84,p.metal);
+          g.box(edge-side*.32,.031,distance+Math.sign(distance)*.4,.68,.024,.088,p.metal);
+          g.box(edge-side*.21,.036,distance,.12,.02,.12,p.stone);
+        }
+      }
+    }else if(kind==='rest'){
       g.taper(0,.13,-2.2,2.18,2.1,.26,p.shade,10);
       lowTree(g,0,-2.2,3.5,p);disk(0,-2.2,.43);
       const x=1.12,z=-1.46;
@@ -1329,7 +1400,15 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       const pulse=reducedMotion ? .5 : .5+.5*Math.sin(t*1.29);
       renderer.ball(tablet.tablet.x-tablet.dx*.24,1.19+pulse*.08,tablet.tablet.z-tablet.dz*.24,.022+.019*pulse,.027,.025,'#c7a8cb');
     }
-    if(event?.status==='ready'){
+    if(kind==='waterworks'&&(!renderer.inView||renderer.inView(0,-2.15,2.1,.72))){
+      for(const [i,x] of sluiceLanes.entries()){
+        const ripple=reducedMotion?.47:(t*.34+i*.31)%1;
+        renderer.box(x,.342,-2.65+ripple*1.24,.34-.12*ripple,.012,.019,'#70a3a4');
+      }
+    }
+    if(event?.status==='ready'&&kind==='ordeal'&&!locked&&(!renderer.inView||renderer.inView(-2.7,-3.55,1.5,1.8))){
+      renderer.ball(-2.7,1.73,-3.242,.063,.052,.035,'#e5be7e');
+    }else if(event?.status==='ready'&&kind!=='ordeal'){
       for(const o of objects.filter(item=>item.type==='event'||item.type==='event-trigger')){
         const radius=o.type==='event-trigger'?o.radius:.39,glow=o.type==='event-trigger'?'#e18052':'#eac08b';
         const angle=t*.85;

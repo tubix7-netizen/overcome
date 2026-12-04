@@ -10,6 +10,9 @@
 }
 .scripture-selection{display:grid;gap:clamp(4px,1.6cqh,10px);line-height:1.28}
 .scripture-selection-deck{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(4px,1.6cqh,9px)}
+.scripture-selection-deck-wide{grid-template-columns:repeat(5,minmax(0,1fr))}
+.scripture-selection-first{gap:12px;justify-items:start}
+#panelBody .scripture-selection-first .scripture-selection-empty{margin:0;color:#e2d6bd;font-size:clamp(12px,4cqh,17px)}
 .scripture-selection-card{
   position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;align-items:center;gap:3px 5px;
   min-width:0;min-height:clamp(49px,14cqh,83px);padding:5px 6px;border:1px solid #857450ab;border-radius:4px;

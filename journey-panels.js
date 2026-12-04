@@ -179,7 +179,7 @@ export function showChronicle(root,{churches,difficulty,blessings,chapters,activ
   }
   section('교회의 복 '+blessings.length+' / 12',blessings,gift=>gift.label+' · '+gift.reference,'epic');
   if(active.length)section('마음에 새긴 말씀 · '+active.length+' / 3',active,chapter=>chapter.name+' · '+chapter.description,'primordial');
-  section('발견한 태초 말씀 · '+chapters.length+' / 8',chapters,chapter=>[chapter.name,chapter.theme].join(' · '),'primordial');
+  section('발견한 태초 말씀 · '+chapters.length+'편',chapters,chapter=>[chapter.name,chapter.theme].join(' · '),'primordial');
   section('현재 유물',relics,name=>name);
   if(finalRewards.length)section('마지막 순례의 보상',finalRewards,gift=>gift.label);
   book.append(route,collection);root.append(book);

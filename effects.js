@@ -4,6 +4,7 @@ import {drawAegisModel} from './blade-model.js';
 import {drawArrowModel} from './spell-model.js';
 import {drawFaultModel} from './earth-model.js';
 import {huntTarget} from './hunt.js';
+import {specialRoomMark} from './direction.js';
 import {TAU,GOLD,CREAM,CYAN,RED,clamp,sat,splitmix,palettes,colors,point,strokeShape,strikePhase,lightBladeSwing} from './fx-shape.js';
 export {drawFxSprites,stepFx,screenFlash,resetFx,captureBladePose} from './skill-vfx.js';
 export {drawTelegraphs,drawUrgentTelegraphs} from './telegraph.js';
@@ -342,6 +343,12 @@ function marker(c,kind,x,y,r,col,back='#1f333a'){
     pointPath(c,[[0,-1.03],[.92,0],[0,1.03],[-.92,0]],col,dark,.16);
     pointPath(c,[[0,-.56],[.53,0],[0,.57],[-.53,0]],dark,null);
     dot(c,0,0,.20,col);
+  }else if(kind==='waterworks'){
+    pointPath(c,[[0,-1.03],[-.30,-.51],[-.75,.09],[-.61,.63],[-.28,.91],[.28,.91],[.61,.63],[.75,.09],[.30,-.51]],col,dark,.13);
+    line(c,[[-.35,.39],[-.12,.61],[.12,.57]],dark,.14);
+  }else if(kind==='ordeal'){
+    pointPath(c,[[-.89,.43],[-.58,.13],[-.48,-.55],[-.17,-.82],[.17,-.82],[.48,-.55],[.58,.13],[.89,.43]],col,dark,.14);
+    dot(c,0,.71,.21,col);
   }else if(kind==='event'){
     pointPath(c,[[.02,-1.02],[.18,-.30],[.62,-.49],[.85,.16],[.43,.76],[-.05,.87],[-.53,.63],[-.64,.07],[-.21,-.54],[-.13,-.16]],col,dark,.16);
     pointPath(c,[[.03,.05],[.18,.41],[.01,.65],[-.21,.47]],dark,null);
@@ -421,7 +428,9 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
   const r=compact?4.2:Math.max(2.5,Math.min(5.2,Math.min(w,h)*.051));
   for(const o of world.objects||[]){
     if(o.type==='antipasClue')continue;
-    const [x,y]=pt(o.x,o.z);marker(c,o.type,x,y,r*(compact?.65:.93),compact?'#a6aca1':'#d1bd92');
+    const [x,y]=pt(o.x,o.z),kind=o.mapKind||o.type;
+    const special=Object.hasOwn(specialRoomMark,kind)?specialRoomMark[kind]:null;
+    marker(c,kind,x,y,r*(compact?(special?.78:.65):.93),special||(compact?'#a6aca1':'#d1bd92'));
   }
   for(const d of world.doors||[]){
     const [x,y]=pt(d.x,d.z),isSeal=run?.map?.sealRoomId===d.target;
@@ -429,14 +438,15 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
     const target=huntTarget(run?.map,room),cache=room?.surveyedCache&&!room.cleared;
     const kind=village?d.target:d.antipas?'antipasTrial':isSeal||target?'seal':cache?'treasure':room?.kind;
     const goal=d.target!==undefined&&d.target===(village?destination:route?.path[1]);
-    const col=goal?routeColor:d.sealed?'#a45e62':target?'#8ff1ed':cache||kind==='antipasTrial'?'#d5bbfa':kind==='event'?'#d9a3e8':
+    const special=Object.hasOwn(specialRoomMark,kind)?specialRoomMark[kind]:null;
+    const col=goal?routeColor:d.sealed?'#a45e62':target?'#8ff1ed':cache||kind==='antipasTrial'?'#d5bbfa':kind==='event'?'#d9a3e8':special||(
       kind==='seal'?(room?.cleared?'#aad0b8':'#ffd580'):
       kind==='pergamum'||kind==='boss'||kind==='mid'?RED:
-      kind==='ephesus'||kind==='rest'?CYAN:kind==='elite'?GOLD:'#dccda2';
+      kind==='ephesus'||kind==='rest'?CYAN:kind==='elite'?GOLD:'#dccda2');
     if(compact){
       if(goal)dot(c,x,y,r*1.65,'#232d33',col);
-      const gateColor=goal?col:d.sealed?'#ee8d91':d.target==='village'?'#a2d5bd':'#f2edda';
-      marker(c,'gate',x,y,r*(goal?1.16:.98),gateColor);
+      const gateColor=goal?col:d.sealed?'#ee8d91':special||(d.target==='village'?'#a2d5bd':'#f2edda');
+      marker(c,special?kind:'gate',x,y,r*(goal?1.16:.98),gateColor);
     }else{
       line(c,[pt(d.x-d.dx*1.85,d.z-d.dz*1.85),[x,y]],col,goal?1.6:.8);
       marker(c,village?'gate':kind==='normal'?'gate':kind||'gate',x,y,r*1.15,col);
@@ -445,10 +455,11 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
   // The large map has room for words: name the services and where each door leads.
   if(w>=230){
     const names={guide:'길잡이',forge:'대장간',training:'수련장',journal:'기록',shop:'교역소',workshop:'공방',rest:'쉼터',
-      villageRest:'쉼터',villageSupply:'물약 보급',villageProvision:'기도 제단',prophecyBook:'예언서'};
+      villageRest:'쉼터',villageSupply:'물약 보급',villageProvision:'기도 제단',prophecyBook:'예언서',
+      waterworks:'물길 제어대',ordeal:'시험의 종'};
     const tags=[];
     for(const o of world.objects||[]){
-      const name=names[o.service]||names[o.type];
+      const name=names[o.service]||names[o.mapKind||o.type];
       if(name)tags.push([pt(o.x,o.z),name,'#f0e2bf']);
     }
     for(const d of world.doors||[]){
@@ -521,8 +532,9 @@ function graphMap(c,map,left,top,w,h,route,routeColor){
     else if(room.kind==='normal')dot(c,x,y,dotR*.70,active?'#fff1c8':room.cleared?'#aad0b8':'#53646b',room.cleared?'#acc3b4':null);
     else {
       const kind=room===seal?'seal':room.kind;
-      const col=active?'#fff1c8':room.cleared?'#a9cbbb':kind==='antipasTrial'?'#d5bbfa':kind==='seal'?'#ffd580':
-        kind==='event'?'#d9a3e8':kind==='boss'?(sealed?'#96565f':'#eaa08a'):'#d6c18f';
+      const special=Object.hasOwn(specialRoomMark,kind)?specialRoomMark[kind]:null;
+      const col=active?'#fff1c8':room.cleared?'#a9cbbb':special||(kind==='antipasTrial'?'#d5bbfa':kind==='seal'?'#ffd580':
+        kind==='event'?'#d9a3e8':kind==='boss'?(sealed?'#96565f':'#eaa08a'):'#d6c18f');
       marker(c,kind,x,y,dotR,col);
     }
   }

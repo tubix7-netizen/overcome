@@ -9,9 +9,10 @@ import {roomRandom} from './pilgrimage-economy.js';
 import {recordHuntClear,sanitizeHunt} from './hunt.js';
 import {antipasComplete} from './antipas-record.js';
 import {antipasEvacuationGoal} from './pergamum-trial.js';
-import { awardAmbush, chooseEncounter, committedEncounterChoice, encounterDetails, encounterIds, encounterOptions } from './encounters.js';
+import { awardAmbush, chooseEncounter, committedEncounterChoice, encounterBattle, encounterDetails, encounterIds, encounterOptions, ordealEncounterId } from './encounters.js';
 import {normalizeProphecies} from './prophecy.js';
 import {normalizeTechniques} from './techniques.js';
+import {normalizeWaterworksTurns,turnWaterworks,waterworksProgress,waterworksReward} from './waterworks.js';
 export { PROMISES };
 
 const hpGifts = {second_life:12,fruit:10,crown:15,white_robe:12,pillar:18,new_person:15};
@@ -19,7 +20,7 @@ const powerGifts = {seal:3,throne:5};
 const allGifts = new Set(Object.values(PROMISES).flat().map(g => g.id));
 const sumGifts = (promises, values) => promises.reduce((n,id) => n+(values[id] || 0),0);
 const validPhases = new Set(['hub','map','combat','reward','class','complete','defeat']);
-const validKinds = new Set(['entry','normal','elite','mid','rest','treasure','shop','workshop','event','boss','antipasTrial']);
+const validKinds = new Set(['entry','normal','elite','mid','rest','treasure','shop','workshop','event','waterworks','ordeal','boss','antipasTrial']);
 const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const clampInt = (n, min, max, fallback=min) => Number.isFinite(n) ? Math.max(min,Math.min(max,Math.floor(n))) : fallback;
 
@@ -242,10 +243,10 @@ function makeMap(rank, seed) {
   // Every map offers a detour, with no fixed room type. Extra detours share the map's spare branches.
   const detour=roomRandom(seed,'special room count');
   const extra=detour();
-  const specialCount=extra<.09?3:extra<.35?2:1;
-  const specialKinds=shuffle(['event','rest','treasure'],detour);
+  const specialCount=extra<.10?3:extra<.42?2:1;
+  const specialKinds=shuffle(['event','rest','treasure','waterworks','ordeal'],detour);
   for(const kind of specialKinds.slice(0,specialCount)){
-    place(kind,id=>depth(id)>=(kind==='rest'?3:2));
+    place(kind,id=>depth(id)>=(kind==='rest'||kind==='ordeal'?3:2));
   }
   const eventDeck=encounterIds.filter(id=>!encounterDetails(id).rare);
   const rareDeck=encounterIds.filter(id=>encounterDetails(id).rare);
@@ -256,7 +257,7 @@ function makeMap(rank, seed) {
     if(kind==='event'){
       const deck=eventRandom()<.52?rareDeck:eventDeck;
       event={id:deck[Math.floor(eventRandom()*deck.length)],status:'ready'};
-    }
+    }else if(kind==='ordeal')event={id:ordealEncounterId,status:'ready'};
     return {
       id,x:id%4,y:Math.floor(id/4),kind,omen:rollOmen(kind,random),
       layoutSeed:Math.floor(random()*0x100000000),
@@ -368,6 +369,34 @@ export function eventOptions(state) {
   return run.phase==='map' ? encounterOptions(run,room?.event,room?.layoutSeed??run.map?.seed) : null;
 }
 
+function availableWaterworks(run){
+  if(run.phase!=='map')return null;
+  const room=currentRoom(run);
+  return room?.kind==='waterworks'&&room.offeringAvailable===true?room:null;
+}
+
+export function turnWaterworksRoom(state,index){
+  const run=state.run,room=availableWaterworks(run);
+  if(!room)return null;
+  const next=turnWaterworks(waterworksProgress(room,room.layoutSeed??run.map.seed),index);
+  if(next)room.waterworksTurns=next.turns;
+  return next;
+}
+
+export function claimWaterworksRoom(state,choice){
+  const run=state.run,room=availableWaterworks(run);
+  const reward=waterworksReward(run.maxHp,choice);
+  if(!room||!reward||!waterworksProgress(room,room.layoutSeed??run.map.seed).complete)return null;
+  const before=run.hp;
+  run.hp=Math.min(run.maxHp,before+reward.heal);
+  for(let i=0;i<reward.potions;i++)grantPotion(run,'heal');
+  for(let i=0;i<reward.wards;i++)grantPotion(run,'ward');
+  if(reward.dust)run.goldDust=(run.goldDust||0)+reward.dust;
+  room.offeringAvailable=false;
+  delete room.waterworksTurns;
+  return {...reward,heal:run.hp-before};
+}
+
 export function resolveEvent(state,choice) {
   const run=state.run;
   if(run.phase!=='map')return null;
@@ -401,7 +430,7 @@ export function visitRoom(state, id) {
     return true;
   }
   if (!next.cleared) {
-    if (['rest','treasure','shop','workshop'].includes(next.kind)) next.offeringAvailable = true;
+    if (['rest','treasure','shop','workshop','waterworks'].includes(next.kind)) next.offeringAvailable = true;
     next.cleared = true;
   }
   run.map.checkpoint = id;
@@ -420,11 +449,12 @@ export function clearRoom(state, remainingHp, outcome) {
   run.battleWins++;
   delete run.villagePrayer;
   if (room.event?.status==='active') {
+    const battle=encounterBattle(room.event);
     room.eventResult=awardAmbush(run,room);
-    const gear=encounterDetails(room.event.id)?.ambush?.gear;
+    const gear=battle?.gear;
     if(gear)grantEventGear(state,room,gear.quality,{...gear,defer:true});
     if (!room.growthClaimed) {
-      grantRoomGrowth(state,{...room,kind:'elite'});
+      grantRoomGrowth(state,{...room,kind:battle?.growthKind||'elite'});
       room.growthClaimed=true;
     }
   } else grantRoomGrowth(state,room);
@@ -653,11 +683,16 @@ export function normalizeState(raw) {
       const room={...q,...at};
       if (!Number.isSafeInteger(room.layoutSeed) || room.layoutSeed<0 || room.layoutSeed>0xffffffff) delete room.layoutSeed;
       sanitizeFieldLoot(room);
-      if (room.kind==='event') {
-        const id=encounterDetails(q.event?.id)?q.event.id:'lamp';
+      if (room.kind==='event'||room.kind==='ordeal') {
+        const id=room.kind==='ordeal'?ordealEncounterId:encounterIds.includes(q.event?.id)?q.event.id:'lamp';
         const committed=committedEncounterChoice(id,q.event?.committed);
         room.event={id,status:q.event?.status==='spent'?'spent':'ready',...(committed?{committed}:{})};
       } else delete room.event;
+      if(room.kind==='waterworks'&&q.offeringAvailable===true&&q.cleared&&q.waterworksTurns!==undefined){
+        const turns=normalizeWaterworksTurns(q.waterworksTurns);
+        if(turns)room.waterworksTurns=turns;
+        else delete room.waterworksTurns;
+      }else delete room.waterworksTurns;
       return room;
     })};
     if(run.church==='pergamum'){

@@ -17,8 +17,10 @@ export const confrontations={
   spirit:confrontation('유브라데의 네 천사','여섯째 나팔이 울렸다. 유브라데의 결박이 풀렸다.',scripture.spiritReply,['fallen_angel','fallen_angel'],'startled','anger')
 };
 const marked=new Set(['boss','elite','mid','rest','treasure','shop','workshop','forge','seal','event','potion','gold','shard','card','gear','oil','talent']);
+export const specialRoomMark={waterworks:'#9ed4d7',ordeal:'#e8bf7f'};
 // The sign's own color, or null for doors that carry no sign.
 export function gateMarkColor(kind){
+  if(Object.hasOwn(specialRoomMark,kind))return specialRoomMark[kind];
   if(!marked.has(kind))return null;
   return ['boss','elite','mid'].includes(kind)?'#ff9a7d':kind==='rest'?'#b0e2a5':kind==='shop'||kind==='workshop'||kind==='forge'?'#d8c1f8':'#ffd98a';
 }
@@ -28,7 +30,15 @@ export function drawGateMark(g,d,kind,t){
   const danger=['boss','elite','mid'].includes(kind),rest=kind==='rest',shop=kind==='shop'||kind==='workshop'||kind==='forge';
   g.push();g.translate(d.x-d.dx*.50,2.32+.04*Math.sin(t*2.0),d.z-d.dz*.50);
   g.rotateY(.52);g.scale(.9,.9,.9);
-  if(kind==='oil'){
+  if(kind==='waterworks'){
+    g.taper(0,-.13,0,.084,.29,.13,paint,9);
+    g.taper(0,.034,0,.29,.017,.20,paint,9);
+    g.beam(-.23,-.235,0,.23,-.235,0,.033,'#77aeb4');
+  }else if(kind==='ordeal'){
+    g.taper(0,.028,0,.33,.18,.27,paint,9);
+    g.taper(0,-.12,0,.39,.33,.060,paint,9);
+    g.ball(0,-.20,0,.054,.061,.054,paint);
+  }else if(kind==='oil'){
     g.taper(0,0,0,.21,.09,.29,'#dbbd72',8);g.taper(0,.21,0,.08,.01,.21,'#ffe5af',5);
   }else if(kind==='talent'){
     g.taper(0,-.04,0,.24,.20,.16,'#dcb978',5);g.box(0,.06,0,.15,.025,.08,'#ffe9bc');

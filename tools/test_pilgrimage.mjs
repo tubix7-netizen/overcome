@@ -339,11 +339,12 @@ assert.deepEqual(pastSword.run.graces,['art-tempo','art-tempo','art-focus','art-
 
 let levels=[];
 const specialCounts=[0,0,0,0],specialKinds=new Map();
+const detours=['rest','treasure','event','waterworks','ordeal'];
 for(let i=1;i<=250;i++){
   const game=newGame();startChurch(game,'ephesus',()=>i/251);
   const r=game.run,m=r.map,by=new Map(m.rooms.map(q=>[q.id,q]));
   for(const kind of ['shop','workshop'])assert.equal(m.rooms.filter(q=>q.kind===kind).length,1);
-  const special=m.rooms.filter(q=>['rest','treasure','event'].includes(q.kind));
+  const special=m.rooms.filter(q=>detours.includes(q.kind));
   assert(special.length>=1&&special.length<=3);
   specialCounts[special.length]++;
   for(const {kind} of special)specialKinds.set(kind,(specialKinds.get(kind)||0)+1);
@@ -371,7 +372,7 @@ for(let i=1;i<=250;i++){
 const average=levels.reduce((n,v)=>n+v,0)/levels.length;
 assert(average>=.75&&average<=1.25,'shortest-route mean levels '+average);
 assert(specialCounts[1]>specialCounts[2]&&specialCounts[2]>specialCounts[3]&&specialCounts[3]>0);
-for(const kind of ['rest','treasure','event'])assert(specialKinds.get(kind)>0&&specialKinds.get(kind)<180,kind);
+for(const kind of detours)assert(specialKinds.get(kind)>0&&specialKinds.get(kind)<180,kind);
 const comparison=newGame();
 const mantle={id:'gear-1',name:'엘리야의 겉옷',slot:'helm',aff:[{k:'hp',v:12}],rar:'legend',legend:'mantle',level:0};
 const silver={...mantle,id:'gear-2',name:'은 투구',rar:'rare',legend:undefined};
@@ -540,14 +541,19 @@ for(const [gender,delta] of [['female',-6],['male',10]]){
 
 {
   const state=newGame(),maxHp=state.run.maxHp;
+  const earned=['john1','samuel17','psalm23'];
+  const fresh=newGame();
+  assert(startChurch(fresh,'ephesus',()=>.3,earned));
+  assert.deepEqual(fresh.run.scriptureLoadout,[],'the former starter chapters require a drop');
+  for(const id of earned)assert(claimScriptureChapter(state,id));
   state.run.mana=24;
   const selection=['john1','john1','unknown','ephesians6','samuel17','psalm23'];
   assert(startChurch(state,'ephesus',()=>.3,selection));
-  assert.deepEqual(state.run.scriptureLoadout,['john1','samuel17','psalm23']);
-  assert.equal(state.run.maxHp,maxHp+6);
-  assert.equal(state.run.hp,maxHp+6);
-  assert.equal(state.run.mana,28);
-  assert.equal(scriptureBonuses(state).bossDamage,.15);
+  assert.deepEqual(state.run.scriptureLoadout,earned);
+  assert.equal(state.run.maxHp,maxHp+9);
+  assert.equal(state.run.hp,maxHp+9);
+  assert.equal(state.run.mana,30);
+  assert.equal(scriptureBonuses(state).bossDamage,.22);
   const checkpoint=writeProphecy(state);
   assert(checkpoint);
   assert(claimScriptureChapter(state,'ephesians6'));
@@ -556,15 +562,21 @@ for(const [gender,delta] of [['female',-6],['male',10]]){
   state.run.map.current=room.id;
   state.run.phase='combat';
   assert(clearRoom(state,40));
-  assert.equal(state.run.hp,44);
+  assert.equal(state.run.hp,47);
   const resumed=normalizeState(structuredClone(state));
-  assert.equal(resumed.run.maxHp,maxHp+6);
-  assert.equal(resumed.run.hp,44);
-  assert.equal(resumed.run.mana,28);
+  assert.equal(resumed.run.maxHp,maxHp+9);
+  assert.equal(resumed.run.hp,47);
+  assert.equal(resumed.run.mana,30);
   assert(restoreProphecy(state,checkpoint.id));
-  assert.deepEqual(state.scriptureChapters,[]);
-  assert.equal(state.run.maxHp,maxHp+6);
-  assert.equal(state.run.mana,28);
+  assert.deepEqual(state.scriptureChapters,earned);
+  assert.equal(state.run.maxHp,maxHp+9);
+  assert.equal(state.run.mana,30);
+  const oldResources=structuredClone(state);
+  Object.assign(oldResources.run,{scriptureHealth:6,scriptureMana:4,maxHp:maxHp+6,hp:maxHp+6,mana:28});
+  const upgraded=normalizeState(oldResources);
+  assert.equal(upgraded.run.maxHp,maxHp+9);
+  assert.equal(upgraded.run.hp,maxHp+9);
+  assert.equal(upgraded.run.mana,30);
   assert(abandonChurch(state));
   assert.equal(state.run.maxHp,maxHp);
   assert.equal(state.run.mana,24);

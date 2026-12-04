@@ -2,7 +2,7 @@ import {claimFieldGear,ensureGear,gearQuality,rollFieldGear,validGearItem} from 
 import {preferredFamily} from './gear-builds.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {grantPotion,potions} from './potions.js';
-import {claimScriptureChapter,collectableScriptureIds,drawRelic,relics,scriptureChapterIds,scriptureChapters} from './treasures.js';
+import {claimScriptureChapter,collectableScriptureIds,drawRelic,isScriptureChapter,relics,scriptureChapterIds,scriptureChapters} from './treasures.js';
 import {saddleLore} from './item-lore.js';
 
 export const celestialSaddleName=saddleLore.name;
@@ -49,7 +49,7 @@ function validDrop(drop){
   if(drop.type==='fieldSaddle')return true;
   if(drop.type==='fieldPotion')return Object.hasOwn(potions,drop.potion);
   if(drop.type==='fieldGold')return Number.isInteger(drop.amount)&&drop.amount>=1&&drop.amount<=100;
-  if(drop.type==='fieldScripture')return collectableScriptureIds.includes(drop.scripture);
+  if(drop.type==='fieldScripture')return isScriptureChapter(drop.scripture);
   return drop.type==='fieldRelic'&&Object.hasOwn(relics,drop.relic);
 }
 export function sanitizeFieldLoot(room){
@@ -75,15 +75,16 @@ function queue(room,source,p,drop){
 const alreadyDropped=(room,id)=>room.fieldLootClaims?.includes(id)||room.fieldLoot?.some(drop=>drop.id===id);
 const waitingSaddle=run=>run.map?.rooms.some(r=>r.fieldLoot?.some(drop=>drop.type==='fieldSaddle'));
 const gearReward=(state,random,options)=>({type:'fieldGear',gear:rollFieldGear(state,random,options)});
-const scriptureCombatRooms=new Set(['normal','elite','mid','boss','antipasTrial']);
+const scriptureDropRates=new Map([['normal',.009],['event',.009],['ordeal',.016],['elite',.024],['mid',.052],['antipasTrial',.052],['boss',.11]]);
 export function queueScriptureDrop(state,room,point){
   if(!state?.run||room?.cleared!==true||room.scriptureDropRolled===true||!physicalPoint(point))return [];
-  if(!scriptureCombatRooms.has(room.kind)&&!(room.kind==='event'&&room.eventResult))return [];
+  const rate=scriptureDropRates.get(room.kind);
+  if(!rate||(room.kind==='event'||room.kind==='ordeal')&&!room.eventResult)return [];
   // Record misses as well as successful drops so reopening a checkpoint cannot reroll a room.
   room.scriptureDropRolled=true;
   const source='scripture:room';
   const random=roomRandom(roomSeed(state,room),source+':'+room.id);
-  if(random()>=(room.kind==='boss'?.20:.025))return [];
+  if(random()>=rate)return [];
   const unavailable=new Set(scriptureChapterIds(state.scriptureChapters));
   const rooms=Array.isArray(state.run.map?.rooms)?state.run.map.rooms:[];
   for(const candidate of [room,...rooms]){

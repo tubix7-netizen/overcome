@@ -19,10 +19,21 @@ const cardEffect=chapter=>chapter.id==='john1'?'전반 능력치 강화':chapter
 
 export function showScriptureSelection(root,{areaName,chapters,selected=[],onEnter}){
   const readings=new Map(chapters.map(chapter=>[chapter.id,chapter]));
-  const chosen=new Set([...new Set(selected)].filter(id=>readings.has(id)).slice(0,limit));
   const section=element('section','scripture-selection');
   section.setAttribute('aria-label',areaName+' 순례 준비');
+  if(!readings.size){
+    const empty=element('p','scripture-selection-empty','순례 중 발견한 태초 말씀은 다음 교회부터 세 가지까지 마음에 새길 수 있습니다.');
+    const enter=element('button','primary scripture-selection-enter','말씀 없이 입장');
+    enter.type='button';
+    enter.onclick=()=>onEnter([]);
+    section.classList.add('scripture-selection-first');
+    section.append(empty,enter);
+    root.append(section);
+    return;
+  }
+  const chosen=new Set([...new Set(selected)].filter(id=>readings.has(id)).slice(0,limit));
   const deck=element('div','scripture-selection-deck');
+  deck.classList.toggle('scripture-selection-deck-wide',readings.size>8);
   deck.setAttribute('role','group');
   deck.setAttribute('aria-label','마음에 새길 말씀 선택');
   const preview=element('div','scripture-selection-preview');
@@ -101,7 +112,6 @@ export function showScriptureSelection(root,{areaName,chapters,selected=[],onEnt
     return [chapter.id,card];
   });
 
-  if(!readings.size)deck.append(element('p','scripture-selection-empty','고를 수 있는 말씀이 없습니다.'));
   showPreview(readings.get(chosen.values().next().value)||readings.values().next().value);
   updateSelection();
   section.append(deck,preview,footer);

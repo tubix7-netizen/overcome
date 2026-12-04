@@ -4,7 +4,7 @@ import {initializeBody, impulse, integrateBody, resolveContacts, slide} from './
 import {bladeReach,cadenceRadius,fullChargeSeconds,skillCooldownSeconds,wardRecovery,wardSeconds} from './gear-builds.js';
 import {createReactions} from './reactions.js';
 import {bossScore,bossShapes,bossSealPoints,bossTell,movingBossShape} from './boss-moves.js';
-import {falseIncarnationScene,isFifthChurch} from './encounters.js';
+import {encounterBattle,falseIncarnationScene,isFifthChurch,ordealEncounterId} from './encounters.js';
 import {potions} from './potions.js';
 import {combatLoadout,horseLoadout,maxMana,mountDuration,skillCost} from './combat-builds.js';
 import {majorGraceRank,graceLink} from './major-graces.js';
@@ -110,8 +110,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   clearedChurches=[],wrath=false,onEncounter,onWin,onLose,onHit,onKill,onRevive,onCue}) {
   const area=region||church;
   const trial=kind==='antipasTrial';
+  const ordeal=kind==='ordeal'?encounterBattle({id:ordealEncounterId,committed:room.ordeal}):null;
   const rescue=trial?createAntipasRescue(room):null;
-  const regional=trial?antipasTrialStages.map(stage=>stage.foes):fieldWaves(room,area,kind,rank,difficulty,wrath);
+  const regional=trial?antipasTrialStages.map(stage=>stage.foes):kind==='ordeal'?ordeal?.waves??[]:fieldWaves(room,area,kind,rank,difficulty,wrath);
   const usualWaves=regional||wavesFor(kind,area,rank,difficulty);
   const fifthBoss=kind==='boss'&&!training&&!room.cleared&&isFifthChurch(area,clearedChurches);
   const waves=fifthBoss?[...usualWaves,['false_sin']]:usualWaves;
@@ -1752,6 +1753,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       p??=options.find(v=>selected.every(prev=>dist(v,prev)>.85))??options[0]??hero;
       selected.push(p);
       const e=makeEnemy(role,p);e.rewardKey=wave+'/'+selected.length;
+      if(ordeal?.wardedWardens&&role==='warden'){
+        e.ward=true;e.variantName='봉인 파수꾼';
+        ring(e,1.16,TEAL,.52);
+      }
       const family=retinues[area];
       if(!regional&&family&&kind!=='boss'){
         if(role==='seer'){

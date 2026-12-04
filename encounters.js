@@ -68,7 +68,22 @@ const rareExchanges={
   wilderness:['낯선 이','이 금을 보게. 그대가 원하던 힘도 여기 있지. 잠깐 무릎만 꿇으면 되네.','제가 섬길 분은 따로 있습니다.'],
   crackedMint:['주조터지기','풀무가 갈라졌어. 남은 금속이 식기 전에 결정해야 해.','손을 뻗기 전에, 어디가 가장 뜨거운지 알려 주세요.']
 };
+export const ordealEncounterId='watchTrial';
+const watchTrials={
+  sweep:{waves:[['shade','shade','shade','wisp','wisp','wisp']],growthKind:'normal',gold:56,heal:true,ward:true,
+    start:'한 무리가 한꺼번에 몰려옵니다.',end:'돌격조 격파 · 56 골드, 기름병, 포도주 부대'},
+  stand:{waves:[['warden','wisp'],['warden','seer']],growthKind:'elite',wardedWardens:true,gold:0,dust:4,gear:{quality:'epic'},
+    start:'봉인 파수꾼은 방어막으로 첫 피해를 막습니다.',end:'두 파수조 격파 · 영웅 장비, 정금 4개'}
+};
 const encounters = {
+  [ordealEncounterId]:{
+    dedicated:true,icon:'trumpet',title:'파수의 시험',description:'한 시험을 골라 도전할 수 있습니다. 종을 울리지 않고 지나가도 길은 열려 있습니다.',label:'시험의 종 살피기',
+    choices:[
+      {id:'sweep',label:'돌격조 맞서기',description:'적 여섯 · 한 파도\n승리 시 56 골드, 기름병 1개, 포도주 부대 1개',battle:true},
+      {id:'stand',label:'봉인 파수꾼 꺾기',description:'첫 피해를 막는 파수꾼과 호위 · 두 파도\n승리 시 영웅 장비 1개, 정금 4개',battle:true},
+      {id:'leave',label:'시험 건너뛰기',description:'보상 없이 순례를 이어갑니다.',message:'종소리를 뒤로하고 다음 길로 향합니다.'}
+    ]
+  },
   lamp: {
     title: '꺼져 가는 등잔',
     description: '순례자들이 두고 간 등잔 하나가 바람에 떨립니다. 기름을 부으면 잠시 숨을 고를 수 있습니다.',
@@ -208,8 +223,13 @@ const encounters = {
   }
 };
 
-export const encounterIds = Object.keys(encounters);
+export const encounterIds = Object.keys(encounters).filter(id=>!encounters[id].dedicated);
 export const encounterDetails = id => Object.hasOwn(encounters,id) ? encounters[id] : null;
+export function encounterBattle(event){
+  const encounter=encounterDetails(event?.id);
+  if(event?.id===ordealEncounterId)return Object.hasOwn(watchTrials,event.committed)?watchTrials[event.committed]:null;
+  return encounter?.ambush??null;
+}
 const choicesFor=(encounter,run,seed)=>typeof encounter.choices==='function'?encounter.choices(run,seed):encounter.choices;
 export function committedEncounterChoice(id,committed){
   const choices=encounterDetails(id)?.choices;
@@ -220,19 +240,22 @@ function canChoose(run,choice) {
     (!choice.wards || potionCount(run,'ward')>=choice.wards) &&
     (!choice.hp || run.hp>choice.hp) && (!choice.dust || run.goldDust>=choice.dust);
 }
+const skipsOrdeal=(encounter,choice)=>encounter.dedicated===true&&choice.id==='leave';
+const choiceAvailable=(run,event,encounter,choice)=>event.committed?
+  event.committed===choice.id||skipsOrdeal(encounter,choice):canChoose(run,choice);
 export function encounterOptions(run,event,seed) {
   const encounter=encounterDetails(event?.id);
   if (!encounter || event.status!=='ready') return null;
   return {title:encounter.title,description:encounter.description,exchange:rareExchanges[event.id],rare:!!encounter.rare,icon:encounter.icon||event.id,
     choices:choicesFor(encounter,run,seed).map(choice=>({
       id:choice.id,label:choice.label,description:choice.description,
-      available:event.committed?event.committed===choice.id:canChoose(run,choice)
+      available:choiceAvailable(run,event,encounter,choice)
   }))};
 }
 export function chooseEncounter(run,event,id,seed) {
   const encounter=encounterDetails(event?.id);
   const choice=encounter&&choicesFor(encounter,run,seed).find(item=>item.id===id);
-  if (!choice || event.status!=='ready' || (event.committed?event.committed!==id:!canChoose(run,choice))) return null;
+  if(!choice||event.status!=='ready'||!choiceAvailable(run,event,encounter,choice))return null;
   if(!event.committed){
     if (choice.gold) run.gold-=choice.gold;
     if (choice.potions) run.potions-=choice.potions;
@@ -244,19 +267,24 @@ export function chooseEncounter(run,event,id,seed) {
     event.status='active';
     event.committed=id;
     run.phase='combat';
-    return {battle:true,rare:!!encounter.rare,message:encounter.ambush?.start||'숨었던 경비가 창고에서 쏟아져 나옵니다!'};
+    return {battle:true,rare:!!encounter.rare,message:encounterBattle(event)?.start||'숨었던 경비가 창고에서 쏟아져 나옵니다!'};
   }
   choice.apply?.(run);
   event.status='spent';
-  return {battle:false,rare:!!encounter.rare,message:choice.message,gear:choice.gear,relicDraw:choice.relicDraw};
+  const skipped=skipsOrdeal(encounter,choice);
+  if(skipped)delete event.committed;
+  return {battle:false,rare:!!encounter.rare,message:choice.message,gear:choice.gear,relicDraw:choice.relicDraw,...(skipped&&{skipped})};
 }
 
 
 export function awardAmbush(run,room) {
-  const special=encounterDetails(room.event.id)?.ambush;
+  if(room.event?.status!=='active')return null;
+  const special=encounterBattle(room.event);
+  if(room.event.id===ordealEncounterId&&!special)return null;
   room.goldDrop=(room.goldDrop||0)+(special?.gold??68);
   room.event.status='spent';
   if(special){
+    if(special.heal)grantPotion(run,'heal');
     if(special.ward)grantPotion(run,'ward');
     if(special.dust)run.goldDust=(run.goldDust||0)+special.dust;
     return special.end;
