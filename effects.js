@@ -5,7 +5,7 @@ import {drawArrowModel} from './spell-model.js';
 import {drawFaultModel} from './earth-model.js';
 import {huntTarget} from './hunt.js';
 import {TAU,GOLD,CREAM,CYAN,RED,clamp,sat,splitmix,palettes,colors,point,strokeShape,strikePhase,lightBladeSwing} from './fx-shape.js';
-export {drawFxSprites,stepFx,screenFlash,resetFx} from './skill-vfx.js';
+export {drawFxSprites,stepFx,screenFlash,resetFx,captureBladePose} from './skill-vfx.js';
 export {drawTelegraphs,drawUrgentTelegraphs} from './telegraph.js';
 // World-space combat cues share the movement plane and the actual hit radii.
 // Opaque geometry here carries the readable silhouettes: warnings, numbers,

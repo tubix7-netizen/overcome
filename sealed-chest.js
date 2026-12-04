@@ -12,7 +12,7 @@ function element(tag,className,text=''){
 
 export function stopChestView(){resize?.disconnect();resize=null;}
 
-export function showChestView(root,{type,opened=false,gear,gold=0,relic,chapter,hasChapters=false,weapon}){
+export function showChestView(root,{type,opened=false,gear,gold=0,relic,weapon}){
   const layout=element('div','chest-layout');
   const chamber=element('button','chest-chamber');
   chamber.type='button';
@@ -36,8 +36,6 @@ export function showChestView(root,{type,opened=false,gear,gold=0,relic,chapter,
       if(detail)copy.append(element('small','',detail));
       row.append(mark,copy);list.append(row);
     }
-    if(chapter)reward(relicIcon('archive'),chapter.name,
-      ['태초',chapter.theme,chapter.reference,'영구 '+chapter.description].join(' · '),'primordial');
     if(gear)reward(gearIcon(gear.slot,weapon,gear),gear.name,[gear.rarity,gear.slotName,gear.uniquePower].filter(Boolean).join(' · '),gear.rar);
     if(relic)reward(relicIcon(relic.id),relic.name,relic.description,'rare');
     if(gold)reward(relicIcon('gold'),gold+' 골드');
@@ -45,7 +43,7 @@ export function showChestView(root,{type,opened=false,gear,gold=0,relic,chapter,
   }else{
     contents.append(element('h3','chest-contents-title',type==='treasure'?'보물창고':'봉인된 전리품'));
     const description=type==='treasure'?'영웅 이상 장비와 골드가 들어 있습니다. 유물을 모두 모으면 유물 대신 골드를 받습니다.':'유물이나 골드가 들어 있습니다.';
-    contents.append(element('p','chest-description',description+(hasChapters?' 낮은 확률로 아직 모으지 않은 태초 말씀이 나옵니다.':'')));
+    contents.append(element('p','chest-description',description));
   }
 
   let angle=.69;

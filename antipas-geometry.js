@@ -1,3 +1,5 @@
+import {antipasEvacuation} from './pergamum-trial.js';
+
 export const antipasPalette={floor:'#373445',tile:'#635768',edge:'#292636',stone:'#a2999a',shade:'#504457',metal:'#b39268',accent:'#755069',roof:'#362b43',glow:'#d2bcff'};
 
 export function carveWitnessTablet(g,x,z,dx,dz){
@@ -56,6 +58,33 @@ export function buildWitnessRefuge(g,court,tools){
   g.taper(0,.058,0,.68,.68,.026,'#8b6f83',8);
   g.taper(0,.078,0,.50,.50,.019,'#493a5c',8);
   g.box(0,.097,0,.07,.015,.64,'#c9b19a');g.box(0,.098,-.09,.42,.015,.07,'#c9b19a');
+  buildEvacuationGate(g);
+}
+
+function buildEvacuationGate(g){
+  const {start,exit}=antipasEvacuation;
+  const gold='#cdbb91',stone='#665870',safe='#8bc4bc';
+  for(let x=start.x+.82;x<exit.x-.92;x+=1.39)for(const side of [-1,1]){
+    g.beam(x,.066,exit.z+side*.64,x+.67,.066,exit.z+side*.64,.022,'#587d7a');
+  }
+  for(const x of [-3.08,-.2,2.66,5.5]){
+    for(const side of [-1,1])g.beam(x-.32,.105,exit.z+side*.26,x+.13,.105,exit.z,.034,safe);
+  }
+  g.push();g.translate(exit.x+.24,0,exit.z);g.rotateY(Math.PI/2);
+  g.box(0,.054,0,1.77,.103,1.16,'#567774');
+  g.box(0,1.11,.29,1.39,2.09,.10,'#25373a');
+  for(const side of [-1,1]){
+    g.box(side*.9,.16,0,.42,.29,.79,'#474257');
+    g.box(side*.9,1.06,0,.31,1.84,.45,stone);
+    g.box(side*.9,1.53,-.232,.12,.64,.026,gold);
+    g.taper(side*.91,1.35,-.38,.13,.14,.15,'#96785c',8);
+    g.ball(side*.91,1.54,-.38,.073,.151,.070,safe);
+    g.beam(side*.9,1.98,-.13,side*.46,2.42,-.13,.24,stone);
+  }
+  g.box(0,2.45,-.06,1.04,.24,.45,stone);
+  g.box(0,2.48,-.294,.72,.062,.029,gold);
+  for(const side of [-1,1])g.beam(side*.18,2.59,-.31,0,2.79,-.31,.042,safe);
+  g.pop();
 }
 
 export function witnessBackdrop(g,world){

@@ -14,7 +14,7 @@ export const confrontations={
   laodicea:confrontation('놋빛 파수꾼','너는 이미 모든 것을 가졌다. 무엇을 더 구하느냐?',scripture.laodiceaReply,['warden','seer'],'taunt','startled'),
   inner:confrontation('옛 사람','너를 가장 잘 아는 상대는 나다.',scripture.innerReply,['old_self'],'lure','anger'),
   babylon:confrontation('큰 성 바벨론','이 성의 영광을 보아라. 온 세상이 여기에 무릎 꿇는다.',scripture.babylonReply,['harlot'],'taunt','anger'),
-  spirit:confrontation('범죄한 네 천사','마지막 인을 풀고 이곳까지 왔느냐?',scripture.spiritReply,['fallen_angel','fallen_angel'],'startled','anger')
+  spirit:confrontation('유브라데의 네 천사','여섯째 나팔이 울렸다. 유브라데의 결박이 풀렸다.',scripture.spiritReply,['fallen_angel','fallen_angel'],'startled','anger')
 };
 const marked=new Set(['boss','elite','mid','rest','treasure','shop','workshop','forge','seal','event','potion','gold','shard','card','gear','oil','talent']);
 // The sign's own color, or null for doors that carry no sign.

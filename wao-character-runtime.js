@@ -3,7 +3,7 @@ import {workshopHeadId} from './wao-character-cast.js';
 
 const {characterGeometry,characterMeshData,characterPaint}=workshop;
 const hiddenNone=[];
-const geometryCache=new Map(),paintCache=new Map(),lodCache=new WeakMap();
+const geometryCache=new Map(),paintCache=new Map(),lodCache=new WeakMap(),hemCache=new WeakMap();
 const coordinatesPerUnit=10000;
 
 function bytes(base64){
@@ -100,7 +100,7 @@ function lod(asset,detail){
   return preferred?.length?preferred:asset?.field?.length?asset.field:asset?.portrait;
 }
 
-export function hasWorkshopHead(actor,role=actor.role,detail=actor.detail){
+export function hasWorkshopHead(actor,role=actor.role,detail=actor.modelDetail??actor.detail){
   return Boolean(lod(actorAsset(actor,role),detail)?.length);
 }
 
@@ -111,19 +111,48 @@ export function workshopSkin(actor,role=actor.role){
 // The caller owns the costume attachment and animated head pivot. Blender's
 // face center is the mesh origin, so the in-game pivot reaches the same eyes
 // and chin as the original head while allowing different authored silhouettes.
-export function drawWorkshopHead(g,actor,{role=actor.role,detail=actor.detail,
+export function drawWorkshopHead(g,actor,{role=actor.role,detail=actor.modelDetail??actor.detail,
   hide=hiddenNone,blink=1,sway=0,x=0,y=.310,z=-.010,scale=1.47}={}){
   const scan=lod(actorAsset(actor,role),detail);
   return drawParts(g,scan,x,y,z,scale,hide,blink,sway);
 }
 
 export function drawWorkshopOutfit(g,actor,layer,{role=actor.role,detail=actor.detail,
-  x=0,y=0,z=0,scale=1}={}){
+  x=0,y=0,z=0,scale=1,hemSpread=0}={}){
   const outfit=workshop.characterOutfits?.[workshopHeadId(actor,role)]?.[layer];
-  return drawParts(g,lod(outfit,detail),x,y,z,scale,hiddenNone,1,0);
+  return drawParts(g,lod(outfit,detail),x,y,z,scale,hiddenNone,1,0,hemSpread);
 }
 
-function drawParts(g,scan,x,y,z,scale,hide,blink,sway){
+function spreadHem(g,geometry,color,finish,spread){
+  const {positions,normals,indices}=geometry;
+  let mesh=hemCache.get(geometry);
+  if(!mesh){
+    const weights=new Float32Array(positions.length/3),slopes=new Float32Array(weights.length);
+    for(let i=0;i<weights.length;i++){
+      const y=positions[i*3+1],t=Math.min(1,Math.max(0,(-.10-y)/.53));
+      weights[i]=t*t*(3-2*t);
+      slopes[i]=-6*t*(1-t)/.53;
+    }
+    mesh={positions:new Float32Array(positions),normals:new Float32Array(normals),weights,slopes};
+    hemCache.set(geometry,mesh);
+  }
+  // Lower fabric follows the stride without widening the waist. Derive the
+  // normals from the same deformation so the painted folds still catch light.
+  const width=spread*.18;
+  for(let i=0,j=0;i<positions.length;i+=3,j++){
+    const weight=mesh.weights[j],slope=mesh.slopes[j];
+    const sx=1+width*weight,sz=1+spread*weight;
+    mesh.positions[i]=positions[i]*sx;
+    mesh.positions[i+2]=positions[i+2]*sz;
+    const nx=normals[i]/sx,nz=normals[i+2]/sz;
+    mesh.normals[i]=nx;
+    mesh.normals[i+1]=normals[i+1]-slope*(width*positions[i]*nx+spread*positions[i+2]*nz);
+    mesh.normals[i+2]=nz;
+  }
+  g.mesh(mesh.positions,mesh.normals,indices,color,finish,positions);
+}
+
+function drawParts(g,scan,x,y,z,scale,hide,blink,sway,hemSpread=0){
   if(!scan?.length)return false;
   g.push();
   try{
@@ -131,8 +160,10 @@ function drawParts(g,scan,x,y,z,scale,hide,blink,sway){
     if(Array.isArray(scale))g.scale(...scale);else g.scale(scale,scale,scale);
     const closure=Math.max(.11,Math.min(1.08,blink));
     for(const part of parts(scan)){
-      const {layer,finish,color,geometry:{positions,normals,indices,eyePivot,top}}=part;
+      const {layer,finish,color,geometry}=part;
+      const {positions,normals,indices,eyePivot,top}=geometry;
       if(hide.includes(layer))continue;
+      if(hemSpread){spreadHem(g,geometry,color,finish,hemSpread);continue}
       const draw=()=>g.mesh(positions,normals,indices,color,finish);
       const blinkEye=layer==='eye'&&closure<.99,looseHair=layer==='long'&&sway!==0;
       const posed=blinkEye||looseHair;

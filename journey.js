@@ -8,6 +8,7 @@ import {drawRelic,relics,scriptureChapterIds} from './treasures.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {recordHuntClear,sanitizeHunt} from './hunt.js';
 import {antipasComplete} from './antipas-record.js';
+import {antipasEvacuationGoal} from './pergamum-trial.js';
 import { awardAmbush, chooseEncounter, committedEncounterChoice, encounterDetails, encounterIds, encounterOptions } from './encounters.js';
 import {normalizeProphecies} from './prophecy.js';
 export { PROMISES };
@@ -386,10 +387,11 @@ export function visitRoom(state, id) {
   return true;
 }
 
-export function clearRoom(state, remainingHp) {
+export function clearRoom(state, remainingHp, outcome) {
   const run = state.run;
   if (run.phase !== 'combat' || !Number.isFinite(remainingHp) || remainingHp <= 0) return false;
   const room = currentRoom(run);
+  if (room.kind==='antipasTrial'&&outcome?.rescuedGroups!==antipasEvacuationGoal) return false;
   const heal = state.promises.includes('manna') ? 3 : 0;
   run.hp = Math.min(run.maxHp, Math.ceil(remainingHp) + heal);
   room.cleared = true;
@@ -580,6 +582,8 @@ export function normalizeState(raw) {
   state.upgradeLevel=clampInt(state.upgradeLevel,0,1000);
   state.promises=[...new Set(raw.promises.filter(id=>allGifts.has(id)))];
   state.scriptureChapters=scriptureChapterIds(raw.scriptureChapters);
+  state.readLetters=[...new Set((Array.isArray(raw.readLetters)?raw.readLetters:[]).filter(id=>CHURCH_IDS.includes(id)))];
+  state.bossIntroductions=[...new Set((Array.isArray(raw.bossIntroductions)?raw.bossIntroductions:[]).filter(id=>Object.hasOwn(CAMPAIGN,id)))];
   const trophyIds=new Set(trophyCatalog({}).map(entry=>entry.id));
   state.trophies=Array.isArray(raw.trophies)?[...new Set(raw.trophies.filter(id=>trophyIds.has(id)))]:[];
   state.trophyPity=Object.fromEntries(Object.entries(record(raw.trophyPity)?raw.trophyPity:{})

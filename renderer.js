@@ -163,6 +163,10 @@ class Builder{
   scale(x,y,z){for(let i=0;i<3;i++){this.m[i]*=x;this.m[i+3]*=y;this.m[i+6]*=z}}
   rotate(a,b,t){const m=this.m,c=Math.cos(t),s=Math.sin(t);for(let j=0;j<3;j++){const x=m[a+j],y=m[b+j];m[a+j]=x*c+y*s;m[b+j]=y*c-x*s}}
   rotateX(t){this.rotate(3,6,t)}rotateY(t){this.rotate(6,0,t)}rotateZ(t){this.rotate(0,3,t)}
+  worldPoint(x,y,z){
+    const m=this.m;
+    return [m[0]*x+m[3]*y+m[6]*z+m[9],m[1]*x+m[4]*y+m[7]*z+m[10],m[2]*x+m[5]*y+m[8]*z+m[11]];
+  }
   emit(p,x,y,z,sx,sy,sz,color){
     this.reserve(this.n+p.length*stride);
     const m=this.m,col=packedColor(...rgb(color)),a=this.a;

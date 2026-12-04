@@ -23,6 +23,7 @@ export const scripture={
   innerReply:reading("계 3:3","생각하고 지키어 회개하라"),
   babylonReply:reading("계 18:4","내 백성아, 거기서 나와 그의 죄에 참예하지 말고"),
   spiritReply:reading("계 21:7","이기는 자는 이것들을 유업으로 얻으리라"),
+  testimony:reading("계 12:11","또 여러 형제가 어린 양의 피와 자기의 증거하는 말을 인하여 저를 이기었으니"),
   serpentBound:reading("계 20:2–3","잡아 일천년 동안 결박하여 무저갱에 던져 잠그고 그 위에 인봉하여"),
   finalJudgment:reading("계 20:14","사망과 음부도 불못에 던지우니 이것은 둘째 사망 곧 불못이라"),
   waterOfLife:reading("계 22:1","또 저가 수정 같이 맑은 생명수의 강을 내게 보이니 하나님과 및 어린 양의 보좌로부터 나서")

@@ -1,4 +1,5 @@
 import {roomRandom} from './pilgrimage-economy.js';
+import {drawModel} from './models.js';
 
 const stories={
   lamps:{
@@ -9,7 +10,7 @@ const stories={
       ['guide','한 줄, 두 줄, 세 줄 순서야. 받침 곁에서 불을 붙여 줘. 순서가 엇나가면 첫 등잔부터 다시 켜면 돼.']
     ],
     closing:[
-      ['hero','마지막 심지를 켰어요. 저기, 골목 끝에서 손을 흔드네요.'],
+      ['hero','마지막 심지를 켰어요. 골목 끝에서 길을 보고 돌아온 사람이 있네요.'],
       ['guide','보여! 이제 돌아오는 사람에게도 길이 보이겠어. 공방에서 쓸 조각이야. 받아 줘.']
     ]
   },
@@ -94,7 +95,8 @@ function missionSites(world,room,clustered){
 
 export function prepareHiddenMission(state,room,world){
   const id=hiddenMissionFor(state.run.church,state.run.map,room);
-  if(!id||state.completedSideMissions?.[id]===true)return null;
+  const litRoute=id==='lamps'&&room.hiddenMission?.step===3;
+  if(!id||(state.completedSideMissions?.[id]===true&&!litRoute))return null;
   const sites=missionSites(world,room,id==='loom');
   if(!sites)return null;
   const story=stories[id],stations=[station(sites[0],0,story.clue,'살피기')];
@@ -145,6 +147,7 @@ export function useMissionStation(state,room,mission,object){
       progress.step=object.index;
       return object.label+'에 불을 붙였습니다.';
     }
+    progress.step=3;
   }else if(mission.id==='loom'){
     progress.cloth=(progress.cloth^treadles[object.index-1].mask)&7;
     if(progress.cloth!==mission.sample)return '베틀 무늬가 '+clothNames[progress.cloth]+'로 바뀌었습니다.';
@@ -211,14 +214,17 @@ function drawLoom(g,obj,sample,cloth){
 }
 
 export function drawSideMission(g,state,room,mission,hero,time){
-  if(!mission||!room?.cleared||state.completedSideMissions?.[mission.id])return;
+  if(!mission||!room?.cleared)return;
+  const completed=state.completedSideMissions?.[mission.id]===true;
+  const litRoute=completed&&mission.id==='lamps'&&room.hiddenMission?.step===3;
+  if(completed&&!litRoute)return;
   const {active,step,filled}=missionProgress(room);
   for(const obj of mission.stations){
     const {x,z,index}=obj;
-    if(!active&&index!==0)continue;
+    if(!active&&!litRoute&&index!==0)continue;
     if(mission.id==='loom')drawLoom(g,obj,mission.sample,room.hiddenMission?.cloth||0);
     else if(mission.id==='lamps'){
-      const lit=index>0&&index<=step;
+      const lit=index>0&&(litRoute||index<=step);
       g.taper(x,.12,z,.40,.32,.22,'#6e5d50',6);
       g.taper(x,.28,z,.23,.35,.13,'#947a5d',8);
       g.taper(x,.35,z,.25,.25,.02,'#352d29',8);
@@ -235,6 +241,10 @@ export function drawSideMission(g,state,room,mission,hero,time){
       g.box(x,.34,z,.95,.13,.70,'#918773');g.box(x,.16,z,.59,.30,.48,'#635f57');
       g.taper(x,.49,z,.08,.14,.17,'#b18465',7);
     }
+  }
+  if(litRoute){
+    const lamp=mission.stations[3],face=Math.atan2(hero.x-lamp.x,hero.z-lamp.z);
+    drawModel(g,{role:'villager',appearance:'traveller',detail:'field',x:lamp.x+.48,z:lamp.z+.38,angle:face,move:0,phase:0},time);
   }
   if(mission.id==='water'&&active){
     const gust=crossing(mission,time);

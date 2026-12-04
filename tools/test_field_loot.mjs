@@ -7,7 +7,7 @@ import {createFight} from '../fight.js';
 import {roomRandom} from '../pilgrimage-economy.js';
 import {pullFieldGold} from '../collection.js';
 import {restoreProphecy,writeProphecy} from '../prophecy.js';
-import {claimSealedChest,relics,scriptureChapters,scriptureBonuses,stockRelicChest} from '../treasures.js';
+import {claimRelicChest,claimScriptureChapter,relics,scriptureChapters,scriptureBonuses,stockRelicChest} from '../treasures.js';
 
 const point={x:3.14,z:-5.6};
 const nicolas={role:'nicolas',boss:true,rewardKey:'0/1'};
@@ -230,7 +230,6 @@ for(const allOwned of [false,true]){
   const room=state.run.map.rooms.find(room=>room.kind==='treasure');
   room.offeringAvailable=true;
   room.cleared=true;
-  room.layoutSeed=allOwned?137:945;
   state.run.map.current=state.run.map.checkpoint=room.id;
   state.run.items=allOwned?Object.keys(relics):[];
   const before=writeProphecy(state,'보물 열기 전');
@@ -240,7 +239,8 @@ for(const allOwned of [false,true]){
   assert.equal(state.run.gold-preGold,reward.gold);
   assert.equal(reward.gold,allOwned?135:75);
   assert.equal(Boolean(reward.relic),!allOwned);
-  assert.equal(Boolean(reward.chapter),!allOwned,'the chapter roll is independent of carried relics');
+  assert(!Object.hasOwn(reward,'chapter'));
+  assert.deepEqual(state.scriptureChapters,[],'treasure does not add to the village reading archive');
   assert.equal(claimTreasureRoom(state,room),null);
   const after=writeProphecy(state,'보물 연 뒤');
   assert(after);
@@ -252,7 +252,7 @@ for(const allOwned of [false,true]){
   assert(restoreProphecy(resumed,before.id));
   assert.deepEqual(resumed.scriptureChapters,[]);
   const rewindRoom=resumed.run.map.rooms.find(entry=>entry.id===room.id);
-  assert.deepEqual(claimTreasureRoom(resumed,rewindRoom).chapter,reward.chapter);
+  assert.deepEqual(claimTreasureRoom(resumed,rewindRoom),reward);
   assert(restoreProphecy(resumed,after.id));
   assert.deepEqual(resumed.scriptureChapters,state.scriptureChapters);
   assert.equal(claimTreasureRoom(resumed,resumed.run.map.rooms.find(entry=>entry.id===room.id)),null);
@@ -260,25 +260,34 @@ for(const allOwned of [false,true]){
 
 {
   const state=game();
-  const sealed=seed=>{
-    const room={layoutSeed:seed};
-    stockRelicChest(state.run,room,()=>0);
-    return room;
-  };
-  const missed=sealed(137);
-  assert.equal(claimSealedChest(state,missed).chapter,null);
-  assert.equal(claimSealedChest(state,missed),null,'a miss cannot be retried');
+  const sealed={layoutSeed:945};
+  assert(stockRelicChest(state.run,sealed,()=>0));
+  assert.deepEqual(claimRelicChest(state.run,sealed),{id:'echo'});
+  assert.equal(claimRelicChest(state.run,sealed),null);
   assert.deepEqual(state.scriptureChapters,[]);
-  for(const seed of [945,16,56]){
-    const room=sealed(seed);
-    assert(claimSealedChest(state,room).chapter);
-    assert.equal(claimSealedChest(state,room),null);
+  assert(abandonChurch(state));
+  const before=writeProphecy(state,'마을에서 말씀을 읽기 전');
+  assert(before);
+  assert.equal(claimScriptureChapter(state,'__proto__'),null);
+  for(const [id,chapter] of Object.entries(scriptureChapters)){
+    assert.equal(claimScriptureChapter(state,id),chapter);
+    assert.equal(claimScriptureChapter(state,id),null);
   }
-  assert.equal(claimSealedChest(state,sealed(69)).chapter,null);
   assert.deepEqual(new Set(state.scriptureChapters),new Set(Object.keys(scriptureChapters)));
   assert.deepEqual(scriptureBonuses(state),{defense:.03,attackBonus:2,skillDamage:.05});
+  const after=writeProphecy(state,'마을에서 말씀을 읽은 뒤');
+  assert(after);
+  assert(startChurch(state,'ephesus',()=>.86));
   assert(abandonChurch(state));
-  assert.deepEqual(scriptureBonuses(state),{defense:.03,attackBonus:2,skillDamage:.05});
+  saveSlot(1,state);
+  const resumed=loadSlot(1);
+  assert.deepEqual(scriptureBonuses(resumed),{defense:.03,attackBonus:2,skillDamage:.05});
+  assert(restoreProphecy(resumed,before.id));
+  assert.deepEqual(resumed.scriptureChapters,[]);
+  assert.deepEqual(scriptureBonuses(resumed),{defense:0,attackBonus:0,skillDamage:0});
+  assert(restoreProphecy(resumed,after.id));
+  assert.deepEqual(resumed.scriptureChapters,state.scriptureChapters);
+  assert.equal(claimScriptureChapter(resumed,'matthew25'),null);
   assert.deepEqual(normalizeState({...state,scriptureChapters:undefined}).scriptureChapters,[]);
   const restored=normalizeState({...state,scriptureChapters:['matthew25','matthew25','__proto__',{}]});
   assert.deepEqual(restored.scriptureChapters,['matthew25']);

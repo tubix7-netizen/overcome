@@ -112,7 +112,7 @@ const subtitles=[
  {speaker:'밧모섬 · 요한',...scripture.patmos},
  {speaker:'일곱 금 촛대',...scripture.lampstands},
  {speaker:'일곱 교회에 보낸 편지',...scripture.sendLetters},
- {speaker:'이름 없는 성도',text:'교회에서 편지를 들은 당신은 말씀을 지키기 위해 마을에서 순례의 길에 오릅니다.'}
+ {speaker:'이름 없는 성도',text:'여기서부터는 편지를 들은 한 성도의 창작 순례입니다. 성도는 말씀을 간직하고 길에서 보고 들은 일을 전하기 위해 떠납니다.'}
 ];
 export const introLength=32;
 export function renderIntro(renderer,time,village){

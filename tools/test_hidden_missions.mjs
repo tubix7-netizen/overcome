@@ -94,7 +94,13 @@ for(const church of ['ephesus','smyrna','thyatira']){
     assert.equal(restored.run[field],(state.run[field]||0)+amount);
     assert.equal(restored.run.entryLoadout[field],(state.run.entryLoadout[field]||0)+amount);
     assert.equal(useMissionStation(restored,active,m,final),null);
-    assert(!prepareHiddenMission(restored,active,world));
+    const finished=prepareHiddenMission(restored,active,world);
+    if(church==='ephesus'){
+      assert.equal(active.hiddenMission.step,3);
+      assert(finished,'lit lamps and the returning traveler stay visible');
+      assert(finished.stations.every(station=>!missionObjectVisible(restored,active,finished,station)));
+      drawSideMission(renderSpy,restored,active,finished,pilgrim,3);
+    }else assert.equal(finished,null);
     saveSlot(1,restored);assert.equal(loadSlot(1).completedSideMissions[m.id],true);
     assert(!state.completedSideMissions);
     if(church==='thyatira'){

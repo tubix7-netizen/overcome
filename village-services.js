@@ -95,7 +95,7 @@ export function showProphecyBook(root,{checkpoints=[],current={},capacity=6,canR
   summary.append(element('strong','','현재 진행'),element('small','',[current.location,recordWeapon(current),recordLevel(current)].filter(Boolean).join(' · ')));
   const capacityLabel=element('span','prophecy-capacity',checkpoints.length+' / '+capacity);
   capacityLabel.setAttribute('aria-label',`기록 ${checkpoints.length}개, 최대 ${capacity}개`);
-  const write=button('prophecy-record','현재 진행 기록',()=>onRecord());
+  const write=button('prophecy-record','여정 기록 남기기',()=>onRecord());
   const full=checkpoints.length>=capacity;
   write.disabled=!!full||!canRecord||!onRecord;
   toolbar.append(mark,summary,capacityLabel,write);book.append(toolbar);
@@ -181,7 +181,7 @@ export function showProphecyBook(root,{checkpoints=[],current={},capacity=6,canR
     if(selected&&(onRestore||onDelete)){
       const actions=element('div','prophecy-actions');
       if(onDelete)actions.append(button('prophecy-delete','기록 삭제',()=>showPreview('delete')));
-      if(onRestore)actions.append(button('prophecy-restore','기록 복원',()=>showPreview('restore')));
+      if(onRestore)actions.append(button('prophecy-restore','이 시점으로 돌아가기',()=>showPreview('restore')));
       preview.append(actions);
     }
   }

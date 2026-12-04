@@ -102,11 +102,15 @@ for(const church of CHURCH_IDS){
 }
 
 for(const difficulty of ['normal','hard','truth']){
-  const bosses=new Map();
+  const bosses=new Map(),stages=[];
   let wins=0;
   const fight=createFight({
     hero:pilgrim(),room:arena,rank:4,church:'spirit',kind:'boss',difficulty,clearedChurches:priorFour('spirit'),
-    onEncounter(){assert.fail('church reveal in spirit')},onWin(){wins++}
+    onEncounter({id,stageBoss}){
+      assert.equal(id,undefined,'the church-only revelation must not appear in spirit');
+      assert(stageBoss);
+      stages.push(stageBoss);
+    },onWin(){wins++}
   });
   for(let frame=0;fight.locked&&frame<60*120;frame++){
     for(const e of fight.actors)if(e.boss){
@@ -124,6 +128,7 @@ for(const difficulty of ['normal','hard','truth']){
     assert.deepEqual(sin.rotation,['circle','rain','rush']);
   }
   assert.deepEqual([...bosses.keys()],expected);
+  assert.deepEqual(stages,expected.slice(1),'later stages announce their actual boss in sequence');
   assert.equal(wins,1);
 }
 

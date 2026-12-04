@@ -140,6 +140,8 @@ const courierBoot=loft([[-.112,.065,.074,.005],[-.074,.084,.083,.004],[-.018,.08
   (p,a,i)=>[p[0],p[1]+Math.max(0,i-4)*.014*Math.cos(a),p[2]]);
 const scholarBoot=loft([[-.104,.063,.070,.003],[-.067,.089,.088,.006],[-.021,.087,.080,.004],
   [.042,.089,.084,-.003],[.089,.098,.091,.006],[.106,.096,.087,.010]],16);
+const dressStocking=loft([[.04,.066,.070],[.091,.061,.063],[.176,.062,.064],
+  [.251,.056,.056],[.281,.034,.039]],12);
 const wovenGaiter=loft([[.066,.096,.090,.004],[.096,.105,.098,.008],[.142,.113,.104,.006],
   [.200,.119,.114,.007],[.221,.111,.106,.008]],16,
   (p,a,i)=>[p[0],p[1]+(i/4)*.018*Math.cos(a),p[2]]);
@@ -413,15 +415,22 @@ function stroke(a) {
   const direction=combo%2===0?-1:1;
   const impact=between(p,.13,.37);
   const follow=1-between(p,.54,1);
-  const actionWeight=(.72+.28*force)*follow;
+  const gather=a.role==='hero'&&a.attackStage==='gather'?between(segment,0,.80):1;
+  const actionWeight=(.72+.28*force)*follow*gather;
   const turnWithStroke=a.strikeDash?1.28:1;
   return {
     power:actionWeight,
     sweep:actionWeight*direction*mix(-.82,1.28,impact)*turnWithStroke,
     lift:actionWeight*(a.skillPose?mix(-.84,-1.38,impact):
       combo===3?mix(-1.95,-.10,impact):mix(-1.16,.08+force*.15,impact)),
-    follow:Math.sin(Math.PI*clamp(p*1.18))*follow
+    follow:Math.sin(Math.PI*clamp(p*1.18))*follow*gather
   };
+}
+
+function chargePose(a){
+  const charge=clamp(a.charge);
+  if(a.role!=='hero'||a.attackStage!=='gather'||!a.strikeCharge)return charge;
+  return Math.max(charge,clamp(a.strikeCharge/3)*(1-ease(a.attackPhase)));
 }
 
 function footMotion(phase, m, side) {
@@ -484,30 +493,41 @@ function bootEquipment(g,p,base,s){
   gearMark(g,p,p.bootPiece,s*.038,base+.064,.122,.030);
 }
 
-function pilgrimFootMotion(phase,m,side,run){
+function pilgrimFootMotion(phase,m,side,run,grounded=false){
   const clock=phase+(side>0?.5:0),step=clock-Math.floor(clock);
-  const contact=mix(.64,.46,run),reach=mix(.55,.64,run);
+  const contact=mix(grounded?.58:.64,grounded?.40:.46,run),reach=mix(grounded?.61:.55,grounded?.70:.64,run);
   if(step<contact){
     const planted=step/contact;
     const heel=-.16*(1-between(planted,0,.24));
     const toe=mix(.27,.41,run)*between(planted,.66,1);
-    return {z:mix(reach,-reach,planted)*m,lift:toe*.10*m,rock:(heel+toe)*m};
+    return {z:mix(reach,-reach,planted)*m,lift:grounded?0:toe*.10*m,rock:(heel+toe)*m};
   }
   const swing=(step-contact)/(1-contact);
   const arc=Math.sin(swing*Math.PI);
   return {
     z:mix(-reach,reach,ease(swing))*m,
-    lift:(arc**1.2*mix(.20,.36,run)+mix(.027,.041,run)*(1-swing))*m,
+    lift:(arc**1.2*mix(.20,.36,run)+(grounded?0:mix(.027,.041,run)*(1-swing)))*m,
     rock:(mix(.27,.41,run)*(1-between(swing,0,.38))-.16*between(swing,.38,1))*m
   };
 }
 
+function bootGroundLift(pitch){
+  // The sole rolls over the heel and toe. Keep that contact at floor height
+  // instead of rotating the ankle through the floor during a planted step.
+  const height=Math.cos(pitch),offset=Math.sin(pitch);
+  return Math.max(.098*height+.189*offset,.091*height+.223*offset,
+    .083*height+.236*offset,.098*height-.069*offset,.091*height-.101*offset)-.098;
+}
+
 function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted,gait,skirt) {
-  const foot=mounted?{z:.17,lift:0,rock:.13}:gait?pilgrimFootMotion(phase,m,s,gait.run):footMotion(phase,m,s);
+  const foot=mounted?{z:.17,lift:0,rock:.13}:gait?pilgrimFootMotion(phase,m,s,gait.run,true):footMotion(phase,m,s);
   const hipX=s*(.143+.041*m);
   const footX=mounted?s*.49:hipX;
-  const dashLift=gait?(s<0?.035:.225)*gait.dashDrive:.13*dash;
-  const y=mounted?hip-.66:.112+foot.lift+dashLift;
+  const dashLift=gait?(s<0?.035:skirt?.166:.225)*gait.dashDrive:.13*dash;
+  const pitch=foot.rock-pose.follow*s*.11-dash*(gait&&s<0?.08:.31)+recoil*.12;
+  // The long garment allows a broad step with a lower knee lift.
+  const stepLift=foot.lift*(skirt?.36:1);
+  const y=mounted?hip-.66:.112+stepLift+dashLift+(gait?bootGroundLift(pitch):0);
   const z=mounted?-.16:foot.z+(s<0?.18:-.14)*(1-m)+s*(.18+pose.follow*.2)*pose.power-s*(gait?.dashDrive??dash)*.32;
   const hY=hip-.01;
   const dy=y-hY,dz=z,span=Math.hypot(dy,dz)||1;
@@ -533,6 +553,7 @@ function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted,gait,skirt) {
   }
   node(g,knee,()=>{
     const base=-shinLength+.103;
+    if(skirt)draw(g,dressStocking,p.pants,0,base,0,1,Math.min(1,shinLength/.46),1,'cloth');
     if(p.travelBoot==='tall'){
       draw(g,courierBoot,p.hide,0,base,0,1,1,1,'leather');
       draw(g,bevel,p.belt,0,base+.226,.009,.114,.19,.109,'leather');
@@ -561,7 +582,7 @@ function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted,gait,skirt) {
     for(const offset of [-.015,.014]){
       g.beam(-.040,.076+offset*.63,.066-offset,.040,.079+offset*.63,.069-offset,p.boot?.012:.006,p.bootLight||p.wrapping);
     }
-  },foot.rock-pose.follow*s*.11-dash*(gait&&s<0?.08:.31)+recoil*.12,.12*s+pose.sweep*.23);
+  },pitch,.12*s+pose.sweep*.23);
 }
 
 const guard=loft([[-.156,.021,.027],[-.08,.028,.034],[0,.036,.041],[.079,.026,.032],[.143,.012,.021]],8);
@@ -626,7 +647,7 @@ function weapon(g,p,a,pose) {
   const [metal,bright]=metalOf(piece), badge=accentOf(piece),level=adornment(piece);
   const named=piece?.unique==='lampblade'||piece?.unique==='splitEdge';
   if(a.weapon==='bow'){
-    const drawDistance=.20*clamp(a.charge)+.055*pose.power;
+    const drawDistance=.20*chargePose(a)+.055*pose.power;
     const branch=family==='scout'||family==='cantor'||family==='wayfarer'?bowRecurve:
       family==='warder'||family==='set'?bowLimb:bowBranch;
     for(const side of [-1,1]){
@@ -726,6 +747,7 @@ function weapon(g,p,a,pose) {
   }else node(g,[0,.051,0],()=>draw(g,guard,p.gold,0,0,0,1,heavy?1.62:1,1,'metal'),0,.12,Math.PI*.55);
   const length=(heavy?1.86:1.38)+grade*.045;
   const width=w*(heavy?1.06:.83)*(swordWidths[family]||1)*(1+grade*.10);
+  a.captureBlade?.(g,a,.061,length*(named?.962:.942),piece?.unique==='lampblade'?.155:0);
   const imbue=a.utility?.kind==='sword'&&imbueTints[a.utility.frost?'frost':'fire'];
   const tint=imbue||(piece?.trophy==='sin'?[metal,bright]:bladeTints[piece?.rar]);
   if(named)drawNamedBlade(g,piece.unique,width,length,imbue?.[0]||metal,imbue?.[1]||bright,badge);
@@ -806,7 +828,7 @@ function fieldHand(g,p,a,side){
 }
 function arm(g,p,a,s,m,cycle,pose,dash,gait){
   const bow=a.weapon==='bow',caster=a.weapon==='scales'||a.weapon==='wand'||a.role==='seer';
-  const c=clamp(a.charge), armed=!a.peaceful&&!a.unarmed, equipped=armed&&(bow?s<0:s>0);
+  const c=chargePose(a), armed=!a.peaceful&&!a.unarmed, equipped=armed&&(bow?s<0:s>0);
   let up=-.18+.58*cycle, elbow=-.66-.24*cycle;
   let spread=s*(.16+m*.13), yaw=.0;
   if(gait){
@@ -815,9 +837,11 @@ function arm(g,p,a,s,m,cycle,pose,dash,gait){
     spread=s*(.092+m*.088+gait.run*.034);
   }
   if(armed&&bow){
-    up=-1.12-c*.13-pose.follow*.09;
-    elbow=s<0?-.23:-.81-c*1.05+pose.follow*.61;
-    spread=s*(.16+(s>0?c*.49:.045));yaw=(s<0?.21:-.24)-s*.30*pose.follow;
+    const travel=gait?Math.max(between(m,0,.86),gait.dashDrive)*.76*(1-c)*(1-pose.power):0;
+    up=mix(-1.12-c*.13-pose.follow*.09,up-.32,travel);
+    elbow=mix(s<0?-.23:-.81-c*1.05+pose.follow*.61,elbow,travel);
+    spread=mix(s*(.16+(s>0?c*.49:.045)),spread,travel);
+    yaw=mix((s<0?.21:-.24)-s*.30*pose.follow,0,travel);
   }else if(equipped){
     up=-.32+(gait?mix(.31,.46,gait.run):.26)*cycle+pose.lift+c*(caster?-.36:-.93)+dash*.74;
     elbow=-.61-c*.57+.27*pose.follow-(gait?.run||0)*.19;
@@ -1706,16 +1730,17 @@ export function drawAdventurer(g,a,t){
   const p=skin||a.tint?{...base,...(skin&&{skin,skinLight:skin}),...(a.tint&&{cloth:a.tint,iris:a.tint})}:base;
   const caster=a.role==='seer';
   if(leader)g.scale(...leader.body);
-  const phase=a.phase||0, m=clamp(a.move), dash=clamp(a.dash), hit=clamp(a.hit);
+  const isFootHero=a.role==='hero'&&!a.mounted;
+  const phase=a.phase||0, m=clamp(isFootHero?a.gaitMove??a.move:a.move), dash=clamp(a.dash), hit=clamp(a.hit);
   const pose=stroke(a);
-  const wind=clamp(a.windup), charge=clamp(a.charge);
+  const wind=clamp(a.windup), charge=chargePose(a);
   const recoil=Math.max(hit,clamp(a.recoil),clamp(a.stagger)*.68);
   const turn=clamp(a.turn,-1,1), cycles=Math.sin(phase*tau);
   const fall=clamp(a.fall);
   const mounted=!!a.mounted, pickup=clamp(a.pickupPose)*(1-pose.power);
   const rest=a.role==='hero'&&!a.reducedMotion?(1-m)*(1-dash)*(1-pose.power)*(1-wind)*(1-charge)*(1-recoil)*(1-pickup):0;
   const breath=rest*Math.sin(t*2.38);
-  const gait=a.role==='hero'&&!mounted?{run:a.sprint?between(m,.24,.92):0,dashDrive:between(dash,0,.55),breath}:null;
+  const gait=isFootHero?{run:(a.sprintBlend??Number(!!a.sprint))*between(m,.24,.92),dashDrive:between(dash,0,.55),breath}:null;
   const stride=m*(1-(gait?.dashDrive||0))*(1-.65*pose.power);
   const step=Math.cos(phase*tau-.13), load=Math.cos(phase*tau*2+.36);
   const footfall=load*(gait?stride:m);
@@ -1746,7 +1771,8 @@ export function drawAdventurer(g,a,t){
         let skirt=false;
         if(a.role==='hero'&&a.gender==='female'&&!mounted&&!a.look?.armor){
           node(g,[0,hip-.076,0],()=>{
-            skirt=drawWorkshopOutfit(g,a,'skirt',{scale:[1.52,1.07,1.36+stride*.48+dash*.19]});
+            const hemSpread=clamp(stride*.88+dash*.48+pose.power*.68);
+            skirt=drawWorkshopOutfit(g,a,'skirt',{scale:[1.52,1.07,1.36],hemSpread});
           },-stride*.17-dash*.18,cycles*stride*.035,cycles*stride*.046);
         }
         leg(g,p,-1,hip,phase,stride,dash,recoil,pose,mounted,gait,skirt);

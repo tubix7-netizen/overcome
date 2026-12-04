@@ -64,6 +64,13 @@
 #panel.conversing.resident-dialogue #panelActions{display:flex;flex-wrap:wrap}
 #panel.conversing #panelActions button{min-height:clamp(36px,8cqh,48px)}
 #panel.conversing.resident-dialogue #panelActions button{flex:1 1 auto;width:auto}
+#panel.conversing.resident-dialogue #panelActions:has(>button:nth-child(3)){
+  display:grid;grid-template-columns:minmax(0,1.34fr) repeat(2,minmax(0,1fr));
+}
+#panel.conversing.resident-dialogue #panelActions:has(>button:nth-child(3))>button{
+  min-height:44px;padding:5px 6px;word-break:keep-all;overflow-wrap:anywhere;
+}
+#panel.conversing.resident-dialogue #panelActions:has(>button:nth-child(3))>.choice::after{display:none}
 .dialogue-quote{
   margin:0;padding:clamp(4px,1.4cqh,12px) 0;
   border-top:1px solid #c5c2a844;
@@ -93,6 +100,7 @@
 }
 
 #caption.in-world{
+  --combat-gutter:max(29cqw,calc(var(--edge-x) + 1cqw + clamp(148px,33cqh,213px)));
   display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;justify-content:center;
   gap:clamp(5px,1.45cqw,14px);bottom:max(2.8cqh,var(--safe-bottom));top:auto;
   padding:0;left:50%;right:auto;width:min(74cqw,760px);transform:translateX(-50%);background:none;
@@ -101,10 +109,11 @@
 #caption .dialogue-wrap{grid-column:2;grid-row:1}
 #caption #captionOther{grid-column:3;grid-row:1}
 #caption.in-world .talk-portrait,#game.cinematic #caption .talk-portrait{display:block;width:clamp(42px,12cqh,85px);height:auto;aspect-ratio:4/5}
-#caption[data-presentation="field"] .dialogue-wrap{display:flex;align-items:center}
 
 /* Combat callouts stay below the center of the arena and leave both control areas open. */
-#caption.in-world[data-presentation="battle"]{width:min(48cqw,570px);gap:5px}
+#caption.in-world[data-presentation="battle"]{
+  left:auto;right:var(--combat-gutter);width:min(48cqw,570px);gap:5px;transform:none;
+}
 #caption[data-presentation="battle"] .talk-portrait{width:clamp(32px,8.9cqh,51px)}
 #caption[data-presentation="battle"] .talk-portrait:not(.speaking,:has(> .speaking)){display:none}
 #caption[data-presentation="battle"] .dialogue-wrap{padding:4px clamp(7px,1.25cqw,14px);box-shadow:none}
@@ -112,16 +121,35 @@
 #caption[data-presentation="battle"] #captionText{font-size:clamp(11px,2.45cqh,15px);line-height:1.3}
 #caption[data-presentation="battle"] #captionReference{font-size:clamp(9px,1.9cqh,11px);margin-top:2px}
 
-#caption.in-world[data-presentation="encounter"]{
-  --plate-height:min(47cqh,320px);width:min(91cqw,1050px);align-items:end;
-  bottom:max(3.6cqh,var(--safe-bottom));gap:clamp(5px,1.35cqw,16px);
+/* A single large speaker shares the stage with the left half of the playfield. */
+#caption.in-world:is([data-presentation="field"],[data-presentation="encounter"]){
+  --speaker-width:min(33cqw,61cqh,360px);
+  display:block;left:max(8px,calc(var(--safe-left) + 7px),2.5cqw);right:var(--combat-gutter);
+  bottom:max(3.4cqh,var(--safe-bottom));width:auto;transform:none;
 }
-#caption[data-presentation="encounter"] .talk-portrait{
-  width:min(22cqw,calc(var(--plate-height) * .8));margin-bottom:-.6cqh;
-  mask-image:linear-gradient(0deg,transparent,#000 19%);
+#caption.in-world:is([data-presentation="field"],[data-presentation="encounter"]) .talk-portrait{
+  position:absolute;left:0;bottom:-2.2cqh;width:var(--speaker-width);height:auto;aspect-ratio:4/5;
+  object-fit:contain;object-position:center bottom;
+  filter:drop-shadow(0 6px 14px #040911a8);mask-image:linear-gradient(0deg,transparent,#000 15%);
 }
-#caption[data-presentation="encounter"] .dialogue-wrap{margin:0 auto 2.2cqh}
-#game:has(#caption[data-presentation="encounter"]:not([hidden])) #controls{opacity:.25}
+#caption.in-world:is([data-presentation="field"],[data-presentation="encounter"]) .hero-portrait canvas{
+  object-fit:contain;object-position:center bottom;
+}
+#caption.in-world:is([data-presentation="field"],[data-presentation="encounter"]) .talk-portrait:not(.speaking,:has(>.speaking)){
+  display:none;
+}
+#caption.in-world:is([data-presentation="field"],[data-presentation="encounter"]) .dialogue-wrap{
+  position:relative;display:grid;gap:4px;width:auto;max-width:570px;margin:0;
+  overflow-wrap:anywhere;background:linear-gradient(120deg,#283b45f2,#172739f7 79%);
+}
+#caption.in-world:is([data-presentation="field"],[data-presentation="encounter"]):has(>.talk-portrait.speaking:not(.absent),>.talk-portrait:not(.absent)>.speaking) .dialogue-wrap{
+  margin-left:calc(var(--speaker-width) * .82);
+}
+#caption.in-world[data-presentation="field"]:has(#captionReference:not([hidden])):has(>.talk-portrait.speaking) .dialogue-wrap{
+  margin-left:calc(var(--speaker-width) * .62);
+}
+#caption[data-presentation="field"] #captionAdvance{justify-self:end;min-height:37px;margin:0;padding-inline:10px}
+#game:has(#caption[data-presentation="encounter"]:not([hidden])) #controls{opacity:.7}
 
 #game.cinematic #caption[data-presentation="prologue"] .talk-portrait{display:none}
 
@@ -156,7 +184,8 @@
 @media(prefers-reduced-motion:no-preference){
   #panel.conversing .talker.npc-portrait.speaking,
   #panel.conversing .hero-portrait:has(> .speaking),
-  #caption:is([data-presentation="field"],[data-presentation="cinematic"]) .npc-portrait.speaking{
+  #caption:is([data-presentation="field"],[data-presentation="encounter"],[data-presentation="cinematic"])
+    :is(.npc-portrait.speaking,.hero-portrait:has(>.speaking)){
     transform-origin:50% 88%;
     animation:speaker-greeting 270ms ease-out both;
   }

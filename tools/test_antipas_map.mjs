@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {antipasExit,availableRooms,clearRoom,clearedTravel,discoverAntipas,newGame,normalizeState,startChurch,visitRoom} from '../journey.js';
 import {makeWorld} from '../world.js';
+import {antipasEvacuation,antipasEvacuationGoal} from '../pergamum-trial.js';
 
 function route(map,target){
   const rooms=new Map(map.rooms.map(room=>[room.id,room]));
@@ -59,6 +60,10 @@ for(let i=0;i<192;i++){
   assert.equal(arena.doors.length,1);
   assert.equal(exit.target,passage.host);
   assert(arena.findPath(arena.spawn.x,arena.spawn.z,exit.x-exit.dx,exit.z-exit.dz).length);
+  for(const side of [-1,1])for(let x=antipasEvacuation.start.x-1.90;x<=antipasEvacuation.exit.x;x+=.20){
+    assert(arena.canWalk(x,antipasEvacuation.start.z+side*.41,.24),'the evacuation lanes remain open in the rendered court');
+  }
+  assert(arena.canWalk(antipasEvacuation.exit.x,antipasEvacuation.exit.z,.55));
 
   assert(visitRoom(state,witness.id));
   assert.equal(state.run.phase,'combat');
@@ -67,8 +72,7 @@ for(let i=0;i<192;i++){
   assert(availableRooms(resumed).some(room=>room.kind==='antipasTrial'));
   assert.deepEqual(resumed.run.map.rooms.at(-1),witness);
 
-  assert(clearRoom(state,80));
-  state.pergamumWitnessWon=true;
+  assert(clearRoom(state,80,{rescuedGroups:antipasEvacuationGoal}));
   assert(normalizeState(snapshot(state)).run.map.antipas);
   assert.deepEqual(availableRooms(state).map(room=>room.id),[passage.host]);
   assert(!clearedTravel(state,15));

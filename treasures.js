@@ -1,10 +1,8 @@
-import {roomRandom} from './pilgrimage-economy.js';
-
-// Primordial chapters are collected once per save slot. Their bonuses are derived from the collection.
+// Readings are recorded once per save slot, including when loaded from an older journey.
 export const scriptureChapters={
-  matthew24:{name:'마태복음 24장',theme:'깨어 있으라',reference:'마 24:42–44',stat:'defense',bonus:.03,description:'피해 감소율 +3%p'},
-  matthew25:{name:'마태복음 25장',theme:'달란트 비유',reference:'마 25:14–30',stat:'attackBonus',bonus:2,description:'공격력 +2'},
-  deuteronomy28:{name:'신명기 28장',theme:'순종하여 받는 복',reference:'신 28:1–2',stat:'skillDamage',bonus:.05,description:'기술 피해 +5%'}
+  matthew24:{name:'마태복음 24장',theme:'깨어 있으라',reference:'마 24:42–44',reflection:'주님이 오실 때를 모르니 깨어 준비하라는 말씀입니다.',stat:'defense',bonus:.03,description:'피해 감소율 +3%p'},
+  matthew25:{name:'마태복음 25장',theme:'달란트 비유',reference:'마 25:14–30',reflection:'종들이 주인에게 맡은 것을 어떻게 사용했는지 돌아보는 비유입니다.',stat:'attackBonus',bonus:2,description:'공격력 +2'},
+  deuteronomy28:{name:'신명기 28장',theme:'순종하여 받는 복',reference:'신 28:1–2',reflection:'하나님의 말씀을 듣고 그 명령을 지켜 행하는 이에게 주신 약속입니다.',stat:'skillDamage',bonus:.05,description:'기술 피해 +5%'}
 };
 export function scriptureChapterIds(ids){
   return Array.isArray(ids)?[...new Set(ids.filter(id=>typeof id==='string'&&Object.hasOwn(scriptureChapters,id)))]:[];
@@ -17,14 +15,10 @@ export function scriptureBonuses(state){
   }
   return bonus;
 }
-export function claimScriptureChapter(state,room){
+export function claimScriptureChapter(state,id){
+  if(!Object.hasOwn(scriptureChapters,id))return null;
   const collected=scriptureChapterIds(state.scriptureChapters);
-  const remaining=Object.keys(scriptureChapters).filter(id=>!collected.includes(id));
-  if(!remaining.length)return null;
-  const stream=room.layoutSeed==null?'scripture chapter '+(state.run.church??'')+' '+(room.id??0):'scripture chapter';
-  const random=roomRandom(room.layoutSeed??state.run.map?.seed,stream);
-  if(random()>=.10)return null;
-  const id=remaining[Math.floor(random()*remaining.length)];
+  if(collected.includes(id))return null;
   state.scriptureChapters=[...collected,id];
   return scriptureChapters[id];
 }
@@ -83,10 +77,6 @@ export function claimRelicChest(run,room){
   const gold=40;
   run.gold=(run.gold||0)+gold;
   return {gold};
-}
-export function claimSealedChest(state,room){
-  const reward=claimRelicChest(state.run,room);
-  return reward?{...reward,chapter:claimScriptureChapter(state,room)}:null;
 }
 export const legends={
   mantle:['엘리야의 겉옷','둘째 고유기 시전 지점에 0.4초 뒤 반경 3.5m 추가 충격파.','왕하 2:13–14'],

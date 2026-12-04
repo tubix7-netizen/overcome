@@ -13,7 +13,7 @@ export const CAMPAIGN = {
   laodicea: area('라오디게아','계 3:14–22','라오디게아에 보낸 편지',scripture.laodiceaLetter,['미지근함의 그림자']),
   inner: area('나의 내면','엡 4:22–24','거울 앞의 성도',{text:'일곱 교회의 편지를 들은 성도 앞에 익숙한 걸음걸이와 무기를 든 그림자가 나타난다.'},['옛 사람'],'내면의 싸움'),
   babylon: area('바벨론','계 17–18장','바벨론의 문',{text:'황금빛 성의 장식이 떨어지고 그 안에 숨었던 세력들이 모습을 드러낸다.'},['큰 음녀','열 뿔','여덟째 왕'],'마지막 순례'),
-  spirit: area('영계','계 20–21장','마지막 문',{text:'성도는 무저갱을 지나 마지막 싸움으로 나아간다.'},['범죄한 네 천사','큰 붉은 용','옛 뱀'],'마지막 순례')
+  spirit: area('영계','계 9·12·20장 모티프','마지막 문',{text:'성도는 여섯째 나팔과 용의 이야기를 차례로 마주한다.'},['유브라데의 네 천사','큰 붉은 용','옛 뱀'],'마지막 순례')
 };
 export const CHURCH_IDS=Object.keys(CAMPAIGN).slice(0,7);
 export const FINAL_IDS=['inner','babylon','spirit'];
@@ -28,15 +28,30 @@ const builds={
 export const pilgrimBuild=gender=>builds[gender]||builds.neutral;
 export const DIFFICULTIES=['normal','hard','truth'];
 const gift=(id,label,description)=>({id,label,description});
-const blessing=(id,label,description)=>({...gift(id,label,description),rar:'epic'});
+const blessing=(id,label,reference,description,effect)=>({...gift(id,label,description),reference,effect,rar:'epic'});
 export const PROMISES={
- ephesus:[blessing('fruit','생명나무 과실','최대 생명이 10 증가합니다.')],
- smyrna:[blessing('crown','생명의 면류관','최대 생명이 15 증가합니다.'),blessing('second_life','둘째 사망을 이기는 복','최대 생명이 12 증가합니다.')],
- pergamum:[blessing('manna','감추었던 만나','전투방을 정화하면 생명을 3 회복합니다.'),blessing('white_stone','흰 돌','흰 말의 활이 진화합니다.')],
- thyatira:[blessing('iron_rod','철장','붉은 말의 큰 칼이 진화합니다.'),blessing('morning_star','새벽 별','검은 말의 저울이 진화합니다.')],
- sardis:[blessing('white_robe','흰 옷','최대 생명이 12 증가합니다.'),blessing('life_book','생명책 녹명','청황색 말의 완드가 진화합니다.')],
- philadelphia:[blessing('pillar','성전의 기둥','최대 생명이 18 증가합니다.'),blessing('seal','하나님의 인','공격력이 3 증가합니다.')],
- laodicea:[blessing('throne','보좌에 함께 앉음','공격력이 5 증가합니다.')],
+ ephesus:[blessing('fruit','생명나무 과실','계 2:7','하나님의 낙원에 있는 생명나무 열매를 주시겠다는 약속입니다.','최대 생명 +10')],
+ smyrna:[
+  blessing('crown','생명의 면류관','계 2:10','죽도록 충성하라는 말씀과 함께 주신 약속입니다.','최대 생명 +15'),
+  blessing('second_life','둘째 사망의 해를 면함','계 2:11','이기는 자가 둘째 사망의 해를 입지 않으리라는 약속입니다.','최대 생명 +12')
+ ],
+ pergamum:[
+  blessing('manna','감추었던 만나','계 2:17','이기는 자에게 감추었던 만나를 주시겠다는 약속입니다.','전투방 정화 시 생명 +3'),
+  blessing('white_stone','흰 돌','계 2:17','받는 이만 아는 새 이름이 적힌 흰 돌을 주시겠다는 약속입니다.','흰 말의 활 진화')
+ ],
+ thyatira:[
+  blessing('iron_rod','철장','계 2:26–27','끝까지 예수님의 일을 지키는 이에게 만국을 다스리는 권세를 주시겠다는 약속입니다.','붉은 말의 큰 칼 진화'),
+  blessing('morning_star','새벽 별','계 2:28','이기는 자에게 새벽 별을 주시겠다는 약속입니다.','검은 말의 저울 진화')
+ ],
+ sardis:[
+  blessing('white_robe','흰 옷','계 3:5','이기는 자에게 흰 옷을 입히시겠다는 약속입니다.','최대 생명 +12'),
+  blessing('life_book','생명책 녹명','계 3:5','예수님이 그 이름을 생명책에서 지우지 않고 아버지와 천사들 앞에서 시인하시겠다는 약속입니다.','재앙의 완드 진화')
+ ],
+ philadelphia:[
+  blessing('pillar','성전의 기둥','계 3:12','이기는 자를 하나님의 성전 기둥이 되게 하시겠다는 약속입니다.','최대 생명 +18'),
+  blessing('seal','세 이름을 기록하는 복','계 3:12','하나님의 이름과 새 예루살렘의 이름과 예수님의 새 이름을 이기는 자 위에 기록하시겠다는 약속입니다.','공격력 +3')
+ ],
+ laodicea:[blessing('throne','보좌에 함께 앉음','계 3:21','예수님이 이기는 자를 자기 보좌에 함께 앉게 하시겠다는 약속입니다.','공격력 +5')],
  inner:[gift('new_person','새 사람','최대 생명이 15 증가합니다.')],
  babylon:[gift('fall_of_babylon','무너진 성의 증표','영계로 가는 길이 열립니다.')],
  spirit:[gift('last_victory','승리의 기록','마지막 싸움의 결말을 봅니다.')]

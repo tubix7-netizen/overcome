@@ -50,7 +50,7 @@ export function showClassSelection(root,options,onConfirm,{refundCount=0}={}){
     });
     powers.replaceChildren(...skillNodes);
     evolution.hidden=!option.description;
-    evolution.replaceChildren(element('strong','',option.evolved?'선택 즉시 진화':(option.blessing||'복')+' 획득 시 진화'),
+    evolution.replaceChildren(element('strong','',option.evolved?'선택 즉시 진화':(option.training||'순례')+' 보상으로 진화'),
       element('span','',option.description));
     confirm.textContent=horseNames[option.weapon]+' 선택';
     confirm.disabled=false;
@@ -177,8 +177,8 @@ export function showChronicle(root,{churches,difficulty,blessings,chapters,final
     if(!items.length)list.append(element('li','empty','아직 없음'));
     collection.append(list);
   }
-  section('에픽 · 교회의 복 '+blessings.length+' / 12',blessings,gift=>gift.label+' · '+gift.description,'epic');
-  section('태초 말씀',chapters,chapter=>[chapter.name,chapter.theme,chapter.reference,chapter.description].join(' · '),'primordial');
+  section('교회의 복 '+blessings.length+' / 12',blessings,gift=>gift.label+' · '+gift.reference,'epic');
+  section('말씀 기록',chapters,chapter=>[chapter.name,chapter.theme,chapter.reference].join(' · '),'primordial');
   section('현재 유물',relics,name=>name);
   if(finalRewards.length)section('마지막 순례의 보상',finalRewards,gift=>gift.label);
   book.append(route,collection);root.append(book);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {antipasComplete} from '../antipas-record.js';
 import {newGame,newRun,startChurch,discoverAntipas,visitRoom,clearRoom,abandonChurch,die,saveSlot,loadSlot} from '../journey.js';
 import {inventoryItems} from '../equipment.js';
+import {antipasEvacuationGoal} from '../pergamum-trial.js';
 
 function reachEntrance(state){
   assert(startChurch(state,'pergamum',()=>.34));
@@ -21,11 +22,14 @@ const interrupted=loadSlot(1);
 assert(!antipasComplete(interrupted));
 assert.equal(interrupted.run.map.current,host);
 assert(visitRoom(interrupted,trial.id));
-assert(clearRoom(interrupted,27));
+assert.equal(clearRoom(interrupted,27),false);
+assert.equal(clearRoom(interrupted,27,{rescuedGroups:antipasEvacuationGoal-1}),false);
+assert(!antipasComplete(interrupted));
+assert(clearRoom(interrupted,27,{rescuedGroups:antipasEvacuationGoal}));
 const gifts=inventoryItems(interrupted).filter(item=>item.rar==='legend');
 assert.equal(gifts.length,1);
 assert(gifts[0].legend);
-assert.equal(clearRoom(interrupted,27),false);
+assert.equal(clearRoom(interrupted,27,{rescuedGroups:antipasEvacuationGoal}),false);
 saveSlot(1,interrupted);
 const won=loadSlot(1);
 assert(antipasComplete(won));

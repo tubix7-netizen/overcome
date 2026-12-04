@@ -1,5 +1,5 @@
 import {pilgrimBuild} from './campaign.js';
-import {legends,relics,drawRelic,stockRelicChest,claimRelicChest,claimScriptureChapter,scriptureBonuses} from './treasures.js';
+import {legends,relics,drawRelic,stockRelicChest,claimRelicChest,scriptureBonuses} from './treasures.js';
 import {grantPotion,potions} from './potions.js';
 import {equipmentLore,familyLore,setLore,sourceNote,supplyLore,trophyFromName,trophyLore} from './item-lore.js';
 import {roomRandom} from './pilgrimage-economy.js';
@@ -453,7 +453,7 @@ export function claimTreasureRoom(state,room){
   run.gold+=gold;
   room.offeringAvailable=false;
   room.gearClaimed=true;
-  return {item:claimFieldGear(state,gear),relic:relic?.id,gold:gold+(relic?.gold||0),chapter:claimScriptureChapter(state,room)};
+  return {item:claimFieldGear(state,gear),relic:relic?.id,gold:gold+(relic?.gold||0)};
 }
 
 // Event gear reaches the same inventory/drop pipeline as combat gear.

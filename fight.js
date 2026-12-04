@@ -9,7 +9,7 @@ import {potions} from './potions.js';
 import {combatLoadout,horseLoadout,maxMana,mountDuration,skillCost} from './combat-builds.js';
 import {majorGraceRank,graceLink} from './major-graces.js';
 import {fieldEnemies,fieldWaves} from './field-enemies.js';
-import {antipasTrialStages,antipasWaveMessage} from './pergamum-trial.js';
+import {antipasEvacuation,antipasEvacuationGoal,antipasTrialStages,antipasWaveMessage,createAntipasRescue} from './pergamum-trial.js';
 
 // Movement, melee arcs, projectile collisions and enemy navigation all use world X/Z.
 const TAU = Math.PI * 2;
@@ -104,6 +104,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   clearedChurches=[],wrath=false,onEncounter,onWin,onLose,onHit,onKill,onRevive,onCue}) {
   const area=region||church;
   const trial=kind==='antipasTrial';
+  const rescue=trial?createAntipasRescue(room):null;
   const regional=trial?antipasTrialStages.map(stage=>stage.foes):fieldWaves(room,area,kind,rank,difficulty,wrath);
   const usualWaves=regional||wavesFor(kind,area,rank,difficulty);
   const fifthBoss=kind==='boss'&&!training&&!room.cleared&&isFifthChurch(area,clearedChurches);
@@ -773,6 +774,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const magnitude=Math.hypot(dx,dz), running=heldRun!==null&&time-heldRun>.13;
     const ridingSpeed=hero.mounted?1.28+saddleRank()*.03:1;
     const drawing=chargeStart!==null&&time-chargeStart>.12;
+    let groundSpeed=0;
     if(dashLeft>0){
       const step=Math.min(dt,dashLeft);
       const speed=15.3*(hero.mounted?1.12+saddleRank()*.03:1);
@@ -798,11 +800,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       velocityZ += (dz * speed - velocityZ) * response;
       const walkSpeed = Math.hypot(velocityX, velocityZ);
       if(walkSpeed > .035) {
+        const {x,z}=hero;
         const moved=shift(hero,velocityX*dt,velocityZ*dt,.35);
+        groundSpeed=Math.hypot(hero.x-x,hero.z-z)/dt;
         const turn=delta(Math.atan2(velocityX,velocityZ),hero.angle);
         hero.turn+=(clamp(turn*.68,-1,1)-hero.turn)*(1-Math.exp(-13*dt));
         if(!attackMotion||hero.attackStage==='recover')hero.angle+=turn*(1-Math.exp(-22*dt));
-        hero.phase = (hero.phase + dt * walkSpeed * (hero.mounted?.29:.475)) % 1;
         if(moved&&hero.mounted&&time>=hoofReady){
           const behind={x:hero.x-Math.sin(hero.angle)*.55,z:hero.z-Math.cos(hero.angle)*.55};
           effect('hooves',behind.x,behind.z,.53,.32,saddleRank()?GOLD:'#caa28a',{angle:hero.angle});
@@ -817,6 +820,13 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(magnitude<.025)hero.turn*=Math.exp(-dt*12);
     hero.move = dashLeft > 0 ? 1 : clamp(Math.hypot(velocityX,velocityZ) / 4.4, 0, 1);
     hero.sprint=running&&magnitude>.10;
+    // Feet follow distance actually covered. Steering still responds when the
+    // hero meets a wall, while the stride settles instead of walking in place.
+    const blend=1-Math.exp(-18*dt);
+    hero.gaitMove=(hero.gaitMove??0)+ (clamp(groundSpeed/4.4,0,1)-(hero.gaitMove??0))*blend;
+    hero.sprintBlend=(hero.sprintBlend??0)+ (Number(hero.sprint)-(hero.sprintBlend??0))*blend;
+    const cadence=hero.mounted?.29:.42-.065*hero.sprintBlend;
+    hero.phase=(hero.phase+dt*groundSpeed*cadence)%1;
     hero.hit=hitLeft/.24;hero.dash=dashLeft/.18;
     hero.charge=clamp(chargeProgress(),0,1);
     const stage=chargeLevel();
@@ -1437,6 +1447,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const engagementBand = (a,b) => approachDistance(a)-approachDistance(b);
     const points = [...supplied.sort(engagementBand), ...fallback.sort(engagementBand)];
     const selected=[];
+    const rescueGuard=rescue&&antipasTrialStages[wave].evacuees?{x:-1.35,z:antipasEvacuation.start.z+.18}:null;
     bossMax=0;bossName='';
     for(const role of waves[wave]){
       if(enemies.length>=18)break;
@@ -1446,7 +1457,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const profile=fieldEnemies[role];
       if(profile)options.sort((a,b)=>Math.abs(dist(a,hero)-(profile.ranged?8.2:5.1))-Math.abs(dist(b,hero)-(profile.ranged?8.2:5.1)));
       const canSpawn=v=>dist(hero,v)>2&&selected.every(prev=>dist(v,prev)>1.5);
-      let p=role==='opening_archer'?options.find(v=>canSpawn(v)&&freeLine(v,hero,clearance)):undefined;
+      let p=!selected.length&&rescueGuard&&canSpawn(rescueGuard)&&walkable(rescueGuard.x,rescueGuard.z,clearance)?rescueGuard:undefined;
+      if(role==='opening_archer')p=options.find(v=>canSpawn(v)&&freeLine(v,hero,clearance));
       p??=options.find(canSpawn);
       if((role==='serpent'||role==='sin')&&wave>0 && walkable(lastDeath.x,lastDeath.z,.5))p=lastDeath;
       if(role==='false_sin')p=incarnationPoint;
@@ -1491,9 +1503,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(trial){
       const message=antipasWaveMessage(wave);
       if(message.antipasJoined)joinAntipas();
+      rescue.release(wave);
       onEncounter?.(message);
     }
     const bosses=enemies.filter(e=>e.boss);
+    if(wave>0&&kind==='boss'&&(area==='babylon'||area==='spirit')&&bosses.length)onEncounter?.({stageBoss:bosses[0].role});
     if(bosses.length){
       bossName=bosses[0].falseIncarnation?falseIncarnationScene.speaker:bosses[0].variantName||trialNames[area]||[...new Set(bosses.map(e=>names[e.role]))].join(' · ');
       bossMax=bosses.reduce((n,e)=>n+e.maxHp,0);
@@ -2142,6 +2156,14 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(reprisalQueued){reprisalQueued=false;releaseReprisal()}
     if(reprisalBeat&&time>=reprisalBeat.at){reprisalVolley(reprisalBeat.angle,true);reprisalBeat=null}
     for(let i=enemies.length-1;i>=0;i--)if(enemies[i].hp<=0)enemies.splice(i,1);
+    if(rescue&&locked){
+      const before=rescue.rescuedGroups;
+      rescue.step(dt,enemies);
+      if(rescue.rescuedGroups>before){
+        ring(antipasEvacuation.exit,1.5,TEAL,.72);
+        for(let count=before+1;count<=rescue.rescuedGroups;count++)onEncounter?.({rescueProgress:true,rescuedGroups:count});
+      }
+    }
     for(let i=fallen.length-1;i>=0;i--){
       const e=fallen[i],age=time-e.deadAt;
       if(!e.pitFall&&age<.25){
@@ -2168,8 +2190,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }
       else{
         if(finishIn===null){finishIn=.39;shots.length=0}
-        finishIn-=dt;
-        if(finishIn<=0){locked=false;finishIn=null;onWin?.({hp:hero.hp,training,at:{...lastDeath},skills:[...skillMarks],summons:summonCount})}
+        if(!rescue||rescue.rescuedGroups===antipasEvacuationGoal){
+          finishIn-=dt;
+          if(finishIn<=0){locked=false;finishIn=null;onWin?.({hp:hero.hp,training,at:{...lastDeath},skills:[...skillMarks],summons:summonCount,
+            ...(rescue?{rescuedGroups:rescue.rescuedGroups}:{})})}
+        }
       }
     }
   }
@@ -2231,7 +2256,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         ring(hero,1.6,'#a7c2ff',.65);
       }else if(legendary('balm'))guard=Math.max(guard,1);
     },
-    cancelInput(){queuedSkill=null;dx=dz=velocityX=velocityZ=0;heldRun=chargeStart=buffer=null;hero.move=hero.charge=0},
+    cancelInput(){queuedSkill=null;dx=dz=velocityX=velocityZ=0;heldRun=chargeStart=buffer=null;hero.move=hero.charge=hero.sprintBlend=0;delete hero.gaitMove},
     useSkill(index){
       if(dead||(index!==0&&index!==1)||!canUseArt(index)||skillReady[index]-time>.30||
         (hero.skillPose===index+1&&attackMotion?.resolve)||availableMana()<skillCost(hero,index))return false;
@@ -2239,7 +2264,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       return true;
     },
     get elapsed(){return time},
-    get actors(){return [hero,...enemies,...fallen.filter(e=>e.hp<=0&&!enemies.includes(e)),...allies,...(antipas?[antipas]:[])]},
+    get actors(){return [hero,...enemies,...fallen.filter(e=>e.hp<=0&&!enemies.includes(e)),...allies,...(antipas?[antipas]:[]),...(rescue?.actors||[])]},
     get fx(){
       return [...warnings(),...mechanics.fx,...effects,...shots.map(p=>({shot:true,id:p.id,type:p.type,x:p.x,z:p.z,toX:p.x,toZ:p.z,angle:p.angle,
         water:p.water,evolved:p.evolved,needle:p.needle,fragment:p.fragment,weapon:p.weapon,charge:p.charge,radius:p.radius,progress:.5,color:p.color,weight:p.weight,side:p.side}))];
@@ -2255,7 +2280,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(locked&&armedLink?.until>time)linkHint=armedLink.link.name+' · '+armedLink.link.next+' '+Math.ceil(armedLink.until-time)+'초';
       else if(locked&&discipline&&comboUntil>time)linkHint=discipline.name+' · 공격 고유기 '+Math.ceil(comboUntil-time)+'초';
       return {linkHint,bossTell:tell?bossTell(tell):'',stage:boss?.stage||1,poise:Math.floor(boss?.poise||0),lamp:!!sanctuary,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,
-      antipasJoined:!!antipas,companionName:antipas?.name||'',waves:waves.length,skillCooldowns:skillReady.map((ready,i)=>Math.max(0,ready-time,(hero.skillPose===i+1&&attackMotion?.resolve)?.12:0)),dashCharges,charge:chargeLevel(),
+      antipasJoined:!!antipas,companionName:antipas?.name||'',rescuedGroups:rescue?.rescuedGroups||0,rescueBlocked:rescue?.blocked||false,
+      waves:waves.length,skillCooldowns:skillReady.map((ready,i)=>Math.max(0,ready-time,(hero.skillPose===i+1&&attackMotion?.resolve)?.12:0)),dashCharges,charge:chargeLevel(),
       mana:availableMana(),maxMana:maxMana(hero),mountUnlocked:hasMount(),mountCharge:hero.mountCharge,mountTime:hero.mountTime,mountDuration:mountDuration(hero),
       skillCosts:loadout.skillCosts,skillNames:loadout.artNames,skillDescriptions:loadout.artDescriptions,mountName:loadout.mountName,mountDescription:loadout.mountDescription,
       potionWard:Math.max(0,hero.potionWardUntil-time),utilityTime:Math.max(0,(hero.utility?.until||0)-time),counterPending:enemies.some(e=>e.hp>0&&e.heldDamage>0),exposed:enemies.some(e=>e.hp>0&&e.exposedUntil>time),bossName:boss?bossName:'',bossHp:enemies.reduce((v,e)=>v+(e.boss?Math.max(0,e.hp):0),0),bossMax:boss?bossMax:0}},

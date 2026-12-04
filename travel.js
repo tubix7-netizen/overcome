@@ -104,7 +104,7 @@ export function travelMap(campaign,stops,enter,cleared,wrath){
       const line=element('li','');
       const icon=element('span','atlas-gift-icon',gift.owned?'✓':'◇');
       icon.setAttribute('aria-hidden','true');line.dataset.owned=String(gift.owned);line.dataset.rarity=gift.rar;
-      const reward=['에픽',gift.label,gift.description,gift.owned?'획득':''].filter(Boolean).join(' · ');
+      const reward=[gift.label,gift.reference,gift.owned?'기록 완료':''].filter(Boolean).join(' · ');
       line.append(icon,element('span','',reward));
       return line;
     }));

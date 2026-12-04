@@ -156,8 +156,10 @@
 .chronicle-itinerary .cleared small{color:#c4e4ad}
 .chronicle-entries{display:flex;flex-wrap:wrap;gap:4px}
 .chronicle-entries li{padding:2px 6px;border:1px solid #be937047;border-radius:3px;background:#302329a3}
-@media(max-aspect-ratio:1/1){
+@container(max-width:429px){
   #panel[data-tone="difficulty"] #panelActions{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-aspect-ratio:1/1){
   .upgrade-altar,.chronicle-book{grid-template-columns:minmax(0,1fr)}
   .altar-stone{aspect-ratio:1.35}
 }

@@ -214,6 +214,7 @@ const cast = {
   '열 뿔의 왕': {role:'ten_kings', tone:'#bf9a69', illustration:'kings'},
   '여덟째 왕': {role:'eighth_king', tone:'#d0846f', illustration:'eighth'},
   '범죄한 네 천사': {role:'fallen_angel', tone:'#7a8ab8', illustration:'angels'},
+  '유브라데의 네 천사': {role:'fallen_angel', tone:'#7a8ab8', illustration:'angels'},
   '범죄한 천사': {role:'fallen_angel', tone:'#7a8ab8', illustration:'angels'},
   '큰 붉은 용': {role:'dragon', tone:'#d66857', illustration:'dragon'},
   '옛 뱀': {role:'serpent', tone:'#79a695', illustration:'serpent'},

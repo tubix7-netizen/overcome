@@ -32,6 +32,7 @@ const isFire = f => /^#ff9/i.test(f.color || '') || /^#ff[89a]/i.test(f.color ||
 
 const memory = new WeakMap();
 const trails = new Map();
+const bladePoses = [];
 const hero$ = {tier:0, stage:null, aegis:false, pose:0, anchor:{x:0, y:1, z:0, strength:16}};
 let last = null, flash = [0, 0, 0, 0];
 let budget = 1, impacts = 0;
@@ -39,8 +40,28 @@ let budget = 1, impacts = 0;
 export function screenFlash() { return flash; }
 // A new room starts with no lingering sparks, trails or flash.
 export function resetFx() {
-  clearParticles(); trails.clear(); last = null; flash = [0, 0, 0, 0];
+  clearParticles(); trails.clear(); bladePoses.length=0; last = null; flash = [0, 0, 0, 0];
   hero$.tier = 0; hero$.stage = null; hero$.aegis = false; hero$.pose = 0;
+}
+function primaryBlade(f){
+  return f.side==='hero'&&f.blade&&!f.skill&&(f.weapon==='sword'||f.weapon==='greatsword');
+}
+
+export function captureBladePose(g,hero,guardY,tipY,tipZ){
+  const stage=hero.attackStage;
+  if(last===null||stage!=='gather'&&stage!=='strike'&&(stage!=='recover'||hero.attackPhase>.21))return;
+  let previous=bladePoses.at(-1);
+  // A fresh windup needs only its last pose. Never join two different swings.
+  if(stage==='gather'||previous&&(last-previous.time>.11||hero.attackProgress<previous.progress)){
+    bladePoses.length=0;
+    previous=null;
+  }
+  const guard=g.worldPoint(0,guardY,0),tip=g.worldPoint(0,tipY,tipZ);
+  const axis=tip.map((v,i)=>v-guard[i]);
+  const pose={guard,axis,length:Math.hypot(...axis),time:last,progress:hero.attackProgress};
+  if(last===previous?.time)bladePoses[bladePoses.length-1]=pose;
+  else bladePoses.push(pose);
+  if(bladePoses.length>8)bladePoses.shift();
 }
 function flashScreen(hex, amount) {
   const c = hexColor(hex), a = Math.min(.32, amount);
@@ -182,7 +203,7 @@ function begin(f) {
       break;
     }
     case 'slash': {
-      if (enemy) break;
+      if (enemy || primaryBlade(f)) break;
       const spin = (f.sweep || 0) >= 6;
       if (spin) {
         ringWave(x, z, .6, r*2.15, floor, .29, .76);
@@ -318,6 +339,7 @@ function frame(f, st, dt) {
       break;
     }
     case 'slash': {
+      if (primaryBlade(f)) break;
       const q = strokeShape(f);
       if (q.head <= q.tail || q.p > .78) break;
       const spin = (f.sweep || 0) >= 6, at = slashPoint(f, q, q.head, q.reach);
@@ -587,7 +609,7 @@ function drawFoes(sb, actors, t, inView) {
 export function stepFx(fx, time, hero, actors = [], quality = 1) {
   budget = quality; impacts = 0;
   if (last === null || time < last - 1e-6 || time - last > 2) {
-    clearParticles(); trails.clear(); last = time;
+    clearParticles(); trails.clear(); bladePoses.length=0; last = time;
     hero$.tier = 0; hero$.stage = null; hero$.aegis = false; hero$.pose = 0;
   }
   const dt = Math.min(.1, Math.max(0, time - last)); last = time;
@@ -627,6 +649,46 @@ function slashPoint(f, q, u, radius, dy = 0) {
     q.height + .76*u + (strong ? 1.26 : .16)*Math.sin(u*Math.PI) + (f.combo === 3 ? .92*u*u : 0);
   const scale = q.hero ? (f.modelScale || 1) : 1;
   return point(f.x, (rise + dy)*scale + (spin && f.mounted ? .9 : 0), f.z, radius, origin + q.direction*q.sweep*u);
+}
+function swordRibbon(sb,f,pal){
+  const age=f.progress*f.duration;
+  const start=last-age;
+  const force=clamp(f.charge/3);
+  const life=.19+force*.050+(f.weapon==='greatsword'?.031:0);
+  const opacity=clamp((life-age)/.126)**1.16;
+  if(opacity<.016)return;
+  const poses=bladePoses.filter(pose=>pose.time>=start-.047);
+  if(!poses.length)return;
+  const outer=[],inner=[],bright=[],warm=[];
+  const count=poses.length;
+  for(let i=0;i<count;i++){
+    const a=poses[i],b=poses[i+1]||a;
+    // Interpolating blade directions at constant length prevents a fast turn
+    // from cutting a straight corner between recorded poses.
+    const steps=i===count-1?1:b.time-a.time>.026?3:2;
+    for(let j=0;j<steps;j++){
+      const u=j/steps, t=count===1?1:(i+u)/(count-1);
+      const guard=a.guard.map((v,k)=>v+(b.guard[k]-v)*u);
+      const dir=a.axis.map((v,k)=>v+(b.axis[k]-v)*u);
+      const length=a.length+(b.length-a.length)*u;
+      const scale=length/Math.max(.001,Math.hypot(...dir));
+      const reach=(1+.10*force+.04*Boolean(f.dash))*scale;
+      const base=.30*(1-t)**2*scale;
+      outer.push(guard.map((v,k)=>v+dir[k]*reach));
+      inner.push(guard.map((v,k)=>v+dir[k]*base));
+      const light=opacity*(.79+.27*force+.15*Boolean(f.dash))*t**.80;
+      bright.push(lit(pal[3],light));
+      warm.push(lit(pal[2],light*.92));
+    }
+  }
+  if(count>1)sb.band(outer,inner,bright,'slash',warm);
+  // A short, soft leading stroke makes the edge readable all the way to the guard.
+  if(age<.082){
+    const {guard,axis,length}=poses[count-1];
+    sb.axial(guard[0]+axis[0]*.5,guard[1]+axis[1]*.5+.018,guard[2]+axis[2]*.5,
+      axis[0],axis[1],axis[2],length*.52,.052+.031*force,'trail',
+      lit(pal[4],opacity*(.38+.18*force)),lit(pal[3],opacity*.24));
+  }
 }
 function slashBand(sb, f) {
   const q = strokeShape(f), pal = lightPalette(f);
@@ -821,7 +883,10 @@ function drawOne(sb, f, t) {
       sb.billboard(x,.91,z,1.32+.52*strength,'glow',lit(tint[2],.38*fade));
       break;
     }
-    case 'slash': slashBand(sb, f); break;
+    case 'slash':
+      if(primaryBlade(f))swordRibbon(sb,f,pal);
+      else slashBand(sb, f);
+      break;
     case 'shock': if(f.trail==='rift')dashLightning(sb,f);else lightning(sb,f,t);break;
     case 'starfall': {
       const remaining = strikePhase(f, .73), after = Math.max(0, -remaining);

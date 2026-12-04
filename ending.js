@@ -1,4 +1,4 @@
-// Two playable-story epilogues. All scenery shares the game's lighting and camera.
+// The concluding vision is shared by every difficulty.
 import {drawModel} from './models.js';
 import {scripture} from './scripture.js';
 
@@ -32,23 +32,15 @@ function city(g){
   }
   g.box(0,.14,3,10,.35,1.55,'#e9d8a6');
 }
-function page(g,x,y,z,s,t){
-  g.push();g.translate(x,y,z);g.scale(s,s,s);
-  for(const hand of [-1,1]){
-    g.push();g.rotateZ(-hand*.14);g.box(hand*.66,0,0,1.32,.12,1.65,'#937245');g.box(hand*.64,.09,0,1.25,.08,1.55,'#fff0cb');
-    for(let i=0;i<6;i++)g.box(hand*.65,.139,-.52+i*.21,.70+(i%2)*.2,.013,.025,i===4&&t>2?'#d39138':'#a5997c');g.pop();
-  }g.pop();
-}
 export const endingLength=18;
-export function renderEnding(gl,t,truth){
-  const cityShot=truth&&t>=6;
-  const local=cityShot?t-6:t;
+export function renderEnding(gl,t,pilgrim){
+  const cityShot=t>=9;
+  const local=cityShot?t-9:t;
   const cam=cityShot?{x:0,z:4-local*.34,y:2.2,size:local<6?4.2+local*.65:8+(local-6)*.75,direction:[.53,.59,1]}:
     {x:0,z:0,y:-.3,size:6.5+bounded(t/14)*5,direction:[.5-t*.013,.84,1]};
   gl.render(cam,'ending-'+cityShot,cityShot?city:chasm,g=>{
     if(cityShot){
-      drawModel(g,{role:'hero',weapon:'sword',angle:Math.PI,x:-.77,z:3.2,move:0,phase:t*.1},t);
-      page(g,.6,1.17,2.6,.85,local);
+      drawModel(g,{...pilgrim,role:'hero',angle:Math.PI,x:-.77,z:3.2,move:0,phase:t*.1},t);
       for(let i=0;i<25;i++){const a=i*2.4+t*.17;g.ball(Math.sin(a)*(1.8+i%6),.8+(i*.37+t*.27)%4.8,Math.cos(a)*(2+i%5),.035,.064,.035,'#fff1b2');}
     }else{
       const sink=bounded(t/6)*2.5;
@@ -64,10 +56,9 @@ export function renderEnding(gl,t,truth){
     }
   });
   if(!cityShot){
-    if(truth)return {speaker:'마지막 심판',...scripture.finalJudgment};
-    if(t<8)return {speaker:'무저갱',...scripture.serpentBound};
-    return {speaker:'무저갱',text:'곡과 마곡이 남아 있습니다. 성도는 등불을 다시 듭니다.'};
+    if(t<6)return {speaker:'무저갱',...scripture.serpentBound};
+    return {speaker:'마지막 심판',reference:'계 20:7–15',text:'천 년 뒤 풀려난 옛 뱀은 곡과 마곡을 모읍니다. 그 일이 지난 뒤 마지막 심판이 이어집니다.'};
   }
-  if(local<6)return {speaker:'새 하늘과 새 땅',...scripture.waterOfLife};
-  return {speaker:'생명책',text:'펼쳐진 생명책에, 이름 없던 성도의 이름이 있습니다.'};
+  if(local<5)return {speaker:'새 하늘과 새 땅',...scripture.waterOfLife};
+  return {speaker:'순례자의 기록',text:'성도는 마을로 돌아가 보고 들은 일을 사람들과 나누었습니다.'};
 }
