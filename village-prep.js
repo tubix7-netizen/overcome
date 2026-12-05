@@ -82,7 +82,9 @@ function bottle(g,x,z,color,h){
 
 function supplyBench(g){
   slab(g,.055,2.56,.115,1.37);
+  g.markCombatOccluder?.(true);
   awning(g,2.63,['#63837c','#b4a079','#63837c'],2.40);
+  g.markCombatOccluder?.(false);
   g.box(0,1.48,-.526,2.08,.07,.31,cedar);
   g.beam(-1.04,1.58,-.40,1.04,1.58,-.40,.016,cedar);
   g.box(-.88,.36,-.32,.37,.39,.47,'#ae815d');

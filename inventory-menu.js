@@ -1,7 +1,7 @@
 import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,upgradePreview} from './equipment.js';
 import {gearFamilies,familyStatus,familyFullPieces,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {artEffect,artName,artNames,artReference,artUnlocked,nextArtUnlock,weaponAspects,weaponDeck} from './arts.js';
-import {buildChoices,buildTechniques,buildTraining,learnedSteps,recommendedBuild} from './build-guide.js';
+import {buildChoices,buildFormConditions,buildTechniques,buildTraining,equippedBuildTechniques,learnedSteps,recommendedBuild} from './build-guide.js';
 import {chargeDescription,combatLoadout,horseLoadout,maxMana,skillCost} from './combat-builds.js';
 import {weaponLabels} from './campaign.js';
 import {legends,relics} from './treasures.js';
@@ -313,27 +313,70 @@ function openingArtHint(run,slot=artUnlocked(run,0)?1:0){
   return slot===0?'첫 전투방 정화 후 선택':'두 번째 교회 입장 때 두 가지 중 하나 선택';
 }
 
+function buildPairCards(run,pair,openTechnique,heading){
+  const parts=node('div','build-pair');
+  parts.setAttribute('role','group');parts.setAttribute('aria-label',heading);
+  for(const {slot,choice,status,form} of pair){
+    const name=artName(run,slot,choice),label=techniqueStatusLabel[status],title=form?.name||name;
+    const pick=button('build-pair-choice','',()=>openTechnique(slot,choice.id));
+    pick.dataset.slot=String(slot);pick.dataset.status=status;pick.dataset.technique=choice.id;
+    pick.setAttribute('aria-label',`${title} · ${form?name+' · ':''}${label} · 기술 살펴보기`);
+    const text=node('span','build-pair-name');
+    text.append(node('strong','',title),node('small','',form?name+' · '+label:label));
+    pick.append(skillArt(run.weapon,slot,run,choice),text);parts.append(pick);
+  }
+  return parts;
+}
+
+function formConditions(conditions){
+  const panel=node('section','form-conditions');
+  panel.append(node('h3','','연계 조건'));
+  const list=node('div','form-condition-list');
+  for(const {slot,form,label,text} of conditions){
+    const item=node('div','form-condition');
+    item.dataset.slot=String(slot);
+    const heading=node('div','form-condition-heading');
+    heading.append(node('strong','',form.name),node('small','',label));
+    item.append(heading,node('p','',text));list.append(item);
+  }
+  panel.append(list);
+  return panel;
+}
+
 function buildReference(run,gear,selection,openTechnique){
   const options=buildChoices(run),recommended=recommendedBuild(run,gear.familyCounts);
+  const equipped=equippedBuildTechniques(run),conditions=buildFormConditions(run,equipped);
+  const active=conditions.length?{id:'equipped-forms',name:'장착 연계'}:null;
+  const routes=active?[active,...options]:options;
   const cards=new Map(weaponDeck(run,true).map(card=>[card.path,card]));
   const names=artNames(run.weapon,run.evolved);
   const layout=node('div','build-overview'),choices=node('div','build-choices'),detail=node('section','kit-section build-route');
+  choices.toggleAttribute('data-equipped-route',!!active);
   choices.setAttribute('role','group');choices.setAttribute('aria-label',weaponLabels[run.weapon]+' 추천 빌드');
-  const pickers=options.map(build=>{
+  const pickers=routes.map(build=>{
     const pick=button('build-choice','',()=>showRoute(build));
     pick.dataset.build=build.id;
     pick.title=build.focus;
-    const pair=buildTechniques(run,build);
-    pick.append(node('strong','',build.name),node('span','',build.focus),
-      node('small','',pair.length?`연계 기술 ${pair.filter(item=>item.status==='equipped').length}/${pair.length} 장착`:
+    pick.append(node('strong','',build.name));
+    if(build!==active){
+      const pair=buildTechniques(run,build);
+      pick.append(node('span','',build.focus),node('small','',pair.length?
+        `연계 기술 ${pair.filter(item=>item.status==='equipped').length}/${pair.length} 장착`:
         `추천 수련 ${learnedSteps(run,build)}/${build.paths.length}`));
+    }
     choices.append(pick);
     return pick;
   });
   function showRoute(build){
     selection.route=build.id;
-    for(const [index,pick] of pickers.entries())pick.setAttribute('aria-pressed',String(options[index]===build));
+    for(const [index,pick] of pickers.entries())pick.setAttribute('aria-pressed',String(routes[index]===build));
+    if(build===active){
+      detail.dataset.pair='true';
+      detail.replaceChildren(buildPairCards(run,equipped,openTechnique,'현재 장착 기술'),formConditions(conditions));
+      return;
+    }
     const pair=buildTechniques(run,build);
+    const variants=buildFormConditions(run,pair);
     detail.dataset.pair=String(pair.length>0);
     const combo=node('ol','build-sequence');
     for(const step of build.steps){
@@ -370,22 +413,9 @@ function buildReference(run,gear,selection,openTechnique){
       nextMilestone?'카드에서 찾기 · '+nextMilestone.name:
       count<nextPieces?'장비 목표 · '+family.name+' '+(nextPieces-count)+'부위 더 착용':'추천 수련과 계열 장비를 갖췄습니다.');
     detail.replaceChildren();
-    if(pair.length){
-      const parts=node('div','build-pair');
-      parts.setAttribute('role','group');parts.setAttribute('aria-label','추천 연계 기술');
-      for(const {slot,choice,status} of pair){
-        const name=artName(run,slot,choice),label=techniqueStatusLabel[status];
-        const pick=button('build-pair-choice','',()=>openTechnique(slot,choice.id));
-        pick.dataset.slot=String(slot);pick.dataset.status=status;pick.dataset.technique=choice.id;
-        pick.setAttribute('aria-label',name+' · '+label+' · 기술 살펴보기');
-        const title=node('span','build-pair-name');
-        title.append(node('strong','',name),node('small','',label));
-        pick.append(skillArt(run.weapon,slot,run,choice),title);parts.append(pick);
-      }
-      detail.append(parts);
-    }
-    detail.append(combo);
-    if(build.trigger){
+    if(pair.length)detail.append(buildPairCards(run,pair,openTechnique,'추천 연계 기술'));
+    detail.append(variants.length?formConditions(variants):combo);
+    if(build.trigger&&!variants.length){
       const trigger=node('p','build-trigger');
       trigger.append(node('strong','','발동 조건'),node('span','',typeof build.trigger==='function'?build.trigger(run):build.trigger));detail.append(trigger);
     }
@@ -393,12 +423,14 @@ function buildReference(run,gear,selection,openTechnique){
       detail.append(node('small','kit-meta','기본 고유기 기준 순서'));
     const training=node('details','build-training');
     training.append(node('summary','',`추천 수련 ${learnedSteps(run,build)}/${build.paths.length} · ${family.name} ${Math.min(nextPieces,count)}/${nextPieces}부위`));
-    const notes=node('p','build-why',build.why);
-    if(pair.length)training.append(notes);else detail.append(notes);
+    if(!variants.length){
+      const notes=node('p','build-why',build.why);
+      if(pair.length)training.append(notes);else detail.append(notes);
+    }
     training.append(equipment,fullEquipment,checklist);
     detail.append(node('p','build-next',next),training);
   }
-  showRoute(options.find(build=>build.id===selection.route)||recommended);
+  showRoute(routes.find(build=>build.id===selection.route)||active||recommended);
   layout.append(choices,detail);
   return layout;
 }
@@ -410,8 +442,10 @@ const formRankText=(run,form)=>`기믹 수련 ${techniqueFormRefinementRank(run,
 const utilityRankText=(run,mechanic)=>`기믹 수련 ${utilityMechanicRank(run)}/${mechanic.ranks.length}`;
 function gimmickProgression(summary,stages,combo){
   const detail=node('div','build-pane technique-progression'),copy=node('p','technique-description');
-  if(stages.length){
+  if(stages.length||combo){
     const picker=node('div','build-tabs technique-stages'),pages=[['기본',summary],...stages];
+    if(combo)pages.push(['연계 조건',combo]);
+    picker.style.setProperty('--stage-count',String(pages.length));
     picker.setAttribute('role','group');
     picker.setAttribute('aria-label','기믹 수련 단계별 효과');
     copy.setAttribute('aria-live','polite');
@@ -423,11 +457,6 @@ function gimmickProgression(summary,stages,combo){
     picker.append(...tabs);detail.append(picker);show(0);
   }else copy.textContent=summary;
   detail.append(copy);
-  if(combo){
-    const note=node('details','kit-compare');
-    note.append(node('summary','','연계 조건'),node('p','',combo));
-    detail.append(note);
-  }
   return detail;
 }
 function describeUtilityMechanic(mechanic){
@@ -443,10 +472,11 @@ function describeForm(form){
 }
 function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm},openBuild){
   const run=state.run,page=node('div','technique-codex'),slots=node('div','technique-slots');
-  const layout=node('div','technique-layout'),list=node('div','technique-list'),detail=node('section','technique-detail');
+  const layout=node('div','technique-layout'),list=node('div','technique-list'),detail=node('section','technique-detail'),conditions=node('div','technique-conditions');
+  conditions.id='equippedTechniqueConditions';
   slots.setAttribute('role','group');slots.setAttribute('aria-label','장착 기술 종류');
   list.setAttribute('role','group');
-  layout.append(list,detail);page.append(slots,layout);
+  layout.append(list,detail);page.append(slots,layout,conditions);
 
   const owned=(slot,choice)=>artUnlocked(run,slot)&&techniqueOwned(run,slot,choice.id);
   function showForms(slot,choice,forms,mechanic,ready,active,focus){
@@ -505,20 +535,30 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
     detail.replaceChildren(header,action,description);
   }
   function draw(focus){
+    const activePair=equippedBuildTechniques(run),rows=buildFormConditions(run,activePair);
+    const showConditions=rows.length>0&&selection.conditions===true;
+    slots.toggleAttribute('data-conditions',rows.length>0);
     slots.replaceChildren();
-    for(const [slot,label] of techniqueSlots.entries()){
-      const equipped=selectedTechnique(run,slot),ready=owned(slot,equipped);
-      const form=ready?selectedTechniqueForm(run,slot,equipped.id):null;
-      const pick=button('technique-slot','',()=>{selection.slot=slot;selection.formId=undefined;draw('slot')});
-      pick.setAttribute('aria-pressed',String(selection.slot===slot));
+    for(const {slot,choice,status,form} of activePair){
+      const label=techniqueSlots[slot],name=status==='locked'?'봉인 중':artName(run,slot,choice);
+      const pick=button('technique-slot','',()=>{selection.conditions=false;selection.slot=slot;selection.formId=undefined;draw('slot')});
+      pick.setAttribute('aria-pressed',String(!showConditions&&selection.slot===slot));
       pick.dataset.slot=String(slot);
       const title=node('span','technique-slot-name');
-      title.append(node('small',form?'technique-equipped-form':'',form?label+' · '+form.name:label),
-        node('strong','',ready?artName(run,slot,equipped):'봉인 중'));
-      pick.append(skillArt(run.weapon,slot,run,form?{id:form.artTechnique}:equipped),title);
+      title.append(node('small',form?'technique-equipped-form':'',form?label+' · '+name:label),node('strong','',form?.name||name));
+      pick.append(skillArt(run.weapon,slot,run,choice),title);
       slots.append(pick);
       if(focus==='slot'&&selection.slot===slot)pick.focus({preventScroll:true});
     }
+    if(rows.length){
+      const pick=button('technique-slot technique-condition-tab','연계 조건',()=>{selection.conditions=true;draw('conditions')});
+      pick.setAttribute('aria-controls',conditions.id);
+      pick.setAttribute('aria-pressed',String(showConditions));slots.append(pick);
+      if(focus==='conditions')pick.focus({preventScroll:true});
+    }
+    layout.hidden=showConditions;
+    conditions.hidden=!showConditions;
+    if(showConditions){conditions.replaceChildren(formConditions(rows));return;}
     const slot=selection.slot,choices=availableTechniqueChoices(run,slot),equipped=selectedTechnique(run,slot);
     const chosen=choices.find(choice=>choice.id===selection.ids[slot])||equipped;
     const ready=owned(slot,chosen),active=ready&&equipped.id===chosen.id;
@@ -552,7 +592,8 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
     const trained=techniqueTrainingPreview(run,slot,chosen.id,true);
     if(trained)numbers.append(node('span','',techniqueRankText(slot,trained)));
     if(active&&seconds)numbers.append(node('span','technique-cooling','대기 '+seconds+'초'));
-    summary.append(node('h3','',artName(run,slot,chosen)),numbers);
+    if(activeForm)summary.append(node('small','technique-form-context',artName(run,slot,chosen)));
+    summary.append(node('h3','',activeForm?.name||artName(run,slot,chosen)),numbers);
     header.append(skillArt(run.weapon,slot,run,chosen),summary);
     const action=node('div','technique-command');
     if(active)action.append(node('strong','','장착 중'));
@@ -579,7 +620,7 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
     if(pairing)action.append(button('technique-build-link','연계 보기',()=>openBuild(pairing.id)));
     const description=node('p','technique-description',activeForm?.description||artEffect(run,slot,chosen));
     if(trained?.rank)description.append(node('span','technique-training',trained.description));
-    if(activeForm?.refinement)description.append(node('span','technique-training',activeForm.name+' · '+formRankText(run,activeForm)));
+    if(activeForm?.refinement)description.append(node('span','technique-training',formRankText(run,activeForm)));
     detail.replaceChildren(header,description,action);
     if(focus==='form-open')formOpen?.focus({preventScroll:true});
   }
@@ -599,13 +640,13 @@ function skillDetails(state,hero,loadout,reference,gear,cooldowns){
   const cards=node('div','kit-arts');
   for(const [index,skill] of reference.skills.entries()){
     const technique=selectedTechnique(run,index);
-    const card=section(loadout.artNames[index]);
-    card.querySelector('h3').prepend(skillArt(run.weapon,index,run,technique));
     const unlocked=artUnlocked(run,index)&&techniqueOwned(run,index,technique.id);
+    const form=unlocked?selectedTechniqueForm(run,index,technique.id):null;
+    const card=section(form?.name||loadout.artNames[index]);
+    card.querySelector('h3').prepend(skillArt(run.weapon,index,run,technique));
     const training=skill.training||techniqueTrainingPreview(run,index,technique.id,true);
-    const form=selectedTechniqueForm(run,index,technique.id);
-    card.prepend(node('div','kit-meta',unlocked&&training?techniqueRankText(index,training):
-      techniqueSlots[index]+(unlocked?' · 사용 가능':' · 봉인 중')));
+    const rank=unlocked&&training?techniqueRankText(index,training):techniqueSlots[index]+(unlocked?' · 사용 가능':' · 봉인 중');
+    card.prepend(node('div','kit-meta',form?loadout.artNames[index]+' · '+rank:rank));
     const seconds=Math.ceil(cooldowns[index]||0);
     const duration=Number(skillCooldownSeconds(hero,index).toFixed(2));
     const [main,...details]=(form?.description||skill.description).split('. ');
@@ -625,7 +666,7 @@ function skillDetails(state,hero,loadout,reference,gear,cooldowns){
     if(additions.childElementCount>1)card.append(additions);
     if(form){
       const gimmick=node('details','kit-compare');
-      const label=form.refinement?form.name+' · '+formRankText(run,form):form.name;
+      const label=form.refinement?formRankText(run,form):'기믹 효과';
       gimmick.append(node('summary','kit-heading',label),describeForm(form));
       card.append(gimmick);
     }
@@ -726,7 +767,7 @@ export function showSkillReference(root,state,hero,cooldowns=[],options={}){
     root.closest('.panel-card')?.scrollTo(0,0);
   }
   function openTechnique(slot,id){
-    selection.slot=slot;selection.ids[slot]=id;selection.formId=undefined;view(0);
+    selection.conditions=false;selection.slot=slot;selection.ids[slot]=id;selection.formId=undefined;view(0);
     content.querySelector('.technique-option[aria-pressed="true"]')?.focus({preventScroll:true});
   }
   function openBuild(id){

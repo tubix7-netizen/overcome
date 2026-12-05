@@ -17,6 +17,26 @@ function button(cls,text,fn){
 const itemName=item=>item.name+(item.level?' +'+item.level:'');
 const rarityNames={gear:'장비',relic:'유물',supply:'보급품',buyback:'되사기',sealed:'봉인 꾸러미'};
 const supplyIcons={potion:'potion-heal',ward:'potion-ward',bread:'bread',reroll:'reroll'};
+const tradeStats=['attackBonus','maxHpBonus','defense','bladeReach'];
+
+function tradePreview(changes){
+  const numeric=changes.filter(change=>change.deltaText);
+  const primary=numeric.filter(change=>tradeStats.includes(change.key));
+  const selected=[...primary,...numeric.filter(change=>!primary.includes(change))].slice(0,2);
+  const loss=numeric.find(change=>!change.up);
+  if(loss&&selected.length===2&&selected.every(change=>change.up))selected[1]=loss;
+  if(!selected.length)return element('p','bazaar-even',changes.length?'착용 효과 변경':'착용 능력 변화 없음');
+  const preview=element('ul','bazaar-deltas');
+  preview.setAttribute('aria-label','현재 능력에서 착용 후 변화');
+  for(const {key,label,before,after,beforeText,afterText,deltaText,note,up} of selected){
+    const row=element('li');
+    row.title=`${label} ${beforeText} → ${afterText} (${deltaText})`;
+    const value=note?`${before}부위 → ${after}부위`:`${beforeText} → ${afterText}`;
+    row.append(element('span','',key==='bladeReach'?'베기 사거리':label),element('strong',up?'gain':'loss',value));
+    preview.append(row);
+  }
+  return preview;
+}
 
 function offerIcon(offer,weapon){
   if(offer.item)return gearIcon(offer.item.slot,weapon,offer.item);
@@ -88,10 +108,6 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
   detail.setAttribute('aria-label','선택한 물건');
   divider.append(pane,detail);
   shop.append(divider);
-  if(receipt){
-    const notice=element('p','bazaar-receipt',receipt);
-    notice.setAttribute('role','status');notice.title=receipt;shop.append(notice);
-  }
 
   function select(row){
     selectedRow?.setAttribute('aria-pressed','false');
@@ -109,19 +125,26 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
     const copy=element('div','bazaar-detail-copy');
     const current=item&&inventory.find(gear=>gear.equipped&&gear.slot===item.slot);
     const restriction=item?.equippable===false?(item.equipRestriction||'현재 직업으로 착용 불가'):'';
-    copy.append(element('p','bazaar-description',description));
+    const comparable=item&&Array.isArray(changes)&&!restriction;
+    copy.append(comparable?tradePreview(changes):element('p','bazaar-description',description));
     if(restriction)copy.append(element('small','bazaar-tag',restriction));
+    let fit;
     if(!restriction&&recommendedFamily&&activeShelf!=='sell'&&item?.family===recommendedFamily){
       const projected=equippedFamily+Number(current?.family!==recommendedFamily);
-      const fit=projected!==equippedFamily?`계열 ${equippedFamily} → ${projected}부위`:`계열 ${equippedFamily}부위`;
-      copy.append(element('p','bazaar-fit',(buildLabel||'추천 계열')+' · '+fit));
+      const shift=projected!==equippedFamily?`계열 ${equippedFamily} → ${projected}부위`:`계열 ${equippedFamily}부위`;
+      fit=element('p','bazaar-fit',(buildLabel||'추천 계열')+' · '+shift);
+      copy.append(fit);
     }
     detail.replaceChildren(heading,copy);
-    if(item&&changes&&!restriction){
+    if(comparable){
       const comparison=element('details','bazaar-comparison');
-      comparison.append(element('summary','','착용 시 능력치 비교'));
+      const summary=element('summary','','착용 시 능력치 비교');
+      summary.append(element('span','bazaar-comparison-name',' · '+title));
+      comparison.append(summary);
       const full=element('div','bazaar-comparison-body');
-      showGearComparison(full,{weapon,item,current,changes});
+      const equipment=showGearComparison(full,{weapon,item,current,changes});
+      equipment.prepend(...equipment.querySelectorAll('.comparison-stats,.comparison-effects,.comparison-even'));
+      if(fit)full.append(fit.cloneNode(true));
       full.append(element('p','',description));
       if(source)full.append(element('small','bazaar-tag',source));
       comparison.append(full);
@@ -178,7 +201,7 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
     pages[activeShelf]+=direction;
     displayShelf(activeShelf);
   }
-  function displayShelf(view,restore){
+  function displayShelf(view,restore,transaction){
     activeShelf=view;
     const {title,items,empty}=views[view];
     pane.dataset.shelf=view;
@@ -199,13 +222,24 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
     next.disabled=page===pageCount-1;
     pageNumber.textContent=`${page+1} / ${pageCount}`;
     select(null);
+    if(!buttons.length)list.append(element('p','bazaar-empty',empty));
+    if(transaction){
+      const result=element('div','bazaar-result');
+      const notice=element('p','bazaar-receipt',transaction);
+      notice.setAttribute('role','status');
+      result.append(relicIcon('gold'),notice);
+      detail.replaceChildren(result,button('bazaar-soft bazaar-resume','거래 계속',()=>{
+        displayShelf(view,restore);(selectedRow||tabs.find(tab=>tab.dataset.shelf===view))?.focus({preventScroll:true});
+      }));
+      return;
+    }
     const choice=restored>=0?buttons[restored%pageSize]:buttons[0];
     if(choice){choice.click();return;}
-    list.append(element('p','bazaar-empty',empty));
     detail.replaceChildren();
   }
-  displayShelf(initial,selection);
+  displayShelf(initial,selection,receipt);
   root.append(shop);
+  detail.querySelector('.bazaar-resume')?.focus({preventScroll:true});
 }
 
 export function showPilgrimEvent(root,event,choose,pilgrim='순례자'){

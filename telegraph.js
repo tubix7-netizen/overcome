@@ -120,11 +120,14 @@ function lane(sb, f, t, pass, opacity=1) {
   }
 }
 
-function releasedBeam(sb, f) {
+function releasedBeam(sb, f, pass) {
   const p=clamp(f.progress),strength=Math.pow(1-p,1.7),y=Y+.025;
   const line=[[f.x,y,f.z],[f.toX,y,f.toZ]];
-  sb.ribbon(line,f.radius*2,paint(CORE,.54*strength),'lane','flat');
-  sb.ribbon(line,.11+f.radius*.36,lit(WHITE,1.75*strength),'trail','flat');
+  if(pass!=='outline'){
+    sb.ribbon(line,f.radius*2,paint(CORE,.54*strength),'lane','flat');
+    sb.ribbon(line,.11+f.radius*.36,lit(WHITE,1.75*strength),'trail','flat');
+  }
+  if(pass==='fill')return;
   for(const side of [-1,1]){
     const dx=Math.cos(f.angle)*f.radius*side,dz=-Math.sin(f.angle)*f.radius*side;
     edgeLine(sb,f.x+dx,f.z+dz,f.toX+dx,f.toZ+dz,strength*.75,CORE);
@@ -176,16 +179,24 @@ function focusedAttacks(threats){
   return new Set([...times].sort((a,b)=>a[1]-b[1]).slice(0,focusCount).map(([group])=>group));
 }
 
-export function drawUrgentTelegraphs(sb, fx, inView){
-  if(!Array.isArray(fx))return;
-  for(const f of fx){
-    if((f.type!=='dangerZone'&&f.type!=='dangerLane')||!imminent(f)||!Number.isFinite(f.x)||!Number.isFinite(f.z)||!visible(f,inView))continue;
-    if(f.type==='dangerZone')zone(sb,f,0,'outline');
-    else lane(sb,f,0,'outline');
+function drawThreat(sb,f,t,pass,focused){
+  const opacity=imminent(f)||focused.has(f.warningGroup??f)?1:quietOpacity;
+  if(f.type==='dangerZone')zone(sb,f,t,pass,opacity);
+  else if(f.type==='dangerLane')lane(sb,f,t,pass,opacity);
+  else if(f.type==='beam')releasedBeam(sb,f,pass);
+  else if(pass!=='fill'){
+    const radius=f.type==='bossRing'?f.innerRadius+(f.radius-f.innerRadius)*clamp(f.progress*1.4):f.radius;
+    drawDangerRim(sb,f.x,f.z,radius,1,undefined,f.type==='fire');
   }
 }
 
-export function drawTelegraphs(sb, fx, t, inView, deferUrgent=false) {
+export function drawHostileOutlines(sb,layer){
+  if(!layer)return;
+  for(const f of layer.threats)if(!imminent(f))drawThreat(sb,f,0,'outline',layer.focused);
+  for(const f of layer.threats)if(imminent(f))drawThreat(sb,f,0,'outline',layer.focused);
+}
+
+export function drawTelegraphs(sb, fx, t, inView, deferOutlines=false) {
   if (!Array.isArray(fx)) return;
   // Paint enemy boundaries last. Their gaps leave the friendly stroke visible
   // even when two areas have exactly the same centre and radius.
@@ -214,16 +225,7 @@ export function drawTelegraphs(sb, fx, t, inView, deferUrgent=false) {
   drawCinderTrail(sb,cinder);
   // One attack can own several simultaneous lanes. Keep their boundaries and
   // direction cues equally readable, even when they compete with a faster cast.
-  const focused=focusedAttacks(threats);
-  for(const f of threats){
-    const urgent=imminent(f),pass=deferUrgent&&urgent?'fill':'all';
-    const opacity=urgent||focused.has(f.warningGroup??f)?1:quietOpacity;
-    if(f.type==='dangerZone')zone(sb,f,t,pass,opacity);
-    else if(f.type==='dangerLane')lane(sb,f,t,pass,opacity);
-    else if(f.type==='beam')releasedBeam(sb,f);
-    else if(f.type==='bossRing'){
-      const radius=f.innerRadius+(f.radius-f.innerRadius)*clamp(f.progress*1.4);
-      drawDangerRim(sb,f.x,f.z,radius);
-    }else drawDangerRim(sb,f.x,f.z,f.radius,1,undefined,f.type==='fire');
-  }
+  const focused=focusedAttacks(threats),pass=deferOutlines?'fill':'all';
+  for(const f of threats)drawThreat(sb,f,t,pass,focused);
+  if(deferOutlines&&threats.length)return {threats,focused};
 }

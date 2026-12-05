@@ -151,7 +151,11 @@ for(let frame=0;frame<60*100&&wrath.locked;frame++){
     if(specials.get(e.role)===e&&e.swingTime>0&&e.windLeft===0)released.add(e.role);
   }
   const ready=wave===1?released.size>=3:wave===2||released.has('warden');
-  if(ready&&!wrath.betweenWaves)attack(wrath,frame);
+  if(ready&&!wrath.betweenWaves){
+    // Direct hits clear wave 2 without leaving a bolt that can kill the next warden on spawn.
+    if(wave===2)wrath.useSkill(0);
+    else attack(wrath,frame);
+  }
   tick(wrath);
 }
 assert.deepEqual([...released].sort(),['seer','shade','warden','wisp']);

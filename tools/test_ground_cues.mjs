@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import {createReactions} from '../reactions.js';
 import {createFight} from '../fight.js';
 import {drawHazardCues} from '../world-vfx.js';
-import {drawTelegraphs,drawUrgentTelegraphs} from '../telegraph.js';
+import {drawTelegraphs,drawHostileOutlines} from '../telegraph.js';
 import {packColor,hexColor} from '../sprite-batch.js';
 import {dangerGroundColor,playerGroundColor} from '../ground-cues.js';
 import {bladeFront} from '../arts.js';
-import {combatLights,drawFxSprites,resetCombatLights,resetFx,stepFx} from '../effects.js';
+import {combatLights,drawDefenseShells,drawFx,drawFxSprites,resetCombatLights,resetFx,stepFx} from '../effects.js';
 
 // An ignited pool and the oil it spreads to must signal the same side they hurt.
 for(const side of ['hero','enemy']){
@@ -68,25 +68,33 @@ const warnings={
   ribbon:(_points,_width,_color,texture)=>bands.push(texture),
   decal(){}
 };
-for(const type of ['dangerZone','dangerLane']){
-  const warning={type,x:0,z:0,angle:0,radius:1,range:5,progress:.50};
+for(const type of ['dangerZone','dangerLane','beam','bossRing','fire'])for(const progress of [.50,.90]){
+  const warning={type,x:0,z:0,toX:0,toZ:5,angle:0,radius:1,innerRadius:.36,range:5,progress,side:'enemy',persistent:type==='fire'};
   bands.length=0;
-  drawUrgentTelegraphs(warnings,[warning]);
-  assert.equal(bands.length,0,'Distant warnings stay out of the priority pass');
-  drawTelegraphs(warnings,[warning],0,undefined,true);
-  assert(bands.includes('groundStroke'),'Early warnings still show the boundary');
-  bands.length=0;
-  warning.progress=.9;
   drawTelegraphs(warnings,[warning],0);
-  assert(bands.includes('groundStroke'),'Single-pass callers still render the whole warning');
+  const fullCount=bands.filter(sprite=>sprite==='groundStroke').length;
+  assert(fullCount>0,'Single-pass callers render the full warning');
   bands.length=0;
-  drawTelegraphs(warnings,[warning],0,undefined,true);
-  assert(!bands.includes('groundStroke'),'Imminent warning boundaries are drawn once');
-  drawUrgentTelegraphs(warnings,[warning],()=>false);
-  assert(!bands.includes('groundStroke'),'Off-screen warnings do not add a priority stroke');
-  drawUrgentTelegraphs(warnings,[warning],()=>true);
-  assert(bands.includes('groundStroke'),'Imminent attacks have a crisp priority boundary');
+  const layer=drawTelegraphs(warnings,[warning],0,undefined,true);
+  assert(!bands.includes('groundStroke'),'Hostile boundaries are skipped in the bloom pass');
+  drawHostileOutlines(warnings,layer);
+  assert.equal(bands.filter(sprite=>sprite==='groundStroke').length,fullCount,'Every boundary is drawn once');
+  bands.length=0;
+  drawHostileOutlines(warnings,drawTelegraphs(warnings,[warning],0,()=>false,true));
+  assert.equal(bands.length,0,'Invisible warnings stay out of both passes');
 }
+bands.length=0;
+const friendly=drawTelegraphs(warnings,[{...hazard,side:'hero'}],0,undefined,true);
+assert(bands.includes('groundStroke'));
+assert.equal(friendly,undefined,'Friendly effects stay out of the hostile overlay');
+
+const shield={type:'aegis',x:0,z:0,radius:1.32,progress:.4};
+let shieldParts=0;
+const shieldMesh={push(){},pop(){},translate(){},scale(){},mesh(){shieldParts++}};
+drawFx(shieldMesh,[shield],0,true);
+assert.equal(shieldParts,0,'The hero shield skips the depth-writing actor mesh');
+drawDefenseShells(shieldMesh,[shield]);
+assert(shieldParts>0,'The shield still draws in the translucent pass');
 
 // Omen fire turns off when combat ends; periodic grates keep cycling.
 const ember={type:'embers',x:0,z:0,r:.75};

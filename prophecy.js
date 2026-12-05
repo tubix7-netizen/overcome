@@ -1,4 +1,5 @@
 import {DIFFICULTIES} from './campaign.js';
+import {potionCount} from './potions.js';
 
 export const maxProphecies=6;
 export const prophecyNameLimit=24;
@@ -23,9 +24,14 @@ export function canWriteProphecy(state){
 // Everything earned, spent, or changed during a journey belongs to its
 // timeline. Keep the book, device guidance, and original import outside it.
 function timeline(state){
-  const {prophecies,firstGuidesSeen,prologueRead,legacySource,...snapshot}=state;
+  const {prophecies,firstGuidesSeen,villageBridgeReached,prologueRead,legacySource,...snapshot}=state;
   delete snapshot.__proto__;
   return snapshot;
+}
+
+export function prophecyResources(run,hp=run.hp){
+  return {hp:Math.max(0,Math.ceil(hp||0)),heal:potionCount(run,'heal'),ward:potionCount(run,'ward'),
+    gold:Math.max(0,Math.floor(run.gold||0))};
 }
 
 function details(entry){
@@ -33,7 +39,7 @@ function details(entry){
   return {id,name,savedAt,weapon:run.weapon,level:Math.max(1,Number(run.level)||1),phase:run.phase,
     difficulty:snapshot.difficulty,church:run.church||null,churches:run.clearedChurches.length,
     finals:run.clearedFinals?.length||0,roomKind:room?.kind||null,
-    clearedRooms:run.map?.rooms.filter(room=>room.cleared).length||0};
+    clearedRooms:run.map?.rooms.filter(room=>room.cleared).length||0,resources:prophecyResources(run)};
 }
 
 export function prophecyEntries(state){
@@ -66,7 +72,7 @@ export function restoreProphecy(state,id){
   const snapshot=JSON.parse(JSON.stringify(timeline(entry.snapshot)));
   const opened=Math.max(1,...[state.unlockedDifficulty,snapshot.unlockedDifficulty,snapshot.difficulty].map(id=>DIFFICULTIES.indexOf(id)));
   const preferences={prophecies:book,unlockedDifficulty:DIFFICULTIES[opened]};
-  for(const key of ['firstGuidesSeen','prologueRead','legacySource'])if(Object.hasOwn(state,key))preferences[key]=state[key];
+  for(const key of ['firstGuidesSeen','villageBridgeReached','prologueRead','legacySource'])if(Object.hasOwn(state,key))preferences[key]=state[key];
   for(const key of Object.keys(state))delete state[key];
   Object.assign(state,snapshot,preferences);
   return true;

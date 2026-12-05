@@ -1,5 +1,6 @@
-import {trainingRank} from './arts.js';
+import {artUnlocked,trainingRank} from './arts.js';
 import {selectedTechnique,techniqueChoices,techniqueOwned,techniquePair} from './techniques.js';
+import {selectedTechniqueForm,techniqueFormRefinementRank} from './technique-forms.js';
 import {techniqueTraining,techniqueTrainingEffects} from './technique-training.js';
 
 // Each route points to cards that exist in the draft deck. Actions describe
@@ -71,13 +72,54 @@ export function buildTraining(run,path){
 }
 export const learnedSteps=(run,build)=>build.paths.filter(path=>buildTraining(run,path).rank>0).length;
 
+const comboPartners={
+  'bend-blade':['origin'], 'drawn-blade':['watch-beacon'],
+  'cross-cutover':['watch-tether'], 'cross-feint':['watch-beacon'],
+  'split-reprisal':['watchful-step'], 'step-reprisal':['watch-beacon'],
+  'watch-beacon':['drawn-blade','cross-feint','step-reprisal'], 'watch-tether':['cross-cutover'],
+  'running-fault':['line-standard'], 'split-fault':['gathering-standard'],
+  'anvil-fault':['gathering-standard'], 'ram-fault':['gathering-standard'], 'line-standard':['running-fault'],
+  'relay-crosswind':['seam-mark'], 'seam-mark':['relay-crosswind'],
+  'hinge-crosswind':['angle-mark'], 'angle-mark':['hinge-crosswind'],
+  'axis-verdict':['counterweight-field'], 'counterweight-field':['axis-verdict'],
+  'rebound-verdict':['receiver-field'], 'receiver-field':['rebound-verdict'],
+  'echo-relay':['walking-lantern'], 'echo-thread':['sentry-lantern'], 'echo-answer':['gate-lantern'],
+  'gate-lantern':['echo-answer'], 'sentry-lantern':['echo-thread']
+};
+const comboRanks={'split-fault':3,'anvil-fault':1,'ram-fault':3,'ground-standard':1,'repelling-standard':1,'echo-thread':3};
+
+function equippedForm(run,slot,choice){
+  return artUnlocked(run,slot)&&techniqueOwned(run,slot,choice.id)&&selectedTechnique(run,slot)?.id===choice.id
+    ?selectedTechniqueForm(run,slot,choice.id):null;
+}
+
+export function equippedBuildTechniques(run){
+  return [0,1].map(slot=>{
+    const choice=selectedTechnique(run,slot),ready=artUnlocked(run,slot)&&techniqueOwned(run,slot,choice.id);
+    return {slot,choice,status:ready?'equipped':'locked',form:equippedForm(run,slot,choice)};
+  });
+}
+
+export function buildFormConditions(run,pair){
+  return pair.flatMap(({slot,form})=>{
+    if(!form)return [];
+    const partner=pair.find(item=>item.slot!==slot),partners=comboPartners[form.id];
+    const samePair=partner?.status==='equipped'&&(!partners||partners.includes(partner.form?.id)||partners.includes(partner.choice.id));
+    const rank=comboRanks[form.id],learned=!rank||techniqueFormRefinementRank(run,form)>=rank;
+    const threadRank=form.id==='sentry-lantern'&&samePair&&techniqueFormRefinementRank(run,partner.form)<3;
+    const label=!form.combo?'사용 방식':!samePair?'다른 조합에서 발동':!learned?`${rank}랭크 필요`:
+      threadRank?'실잇기 인장 3랭크 필요':'장착 연계';
+    return [{slot,form,label,text:form.combo||form.description}];
+  });
+}
+
 export function buildTechniques(run,build){
   if(!build.pair)return [];
   return techniquePair(run.weapon).flatMap((id,slot)=>{
     const choice=techniqueChoices(run.weapon,slot).find(entry=>entry.id===id);
     if(!choice)return [];
     const owned=techniqueOwned(run,slot,id),equipped=owned&&selectedTechnique(run,slot)?.id===id;
-    return [{slot,choice,status:equipped?'equipped':owned?'owned':'locked'}];
+    return [{slot,choice,status:equipped?'equipped':owned?'owned':'locked',form:equippedForm(run,slot,choice)}];
   });
 }
 

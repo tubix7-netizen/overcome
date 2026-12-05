@@ -86,6 +86,21 @@ function bookIcon(){
 }
 const recordWeapon=record=>record?.weaponLabel??weaponLabels[record?.weapon]??record?.weapon;
 const recordLevel=record=>record?.level!=null?'레벨 '+record.level:'';
+const checkpointFields=[['hp','생명'],['heal','기름병'],['ward','포도주 부대'],['gold','골드']];
+const resourceNumber=new Intl.NumberFormat('ko-KR');
+
+function checkpointResources(current,saved){
+  const values=element('dl','prophecy-resources');
+  values.setAttribute('aria-label',saved?'복원 시 비교 · 현재에서 기록으로':'현재 생명과 보급');
+  for(const [key,label] of checkpointFields){
+    const before=current?.[key],after=saved?.[key];
+    if(!Number.isFinite(before))continue;
+    const row=element('div','');row.dataset.resource=key;
+    const text=resourceNumber.format(before)+(Number.isFinite(after)?' → '+resourceNumber.format(after):'');
+    row.append(element('dt','',label),element('dd','',text));values.append(row);
+  }
+  return values;
+}
 
 export function showProphecyBook(root,{checkpoints=[],current={},capacity=6,canRecord=true,recordReason,receipt,onRecord,onRestore,onDelete}){
   const book=element('section','prophecy-book');
@@ -156,10 +171,12 @@ export function showProphecyBook(root,{checkpoints=[],current={},capacity=6,canR
     const identity=element('header','prophecy-preview-title');
     identity.append(element('h3','',selected?nameOf(selected):'현재 여정'));
     if(selected)identity.append(recordDate(record.savedAt));
-    preview.replaceChildren(identity);
+    const content=element('div','prophecy-preview-content');
+    preview.replaceChildren(identity,content);
     if(action){
       const restore=action==='restore';
-      preview.append(element('p','prophecy-warning',restore?'현재 진행이 이 기록을 남긴 시점으로 되돌아갑니다.':'이 기록을 예언서에서 영구히 삭제합니다.'));
+      content.append(element('p','prophecy-warning',restore?'이 시점으로 돌아갈까요?':'이 기록을 예언서에서 영구히 삭제합니다.'));
+      if(restore&&current.resources&&record.resources)content.append(checkpointResources(current.resources,record.resources));
       const actions=element('div','prophecy-actions');
       const cancel=button('prophecy-cancel','취소',()=>{
         showPreview();preview.querySelector(restore?'.prophecy-restore':'.prophecy-delete')?.focus();
@@ -177,7 +194,11 @@ export function showProphecyBook(root,{checkpoints=[],current={},capacity=6,canR
       if(!value)continue;
       const field=element('div','');field.append(element('dt','',label),element('dd','',value));details.append(field);
     }
-    preview.append(details);
+    if(current.resources){
+      if(selected?.resources)content.append(element('small','prophecy-resource-heading','복원 시 · 현재 → 기록'));
+      content.append(checkpointResources(current.resources,selected?.resources));
+    }
+    content.append(details);
     if(selected&&(onRestore||onDelete)){
       const actions=element('div','prophecy-actions');
       if(onDelete)actions.append(button('prophecy-delete','기록 삭제',()=>showPreview('delete')));

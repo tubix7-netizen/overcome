@@ -7,7 +7,7 @@ import {huntTarget} from './hunt.js';
 import {specialRoomMark} from './direction.js';
 import {TAU,GOLD,CREAM,CYAN,RED,clamp,sat,splitmix,palettes,colors,point,strokeShape,strikePhase,lightBladeSwing} from './fx-shape.js';
 export {drawFxSprites,stepFx,screenFlash,resetFx,captureBladePose} from './skill-vfx.js';
-export {drawTelegraphs,drawUrgentTelegraphs} from './telegraph.js';
+export {drawTelegraphs,drawHostileOutlines} from './telegraph.js';
 // World-space combat cues share the movement plane and the actual hit radii.
 // Opaque geometry here carries the readable silhouettes: warnings, numbers,
 // arrows, ice and stone. Light, sparks and smoke live in skill-vfx.js.
@@ -213,7 +213,13 @@ function visibleEffects(fx){
   const slots=Math.max(0,86-warnings.length),n=Math.min(slots,attacks.length);
   return warnings.concat(attacks.slice(attacks.length-n),details.slice(Math.max(0,details.length-(slots-n))));
 }
-export function drawFx(g,fx,t=0){for(const f of visibleEffects(fx))oneFx(g,f,t);}
+export function drawFx(g,fx,t=0,deferShell=false){
+  for(const f of visibleEffects(fx))if(!deferShell||f.type!=='aegis')oneFx(g,f,t);
+}
+export function drawDefenseShells(g,fx){
+  for(const f of fx)if(f.type==='aegis'&&Number.isFinite(f.x)&&Number.isFinite(f.z)&&
+    (!g.inView||g.inView(f.x,f.z,f.radius+1,.8)))spell(g,f);
+}
 const spells=new Set(['arrowfall','aegis','summonSeal','eruption','judgment','crescent','bladeWind','starfall','radiance']);
 const brightSkills=new Set([...spells,'shock','burst']);
 const chargeLight={sword:'#ffc173',greatsword:'#ffb070',bow:'#a9ebe2',scales:'#c8a5f0',wand:'#a9ebce'};
@@ -404,7 +410,7 @@ function heroArrow(c,at,look,r,compact){
   if(compact)dot(c,...at,r*1.13,'#092a36','#79dbeb');
   pointPath(c,[v(1.28,0),v(-.8,-.82),v(-.32,0),v(-.8,.82)],compact?'#cefbff':'#fff6ca','#142730',1.2);
 }
-function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,routeColor){
+function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,routeColor,villagePath){
   const {runs,hx,hz}=floorTiles(world);
   const v=[[-hx,-hz],[hx,-hz],[hx,hz],[-hx,hz]].map(([x,z])=>project(x,z));
   const mx=Math.max(...v.map(p=>Math.abs(p[0]))),my=Math.max(...v.map(p=>Math.abs(p[1])));
@@ -425,6 +431,11 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
     if(world.canal?.footbridgeZ!==undefined){
       const {west,east,footbridgeZ}=world.canal;
       line(c,[pt(10.3,11.9),pt(west,footbridgeZ),pt(east,footbridgeZ),pt(19.2,footbridgeZ),pt(19.4,-2)],'#746c58',1);
+    }
+    if(villagePath?.length>1){
+      const guide=villagePath.map(({x,z})=>pt(x,z));
+      line(c,guide,'#232321',4.5);
+      line(c,guide,routeColor,2);
     }
   }else{
     for(const pool of world.waterBasins||[]){
@@ -475,9 +486,12 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
       if(name)tags.push([pt(o.x,o.z),name,'#f0e2bf']);
     }
     for(const d of world.doors||[]){
-      const name=d.target==='journey'?'순례길':d.target==='finale'?'마지막 문':d.label;
+      const name=d.target==='journey'?'동쪽 다리':d.target==='finale'?'마지막 문':d.label;
       // Ordinary fight rooms are the default; only name doors that lead somewhere special.
-      if(name&&!(typeof d.target==='number'&&['순례길','다음 방'].includes(name)))tags.push([pt(d.x-d.dx*.9,d.z-d.dz*.9),name,'#bfe6da']);
+      if(name&&!(typeof d.target==='number'&&['순례길','다음 방'].includes(name))){
+        const tag=[pt(d.x-d.dx*.9,d.z-d.dz*.9),name,d.target===destination?routeColor:'#bfe6da'];
+        if(village&&d.target===destination)tags.unshift(tag);else tags.push(tag);
+      }
     }
     c.save();c.font='600 11px system-ui,sans-serif';c.textAlign='center';c.textBaseline='bottom';c.lineJoin='round';
     const placed=[];
@@ -489,7 +503,8 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
         const slot=[0,-12,12,-24,24,-36,36].map(d=>baseline+d).find(candidate=>
           candidate>=top+13&&candidate<=top+h-3&&
           placed.every(p=>Math.abs(tx-p.x)>half+p.half||Math.abs(candidate-p.y)>=13));
-        if(slot!==undefined)ty=slot;
+        if(slot===undefined)continue;
+        ty=slot;
         placed.push({x:tx,y:ty,half});
         if(Math.abs(ty-baseline)>=12)line(c,[[x,y-r],[tx,ty<baseline?ty+2:ty-12]],'#ceb87c80',.65);
       }
@@ -552,7 +567,7 @@ function graphMap(c,map,left,top,w,h,route,routeColor){
   }
 }
 const mapBackdrops=new WeakMap();
-export function paintMap(canvas,run,world,hero,cameraDirection,{compact=false,destination}={}){
+export function paintMap(canvas,run,world,hero,cameraDirection,{compact=false,destination,villagePath}={}){
   if(!canvas||!world)return;
   const width=canvas.clientWidth||canvas.width||144,height=canvas.clientHeight||canvas.height||96;
   if(width<2||height<2)return;const dpr=Math.min(2,globalThis.devicePixelRatio||1);
@@ -566,7 +581,8 @@ export function paintMap(canvas,run,world,hero,cameraDirection,{compact=false,de
   const survey=map?.rooms?.reduce((bits,room)=>bits|(room.surveyedCache?1<<room.id:0),0)??0;
   let backdrop=mapBackdrops.get(canvas);
   const changed=!backdrop||backdrop.world!==world||backdrop.map!==map||backdrop.width!==width||backdrop.height!==height||
-    backdrop.dpr!==dpr||backdrop.compact!==compact||backdrop.destination!==destination||backdrop.direction!==direction||backdrop.progress!==progress||
+    backdrop.dpr!==dpr||backdrop.compact!==compact||backdrop.destination!==destination||backdrop.villagePath!==villagePath||
+    backdrop.direction!==direction||backdrop.progress!==progress||
     backdrop.routeService!==map?.routeService||backdrop.current!==map?.current||backdrop.seal!==map?.sealRoomId||backdrop.hunt!==map?.hunt||backdrop.survey!==survey||backdrop.witness!==witness;
   if(changed){
     const layer=backdrop?.layer??canvas.ownerDocument.createElement('canvas');
@@ -580,12 +596,13 @@ export function paintMap(canvas,run,world,hero,cameraDirection,{compact=false,de
     const service=pathToService(map,map?.routeService);
     const route=service?.path.length>1?service:pathToObjective(map);
     const routeColor=route&&route===service?'#92e1c7':'#ffdf8d';
-    const {pt,r}=floorMap(bg,world,run,0,0,width-graphW,height,projection(cameraDirection),compact,destination,route,routeColor);
+    const {pt,r}=floorMap(bg,world,run,0,0,width-graphW,height,projection(cameraDirection),compact,destination,route,routeColor,villagePath);
     if(graphW){
       line(bg,[[width-graphW,4],[width-graphW,height-4]],'#4a5351',1);
       graphMap(bg,map,width-graphW+1,1,graphW-2,height-2,route,routeColor);
     }
-    backdrop={layer,world,map,width,height,dpr,direction,compact,destination,progress,routeService:map?.routeService,current:map?.current,seal:map?.sealRoomId,hunt:map?.hunt,survey,witness,pt,r};
+    backdrop={layer,world,map,width,height,dpr,direction,compact,destination,villagePath,progress,
+      routeService:map?.routeService,current:map?.current,seal:map?.sealRoomId,hunt:map?.hunt,survey,witness,pt,r};
     mapBackdrops.set(canvas,backdrop);
   }
   const hx=hero?.x,hz=hero?.z,angle=hero?.angle||0;
@@ -595,6 +612,7 @@ export function paintMap(canvas,run,world,hero,cameraDirection,{compact=false,de
   if(Number.isFinite(hx)&&Number.isFinite(hz)){
     c.setTransform(dpr,0,0,dpr,0,0);
     const {pt,r}=backdrop;
-    heroArrow(c,pt(hx,hz),pt(hx+Math.sin(angle),hz+Math.cos(angle)),r,compact);
+    const village=world.kind==='village'&&!compact;
+    heroArrow(c,pt(hx,hz),pt(hx+Math.sin(angle),hz+Math.cos(angle)),village?r*1.35:r,compact||village);
   }
 }

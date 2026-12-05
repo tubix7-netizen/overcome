@@ -24,6 +24,7 @@ const dist = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 const facing = (a,b) => Math.atan2(b.x-a.x,b.z-a.z);
 const delta = (a,b) => Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const strikeScale=[.48,.80,1.40,2.24];
+const scalesBoltRange=13;
 const volleyFalloff=[1,.52,.28];
 const swordCombo=[{wind:.088,duration:.334},{wind:.10,duration:.365},{wind:.208,duration:.638,recovery:.43,bladeDuration:.215}];
 const greatswordCombo=[{wind:.112,duration:.409},{wind:.132,duration:.446},{wind:.238,duration:.728,recovery:.49,bladeDuration:.272}];
@@ -118,7 +119,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const ordeal=kind==='ordeal'?encounterBattle({id:ordealEncounterId,committed:room.ordeal}):null;
   const rescue=trial?createAntipasRescue(room):null;
   const regional=trial?antipasTrialStages.map(stage=>stage.foes):kind==='ordeal'?ordeal?.waves??[]:fieldWaves(room,area,kind,rank,difficulty,wrath);
-  const usualWaves=regional||wavesFor(kind,area,rank,difficulty);
+  const usualWaves=training&&room.practiceDrill?[['opening_archer'],['shade','shade'],['shade','seer']]:
+    regional||wavesFor(kind,area,rank,difficulty);
   const fifthBoss=kind==='boss'&&!training&&!room.cleared&&isFifthChurch(area,clearedChurches);
   const waves=fifthBoss?[...usualWaves,['false_sin']]:usualWaves;
   let incarnationPoint,antipas=null;
@@ -733,9 +735,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const actionReadyAt=()=>Math.max(attackRecovery,attackMotion?.ready||0);
   const canRunAction=action=>time>=actionReadyAt()&&(action.skill===undefined||time>=skillReady[action.skill]);
   const hasBufferedStrike=()=>inputBuffer.some(action=>action.skill===undefined);
+  const strikeHeading=()=>Math.hypot(dx,dz)>.26?Math.atan2(dx,dz):null;
   function runAction(action){
     if(action.skill!==undefined)return beginSkill(action.skill);
-    beginStrike(action.level,action.strike??nextStrike());
+    beginStrike(action.level,action.strike??nextStrike(),false,action.releasedHeading);
     return true;
   }
   function requestAction(action){
@@ -758,16 +761,18 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   function strikeReach(level,dashAttack,imbue){
     return (bladeReach(hero.weapon,hero)+level*.44+(dashAttack?.48:0))*(imbue?.bladeReachScale??1);
   }
-  function beginStrike(level,strike,automatic=false){
+  function beginStrike(level,strike,automatic=false,releasedHeading=null){
     const bow=hero.weapon==='bow',heavy=hero.weapon==='greatsword',mage=hero.weapon==='scales',summoner=hero.weapon==='wand',mounted=hero.mounted;
     const dashAttack=time<dashStrike,melee=!bow&&!mage&&!summoner;
     const swordUtility=hero.weapon==='sword'&&!mounted?activeUtility('sword'):null;
     const imbue=swordUtility?.bladeReachScale?swordUtility:null;
     const hitLevel=imbue&&level<3?0:level;
-    const inputHeading=Math.hypot(dx,dz)>.26?Math.atan2(dx,dz):null;
+    const receiver=mage&&!mounted&&level>=2?unarmedReceiverField():null;
+    const inputHeading=strikeHeading()??(receiver?releasedHeading:null);
     const range=bow||mage||mounted&&summoner?17:summoner&&level>=2?9.3+level:
       imbue?Math.max(5.6,strikeReach(hitLevel,dashAttack,imbue)+.35):5.6;
-    let foe=nearestFoe(inputHeading,range);
+    let foe=receiver&&inputHeading===null?receiverAimTarget(receiver):null;
+    foe??=nearestFoe(inputHeading,range);
     if(!foe&&bow&&level>=2&&inputHeading!==null){
       const dash=readyEagleDash(eagleWing());
       if(dash){
@@ -840,7 +845,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       for(let i=0;i<count;i++){
         const middle=i===(count-1)/2;
         const power=count===1||level>=2&&middle?1:.82;
-        const bolt=rangedShot(angle+(i-(count-1)/2)*.17,10+level,amount*power,13,VIOLET,'bolt',middle&&level>=2?.43:.37);
+        const bolt=rangedShot(angle+(i-(count-1)/2)*.17,10+level,amount*power,scalesBoltRange,VIOLET,'bolt',middle&&level>=2?.43:.37);
         if(volleyHits)bolt.volleyHits=volleyHits;
         if(plumb?.plumbMarks&&!plumb.plumbSpent)Object.assign(bolt,{plumbField:plumb,plumbVolley});
         if(middle&&level>=2){
@@ -2296,18 +2301,40 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   function fieldCovers(field,point){
     return dist(field,point)<=field.radius&&conductiveLine(field,point);
   }
+  function receiverTargetEligible(field,enemy){
+    return enemy&&enemy.hp-(enemy.heldDamage||0)>0&&fieldCovers(field,enemy);
+  }
+  function unarmedReceiverField(){
+    const field=activeUtility('scales');
+    if(field?.variant!=='receiver-field'||field.receiverSpent||receiverTargetEligible(field,field.receiverTarget))return null;
+    return field;
+  }
+  function receiverAimTarget(field){
+    let target=null,reach=scalesBoltRange;
+    for(const enemy of enemies){
+      const distance=dist(hero,enemy);
+      if(distance>=reach||enemy.ward||!receiverTargetEligible(field,enemy)||!freeLine(hero,enemy,.085))continue;
+      reach=distance;target=enemy;
+    }
+    return target;
+  }
+  function receiverHint(field){
+    if(field.receiverSpent)return field.receiverLanded?'도체 연계 · 전류 방출':'도체 · 전류 막힘';
+    if(field.receiverTarget)return '도체 · 전극 연결 · 공격 고유기';
+    if(field.receiverMissUntil>time)return '장 밖 적중 · 장 안의 적 조준';
+    return chargeLevel()>=2?'도체 · 장 안의 적에게 발사':'도체 · 장 안에 2단계 모아치기';
+  }
   function relayVerdict(enemy,amount,hitGroup){
     const field=activeUtility('scales'),receiver=field?.receiverTarget;
-    if(!receiver||receiver.hp-(receiver.heldDamage||0)<=0||!fieldCovers(field,receiver)||
+    if(!field||!receiverTargetEligible(field,receiver)||
       dist(enemy,receiver)>(field.refinement?5.0:3.8)||!conductiveLine(enemy,receiver))return;
     field.receiverTarget=null;
     field.receiverSpent=true;
     const origin=enemy===receiver?field:enemy;
     verdictSpark(origin,receiver,field.variant,0,field.color);
     hitGroup.add(receiver.id);
-    const landed=verdictContact(receiver,origin,amount*(field.refinement>=2?.63:.44),field.color);
-    noteTechnique('도체의 장 · 전류 방출',1.15);
-    if(!landed||field.refinement<3)return;
+    field.receiverLanded=verdictContact(receiver,origin,amount*(field.refinement>=2?.63:.44),field.color);
+    if(!field.receiverLanded||field.refinement<3)return;
     const next=nextVerdictTarget(receiver,hitGroup,2.35);
     if(!next)return;
     hitGroup.add(next.id);
@@ -2345,7 +2372,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(balanced&&field.refinement>=3)for(const e of actual)pullCounterweights(field,e);
     if(balanced||refinement&&left.length&&right.length){
       const length=refinement>=2?3.5:2.5;
-      actual.push(...verdictRail(cast,center,angle,length,.22,amount*.59,2).hits);
+      const forward=verdictRail(cast,center,angle,length,.22,amount*.59,2);
+      actual.push(...forward.hits);
+      if(balanced&&dist(center,forward.end)>=.15)noteTechnique('균형추 연계 · 정면 번개',1.2);
       if(refinement===3&&left.length&&right.length)
         actual.push(...verdictRail(cast,center,angle+Math.PI,length,.22,amount*.59,3).hits);
     }
@@ -3858,13 +3887,15 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   }
   function chargeWeighingForm(enemy){
     const field=activeUtility('scales');
-    if(!field||!fieldCovers(field,enemy))return;
-    if(field.variant==='counterweight-field')pullCounterweights(field,enemy);
-    if(field.variant==='receiver-field'&&!field.receiverSpent&&!field.receiverTarget&&enemy.hp-(enemy.heldDamage||0)>0){
-      field.receiverTarget=enemy;
-      verdictSpark(field,enemy,field.variant,0,field.color);
-      noteTechnique('도체의 장 · 전극 연결',1.30);
+    if(field?.variant==='counterweight-field')pullCounterweights(field,enemy);
+    if(field?.variant!=='receiver-field'||field.receiverSpent||receiverTargetEligible(field,field.receiverTarget))return;
+    if(!fieldCovers(field,enemy)){
+      field.receiverMissUntil=time+1.2;
+      return;
     }
+    if(!receiverTargetEligible(field,enemy))return;
+    field.receiverTarget=enemy;
+    verdictSpark(field,enemy,field.variant,0,field.color);
   }
   function plumbTarget(field,enemy){
     return enemy.hp-(enemy.heldDamage||0)>0&&dist(field,enemy)<=field.radius&&conductiveLine(field,enemy);
@@ -4108,6 +4139,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     updateSpiritEcho();
     updateCarriedLantern();
     stepShots(dt);
+    if(field?.receiverTarget&&!receiverTargetEligible(field,field.receiverTarget))field.receiverTarget=null;
     if(dead)return;
     stepTerrain();
     mechanics.step(dt,actors);
@@ -4190,8 +4222,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(dead||heldStrike===null)return false;
       const level=chargeLevel(),strike=heldStrike;
       const committed=autoChain?.committed;
+      const releasedHeading=hero.weapon==='scales'&&!hero.mounted&&level>=2?strikeHeading():null;
       cancelAttack();
-      return !!committed||requestAction({level,strike});
+      return !!committed||requestAction({level,strike,releasedHeading});
     },
     takeAttackCharge(){
       if(dead||heldStrike===null)return null;
@@ -4261,8 +4294,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const loadout=combatLoadout(hero);
       const discipline=loadout.discipline;
       const comboUntil=discipline?.id==='script'?runeReadyUntil:comboReadyUntil;
+      const field=locked&&!hero.mounted?activeUtility('scales'):null;
       let linkHint='';
-      if(locked&&armedLink?.until>time)linkHint=armedLink.link.name+' · '+armedLink.link.next+' '+Math.ceil(armedLink.until-time)+'초';
+      if(field?.variant==='receiver-field')linkHint=receiverHint(field);
+      else if(locked&&armedLink?.until>time)linkHint=armedLink.link.name+' · '+armedLink.link.next+' '+Math.ceil(armedLink.until-time)+'초';
       else if(locked&&!hero.mounted&&techniqueNote?.until>time)linkHint=techniqueNote.text;
       else if(locked&&discipline&&comboUntil>time)linkHint=discipline.name+' · 공격 고유기 '+Math.ceil(comboUntil-time)+'초';
       return {linkHint,bossTell:tell?bossTell(tell):'',stage:boss?.stage||1,poise:Math.floor(boss?.poise||0),lamp:!!sanctuary,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,

@@ -931,6 +931,15 @@ html,body{touch-action:manipulation}
 .build-pair-name{display:grid;min-width:0;line-height:1.15;overflow-wrap:anywhere}
 .build-pair-name small{color:#d2c3ad;font-size:.82em}
 .build-pair-choice[data-status="equipped"] small{color:#cde8b6}
+.form-conditions{display:grid;gap:5px;min-width:0}
+.form-conditions h3{margin:0;color:#ead8bf;font:700 1.08em/1.2 var(--serif)}
+.form-condition-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:5px;align-items:stretch}
+.form-condition{min-width:0;padding:6px 8px;border:1px solid #9a765f8c;border-radius:4px;background:#3c302b}
+.form-condition[data-slot="1"]{border-color:#6e9b899c;background:#2c3937}
+.form-condition-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 6px;margin-bottom:3px}
+.form-condition-heading strong{color:#ffedcb;font:700 1em/1.2 var(--serif)}
+.form-condition-heading small{color:#d4c7b5;font-size:.88em}
+#panelBody .form-condition p{margin:0;color:#ece2d1;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere}
 #panelBody .build-trigger{display:flex;align-items:baseline;gap:5px;margin:0;line-height:1.28;color:#f7e3bd}
 .build-trigger strong{color:#e9b97d;flex:none;font-size:.88em}
 .build-training{min-width:0;border-top:1px solid #b2956559;padding:4px 0 0;color:#d9c6a7}
@@ -954,12 +963,16 @@ html,body{touch-action:manipulation}
 .technique-codex{--tech-accent:#dcab76;--tech-dark:#40332d;display:grid;gap:8px}
 .technique-codex[data-slot="1"]{--tech-accent:#a8d0bf;--tech-dark:#29403e}
 .technique-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.technique-slots[data-conditions]{grid-template-columns:repeat(2,minmax(0,1fr)) max-content}
 .technique-slot,.technique-option{
   display:flex;align-items:center;min-width:0;gap:8px;padding:4px 8px;color:#e6dbca;text-align:left;
   border:1px solid #82756379;border-radius:4px;background:#24282d;touch-action:manipulation;
 }
 .technique-slot{min-height:49px;background:linear-gradient(115deg,#322d2c,#22282f)}
 .technique-slot[data-slot="1"]{background:linear-gradient(115deg,#2b3b3a,#232a31)}
+.technique-slot.technique-condition-tab{justify-content:center;color:#ebdbc0;background:#383035;font-weight:700;white-space:nowrap}
+.technique-conditions .form-conditions{padding:8px;border:1px solid #88745d8c;border-radius:4px;background:#22282d}
+.technique-layout[hidden],.technique-conditions[hidden]{display:none}
 .technique-slot[aria-pressed="true"],.technique-option[aria-pressed="true"]{
   border-color:var(--tech-accent);box-shadow:inset 2px 0 var(--tech-accent);
 }
@@ -1015,6 +1028,8 @@ html,body{touch-action:manipulation}
 }
 .technique-layout[data-forms] .technique-form-option .skill-art{width:22px}
 .technique-form-context{color:var(--tech-accent);font-size:.88em;line-height:1.1}
+.technique-stages{grid-template-columns:repeat(var(--stage-count,4),minmax(0,1fr))}
+.technique-stages .build-tab{padding-inline:2px;font-size:.90em;word-break:keep-all}
 @container (max-height:350px){
   #panel[data-tone="skill-reference"] .panel-card{
     display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;align-items:center;gap:4px 8px;
@@ -1027,6 +1042,7 @@ html,body{touch-action:manipulation}
   .build-overview{grid-template-columns:minmax(106px,.72fr) minmax(0,2.5fr)}
   .build-tab{min-height:28px;padding-block:3px}
   .build-choice{min-height:53px;padding:5px 7px}
+  .build-choices[data-equipped-route] .build-choice{min-height:44px;padding-block:4px}
   .build-choice>span{display:none}
   .kit-section.build-route{gap:4px;padding:5px 7px}
   .build-sequence li,.build-milestones li{padding:3px 4px}
@@ -1041,6 +1057,7 @@ html,body{touch-action:manipulation}
   .technique-option .skill-art{width:22px}
   .technique-detail{padding:6px 8px}
   .technique-detail-head .skill-art{width:32px}
+  .form-condition{padding:4px 6px}
   .technique-layout[data-expanded="true"]{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
   .technique-layout[data-expanded="true"] .technique-list{grid-template-columns:repeat(2,minmax(0,1fr))}
   .technique-layout[data-expanded="true"] .technique-option{
@@ -1058,7 +1075,9 @@ html,body{touch-action:manipulation}
   #panel[data-tone="skill-reference"] .panel-card #panelTitle{margin:0;padding:0;font-size:17px}
   .build-overview{grid-template-columns:minmax(0,1fr)}
   .build-choices{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .build-choices[data-equipped-route]{grid-template-columns:repeat(4,minmax(0,1fr))}
   .build-choice{min-height:28px;padding:3px 4px;justify-items:center;text-align:center}
+  .build-choices[data-equipped-route] .build-choice{min-height:28px;padding-block:3px}
   .build-choice>small{display:none}
   .build-sequence li{gap:2px;padding:2px 3px;font-size:.93em}
   .build-sequence li::before{width:.9em}
@@ -1069,6 +1088,7 @@ html,body{touch-action:manipulation}
   .kit-section.build-route{gap:3px;padding-block:4px}
   .technique-slot,.technique-option{min-height:30px}
   .technique-slot-name{gap:0;line-height:1.1}
+  .technique-slot-name small{overflow-wrap:anywhere}
   .build-tab{min-height:24px;padding-block:2px}
   .build-tabs{padding:2px}
   .technique-layout,.technique-layout[data-expanded="true"]{grid-template-columns:minmax(0,.98fr) minmax(0,1.02fr)}
@@ -1691,6 +1711,16 @@ html,body{touch-action:manipulation}
 
 /* The large map is an overhead plan: give it the full dialog width and most of the height. */
 .atlas-chart{display:block;width:100%;height:clamp(150px,54cqh,330px);margin:2px auto 4px;border:1px solid #4d6766;border-radius:4px;background:#13212a;cursor:default}
+#panel[data-tone="atlas"] .panel-frame:has(.village-atlas-chart){height:min(100%,440px)}
+#panel[data-tone="atlas"] .panel-card:has(.village-atlas-chart){
+  display:flex;flex-direction:column;overflow:hidden;padding:clamp(6px,2.2cqh,18px) clamp(11px,3cqw,30px);
+}
+#panel[data-tone="atlas"] .panel-card:has(.village-atlas-chart)>:is(.panel-top,#panelTitle,#panelActions){flex:none}
+#panel[data-tone="atlas"] .panel-card:has(.village-atlas-chart)>#panelTitle{margin-block:3px 5px}
+#panelBody:has(.village-atlas-chart){display:grid;flex:1;grid-template-rows:minmax(0,1fr) auto;gap:4px;min-height:0}
+.village-atlas-chart{height:100%;min-height:0;margin:0}
+#panelBody .village-atlas-chart+.map-legend{margin:0}
+#panelBody:has(.village-atlas-chart)+#panelActions{margin-top:5px}
 
 /* Falling in a room: a dawn-lit page with the verse first, then a quiet ledger of what the journey gathered. */
 #panel[data-tone="rise"]{--panel-accent:#f0c98c;--panel-flare:#d9925a5c;--panel-back:#1f1b26}
