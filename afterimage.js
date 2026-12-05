@@ -13,6 +13,12 @@ function keep(actor, time, tint, life, alpha) {
   if (ghosts.length > LIMIT) ghosts.shift();
 }
 
+// A skill can leave a lingering copy of the hero, such as a decoy.
+export function holdGhost(pose, time, tint, life, alpha) {
+  ghosts.push({pose:{...pose}, born:time, life, tint, alpha});
+  if (ghosts.length > LIMIT) ghosts.shift();
+}
+
 export function resetAfterimages() { ghosts.length = 0; last = null; heroNext = 0; heroLast = null; }
 
 export function stepAfterimages(time, hero, actors = []) {

@@ -1,5 +1,5 @@
 import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION, PROMISES, weaponLabels, churchBlessings } from './campaign.js';
-import { applyStartingGrowth, grantRoomGrowth, refundSwordTraining, rollOmen } from './growth.js';
+import { applyStartingGrowth, grantRoomGrowth, migrateSkillRework, refundSwordTraining, rollOmen, skillReworkVersion } from './growth.js';
 import { grantPotion, roomPotion } from './potions.js';
 import {ensureGear,grantEventGear} from './equipment.js';
 import {awardAntipasVictory} from './antipas-record.js';
@@ -77,7 +77,7 @@ function freshRun(state) {
     wings: false, weapon: 'sword', evolved: false, mounted: false, celestialSaddle:false,
     clearedChurches: [], clearedFinals: [], ending: null, church: null, map: null, phase: 'hub',
     extracted:[...(state.extracted||[])],artTraining:state.totalKills>=1000?{focus:1}:{},
-    battleWins: 0, earnedTalents: 0, artUnlocks:{first:false,second:false}
+    battleWins: 0, earnedTalents: 0, artUnlocks:{first:false,second:false},skillReworkVersion
   };
 }
 
@@ -494,7 +494,10 @@ export function clearRoom(state, remainingHp, outcome) {
     }
   } else grantRoomGrowth(state,room);
   if(room.doorReward==='oil'){
-    const paths=Object.keys(run.artTraining||{}).filter(id=>(id.startsWith('rune')||id==='focus')&&run.artTraining[id]<5);
+    // Anointing oil deepens a card the pilgrim already trained.
+    const caps={focus:3,tempo:3,surge:3,wellspring:3,afterglow:2};
+    const cap=id=>/^mastery:/.test(id)?4:caps[id]||0;
+    const paths=Object.keys(run.artTraining||{}).filter(id=>run.artTraining[id]>0&&run.artTraining[id]<cap(id));
     const path=paths.length?paths[(room.layoutSeed||0)%paths.length]:null;
     if(path){run.artTraining[path]++;room.oiledPath=path}else grantPotion(run,'ward');
   }
@@ -707,6 +710,7 @@ export function normalizeState(raw) {
     }
   }
   run.weapon=Object.hasOwn(weaponLabels,old.weapon)?old.weapon:'sword';
+  migrateSkillRework(run,old);
   normalizeTechniqueTraining(run);
   normalizeTechniques(run);
   normalizeTechniqueForms(run);
@@ -761,6 +765,7 @@ export function normalizeState(raw) {
   applyBuildHealth(run,state.pilgrim?.gender);
   if(run.entryLoadout){
     setScriptureLoadout(state,undefined,run.entryLoadout);
+    migrateSkillRework(run.entryLoadout);
     normalizeTechniqueTraining(run.entryLoadout);
     normalizeTechniques(run.entryLoadout);
     normalizeTechniqueForms(run.entryLoadout);

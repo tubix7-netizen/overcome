@@ -4,6 +4,7 @@ import {TAU, clamp, sat, splitmix, palettes, lightPalette, point, strokeShape, s
 import {emitUtility,drawUtility,drawUtilityCast,drawUtilityContact} from './utility-vfx.js';
 import {playerGroundColor, dangerGroundColor, drawPlayerRim, drawDangerRim} from './ground-cues.js';
 import {drawMonsterImpact} from './hit-vfx.js';
+import {stepSkillFx,drawSkillFx} from './skill-fx.js';
 // The light layer of combat: energy trails, magic circles, sparks, smoke and
 // flashes. Fight effects are read, never written; per-effect memory lives here.
 const rand = (a, b) => a + Math.random()*(b-a);
@@ -650,6 +651,7 @@ export function stepFx(fx, time, hero, actors = [], quality = 1) {
   const live = new Set();
   for (const f of Array.isArray(fx) ? fx : []) {
     if (!Number.isFinite(f.x) || !Number.isFinite(f.z) || f.interruptible) continue;
+    if (f.kit) { stepSkillFx(f, dt, time, budget); continue; }
     if (f.shot) { live.add(f.id); trackShot(f, time, dt, hero?.reducedMotion); continue; }
     if (f.persistent) { persistent(f, dt); continue; }
     let st = memory.get(f);
@@ -1320,6 +1322,7 @@ export function drawFxSprites(sb, fx, t = 0, hero, actors, inView) {
   let contactCount=0;
   for (const f of Array.isArray(fx) ? fx : []) {
     if (f.shot || !Number.isFinite(f.x) || !Number.isFinite(f.z)) continue;
+    if (f.kit) { drawSkillFx(sb, f, t); continue; }
     if(f.type==='impact'&&f.impactStyle){
       if(f.progress>=.79||inView&&!inView(f.x,f.z,1.65,f.height))continue;
       const detail=contactCount<(budget>=.75?5:3);

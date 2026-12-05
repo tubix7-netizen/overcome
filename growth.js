@@ -1,13 +1,13 @@
 import {pilgrimBuild} from './campaign.js';
-import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,artUnlockCard,nextArtUnlock,applyTrainingCard,isWeaponTraining,artName,artEffect} from './arts.js';
+import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,artUnlockCard,nextArtUnlock,applyTrainingCard,generalCards,artName,artEffect} from './arts.js';
 import {baseMana} from './combat-builds.js';
 import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
 import {canUseQuickPotion,grantPotion,potionCount,selectedPotion} from './potions.js';
-import {discoverableTechniques,equipTechnique,learnOpeningTechnique,openingTechniques,selectedTechnique,techniqueChoices,techniqueOwned,
-  techniquePair,unlockTechnique} from './techniques.js';
-import {techniqueTrainingPath} from './technique-training.js';
-import {isTechniqueFormPath,isTechniqueRefinementPath,learnTechniqueForm,selectedTechniqueForm} from './technique-forms.js';
-import {isUtilityMechanicPath} from './utility-mechanics.js';
+import {discoverableTechniques,equipTechnique,learnOpeningTechnique,legacyTechniqueReplacement,migrateLegacyTechniques,openingTechniques,
+  selectedTechnique,techniqueChoices,techniqueOwned,techniquePair,unlockTechnique} from './techniques.js';
+import {migratedTechniqueTrainingPath} from './technique-training.js';
+import {learnTechniqueForm} from './technique-forms.js';
+import {augmentOffers} from './augments.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
   ['hp','강건한 몸','최대 생명 +10',[4,7,10,14,18]],
@@ -176,41 +176,96 @@ export function grantBossGrace(run){
   run.gracePending=nonnegative(run.gracePending)+1;
   run.bossGracePending=nonnegative(run.bossGracePending)+1;
 }
-const swordTrainingChoice=id=>typeof id==='string'&&(id.startsWith('technique-')||id.startsWith('art-')&&isWeaponTraining(id.slice(4)));
+
+export const skillReworkVersion=1;
+const retiredTraining=path=>/^(?:rune[0-4]|(?:first|second)-(?:fire|frost|light)|aurora|haven|brand|still|crown)$/.test(path)||
+  /^discipline-(?:flow|counter|script)$/.test(path)||
+  /^(?:form|refine):(?:sword|greatsword|bow|scales|wand):[01]:[a-z-]+:[a-z-]+$/.test(path)||
+  /^utility-mechanic:(?:sword|greatsword|bow|scales|wand)$/.test(path);
+const artCardPath=id=>typeof id==='string'&&id.startsWith('art-')?id.slice(4):null;
+
+function grantCardRefund(run,count){
+  if(!count)return;
+  run.gracePending=nonnegative(run.gracePending)+count;
+  run.trainingRefundPending=nonnegative(run.trainingRefundPending)+count;
+  delete run.graceLotIssued;
+}
+
+export function migrateSkillRework(run,old=run){
+  if(old.skillReworkVersion===skillReworkVersion)return;
+  run.skillReworkVersion=skillReworkVersion;
+  const training={...run.artTraining},overflow={};
+  for(const path of Object.keys(training)){
+    if(retiredTraining(path))delete training[path];
+    else if(Object.hasOwn(generalCards,path)&&trainingRank(run,path)>generalCards[path].maxRank){
+      training[path]=generalCards[path].maxRank;
+      overflow[path]=trainingRank(run,path)-training[path];
+    }
+  }
+  run.artTraining=training;
+
+  const credited=[0,1].map(slot=>new Set(techniqueChoices(run.weapon,slot)
+    .filter(({id})=>techniqueOwned(run,slot,id)).map(({id})=>id)));
+  const retained=[];
+  let refund=0;
+  for(const id of Array.isArray(run.graces)?run.graces:[]){
+    const path=artCardPath(id);
+    if(path&&(retiredTraining(path)||overflow[path]>0)){
+      if(overflow[path]>0)overflow[path]--;
+      refund++;
+      continue;
+    }
+    const technique=typeof id==='string'?/^technique-([01])-([a-z-]+)$/.exec(id):null;
+    const opening=typeof id==='string'&&run.weapon==='sword'?/^opening-([a-z-]+)$/.exec(id):null;
+    if(technique||opening){
+      const slot=technique?Number(technique[1]):0;
+      const replacement=legacyTechniqueReplacement(run.weapon,slot,technique?.[2]??opening[1]);
+      if(replacement!==undefined){
+        if(!replacement||credited[slot].has(replacement)){refund++;continue}
+        credited[slot].add(replacement);
+        retained.push(technique?'technique-'+slot+'-'+replacement:'opening-'+replacement);
+        continue;
+      }
+    }
+    const sharedPath=path&&migratedTechniqueTrainingPath(path,run.weapon);
+    retained.push(sharedPath?'art-'+sharedPath:id);
+  }
+  run.graces=retained;
+  migrateLegacyTechniques(run);
+  grantCardRefund(run,refund);
+}
+
+// Promotion returns every card picked as a sword pilgrim so the new calling
+// can be built from scratch. Permanent effects are undone; supplies already
+// handed out (potions, gold, healing) stay with the pilgrim.
 export function swordTrainingRefund(run){
-  return run.weapon==='sword'&&Array.isArray(run.graces)?run.graces.filter(swordTrainingChoice).length:0;
+  return run.weapon==='sword'&&Array.isArray(run.graces)?run.graces.length:0;
 }
 export function refundSwordTraining(run){
   const count=swordTrainingRefund(run);
   if(!count)return;
-  // Choices record every paid rank, even when a later element replaced it.
-  const spent=new Map();
-  for(const id of run.graces)if(swordTrainingChoice(id)&&id.startsWith('art-')){
-    const rawPath=id.slice(4),path=techniqueTrainingPath(rawPath)||rawPath;
-    spent.set(path,(spent.get(path)||0)+1);
+  const health=run.graces.reduce((total,id)=>total+(gifts.get(id)?.health||0),0);
+  if(health){
+    run.maxHp=Math.max(1,run.maxHp-health);
+    run.hp=Math.min(run.maxHp,run.hp);
   }
-  const training={...run.artTraining};
-  for(const [path,total] of spent){
-    if(techniqueTrainingPath(path)){
-      for(const key of Object.keys(training))if(techniqueTrainingPath(key)===path)delete training[key];
-    }else if(isTechniqueFormPath(path)||isUtilityMechanicPath(path))delete training[path];
-    else if(path.startsWith('rune')||isTechniqueRefinementPath(path)){
-      // Oils earned in rooms can add a separate rank to the same inscription.
-      const remaining=trainingRank(run,path)-total;
-      if(remaining>0)training[path]=remaining;
-      else delete training[path];
-    }else{
-      const [slot,element]=path.split('-');
-      if(element){
-        for(const key of Object.keys(training))if(key.startsWith(slot+'-')&&isWeaponTraining(key))delete training[key];
-      }else delete training[path];
-    }
-  }
-  run.artTraining=training;
+  delete run.fruitPower;
   delete run.techniqueFormLoadout;
-  run.graces=run.graces.filter(id=>!swordTrainingChoice(id));
-  run.trainingRefundPending=count;
-  run.gracePending=nonnegative(run.gracePending)+count;
+  delete run.learnedTechniques;
+  delete run.techniques;
+  delete run.swordAttackOrigin;
+  delete run.swordUtilityOrigin;
+  const retainedTraining={...run.artTraining};
+  for(const id of run.graces){
+    const path=artCardPath(id);
+    if(!path)continue;
+    const key=migratedTechniqueTrainingPath(path,run.weapon)||path;
+    if(trainingRank({artTraining:retainedTraining},key)>1)retainedTraining[key]--;
+    else delete retainedTraining[key];
+  }
+  run.artTraining=retainedTraining;
+  run.graces=[];
+  grantCardRefund(run,count);
 }
 function chooser(seed){
   let n=302889;
@@ -281,26 +336,6 @@ export function graceOptions(state){
     deck.splice(deck.indexOf(art),1);
     choices.push({id:'art-'+art.path,art});
   };
-  const offerGimmick=()=>{
-    const forms=pool.filter(card=>card.transformation);
-    const refinements=pool.filter(card=>card.formRefinement||card.utilityMechanic);
-    const utility=refinements.find(card=>card.utilityMechanic);
-    if(utility&&choices.some(({art})=>art?.mastery&&art.target==='second')&&random()<.65){offerArt([utility]);return}
-    if(refinements.length&&(!forms.length||random()<.65)){offerArt(refinements);return}
-    const fresh=forms.filter(card=>!selectedTechniqueForm(run,card.techniqueSlot));
-    if(forms.length)offerArt(fresh.length&&fresh.length<forms.length&&random()<.55?fresh:forms);
-  };
-  if(refund){
-    const training=pool.filter(card=>isWeaponTraining(card.path));
-    for(const target of ['first','second']){
-      if(choices.some(choice=>choice.art.target===target))continue;
-      const matching=training.filter(card=>card.target===target);
-      const mastery=matching.filter(card=>card.mastery);
-      offerArt(mastery.length?mastery:matching,training);
-    }
-    while(choices.length<3&&training.length)offerArt(training,training);
-    if(choices.length)return choices;
-  }
   const link=boss&&graceLink(run);
   if(link&&!trainingRank(run,link.path)){
     const art=linkCard(link);
@@ -311,53 +346,27 @@ export function graceOptions(state){
     const otherRank=major.filter(card=>card.rank!==choices.at(-1).art?.rank);
     if(choices.length<2&&major.length)offerArt(otherRank.length?otherRank:major,major);
   }
-  if(!unlock&&!refund&&choices.length<(boss?3:2)){
+  // 각성 cards are the heart of every draft: they reshape the four tools.
+  const awakenings=boss?Math.max(0,3-choices.length):unlock?1:2;
+  for(const art of augmentOffers(run,random,awakenings))choices.push({id:'art-'+art.path,art});
+  if(choices.length<3){
     const discoveries=[0,1].filter(slot=>artUnlocked(run,slot)).flatMap(slot=>
       discoverableTechniques(run,slot).filter(technique=>!techniqueOwned(run,slot,technique.id))
         .map(technique=>techniqueCard(run,slot,technique)));
-    const pair=techniquePair(run.weapon);
-    const linked=discoveries.filter(card=>pair[card.techniqueSlot]===card.technique.id);
-    const partners=linked.filter(card=>card.completesPair);
-    // Give a missing counterpart room in a boss draft without displacing the
-    // two awakening offers. Ordinary drafts still rotate other discoveries.
-    let deck=choices.length<2?discoveries:[];
-    if(boss&&linked.length)deck=linked;
-    else if(deck.length&&partners.length&&random()<.75)deck=partners;
-    const discovery=deck[Math.floor(random()*deck.length)];
-    if(discovery)choices.push({id:discovery.path,art:discovery});
+    const mastery=pool.filter(card=>card.mastery);
+    const general=pool.filter(card=>card.general||card.path==='saddle');
+    const roll=random();
+    if(discoveries.length&&roll<.3){
+      const discovery=discoveries[Math.floor(random()*discoveries.length)];
+      choices.push({id:discovery.path,art:discovery});
+    }else if(mastery.length&&roll<.56)offerArt(mastery);
+    else if(general.length&&roll<.76)offerArt(general);
   }
-  if(boss&&choices.length===2)offerGimmick();
-  if(choices.length<(boss?3:2))offerArt(pool.filter(card=>card.mastery));
-  if(!unlock&&choices.length<2){
-    const routes=pool.filter(card=>card.path.startsWith('discipline-'));
-    const practiced=routes.some(card=>card.rank>1);
-    const partners=pool.filter(card=>card.completesPair);
-    if(routes.length&&random()<(practiced?.50:.76))offerArt(routes);
-    else if(partners.length&&random()<.62)offerArt(partners);
-    else offerArt(pool);
-  }
-  if(choices.length<2&&major.length)offerArt(major,major);
-  const offerGrace=choices.length<2&&!unlock&&(wounded||random()<.44);
-  if(!offerGrace&&choices.length<2){
-    // Keep a distinct spell or weapon option next to a discipline or unlock.
-    const selected=choices[0]?.art?.target;
-    const techniques=pool.filter(card=>!card.path.startsWith('discipline-')&&card.target!==selected);
-    offerArt(techniques.length?techniques:pool);
-  }
-  if(offerGrace){
+  if(choices.length<3&&(wounded||random()<.3)){
     const roll=random(),tier=roll>=.98?'전설':roll>=.80?'희귀':'일반';
     const deck=GRACES.filter(gift=>gift.tier===tier&&(!wounded||gift.health||gift.potions||gift.fullHeal));
     const gift=deck[Math.floor(random()*deck.length)];
-    choices.push({...gift,...giftPreview(run,gift)});
-  }
-  if(!unlock&&!boss&&choices.length===2&&choices.every(choice=>choice.art)){
-    const supportRoll=random();
-    if(supportRoll<.40){
-      const support=pool.filter(card=>!card.mastery&&!card.transformation&&!card.formRefinement&&!card.utilityMechanic);
-      const inscriptions=support.filter(card=>card.inscription);
-      if(inscriptions.length&&random()<.55)offerArt(inscriptions);
-      else offerArt(support);
-    }else if(supportRoll<.94)offerGimmick();
+    if(gift)choices.push({...gift,...giftPreview(run,gift)});
   }
   const fruits=FRUITS.filter(f=>fruitRank(run,f.id)<3&&(f.id!=='peace'||artUnlocked(run,0)));
   while(choices.length<3){

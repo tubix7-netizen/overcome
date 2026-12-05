@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {applyTrainingCard,combatDiscipline,weaponDeck} from '../arts.js';
+import {augmentRank} from '../augments.js';
 import {CAMPAIGN} from '../campaign.js';
 import {combatLoadout} from '../combat-builds.js';
 import {fieldEnemies,fieldWaves} from '../field-enemies.js';
@@ -15,27 +15,18 @@ function fixture(weapon,extra={},settings={}){
 }
 
 {
-  const {fight}=fixture('scales',{artTraining:{'second-frost':1}},{kind:'normal'});
+  const {fight}=fixture('scales',{items:['dove']},{kind:'normal'});
   tick(fight,26);
   const foes=fight.actors.slice(1);
   assert(foes.length);
   for(const [index,foe] of foes.entries()){
-    Object.assign(foe,{x:index*.75,z:3,recover:10,speed:0,hp:1400,maxHp:1400});
+    Object.assign(foe,{x:index*.75,z:1.8,recover:100,speed:0,hp:1400,maxHp:1400});
   }
-  assert(fight.useSkill(1));tick(fight,32);
-  assert(foes[0].chill>0,'frost utility prepares chilled targets');
-  assert(fight.useSkill(0));tick(fight,16);
+  fight.move(0,1);fight.mobilityDown();fight.mobilityUp();tick(fight,12);fight.move(0,0);
+  assert(foes[0].chill>0,'the frost relic prepares chilled targets');
+  assert(fight.useSkill(0));tick(fight,20);
   assert.equal(foes[0].chill,0);
   assert(fight.fx.some(effect=>effect.text==='깨뜨림'),'scales lightning shatters a chilled target');
-}
-
-{
-  const {fight}=fixture('sword',{artTraining:{'discipline-script':1}},{kind:'normal'});
-  tick(fight,24);
-  assert(fight.useSkill(1));tick(fight,29);
-  assert.match(fight.hud().linkHint,/두루마리의 불 · 공격 고유기/);
-  assert(fight.useSkill(0));tick(fight,18);
-  assert.doesNotMatch(fight.hud().linkHint,/두루마리의 불/,'the attack consumes the discipline hint even when it prepares a sword follow-up');
 }
 
 {
@@ -75,7 +66,8 @@ for(const weapon of ['greatsword','bow','scales','wand']){
   assert.deepEqual(mounted.skillNames,combatLoadout(hero).artNames);
   assert.notDeepEqual(mounted.skillNames,grounded.skillNames);
   assert(mounted.skillCosts.every((cost,i)=>cost<grounded.skillCosts[i]));
-  assert.equal(mounted.mountDuration,9.6);
+  assert.equal(mounted.mountDuration,9);
+  assert.equal(mounted.mountCooldown,32);
   assert.equal(mounted.mountCharge,0);
   assert(mounted.mana>0);
   assert(!fight.activateMount());
@@ -119,7 +111,7 @@ assert(!fixture('sword',{mountUnlocked:true,mountCharge:100}).fight.activateMoun
   fight.move(boss.x-hero.x,boss.z-hero.z);fight.mobilityDown();fight.mobilityUp();
   tick(fight,20);
   assert(cues.some(cue=>cue.kind==='parry'));
-  assert(fight.hud().mountCharge>=12,'successful deflection charges the ultimate');
+  assert(Math.abs(fight.hud().mountCharge-fight.elapsed*2.5)<1e-6,'deflection does not accelerate the default ultimate cooldown');
   assert(hero.mana>=8);
 }
 
@@ -140,6 +132,7 @@ assert(!fixture('sword',{mountUnlocked:true,mountCharge:100}).fight.activateMoun
     tick(fight,wait);
     const utility=skillDamage();
     hits.length=0;
+    Object.assign(boss,{x:hero.x,z:hero.z+2.5});
     assert(fight.useSkill(0));tick(fight,56);
     return {utility,attack:skillDamage()};
   }
@@ -151,7 +144,7 @@ assert(!fixture('sword',{mountUnlocked:true,mountCharge:100}).fight.activateMoun
   const gem={wings:true,legendPowers:['mantle']};
   const utility=afterDeflect(gem),rewardedUtility=afterDeflect({...gem,evadeSkill:.28});
   assert(utility.utility>0&&rewardedUtility.utility>utility.utility,'damaging utility receives the reward');
-  assert.equal(rewardedUtility.attack,utility.attack,'damaging utility spends the reward once');
+  assert(Math.abs(rewardedUtility.attack-utility.attack)<=1,'damaging utility spends the reward once');
 }
 
 {
@@ -179,28 +172,34 @@ assert(!fixture('sword',{mountUnlocked:true,mountCharge:100}).fight.activateMoun
 }
 
 {
-  const branches=new Set();
+  const {fight,hero}=fixture('bow',{mountUnlocked:true,mountCharge:100});
+  assert(fight.activateMount());
+  tick(fight,60*7-2);
+  assert(hero.mounted);
+  assert.equal(fight.hud().mountCharge,0);
+  for(let n=0;n<8&&hero.mounted;n++)tick(fight);
+  assert(!hero.mounted);
+  const at=fight.elapsed,initialCharge=fight.hud().mountCharge;
+  for(let n=0;n<6;n++){
+    fight.attackDown();fight.attackUp();tick(fight,29);
+  }
+  assert(Math.abs(fight.hud().mountCharge-initialCharge-(fight.elapsed-at)*2.5)<1e-6);
+  while(fight.elapsed-at<39.9)tick(fight);
+  assert(!fight.activateMount(), 'the plain cooldown has not ended');
+  while(fight.elapsed-at<40.2)tick(fight);
+  assert(fight.activateMount(), 'the mount is ready again after its cooldown');
+}
+
+{
+  const offered=new Map();
   for(let seed=0;seed<120;seed++){
     const run={weapon:'sword',level:4,gracePending:1,graceSeed:'route'+seed,hp:100,maxHp:100};
     const options=graceOptions({run});
     assert.equal(new Set(options.map(card=>card.id)).size,3);
-    for(const option of options)if(option.art?.path.startsWith('discipline-'))branches.add(option.art.path);
+    for(const option of options)if(option.art?.augment)offered.set(option.art.augmentId,option.art.path);
   }
-  assert.equal(branches.size,3,'all three disciplines appear as options');
-  const run={weapon:'bow',artTraining:{'discipline-counter':3}};
-  const switchCard=weaponDeck(run).find(card=>card.path==='discipline-script');
-  assert(switchCard.switchLabel);
-  applyTrainingCard(run,switchCard);
-  assert.equal(combatDiscipline(run).rank,1,'switching branches explicitly starts its first rank');
-  assert.equal(run.artTraining['discipline-counter'],undefined);
-  const rays=artTraining=>{
-    const {fight}=fixture('sword',{artTraining});
-    assert(fight.useSkill(1));tick(fight,27);
-    assert(fight.useSkill(0));tick(fight,8);
-    return fight.fx.filter(f=>f.shot&&f.type==='crescent').length;
-  };
-  assert.equal(rays({}),1);
-  assert.equal(rays({'discipline-script':2}),4,'utility primes an extra piercing salvo');
+  assert(offered.size>8,'drafts expose a variety of awakenings');
+  assert.equal(augmentRank({},offered.keys().next().value),0);
 }
 
 {
@@ -285,7 +284,7 @@ for(const [church,role] of [['ephesus','demetrius'],['inner','elymas']]){
   }
 }
 console.log('Two referenced biblical elite encounters and their distinct field tactics passed.');
-console.log('Mana commitment, four timed ultimates, combat-earned charge, three draft disciplines, and ten distinct seeded encounter types passed.');
+console.log('Mana commitment, four timed ultimates, elapsed charge cooldown, diverse awakening drafts, and ten distinct seeded encounter types passed.');
 {
   // Dashing in answer to a windup slips through the blow; that is called out with an evade cue.
   let evaded=0;

@@ -37,94 +37,66 @@ function fight(weapon,ids,{room=arena,kind='normal',points=[[0,2.04]],stats={}}=
   return {hero,sim,actors,hits,cast};
 }
 
-for(const [weapon,id,type] of [
-  ['sword','crosscut','slash'], ['greatsword','bell-breaker','slash'], ['greatsword','wheel-cleave','slash'],
-  ['bow','needle','arrow'], ['bow','skyfall','starfall'], ['scales','verdict','judgment'], ['scales','confluence','judgment'],
-  ['wand','guardian-spirit','summonSeal'], ['wand','spirit-bloom','summonSeal']
+// Sword attacks switched from the retired forms to the new three-technique kit.
+// Changing the known technique in a slot must keep any running cooldown.
+for(const [weapon,id] of [
+  ['sword','host-blades'],['greatsword','cyclone'],['bow','sky-piercer'],
+  ['scales','thunderfall'],['wand','soul-swarm']
 ]){
   const {sim,hero,actors,cast}=fight(weapon,[id]);
-  cast(0);step(sim,12);
-  assert(sim.fx.some(fx=>fx.technique===id&&fx.type===type),`${id} has its own attack presentation`);
+  cast(0);
   const activeTimer=sim.hud().skillCooldowns[0];
   assert(equipTechnique(hero,0,'origin'));
   near(sim.hud().skillCooldowns[0],activeTimer);
   assert(!sim.useSkill(0),'equipping a technique does not reset an active slot timer');
-  step(sim,45);
+  step(sim,110);
   assert(actors[0].hp<800,`${id} can hit a reachable enemy`);
-  if(id==='guardian-spirit'){
-    const guardians=sim.actors.filter(a=>a.role==='familiar');
-    assert.equal(guardians.length,1);
-    assert(guardians[0].life>9&&guardians[0].modelScale>1);
-  }
 }
 
-for(const [weapon,id,applied,{contact,onset}={}] of [
-  ['sword','pilgrim-guard',hero=>hero.aegisUntil>0&&hero.chill===0],
-  ['sword','watchful-step',hero=>Math.abs(hero.x)>1.9&&hero.utility.reply>0,{contact:1.05,onset:'immediate'}],
-  ['greatsword','iron-stance',hero=>hero.utility.counter>0&&hero.aegisUntil>0,{contact:2.04,onset:'immediate'}],
-  ['greatsword','stone-step',hero=>hero.z>2&&hero.aegisUntil>0,{contact:3.15,onset:'immediate'}],
-  ['greatsword','anchor',(hero,_,target)=>hero.utility.defense>0&&target.chill>0],
-  ['greatsword','gathering-standard',hero=>hero.utility.standardReady,{contact:2.04,onset:'immediate'}],
-  ['bow','feather-step',hero=>hero.z< -2],
-  ['bow','snare',hero=>hero.utility.slow>.5],
-  ['bow','hunter-mark',(hero,_,target)=>hero.utility.target===target&&hero.utility.mark>0],
-  ['bow','trail-mark',(hero,_,target)=>hero.utility.trailMark?.target===target],
-  ['scales','grounding',hero=>hero.utility.projectileDefense>0&&!hero.utility.defense],
-  ['scales','condenser',(_,sim)=>sim.fx.some(fx=>fx.type==='water'&&fx.persistent),{contact:2.04,onset:'delayed'}],
-  ['scales','repulse',hero=>hero.utility.slow>0],
-  ['scales','weighing-field',hero=>hero.utility.slow>0&&!hero.utility.conducted],
-  ['wand','attendant',hero=>hero.utility.defense>0&&hero.chill===0],
-  ['wand','relay',(hero,_,target)=>hero.utility.focus===target,{contact:2.04,onset:'delayed'}],
-  ['wand','spirit-haste',hero=>hero.utility.haste>.9],
-  ['wand','spirit-lantern',hero=>hero.utility.familiarPower>1,{contact:2.04}]
-]){
-  const {hero,sim,actors,hits,cast}=fight(weapon,[null,id],{points:[[0,contact??2.04]],stats:{chill:3}});
-  cast(1);
-  assert.equal(hero.utility.technique,id);
-  assert(applied(hero,sim,actors[0]),`${id} applies its specialized utility`);
-  if(onset==='immediate')assert(actors[0].hp<800,`${id} hits within its opening strike`);
-  if(onset==='delayed')assert.equal(actors[0].hp,800,`${id} waits for its placed effect`);
-  step(sim,42);
-  assert.equal(actors[0].hp<800,contact!==undefined,`${id} damages only with an authored contact effect`);
-  assert.equal(hits.some(hit=>hit.who==='enemy'&&hit.kind==='skill'),contact!==undefined,id);
-  assert(actors.slice(1).every(actor=>actor.hp===800),`${id} leaves distant enemies intact`);
-  assert.equal(hero.hp,200,`${id} selection never generates free healing`);
-  if(contact!==undefined){
-    const missed=fight(weapon,[null,id],{points:[[0,16]]});
-    missed.cast(1);step(missed.sim,68);
-    assert(missed.actors.every(actor=>actor.hp===800),`${id} cannot damage an enemy outside its reach`);
-  }
+{
+  const {hero,sim,hits,cast}=fight('sword',[null,'parry']);
+  cast(1);step(sim,36);
+  assert(sim.fx.some(effect=>effect.kit==='parry'));
+  assert(!hits.some(hit=>hit.who==='enemy'),'the shield never counters absent an incoming hit');
+  assert.equal(hero.hp,200);
+  step(sim,15);
+  assert(!sim.fx.some(effect=>effect.kit==='parry'),'an untriggered guard expires');
+}
+
+{
+  const {hero,sim,actors,cast}=fight('scales',[null,'storm-step'],{points:[[0,2],[0,16]]});
+  cast(1);step(sim,48);
+  assert(actors[0].hp<800);
+  assert.equal(actors[1].hp,800,'utility contact does not extend to distant foes');
+  assert.equal(hero.hp,200);
 }
 
 {
   const room={...arena,canWalk:(_x,z)=>z<1.15||z>1.60};
-  const rain=fight('bow',['skyfall'],{room,points:[[0,2.5]]});
-  rain.cast(0);step(rain.sim,55);
-  assert.equal(rain.actors[0].hp,800,'a selected targeted area cannot be cast through a room wall');
-  const movement=fight('greatsword',[null,'stone-step'],{room,points:[[0,2.5]]});
+  const rain=fight('bow',['arrow-rain'],{room,points:[[0,4]]});
+  rain.cast(0);step(rain.sim,135);
+  assert.equal(rain.actors[0].hp,800,'a targeted area cannot damage through a room wall');
+  const movement=fight('scales',[null,'storm-step'],{room,points:[[0,4]]});
+  movement.sim.move(0,1);
   movement.cast(1);
   assert(movement.hero.z>0&&movement.hero.z<1.15,'the forward utility stops before a wall');
   assert.equal(movement.actors[0].hp,800,'the forward utility cannot strike through a wall');
-  const condenser=fight('scales',[null,'condenser'],{room,points:[[0,2.04]]});
-  condenser.cast(1);step(condenser.sim,35);
-  assert(condenser.hero.utility.z<1.15);
-  assert.equal(condenser.actors[0].hp,800,'the placed surge cannot damage through a wall');
 }
 
 {
-  const {sim,cast}=fight('scales',[null,'condenser'],{kind:'safe',stats:{artTraining:{'second-light':3}}});
-  cast(1);step(sim,310);
-  assert(sim.fx.some(fx=>fx.type==='water'&&fx.persistent),'trained light extends real conductive water beyond five seconds');
-  step(sim,85);
-  assert(!sim.fx.some(fx=>fx.type==='water'&&fx.persistent),'a temporary field cannot remain indefinitely');
+  const {hero,sim,cast}=fight('scales',[],{kind:'safe',stats:{artTraining:{'mastery:scales:1':2}}});
+  cast(1);step(sim,60*9);
+  assert(hero.utility&&hero.utility.until>sim.elapsed,'mastery extends the real field beyond its original eight seconds');
+  step(sim,60*3);
+  assert.equal(sim.hud().utilityTime,0,'the temporary field expires');
 }
 
 {
-  const {sim,cast}=fight('greatsword',['wheel-cleave'],{kind:'safe',stats:{mountUnlocked:true,mountCharge:100}});
+  const {sim,cast}=fight('greatsword',['cyclone'],{kind:'safe',stats:{mountUnlocked:true,mountCharge:100}});
   assert(sim.activateMount());
   cast(0);step(sim,12);
   assert(sim.fx.some(fx=>fx.type==='slash'&&fx.mounted));
-  assert(!sim.fx.some(fx=>fx.technique==='wheel-cleave'),'mounted arts keep their authored form');
+  assert(!sim.fx.some(fx=>fx.kit==='cyclone'),'mounted arts keep their own behavior');
 }
 
-console.log('Learned variants, utility contact and misses, costs, cooldown continuity, wall collision, temporary fields and mounted arts passed.');
+console.log('Technique swaps, cooldown continuity, utility contact, walls, temporary fields, and mounted arts passed.');

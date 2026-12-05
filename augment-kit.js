@@ -1,0 +1,433 @@
+import {augmentRank,resonances} from './augments.js';
+
+// Runtime for 각성 cards. The skill kit forwards combat events here
+// (basic strikes, charged releases, skill casts and hits, kills) and each
+// held awakening reshapes what happens next.
+const TAU=Math.PI*2;
+const FIRE='#ff9e60',FROST='#9fe6ff',STORM='#d9c2ff',LIGHT='#ffe08a',SPIRIT='#a5f4c8',WIND='#bdf5e6';
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const facing=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
+const low=e=>!e.boss;
+
+export function createAugmentEngine(ctx){
+  const {api,hero,enemies,now,burst,visual,drop,spawn}=ctx;
+  const rank=id=>augmentRank(hero,id);
+  const resonant=element=>resonances(hero).includes(element);
+  const state={basicCount:0,graceHits:0,lastCast:[0,0],siphon:0,wardUntil:-1,hasteUntil:-1,hasteCrit:false,
+    frostAuraUntil:-1,frostAura:null,sanctum:null,procReady:0};
+  const spiritScale=()=>resonant('spirit')?1.3:1;
+
+  // Damage that comes from an awakening never triggers awakenings again.
+  function strike(e,amount,angle,push,{tint,element=null,impact='force',stun=0,tick=false}={}){
+    if(!(e.hp>0))return false;
+    const before=e.hp-(e.heldDamage||0);
+    api.damageEnemy(e,amount,angle,push,false,'skill',false,{aug:true,kit:'aug',color:tint,element,impactStyle:impact,kitTick:tick});
+    const landed=e.hp-(e.heldDamage||0)<before;
+    if(landed&&stun>0&&e.hp>0&&low(e))e.kitStunUntil=Math.max(e.kitStunUntil||0,now()+stun);
+    return landed;
+  }
+  function blast(center,radius,amount,options={}){
+    api.breakNear(center.x,center.z,radius);
+    for(const e of enemies){
+      if(!(e.hp>0)||options.skip?.has(e))continue;
+      if(dist(e,center)>radius+(e.hurtRadius??e.radius??.4)||!api.freeLine(center,e))continue;
+      strike(e,amount,dist(e,center)>.05?facing(center,e):hero.angle,e.boss?.1:options.push??.5,options);
+      options.each?.(e);
+    }
+  }
+  function nearestFoes(from,range,count,skip=new Set()){
+    return enemies.filter(e=>e.hp>0&&!skip.has(e)&&dist(e,from)<=range&&api.freeLine(from,e))
+      .sort((a,b)=>dist(a,from)-dist(b,from)).slice(0,count);
+  }
+  function chain(from,amount,count){
+    const storm=resonant('storm');
+    let source=from;const touched=new Set([from]);
+    for(let j=0;j<count+(storm?1:0);j++){
+      const [next]=nearestFoes(source,5.5,1,touched);
+      if(!next)break;
+      api.effect('shock',source.x,source.z,.5,.32,STORM,{side:'hero',toX:next.x,toZ:next.z,link:j});
+      strike(next,amount*(storm?1.2:1),facing(source,next),.1,{tint:STORM,element:'shock',impact:'shock'});
+      touched.add(next);source=next;
+    }
+  }
+  function chill(e,seconds){
+    if(!(e.hp>0))return;
+    e.chill=Math.max(e.chill||0,seconds);
+  }
+  function burnScale(){return resonant('fire')?1.4:1}
+  function ready(e,key,gap){
+    e.kitProc??={};
+    if((e.kitProc[key]||0)>now())return false;
+    e.kitProc[key]=now()+gap;
+    return true;
+  }
+  function fireBlast(at,radius,amount,{lingering=0}={}){
+    burst('nova',at.x,at.z,radius,.45,FIRE);
+    api.effect('eruption',at.x,at.z,radius*.8,.5,FIRE,{side:'hero'});
+    blast(at,radius,amount,{tint:FIRE,element:'fire',impact:'fire',push:.6});
+    if(lingering)ctx.lavaPool(at,amount*.18,lingering);
+  }
+  function ahead(angle,distance){return api.step(hero,angle,distance,.2,true)}
+
+  // Basic attacks and charged releases ------------------------------------
+  function onStrike({angle,amount,level,foe}){
+    if(level===0){
+      state.basicCount++;
+      const dawn=rank('dawn-edge');
+      if(dawn&&state.basicCount%3===0){
+        for(const off of dawn>=2?[-.16,.16]:[0]){
+          const s=api.shoot(hero,angle+off,'hero',16,amount*.9*(dawn>=3?1.6:1),10,LIGHT,'crescent',.42,5);
+          s.art='sword';s.maneuver={...s.maneuver,aug:true};
+        }
+        burst('nova',hero.x,hero.z,1,.25,LIGHT);
+      }
+      const stat=rank('static-edge');
+      if(stat>=3&&state.basicCount%3===0&&foe?.hp>0)chain(foe,amount*.6,3);
+      return;
+    }
+    const target=foe?.hp>0&&dist(hero,foe)<8?{x:foe.x,z:foe.z}:ahead(angle,2.6);
+    const blastRank=rank('blast-charge');
+    if(blastRank&&level>=2){
+      spawn({at:now()+.12,step(){
+        if(now()<this.at)return true;
+        fireBlast(target,2.2+(blastRank>=3?.8:0),amount*.7*(blastRank>=3?1.4:1),{lingering:blastRank>=2?3:0});
+        api.cue('impact',.7,target);
+        return false;
+      }});
+    }
+    const frostRank=rank('frost-charge');
+    if(frostRank){
+      burst('frostWave',hero.x,hero.z,2.8,.5,FROST);
+      for(const e of enemies){
+        if(!(e.hp>0)||dist(e,hero)>2.8+(e.radius??.4)||!api.freeLine(hero,e))continue;
+        chill(e,2);
+        if(frostRank>=2)strike(e,amount*.5,facing(hero,e),.4,{tint:FROST,impact:'frost'});
+        if(frostRank>=3&&level>=3&&low(e))e.kitStunUntil=Math.max(e.kitStunUntil||0,now()+1);
+      }
+    }
+    const thunder=rank('thunder-charge');
+    if(thunder&&(level>=3||thunder>=2&&level>=2)){
+      const count=level>=3?(thunder>=3?3:2):1;
+      nearestFoes(hero,8,count).forEach((e,i)=>spawn({at:now()+.12+i*.1,step(){
+        if(now()<this.at)return true;
+        burst('thunder',e.x,e.z,1.3,.45,STORM,{small:true});
+        blast(e,1.3,amount*.8,{tint:STORM,element:'shock',impact:'shock',push:.3,stun:thunder>=3?.6:0});
+        api.cue('shock',.6,e);
+        return false;
+      }}));
+    }
+    const meteor=rank('meteor-charge');
+    if(meteor&&level>=3){
+      const delay=meteor>=2?.55:.95,spots=[target];
+      if(meteor>=3)for(const side of [-1,1])spots.push({x:target.x+Math.cos(angle)*1.6*side,z:target.z-Math.sin(angle)*1.6*side});
+      spots.forEach((spot,i)=>{
+        const big=i===0;
+        api.effect('kit',spot.x,spot.z,big?2.4:1.4,delay+.5,FIRE,{kit:'meteor',side:'hero',impactAt:delay/(delay+.5),big});
+        spawn({at:now()+delay+i*.08,step(){
+          if(now()<this.at)return true;
+          blast(spot,big?2.4:1.4,amount*(big?1.5:.5),{tint:FIRE,element:'fire',impact:'fire',push:.8});
+          api.cue('impact',big?1:.6,spot,0,'heavy');
+          return false;
+        }});
+      });
+    }
+    const dash=rank('dash-charge');
+    if(dash&&!ctx.buff.motion){
+      const length=3+(dash>=3?1.5:0),from={x:hero.x,z:hero.z},hit=new Set();
+      ctx.startMotion({angle,length,duration:.15,ease:true,recover:.03,grace:.1,dash:true,
+        onStep(a,b){
+          if(dash<2)return;
+          for(const e of enemies){
+            if(!(e.hp>0)||hit.has(e)||dist(e,b)>1.1+(e.radius??.4)||!api.freeLine(b,e))continue;
+            hit.add(e);strike(e,amount*.5,angle,.5,{tint:WIND,impact:'slash'});
+          }
+        },
+        onEnd(){
+          burst('thrust',from.x,from.z,1,.35,WIND,{toX:hero.x,toZ:hero.z,angle,echo:true});
+          if(dash>=3){burst('slam',hero.x,hero.z,2.4,.4,WIND,{echo:true});blast(hero,2.4,amount*.6,{tint:WIND,push:.8})}
+        }});
+    }
+    const split=rank('split-charge');
+    if(split){
+      const offsets=split>=2?[-.5,-.25,.25,.5]:[-.28,.28];
+      for(const off of offsets){
+        const s=api.shoot(hero,angle+off,'hero',15,amount*.6,9,LIGHT,'crescent',.4,split>=3?3:0);
+        s.art='sword';s.maneuver={...s.maneuver,aug:true};
+      }
+    }
+    const swift=rank('swift-charge');
+    if(swift&&level>=3){
+      api.dash.add(1);
+      if(swift>=3)api.invulnerable(.6);
+    }
+  }
+
+  // Contacts -----------------------------------------------------------------
+  function onHit(e,kind,maneuver,points){
+    if(maneuver?.aug||!(points>0))return;
+    if(kind==='weapon'&&!maneuver?.shot?.familiar){
+      const level=maneuver?.level||0;
+      if(level===0)onBasicHit(e,points,maneuver);
+      else{
+        const soul=rank('soul-charge');
+        if(soul>=2&&ready(e,'soul',.2))api.recoverMana(4);
+      }
+    }
+    const slot=maneuver?.kitSlot;
+    if(slot===0)onArtHit(e,points);
+  }
+  function onBasicHit(e,points,maneuver){
+    const angle=facing(hero,e);
+    const ember=rank('ember-edge');
+    if(ember)ctx.burn(e,points*.4*(ember>=3?1.6:1)*burnScale(),3,'ember');
+    const frost=rank('frost-edge');
+    if(frost){
+      if(frost>=2&&e.chill>0&&ready(e,'shard',.35)){
+        burst('frostWave',e.x,e.z,1.6,.35,FROST);
+        blast(e,1.6,points*.7*(frost>=3?1.5:1),{tint:FROST,impact:'frost',push:.3});
+      }
+      chill(e,frost>=3?2:1.2);
+    }
+    const stat=rank('static-edge');
+    if(stat&&now()>=state.procReady&&Math.random()<(stat>=2?.4:.25)){
+      state.procReady=now()+.15;
+      chain(e,points*.6,stat>=2?3:2);
+    }
+    const echo=rank('echo-edge');
+    if(echo){
+      const power=points*(echo>=2?.65:.45)*spiritScale();
+      for(const delay of echo>=3?[.35,.7]:[.35])spawn({at:now()+delay,step(){
+        if(now()<this.at)return true;
+        if(e.hp>0){burst('echo',e.x,e.z,1,.35,SPIRIT);strike(e,power,angle,.15,{tint:SPIRIT,impact:'spirit'})}
+        return false;
+      }});
+    }
+    const grace=rank('grace-edge');
+    if(grace){
+      api.recoverMana(grace>=2?2.5:1.5);
+      if(++state.graceHits%8===0)hero.hp=Math.min(hero.maxHp,hero.hp+(grace>=2?3:2));
+      if(grace>=3)api.skillReady[0]=Math.max(now(),api.skillReady[0]-.25);
+    }
+    const gale=rank('gale-edge');
+    if(gale>=3&&low(e))api.impulse(e,angle,2.6);
+    const spirit=rank('spirit-edge');
+    if(spirit&&Math.random()<[0,.15,.25,.35][spirit]){
+      ctx.launchWisp(e,angle+Math.PI*(Math.random()-.5),points*.8*spiritScale(),spirit>=3?3:0,0,2,{aug:true});
+    }
+    if(e.kitMark&&e.kitMark.until>now()){
+      const mark=e.kitMark;e.kitMark=null;drop(mark.view);
+      burst('nova',e.x,e.z,1.6,.4,SPIRIT);
+      strike(e,mark.power,angle,.4,{tint:SPIRIT,impact:'spirit'});
+      if(rank('mark-art')>=2)blast(e,1.9,mark.power*.5,{tint:SPIRIT,impact:'spirit',push:.3,skip:new Set([e])});
+      api.cue('impact',.7,e);
+    }
+    if(state.hasteCrit)state.hasteCrit=false;
+  }
+  function onArtHit(e,points){
+    const A=state.lastCast[0]||points;
+    const brand=rank('brand-art');
+    if(brand)ctx.burn(e,A*.25*(brand>=3?1.6:1)*burnScale(),4,'brand');
+    const frost=rank('frost-art');
+    if(frost&&ready(e,'frostArt',.4)){
+      if(e.chill>0){
+        burst('frostWave',e.x,e.z,frost>=2?1.8:1,.4,FROST);
+        if(frost>=2)blast(e,1.8,A*.5,{tint:FROST,impact:'frost',push:.3,stun:frost>=3?1:0});
+        else strike(e,A*.5,facing(hero,e),.3,{tint:FROST,impact:'frost',stun:frost>=3?1:0});
+      }
+      chill(e,2.5);
+    }
+    const storm=rank('storm-art');
+    if(storm&&ready(e,'stormArt',.5)){
+      chain(e,A*.35,storm>=2?3:2);
+      if(storm>=3)e.kitShockUntil=now()+2;
+    }
+    const siphon=rank('siphon-art');
+    if(siphon&&state.siphon>0){
+      const gain=Math.min(state.siphon,siphon>=2?3:2);
+      state.siphon-=gain;api.recoverMana(gain);
+    }
+    const mark=rank('mark-art');
+    if(mark&&e.hp>0){
+      if(e.kitMark)drop(e.kitMark.view);
+      e.kitMark={until:now()+6,power:A*.6*(mark>=3?1.6:1)*spiritScale(),view:visual('brand',{x:e.x,z:e.z,color:SPIRIT,target:e})};
+    }
+  }
+
+  // Skill casts --------------------------------------------------------------
+  function onCast(slot,A,from){
+    state.lastCast[slot]=A;
+    if(slot===0){
+      state.siphon=rank('siphon-art')>=2?18:12;
+      const echo=rank('echo-art');
+      if(echo){
+        const at={x:hero.x,z:hero.z};
+        for(const delay of echo>=3?[.8,1.6]:[.8])spawn({at:now()+delay,step(){
+          if(now()<this.at)return true;
+          burst('echo',at.x,at.z,2.6,.5,SPIRIT);
+          blast(at,2.6,A*.7*(echo>=2?1.4:1)*spiritScale(),{tint:SPIRIT,impact:'spirit',push:.5});
+          api.cue('impact',.6,at);
+          return false;
+        }});
+      }
+      const ward=rank('ward-art');
+      if(ward){
+        state.wardUntil=now()+(ward>=2?3:2);
+        burst('nova',hero.x,hero.z,1.4,.35,LIGHT);
+        if(ward>=3){burst('slam',hero.x,hero.z,2.6,.4,LIGHT,{echo:true});blast(hero,2.6,A*.3,{tint:LIGHT,push:1})}
+      }
+      return;
+    }
+    const flare=rank('flare-step');
+    if(flare)fireBlast(from,2.4,A*.7,{lingering:flare>=2?3:0});
+    const frost=rank('frost-step');
+    if(frost){
+      burst('frostWave',hero.x,hero.z,3,.5,FROST);
+      for(const e of enemies)if(e.hp>0&&dist(e,hero)<=3+(e.radius??.4)){
+        chill(e,2);
+        if(frost>=3&&low(e)&&ready(e,'freeze',3))e.kitStunUntil=Math.max(e.kitStunUntil||0,now()+1);
+      }
+      if(frost>=2){
+        state.frostAuraUntil=now()+2;
+        if(!state.frostAura)state.frostAura=visual('frostAura',{radius:2,color:FROST});
+      }
+    }
+    const thunder=rank('thunder-step');
+    if(thunder){
+      nearestFoes(hero,8,thunder>=2?5:3).forEach(e=>{
+        api.effect('shock',hero.x,hero.z,.5,.3,STORM,{side:'hero',toX:e.x,toZ:e.z,link:0});
+        strike(e,A*.45,facing(hero,e),.2,{tint:STORM,element:'shock',impact:'shock'});
+        if(thunder>=3){burst('thunder',e.x,e.z,1.2,.4,STORM,{small:true});blast(e,1.3,A*.3,{tint:STORM,element:'shock',push:.3,skip:new Set([e])})}
+      });
+      api.cue('shock',.7,hero);
+    }
+    const mirror=rank('mirror-step');
+    if(mirror){
+      const view=visual('decoy',{x:from.x,z:from.z,radius:3.6,color:LIGHT,ghost:{...hero,x:from.x,z:from.z}});
+      const until=now()+1;
+      spawn({step(dt){
+        view.progress=1-(until-now());
+        for(const e of enemies){
+          if(!(e.hp>0)||!low(e)||e.anchor)continue;
+          const d=dist(e,from);
+          if(d>3.8||d<.6)continue;
+          const pull=Math.min(d-.55,dt*3);
+          api.shift(e,(from.x-e.x)/d*pull,(from.z-e.z)/d*pull,e.radius??.4);
+        }
+        if(now()<until)return true;
+        drop(view);burst('nova',from.x,from.z,2.6,.45,LIGHT);
+        blast(from,2.6,A*.9*(mirror>=3?1.5:1),{tint:LIGHT,push:.7,stun:mirror>=2?.8:0});
+        api.cue('impact',.75,from);
+        return false;
+      }});
+    }
+    const haste=rank('haste-step');
+    if(haste){
+      const seconds=haste>=2?4:3;
+      state.hasteUntil=now()+seconds;state.hasteCrit=haste>=3;
+      ctx.addSpeed(.3,seconds);
+      burst('feathers',hero.x,hero.z,1.4,.45,WIND,{soft:true});
+    }
+    const refresh=rank('refresh-step');
+    if(refresh){
+      api.dash.add(1);
+      api.skillReady[0]=Math.max(now(),api.skillReady[0]-(refresh>=2?2.5:1.5));
+      if(refresh>=3)api.recoverMana(10);
+    }
+    const sanctuary=rank('sanctuary-step');
+    if(sanctuary){
+      api.invulnerable(.8);
+      const heal=Math.max(1,Math.round(hero.maxHp*(sanctuary>=2?.05:.03)));
+      hero.hp=Math.min(hero.maxHp,hero.hp+heal);
+      api.effect('text',hero.x,hero.z,1,.6,'#9cffb6',{text:'+'+heal});
+      if(sanctuary>=3){
+        if(state.sanctum)drop(state.sanctum.view);
+        state.sanctum={x:hero.x,z:hero.z,until:now()+3,view:visual('zone',{x:hero.x,z:hero.z,radius:2.5,color:LIGHT})};
+      }
+    }
+  }
+  // Called where a moving utility lands (or right away for one that stays).
+  function onArrive(A,from){
+    const flare=rank('flare-step');
+    if(flare>=3&&dist(from,hero)>1.2)fireBlast(hero,2.4,A*.7);
+    const shock=rank('arrival-shock');
+    if(shock){
+      const radius=2.8+(shock>=3?1:0);
+      burst('slam',hero.x,hero.z,radius,.45,WIND,{echo:true});
+      blast(hero,radius,A*.8,{tint:WIND,push:.95,stun:shock>=2?.7:0});
+      api.cue('impact',.8,hero);
+    }
+  }
+
+  function onKill(e,kind,maneuver){
+    if(e.kitBurn&&e.kitBurn.until>now()){
+      const source=e.kitBurn.source;
+      if(source==='ember'&&rank('ember-edge')>=2)fireBlast(e,1.8,e.kitBurn.dps*2.4);
+      if(source==='brand'&&rank('brand-art')>=2){
+        burst('nova',e.x,e.z,1.6,.35,FIRE);
+        for(const other of nearestFoes(e,3,2))ctx.burn(other,e.kitBurn.dps,4,'brand');
+      }
+    }
+    if(e.kitMark)drop(e.kitMark.view);
+    if(maneuver?.aug)return;
+    if(kind==='weapon'&&(maneuver?.level||0)>=1){
+      const soul=rank('soul-charge');
+      if(soul){
+        api.recoverMana(6);
+        api.summon(soul>=3?2:1,1,0,{familiarArt:true,at:{x:e.x,z:e.z},lifeScale:.8,ready:.2,limit:5});
+        burst('nova',e.x,e.z,1,.35,SPIRIT);
+      }
+    }
+    if(maneuver?.kitSlot===0){
+      const chainRank=rank('chain-art');
+      if(chainRank&&now()>=state.procReady){
+        state.procReady=now()+.3;
+        const left=api.skillReady[0]-now();
+        if(left>0)api.skillReady[0]=now()+left*(chainRank>=2?.4:.6);
+        if(chainRank>=3)api.recoverMana(8);
+      }
+    }
+  }
+
+  return {
+    onStrike,onHit,onCast,onArrive,onKill,
+    step(){
+      const t=now();
+      if(state.frostAura){
+        if(t<state.frostAuraUntil){
+          Object.assign(state.frostAura,{x:hero.x,z:hero.z,progress:1-(state.frostAuraUntil-t)/2});
+          for(const e of enemies)if(e.hp>0&&dist(e,hero)<=2+(e.radius??.4))chill(e,1);
+        }else{drop(state.frostAura);state.frostAura=null}
+      }
+      if(state.sanctum&&t>=state.sanctum.until){drop(state.sanctum.view);state.sanctum=null}
+      for(const e of enemies){
+        const mark=e.kitMark;
+        if(!mark)continue;
+        if(e.hp<=0||t>=mark.until){drop(mark.view);e.kitMark=null;continue}
+        mark.view.x=e.x;mark.view.z=e.z;mark.view.height=e.boss?3.4:e.role==='wisp'?1.3:2.2;
+      }
+    },
+    attackHaste(){
+      const gale=rank('gale-edge');
+      return [0,.15,.25,.35][gale]+(state.hasteUntil>now()?.2:0);
+    },
+    moveBonus:()=>resonant('wind')?.1:0,
+    dashScale:()=>resonant('wind')?.8:1,
+    chargeScale(){
+      const swift=rank('swift-charge');
+      return [1,.75,.65,.55][swift];
+    },
+    forceCrit:kind=>kind==='weapon'&&state.hasteCrit&&state.hasteUntil>now(),
+    burnScale,
+    damageScale(e,kind,maneuver){
+      let scale=1;
+      if(resonant('frost')&&e.chill>0)scale*=1.15;
+      if(resonant('light')&&(maneuver?.kitSlot===0||maneuver?.kitSlot===1)&&!maneuver?.aug)scale*=1.12;
+      return scale;
+    },
+    incoming(points){
+      if(state.wardUntil>now())points*=.6;
+      if(state.sanctum&&now()<state.sanctum.until&&dist(hero,state.sanctum)<=2.5)points*=.7;
+      return points;
+    }
+  };
+}

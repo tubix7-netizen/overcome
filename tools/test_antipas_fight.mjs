@@ -44,14 +44,16 @@ for(let wave=1;wave<=8;wave++){
     assert(victim.hp<startHp&&hits.some(h=>h.kind==='companion'&&h.damage>0),'the ally must land real contact without a player attack');
     assert(sim.hud().rescueBlocked);
     assert.equal(sim.hud().rescuedGroups,0);
+    for(const foe of foes)foe.hp=foe.maxHp=30000;
     const familiarIds=new Set();
     for(let i=0;i<6;i++){
       assert(sim.attackDown());
-      for(let frame=0;frame<100&&sim.hud().charge<2;frame++)step(sim);
-      assert.equal(sim.hud().charge,2,'the held first beat leaves enough time to charge the second');
-      sim.attackUp();step(sim,38);
+      for(let frame=0;frame<150&&sim.hud().charge<3;frame++)step(sim);
+      assert.equal(sim.hud().charge,3,'the held first beat leaves enough time to fully charge the second');
+      sim.attackUp();step(sim,114);
       const familiars=sim.actors.filter(a=>a.role==='familiar');
-      assert.equal(familiars.length,3,'a normal wand fills and respects the familiar cap');
+      assert(familiars.length<=3,'the charged orb respects the familiar cap');
+      if(i>=1)assert.equal(familiars.length,3,'several fully charged orbs fill the cap');
       for(const familiar of familiars)familiarIds.add(familiar.id);
       assert(sim.actors.includes(companion),'summon eviction cannot remove Antipas');
     }

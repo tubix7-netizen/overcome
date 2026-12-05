@@ -36,7 +36,7 @@ export function showClassSelection(root,options,onConfirm,{refundCount=0}={}){
   const confirm=button('primary calling-confirm','따를 말 선택',()=>{if(chosen)onConfirm(chosen.weapon)});
   confirm.disabled=true;
   affirm.append(confirm);
-  if(refundCount>0)affirm.append(element('small','calling-refund',`검 전용 은사 카드 ${refundCount}장 반환`));
+  if(refundCount>0)affirm.append(element('small','calling-refund',`지금까지 고른 은사 카드 ${refundCount}장을 모두 돌려받습니다`));
   const picks=[];
 
   function select(option){

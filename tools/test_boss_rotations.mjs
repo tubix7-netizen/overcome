@@ -85,8 +85,8 @@ for(const dodge of [true,false]){
   const [route]=boss.cast.shapes;
   hero.x=route.x+3.1;hero.z=route.z;hero.vx=hero.vz=0;
   const before=hero.hp;
+  assert(fight.useSkill(1)); // Eden's brief casting protection ends before ring release.
   until(fight,()=>boss.cast?.motion,'ring release');
-  assert(fight.useSkill(1));
   assert.equal(boss.completedPatterns.size,0);
   const initial=fight.fx.find(f=>f.moving);
   assert(initial&&initial.radius<route.radius);

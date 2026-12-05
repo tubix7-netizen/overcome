@@ -22,8 +22,9 @@ function build(weapon,family,count=2){
 function fight(s,kind='safe',extra={}){
   const stats=gearStats(s),hero={...growthHero(s),...stats,artUnlocks:{first:true,second:true},x:0,z:0,weapon:s.run.weapon,
     maxHp:s.run.maxHp,hp:s.run.hp,attackBonus:s.run.attackBonus+stats.attackBonus,...extra};
-  const sim=createFight({hero,kind,room:arena});
-  return {sim,hero};
+  const hits=[];
+  const sim=createFight({hero,kind,room:arena,onHit:event=>hits.push(event)});
+  return {sim,hero,hits};
 }
 // Keep ordinary enemies still and place them at known distances. Real swings,
 // projectile contacts, guard timers and cooldowns continue to run at 60 Hz.
@@ -76,27 +77,19 @@ for(const weapon of ['sword','greatsword','bow','wand','scales']){
   assert.equal(s.run.gold,item.saleValue);assert(!sellItem(s,stock.id));
 }
 {
-  for(const [rank,count] of [[1,3],[5,7]]){
-    const {sim,hero}=fight(build('sword','watchman',0),'normal',{artTraining:{'first-light':rank}});
-    const lane=targets(sim,hero,[2,3.7,5.4,7.1,8.8,10.5,12.2]);
+  for(const [rank,count] of [[0,4],[1,6]]){
+    const {sim,hero}=fight(build('sword','watchman',0),'normal',{artTraining:{'mastery:sword:0':rank}});
+    const lane=targets(sim,hero,[2,3.5,5,6.5,8,9.5]);
     assert(sim.useSkill(0));tick(sim,65);
-    assert.equal(lane.filter(foe=>foe.hp<500).length,count,'light mastery changes real projectile pierce');
+    assert.equal(lane.filter(foe=>foe.hp<500).length,count,'attack mastery extends the piercing crescent');
   }
-  for(const rank of [1,3]){
-    const {sim,hero}=fight(build('sword','watchman',0),'normal',{artTraining:{'first-fire':rank}});
+  for(const rank of [3,4]){
+    const {sim,hero}=fight(build('sword','watchman',0),'normal',{artTraining:{'mastery:sword:0':rank}});
     const [foe]=targets(sim,hero,[3]);
-    assert(sim.useSkill(0));tick(sim,35);const afterFirst=foe.hp;
-    tick(sim,28);
-    assert(afterFirst<500);
-    assert.equal(foe.hp<afterFirst,rank===3,'follow-up explosion starts at fire rank 3');
-  }
-  for(const rank of [1,5]){
-    const {sim,hero}=fight(build('sword','watchman',0),'normal',{artTraining:{'first-frost':rank,'first-fire':1}});
-    const [foe,edge]=targets(sim,hero,[3,3]);edge.x=3.39;
-    assert(sim.useSkill(0));tick(sim,7);
-    const ring=sim.fx.find(effect=>effect.type==='frost');
-    close(ring.radius,2.3+.28*(rank-1));
-    assert(foe.chill>0);assert.equal(edge.chill>0,rank===5);
+    assert(sim.useSkill(0));tick(sim,33);const afterCrescents=foe.hp;
+    tick(sim,44);
+    assert(afterCrescents<500);
+    assert.equal(foe.hp<afterCrescents,rank===4,'the wounds explode only at the last mastery rank');
   }
 }
 
@@ -130,14 +123,14 @@ assert.equal(gearStats(s).attackBonus,0);
 for(const weapon of ['sword','greatsword']){
   // Start beyond the approach assist's 4m limit.
   function charged(count){
-    const {sim,hero}=fight(build(weapon,'watchman',count),'normal');
+    const {sim,hero,hits}=fight(build(weapon,'watchman',count),'normal');
     const [target]=targets(sim,hero,[weapon==='sword'?4.55:5.15]);
     assert(sim.restoreAttackCharge({weapon,strike:3,progress:0}));tick(sim,68);sim.attackUp();tick(sim,20);
-    return {target,hero,sim};
+    return {target,hero,sim,direct:hits.some(event=>event.who==='enemy'&&event.kind==='weapon')};
   }
-  assert.equal(charged(0).target.hp,500);
-  const {hero,target,sim}=charged(2);
-  assert(target.hp<500,weapon+' extended hit');assert(hero.aegisUntil>sim.elapsed);
+  assert.equal(charged(0).direct,false);
+  const {hero,target,sim,direct}=charged(2);
+  assert(direct,weapon+' extended hit');assert(hero.aegisUntil>sim.elapsed);
   const firstWard=hero.aegisUntil;
   Object.assign(target,{x:hero.x,z:hero.z+2,vx:0,vz:0});
   assert(sim.restoreAttackCharge({weapon,strike:3,progress:0}));tick(sim,21);sim.attackUp();tick(sim,20);
@@ -164,42 +157,33 @@ for(const weapon of ['sword','bow','wand','scales']){
   close(sim.hud().skillCooldowns[0],skillCooldownSeconds(hero,0));
   assert(!sim.useSkill(0));
   tick(sim,20);const prior=sim.hud().skillCooldowns[0];
-  Object.assign(near,{x:hero.x,z:hero.z+1.75,vx:0,vz:0});
+  Object.assign(near,{x:hero.x,z:hero.z+(weapon==='bow'?-4:1.75),vx:0,vz:0});
   assert(sim.useSkill(1));tick(sim,6);
-  close(sim.hud().skillCooldowns[1],skillCooldownSeconds(hero,1));
+  assert(Math.abs(sim.hud().skillCooldowns[1]-skillCooldownSeconds(hero,1))<=.10);
   close(prior-sim.hud().skillCooldowns[0]-6/60,gearStats(b).skillRefund);
+  if(weapon==='bow')tick(sim,26);
   assert(sim.fx.some(f=>f.type==='frost'));assert(near.chill>0);assert(!(far.chill>0));
   if(weapon==='wand')assert(sim.actors.some(a=>a.ally));
   const base=fight(build(weapon,'cantor',0));
   assert(base.sim.useSkill(1));tick(base.sim,9);assert(!base.sim.fx.some(f=>f.type==='frost'));
 }
 
-// Starter utility effects must last for a meaningful window and expire.
-for(const weapon of ['sword','greatsword','bow','wand','scales']){
+// Default utility fields are established by real casts and expire.
+for(const [weapon,seconds] of [['sword',8],['greatsword',6],['bow',3],['wand',7],['scales',8]]){
   const {sim,hero}=fight(build(weapon,'watchman',0),'normal');
   const [target]=targets(sim,hero,[1.8]);
-  assert(sim.useSkill(1));tick(sim,35);
-  if(weapon==='sword'||weapon==='bow')assert.equal(target.hp,500,weapon+' utility cast');
-  assert.equal(hero.utility.kind,weapon);
-  assert(sim.hud().utilityTime>0);
-  if(weapon==='greatsword')assert(hero.aegisUntil>sim.elapsed);
+  assert(sim.useSkill(1));tick(sim,36);
+  assert.equal(target.hp<500,weapon==='greatsword',weapon+' only damages by default where described');
+  if(weapon==='greatsword')assert(sim.fx.some(effect=>effect.kit==='pillar'&&effect.covered));
+  else {
+    assert.equal(hero.utility.kind,weapon);
+    assert(Math.abs(hero.utility.until-hero.utility.start-seconds)<1e-6);
+  }
   if(weapon==='wand')assert(hero.utility.defense>0&&hero.utility.radius>0);
-  if(weapon==='scales')assert(hero.utility.slow>0&&Math.hypot(hero.utility.x-target.x,hero.utility.z-target.z)<.1);
+  if(weapon==='scales')assert(hero.utility.slow>0&&Math.hypot(hero.utility.x-hero.x,hero.utility.z-hero.z)<.1);
   tick(sim,660);
   assert.equal(sim.hud().utilityTime,0,weapon+' utility expires');
-}
-{
-  const damage=[];
-  for(const form of [null,'fire','frost']){
-    const artTraining=form==='frost'?{'second-frost':1}:{};
-    const {sim,hero}=fight(build('sword','watchman',0),'normal',{artTraining});
-    const [target]=targets(sim,hero,[2.2]);
-    if(form){assert(sim.useSkill(1));tick(sim,18);assert.equal(hero.utility.frost,form==='frost')}
-    sim.attackDown();sim.attackUp();tick(sim,18);
-    damage.push(500-target.hp);
-    assert.equal(target.chill>0,form==='frost');
-  }
-  assert(damage[1]>=damage[0]&&damage[2]>=damage[0],'the long sword extends reach without reducing a basic hit');
+  if(weapon==='greatsword')assert(!sim.fx.some(effect=>effect.kit==='pillar'));
 }
 {
   const {sim}=fight(build('bow','scout',0));

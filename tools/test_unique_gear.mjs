@@ -244,7 +244,7 @@ function archerFight(uniquePowers=[],hp=400,stats={}){
   const baseline=deflect([]),enhanced=deflect(['thunderCrown','stormSandals']);
   assert.deepEqual(deflect([],{scriptureProjectileDefense:.10}),baseline,'reflected projectiles consume no defense and award the same resources');
   assert(Math.abs(enhanced.mana-baseline.mana-8)<1e-8);
-  assert.equal(enhanced.mount-baseline.mount,8);
+  assert(Math.abs(enhanced.mount-baseline.mount-8)<1e-8,'the crown still grants its explicit cooldown credit');
   assert.equal(enhanced.dashes-baseline.dashes,1);
 }
 console.log('Twelve designs, save/load, trophy and salvage rules, mixed sets, and combat triggers passed.');

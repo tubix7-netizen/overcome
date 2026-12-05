@@ -186,7 +186,7 @@ for(const [weapon,strike] of [['sword',3],['greatsword',3],['wand',2]]){
   arrival.fight.attackUp();arrival.fight.attackUp();tick(arrival.fight,16);
   assert.equal(arrival.cues.filter(cue=>['swing','slash'].includes(cue.kind)).length,1);
   assert.equal(arrival.hero.combo,strike);
-  const charged=arrival.fight.fx.find(fx=>fx.weapon===weapon&&fx.charge===3);
+  const charged=arrival.fight.fx.find(fx=>weapon==='wand'?fx.kit==='orb'&&fx.palette==='spirit':fx.weapon===weapon&&fx.charge===3);
   assert(charged);
   if(weapon!=='wand')assert.equal(charged.combo,3);
 }
@@ -250,11 +250,11 @@ for(const weapon of ['sword','wand']){
   assert.deepEqual(attacks(arrival).map(cue=>[cue.combo,cue.charge]),[[3,3]]);
 }
 
-for(const [weapon,damage] of [['sword',41],['greatsword',62]]){
+for(const [weapon,damage] of [['sword',41],['greatsword',54]]){
   const {fight,hits,hero}=setup(weapon,[[0,.75]]);
   release(fight,3);tick(fight,24);
   assert.equal(hero.combo,3);
-  assert.equal(hits.find(hit=>hit.charged).damage,damage,'the charged third uses its original power without the normal finisher bonus');
+  assert.equal(hits.find(hit=>hit.charged).damage,damage,'the charged third uses its authored charge power without the normal finisher bonus');
 }
 
 {
@@ -268,41 +268,35 @@ for(const [weapon,damage] of [['sword',41],['greatsword',62]]){
 }
 
 for(const level of [2,3]){
-  const {fight,foes,hits}=setup('wand',[[0,5.5],[1.7,5.4],[2.65,5.5]]);
+  const endpoint=level===3?9.4:8.3;
+  const {fight,foes,hits}=setup('wand',[[0,4.3],[1.2,endpoint],[3.2,endpoint]]);
   release(fight,level);tick(fight,14);
-  const bolt=fight.fx.find(fx=>fx.shot&&fx.weapon==='wand');
-  assert.equal(bolt.type,'bolt');assert.equal(bolt.charge,level);
+  assert(fight.fx.some(effect=>effect.kit==='orb'&&effect.palette==='spirit'));
   assert.equal(foes[0].hp,hp,'charged spell must travel before it hits');
-  const spirits=fight.actors.filter(actor=>actor.ally);
-  assert.equal(spirits.length,2);
-  for(const spirit of spirits)spirit.ready=60;
-  tick(fight,47);
-  assert(foes[0].hp<hp&&foes[1].hp<hp,'the distant impact damages its neighbors');
-  assert.equal(foes[2].hp,hp,'the small burst leaves farther targets alone');
-  assert.equal(hits.filter(hit=>hit.x===0&&hit.z===5.5).length,1,'the direct target cannot be hit again by its own burst');
+  assert(!fight.actors.some(actor=>actor.ally));
+  tick(fight,65);
+  assert(foes[0].hp<hp,'moving orb hits the target in its path');
   assert(hits.some(hit=>hit.charged&&hit.kind==='weapon'&&hit.chargeLevel===level),
-    'a charged spell reports its release tier at impact');
+    'the orb reports its release tier on contact');
+  tick(fight,39);
+  assert(foes[1].hp<hp,'the orb detonates at the end of its travel');
+  assert.equal(foes[2].hp,hp,'the burst leaves farther targets alone');
+  assert.equal(fight.actors.filter(actor=>actor.ally).length,level===3?2:0);
   assert(!fight.fx.some(fx=>fx.type==='slash'||fx.type==='ring'));
 }
 
 {
   const room={...arena,canWalk:(_x,z)=>z<=3||z>=3.45};
-  const {fight,foes}=setup('wand',[[0,5.5]],{room});
-  release(fight,3);tick(fight,14);
-  for(const spirit of fight.actors.filter(actor=>actor.ally))spirit.ready=60;
-  tick(fight,47);
-  assert.equal(foes[0].hp,hp);
-  assert(!fight.fx.some(fx=>fx.type==='chargeBurst'),'wall collisions cannot trigger a spell splash through an obstacle');
+  const {fight,foes}=setup('wand',[[0,4.15]],{room});
+  release(fight,3);tick(fight,125);
+  assert.equal(foes[0].hp,hp,'the moving orb and its explosion respect a wall');
 }
 
 {
-  const wand={evolved:true,fruit:{peace:1},artTraining:{'discipline-script':1,'first-light':2,'second-light':1,rune0:5,rune2:1,aurora:1}};
-  const {fight}=setup('wand',[],{kind:'safe',hero:wand});
+  const {fight}=setup('wand',[],{kind:'safe',hero:{evolved:true}});
   assert(fight.useSkill(1));tick(fight,28);
   assert(fight.useSkill(0));tick(fight,12);
-  assert.equal(fight.actors.filter(a=>a.ally).length,3,'the evolved art summons as before');
-  const shots=fight.fx.filter(fx=>fx.shot);
-  assert(shots.length>=8&&shots.every(fx=>fx.type==='bolt'),'light, script, fruit and awakening all use wand bolts');
+  assert.equal(fight.actors.filter(a=>a.ally).length,3,'the evolved art summons an additional familiar');
   assert(fight.fx.some(fx=>fx.type==='summonSeal'&&fx.art==='wand'&&fx.spiritCount===3));
   assert(!fight.fx.some(fx=>['slash','bladeWind','crescent'].includes(fx.type)));
 }
@@ -331,13 +325,6 @@ for(const level of [0,2,3]){
 }
 
 {
-  const {fight,foes}=setup('bow',[[0,2.5],[0,4.5],[0,6.6],[0,8.7],[0,10.8]],
-    {hero:{artTraining:{rune0:3},familyCounts:{scout:2}}});
-  release(fight,3);tick(fight,65);
-  assert(foes.every(foe=>foe.hp<hp),'Needle can still supply a higher pierce count before gear');
-}
-
-{
   const room={...arena,surfaces:[{type:'water',x:.8,z:5.6,r:1.40}]};
   const {fight,foes}=setup('scales',[[0,5.5],[1.75,5.9]],{room});
   foes[0].chill=4;
@@ -349,31 +336,27 @@ for(const level of [0,2,3]){
 }
 
 {
-  const lane=[[0,5.5],[1.5,5.5]],shatter={rune1:1,rune3:1};
-  function shootScales(level,artTraining,frostStrike=0){
-    const {fight,foes,hits}=setup('scales',lane,{hero:{artTraining,frostStrike,critChance:0}});
+  const lane=[[0,5.5],[1.5,5.5]];
+  function shootScales(frostStrike=0){
+    const {fight,foes,hits}=setup('scales',lane,{hero:{frostStrike,critChance:0}});
     foes[0].chill=4;
-    release(fight,level);tick(fight,54);
+    release(fight,2);tick(fight,54);
     assert.equal(foes[0].chill,0);
     return {fight,foes,hits};
   }
-  const normal=shootScales(2,{}),paired=shootScales(2,shatter),bonus=shootScales(2,shatter,.20);
-  assert.equal(paired.foes[0].hp,normal.foes[0].hp,'the rune pair does not replace the lightning reaction');
-  assert(paired.fight.fx.some(fx=>fx.text==='깨뜨림'));
-  assert(paired.foes[0].stagger>.35,'lightning retains its stagger bonus');
-  assert.equal(paired.foes[1].hp,hp,'lightning does not also trigger the rune blast');
-  assert.equal(paired.hits.filter(hit=>hit.kind==='weapon').length,1);
-  assert(bonus.foes[0].hp<paired.foes[0].hp,'the consuming hit gets the chilled-target damage bonus');
-  const basic=shootScales(0,shatter);
-  assert(basic.foes[1].hp<hp,'neutral weapon hits still trigger the rune blast');
-  assert(!basic.fight.fx.some(fx=>fx.text==='깨뜨림'));
+  const normal=shootScales(),bonus=shootScales(.20);
+  assert(normal.fight.fx.some(fx=>fx.text==='깨뜨림'));
+  assert(normal.foes[0].stagger>.35,'lightning retains its stagger bonus');
+  assert.equal(normal.foes[1].hp,hp,'the tier-two bolt only shatters its struck target on dry ground');
+  assert.equal(normal.hits.filter(hit=>hit.kind==='weapon').length,1);
+  assert(bonus.foes[0].hp<normal.foes[0].hp,'the consuming hit gets the chilled-target damage bonus');
 }
 
 for(const weapon of ['sword','greatsword']){
   const {fight,foes}=setup(weapon,[[0,2.15],[1.65,-2.1]],{kind:'boss'});
   release(fight,3);tick(fight,35);
   assert(foes[0].hp<hp||foes[0].heldDamage>0);
-  assert.equal(foes[0].poise,weapon==='greatsword'?31:22);
+  assert.equal(foes[0].poise,weapon==='greatsword'?59:22);
   assert.equal(foes[1].hp<hp,weapon==='sword','the charged sword sweeps across a wider arc');
 }
 
@@ -413,10 +396,8 @@ function midbossHit(power){
 matchesScale(midbossHit(bossScripture),midbossHit({}),1.15);
 
 function wandImpact(power){
-  const {fight,hits}=setup('wand',[[0,5.5],[1.55,5.5]],{hero:{attackBonus:125,...power}});
-  release(fight,3);tick(fight,14);
-  for(const ally of fight.actors.filter(a=>a.ally))ally.ready=60;
-  tick(fight,46);
+  const {fight,hits}=setup('wand',[[0,5.5],[1.55,9.5]],{hero:{attackBonus:125,...power}});
+  release(fight,3);tick(fight,125);
   return hits.find(hit=>hit.kind==='skill'&&hit.x===1.55).damage;
 }
 matchesScale(wandImpact(chargeScripture),wandImpact({}),1.12);

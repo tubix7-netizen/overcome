@@ -110,12 +110,12 @@ assert(hitStagger(4,true)>hitStagger(0,true),'warder benefits during the actual 
 
 for(const cantor of [2,4]){
   const {hero,sim}=combat('bow',{
-    familyCounts:{cantor},techniques:{second:'feather-step'},learnedTechniques:['feather-step']
+    familyCounts:{cantor}
   });
-  assert(sim.useSkill(1));tick(sim,10);
+  assert(sim.useSkill(1));tick(sim,32);
   assert(hero.z<-2);
   const radius=cantor===4?2.4*1.4:2.4;
-  assert(sim.fx.some(f=>f.type==='frost'&&f.radius===radius&&f.z===hero.z),'cantor pulse follows the resolved utility position');
+  assert(sim.fx.some(f=>f.type==='frost'&&f.radius===radius&&Math.abs(f.z-hero.z)<1e-6),'cantor pulse follows the resolved utility position');
 }
 
 console.log('Feel polish passed: card pacing, fruit blooms, restraint quality, four-piece families, mana hook.');

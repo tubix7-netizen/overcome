@@ -1,114 +1,151 @@
-const origin=Object.freeze({id:'origin',manaDelta:0,cooldownScale:1});
-const technique=(id,name,description,icon,manaDelta,cooldownScale)=>
-  Object.freeze({id,name,description,icon,manaDelta,cooldownScale});
-const choices=(...alternatives)=>Object.freeze([origin,...alternatives]);
+// Every weapon carries three attack skills and three utility skills. Each one
+// plays differently and grows through four plain, visible mastery steps.
+// `origin` is the weapon's base skill; its name and summary live in arts.js.
+// `instant` skills (dodges, guards, dashes) skip the casting wind-up.
+const skill=(id,{name,style,description,icon,art,cost,cooldown,ranks,instant=false})=>
+  Object.freeze({id,name,style,description,icon,art,cost,cooldown,instant,ranks:Object.freeze(ranks),manaDelta:0,cooldownScale:1});
+const origin=(spec)=>skill('origin',spec);
+
 const catalogue={
   sword:{
-    first:choices(
-      technique('crosscut','교차 참격','가까운 적에게 짧게 파고들어 엇갈리는 참격을 두 번 날립니다.',
-        'M3 5c6 1 12 6 17 14M21 5C15 6 9 11 4 19m0-9 4-1m8 6 4-1',-2,.94),
-      technique('dawn-reprisal','새벽의 되베기','정면으로 빛의 참격을 날립니다. 완벽 회피하거나 순례자의 방패로 막은 뒤 쓰면 돌아오는 참격도 나갑니다.',
-        'M4 18 19 3m-5 0h5v5M20 14a7 7 0 0 1-7 7H7m3-4-4 4 4 2',0,1.03)),
-    second:choices(
-      technique('pilgrim-guard','순례자의 방패','잠시 공격을 막으며 냉각을 풉니다. 다음 공격 고유기가 15% 강해집니다. 공격을 실제로 막으면 마나 7을 돌려받고 이 보너스가 38%로 커집니다.',
-        'M12 2 4 6v6c0 4 3 8 8 10 5-2 8-6 8-10V6zM8 12l3 3 5-6',-2,.90),
-      technique('watchful-step','파수의 옆걸음','적을 보며 옆으로 움직이고 가까운 적을 한 번 벱니다. 이동 중 공격을 실제로 피하면 더 강하게 반격합니다.',
-        'M3 15h11m-4-4 4 4-4 4M14 4l6 3-3 5m-8-6 5-2m4 11 3-2',-1,.94))
+    first:[
+      origin({style:'원거리 견제',cost:22,cooldown:4,
+        ranks:['검기가 2m 더 멀리 날아갑니다.','검기가 커지고 위력이 15% 오릅니다.','0.25초 뒤 두 번째 검기(50%)가 따라 날아갑니다.','검기에 베인 적에게 빛의 칼자국이 남아 0.6초 뒤 터집니다(35%).']}),
+      skill('flash-thrust',{name:'섬광 돌파',style:'돌진 암살',art:'stone-step',cost:20,cooldown:5.5,instant:true,
+        description:'바라보는 방향으로 번개처럼 돌진해 지나간 길의 적을 모두 벱니다. 돌진 중에는 피해를 받지 않고, 적을 처치하면 재사용 대기 시간이 초기화됩니다.',
+        icon:'M3 12h13m-4-5 5 5-5 5M3 6l4 2M3 18l4-2M18 4l3 8-3 8',
+        ranks:['돌진 거리가 1.2m 늘어납니다.','돌진 베기 위력이 20% 오릅니다.','지나간 길에 잔상이 남아 0.45초 뒤 한 번 더 베어집니다(55%).','한 번에 적 둘 이상을 베면 재사용 대기 시간이 절반으로 줄어듭니다.']}),
+      skill('host-blades',{name:'천군의 검',style:'근접 난전',art:'crosscut',cost:26,cooldown:10,
+        description:'빛의 검 네 자루를 불러 6초 동안 몸 주위를 돌게 합니다. 검은 닿는 적을 계속 베고, 시간이 끝나면 가까운 적에게 날아가 꽂힙니다.',
+        icon:'M12 2v6m0 8v6M2 12h6m8 0h6M5 5l4 4m6 6 4 4M19 5l-4 4m-6 6-4 4',
+        ranks:['검이 한 자루 늘어납니다.','지속 시간이 2초 늘어납니다.','검의 회전 반경과 위력이 20% 커집니다.','회전하는 검이 적을 벨 때마다 마나를 1 회복합니다.']})
+    ],
+    second:[
+      origin({style:'근접 강화',cost:16,cooldown:12,
+        ranks:['화염검 지속 시간이 2초 늘어납니다.','불타는 적이 받는 피해가 10% 늘어납니다.','켜는 순간 주위에 화염 폭발(80%)이 일어납니다.','3단계 화염베기가 앞으로 불꽃 파도를 보냅니다.']}),
+      skill('parry',{name:'되받는 방패',style:'반격 방어',art:'pilgrim-guard',cost:12,cooldown:7,instant:true,
+        description:'0.7초 동안 방패를 들어 모든 공격을 막습니다. 막아 내면 탄환을 되돌려 보내고 주변을 크게 베어 반격하며, 공격 고유기의 재사용 대기 시간이 초기화됩니다.',
+        icon:'M12 2 4 6v6c0 4 3 8 8 10 5-2 8-6 8-10V6zM8 12l3 3 5-6',
+        ranks:['방패를 드는 시간이 0.2초 늘어납니다.','반격 베기 위력이 30% 오릅니다.','반격에 맞은 적이 1초 동안 기절합니다.','막아 낼 때마다 최대 생명의 4%를 회복합니다.']}),
+      skill('afterimage',{name:'빛의 잔상',style:'회피 교란',art:'watchful-step',cost:12,cooldown:8,instant:true,
+        description:'이동 방향으로 순간이동하고, 떠난 자리에 빛의 잔상을 남깁니다. 잔상은 주변 적을 끌어모은 뒤 폭발합니다.',
+        icon:'M4 18c2-6 4-9 8-12M10 20c2-6 4-9 8-12M16 4l4 1-1 4',
+        ranks:['순간이동 거리가 1m 늘어납니다.','잔상 폭발 위력이 35% 오릅니다.','잔상 폭발에 맞은 적이 1.2초 동안 기절합니다.','순간이동 뒤 1.5초 동안 기본 공격이 모두 치명타로 들어갑니다.']})
+    ]
   },
   greatsword:{
-    first:choices(
-      technique('bell-breaker','파쇄 강타','정면을 힘껏 내리칩니다. 가운데로 정확히 맞힐수록 보스 경직이 더 쌓입니다.',
-        'M12 3v10m-4-5 4 5 4-5M5 21l2-5 3 2 2-3 2 3 3-2 2 5',1,1.10),
-      technique('wheel-cleave','회전 가르기','큰 칼을 돌려 가까운 적을 베고 밀어냅니다. 둘 이상을 맞히면 일반 적이 더 크게 휘청입니다.',
-        'M20 8a8 8 0 1 0 0 8m-4-8h4V4m-8 2v10m-3-4h6',3,1.15),
-      technique('fault-hammer','균열 강타','정면으로 가까운 적의 자리에 균열을 열거나, 적이 멀면 앞으로 뻗어 내리칩니다. 주변 적을 밀고 보스 경직을 쌓습니다.',
-        'M5 4l4 4m-1-3 3-3 2 2-3 3m2 4 6 5m-14 4 3-5 4 2 2-4 3 5 4-1',2,1.10)),
-    second:choices(
-      technique('iron-stance','철갑 반격','가까운 정면을 한 번 쳐내고 잠시 피해를 막습니다. 정면 근접 공격을 막은 뒤 2.4초 안에 공격 고유기를 쓰면 강한 후속 베기가 나갑니다.',
-        'M12 2 5 5v7c0 4 3 8 7 10 4-2 7-6 7-10V5zM13 6l-4 6h4l-2 6 5-7h-4',1,1.17),
-      technique('stone-step','돌파 걸음','벽과 낭떠러지 앞에서 멈추는 돌파로 전진한 뒤 정면을 벱니다. 1.35m 이상 전진해 적중하면 2.6초 안의 공격 고유기에 긴 베기가 이어집니다.',
-        'M3 17h11m-3-4 4 4-4 4M8 10h12m-4-4 4 4-4 4M4 6h5',-3,.86),
-      technique('anchor','서리 보루','발밑에 방어 장막을 펼치고 주변 적을 냉각시킵니다. 장막 속 냉각된 적에게 공격 고유기를 맞히면 서리 충격이 한 번 퍼집니다.',
-        'M4 21V11l4-2 4 2 4-2 4 2v10zM12 3v5M9 4l3 4 3-4M8 16h8',0,1.05),
-      technique('gathering-standard','집결의 깃발','깃발을 꽂으며 근처를 치고 일반 적을 모읍니다. 깃발 근처에 적 둘 이상 또는 보스가 있을 때 공격 고유기로 추가 충격을 일으킵니다.',
-        'M12 22V3l7 2-2 3 2 3-7-2M3 15h6m-3-3 3 3-3 3m15-3h-6m3-3-3 3 3 3',0,1.07))
+    first:[
+      origin({style:'직선 광역',cost:24,cooldown:5,
+        ranks:['균열이 두 번 더 이어집니다.','균열 폭발 위력이 20% 오릅니다.','마지막 폭발 자리에 용암이 남아 3초 동안 적을 태웁니다.','균열이 세 갈래 부채꼴로 갈라집니다.']}),
+      skill('cyclone',{name:'진홍 회오리',style:'돌격 광역',art:'wheel-cleave',cost:26,cooldown:8,
+        description:'1.8초 동안 큰 칼을 휘두르며 회전합니다. 회전하는 동안 자유롭게 움직이며 주변 적을 계속 베고 끌어당깁니다.',
+        icon:'M20 8a8 8 0 1 0 0 8m-4-8h4V4m-8 2v10m-3-4h6',
+        ranks:['회전 시간이 0.5초 늘어납니다.','회전 반경이 0.4m 넓어지고 위력이 12% 오릅니다.','회전이 끝날 때 불꽃 충격파(100%)가 퍼집니다.','회전하는 동안 받는 피해가 40% 줄어듭니다.']}),
+      skill('skyfall-leap',{name:'천벌 낙하',style:'도약 진입',art:'bell-breaker',cost:24,cooldown:7,
+        description:'표적에게 높이 뛰어올라 내려찍습니다. 착지 지점의 적에게 큰 피해를 주고 1초 동안 기절시킵니다. 뛰는 동안에는 피해를 받지 않습니다.',
+        icon:'M12 3v10m-4-5 4 5 4-5M5 21l2-5 3 2 2-3 2 3 3-2 2 5',
+        ranks:['도약 거리가 1.5m 늘어납니다.','착지 충격 반경이 0.6m 넓어집니다.','착지 0.5초 뒤 여진(60%)이 한 번 더 퍼집니다.','보스에게 경직을 두 배로 쌓습니다.']})
+    ],
+    second:[
+      origin({style:'거점 방어',cost:18,cooldown:13,
+        ranks:['불기둥이 2초 더 타오릅니다.','불기둥 범위가 0.6m 넓어집니다.','불기둥 곁에서 기본 공격 위력이 20% 오릅니다.','불기둥이 꺼질 때 크게 폭발합니다(150%).']}),
+      skill('iron-stance',{name:'철벽 반격',style:'받아치기',art:'iron-stance',cost:14,cooldown:8,instant:true,
+        description:'1.2초 동안 자세를 잡아 받는 피해를 80% 줄이고 밀려나지 않습니다. 자세가 끝나면 막아 낸 피해만큼 강해진 반격 베기를 휘두릅니다.',
+        icon:'M12 2 5 5v7c0 4 3 8 7 10 4-2 7-6 7-10V5zM13 6l-4 6h4l-2 6 5-7h-4',
+        ranks:['자세 유지 시간이 0.3초 늘어납니다.','반격 베기의 기본 위력이 30% 오릅니다.','반격 베기가 정면으로 충격파를 보냅니다.','자세 중 공격을 받을 때마다 마나를 5 회복합니다.']}),
+      skill('war-cry',{name:'전쟁의 함성',style:'광폭 강화',art:'gathering-standard',cost:16,cooldown:14,
+        description:'크게 외쳐 주변 일반 적을 1.2초 동안 기절시키고, 6초 동안 공격 속도와 이동 속도가 25% 빨라집니다.',
+        icon:'M4 9v6h4l5 4V5L8 9zm12 0c1 1 1 5 0 6m3-9c3 3 3 9 0 12',
+        ranks:['강화 시간이 2초 늘어납니다.','함성 반경이 1m 넓어지고 기절 시간이 0.4초 늘어납니다.','강화 중 기본 공격 위력이 20% 오릅니다.','강화 중 적을 쓰러뜨리면 생명을 2 회복합니다.']})
+    ]
   },
   bow:{
-    first:choices(
-      technique('needle','바늘 화살','먼 거리까지 곧장 날아가 여러 적을 꿰뚫는 화살을 쏩니다.',
-        'M3 21 20 4m-6 0h6v6M4 15l5 5M4 11l9 9',-2,.86),
-      technique('skyfall','하늘 화살비','표적 자리에 화살비가 빠르게 떨어지고, 두 번째 화살비는 가까이 움직인 표적을 따라갑니다.',
-        'M6 3v11m-3-3 3 3 3-3m9-8v11m-3-3 3 3 3-3m-9-4v14m-3-3 3 3 3-3',3,1.18),
-      technique('crosswind-volley','교차 사격','정면과 양옆의 화살을 한 지점에 모읍니다. 양옆 화살은 일반 적의 발을 짧게 묶고, 먼 곳에서 두 발이 겹치면 더 오래 묶습니다.',
-        'M3 20 12 5 21 20M12 20V3m-3 3 3-3 3 3M5 15l2 4m12-4-2 4',1,1.04)),
-    second:choices(
-      technique('feather-step','깃털 후퇴','안전한 곳으로 물러나며 잠시 공격을 피합니다. 3.2초 안에 맞힌 첫 화살은 적을 냉각합니다. 남긴 서리를 통과한 첫 화살은 관통하며 냉각합니다.',
-        'M20 4c-6 0-11 3-12 9l4 2c5-1 8-5 8-11zM8 13l8-6M12 19H3m4-4-4 4 4 3',-1,.88),
-      technique('snare','올가미','덫 안의 일반 적을 즉시 최대 둘까지 묶고, 지나가는 적을 느리게 합니다. 공격 고유기를 덫 안에 맞히면 덫이 한 번 조여듭니다.',
-        'M3 18 12 4l9 14zM7 18l5-8 5 8m-9-4h8M2 21h20',2,1.06),
-      technique('hunter-mark','사냥꾼의 표식','한 적에게 표식을 붙여 주는 피해를 높입니다. 표적을 맞히는 첫 세 발의 화살로 각각 마나를 4 회복합니다.',
-        'M12 3v5m0 8v5M3 12h5m8 0h5M7 7l5-2 5 2 2 5-2 5-5 2-5-2-2-5zM12 10v4m-2-2h4',1,1.16),
-      technique('trail-mark','추적 표식','표식을 남겨 잠시 이동이 빨라지고 표적에 적중한 첫 화살이 관통합니다. 옆으로 이동해 표적을 맞히면 관통이 더 늘고 대시가 한 칸 찹니다.',
-        'M3 18h18M3 18l4-4m-4 4 4 4m14-4-4-4m4 4-4 4M12 3l4 5-4 5-4-5z',-1,1.01))
+    first:[
+      origin({style:'근거리 산탄',cost:20,cooldown:4.5,
+        ranks:['화살이 두 발 늘어납니다.','화살 위력이 20% 오릅니다.','반동으로 물러난 뒤 1초 동안 이동 속도가 40% 빨라집니다.','화살이 적을 한 명 더 관통합니다.']}),
+      skill('sky-piercer',{name:'천공의 화살',style:'저격 관통',art:'needle',cost:24,cooldown:6.5,
+        description:'잠깐 시위를 당겨 거대한 빛의 화살을 쏩니다. 일직선의 모든 적을 꿰뚫고, 멀리 있는 적일수록 더 큰 피해(최대 +80%)를 줍니다.',
+        icon:'M3 21 20 4m-6 0h6v6M4 15l5 5M4 11l9 9',
+        ranks:['화살 위력이 15% 오릅니다.','화살이 지나간 자리가 1.5초 동안 빛나며 적을 느리게 합니다.','적을 쓰러뜨릴 때마다 재사용 대기 시간이 1초 줄어듭니다.','화살이 끝에 닿으면 폭발합니다(70%).']}),
+      skill('arrow-rain',{name:'하늘 화살비',style:'범위 제압',art:'skyfall',cost:24,cooldown:8,
+        description:'표적 지역에 2초 동안 화살비를 쏟아붓습니다. 범위 안의 적은 계속 피해를 받고 35% 느려집니다.',
+        icon:'M6 3v11m-3-3 3 3 3-3m9-8v11m-3-3 3 3 3-3m-9-4v14m-3-3 3 3 3-3',
+        ranks:['화살비 범위가 0.6m 넓어집니다.','화살비가 1초 더 이어집니다.','화살비가 끝날 때 큰 화살이 꽂혀 폭발합니다(100%).','범위 안의 적이 받는 모든 피해가 15% 늘어납니다.']})
+    ],
+    second:[
+      origin({style:'기동 사격',cost:14,cooldown:9,instant:true,
+        ranks:['도약 거리가 1m 늘어납니다.','강화 사격 시간이 1.5초 늘어납니다.','도약한 자리에 깃털 폭발(70%)이 일어나 적을 밀어냅니다.','착지 뒤 3초 동안 이동 속도가 30% 빨라집니다.']}),
+      skill('snare',{name:'올가미 덫',style:'함정 제어',art:'snare',cost:12,cooldown:6,
+        description:'발밑에 덫을 놓습니다(최대 2개). 적이 밟으면 터지면서 주변 적을 2초 동안 묶고 피해를 줍니다.',
+        icon:'M3 18 12 4l9 14zM7 18l5-8 5 8m-9-4h8M2 21h20',
+        ranks:['묶는 시간이 0.6초 늘어납니다.','덫이 터지는 범위가 0.5m 넓어집니다.','덫을 3개까지 놓을 수 있습니다.','묶인 적이 받는 피해가 25% 늘어납니다.']}),
+      skill('hunter-mark',{name:'사냥꾼의 표식',style:'집중 사냥',art:'hunter-mark',cost:10,cooldown:10,
+        description:'가장 강한 적에게 8초 동안 표식을 새깁니다. 표식된 적은 받는 피해가 30% 늘고 화살이 그 적에게 휘어 날아갑니다. 표식된 적을 쓰러뜨리면 두 고유기의 재사용 대기 시간이 초기화됩니다.',
+        icon:'M12 3v5m0 8v5M3 12h5m8 0h5M7 7l5-2 5 2 2 5-2 5-5 2-5-2-2-5zM12 10v4m-2-2h4',
+        ranks:['표식된 적이 받는 피해가 10%p 더 늘어납니다.','표식이 3초 더 유지됩니다.','표식된 적을 맞힐 때마다 마나를 2 회복합니다.','표식된 적이 쓰러지면 가까운 다른 적에게 표식이 옮겨 갑니다.']})
+    ]
   },
   scales:{
-    first:choices(
-      technique('verdict','번개의 판결','정면으로 묵직한 번개탄을 발사합니다. 처음 맞는 적 주변에서 폭발합니다.',
-        'M14 2 5 13h7l-2 9 9-12h-7zM3 5l3 2m13 11 2 1',2,1.06),
-      technique('confluence','연이은 벼락','표적 자리에 두 번 벼락이 떨어집니다. 첫 벼락에 맞은 적이 가까이 움직이면 두 번째 벼락이 그 자리를 따라갑니다.',
-        'M8 2 3 10h5l-2 6 6-9H8zm10 4-5 8h5l-2 6 6-9h-4zM3 22h18',3,1.18),
-      technique('forked-verdict','갈라지는 천벌','표적에 벼락을 내리고 다른 적 둘에게 번개를 보냅니다. 건너갈 적이 없으면 첫 표적을 한 번 더 칩니다. 저울의 장 기본 형태와 반발·발걸음의 장 안에서는 한 명에게 더 퍼집니다.',
-        'M12 2 8 9h5l-1 5m0 0-7 3-2 4m9-7 7 3 2 4m-9-7v8',1,1.05)),
-    second:choices(
-      technique('grounding','피뢰 장막','펼치는 순간 잠시 공격을 막습니다. 이후 장막 안에 있는 동안 적 투사체 피해를 크게 줄입니다.',
-        'M3 18h18M5 18a7 7 0 0 1 14 0m-10 2h6m-2-17-4 6h4l-2 5',-2,.94),
-      technique('condenser','전격 웅덩이','전기가 흐르는 웅덩이를 만들어 적을 늦춥니다. 웅덩이 안에 2단계 이상 모아치기를 맞히면 전류가 한 번 더 강하게 흐릅니다.',
-        'M14 2 8 10h5l-2 6 6-9h-5zM3 18c3-2 5-2 8 0s5 2 10 0M5 21h14',-3,.86),
-      technique('repulse','밀어내는 추','가까운 일반 적을 밀쳐 잠시 빈틈을 드러냅니다. 범위에 남은 적은 이동이 느려집니다.',
-        'M12 6v3m-3 7 1-7h4l1 7zM2 12h5m-2-3-3 3 3 3m12-3h5m-3-3 3 3-3 3',0,1),
-      technique('weighing-field','저울의 장','일반 적을 모으고 장 안의 적을 늦춥니다. 2단계 이상 모아치기가 장 안에 맞으면 근처 물이나 적에게 한 번 더 전격이 퍼집니다.',
-        'M12 4v12M6 9h12m-5 5-1 2-1-2M3 12l3 2-3 2m18-4-3 2 3 2M5 21c5-4 9-4 14 0',0,1.06))
+    first:[
+      origin({style:'연쇄 번개',cost:22,cooldown:4.5,
+        ranks:['번개가 두 명 더 건너갑니다.','번개 위력이 20% 오릅니다.','감전된 적은 2초 동안 번개 피해를 20% 더 받습니다.','마지막 적에게서 번개가 폭발합니다(80%).']}),
+      skill('ball-lightning',{name:'천둥 구체',style:'지속 제압',art:'verdict',cost:26,cooldown:8,
+        description:'천천히 굴러가는 번개 구체를 날립니다. 구체는 3.5초 동안 벽에 튕기며 가까운 적들에게 계속 번개를 뿜습니다.',
+        icon:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm1 4-4 6h4l-2 4',
+        ranks:['구체가 1초 더 머뭅니다.','번개가 닿는 거리가 0.8m 늘어납니다.','구체가 동시에 세 명까지 공격합니다(기본 두 명).','구체가 사라질 때 크게 폭발합니다(140%).']}),
+      skill('thunderfall',{name:'낙뢰 심판',style:'한방 폭딜',art:'confluence',cost:26,cooldown:7,
+        description:'표적 위에 0.6초 뒤 거대한 낙뢰를 떨어뜨립니다. 중심의 적에게 큰 피해를 주고 1.2초 동안 기절시킵니다.',
+        icon:'M14 2 5 13h7l-2 9 9-12h-7zM3 22h18',
+        ranks:['낙뢰 위력이 20% 오릅니다.','낙뢰 범위가 0.5m 넓어집니다.','1초 뒤 같은 자리에 작은 낙뢰 두 줄기가 더 떨어집니다(40%).','보스에게 주는 낙뢰 피해가 35% 늘어납니다.']})
+    ],
+    second:[
+      origin({style:'감속 장판',cost:16,cooldown:12,
+        ranks:['인장 범위가 0.6m 넓어집니다.','인장이 3초 더 유지됩니다.','인장 안의 적에게 1초마다 작은 번개가 떨어집니다(25%).','인장 안에 서 있으면 마나가 두 배 빠르게 찹니다.']}),
+      skill('storm-step',{name:'번개 이동',style:'순간 이동',art:'forked-verdict',cost:14,cooldown:7,instant:true,
+        description:'번개가 되어 이동 방향으로 6m 순간이동합니다. 출발점과 도착점에서 번개가 터지고, 지나간 길의 적은 감전됩니다.',
+        icon:'M3 18h5l4-12 4 12h5M12 6V2',
+        ranks:['이동 거리가 1.5m 늘어납니다.','번개 폭발 위력이 30% 오릅니다.','도착 뒤 2초 동안 기본 공격이 가까운 적에게 번개를 튕깁니다.','사용할 때 대시를 1회 충전합니다.']}),
+      skill('static-shield',{name:'정전기 보호막',style:'전투 마법사',art:'grounding',cost:18,cooldown:13,
+        description:'5초 동안 최대 생명의 30%만큼 피해를 흡수하는 보호막을 두릅니다. 보호막이 있는 동안 가까운 적에게 번개가 튀고, 깨지거나 끝나면 전격 폭발이 일어납니다.',
+        icon:'M12 2 4 6v6c0 4 3 8 8 10 5-2 8-6 8-10V6zm1 5-3 5h3l-1 4',
+        ranks:['흡수량이 최대 생명의 10%만큼 늘어납니다.','번개가 더 자주 튑니다.','전격 폭발 위력이 50% 오르고 범위가 1m 넓어집니다.','보호막이 깨지면 2초 동안 이동 속도가 40% 빨라집니다.']})
+    ]
   },
   wand:{
-    first:choices(
-      technique('guardian-spirit','수호령','시전 직후 순례자를 잠깐 보호합니다. 불러낸 수호령은 곧바로 첫 사격을 하고 강한 탄환을 쏘며 오래 머뭅니다.',
-        'M12 3c-1 4-5 7-5 11a5 5 0 0 0 10 0c0-3-2-5-3-7l-2 3zM4 16v4m-2-2h4m14-7v4m-2-2h4',1,1.08),
-      technique('spirit-bloom','영의 파동','표적 자리에 빠르게 첫 파동을 내고, 잠시 뒤 더 넓은 두 번째 파동을 일으킵니다. 같은 적을 두 번 맞힐 수 있습니다.',
-        'M12 4c3 2 4 5 1 8s-7 1-6-2m5 10c-3-2-4-5-1-8s7-1 6 2M3 12h2m14 0h2',0,.95),
-      technique('echo-seal','메아리 인장','적 하나에 인장을 새기고 곧 사격할 영을 부릅니다. 영이 표적에 피해를 줄 때마다 최대 두 번 주변으로 파동이 퍼집니다.',
-        'M12 3 9 8l3 5 3-5zM6 7a7 7 0 0 0 0 10m12-10a7 7 0 0 1 0 10M4 20l2 1m12 0 2-1m-8-7v8',1,1.04)),
-    second:choices(
-      technique('attendant','길동무의 장막','냉각을 해제하고 잠깐 공격을 막습니다. 순례자를 따라오는 장막이 이후 받는 피해를 줄입니다.',
-        'M12 2 5 6v6c0 4 3 8 7 10 4-2 7-6 7-10V6zM12 8v8M8 12h8',-2,.90),
-      technique('relay','영의 집결','표적 자리에 파동을 일으킵니다. 이미 부른 영은 길이 열린 자리에 집결해 같은 적을 빠르게 쏩니다.',
-        'M4 17 9 5l3 6m3-6 5 12m-8-3v7m-3-3 3 3 3-3M4 17h4m8 0h4',-3,.86),
-      technique('spirit-haste','영의 격려','장 안에서 다음 모아치기를 1단계부터 시작하고, 모아치기를 발사하면 추가 관통 영탄이 한 번 나갑니다. 장 안의 영도 빠르게 사격합니다.',
-        'M5 19V9m-3 3 3-3 3 3m4 2V4m-3 3 3-3 3 3m4 12V9m-3 3 3-3 3 3',2,1.10),
-      technique('spirit-lantern','영의 등불','기본 등불은 놓는 즉시 빛살을 한 발 쏩니다. 새 영은 등불 가까이에 나타나며, 등불 범위 안에서 쏘는 탄환이 강해집니다.',
-        'M10 3h4l1 4H9zm-2 4h8l3 5-3 7H8l-3-7zm4 3-2 4 2 3 2-3zm-5 11h10',0,1.02))
+    first:[
+      origin({style:'소환',cost:22,cooldown:6,
+        ranks:['공격령이 하나 더 나옵니다.','공격령의 사격 속도가 25% 빨라집니다.','공격령이 사라질 때 그 자리에서 폭발합니다(60%).','공격령이 5초 더 머뭅니다.']}),
+      skill('soul-swarm',{name:'영혼의 무리',style:'유도 폭격',art:'relay',cost:22,cooldown:5,
+        description:'스스로 적을 찾아가는 영혼 여섯을 날려 보냅니다. 영혼은 적에게 부딪히며 터집니다.',
+        icon:'M4 17 9 5l3 6m3-6 5 12m-8-3v7m-3-3 3 3 3-3',
+        ranks:['영혼이 두 개 늘어납니다.','영혼 위력이 20% 오릅니다.','영혼이 터질 때 주변에도 작은 피해를 줍니다.','영혼이 적을 쓰러뜨리면 새 영혼이 하나 생겨 다른 적을 쫓습니다.']}),
+      skill('plague-field',{name:'재앙의 늪',style:'저주 확산',art:'spirit-bloom',cost:24,cooldown:9,
+        description:'표적 자리에 4초 동안 재앙의 늪을 펼칩니다. 늪 안의 적은 계속 피해를 받고, 늪에서 쓰러진 적은 공격령이 되어 함께 싸웁니다.',
+        icon:'M12 4c3 2 4 5 1 8s-7 1-6-2m5 10c-3-2-4-5-1-8s7-1 6 2M3 12h2m14 0h2',
+        ranks:['늪 범위가 0.6m 넓어집니다.','늪이 2초 더 유지됩니다.','늪 안의 적이 30% 느려집니다.','늪에서 생겨난 공격령이 50% 더 강해집니다.']})
+    ],
+    second:[
+      origin({style:'수호 장막',cost:16,cooldown:13,
+        ranks:['장막 범위가 0.6m 넓어집니다.','장막이 2초 더 유지됩니다.','장막을 펼칠 때 공격령 하나를 부릅니다.','장막 안에서 1초마다 생명을 1 회복합니다.']}),
+      skill('spirit-burst',{name:'영혼 폭발',style:'소환 폭파',art:'spirit-haste',cost:14,cooldown:8,
+        description:'모든 공격령을 가장 가까운 적에게 돌진시켜 폭발시킵니다. 영 하나마다 큰 피해를 주며, 영이 없으면 그 자리에 영 하나를 부릅니다.',
+        icon:'M5 19V9m-3 3 3-3 3 3m4 2V4m-3 3 3-3 3 3m4 12V9m-3 3 3-3 3 3',
+        ranks:['폭발 위력이 25% 오릅니다.','폭발 범위가 0.5m 넓어집니다.','폭발 뒤 공격령 하나를 다시 부릅니다.','폭발에 맞은 적이 1초 동안 기절합니다.']}),
+      skill('healing-lantern',{name:'생명의 등불',style:'회복 지원',art:'spirit-lantern',cost:18,cooldown:15,
+        description:'자리에 등불을 놓습니다. 6초 동안 등불 곁에 있으면 매초 최대 생명의 2%를 회복하고, 등불은 가까운 적에게 빛살을 쏩니다.',
+        icon:'M10 3h4l1 4H9zm-2 4h8l3 5-3 7H8l-3-7zm4 3-2 4 2 3 2-3zm-5 11h10',
+        ranks:['등불이 2초 더 타오릅니다.','등불의 빛살 위력이 30% 오릅니다.','회복량이 1%p 늘어납니다.','등불이 꺼질 때 주변 적을 밀쳐 내며 폭발합니다(100%).']})
+    ]
   }
 };
 
-const linkedTechniques={
-  sword:['dawn-reprisal','watchful-step'],
-  greatsword:['fault-hammer','gathering-standard'],
-  bow:['crosswind-volley','trail-mark'],
-  scales:['forked-verdict','weighing-field'],
-  wand:['echo-seal','spirit-lantern']
-};
-const classAlternatives={
-  greatsword:['bell-breaker','iron-stance'],
-  bow:['needle','feather-step'],
-  scales:['verdict','condenser'],
-  wand:['guardian-spirit','attendant']
-};
-
-export function techniquePair(weapon){
-  return Object.hasOwn(linkedTechniques,weapon)?linkedTechniques[weapon]:[];
+export function techniquePair(){
+  return [];
 }
 
+const swordOpening=['origin','flash-thrust','host-blades'];
 export function openingTechniques(){
-  return catalogue.sword.first.filter(entry=>entry.id==='origin'||entry.id==='crosscut');
+  return catalogue.sword.first.filter(entry=>swordOpening.includes(entry.id));
 }
 
 const slots=['first','second'];
@@ -119,21 +156,58 @@ const alternateIds=new Set(Object.values(catalogue).flatMap(group=>
 const learned=run=>Array.isArray(run.learnedTechniques)?run.learnedTechniques:[];
 const slotOpen=(run,key)=>run.artUnlocks==null||run.artUnlocks[key]===true;
 
+// Retired skills with a counterpart move to that slot's closest new role.
+// A saved choice without a counterpart is repaid as a new card.
+const legacyTechniques={
+  sword:[{'crosscut':'flash-thrust','dawn-reprisal':'origin'},{'pilgrim-guard':'parry','watchful-step':'afterimage'}],
+  greatsword:[{'bell-breaker':'skyfall-leap','wheel-cleave':'cyclone','fault-hammer':'origin'},
+    {'stone-step':null,anchor:'origin','gathering-standard':'war-cry'}],
+  bow:[{needle:'sky-piercer',skyfall:'arrow-rain','crosswind-volley':'origin'},
+    {'feather-step':'origin','trail-mark':'hunter-mark'}],
+  scales:[{verdict:'ball-lightning',confluence:'thunderfall','forked-verdict':'origin'},
+    {grounding:'static-shield',condenser:'origin',repulse:'storm-step','weighing-field':'origin'}],
+  wand:[{'guardian-spirit':'origin','spirit-bloom':'plague-field','echo-seal':'soul-swarm'},
+    {attendant:'origin',relay:'spirit-burst','spirit-haste':'spirit-burst','spirit-lantern':'healing-lantern'}]
+};
+
+export function legacyTechniqueReplacement(weapon,slot,id){
+  const mapping=Object.hasOwn(legacyTechniques,weapon)?legacyTechniques[weapon][slots.indexOf(slotKey(slot))]:null;
+  return mapping&&Object.hasOwn(mapping,id)?mapping[id]:undefined;
+}
+
+export function migrateLegacyTechniques(run){
+  const owned=new Set(learned(run).filter(id=>alternateIds.has(id)));
+  const selected={...run.techniques};
+  for(const key of slots){
+    for(const old of new Set([...learned(run),selected[key]])){
+      const replacement=legacyTechniqueReplacement(run.weapon,key,old);
+      if(replacement===undefined)continue;
+      if(replacement==='origin'&&run.weapon==='sword')delete run[swordOrigins[key]];
+      else if(replacement)owned.add(replacement);
+      if(old===selected[key]){
+        if(replacement&&replacement!=='origin')selected[key]=replacement;
+        else delete selected[key];
+      }
+    }
+  }
+  run.learnedTechniques=[...owned];
+  run.techniques=selected;
+}
+
 export function techniqueChoices(weapon='sword',slot){
   return Object.hasOwn(catalogue,weapon)?catalogue[weapon][slotKey(slot)]||[]:[];
 }
 
+export function findTechnique(weapon,slot,id){
+  return techniqueChoices(weapon,slot).find(entry=>entry.id===id)||null;
+}
+
 export function discoverableTechniques(run,slot){
-  const options=techniqueChoices(run.weapon,slot);
-  if(!Object.hasOwn(classAlternatives,run.weapon))return options;
-  const index=slots.indexOf(slotKey(slot));
-  const primary=classAlternatives[run.weapon][index],linked=linkedTechniques[run.weapon][index];
-  return options.filter(({id})=>id==='origin'||id===primary||id===linked);
+  return techniqueChoices(run.weapon,slot);
 }
 
 export function availableTechniqueChoices(run,slot){
-  const available=new Set(discoverableTechniques(run,slot).map(({id})=>id));
-  return techniqueChoices(run.weapon,slot).filter(({id})=>available.has(id)||techniqueOwned(run,slot,id));
+  return techniqueChoices(run.weapon,slot);
 }
 
 export function techniqueOwned(run,slot,id){
@@ -184,8 +258,9 @@ export function normalizeTechniques(run){
   const owned=[...new Set(learned(run).filter(id=>alternateIds.has(id)))];
   if(owned.length)run.learnedTechniques=owned;
   else delete run.learnedTechniques;
-  if(run.swordAttackOrigin!==false||!owned.includes('crosscut'))delete run.swordAttackOrigin;
-  if(run.swordUtilityOrigin!==false||!catalogue.sword.second.slice(1).some(entry=>owned.includes(entry.id)))delete run.swordUtilityOrigin;
+  const swordOwned=slot=>catalogue.sword[slot].slice(1).some(entry=>owned.includes(entry.id));
+  if(run.swordAttackOrigin!==false||!swordOwned('first'))delete run.swordAttackOrigin;
+  if(run.swordUtilityOrigin!==false||!swordOwned('second'))delete run.swordUtilityOrigin;
   const techniques={};
   for(const key of slots){
     const selected=selectedTechnique(run,key);

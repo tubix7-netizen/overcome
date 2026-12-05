@@ -1,4 +1,5 @@
 import {dangerGroundColor,playerGroundColor} from './ground-cues.js';
+import {skillLight} from './skill-fx.js';
 import {pathToObjective,pathToService} from './service-route.js';
 import {drawAegisModel} from './blade-model.js';
 import {drawArrowModel} from './spell-model.js';
@@ -247,6 +248,11 @@ export function combatLights(fx,hero,time=0){
   }
   for(const f of Array.isArray(fx)?fx:[]){
     const p=clamp(f.progress);
+    if(f.kit){
+      const light=skillLight(f);
+      if(light)cast(f.id!==undefined?'kit'+f.id:'kitfx'+f.x.toFixed(1)+','+f.z.toFixed(1),f,light.y,light.radius,f.color||GOLD,light.intensity);
+      continue;
+    }
     if(f.type==='bladeWind'||(f.side==='enemy'&&f.type!=='fire')||f.type==='text')continue;
     const color=f.color||GOLD,scale=f.radius||1;
     if(f.shot){

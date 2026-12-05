@@ -1,8 +1,8 @@
 import {CHURCH_IDS} from './campaign.js';
 import {equipTechnique,techniqueChoices,unlockTechnique} from './techniques.js';
 
-const choices=Object.freeze(techniqueChoices('sword',1)
-  .filter(technique=>['pilgrim-guard','watchful-step'].includes(technique.id)));
+// The second church offers every sword utility; each plays very differently.
+const choices=Object.freeze(techniqueChoices('sword',1));
 
 export function starterUtilityChoices(run){
   if(run.weapon!=='sword'||run.artUnlocks?.second!==false||!run.map||
@@ -13,8 +13,11 @@ export function starterUtilityChoices(run){
 
 function learnUtility(run,id){
   run.artUnlocks={...run.artUnlocks,second:true};
-  run.swordUtilityOrigin=false;
-  unlockTechnique(run,1,id);
+  if(id==='origin')delete run.swordUtilityOrigin;
+  else{
+    run.swordUtilityOrigin=false;
+    unlockTechnique(run,1,id);
+  }
   equipTechnique(run,1,id);
 }
 
