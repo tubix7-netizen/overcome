@@ -1058,6 +1058,18 @@ function drawSpiritCall(sb,f,p){
 function drawSpiritMark(sb,f,t,p){
   const fade=clamp(p*20)*clamp((1-p)*10),y=f.height+.035*Math.sin(t*4);
   const [rx,,rz]=sb.right;
+  if(f.variant==='echo-thread'){
+    sb.axial(f.x,y,f.z,rx,0,rz,.23,.060,'streak',lit('#8ddff0',.76*fade));
+    for(const side of [-1,1])sb.billboard(f.x+rx*.21*side,y,f.z+rz*.21*side,
+      .19,'shard',lit('#cbf5ff',.84*fade),side*.58);
+    return;
+  }
+  if(f.variant==='echo-answer'){
+    const answering=f.remaining===1;
+    sb.billboard(f.x,y,f.z,answering?.36:.27,answering?'chev':'wisp',lit('#eaf9a9',(answering?1.06:.70)*fade));
+    if(answering)sb.billboard(f.x,y+.19,f.z,.11,'spark4',lit('#fff4b5',.82*fade));
+    return;
+  }
   sb.billboard(f.x,y,f.z,.46,'wisp',lit(WAND[4],1.03*fade),0,1.04);
   for(let i=0;i<f.remaining;i++){
     const offset=(i-(f.remaining-1)*.5)*.23;

@@ -202,6 +202,21 @@ export function drawUtility(sb,hero,actors,t,time){
   const {x,z}=art.radius?art:hero;
   if(art.kind==='sword')return; // The held blade and impact already show the imbue.
   if(art.kind==='greatsword'){
+    if(art.technique==='gathering-standard'){
+      const color=art.color||look.body;
+      const points=art.relayEnd?[art,art.relayEnd]:[art];
+      for(const banner of points){
+        sb.axial(banner.x,.64,banner.z,0,1,0,.64,.15,'streak',lit(color,fade*.68));
+        sb.billboard(banner.x,1.29,banner.z,.57,'chev',lit(look.core,fade*(art.standardReady?.87:.37)),Math.PI);
+      }
+      if(art.relayEnd)sb.ribbon([[x,.20,z],[art.relayEnd.x,.20,art.relayEnd.z]],.085,lit(color,fade*.65),'trail','flat');
+      if(art.variant==='line-standard'){
+        const angle=art.standardAngle,length=art.strikeRadius*1.22;
+        const start=point(x,.20,z,length,angle+Math.PI),end=point(x,.20,z,length,angle);
+        sb.ribbon([start,[x,.20,z],end],[.04,.09,.04],lit(color,fade*.76),'bolt','flat');
+      }
+      return;
+    }
     const r=hero.mounted?1.57:1.22, y=hero.mounted?1.48:.92;
     firePillar(sb,x,z,wave,.41*fade,hero.mounted);
     for(let i=0;i<5;i++){
@@ -250,6 +265,11 @@ export function drawUtility(sb,hero,actors,t,time){
       const height=(foe.y||0)+(foe.boss?2.24:low?1.24:1.66)*(foe.modelScale||1);
       sb.billboard(foe.x,height,foe.z,.34,'spark4',lit(look.core,fade),0,1.26);
       sb.billboard(foe.x,height+.26,foe.z,.16,'spark4',lit(look.body,.84*fade),0,1.2);
+    }
+    const receiver=art.receiverTarget;
+    if(receiver?.hp>0&&Math.hypot(x-receiver.x,z-receiver.z)<=r){
+      const height=(receiver.y||0)+(receiver.boss?2.24:1.58)*(receiver.modelScale||1);
+      sb.billboard(receiver.x,height,receiver.z,.45,'spark4',lit(look.core,fade),0,1.34);
     }
     return;
   }

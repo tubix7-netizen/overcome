@@ -1877,6 +1877,7 @@ function graceTier(choice,opening){
 }
 function abilityCard(choice,tier,build,select){
   const card=choice.art||choice,weapon=r().weapon;
+  const gimmick=isGimmickTraining(card);
   const {image,tone}=abilityIcon(choice,weapon);
   const quality=choice.quality>0?' · 기본 효과 ×'+[1,1.3,1.6,2][choice.quality]:'';
   const description=card.description.split(' 5단계 + ')[0].replace(' 이 기술의 세 속성 중 하나만 새길 수 있습니다.','')+quality;
@@ -1885,9 +1886,9 @@ function abilityCard(choice,tier,build,select){
   if(choice.openingTechnique)b.classList.add('opening-training');
   if(card.major)b.dataset.major='true';
   if(card.mastery)b.dataset.mastery='true';
-  if(isGimmickTraining(card))b.dataset.transformation='true';
+  if(gimmick)b.dataset.transformation='true';
   if(card.unlock)b.dataset.unlock='true';
-  b.title=[card.description+quality,card.switchLabel,card.synergy].filter(Boolean).join('\n');
+  b.title=[card.description+quality,card.switchLabel,card.combo,card.synergy].filter(Boolean).join('\n');
   const title=document.createElement('span'),rank=document.createElement('span'),summary=document.createElement('small');
   const header=document.createElement('span'),labels=document.createElement('span'),emblem=document.createElement('span');
   header.className='art-card-header';labels.className='art-card-labels';emblem.className='art-card-emblem';
@@ -1901,14 +1902,17 @@ function abilityCard(choice,tier,build,select){
   emblem.append(image);
   if(card.targetLabel){
     const target=document.createElement('span');
-    target.className='art-card-target';target.textContent=card.target==='basic'?'기본기':card.targetLabel;labels.append(target);
+    const role=gimmick?(card.target==='first'?'공격 고유기':card.target==='second'?'유틸기':''):'';
+    const label=card.target==='basic'?'기본기':card.targetLabel;
+    target.className='art-card-target';target.textContent=role&&role!==label?role+' · '+label:label;
+    labels.append(target);
   }
   labels.append(rank);
   header.append(emblem,labels);
   title.className='art-card-name';title.textContent=card.name;
   rank.className='art-rank';rank.textContent=tier;
   summary.className='art-card-summary';
-  summary.textContent=card.technique||card.mastery||isGimmickTraining(card)?description:
+  summary.textContent=card.technique||card.mastery||gimmick?description:
     card.unlock?description.split('. ')[0]:card.behavior||description;
   b.append(header,title,summary);
   if(!card.unlock&&card.before!==undefined&&card.after!==undefined){
@@ -1932,6 +1936,9 @@ function abilityCard(choice,tier,build,select){
   if(card.completesPair){
     const note=document.createElement('small');note.className='art-synergy ready';
     note.textContent=card.synergy.split(' — ')[0];b.append(note);
+  }else if(card.combo&&gimmick){
+    const note=document.createElement('small');note.className='art-synergy';
+    note.textContent='연계 조건 · 기술도감';b.append(note);
   }else{
     const hint=buildCardHint(r(),card,build);
     if(hint){

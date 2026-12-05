@@ -352,13 +352,12 @@ export function graceOptions(state){
   }
   if(!unlock&&!boss&&choices.length===2&&choices.every(choice=>choice.art)){
     const supportRoll=random();
-    if(supportRoll<.48){
-      // Keep the established frequency of disciplines and inscriptions.
+    if(supportRoll<.40){
       const support=pool.filter(card=>!card.mastery&&!card.transformation&&!card.formRefinement&&!card.utilityMechanic);
       const inscriptions=support.filter(card=>card.inscription);
       if(inscriptions.length&&random()<.55)offerArt(inscriptions);
       else offerArt(support);
-    }else if(supportRoll<.86)offerGimmick();
+    }else if(supportRoll<.94)offerGimmick();
   }
   const fruits=FRUITS.filter(f=>fruitRank(run,f.id)<3&&(f.id!=='peace'||artUnlocked(run,0)));
   while(choices.length<3){

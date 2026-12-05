@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {weaponDeck} from '../arts.js';
 import {createFight} from '../fight.js';
 import {chooseGrace,graceOptions,swordTrainingRefund} from '../growth.js';
 import {newGame,normalizeState,chooseClass} from '../journey.js';
@@ -92,12 +93,15 @@ run.artUnlocks={first:true,second:true};
 run.artTraining={'mastery:sword:0:origin':3,'mastery:sword:0:crosscut':1,'mastery:sword:1:origin':2};
 run.graces=[...Array(3).fill('art-mastery:sword:0:origin'),'art-mastery:sword:0:crosscut',...Array(2).fill('art-mastery:sword:1:origin')];
 assert.equal(selectedTechniqueForm(run,0),null);
-assert.equal(techniqueForms(run,0).length,2);
+const attackForms=techniqueForms(run,0);
+assert.equal(attackForms.length,4);
+assert.deepEqual(weaponDeck(run).filter(card=>card.transformation&&card.techniqueSlot===0).map(card=>card.path),
+  attackForms.map(form=>form.path));
 assert(!equipTechniqueForm(run,0,'fan-blades'));
 for(const id of ['fan-blades','echo-blade']){
   run.gracePending=1;
   let choice;
-  for(let i=0;i<250&&!choice;i++){
+  for(let i=0;i<1000&&!choice;i++){
     run.graceSeed=`form-deck-${i}`;
     choice=graceOptions(game).find(c=>c.art?.transformation&&c.art.id===id);
   }
