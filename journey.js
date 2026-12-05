@@ -16,7 +16,7 @@ import {normalizeTechniques} from './techniques.js';
 import {normalizeTechniqueForms} from './technique-forms.js';
 import {normalizeTechniqueTraining} from './technique-training.js';
 import {normalizeWaterworksTurns,turnWaterworks,waterworksProgress,waterworksReward} from './waterworks.js';
-import {chestSpawnVersion,grantBlessingChestKeys,grantCombatChestKeys,normalizeChestKeys,refundChurchChestKeys,renewChestKeyMilestones} from './chest-keys.js';
+import {chestSpawnVersion,grantCombatChestKeys,normalizeChestKeys,refundChurchChestKeys,renewChestKeyMilestones} from './chest-keys.js';
 export { PROMISES };
 
 const hpGifts = {second_life:12,fruit:10,crown:15,white_robe:12,pillar:18,new_person:15};
@@ -536,10 +536,7 @@ export function claimPromise(state, id) {
   const area = run.church;
   const isChurch = CHURCH_IDS.includes(area);
   const firstClear=isChurch&&!run.clearedChurches.includes(area);
-  if(firstClear){
-    state.letters=(state.letters||0)+1;
-    grantBlessingChestKeys(state,area);
-  }
+  if(firstClear)state.letters=(state.letters||0)+1;
   if(area==='inner'&&state.pilgrim&&!state.pilgrim.written){state.pilgrim.written=true;run.nameRevealPending=true;}
   if(firstClear)run.clearedChurches.push(area);
   if(!isChurch)run.clearedFinals.push(area);

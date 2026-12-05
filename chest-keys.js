@@ -1,4 +1,4 @@
-import {CAMPAIGN,CHURCH_IDS} from './campaign.js';
+import {CAMPAIGN} from './campaign.js';
 import {claimFieldGear,ensureGear,rollFieldGear} from './equipment.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {grantPotion} from './potions.js';
@@ -8,10 +8,9 @@ export const chestKeyNames={david:'다윗의 열쇠',shining:'다윗의 빛나�
 export const chestSpawnVersion=1;
 
 const starterKeys=3;
-const keyRates={
-  normal:{david:1,shining:0},elite:{david:2,shining:1},mid:{david:2,shining:1},
-  boss:{david:3,shining:3},antipasTrial:{david:2,shining:0},blessing:{david:0,shining:1}
-};
+const davidKeyAwards={normal:1,elite:2,mid:2,boss:3,antipasTrial:2};
+const shiningDropRates={mid:.06,boss:.20};
+const legacyGoldKeyCost=10;
 const chestTiers={
   1:{name:'봉인 상자',key:'david',cost:1,gold:35,dust:0,potions:{heal:0,ward:0},
     package:['희귀 장비 1개','미보유 유물 또는 40골드','35골드']},
@@ -19,7 +18,7 @@ const chestTiers={
     package:['영웅 장비 1개','미보유 유물 또는 40골드','65골드 · 정금 1개']},
   3:{name:'보물 상자',key:'david',cost:3,gold:100,dust:3,potions:{heal:0,ward:0},
     package:['영웅 이상 고유 장비 1개','미보유 유물 또는 40골드','100골드 · 정금 3개']},
-  4:{name:'금상자',key:'shining',cost:10,gold:180,dust:6,potions:{heal:1,ward:1},
+  4:{name:'금상자',key:'shining',cost:1,gold:180,dust:6,potions:{heal:1,ward:1},
     package:['상급 전설 고유 장비 · 영웅 고유 장비','미보유 유물 또는 40골드','180골드 · 정금 6개','기름병·포도주 부대 각 1개']}
 };
 const supplyStock={gear:2,gold:45,dust:0,potions:{heal:1}};
@@ -41,13 +40,13 @@ function addKeys(keys,award){
 
 // Normal-room awards use the most cleared in one visit per area. Rotating a
 // map seed or restoring a combat checkpoint cannot create another allowance.
-function credit(keys,area,kind,total=1){
-  if(!Object.hasOwn(CAMPAIGN,area)||!Object.hasOwn(keyRates,kind))return null;
+function credit(keys,area,kind,total=1,shining=0){
+  if(!Object.hasOwn(CAMPAIGN,area)||!Object.hasOwn(davidKeyAwards,kind))return null;
   const progress=keys.areas[area]??={};
   const gained=total-(progress[kind]||0);
   if(gained<=0)return null;
   progress[kind]=total;
-  const rates=keyRates[kind],award={david:rates.david*gained,shining:rates.shining*gained};
+  const award={david:davidKeyAwards[kind]*gained,shining};
   addKeys(keys,award);
   return award;
 }
@@ -60,7 +59,6 @@ function restoreAreaCredit(keys,run){
     credit(keys,area,'elite');
     if(index>0)credit(keys,area,'mid');
     credit(keys,area,'boss');
-    if(CHURCH_IDS.includes(area))credit(keys,area,'blessing');
   });
   if(run.map){
     credit(keys,run.church,'normal',normalRoomCount(run.map));
@@ -77,14 +75,16 @@ export function normalizeChestKeys(state){
   if(record(saved?.areas)){
     for(const area of Object.keys(CAMPAIGN)){
       if(!Object.hasOwn(saved.areas,area)||!record(saved.areas[area]))continue;
-      const progress=Object.fromEntries(Object.keys(keyRates).map(kind=>[kind,count(saved.areas[area][kind],kind==='normal'?16:1)])
+      const progress=Object.fromEntries(Object.keys(davidKeyAwards).map(kind=>[kind,count(saved.areas[area][kind],kind==='normal'?16:1)])
         .filter(([,n])=>n>0));
       if(Object.keys(progress).length)keys.areas[area]=progress;
     }
   }
   if(run.map){
     const spent=run.map.chestKeySpend;
-    if(record(spent))run.map.chestKeySpend={david:count(spent.david,run.map.rooms.length*3),shining:count(spent.shining,chestTiers[4].cost)};
+    // An older active map can include a ten-key gold purchase alongside new one-key purchases.
+    if(record(spent))run.map.chestKeySpend={david:count(spent.david,run.map.rooms.length*3),
+      shining:count(spent.shining,run.map.rooms.length+legacyGoldKeyCost)};
     else delete run.map.chestKeySpend;
     const oldChestLayout=run.map.chestSpawnVersion!==chestSpawnVersion;
     run.map.chestSpawnVersion=chestSpawnVersion;
@@ -106,13 +106,11 @@ export function grantCombatChestKeys(state,room){
   delete room.keyAward;
   const {church,map}=state.run;
   const total=room.kind==='normal'?normalRoomCount(map):1;
-  const award=credit(editableKeys(state),church,room.kind,total);
+  const chance=shiningDropRates[room.kind]||0;
+  const shining=chance&&roomRandom(room.layoutSeed??map?.seed,'shining key award '+room.id)()<chance?1:0;
+  const award=credit(editableKeys(state),church,room.kind,total,shining);
   if(award)room.keyAward=award;
   return award;
-}
-
-export function grantBlessingChestKeys(state,area){
-  return credit(editableKeys(state),area,'blessing');
 }
 
 export function refundChurchChestKeys(state){
@@ -152,7 +150,7 @@ function supplyOffer(run,room){
   const items=[`일반 장비 ${gear}개`,`${gold}골드`,'기름병 1개'];
   if(potions.ward)items.push('포도주 부대 1개');
   if(treasuryGoldBonus(run,room))items.push('값진 진주 · 20골드 추가');
-  return {id:'supply',tier:0,name:'보급 상자',key:null,cost:0,affordable:true,package:items};
+  return {id:'supply',tier:0,name:'보급 상자',key:null,cost:0,affordable:true,payments:[],package:items};
 }
 
 export function chestOffer(state,room,id='regular'){
@@ -169,10 +167,13 @@ export function chestOffer(state,room,id='regular'){
     if(room.relicChestOpened===true)return null;
     tier=['boss','treasure'].includes(room.kind)?3:['elite','mid'].includes(room.kind)?2:1;
   }else return null;
-  const {name,key,cost,package:rewards}=chestTiers[tier],owned=keyWallet(state)[key];
+  const {name,key,cost,package:rewards}=chestTiers[tier],wallet=keyWallet(state);
+  const payment=(currency,price)=>({key:currency,cost:price,owned:wallet[currency],affordable:wallet[currency]>=price});
+  const payments=[payment(key,cost)];
+  if(key==='david')payments.push(payment('shining',1));
   const preview=[...rewards];
   if(treasuryGoldBonus(state.run,room))preview.push('값진 진주 · 20골드 추가');
-  return {id,tier,name,key,cost,owned,affordable:owned>=cost,package:preview};
+  return {id,tier,name,key,cost,owned:wallet[key],affordable:payments.some(option=>option.affordable),payments,package:preview};
 }
 
 export function roomChestOffers(state,room){
@@ -199,11 +200,14 @@ function chestGearRolls(tier,run,random){
   return [{quality:tier===2?'epic':'rare'}];
 }
 
-export function openKeyChest(state,room,id='regular'){
+export function openKeyChest(state,room,id='regular',key){
   const {run}=state;
   if(!['map','reward'].includes(run.phase)||!run.map?.rooms.some(q=>q===room&&q.id===run.map.current))return null;
   const offer=chestOffer(state,room,id);
   if(!offer?.affordable)return null;
+  const selected=key===undefined?offer.key:key;
+  const payment=offer.payments.find(option=>option.key===selected);
+  if(offer.payments.length?!payment?.affordable:selected!==null)return null;
 
   ensureGear(state);
   const random=roomRandom(room.layoutSeed??run.map.seed,'key chest '+offer.tier);
@@ -224,10 +228,10 @@ export function openKeyChest(state,room,id='regular'){
     room.gearClaimed=true;
     room.offeringAvailable=false;
   }
-  if(offer.key){
+  if(payment){
     const keys=editableKeys(state),spent=run.map.chestKeySpend??={david:0,shining:0};
-    keys[offer.key]-=offer.cost;
-    spent[offer.key]+=offer.cost;
+    keys[payment.key]-=payment.cost;
+    spent[payment.key]+=payment.cost;
   }
-  return {offer,item:gear[0],gear,gold:gold+(relic?.gold||0),relic:relic?.id??null,dust:reward.dust,potions:{...reward.potions}};
+  return {offer,payment:payment??null,item:gear[0],gear,gold:gold+(relic?.gold||0),relic:relic?.id??null,dust:reward.dust,potions:{...reward.potions}};
 }

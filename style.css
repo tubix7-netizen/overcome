@@ -1187,8 +1187,9 @@ html,body{touch-action:manipulation}
 .chest-wallet-key .chest-key-icon,.chest-requirement .chest-key-icon{width:13px;height:13px;flex:none}
 .chest-key-icon{color:#e9b889}
 .chest-key-icon[data-key="shining"]{color:#ffe397;filter:drop-shadow(0 0 2px #fbc55f80)}
-.chest-requirement{display:flex;align-items:center;flex-wrap:wrap;gap:3px;padding:4px 0;border-block:1px solid #d9a76348;color:#ffdf9f;font-size:clamp(11px,3.35cqh,16px);line-height:1.15}
+.chest-requirement{display:flex;align-items:center;flex-wrap:wrap;gap:3px;color:#ffdf9f;font-size:clamp(11px,3.35cqh,16px);line-height:1.15}
 .chest-requirement[data-affordable="false"]{color:#ffb39c}
+#panelBody .chest-payments{display:grid;gap:3px;margin:0;padding:4px 0;border-block:1px solid #d9a76348;list-style:none}
 #panelBody .chest-package{display:grid;gap:3px;margin:0;padding:0;list-style:none;color:#e2d5c3;font-size:clamp(11px,3.3cqh,15px);line-height:1.18;word-break:keep-all}
 .chest-package li::before{content:"◆";margin-right:5px;color:#ba9c6f;font-size:.63em;vertical-align:.15em}
 #panelBody .chest-reward-list{display:grid;gap:4px;margin:0;padding:0;list-style:none}
@@ -1209,6 +1210,8 @@ html,body{touch-action:manipulation}
   grid-template-columns:repeat(auto-fit,minmax(105px,1fr));margin-top:clamp(6px,1.75cqh,12px)
 }
 #panel:is([data-tone="sealed-chest"],[data-tone="chest-reward"]) #panelActions button{min-height:38px;padding:5px 7px}
+#panel[data-tone="sealed-chest"] #panelActions [data-chest-payment]{font-size:clamp(12px,3.2cqh,16px);word-break:keep-all}
+#panel[data-tone="sealed-chest"] #panelActions .secondary[data-chest-payment="shining"]{border-color:#b49160;background:#423527;color:#ffdfa1}
 @container (max-height:330px){
   #panel:is([data-tone="sealed-chest"],[data-tone="chest-reward"]) .panel-card{padding-block:6px}
   #panel:is([data-tone="sealed-chest"],[data-tone="chest-reward"]) #panelTitle{margin-bottom:5px}
@@ -1216,7 +1219,7 @@ html,body{touch-action:manipulation}
   .chest-layout{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:7px}
   .chest-chamber,.chest-render-fallback{height:clamp(126px,48cqh,158px)}
   .chest-contents{gap:4px;padding:6px}
-  .chest-requirement{padding:3px 0}
+  #panelBody .chest-payments{padding:3px 0}
 }
 
 /* Ability cards and acquired objects have their own presentation. */

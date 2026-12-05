@@ -1399,18 +1399,26 @@ function beginChest(o){
   if(!offer)return;
   panel('발견한 보물',offer.name,'',returnWorld,'sealed-chest',null);
   showChestView($('panelBody'),{type:o.type,offer,wallet:keyWallet(s)});
-  const caption=offer.key?(offer.affordable?'열쇠 '+offer.cost+'개로 열기':'열쇠 부족'):'보급 상자 열기';
-  const open=action(caption,()=>{
+  function openChest(key){
     if(mode!=='panel'||$('panel').dataset.tone!=='sealed-chest'||here()!==q)return;
-    const rewards=openKeyChest(s,q,offer.id);
+    const rewards=openKeyChest(s,q,offer.id,key);
     if(!rewards)return;
     save();setupSigns();
     returnWorld();
     sound('open');
     if(reducedMotion.matches)showChestRewards(o,rewards);
     else{startPickup(o,rewards);updateActionHints()}
-  });
-  open.disabled=!offer.affordable;
+  }
+  if(offer.payments.length){
+    const preferred=offer.payments.find(payment=>payment.affordable);
+    for(const {key,cost,owned,affordable} of offer.payments){
+      const name=chestKeyNames[key];
+      const button=action(name+' '+cost+'개로 열기',()=>openChest(key),key===preferred?.key?'primary':'secondary');
+      button.dataset.chestPayment=key;
+      button.disabled=!affordable;
+      if(!affordable)button.title=name+' '+(cost-owned)+'개 부족';
+    }
+  }else action('보급 상자 열기',()=>openChest());
   action('그대로 두기',returnWorld,'secondary');
 }
 function showChestRewards(o,rewards){
@@ -1418,9 +1426,11 @@ function showChestRewards(o,rewards){
   collectBurst(o,'event');updateHUD();dropCue(rewards.item);
   redraw(0);
   const relic=rewards.relic?{id:rewards.relic,name:relics[rewards.relic][0]}:null;
+  const payment=rewards.payment;
+  const receipt=payment?rewards.offer.name+' · '+chestKeyNames[payment.key]+' '+payment.cost+'개 사용':rewards.offer.name;
   let selected;
   function showRewards(){
-    panel(rewards.offer.name,rewards.offer.id==='supply'?'상자의 보급품':'상자의 보물','',returnWorld,'chest-reward',null);
+    panel(receipt,rewards.offer.id==='supply'?'상자의 보급품':'상자의 보물','',returnWorld,'chest-reward',null);
     const wear=action('바로 착용',()=>{if(selected){wearPickup(selected);returnWorld();updateHUD()}});
     const compare=action('장비 비교',()=>{if(selected)comparePickup(selected,returnWorld,showRewards)},'secondary');
     const close=action('계속하기',returnWorld,'secondary');
@@ -1451,14 +1461,11 @@ function finishSanctuary(id){
   rememberCombatResources();
   const received=gift.rar&&!s.promises.includes(id);
   const previousScriptures=s.scriptureChapters;
-  const previousKeys=keyWallet(s);
   if(!claimPromise(s,id))return;
   const scriptureAward=scriptureAwardSince(previousScriptures);
-  const keys=keyWallet(s);
-  const keyAward=keyAwardText({david:keys.david-previousKeys.david,shining:keys.shining-previousKeys.shining});
   if(s.unlockedDifficulty==='truth')write('wao-true-unlocked','yes');
   sound('gift');save();
-  if(received||scriptureAward||keyAward){
+  if(received||scriptureAward){
     panel('교회 정화 · 복의 약속',gift.label,gift.description+' ('+scriptureReference(gift.reference)+')',null,'loot');
     if(received){
       const benefit=document.createElement('p');benefit.className='comparison-quality';
@@ -1466,10 +1473,6 @@ function finishSanctuary(id){
       $('panelBody').append(benefit);
     }
     showScriptureAward(scriptureAward);
-    if(keyAward){
-      const award=document.createElement('p');award.className='comparison-quality';award.textContent=keyAward;
-      $('panelBody').append(award);
-    }
     action('계속하기',advance);
   }else advance();
   function advance(){

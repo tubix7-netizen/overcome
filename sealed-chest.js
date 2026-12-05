@@ -38,13 +38,18 @@ function chestWallet(wallet){
 }
 
 function showOffer(contents,offer,wallet){
-  if(offer.key){
+  if(offer.payments.length){
     contents.append(chestWallet(wallet));
-    const requirement=element('div','chest-requirement');
-    requirement.dataset.affordable=String(offer.affordable);
-    requirement.append(chestKeyIcon(offer.key),element('strong','',chestKeyNames[offer.key]+' '+offer.cost+'개 필요'));
-    if(!offer.affordable)requirement.append(element('span','',' · '+(offer.cost-offer.owned)+'개 부족'));
-    contents.append(requirement);
+    const payments=element('ul','chest-payments');
+    payments.setAttribute('aria-label','개봉에 사용할 열쇠');
+    for(const {key,cost,owned,affordable} of offer.payments){
+      const requirement=element('li','chest-requirement');
+      requirement.dataset.affordable=String(affordable);
+      requirement.append(chestKeyIcon(key),element('strong','',chestKeyNames[key]+' '+cost+'개'));
+      if(!affordable)requirement.append(element('span','',' · '+(cost-owned)+'개 부족'));
+      payments.append(requirement);
+    }
+    contents.append(payments);
   }else{
     contents.append(element('p','chest-supply-access','열쇠 없이 열 수 있습니다'));
   }
