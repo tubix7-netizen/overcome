@@ -21,9 +21,9 @@ export const weaponLabels={sword:'검',greatsword:'큰 칼',bow:'활',wand:'완�
 export const horseNames={bow:'흰 말',greatsword:'붉은 말',scales:'검은 말',wand:'청황색 말'};
 export const EVOLUTION={greatsword:'iron_rod',bow:'white_stone',scales:'morning_star',wand:'life_book'};
 const builds={
-  male:{health:10,attack:2,mana:-5,speed:0,defense:.05,description:'잠언 24장 · 피해 감소율 +5%p · 생명 +10 · 공격력 +2 · 마나 −5'},
-  female:{health:-6,attack:0,mana:8,speed:.08,defense:0,description:'마태복음 24장 · 이동 속도 +8% · 생명 −6 · 마나 +8'},
-  neutral:{health:0,attack:0,mana:0,speed:0,defense:0}
+  male:{health:10,attack:2,mana:-5,description:'생명 +10 · 공격력 +2 · 마나 −5'},
+  female:{health:-6,attack:0,mana:8,description:'생명 −6 · 마나 +8'},
+  neutral:{health:0,attack:0,mana:0}
 };
 export const pilgrimBuild=gender=>builds[gender]||builds.neutral;
 export const DIFFICULTIES=['normal','hard','truth'];

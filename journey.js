@@ -4,7 +4,7 @@ import { grantPotion, roomPotion } from './potions.js';
 import {ensureGear,grantEventGear} from './equipment.js';
 import {awardAntipasVictory} from './antipas-record.js';
 import {sanitizeFieldLoot,trophyCatalog} from './loot.js';
-import {drawRelic,relics,preferredScriptures,scriptureBonuses,scriptureChapterIds,scriptureSelection} from './treasures.js';
+import {drawRelic,relics,claimScriptureChapter,preferredScriptures,scriptureBonuses,scriptureChapterIds,scriptureSelection,starterScriptureId} from './treasures.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {recordHuntClear,sanitizeHunt} from './hunt.js';
 import {antipasComplete} from './antipas-record.js';
@@ -91,11 +91,23 @@ function normalizePilgrim(raw){
   if(!name)return null;
   return {gender:raw.gender==='female'?'female':'male',name,written:raw.written===true};
 }
+function grantStarterScripture(state){
+  const id=starterScriptureId(state.pilgrim?.gender);
+  if(!id)return null;
+  claimScriptureChapter(state,id);
+  // Matthew 24 can already be in an older archive. Track the gift separately
+  // so an empty selection made after receiving it stays empty.
+  if(state.starterScripture===id)return null;
+  state.starterScripture=id;
+  if(!preferredScriptures(state).length)state.scripturePreference=[id];
+  return id;
+}
 export function setPilgrim(state,{gender,name}){
   const pilgrim=normalizePilgrim({gender,name,written:state.pilgrim?.written===true});
   if(!pilgrim)return false;
   state.pilgrim=pilgrim;
   applyBuildHealth(state.run,pilgrim.gender);
+  grantStarterScripture(state);
   return true;
 }
 // The name others use: '성도' until the name is written in the book of life.
@@ -337,7 +349,7 @@ export function startChurch(state, church, random = Math.random, scriptureLoadou
   run.map=makeMap(run.clearedChurches.length,seed===run.lastChurchSeed?(seed+1)>>>0:seed,church);
   if(church==='pergamum'&&!antipasComplete(state))initializeAntipas(run.map);
   run.phase = 'map';
-  setScriptureLoadout(state,scriptureLoadout??[]);
+  setScriptureLoadout(state,scriptureLoadout===undefined?preferredScriptures(state):scriptureLoadout);
   if(scriptureLoadout!==undefined)state.scripturePreference=[...run.scriptureLoadout];
   return true;
 }
@@ -659,6 +671,7 @@ export function normalizeState(raw) {
   state.promises=[...new Set(raw.promises.filter(id=>allGifts.has(id)))];
   state.scriptureChapters=scriptureChapterIds(raw.scriptureChapters);
   state.scripturePreference=preferredScriptures(state);
+  const grantedStarter=grantStarterScripture(state);
   state.readLetters=[...new Set((Array.isArray(raw.readLetters)?raw.readLetters:[]).filter(id=>CHURCH_IDS.includes(id)))];
   state.bossIntroductions=[...new Set((Array.isArray(raw.bossIntroductions)?raw.bossIntroductions:[]).filter(id=>Object.hasOwn(CAMPAIGN,id)))];
   const trophyIds=new Set(trophyCatalog({}).map(entry=>entry.id));
@@ -697,7 +710,8 @@ export function normalizeState(raw) {
   }
   if (['map','reward','combat'].includes(run.phase)) {
     if (!Object.hasOwn(CAMPAIGN,run.church) || !validMap(run.map,run.church)) return null;
-    setScriptureLoadout(state,Array.isArray(old.scriptureLoadout)?old.scriptureLoadout:state.scriptureChapters);
+    const savedLoadout=scriptureSelection(state,Array.isArray(old.scriptureLoadout)?old.scriptureLoadout:raw.scriptureChapters);
+    setScriptureLoadout(state,grantedStarter&&!savedLoadout.length?[grantedStarter]:savedLoadout);
     run.map={...run.map,checkpoint:run.map.checkpoint??0,rooms:run.map.rooms.map(q=>{
       const at=q.id===antipasId?antipasPosition(run.map.antipas):{x:q.id%4,y:Math.floor(q.id/4)};
       const room={...q,...at};

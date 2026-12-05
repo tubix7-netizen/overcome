@@ -2,7 +2,7 @@ import {firstGuides,discoverGuide} from './first-guide.js';
 import {prepareIconArt} from './icon-art.js';
 import {prepareHiddenMission,missionObjectVisible,beginSideMission,useMissionStation,spillMissionWater,sideMissionHint,drawSideMission} from './hidden-missions.js';
 import {pathToService} from './service-route.js';
-import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest,availableScriptures,preferredScriptures,scriptureChapters,scriptureBonuses} from './treasures.js';
+import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest,availableScriptures,preferredScriptures,scriptureChapters,scriptureBonuses,starterScriptureId} from './treasures.js';
 import {relicIcon,gearIcon,abilityIcon,setSkillArt,skillArt} from './reward-icons.js';
 import {travelMap} from './travel.js';
 import {coinsAt,updateCoins,pullFieldGold,drawCoins,drawGear,drawChest,drawFieldLoot} from './collection.js';
@@ -402,7 +402,8 @@ function createPilgrim(done){
     for(const c of choices){c.button.classList.toggle('selected',c.id===gender);c.button.setAttribute('aria-pressed',String(c.id===gender))}
     const selected=choices.find(c=>c.id===gender);
     setPilgrimPortraitImage(portrait,gender);
-    traits.textContent=pilgrimBuild(gender).description;
+    const starter=scriptureChapters[starterScriptureId(gender)];
+    traits.textContent=`시작 말씀 ${starter.name} · ${starter.description} · ${pilgrimBuild(gender).description}`;
     previewName.textContent=cleanPilgrimName(input.value)||selected.label;
     go.disabled=!cleanPilgrimName(input.value);
   }
@@ -467,9 +468,9 @@ function heroStats(){
     churchBlessingCount:churchBlessings(s).length,
     aspect:r().aspects?.[r().weapon]||'origin',modifications:r().modifications||[],vows:r().vows||{},tribulation:r().tribulation||0,
     attackBonus:r().attackBonus+gear.attackBonus+build.attack+chapter.attackBonus,maxHp:r().maxHp,mountUnlocked:!!r().celestialSaddle,
-    defense:gear.defense+chapter.defense+build.defense,skillDamage:gear.skillDamage+chapter.skillDamage,
+    defense:gear.defense+chapter.defense,skillDamage:gear.skillDamage+chapter.skillDamage,
     manaCapacity:gear.manaCapacity+chapter.maxMana,
-    speedBonus:gear.speedBonus+chapter.speedBonus+build.speed+.06*(fruit.goodness||0),
+    speedBonus:gear.speedBonus+chapter.speedBonus+.06*(fruit.goodness||0),
     cooldownReduction:gear.cooldownReduction+chapter.cooldownReduction+.05*(fruit.love||0),
     critChance:Math.min(.8,gear.critChance+chapter.critChance+.05*(fruit.gentle||0)),
     scriptureBossDamage:chapter.bossDamage,scriptureChargeDamage:chapter.chargeDamage,scriptureProjectileDefense:chapter.projectileDefense};

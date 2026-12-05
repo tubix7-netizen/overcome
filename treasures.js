@@ -1,10 +1,19 @@
-// Matthew 24 remains in older archives, but the pilgrimage no longer drops it.
+const starterScriptures=Object.freeze({male:'proverbs24',female:'matthew24'});
+export const starterScriptureId=gender=>starterScriptures[gender];
+
+// Starting chapters are awarded when a pilgrim is created.
 export const collectableScriptureIds=Object.freeze([
   'john1','samuel17','psalm23','joshua6','ephesians6','matthew25','deuteronomy28','isaiah40','philippians4'
 ]);
 export const maxScriptureSelection=3;
 
 export const scriptureChapters={
+  proverbs24:{name:'잠언 24장',theme:'다시 일어서는 의인',reference:'잠 24:16',icon:'shield',
+    reflection:'의인은 일곱 번 넘어져도 다시 일어납니다.',
+    description:'피해 감소율 +5%p',effects:{defense:.05}},
+  matthew24:{name:'마태복음 24장',theme:'깨어 있으라',reference:'마 24:42–44',icon:'lamp',
+    reflection:'주님이 오실 때를 모르니 깨어 준비하라는 말씀입니다.',
+    description:'이동 속도 +8%',effects:{speedBonus:.08}},
   john1:{name:'요한복음 1장',theme:'생명의 빛',reference:'요 1:1–5',icon:'light',
     reflection:'말씀 안에 생명이 있었고 그 생명은 사람들의 빛이었습니다.',
     description:'최대 생명 +9 · 최대 마나 +6 · 공격력 +2 · 피해 감소율과 치명타 확률 +3%p · 이동 속도와 기술 피해 +4% · 재사용 시간 −3%',
@@ -21,9 +30,6 @@ export const scriptureChapters={
   ephesians6:{name:'에베소서 6장',theme:'믿음의 방패',reference:'엡 6:10–17',icon:'shield',
     reflection:'믿음의 방패를 들어 악한 자의 불화살을 막으라고 권합니다.',
     description:'투사체 피해 −20% · 피해 감소율 +2%p',effects:{projectileDefense:.20,defense:.02}},
-  matthew24:{name:'마태복음 24장',theme:'깨어 있으라',reference:'마 24:42–44',icon:'lamp',
-    reflection:'주님이 오실 때를 모르니 깨어 준비하라는 말씀입니다.',
-    description:'피해 감소율 +3%p',effects:{defense:.03}},
   matthew25:{name:'마태복음 25장',theme:'달란트 비유',reference:'마 25:14–30',icon:'gold',
     reflection:'종들이 주인에게 맡은 것을 어떻게 사용했는지 돌아보는 비유입니다.',
     description:'공격력 +4 · 치명타 확률 +4%p',effects:{attackBonus:4,critChance:.04}},

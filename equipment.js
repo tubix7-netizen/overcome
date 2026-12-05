@@ -331,8 +331,8 @@ function gearChanges(state,before,after){
     if(key==='maxHpBonus')return Math.max(1,run.maxHp-run.gearHealth+stats[key]);
     if(key==='manaCapacity')return Math.max(1,baseMana(run.level)+build.mana+stats[key]+(chapter.maxMana??0));
     if(key==='attackBonus')return (run.attackBonus||0)+build.attack+value;
-    if(key==='defense')return Math.min(.85,Math.max(0,value+build.defense));
-    if(key==='speedBonus')return Math.max(0,value+build.speed+.06*(fruit.goodness||0));
+    if(key==='defense')return Math.min(.85,Math.max(0,value));
+    if(key==='speedBonus')return Math.max(0,value+.06*(fruit.goodness||0));
     if(key==='critChance')return Math.min(.8,value+.05*(fruit.gentle||0));
     if(key==='critDamage')return 1.5+value;
     return value;

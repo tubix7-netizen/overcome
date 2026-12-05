@@ -295,8 +295,9 @@ for(const allOwned of [false,true]){
   assert.deepEqual(availableScriptures(state),[]);
   assert.deepEqual(preferredScriptures({...state,scripturePreference:formerStarters}),[]);
   assert.equal(claimScriptureChapter(state,'__proto__'),null);
-  assert(!collectableScriptureIds.includes('matthew24'),'the former Matthew 24 archive is recognized without a drop roll');
-  const earned=[...collectableScriptureIds,'matthew24'];
+  const starters=['proverbs24','matthew24'];
+  assert(starters.every(id=>!collectableScriptureIds.includes(id)));
+  const earned=[...collectableScriptureIds,...starters];
   for(const id of earned){
     assert.equal(claimScriptureChapter(state,id),scriptureChapters[id]);
     assert.equal(claimScriptureChapter(state,id),null);
@@ -306,10 +307,10 @@ for(const allOwned of [false,true]){
   assert(Object.values(scriptureBonuses(state)).every(value=>value===0));
   const legacy=['matthew24','matthew25','deuteronomy28'];
   const checkBonuses=(saved,expected)=>{
-    const {defense,attackBonus,skillDamage}=scriptureBonuses(saved);
-    assert.deepEqual([defense,attackBonus,skillDamage],expected);
+    const {speedBonus,attackBonus,skillDamage}=scriptureBonuses(saved);
+    assert.deepEqual([speedBonus,attackBonus,skillDamage],expected);
   };
-  const legacyBonuses=[.03,4,.12];
+  const legacyBonuses=[.08,4,.12];
   assert(startChurch(state,'ephesus',()=>.86,legacy));
   checkBonuses(state,legacyBonuses);
   const after=writeProphecy(state,'말씀을 고르고 교회에 도착한 뒤');

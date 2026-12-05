@@ -23,7 +23,7 @@ export function showScriptureSelection(root,{areaName,chapters,selected=[],onEnt
   section.setAttribute('aria-label',areaName+' 순례 준비');
   if(!readings.size){
     const empty=element('p','scripture-selection-empty','순례 중 발견한 태초 말씀은 다음 교회부터 세 가지까지 마음에 새길 수 있습니다.');
-    const enter=element('button','primary scripture-selection-enter','말씀 없이 입장');
+    const enter=element('button','primary scripture-selection-enter','입장하기');
     enter.type='button';
     enter.onclick=()=>onEnter([]);
     section.classList.add('scripture-selection-first');
