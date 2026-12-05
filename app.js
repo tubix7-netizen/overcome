@@ -2,7 +2,7 @@ import {firstGuides,discoverGuide} from './first-guide.js';
 import {prepareIconArt} from './icon-art.js';
 import {prepareHiddenMission,missionObjectVisible,beginSideMission,useMissionStation,spillMissionWater,sideMissionHint,drawSideMission} from './hidden-missions.js';
 import {pathToService} from './service-route.js';
-import {relics,legends,stockRelicChest,availableScriptures,preferredScriptures,scriptureChapters,scriptureBonuses,starterScriptureId} from './treasures.js';
+import {relics,legends,availableScriptures,preferredScriptures,scriptureChapters,scriptureBonuses,starterScriptureId} from './treasures.js';
 import {relicIcon,gearIcon,abilityIcon,setSkillArt,skillArt} from './reward-icons.js';
 import {travelMap} from './travel.js';
 import {coinsAt,updateCoins,pullFieldGold,drawCoins,drawGear,drawChest,drawFieldLoot} from './collection.js';
@@ -43,7 +43,7 @@ import {spawnEnemyLoot,queueBrokenPropLoot,queueScriptureDrop,groundLootObjects,
 import {showBazaar,showCamp,showPilgrimEvent,showWorkshop,showHunt} from './pilgrimage-market.js';
 import {showWaterworks,waterworksProgress} from './waterworks.js';
 import {commissionHunt,huntOptions,huntTarget} from './hunt.js';
-import {campBenefits,campProgress,campWarmth,roomRandom,stepCamp} from './pilgrimage-economy.js';
+import {campBenefits,campProgress,campWarmth,stepCamp} from './pilgrimage-economy.js';
 import {villageStations,villagePrayer,villageServiceOptions,prepareInVillage} from './village-care.js';
 import {showProphecyBook,showVillageService} from './village-services.js';
 import {canWriteProphecy,deleteProphecy,maxProphecies,prophecyEntries,prophecyResources,restoreProphecy,writeProphecy} from './prophecy.js';
@@ -1053,6 +1053,8 @@ function stepCollection(dt){
   if(pickup.age>=.40)pendingPickup=null;
 }
 function relicChestAt(q,id){
+  const cabinet=q.kind==='treasure'&&world.objects.find(o=>o.type==='treasure');
+  if(cabinet)return {...cabinet,chestId:id};
   const regular=safePoint(world,q.dropAnchor||world.spawn,1.7,1.35);
   let position=regular;
   if(id==='gold'){
@@ -1063,7 +1065,7 @@ function relicChestAt(q,id){
 }
 function sanctuaryHint(room){
   const reward=CHURCH_IDS.includes(r().church)?'교회의 복':'정화 보상';
-  return '제단에서 '+reward+(roomChestOffers(s,room).length?'을 받거나 보물 상자를 살피세요':'을 받으세요');
+  return '제단에서 '+reward+(roomChestOffers(s,room).length?'을 받거나 상자를 살피세요':'을 받으세요');
 }
 function ensureDrops(){
   if(place!=='church'||practice)return [];
@@ -1071,10 +1073,7 @@ function ensureDrops(){
   for(const drop of out)if(drop.type==='fieldGold')Object.assign(drop,goldFlights.get(drop.id));
   const anchor=q.dropAnchor||world.spawn;
   if(q.wingDrop&&!r().wings)out.push({...safePoint(world,anchor,-1.5,.85),type:'wing',id:'wings',sourceLabel:'독수리 날개',label:'독수리 날개 줍기'});
-  for(const offer of roomChestOffers(s,q)){
-    if(q.kind==='treasure'&&offer.id==='regular')continue;
-    out.push({...relicChestAt(q,offer.id),label:offer.name});
-  }
+  for(const offer of roomChestOffers(s,q))out.push({...relicChestAt(q,offer.id),label:offer.name});
   if(q.lootGear){
     const greater=q.lootGear.aff.some(affix=>affix.greater===true);
     out.push({...safePoint(world,anchor,.2,1.45),type:'gear',id:q.lootGear.id,rar:q.lootGear.rar,greater,gear:q.lootGear,
@@ -1102,8 +1101,6 @@ function wonRoom(result={}){
   const [reading]=queueScriptureDrop(s,q,safePoint(world,q.dropAnchor,-2.2,1.65));
   if(!had&&r().wings){r().wings=false;q.wingDrop=true}
   const specialAmbush=q.eventResult&&encounterBattle(q.event);
-  if(q.hiddenCache)stockRelicChest(r(),q,roomRandom(q.layoutSeed,'hidden cache'));
-  else if(['elite','mid','boss'].includes(q.kind)||(q.eventResult&&!specialAmbush))stockRelicChest(r(),q);
   earnLoot(s,q,{deferItem:true,deferGold:true,skipItem:true});startCoins();
   fieldChanged=false;save();setupSigns();
   sound(q.kind==='boss'?'bossClear':'roomClear');
@@ -1122,8 +1119,10 @@ function wonRoom(result={}){
       return;
     }
   }
-  const routeNotice=q.eventResult||q.huntResult||(q.hiddenCache?'벽 틈에서 봉인된 상자가 드러났습니다.':'')||({oil:q.oiledPath?'기름병으로 보유 각인이 강화되었습니다.':'포도주 부대 +1',talent:'정산 달란트 +2',potion:potions[roomPotion(q)].name+' +1'})[q.doorReward]||(q.id===seal.roomId?'봉인이 풀렸습니다. 이제 보스의 성소로 갈 수 있습니다.':q.kind==='boss'?sanctuaryHint(q)+'.':q.wingDrop?'독수리 날개가 내려왔습니다.':'문이 열렸습니다.');
-  const notice=[scriptureAward,keyAwardText(q.keyAward),reading?'태초 말씀이 떨어졌습니다.':'',routeNotice].filter(Boolean).join(' ');
+  const cache=roomChestOffers(s,q)[0];
+  const routeNotice=q.eventResult||q.huntResult||(q.hiddenCache&&cache?'벽 틈에서 '+cache.name+'를 발견했습니다.':'')||({oil:q.oiledPath?'기름병으로 보유 각인이 강화되었습니다.':'포도주 부대 +1',talent:'정산 달란트 +2',potion:potions[roomPotion(q)].name+' +1'})[q.doorReward]||(q.id===seal.roomId?'봉인이 풀렸습니다. 이제 보스의 성소로 갈 수 있습니다.':q.kind==='boss'?sanctuaryHint(q)+'.':q.wingDrop?'독수리 날개가 내려왔습니다.':'문이 열렸습니다.');
+  const foundCache=cache&&!q.hiddenCache&&q.kind!=='boss'?cache.name+' 발견':'';
+  const notice=[scriptureAward,keyAwardText(q.keyAward),reading?'태초 말씀이 떨어졌습니다.':'',foundCache,routeNotice].filter(Boolean).join(' ');
   if(q.hiddenCache||specialAmbush){collectBurst(q.dropAnchor,'event');sound('rareEvent')}
   else if(q.eventResult){collectBurst(q.dropAnchor,'event');sound('event')}
   const openedArts=sealedArts.filter(index=>artUnlocked(r(),index));
@@ -1400,7 +1399,8 @@ function beginChest(o){
   if(!offer)return;
   panel('발견한 보물',offer.name,'',returnWorld,'sealed-chest',null);
   showChestView($('panelBody'),{type:o.type,offer,wallet:keyWallet(s)});
-  const open=action(offer.affordable?'열쇠 '+offer.cost+'개로 열기':'열쇠 부족',()=>{
+  const caption=offer.key?(offer.affordable?'열쇠 '+offer.cost+'개로 열기':'열쇠 부족'):'보급 상자 열기';
+  const open=action(caption,()=>{
     if(mode!=='panel'||$('panel').dataset.tone!=='sealed-chest'||here()!==q)return;
     const rewards=openKeyChest(s,q,offer.id);
     if(!rewards)return;
@@ -1420,7 +1420,7 @@ function showChestRewards(o,rewards){
   const relic=rewards.relic?{id:rewards.relic,name:relics[rewards.relic][0]}:null;
   let selected;
   function showRewards(){
-    panel(rewards.offer.name,'상자의 보물','',returnWorld,'chest-reward',null);
+    panel(rewards.offer.name,rewards.offer.id==='supply'?'상자의 보급품':'상자의 보물','',returnWorld,'chest-reward',null);
     const wear=action('바로 착용',()=>{if(selected){wearPickup(selected);returnWorld();updateHUD()}});
     const compare=action('장비 비교',()=>{if(selected)comparePickup(selected,returnWorld,showRewards)},'secondary');
     const close=action('계속하기',returnWorld,'secondary');
@@ -2126,7 +2126,7 @@ const veil=document.createElement('div');veil.id='sceneFade';$('game').append(ve
 function hideSigns(){stage.hidden=true}
 function visibleObject(o){
   if(o.type==='missionStation')return missionObjectVisible(s,here(),world.sideMission,o);
-  if(isChest(o))return !!chestOffer(s,here(),chestId(o));
+  if(isChest(o))return false;
   if(o.type==='event-trigger')return false;
   if(o.type==='event')return here()?.event?.status==='ready';
   return (o.type!=='rest'&&o.type!=='waterworks')||!!here()?.offeringAvailable;
@@ -2137,7 +2137,7 @@ function doorPreview(room){
   if(room.kind==='shop')return room.relicSold?'장비 거래':'장비 · 유물 거래';
   if(room.kind==='workshop')return '장비 강화';
   if(room.kind==='rest')return room.cleared&&!room.offeringAvailable?'휴식 완료':'생명 65% 이상 회복 · 보급';
-  if(room.kind==='treasure')return room.cleared&&!room.offeringAvailable?'빈 보물 창고':'영웅 이상 장비 · 유물 · 골드';
+  if(room.kind==='treasure')return room.cleared&&!room.offeringAvailable?'빈 창고':'창고 · 상자 발견';
   if(room.kind==='waterworks')return room.cleared&&!room.offeringAvailable?'물길 개방 완료':'수문 세 개 · 회복 또는 보급';
   if(room.kind==='ordeal')return room.event?.status==='spent'?'시험 마침':'선택 전투 · 보급 또는 영웅 장비';
   if(room.kind==='event')return room.event?.status==='spent'?'마친 사건':'길 위의 사건';
@@ -2151,7 +2151,10 @@ function doorPreview(room){
 function specialRoomObjective(room){
   if(!room)return '';
   if(room.kind==='rest'&&room.offeringAvailable)return '로뎀나무에서 쉬거나 화로에 불을 옮기세요';
-  if(room.kind==='treasure'&&chestOffer(s,room))return '보물 상자의 봉인을 살피세요';
+  if(room.kind==='treasure'){
+    const offer=roomChestOffers(s,room)[0];
+    if(offer)return offer.name+' 살펴보기';
+  }
   if(room.kind==='waterworks'&&room.offeringAvailable)return '수문을 돌려 물길을 이으세요';
   if(room.kind==='ordeal'&&room.event?.status==='ready')return '종루에서 도전할 시험을 고르세요';
   if(room.kind==='ordeal'&&room.eventResult&&(room.lootGear||room.goldDrop))return '시험 완료 · 바닥의 보상을 챙기세요';
@@ -2447,13 +2450,14 @@ function contextualPickup(){
 function actionName(object){
   if(object.type==='missionStation')return object.action;
   if(object.type==='prophecyBook')return '책 펼치기';
+  if(isChest(object))return chestId(object)==='supply'?'보급 상자 살펴보기':'봉인 살피기';
   if(Object.hasOwn(villageStations,object.type))return villageStations[object.type].action;
   if(object.target!==undefined){
     if(object.target==='village')return '쉼터로';
     return object.sealed?'봉인 확인':'문 열기';
   }
   return {antipasClue:'석판 읽기',resident:'대화',lore:'살피기',forge:'강화',journal:'기록 보기',shop:'거래',workshop:'강화',
-    training:'수련',rest:'쉬기',waterworks:'수로 살피기',chest:'봉인 살피기',treasure:'봉인 살피기',event:'살피기','event-trigger':'창고 열기'}[object.type]||'상호작용';
+    training:'수련',rest:'쉬기',waterworks:'수로 살피기',event:'살피기','event-trigger':'창고 열기'}[object.type]||'상호작용';
 }
 function updateActionHints(action=contextualAction(),loot=contextualPickup()){
   if(mode==='world'&&fieldTip.hidden&&loot?.type!=='promise'&&loot?.rar&&loot.rar!=='common')firstGuide('groundLoot');
@@ -2608,21 +2612,17 @@ function redraw(dt){
     });
     for(const m of marks)if(g.inView(m.x,m.z,1.8,2.32))drawGateMark(g,m.d,m.kind,clock);
     if(areaRoom&&world.sideMission)drawSideMission(g,s,areaRoom,world.sideMission,hero,sim.elapsed);
-    const treasure=areaRoom&&world.objects.find(o=>o.type==='treasure');
-    if(treasure){
-      if(g.inView(treasure.x,treasure.z,2.3,1))drawChest(g,treasure,chestOpening(treasure,!areaRoom.offeringAvailable));
-    }else if(areaRoom?.relicChestOpened){
-      const chest=relicChestAt(areaRoom,'regular');
+    const drawOpenedChest=id=>{
+      const chest=relicChestAt(areaRoom,id);
       if(g.inView(chest.x,chest.z,2.3,1))drawChest(g,chest,chestOpening(chest,true));
-    }
-    if(areaRoom?.davidGoldChestOpened){
-      const chest=relicChestAt(areaRoom,'gold');
-      if(g.inView(chest.x,chest.z,2.3,1))drawChest(g,chest,chestOpening(chest,true));
-    }
+    };
+    if(areaRoom?.relicChestOpened)drawOpenedChest('regular');
+    if(areaRoom?.davidGoldChestOpened)drawOpenedChest('gold');
+    if(areaRoom?.supplyChestOpened)drawOpenedChest('supply');
     for(const o of ctxObj){
       if(!g.inView(o.x,o.z,1.4,.55))continue;
       if(o.type==='promise'){g.taper(o.x,.145,o.z,.52,.45,.27,'#886e55',8);g.taper(o.x,.30,o.z,.47,.44,.06,'#d4b579',8)}
-      if(o.type==='chest')drawChest(g,o,0);
+      if(isChest(o))drawChest(g,o,0);
       else if(o.type==='gear')drawGear(g,o,clock);
       else if(fieldDrop(o))drawFieldLoot(g,o,clock);
       else drawLoot(g,o.x,o.z,o.id,clock);

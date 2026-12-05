@@ -16,7 +16,7 @@ import {normalizeTechniques} from './techniques.js';
 import {normalizeTechniqueForms} from './technique-forms.js';
 import {normalizeTechniqueTraining} from './technique-training.js';
 import {normalizeWaterworksTurns,turnWaterworks,waterworksProgress,waterworksReward} from './waterworks.js';
-import {grantBlessingChestKeys,grantCombatChestKeys,normalizeChestKeys,refundChurchChestKeys,renewChestKeyMilestones} from './chest-keys.js';
+import {chestSpawnVersion,grantBlessingChestKeys,grantCombatChestKeys,normalizeChestKeys,refundChurchChestKeys,renewChestKeyMilestones} from './chest-keys.js';
 export { PROMISES };
 
 const hpGifts = {second_life:12,fruit:10,crown:15,white_robe:12,pillar:18,new_person:15};
@@ -312,7 +312,7 @@ function makeMap(rank,seed,church) {
       if(!spine.includes(room.id)&&room.doorReward!=='gear'&&roomRandom(room.layoutSeed,'sealed cache')()<.07)room.hiddenCache=true;
     }
   }
-  return {seed,rooms,sealRoomId,current:0,checkpoint:0};
+  return {seed,rooms,sealRoomId,current:0,checkpoint:0,chestSpawnVersion};
 }
 
 export {churchBlessings};

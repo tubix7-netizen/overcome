@@ -5,6 +5,7 @@ import {grantPotion} from './potions.js';
 import {claimRelicChest,drawRelic,hasRelicChest,relics,stockRelicChest} from './treasures.js';
 
 export const chestKeyNames={david:'다윗의 열쇠',shining:'다윗의 빛나는 열쇠'};
+export const chestSpawnVersion=1;
 
 const starterKeys=3;
 const keyRates={
@@ -21,6 +22,8 @@ const chestTiers={
   4:{name:'금상자',key:'shining',cost:10,gold:180,dust:6,potions:{heal:1,ward:1},
     package:['상급 전설 고유 장비 · 영웅 고유 장비','미보유 유물 또는 40골드','180골드 · 정금 6개','기름병·포도주 부대 각 1개']}
 };
+const supplyStock={gear:2,gold:45,dust:0,potions:{heal:1}};
+const treasurySupplies={gear:3,gold:70,dust:0,potions:{heal:1,ward:1}};
 
 const record=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const count=(n,max=Number.MAX_SAFE_INTEGER)=>Number.isFinite(n)?Math.min(max,Math.max(0,Math.floor(n))):0;
@@ -83,9 +86,15 @@ export function normalizeChestKeys(state){
     const spent=run.map.chestKeySpend;
     if(record(spent))run.map.chestKeySpend={david:count(spent.david,run.map.rooms.length*3),shining:count(spent.shining,chestTiers[4].cost)};
     else delete run.map.chestKeySpend;
+    const oldChestLayout=run.map.chestSpawnVersion!==chestSpawnVersion;
+    run.map.chestSpawnVersion=chestSpawnVersion;
     for(const room of run.map.rooms){
       delete room.keyAward;
       if(room.kind!=='boss'||room.davidGoldChestOpened!==true)delete room.davidGoldChestOpened;
+      if(room.cleared&&oldChestLayout&&(room.kind==='boss'||room.kind==='treasure'||
+        hasRelicChest(room)||room.relicChestOpened===true))room.legacyChest=true;
+      else if(!room.cleared||room.legacyChest!==true)delete room.legacyChest;
+      if(!room.cleared||room.supplyChestOpened!==true)delete room.supplyChestOpened;
     }
   }
   return keys;
@@ -117,25 +126,57 @@ export function renewChestKeyMilestones(state){
   editableKeys(state).areas={};
 }
 
+// Use a separate room roll so revisiting, loading, and opening the map share an outcome.
+export function chestSpawnIn(run,room){
+  if(!room)return null;
+  if(room.legacyChest===true){
+    if(room.kind==='treasure'||hasRelicChest(room)||room.relicChestOpened===true)return 'regular';
+    if(room.kind==='boss')return 'gold';
+  }
+  if(room.surveyedCache&&room.kind==='normal')return 'regular';
+  const roll=roomRandom(room.layoutSeed??run.map?.seed,'chest presence '+room.id)();
+  if(room.kind==='treasure')return roll<.24?'regular':'supply';
+  if(room.kind==='boss')return roll<.14?'gold':roll<.27?'regular':null;
+  if(room.kind==='elite')return roll<.10?'regular':roll<.36?'supply':null;
+  if(room.kind==='mid')return roll<.12?'regular':roll<.40?'supply':null;
+  if(room.kind!=='normal')return null;
+  if(room.hiddenCache)return roll<.40?'regular':'supply';
+  return roll<.32?'supply':null;
+}
+
+const supplyReward=room=>room.kind==='treasure'?treasurySupplies:supplyStock;
+const treasuryGoldBonus=(run,room)=>room.kind==='treasure'&&run.items?.includes('pearl')?20:0;
+function supplyOffer(run,room){
+  if(room.supplyChestOpened===true)return null;
+  const {gear,gold,potions}=supplyReward(room);
+  const items=[`일반 장비 ${gear}개`,`${gold}골드`,'기름병 1개'];
+  if(potions.ward)items.push('포도주 부대 1개');
+  if(treasuryGoldBonus(run,room))items.push('값진 진주 · 20골드 추가');
+  return {id:'supply',tier:0,name:'보급 상자',key:null,cost:0,affordable:true,package:items};
+}
+
 export function chestOffer(state,room,id='regular'){
   if(!room?.cleared)return null;
+  if(room.kind==='treasure'&&!room.offeringAvailable)return null;
+  const legacyGold=id==='gold'&&room.legacyChest===true&&room.kind==='boss';
+  if(!legacyGold&&chestSpawnIn(state.run,room)!==id)return null;
+  if(id==='supply')return supplyOffer(state.run,room);
   let tier;
   if(id==='gold'){
     if(room.kind!=='boss'||room.davidGoldChestOpened===true)return null;
     tier=4;
   }else if(id==='regular'){
     if(room.relicChestOpened===true)return null;
-    if(room.kind==='treasure'?!room.offeringAvailable:!hasRelicChest(room))return null;
     tier=['boss','treasure'].includes(room.kind)?3:['elite','mid'].includes(room.kind)?2:1;
   }else return null;
   const {name,key,cost,package:rewards}=chestTiers[tier],owned=keyWallet(state)[key];
   const preview=[...rewards];
-  if(room.kind==='treasure'&&state.run.items?.includes('pearl'))preview.push('값진 진주 · 20골드 추가');
+  if(treasuryGoldBonus(state.run,room))preview.push('값진 진주 · 20골드 추가');
   return {id,tier,name,key,cost,owned,affordable:owned>=cost,package:preview};
 }
 
 export function roomChestOffers(state,room){
-  return ['regular','gold'].map(id=>chestOffer(state,room,id)).filter(Boolean);
+  return ['supply','regular','gold'].map(id=>chestOffer(state,room,id)).filter(Boolean);
 }
 
 function claimChestRelic(run,chest,random){
@@ -166,10 +207,11 @@ export function openKeyChest(state,room,id='regular'){
 
   ensureGear(state);
   const random=roomRandom(room.layoutSeed??run.map.seed,'key chest '+offer.tier);
-  const gear=chestGearRolls(offer.tier,run,random).map(options=>claimFieldGear(state,rollFieldGear(state,random,options)));
-  const reward=chestTiers[offer.tier];
-  const pearlBonus=room.kind==='treasure'&&run.items?.includes('pearl')?20:0;
-  const relic=claimChestRelic(run,id==='gold'?{}:room,random);
+  const supply=id==='supply',reward=supply?supplyReward(room):chestTiers[offer.tier];
+  const rolls=supply?Array.from({length:reward.gear},()=>({quality:'common'})):chestGearRolls(offer.tier,run,random);
+  const gear=rolls.map(options=>claimFieldGear(state,rollFieldGear(state,random,options)));
+  const pearlBonus=treasuryGoldBonus(run,room);
+  const relic=supply?null:claimChestRelic(run,id==='gold'?{}:room,random);
   const gold=reward.gold+pearlBonus;
   run.gold+=gold;
   if(reward.dust)run.goldDust=count(run.goldDust)+reward.dust;
@@ -177,12 +219,15 @@ export function openKeyChest(state,room,id='regular'){
     for(let i=0;i<quantity;i++)grantPotion(run,potion);
   }
   if(id==='gold')room.davidGoldChestOpened=true;
-  if(id==='regular'&&room.kind==='treasure'){
+  if(supply)room.supplyChestOpened=true;
+  if(room.kind==='treasure'){
     room.gearClaimed=true;
     room.offeringAvailable=false;
   }
-  const keys=editableKeys(state),spent=run.map.chestKeySpend??={david:0,shining:0};
-  keys[offer.key]-=offer.cost;
-  spent[offer.key]+=offer.cost;
+  if(offer.key){
+    const keys=editableKeys(state),spent=run.map.chestKeySpend??={david:0,shining:0};
+    keys[offer.key]-=offer.cost;
+    spent[offer.key]+=offer.cost;
+  }
   return {offer,item:gear[0],gear,gold:gold+(relic?.gold||0),relic:relic?.id??null,dust:reward.dust,potions:{...reward.potions}};
 }

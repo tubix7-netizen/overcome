@@ -38,18 +38,23 @@ function chestWallet(wallet){
 }
 
 function showOffer(contents,offer,wallet){
-  contents.append(chestWallet(wallet));
-  const requirement=element('div','chest-requirement');
-  requirement.dataset.affordable=String(offer.affordable);
-  requirement.append(chestKeyIcon(offer.key),element('strong','',chestKeyNames[offer.key]+' '+offer.cost+'개 필요'));
-  if(!offer.affordable)requirement.append(element('span','',' · '+(offer.cost-offer.owned)+'개 부족'));
+  if(offer.key){
+    contents.append(chestWallet(wallet));
+    const requirement=element('div','chest-requirement');
+    requirement.dataset.affordable=String(offer.affordable);
+    requirement.append(chestKeyIcon(offer.key),element('strong','',chestKeyNames[offer.key]+' '+offer.cost+'개 필요'));
+    if(!offer.affordable)requirement.append(element('span','',' · '+(offer.cost-offer.owned)+'개 부족'));
+    contents.append(requirement);
+  }else{
+    contents.append(element('p','chest-supply-access','열쇠 없이 열 수 있습니다'));
+  }
   const items=element('ul','chest-package');
   items.setAttribute('aria-label','상자에 들어 있는 보상');
   for(const text of offer.package)items.append(element('li','',text));
-  contents.append(requirement,items);
+  contents.append(items);
 }
 
-function showReceipt(contents,rewards,weapon,onGearSelected,selectedId){
+function showReceipt(contents,rewards,title,weapon,onGearSelected,selectedId){
   const rows=rewards.gear.map(gear=>({gear,icon:()=>gearIcon(gear.slot,weapon,gear),label:gear.name,
     detail:[gear.rarity,gear.slotName].filter(Boolean).join(' · '),rarity:gear.rar}));
   if(rewards.relic)rows.push({icon:()=>relicIcon(rewards.relic.id),label:rewards.relic.name,detail:'유물',rarity:'rare'});
@@ -66,7 +71,7 @@ function showReceipt(contents,rewards,weapon,onGearSelected,selectedId){
   prev.type=next.type='button';prev.setAttribute('aria-label','이전 보상');next.setAttribute('aria-label','다음 보상');
   const count=element('span','','');count.setAttribute('aria-live','polite');
   nav.append(prev,count,next);
-  contents.append(element('h3','chest-contents-title','획득한 보물'),list);
+  contents.append(element('h3','chest-contents-title',title),list);
   if(total>1)contents.append(nav);
 
   function updatePage(){
@@ -99,6 +104,7 @@ function showReceipt(contents,rewards,weapon,onGearSelected,selectedId){
 
 export function showChestView(root,{type,offer,wallet,rewards,weapon,onGearSelected,selectedId}){
   const opened=!!rewards;
+  const supply=offer.id==='supply';
   const layout=element('div','chest-layout');layout.dataset.chestKind=offer.id;
   const chamber=element('button','chest-chamber');
   chamber.type='button';
@@ -110,23 +116,23 @@ export function showChestView(root,{type,offer,wallet,rewards,weapon,onGearSelec
   layout.append(chamber,contents);
   root.append(layout);
 
-  if(opened)showReceipt(contents,rewards,weapon,onGearSelected,selectedId);
+  if(opened)showReceipt(contents,rewards,supply?'획득한 보급품':'획득한 보물',weapon,onGearSelected,selectedId);
   else showOffer(contents,offer,wallet);
 
   let angle=.69;
   const render=()=>{
     if(!chamber.isConnected||!renderer)return;
-    const camera={y:opened?.79:.54,size:opened?2.05:1.72,clear:[.059,.078,.105],
+    const camera={y:supply?(opened?.45:.28):(opened?.79:.54),size:supply?(opened?1.82:1.52):(opened?2.05:1.72),clear:[.059,.078,.105],
       direction:[Math.sin(angle),.56,Math.cos(angle)],setting:1,
       lights:[{x:-1.35,y:1.4,z:1.2,radius:3.5},{x:.65,y:.9,z:-.25,radius:2.05}]};
     renderer.render(camera,'chamber',g=>{
       g.box(0,-.095,0,9,.16,9,'#3b4a55');
-      g.taper(0,.002,0,1.19,1.19,.039,'#26363e',32);
+      g.taper(0,.002,0,1.19,1.19,.039,supply?'#32433d':'#26363e',32);
     },g=>drawChest(g,{x:0,z:0,type,chestId:offer.id},Number(opened)));
   };
   try{renderer??=createRenderer(preview)}catch{
     const fallback=element('div','chest-render-fallback',offer.name);
-    fallback.prepend(relicIcon('chest'));
+    fallback.prepend(relicIcon(supply?'bread':'chest'));
     chamber.replaceWith(fallback);
     return;
   }
