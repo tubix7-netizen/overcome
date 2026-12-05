@@ -369,7 +369,15 @@ for(const church of [...CHURCH_IDS,'inner','babylon','spirit']){
     const ready=live.every(e=>observed.get(e).size===e.rotation.length);
     if(ready){
       hero.attackBonus=100000;
-      if(!f.betweenWaves&&f.actors.some(e=>e!==hero&&e.hp>0))burst(f,frame);
+      // Finish a fully observed wave with single, close shots. Repeated arts
+      // can leave queued casts and projectiles for the boss in the next wave.
+      if(!f.betweenWaves&&frame%64===0){
+        const target=f.actors.find(e=>e!==hero&&e.hp>0&&!e.anchor&&!e.ally);
+        if(target){
+          hero.x=target.x;hero.z=target.z+(target.z<0?1.6:-1.6);
+          f.attackDown();f.attackUp();
+        }
+      }
     }else{
       hero.attackBonus=15;
       // Aim the threshold hit at the fresh leader. Do not continue attacking

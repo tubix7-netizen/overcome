@@ -35,7 +35,7 @@ let muffle=0;
 let musicScene='menu', musicRegion='', musicLevel=0, musicTrack='refuge';
 let effectsEnabled=true,musicEnabled=true,vibrationEnabled=true,pageAway=false;
 let effectVolume=1,musicVolume=1;
-let retryAt=0,resumePending,lastVibration=-Infinity,lastVibrationStrength=0;
+let retryAt=0,resumePending,lastVibration=-Infinity,lastVibrationStrength=0,lastVibrationKind;
 const hidden=()=>typeof document!=='undefined'&&document.hidden;
 const foreground=()=>!pageAway&&!hidden();
 const wanted=()=>effectsEnabled||musicEnabled;
@@ -50,7 +50,8 @@ const clipNames=cue=>variants[cue]||(knownClips.has(cue)?[cue]:[]);
 const musicEdits={'music-boss':{cut:[20.55,41.70]},'music-battle':{loopStart:32.7}};
 // Silence before the attack in a few clips made them land late (a vase broke half a second before it sounded).
 const clipLead={'break-clay':.49,'bow-release':.20,travel:.31,'break-wood':.045,open:.04,mount:.045,shore:.06,horn:.03,
-  swing1:.018,swing2:.02,swing3:.028,slash:.035,warning:.04,skill:.028,fire:.03};
+  swing1:.018,swing2:.02,swing3:.028,slash:.035,warning:.04,skill:.028,fire:.03,
+  interact1:.028,hit1:.025,hit2:.024,hit3:.029,heavy:.015,block:.006,dash:.059,hurt:.029};
 // Loudness matched from measurement: blows now sit above the swing that throws them, and variants agree.
 const clipLevel={hit1:1.85,hit2:2.25,hit3:1.5,swing1:1.12,swing2:.92,swing3:.92,interact1:1.12,interact2:.9,
   heavy:1.12,block:.92,charge1:1.25};
@@ -297,12 +298,12 @@ export function audioStep(){
   }
 }
 
-function playClip(cue,volume=.45,{rate=1,jitter=.035,delay=0,pan=0,priority=1}={},defer=true){
+function playClip(cue,volume=.45,{rate=1,jitter=.035,delay=0,pan=0,priority=1,sampleLength}={},defer=true){
   if(!effectsEnabled||!running())return false;
   const names=clipNames(cue),ready=names.filter(name=>caches.has(name));
   if(ready.length<names.length)enqueue(names,true);
   if(!ready.length){
-    if(defer&&priority>=3&&names.length)delayedEffects.set(cue,{until:performance.now()+335,args:[volume,{rate,jitter,delay,pan,priority}]});
+    if(defer&&priority>=3&&names.length)delayedEffects.set(cue,{until:performance.now()+335,args:[volume,{rate,jitter,delay,pan,priority,sampleLength}]});
     return false;
   }
   if(activeEffects.size>=20){
@@ -316,16 +317,21 @@ function playClip(cue,volume=.45,{rate=1,jitter=.035,delay=0,pan=0,priority=1}={
   const lead=Math.min(clipLead[key]||0,(buffer.duration||0)*.5);
   volume*=clipLevel[key]||1;
   lastVariant.set(cue,key);
-  const source=ctx.createBufferSource(),gain=ctx.createGain(),start=ctx.currentTime+delay,end=start+(buffer.duration-lead)/speed;
+  const source=ctx.createBufferSource(),gain=ctx.createGain(),start=ctx.currentTime+delay;
+  const span=Math.min(buffer.duration-lead,sampleLength??Infinity),end=start+span/speed;
   source.buffer=buffer;source.playbackRate.setValueAtTime(speed,start);
   // A short gain envelope avoids clicks without changing the recorded material.
   gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(volume,start+Math.min(.006,(end-start)*.25));
+  if(sampleLength){
+    gain.gain.setValueAtTime(volume,end-Math.min(.008,(end-start)*.33));
+    gain.gain.linearRampToValueAtTime(0,end);
+  }
   source.connect(gain);
   const voice={source,gain,priority};
   if(pan&&ctx.createStereoPanner){voice.pan=ctx.createStereoPanner();voice.pan.pan.value=pan;gain.connect(voice.pan)}
   (voice.pan||gain).connect(effectBus);activeEffects.add(voice);
   source.onended=()=>removeVoice(activeEffects,voice);
-  source.start(start,lead);
+  if(sampleLength)source.start(start,lead,span);else source.start(start,lead);
   return true;
 }
 function throttle(kind,seconds){
@@ -339,27 +345,40 @@ export function setHaptics(value){
   if(!vibrationEnabled&&hapticsSupported())try{navigator.vibrate(0)}catch{}
 }
 export function tapPulse(){vibrate('press',.12)}
+const controlTone={attack:1.32,mobility:1.10,skill1:1.52,skill2:1.42,mount:1.06,potion:1.26,pickup:1.36};
+export function controlFeedback(id,{haptic=true}={}){
+  if(!Object.hasOwn(controlTone,id))return false;
+  if(haptic)tapPulse();
+  if(!effectsEnabled||!running()||throttle('press:'+id,.065))return false;
+  // A short excerpt of the existing page click acknowledges the finger down.
+  // Leave the whole swing, spell or dash clip for the combat event itself.
+  return playClip('interact1',.16,{rate:controlTone[id],jitter:0,sampleLength:.045},false);
+}
 function vibrate(kind,strength){
   if(!vibrationEnabled||!foreground()||!hapticsSupported()||navigator.userActivation?.hasBeenActive===false)return;
   const now=performance.now();
   const pulse=kind==='press'?6:kind==='impact'&&strength>.75?[21,23,14]:kind==='fall'?[14,19,10]:
     kind==='shock'?[13,13,9]:kind==='block'?[7,11,6]:['impact','dash','mount'].includes(kind)?Math.round(9+strength*16):null;
   const override=kind==='impact'&&strength>.78&&strength-lastVibrationStrength>.25;
-  if(!pulse||(!override&&now-lastVibration<(strength>.78?47:86)))return;
-  try{if(navigator.vibrate(pulse)!==false){lastVibration=now;lastVibrationStrength=strength}}catch{}
+  const afterPress=lastVibrationKind==='press'&&kind!=='press';
+  if(!pulse||(!override&&!afterPress&&now-lastVibration<(kind==='press'?46:strength>.78?47:86)))return;
+  try{if(navigator.vibrate(pulse)!==false){lastVibration=now;lastVibrationStrength=strength;lastVibrationKind=kind}}catch{}
 }
 
 export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan=0,weapon,attack}={}){
   const force=Math.max(0,Math.min(1,Math.max(strength,weight)));
   const finisher=attack==='finisher',finisherImpact=finisher&&kind==='impact';
-  vibrate(kind==='parry'||kind==='evade'?'block':kind,finisherImpact?Math.max(.79,force):force);
-  if(!running()||throttle('combat:'+kind+(self&&kind==='impact'?':hurt':''),kind==='impact'?.063:.10))return;
+  const heavyImpact=kind==='impact'&&(force>.72||finisher||attack==='heavy');
+  vibrate(kind==='parry'||kind==='evade'?'block':kind,heavyImpact?Math.max(.79,force):force);
+  if(!effectsEnabled||!running())return;
+  const repeat=throttle('combat:'+kind+(self&&kind==='impact'?':hurt':''),kind==='impact'?.063:.10);
+  if(repeat&&!heavyImpact)return;
   const stereo=Number.isFinite(pan)?Math.max(-.78,Math.min(.78,pan)):0;
   const play=(key,volume,rate=1,priority=2,delay=0)=>playClip(key,volume,{rate,priority,delay,pan:stereo});
   const weaponRate={sword:1,greatsword:.82,bow:1.13,scales:.94,wand:1.18}[weapon]||1;
   if(kind==='impact'){
-    play(self?'hurt':'hit',self?.61+force*.25:.39+force*.39,1,3);
-    if(force>.72||finisherImpact){
+    if(!repeat)play(self?'hurt':'hit',self?.61+force*.25:.39+force*.39,self?.98:.82+weaponRate*.2,3);
+    if(heavyImpact&&!throttle('combat:heavy',.085)){
       play('heavy',.19+force*.29,finisherImpact?.84:.89,4,.012);
       duck(finisherImpact?Math.max(.56,force):force);
     }
@@ -378,6 +397,8 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan
     play('dash',.40,1.30,4);play('vision',.24,1.42,3,.028);
   }else if(kind==='parry'){
     play('block',.69,1.10,4);play('slash',.26,1.32,3,.037);duck(.55);
+  }else if(kind==='block'){
+    play('block',.46+force*.22,self?.90:1.16,4);
   }else if(kind==='skill'){
     if(attack==='utility'){
       const accent={sword:['fire',1.25],greatsword:['block',.77],bow:['dash',1.14],scales:['vision',1.13],wand:['gift',1.34]}[weapon];

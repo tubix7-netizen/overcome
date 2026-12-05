@@ -30,6 +30,7 @@ const bladeHead=(blade,time)=>bladeFront((time-blade.contactStart)/blade.duratio
 const comboLengths={sword:3,greatsword:3,wand:2,bow:1,scales:4};
 const chargeStrikes={sword:3,greatsword:3,wand:2};
 const autoChainDelay=.16;
+const inputBufferLimit=2;
 // Distance from a circular body to the nearest point of the swept sector.
 export function bladeTouches(swing,enemy){
   const radius=enemy.hurtRadius??enemy.radius;
@@ -145,7 +146,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   let velocityX=0, velocityZ=0;
   let dx=0,dz=0,time=0,wave=-1,spawnIn=.34,finishIn=null,locked=waves.length>0,dead=false;
   let activeBlade=null;
-  let combo=0,comboExpiry=0,attackMotion=null,buffer=null,heldStrike=null,chargeStart=null,chargeBase=0,chargeTier=0;
+  const inputBuffer=[];
+  let combo=0,comboExpiry=0,attackMotion=null,heldStrike=null,chargeStart=null,chargeBase=0,chargeTier=0;
   let autoChain=null;
   let attackRecovery=0;
   let heldRun=null,dashLeft=0,dashAngle=0,dashStrike=0,guard=.68,hitLeft=0,cinderAt=0;
@@ -275,7 +277,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     return true;
   }
   let watchmanReady=0;
-  let basicCount=0,killCount=0,queuedSkill=null,nextShot=1,nextSweep=1;
+  let basicCount=0,killCount=0,nextShot=1,nextSweep=1;
   function walkable(x,z,r){return room.canWalk(x,z,r)}
   function shift(a, vx,vz, radius) {
     const moved=slide(a,vx,vz,radius,walkable);
@@ -506,10 +508,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         charge:maneuver?.level||0,finisher:!!blade?.finisher
       });
     }
-    if(directHit){
-      cue('impact',weight,e,angle,blade?.finisher?'finisher':undefined);
-    }
     const heavy=charged&&(maneuver?.level||0)>=3;
+    if(directHit){
+      cue('impact',weight,e,angle,blade?.finisher?'finisher':heavy?'heavy':undefined);
+    }
     if(heavy&&kind==='weapon'&&bloom('joy')&&time>=joyReady){
       joyReady=time+.45;
       zone(e,1.9,Math.max(4,points*.4),.06,GOLD);
@@ -685,15 +687,21 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     hero.attack=1;hero.attackStage='gather';hero.attackProgress=0;hero.attackPhase=0;
   }
   const actionReadyAt=()=>Math.max(attackRecovery,attackMotion?.ready||0);
+  const canRunAction=action=>time>=actionReadyAt()&&(action.skill===undefined||time>=skillReady[action.skill]);
+  const hasBufferedStrike=()=>inputBuffer.some(action=>action.skill===undefined);
+  function runAction(action){
+    if(action.skill!==undefined)return beginSkill(action.skill);
+    beginStrike(action.level,action.strike??nextStrike());
+    return true;
+  }
   function requestAction(action){
-    const readyAt=actionReadyAt();
-    if(time<readyAt){
-      if(buffer?.skill===undefined||action.skill!==undefined||time>buffer.until)
-        buffer={...action,until:Math.max(time+.32,readyAt+.06)};
-      return;
-    }
-    if(action.skill!==undefined)beginSkill(action.skill);
-    else beginStrike(action.level,action.strike);
+    if(!inputBuffer.length&&canRunAction(action))return runAction(action);
+    if(inputBuffer.length>=inputBufferLimit)return false;
+    // A second tap behind a queued strike takes the following beat, even
+    // when both taps arrive before the queued strike starts.
+    if(action.skill===undefined&&!action.level&&hasBufferedStrike())action.strike=null;
+    inputBuffer.push(action);
+    return true;
   }
   function groundBladeSweep(heavy,level,dashAttack){
     if(level&&hero.modifications?.includes('orbit'))return TAU;
@@ -714,8 +722,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(level)combo=chargeStrike()?strike:1;
     else combo=dashAttack&&!automatic?1:strike;
     comboExpiry=time+.92;
-    // A normal tap already buffered before the hold can supply this beat too.
-    if(autoChain&&!level&&heldStrike===combo&&combo<chargeStrike())heldStrike=combo+1;
+    // A strike already queued before the hold can supply this beat too.
+    if(autoChain&&heldStrike===combo)heldStrike=combo%comboLength()+1;
     const timing=melee&&!mounted&&!level&&!dashAttack?(heavy?greatswordCombo:swordCombo)[combo-1]:null;
     const finisher=Boolean(timing?.bladeDuration);
     const haste=1+Math.max(0,hero.attackSpeed||0)+(hero.rushUntil>time?hero.rushSpeed||0:0)+(item('locks')&&hero.hp<=hero.maxHp*.5?.30:0);
@@ -926,11 +934,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(hero.attackStage==='recover')hero.attackPhase=clamp((time-motion.recoverAt)/(motion.finish-motion.recoverAt),0,1);
       if(time>=motion.finish){attackMotion=null;hero.attackStage=null;hero.attackFinisher=false}
     }
-    if(buffer&&time>=actionReadyAt()){
-      const next=buffer;buffer=null;
-      if(time<=next.until)requestAction(next);
-    }
-    if(autoChain&&!buffer&&time>=Math.max(autoChain.ready,actionReadyAt())){
+    while(inputBuffer.length&&canRunAction(inputBuffer[0]))runAction(inputBuffer.shift());
+    if(autoChain&&!inputBuffer.length&&time>=Math.max(autoChain.ready,actionReadyAt())){
       if(canChargeStrike(heldStrike)){
         autoChain=null;startCharge(0);
       }else{
@@ -1308,7 +1313,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const canUseArt=i=>hero.mounted||artUnlocked(hero,i);
   function beginSkill(i){
     const mounted=hero.mounted,technique=mounted?null:selectedTechnique(hero,i),cost=skillCost(hero,i,technique);
-    if(!canUseArt(i)||time<skillReady[i]||availableMana()<cost)return;
+    if(!canUseArt(i)||time<skillReady[i]||availableMana()<cost)return false;
     const target=nearestFoe(null,i?8:18);
     if(!i&&target)hero.angle=facing(hero,target);
     hero.skillPose=i+1;hero.strikeCharge=0;hero.strikeDash=false;hero.attackFinisher=false;
@@ -1319,6 +1324,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       hero.mana=Math.max(0,manaBeforeCast-cost);
       resolveSkill(i,target,mounted,technique,manaBeforeCast);
     });
+    return true;
   }
   function showUtility(art){
     art.start=time;
@@ -2733,7 +2739,6 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     if(hero.utility?.until<=time)hero.utility=null;
     room.updateProps?.(dt);
-    if(queuedSkill!==null&&time>=skillReady[queuedSkill]){const i=queuedSkill;queuedSkill=null;requestAction({skill:i})}
     if(dashLeft>0&&dashLeft<=dt){if(legendary('brazier'))zone(hero,2.2,25,.45,FIRE,'fire');if(trainingRank(hero,'still'))frost(hero,2.3,1,{trail:'frostDash'})}
     if(dashCharges<dashCapacity() && time>=dashRecharge){dashCharges++;dashRecharge=time+dashRechargeTime()}
     if(antipas&&locked)stepCompanion(dt);
@@ -2820,7 +2825,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     hero.mountCharge=0;hero.mountTime=mountDuration(hero);hero.mounted=true;
     recoverMana(maxMana(hero)*.36);
     for(let i=0;i<skillReady.length;i++)skillReady[i]=Math.min(skillReady[i],time+.22);
-    hoofReady=time;buffer=null;cancelAttack();
+    hoofReady=time;inputBuffer.length=0;cancelAttack();
     protect(.42);
     flourish('hooves',hero,1.68,color,.68);
     ring(hero,2.15,color,.68);
@@ -2838,16 +2843,16 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     move(x,z){const n=Math.max(1,Math.hypot(x,z));dx=x/n;dz=z/n},
     attackDown(){
       const strike=nextStrike();
-      const eligible=canChargeStrike(strike);
+      const eligible=canChargeStrike(strike)&&(!chargeStrike()||!hasBufferedStrike());
       const chain=!eligible&&chargeStrike()>1?{wait:autoChainDelay,committed:false}:null;
       return restoreAttackCharge({weapon:hero.weapon,strike,progress:eligible?0:null,chain});
     },
     attackUp(){
-      if(dead||heldStrike===null)return;
+      if(dead||heldStrike===null)return false;
       const level=chargeLevel(),strike=heldStrike;
       const committed=autoChain?.committed;
       cancelAttack();
-      if(!committed)requestAction({level,strike});
+      return !!committed||requestAction({level,strike});
     },
     takeAttackCharge(){
       if(dead||heldStrike===null)return null;
@@ -2858,14 +2863,14 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     },
     restoreAttackCharge,
     mobilityDown(){
-      if(dead||heldRun!==null)return;
+      if(dead||heldRun!==null)return false;
       heldRun=time;
-      if(dashCharges<1||dashLeft>.075)return;
+      if(dashCharges<1||dashLeft>.075)return 'hold';
       if(dashCharges===dashCapacity())dashRecharge=time+dashRechargeTime();
       dashCharges--;hero.rushUntil=time+2;lastDashAt=time;
       if(item('dove'))frost(hero,2.1,1,{trail:'frostDash'});
 
-      attackMotion=null;buffer=null;hero.attack=0;hero.attackStage=null;hero.skillPose=0;hero.attackFinisher=false;
+      attackMotion=null;inputBuffer.length=0;hero.attack=0;hero.attackStage=null;hero.skillPose=0;hero.attackFinisher=false;
       dashAngle=Math.hypot(dx,dz)>.035?Math.atan2(dx,dz):hero.angle;
       velocityX=velocityZ=0;dashLeft=.18;dashStrike=time+.61;
       dashOrigin=majorGraceRank(hero,'rift')?{x:hero.x,z:hero.z,started:time}:null;
@@ -2874,6 +2879,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       hero.vx=hero.vz=0;cue('dash',.79,hero,dashAngle);
       for(const e of enemies)if(!e.boss&&e.hp>0&&dist(e,hero)<1.12&&Math.abs(delta(facing(hero,e),dashAngle))<1.17)
         impulse(e,dashAngle,3.8);
+      return true;
     },
     restoreMana(amount){if(!dead)recoverMana(amount)},
     get dashRefill(){return dashCharges>=dashCapacity()?1:clamp(1-(dashRecharge-time)/dashRechargeTime(),0,1)},
@@ -2888,14 +2894,14 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }else if(legendary('balm'))guard=Math.max(guard,1);
     },
     cancelInput(){
-      queuedSkill=null;dx=dz=velocityX=velocityZ=0;heldRun=buffer=null;
+      dx=dz=velocityX=velocityZ=0;heldRun=null;inputBuffer.length=0;
       cancelAttack();hero.move=hero.sprintBlend=0;delete hero.gaitMove;
     },
     useSkill(index){
       if(dead||(index!==0&&index!==1)||!canUseArt(index)||skillReady[index]-time>.30||
-        (hero.skillPose===index+1&&attackMotion?.resolve)||availableMana()<skillCost(hero,index))return false;
-      if(time<skillReady[index])queuedSkill=index;else requestAction({skill:index});
-      return true;
+        (hero.skillPose===index+1&&attackMotion?.resolve)||inputBuffer.some(action=>action.skill===index)||
+        availableMana()<skillCost(hero,index))return false;
+      return requestAction({skill:index});
     },
     get elapsed(){return time},
     get actors(){return [hero,...enemies,...fallen.filter(e=>e.hp<=0&&!enemies.includes(e)),...allies,...(antipas?[antipas]:[]),...(rescue?.actors||[])]},

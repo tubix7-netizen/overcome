@@ -10,10 +10,10 @@ function practice(weapon,attackSpeed=0){
   const fight=createFight({hero,room,onCue(cue){
     if(cue.self&&['swing','slash','skill'].includes(cue.kind))
       beats.push({kind:cue.kind,time:fight.elapsed,combo:hero.combo,charge:hero.strikeCharge,dash:hero.strikeDash,
-        finisher:cue.attack==='finisher'});
+        finisher:cue.attack==='finisher',skill:hero.skillPose});
   }});
   const tick=(frames=1)=>{for(let i=0;i<frames;i++)fight.update(dt)};
-  const tap=()=>{fight.attackDown();fight.attackUp()};
+  const tap=()=>fight.attackDown()&&fight.attackUp();
   function waitUntil(condition,input){
     for(let i=0;i<240;i++){
       if(condition())return;
@@ -22,6 +22,56 @@ function practice(weapon,attackSpeed=0){
     assert.fail('Attack sequence timed out');
   }
   return {hero,beats,fight,tick,tap,waitUntil};
+}
+
+for(const [weapon,combo] of [['sword',[1,2,3]],['greatsword',[1,2,3]],['wand',[1,2,1]],['bow',[1,1,1]],['scales',[1,2,3]]]){
+  const {tap,tick,beats,waitUntil}=practice(weapon);
+  assert(tap());tick(5);
+  assert(tap());tick(5);
+  assert(tap());
+  assert.equal(tap(),false,'an extra tap cannot silently displace an accepted input');
+  waitUntil(()=>beats.length===3);tick(80);
+  assert.deepEqual(beats.map(beat=>beat.combo),combo,weapon+' preserves all three quick taps');
+  assert(beats.every(beat=>beat.charge===0));
+}
+
+{
+  const {tap,tick,beats,fight,waitUntil}=practice('sword');
+  assert(tap());tick(6);
+  assert(fight.useSkill(0));
+  assert.equal(fight.useSkill(0),false,'a repeated press cannot queue another copy of the same art');
+  tick(3);assert(fight.useSkill(1));
+  waitUntil(()=>beats.length===3);tick(55);
+  assert.deepEqual(beats.map(beat=>beat.skill),[0,1,2],'both accepted arts play in order after recovery');
+}
+
+{
+  const {tap,tick,beats,fight}=practice('sword');
+  assert(tap());tick(7);
+  assert(tap());assert(fight.useSkill(0));
+  fight.cancelInput();tick(75);
+  assert.deepEqual(beats.map(beat=>beat.kind),['swing'],'input reset removes both pending actions');
+}
+
+{
+  const {tap,tick,beats,fight}=practice('sword');
+  assert(tap());tick(7);
+  assert(tap());assert(fight.useSkill(0));
+  assert.equal(fight.mobilityDown(),true);
+  fight.mobilityUp();
+  assert.equal(fight.mobilityDown(),'hold','an empty dash press can still start a sprint hold');
+  fight.mobilityUp();tick(75);
+  assert.deepEqual(beats.map(beat=>beat.kind),['swing'],'dash discards actions queued before it');
+}
+
+{
+  const {tap,tick,beats,fight,waitUntil}=practice('wand');
+  assert(tap());tick(5);assert(tap());
+  assert(fight.attackDown());assert(!fight.hud().charging);
+  waitUntil(()=>fight.hud().charging);
+  assert.deepEqual(beats.map(beat=>[beat.combo,beat.charge]),[[1,0],[2,0],[1,0]]);
+  tick(72);assert(fight.attackUp());waitUntil(()=>beats.length===4);
+  assert.deepEqual(beats.map(beat=>[beat.combo,beat.charge]),[[1,0],[2,0],[1,0],[2,3]]);
 }
 
 for(const [weapon,recovery,firstBeat,secondBeat] of [['sword',.40,.24,.30],['greatsword',.45,.33,.38]]){
@@ -123,7 +173,9 @@ for(const weapon of ['sword','greatsword']){
 
 for(const action of ['skill','charge']){
   const {beats,fight,tap,tick,waitUntil}=practice('greatsword');
-  waitUntil(()=>beats.length===3,tap);
+  for(let i=1;i<=3;i++){
+    assert(tap());waitUntil(()=>beats.length===i);
+  }
   if(action==='skill')assert(fight.useSkill(0));
   else{fight.attackDown();tick(22);fight.attackUp()}
   assert.equal(beats.length,3);
@@ -135,7 +187,8 @@ for(const action of ['skill','charge']){
 
 {
   const {hero,beats,fight,tap,tick,waitUntil}=practice('greatsword');
-  waitUntil(()=>hero.combo===2&&hero.attackStage==='gather',tap);
+  assert(tap());waitUntil(()=>beats.length===1);
+  assert(tap());waitUntil(()=>hero.combo===2&&hero.attackStage==='gather');
   assert(fight.attackDown());tick(22);fight.attackUp();
   assert.equal(beats.length,2);
   waitUntil(()=>beats.length===3);

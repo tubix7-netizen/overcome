@@ -308,7 +308,6 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
 .right-controls :is(.control-button,.mount-button):has(>.command-art) :is(#attackLabel,#mobilityLabel,#mountLabel){
   position:absolute;bottom:13%;text-shadow:0 1px 3px #0a1118,0 0 4px #0a1118;
 }
-.control-button.pressed{filter:brightness(1.24);box-shadow:inset 0 0 0 3px #dfc69dd9,0 0 15px #e3cd9a5e}
 #attackChargeHint{
   position:absolute;top:calc(100% + 2px);right:0;padding:2px 4px;border-radius:4px;
   background:#0f1d28ed;color:#f5e5ba;white-space:nowrap;
@@ -516,7 +515,7 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
   .cover img{object-position:57% 49%}
   .title-nav{max-width:280px}
 }
-@container (max-height:350px){#joystick{width:75px}#attack{width:62px}#mobility{width:50px}#mapMini{width:clamp(82px,12cqw,108px)}}
+@container (max-height:350px){#joystick{width:75px}#attack{width:66px}#mobility{width:54px}#mapMini{width:clamp(82px,12cqw,108px)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .world-signs{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}
 .landmark-label{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;padding:2px 7px;border-bottom:1px solid #c4a66e88;background:linear-gradient(90deg,transparent,#172022cc 15%,#172022cc 85%,transparent);font:600 clamp(10px,1.65cqh,15px)/1.4 var(--serif);color:#fff0c8;text-shadow:0 1px 3px #000}
@@ -549,7 +548,7 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
 .potion-button{position:relative;display:grid;place-items:center;width:clamp(44px,9.5cqh,57px);aspect-ratio:1;padding:0}
 .potion-button .reward-icon{width:calc(100% - 5px);border-radius:5px}
 .potion-button:disabled .reward-icon{filter:saturate(.52) brightness(.72)}
-.skill-button{position:relative;display:grid;place-items:center;width:clamp(44px,11cqh,64px);aspect-ratio:1;padding:0;border-radius:50%;box-shadow:inset 0 0 0 3px #101c2980,inset 0 0 0 4px #cfb78355}
+.skill-button{position:relative;display:grid;place-items:center;width:clamp(46px,11cqh,64px);aspect-ratio:1;padding:0;border-radius:50%;box-shadow:inset 0 0 0 3px #101c2980,inset 0 0 0 4px #cfb78355}
 /* Existing sprite sources, also inlined by the offline builder. */
 #game{
   --icon-source-equipment:url("art/equipment-atlas.webp");
@@ -616,7 +615,8 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
 .utility-button[data-dial="active"]:has([data-weapon="greatsword"]) .skill-meter{color:#ffb979}
 .utility-button[data-dial="active"]:has([data-weapon="scales"]) .skill-meter{color:#d9c0ff}
 @media(prefers-reduced-motion:reduce){.skill-meter circle{transition:none}}
-.skill-button:disabled .skill-art{filter:saturate(.52) brightness(.65) var(--skill-shadow)}
+.skill-button:is(:disabled,[aria-disabled="true"]){cursor:default}
+.skill-button:is(:disabled,[aria-disabled="true"]) .skill-art{filter:saturate(.52) brightness(.65) var(--skill-shadow)}
 .skill-lock{display:none;position:absolute;width:46%;height:46%;z-index:1;color:#f6dfa7;filter:drop-shadow(0 1px 3px #10131a)}
 .skill-button[data-locked="true"]{opacity:1}
 .skill-button[data-locked="true"] .skill-lock{display:block}
@@ -632,7 +632,7 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
 .skill-button[data-insufficient-mana="true"]{border-color:#77a6d3;opacity:.75}
 .skill-button[data-insufficient-mana="true"][data-cooldown=""]::after{content:"마나";position:absolute;z-index:1;padding:1px 5px;border-radius:4px;background:#132c42f0;color:#b9eaff;font-size:10px}
 .skill-button[data-mounted="true"]{border-color:#ffdfa0;box-shadow:inset 0 0 0 3px #c6976c6b,0 0 8px #f1b35c80}
-.skill-button[data-mounted="true"] .skill-art{filter:saturate(1.23) brightness(1.21) var(--skill-shadow)}
+.skill-button[data-mounted="true"]:not(:disabled,[aria-disabled="true"]) .skill-art{filter:saturate(1.23) brightness(1.21) var(--skill-shadow)}
 @container (max-height:350px){.navigation{gap:5px}}
 #mapMini{cursor:pointer}
 #mapMini:focus-visible{outline:2px solid #f9e3ae;outline-offset:2px}
@@ -1687,19 +1687,29 @@ html,body{touch-action:manipulation}
 #panelBody .rise-note{margin:0;color:#cfc6b8;font-size:clamp(10px,2.6cqh,13px)}
 #panel[data-tone="rise"] #panelActions button{min-height:44px;background:linear-gradient(180deg,#e9c182,#b9834c);border-color:#ffe0a8;color:#21170f;font-weight:800}
 
-/* Field controls: a firm squash on press, a springy release and a brass ring that pulses out of every tap. */
-.right-controls button{position:relative}
-#attack::before,#mobility::before{content:"";position:absolute;inset:-10px;border-radius:50%}
-.right-controls button.tapped{animation:control-tap 260ms ease-out}
-@keyframes control-tap{
-  0%{box-shadow:0 0 0 0 #ffe3a6cc,inset 0 0 0 3px #fff0c8}
-  100%{box-shadow:0 0 0 12px #ffe3a600,inset 0 0 0 3px #fff0c800}
+/* The bezel stays in place while the face of a held field control sinks into it. */
+.right-controls button{position:relative;--control-rim:#ffdfaa}
+.right-controls :is(#mobility,#skill2,#pickup){--control-rim:#b7e8d8}
+.right-controls #skill1{--control-rim:#c4dfff}
+.right-controls #potion{--control-rim:#f0c6a9}
+#game .right-controls button:enabled{transition:none}
+#game .right-controls button:is(.pressed,:enabled:active){
+  scale:none;filter:brightness(1.16);transition:none;border-color:var(--control-rim);
+  box-shadow:inset 0 3px 8px #091019e3,inset 0 0 0 2px color-mix(in srgb,var(--control-rim) 74%,#12202d),0 1px 4px #08121abf;
 }
+#game .right-controls button.tapped:not(.rejected){outline:2px solid var(--control-rim);outline-offset:1px}
+#game .right-controls button.rejected{outline:2px dashed #f3ad99;outline-offset:1px}
 @media(prefers-reduced-motion:no-preference){
-  #game .right-controls button:enabled{transition:scale 230ms cubic-bezier(.2,1.9,.35,1),filter 90ms}
-  #game .right-controls button:enabled:is(:active,.pressed){scale:.88;filter:brightness(1.3);transition:scale 45ms ease-out,filter 40ms}
+  .right-controls button>:is(.command-art,.skill-art,.reward-icon,#attackLabel,#mobilityLabel,#mountLabel){transition:transform 110ms ease-out}
+  .right-controls button:is(.pressed,:enabled:active)>:is(.command-art,.skill-art,.reward-icon,#attackLabel,#mobilityLabel,#mountLabel){
+    transform:translateY(1px) scale(.89);transition-duration:32ms;
+  }
+  #game .right-controls button.tapped:not(.pressed,.rejected){animation:control-release 150ms ease-out both}
 }
-@media(prefers-reduced-motion:reduce){.right-controls button.tapped{animation:none}}
+@keyframes control-release{
+  0%,45%{outline-color:var(--control-rim)}
+  100%{outline-color:color-mix(in srgb,var(--control-rim) 28%,transparent)}
+}
 
 /* System menus stay quiet, but finished: a hairline brass rim, a soft vertical light, a serif title on a short rule,
    and buttons with a lit top edge that answer hover and press. No illustration is added. */

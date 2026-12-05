@@ -25,7 +25,7 @@ import {migrateLegacySlots} from './legacy.js';
 import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,prepareGraceLot,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,swordTrainingRefund,isOpeningGrace,OMENS,fruitBlooms} from './growth.js';
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
 import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,claimTreasureRoom,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName} from './equipment.js';
-import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
+import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artName,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
 import {equipTechnique} from './techniques.js';
 import {buildCardHint,recommendedBuild} from './build-guide.js';
@@ -94,7 +94,7 @@ let renderLevel=0,slowRender=0,fastRender=0;
 const goldFlights=new Map();
 let coins=[],collectBursts=[],pendingPickup=null,pickupQueue=[],fieldChanged=false;
 let trial=null;
-let interactionPress=null,bridgeMapOpened=false,attackOwner=null,passageCharge=null;
+let interactionPress=null,bridgeMapOpened=false,attackOwner=null,mobilityOwner=null,passageCharge=null;
 const keys=new Set(),held=new Map();let joy=[0,0],joyAnchor=null,joyWidth=0;
 const r=()=>s.run, here=()=>r().map?.rooms.find(q=>q.id===r().map.current);
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -152,13 +152,14 @@ function resetStick(){
   $('stick').style.transform='translate(-50%,-50%)';
 }
 function resetInput(){
-  keys.clear();resetStick();interactionPress=attackOwner=passageCharge=null;
+  keys.clear();resetStick();interactionPress=attackOwner=mobilityOwner=passageCharge=null;
   const captures=[...held];held.clear();
   for(const [id,pointer] of captures){
     const element=$(id);
-    if(element.hasPointerCapture?.(pointer))element.releasePointerCapture(pointer);
+    try{if(element.hasPointerCapture?.(pointer))element.releasePointerCapture(pointer)}catch{}
     element.classList.remove('pressed');
   }
+  for(const button of $('controls').querySelectorAll('.tapped,.rejected'))button.classList.remove('tapped','rejected');
   sim?.move(0,0);sim?.mobilityUp();sim?.cancelInput?.()
 }
 function display(next){
@@ -533,7 +534,7 @@ function scene(w,where,kind,pos,face=0,training=false){
       const x=cue.x-hero.x,z=cue.z-hero.z;
       if(cue.kind==='trumpet')sound('horn');
       const pan=cue.self?0:(.865*x-.502*z)/5.4;
-      combatFeedback({...cue,pan,weapon:cue.weapon||(cue.self?hero.weapon:undefined)});
+      combatFeedback({...cue,pan,weapon:cue.weapon||(cue.self||cue.kind==='impact'?hero.weapon:undefined)});
       if(cue.kind==='parry'&&world.openingDrill&&sim?.hud().wave===1)toast('되받아치기 성공',1.5);
       const force=cue.strength||0;
       if(cue.kind==='skill'){
@@ -563,10 +564,10 @@ function scene(w,where,kind,pos,face=0,training=false){
       if(swept&&hit.sweepId===lastPausedSweep&&!sameFrame)return;
       const heavyHit=hit.critical||hit.chargeLevel===3;
       const finisher=hit.finisher===true;
-      // A killing blow or full charge holds clearly longer than a plain tap so endings read.
+      // Put the pause on the contact beat. Long pauses are reserved for committed hits.
       const stop=swept
-        ? (hit.killed&&heavyHit ? .10 : hit.killed ? .074 : heavyHit ? .07 : finisher ? .061 : hit.charged ? .044 : .034)
-        : (hit.killed&&heavyHit ? .12 : hit.killed ? .092 : heavyHit ? .088 : hit.charged||hit.kind!=='weapon' ? .05 : .028);
+        ? (hit.killed&&heavyHit ? .082 : hit.killed ? .057 : heavyHit ? .061 : finisher ? .047 : hit.charged ? .035 : .021)
+        : (hit.killed&&heavyHit ? .090 : hit.killed ? .062 : heavyHit ? .068 : hit.charged||hit.kind!=='weapon' ? .040 : .021);
       if(hit.kind==='weapon')kick=Math.max(kick,hit.killed ? .16 : finisher ? .12 : .07);
       if(!sameFrame&&clock-lastHitStop<.10)return;
       if(swept)lastPausedSweep=hit.sweepId;
@@ -2166,7 +2167,7 @@ function updateHUD(){
     const picture=b.firstElementChild;
     setSkillArt(picture,hero.weapon,i,hero);
     const unlocked=mounted||artUnlocked(r(),i),cost=h.skillCosts[i],low=mana<cost;
-    b.disabled=!unlocked||cooldown>.30||low;b.dataset.locked=String(!unlocked);
+    b.setAttribute('aria-disabled',String(!unlocked||cooldown>.30||low));b.dataset.locked=String(!unlocked);
     b.dataset.mounted=String(mounted);b.dataset.insufficientMana=String(unlocked&&low);b.dataset.manaCost=unlocked?String(cost):'';
     b.dataset.cooldown=unlocked&&cooldown>0?String(Math.ceil(cooldown)):'';
     const utility=i&&unlocked&&h.utilityTime>0?hero.utility:null;
@@ -2309,12 +2310,13 @@ function performInteraction(object){
 function nearbyLoot(){return ctxObj.filter(o=>physicalDrop(o)&&!autoFieldDrop(o)&&o.type!=='promise'&&(!sim.locked||fieldDrop(o))&&dist(hero,o)<=1.4)}
 function pickupNearby(){
   const drop=contextualPickup();
-  if(!drop){const o=contextualAction();if(isChest(o))beginChest(o);return}
-  if(sim.locked){pickupField(drop);updateActionHints();return}
+  if(!drop){const o=contextualAction();if(!isChest(o))return false;beginChest(o);return true}
+  if(sim.locked){pickupField(drop);updateActionHints();return true}
   pickupQueue=drop.type==='promise'?[]:nearbyLoot().filter(o=>o!==drop);
   startPickup(drop);updateActionHints();
+  return true;
 }
-function logic(dt){
+function logic(dt,frameTime=dt){
   if(!sim||transitionAction||(passageCharge&&transition>0))return;
   if(bossShot>0){
     const was=bossShot;bossShot=Math.max(0,bossShot-dt);
@@ -2327,7 +2329,12 @@ function logic(dt){
     return;
   }
   if(trial){trial.remaining-=dt;if(trial.remaining<=0){trainingEnd('시련의 시간이 끝났습니다.');return}}
-  if(impactPause>0){impactPause=Math.max(0,impactPause-dt);return}
+  if(impactPause>0){
+    const frozen=Math.min(impactPause,frameTime);
+    impactPause-=frozen;
+    if(frozen>=frameTime)return;
+    dt*=1-frozen/frameTime;
+  }
   stepCollection(dt);if(!sim||mode!=='world'||transitionAction)return;
   if(!practice&&!pendingPickup){
     const opening=r().firstRoomGracePending===true&&!sim.locked;
@@ -2574,7 +2581,7 @@ function loop(ts){
       if(elapsed>=endingLength)endEpilogue()
     }else if(mode==='world'){
       if(captionEnd>0){captionEnd-=dt;if(captionEnd<=0)advanceCaption()}
-      const gameDt=lootSlow>0?dt*.3:dt;lootSlow=Math.max(0,lootSlow-dt);logic(gameDt);if(mode==='world'){redraw(dt);lastHud-=dt;if(lastHud<=0){updateHUD();lastHud=.13}}
+      const gameDt=lootSlow>0?dt*.3:dt;lootSlow=Math.max(0,lootSlow-dt);logic(gameDt,frameTime);if(mode==='world'){redraw(dt);lastHud-=dt;if(lastHud<=0){updateHUD();lastHud=.13}}
       shake=Math.max(0,shake-dt);kick*=Math.exp(-11*dt)
     }
   }
@@ -2585,21 +2592,24 @@ $('newGame').onclick=()=>selectSlot(true);$('continueGame').onclick=()=>selectSl
 $('guide').onclick=()=>guide(startTitle);$('settings').onclick=()=>settings();
 $('fullscreen').onclick=()=>requestLandscape(true);$('skip').onclick=skipStory;$('panelBack').onclick=()=>back?.();
 function mountToggle(){
-  if(mode!=='world'||transitionAction||bossShot||pendingPickup||!sim?.locked||!sim.activateMount())return;
+  if(mode!=='world'||transitionAction||bossShot||pendingPickup||!sim?.locked||!sim.activateMount())return false;
   if(!practice){rememberCombatResources();save()}
   updateHUD();
+  return true;
 }
 function cast(i){
-  if(mode!=='world'||bossShot||transitionAction||!sim||pendingPickup)return;
-  if(sim.useSkill(i))updateHUD();
-  else if((hero.mounted||artUnlocked(r(),i))&&hero.mana<skillCost(hero,i))sound('noMana');
+  if(mode!=='world'||bossShot||transitionAction||!sim||pendingPickup)return false;
+  if(sim.useSkill(i)){updateHUD();return true}
+  if((hero.mounted||artUnlocked(r(),i))&&hero.mana<skillCost(hero,i))sound('noMana');
+  return false;
 }
 function potion(){
-  if(mode!=='world'||practice||!sim||bossShot||transitionAction)return;
+  if(mode!=='world'||practice||!sim||bossShot||transitionAction)return false;
   const id=consumeQuickPotion(s,hero.hp,sim.locked,sim.hud().potionWard>0);
-  if(!id)return;
+  if(!id)return false;
   if(id==='heal')hero.hp=r().hp;
   sim.onPotion(id);save();updateHUD();sound('gift');
+  return true;
 }
 function largeMap(){
   if(mode!=='world'||!sim||transitionAction)return;
@@ -2659,15 +2669,23 @@ function moveStick(event){
   $('stick').style.transform=`translate(calc(-50% + ${x}px),calc(-50% + ${y}px))`;
 }
 function press(which,owner){
-  if(mode!=='world'||!sim||bossShot>0||transition>0||pendingPickup)return;
+  if(!worldInput())return false;
   sim.move(...inputVector());
   if(which==='attack'){
-    if(attackOwner!==null)return;
+    if(attackOwner!==null)return false;
     attackOwner=owner;
     interactionPress=contextualAction();
     if(interactionPress)performInteraction(interactionPress);
-    else if(!sim.attackDown())attackOwner=null;
-  }else if(which==='mobility'){sim.mobilityDown();updateHUD()}
+    else if(!sim.attackDown()){attackOwner=null;return false}
+  }else if(which==='mobility'){
+    if(mobilityOwner!==null)return false;
+    mobilityOwner=owner;
+    const dash=sim.mobilityDown();
+    if(dash===false){mobilityOwner=null;return false}
+    if(dash===true)impactPause=0;
+    updateHUD();
+  }
+  return true;
 }
 function release(which,owner,completed=true){
   if(which==='attack'){
@@ -2680,36 +2698,55 @@ function release(which,owner,completed=true){
       sim?.cancelAttack();
     }else if(passageCharge)passageCharge.released=true;
     else if(sim&&mode==='world'&&!object){
-      sim.move(...inputVector());sim.attackUp();
+      sim.move(...inputVector());return sim.attackUp();
     }
-  }else if(sim&&mode==='world'){
-    sim.move(...inputVector());sim.mobilityUp();
+  }else if(mobilityOwner===owner){
+    mobilityOwner=null;
+    if(sim&&mode==='world'){sim.move(...inputVector());sim.mobilityUp()}
   }
 }
-const worldInput=()=>mode==='world'&&!bossShot&&!transition&&!pendingPickup;
+const worldInput=()=>mode==='world'&&!!sim&&!bossShot&&!transition&&!pendingPickup;
+function controlPress(id,activate,event){
+  unlockSound();
+  const accepted=activate();
+  if(accepted)controlFeedback(id,{haptic:event?.pointerType==='touch'||event?.pointerType==='pen'});
+  return accepted;
+}
 bindPointerControl($('joystickZone'),held,{
   enabled:worldInput,start:event=>{unlockSound();beginStick(event)},move:moveStick,end:resetStick
 });
 for(const id of ['attack','mobility']){
   bindPointerControl($(id),held,{
-    enabled:worldInput,start:event=>{unlockSound();press(id,event.pointerId)},
+    enabled:worldInput,start:event=>controlPress(id,()=>press(id,event.pointerId),event),
     end:(event,completed)=>release(id,event.pointerId,completed)
   });
-  $(id).onclick=event=>{if(event.detail===0&&!held.has(id)&&worldInput()){press(id,id);release(id,id)}};
+  $(id).onclick=event=>{if(event.detail===0&&!held.has(id)&&worldInput()&&controlPress(id,()=>press(id,id)))release(id,id)};
 }
-for(const [id,activate] of Object.entries({mapMini:largeMap,bag:inventory,pause})){
-  $(id).onclick=()=>{if(mode==='world'){unlockSound();activate()}};
+const hudActions={mapMini:largeMap,bag:inventory,pause};
+for(const [id,activate] of Object.entries(hudActions)){
+  const control=$(id);
+  const open=()=>{if(worldInput()){unlockSound();activate()}};
+  bindPointerControl(control,held,{
+    enabled:worldInput,
+    start:event=>{if(event.pointerType==='touch'||event.pointerType==='pen')tapPulse()},
+    end:(event,completed)=>{
+      if(!completed)return;
+      const box=control.getBoundingClientRect(),{clientX:x,clientY:y}=event;
+      if(x>=box.left-6&&x<=box.right+6&&y>=box.top-6&&y<=box.bottom+6)open();
+    }
+  });
+  control.onclick=event=>{if(event.detail===0&&!held.has(id))open()};
 }
 const tapActions={skill1:()=>cast(0),skill2:()=>cast(1),mount:mountToggle,potion,pickup:pickupNearby};
 for(const [id,activate] of Object.entries(tapActions)){
   const button=$(id);
   bindPointerControl(button,held,{
-    enabled:()=>mode==='world',
+    enabled:worldInput,
     // Skills, flasks and the mount answer the moment a thumb lands; a rolled thumb no longer loses the press.
-    start:()=>{unlockSound();if(!button.disabled)activate()}
+    start:event=>controlPress(id,activate,event)
   });
   // Keyboard and assistive activation use click. Each touch, including a secondary one, uses its own pointer.
-  button.onclick=event=>{if(event.detail===0&&!held.has(id)&&!button.disabled)activate()};
+  button.onclick=event=>{if(event.detail===0&&!held.has(id)&&!button.disabled&&worldInput())controlPress(id,activate)};
 }
 const attackKey=code=>code==='Space'||code==='KeyJ';
 document.addEventListener('keydown',e=>{
@@ -2726,7 +2763,7 @@ document.addEventListener('keydown',e=>{
   if(keys.has(e.code)||(e.repeat&&attackKey(e.code)))return;
   keys.add(e.code);
   if(attackKey(e.code))press('attack',e.code);
-  if(e.code==='ShiftLeft'||e.code==='KeyK')press('mobility');
+  if(e.code==='ShiftLeft'||e.code==='KeyK')press('mobility',e.code);
   if(e.code==='KeyE')pickupNearby();if(e.code==='KeyU')cast(0);if(e.code==='KeyL')cast(1);if(e.code==='KeyQ')potion();
   if(e.code==='KeyB')mountToggle();if(e.code==='KeyI')inventory();if(e.code==='KeyM')largeMap();
   if(e.code==='Escape')pause()
@@ -2734,41 +2771,60 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>{
   if(!keys.delete(e.code))return;
   if(attackKey(e.code))release('attack',e.code);
-  if(e.code==='ShiftLeft'||e.code==='KeyK')release('mobility');
+  if(e.code==='ShiftLeft'||e.code==='KeyK')release('mobility',e.code);
 });
 window.addEventListener('blur',()=>{if(mode==='world')pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='world')pause()});
 // Keep menu activation, keyboard focus and scrolling native. Only the held appearance is delegated.
 let menuPress=null;
-let pressedWorldControl=false;
+const worldPresses=new Set();
+const worldReleases=new Map();
 function clearMenuPress(){
   menuPress?.button.classList.remove('pressed');
   menuPress=null;
 }
 game.addEventListener('pointerdown',event=>{
-  if(event.isPrimary)pressedWorldControl=!!event.target.closest?.('#controls');
+  const control=event.target.closest?.('#controls,#mapMini,#bag,#pause');
+  if(control)worldPresses.add(event.pointerId);
+  worldReleases.delete(event.pointerId);
   const button=event.target.closest?.('button:enabled');
-  if(!button)return;
+  if(!button||control)return;
   if(event.pointerType==='touch')tapPulse();
-  if(!event.isPrimary||event.button!==0||!['touch','pen'].includes(event.pointerType)||button.closest('#controls'))return;
+  if(!event.isPrimary||event.button!==0||!['touch','pen'].includes(event.pointerType))return;
   clearMenuPress();
   menuPress={button,id:event.pointerId,x:event.clientX,y:event.clientY};
   button.classList.add('pressed');
 },{capture:true,passive:true});
 game.addEventListener('click',event=>{
   // A world action can hide the pressed control before the browser sends its click.
-  if(!pressedWorldControl||!event.detail||!event.target.closest?.('#panel'))return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
+  if(!event.detail||!event.target.closest?.('#panel'))return;
+  const now=performance.now();
+  for(const [id,release] of worldReleases){
+    if(now>release.until){worldReleases.delete(id);continue}
+    const matches=typeof event.pointerId==='number'&&event.pointerId>=0?event.pointerId===id:
+      Math.hypot(event.clientX-release.x,event.clientY-release.y)<=14;
+    if(!matches)continue;
+    worldReleases.delete(id);
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    break;
+  }
 },{capture:true});
 window.addEventListener('pointermove',event=>{
   if(menuPress?.id===event.pointerId&&Math.hypot(event.clientX-menuPress.x,event.clientY-menuPress.y)>8)clearMenuPress();
 },{capture:true,passive:true});
 for(const type of ['pointerup','pointercancel','lostpointercapture']){
-  window.addEventListener(type,event=>{if(menuPress?.id===event.pointerId)clearMenuPress()},{capture:true,passive:true});
+  window.addEventListener(type,event=>{
+    if(menuPress?.id===event.pointerId&&(type!=='lostpointercapture'||event.target===menuPress.button))clearMenuPress();
+    if(type==='lostpointercapture'||!worldPresses.delete(event.pointerId)||type!=='pointerup')return;
+    const now=performance.now();
+    for(const [id,release] of worldReleases)if(now>release.until)worldReleases.delete(id);
+    worldReleases.set(event.pointerId,{x:event.clientX,y:event.clientY,until:now+400});
+  },{capture:true,passive:true});
 }
 game.addEventListener('scroll',clearMenuPress,{capture:true,passive:true});
-window.addEventListener('blur',clearMenuPress);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)clearMenuPress()});
+function clearPressFeedback(){clearMenuPress();worldPresses.clear();worldReleases.clear()}
+window.addEventListener('blur',clearPressFeedback);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearPressFeedback()});
 screenShape.addEventListener('change',resetInput);
 $('gameCanvas').addEventListener('webglcontextlost',e=>{e.preventDefault();if(s)save();panel('WEBGL','그래픽 연결이 끊겼습니다','마지막 완료한 방에 기록이 남아 있습니다.');action('다시 열기',()=>location.reload())});
 setVolumes({effects:effectVolume,music:musicVolume});enableSound(enabled);enableMusic(musicEnabled);setHaptics(hapticsEnabled);

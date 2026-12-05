@@ -271,8 +271,12 @@ export function combatLights(fx,hero,time=0){
       const swing={x:f.x+Math.sin(angle)*offset,z:f.z+Math.cos(angle)*offset};
       const intensity=(.34+.52*stroke.weight+.11*stroke.charge)*(1-p)**1.65;
       cast(f,swing,f.mounted?2.28:1.02,2.75+scale*.69,color,intensity*(lightBladeSwing(f)?.57:1));
-    }else if(f.type==='impact'&&(f.weight>.5||f.critical)){
-      cast(f,f,1.04,3.45,f.critical?'#ffd27a':color,(f.critical?.5:f.weight*.42)*(1-p)**2.3);
+    }else if(f.type==='impact'&&!f.periodicHit&&!f.wall){
+      const weight=clamp(f.weight??.4),heavy=f.critical||f.finisher||f.charge>=3;
+      const intensity=heavy?(.49+.21*weight)*(1-p)**2.5:(.13+.22*weight)*(1-p)**3.2;
+      cast(f,f,f.height??1.04,heavy?3.5:2.25,f.critical?'#ffd27a':color,intensity);
+    }else if(f.type==='block'){
+      cast(f,f,.88,2.15,color,.28*(1-p)**3);
     }else if(f.type==='vanish'&&scale>1.4){
       cast(f,f,1.4,5.5,'#fff0c4',1.2*(1-p));
     }

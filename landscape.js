@@ -16,39 +16,45 @@ export function stickMotion(anchor, point, radius) {
 
 // Each control owns its initiating pointer until release, cancellation or a scene reset.
 export function bindPointerControl(element, held, {enabled, start, move, end}) {
-  const id=element.id;
+  const id=element.id,view=element.ownerDocument.defaultView;
+  let feedbackTimer;
+  function feedback(accepted){
+    if(element.tagName!=='BUTTON')return;
+    clearTimeout(feedbackTimer);
+    element.classList.toggle('tapped',accepted);
+    element.classList.toggle('rejected',!accepted);
+    feedbackTimer=setTimeout(()=>element.classList.remove('tapped','rejected'),150);
+  }
   // iOS can start its text loupe on touchstart even when pointerdown is canceled.
   // Pointer-handled controls do not need the native touch-to-click action.
   element.addEventListener('touchstart',event=>{
     if(event.cancelable)event.preventDefault();
   },{passive:false});
-  element.onpointerdown=event=>{
-    if(event.button!==0||element.disabled||!enabled())return;
-    // A release the browser never reported must not lock the control: a new touch takes over.
-    if(held.has(id)){
-      if(held.get(id)===event.pointerId)return;
-      const stale=held.get(id);held.delete(id);element.classList.remove('pressed');
-      end?.({pointerId:stale,clientX:event.clientX,clientY:event.clientY},false);
-    }
-    event.preventDefault();
-    element.setPointerCapture(event.pointerId);
+  element.addEventListener('pointerdown',event=>{
+    if((event.pointerType!=='touch'&&event.button!==0)||element.disabled||!enabled())return;
+    if(event.cancelable)event.preventDefault();
+    if(held.has(id))return;
     held.set(id,event.pointerId);
+    // Capture can fail as the viewport turns. Window handlers still route this pointer.
+    try{element.setPointerCapture?.(event.pointerId)}catch{}
     element.classList.add('pressed');
-    // Restart the tap ring so every press shows, even rapid repeats.
-    element.classList.remove('tapped');void element.offsetWidth;element.classList.add('tapped');
-    start?.(event);
-  };
-  if(move)element.onpointermove=event=>{
+    const accepted=start?.(event)!==false;
+    if(held.get(id)===event.pointerId)feedback(accepted);
+  });
+  if(move)view.addEventListener('pointermove',event=>{
     if(held.get(id)===event.pointerId)move(event);
-  };
+  },{capture:true,passive:true});
   const finish=(event,completed)=>{
     if(held.get(id)!==event.pointerId)return;
     held.delete(id);
     element.classList.remove('pressed');
-    end?.(event,completed);
+    const accepted=end?.(event,completed);
+    if(!completed)element.classList.remove('tapped','rejected');
+    else if(typeof accepted==='boolean'&&!element.closest('[hidden]'))feedback(accepted);
   };
-  element.onpointerup=event=>finish(event,true);
-  element.onpointercancel=element.onlostpointercapture=event=>finish(event,false);
+  view.addEventListener('pointerup',event=>finish(event,true),true);
+  view.addEventListener('pointercancel',event=>finish(event,false),true);
+  element.addEventListener('lostpointercapture',event=>finish(event,false));
 }
 
 // An iOS home-screen app draws beneath the status bar but reports a viewport
