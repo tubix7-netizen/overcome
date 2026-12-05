@@ -77,6 +77,8 @@ test('a refined frost wave completes projectile contact without breaking combat'
   hero.artTraining['second-frost']=1;
   const target=fight.actors.find(actor=>actor!==hero);
   target.z=7.8;
+  fight.actors.filter(actor=>actor!==hero&&actor!==target).forEach((actor,index)=>
+    Object.assign(actor,{x:20+index,z:22,anchor:true,recover:60,windLeft:0}));
   assert(fight.useSkill(1));
   tick(25);
   assert(fight.restoreAttackCharge({weapon:'sword',strike:3,progress:1}));

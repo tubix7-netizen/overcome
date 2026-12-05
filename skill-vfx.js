@@ -24,7 +24,7 @@ const DAWN = ['#1d2b4a', '#3f6fb5', '#8ec5ff', '#d6ecff', '#ffffff'];
 const DREAD = ['#14060c', '#5a1426', '#e0304a', '#ff8a6a', '#ffd9c4'];
 const WAND = ['#173a32', '#357955', '#62d58f', '#b7f0b7', '#f6ffdf'];
 const SPIRIT = ['#263539', '#618787', '#a5e2d6', '#e3fff2', '#fff7d6'];
-const EDEN_FIRE = ['#472420', '#a9472d', '#ff9b46', '#ffca78', '#fff2be'];
+const EDEN_FIRE = ['#472420', '#e53721', '#ff671c', '#ffad42', '#fff2be'];
 const EDEN_FROST = ['#234250', '#3f89a3', '#78d8ef', '#bef4ff', '#f2fdff'];
 const weaponLight = {sword:GOLD, greatsword:FIRE, bow:CYAN, scales:VIOLET, wand:WAND};
 const heldTier=charge=>charge>=1?3:charge>=.72/1.12?2:charge>=.32/1.12?1:0;
@@ -671,24 +671,86 @@ function slashPoint(f, q, u, radius, dy = 0) {
   const scale = q.hero ? (f.modelScale || 1) : 1;
   return point(f.x, (rise + dy)*scale + (spin && f.mounted ? .9 : 0), f.z, radius, origin + q.direction*q.sweep*u);
 }
-function swordRibbon(sb,f,pal){
+function bladeReleaseGlint(sb,q,pal){
+  if(bladePose?.time!==last||q.p>=.16)return;
+  const {guard,axis,length}=bladePose,force=q.charge/3,streak=1-q.p/.16;
+  sb.axial(guard[0]+axis[0]*.5,guard[1]+axis[1]*.5+.015,guard[2]+axis[2]*.5,
+    axis[0],axis[1],axis[2],length*.52,.042+.02*force,'trail',
+    lit(pal[4],streak*(.42+.15*force)),lit(pal[3],streak*.20));
+}
+
+function edenCut(sb,f,q,reducedMotion){
+  const frost=f.imbueElement==='frost',finisher=f.imbueFinale===true;
+  const pal=frost?EDEN_FROST:EDEN_FIRE,head=f.contactInstant?1:q.head;
+  const fade=(1-clamp((q.p-(finisher?.34:.25))/(finisher?.45:.37)))**1.48;
+  if(fade<.016||!(f.radius>0)||!(q.sweep>0))return;
+  const angle=u=>(f.angle||0)+q.direction*q.sweep*(u-.5);
+  const height=u=>(f.finisher?2.15-1.61*u**1.06:.80+.24*Math.sin(u*Math.PI)+.13*u)*(f.modelScale||1);
+  const innerSpan=Math.min(f.radius*.26,finisher?1.08:.63);
+  const steps=Math.max(5,Math.ceil(q.sweep*head/(budget<.75?.255:.19)));
+  const edge=[],inner=[],edgeColors=[],innerColors=[];
+  for(let i=0;i<=steps;i++){
+    const u=i/steps,path=u*head,a=angle(path),y=height(path);
+    const taper=Math.sin(u*Math.PI)**.59;
+    edge.push(point(f.x,y,f.z,f.radius,a));
+    inner.push(point(f.x,y-.21*taper,f.z,f.radius-innerSpan*(.09+.91*taper),a));
+    const bright=fade*(finisher?1.05:.86)*(.38+.62*taper);
+    edgeColors.push(lit(pal[3],bright));
+    innerColors.push(lit(pal[2],bright*(frost?.62:.94)));
+  }
+  sb.band(edge,inner,edgeColors,'slash',innerColors);
+
+  // The latest part of the cut carries an upright wake inside the contact edge.
+  const wakeEnd=head*.975,wakeStart=Math.max(0,wakeEnd-(finisher?.51:.49));
+  const wakeSteps=Math.max(6,Math.ceil(q.sweep*(wakeEnd-wakeStart)/.16));
+  const energy=fade*(1-.52*clamp((q.p-.33)/.29))*(reducedMotion?.71:1);
+  const base=[],rise=[],basePaint=[],topPaint=[];
+  const waveHeight=(frost?(finisher?.63:.38):(finisher?1.38:.83))*(reducedMotion?.65:1);
+  for(let i=0;i<=wakeSteps;i++){
+    const u=i/wakeSteps,path=wakeStart+(wakeEnd-wakeStart)*u;
+    const a=angle(path),y=height(path),envelope=Math.sin(Math.PI*u)**.74;
+    const ridge=frost?1-Math.abs(2*((u*(finisher?5:3))%1)-1)
+      :(.5+.5*Math.cos(u*(finisher?22:14)))**1.65;
+    const heel=f.radius-innerSpan*(.40+.14*(1-envelope));
+    const lean=(wakeEnd-wakeStart)*.094*envelope;
+    base.push(point(f.x,y-.14,f.z,heel,a));
+    rise.push(point(f.x,y+waveHeight*envelope*(.14+.86*ridge),f.z,heel-innerSpan*.24,angle(path-lean)));
+    basePaint.push(shade(pal[2],energy*envelope*(frost?.28:.62)));
+    topPaint.push(lit(pal[frost?3:1],energy*envelope*(.19+.82*ridge)));
+  }
+  sb.band(base,rise,basePaint,'zone',topPaint);
+
+  if(!reducedMotion&&energy>.25){
+    const count=finisher?(budget<.75?3:4):2;
+    for(let i=1;i<=count;i++){
+      const at=Math.round(wakeSteps*i/(count+1));
+      const path=wakeStart+(wakeEnd-wakeStart)*at/wakeSteps,a=angle(path);
+      const [x,y,z]=base[at],dx=Math.cos(a)*q.direction,dz=-Math.sin(a)*q.direction;
+      const edgeGap=Math.min(path,head-path)*q.sweep;
+      const halfW=Math.min((frost?.29:.64)*(finisher?1:.75),innerSpan*.62,f.radius*edgeGap*.37);
+      const halfH=waveHeight*(.48+.18*(i%2)),lean=halfW*(frost?.50:.88);
+      sb.plane(x,y+halfH*.79,z,dx*halfW,0,dz*halfW,-dx*lean,halfH,-dz*lean,
+        frost?'shard':'flame',lit(pal[frost?3:2],energy*(frost?.82:1.02)));
+    }
+  }
+  bladeReleaseGlint(sb,q,pal);
+}
+
+function swordRibbon(sb,f,pal,reducedMotion){
   const q=strokeShape(f),force=q.charge/3;
-  const frost=f.imbueElement==='frost';
-  const infusion=f.imbueElement==='fire'?EDEN_FIRE:frost?EDEN_FROST:null;
-  const edenFinale=Boolean(infusion&&f.imbueFinale);
-  if(infusion)pal=infusion;
+  if(f.imbueElement==='fire'||f.imbueElement==='frost')return edenCut(sb,f,q,reducedMotion);
   const finisher=f.finisher===true;
-  const edge=pal[(edenFinale?frost:finisher)?4:3];
+  const edge=pal[finisher?4:3];
   const head=f.contactInstant?1:q.head;
   const fade=(1-clamp((q.p-.36)/(finisher?.44:.61)))**(force>.3?1.26:1.65);
   if(fade<.016||!(f.radius>0)||!(q.sweep>0))return;
   const heavy=f.weapon==='greatsword';
-  const layered=q.charge>=2||q.sweep>=5.75||edenFinale;
+  const layered=q.charge>=2||q.sweep>=5.75;
   const steps=Math.max(5,Math.ceil(q.sweep*head/(budget<.75?.245:.188)));
   const heading=f.angle||0,entry=heading-q.direction*q.sweep*.5;
   const modelScale=f.modelScale||1;
   const h=(f.mounted?1.91:.81)*modelScale;
-  const width=(heavy?.69:.51)+force*.52+(f.dash?.14:0)+(finisher?.22:0)+(edenFinale?.17:0);
+  const width=(heavy?.69:.51)+force*.52+(f.dash?.14:0)+(finisher?.22:0);
   const outer=[],inner=[],hot=[],body=[],hem=[],pleat=[],gloss=[];
   for(let i=0;i<=steps;i++){
     const u=i/steps,path=head*u,a=entry+q.direction*q.sweep*path;
@@ -712,32 +774,14 @@ function swordRibbon(sb,f,pal){
     if(layered){
       // A single raised fold turns through the inside of the same crescent.
       const fold=.49+.13*twist;
-      const tooth=edenFinale?(frost?1-Math.abs(2*((path*8)%1)-1):.5+.5*Math.sin(path*TAU*5-q.p*8)):0;
-      hem.push(point(f.x,rise-slope*.42+(.10+(edenFinale?.39*tooth:0))*taper,f.z,f.radius-w*fold,a));
+      hem.push(point(f.x,rise-slope*.42+.10*taper,f.z,f.radius-w*fold,a));
       pleat.push(point(f.x,rise-slope*.80,f.z,f.radius-w*(fold+.27),a));
-      gloss.push(lit(pal[edenFinale?3:2],fade*taper*(.27+.08*twist+(edenFinale?.30*tooth:0))));
+      gloss.push(lit(pal[2],fade*taper*(.27+.08*twist)));
     }
   }
   sb.band(outer,inner,hot,'slash',body);
   if(layered)sb.band(hem,pleat,gloss,'trail');
-  if(edenFinale){
-    const energy=fade*clamp(q.p*8)*.79;
-    for(let i=1;i<=4;i++){
-      const at=Math.round(steps*i/5),a=entry+q.direction*q.sweep*head*at/steps;
-      const crest=hem[at],height=.25+.14*(i%2);
-      sb.billboard(crest[0],crest[1]+height*.61,crest[2],frost?.36:.52,
-        frost?'shard':'flame',lit(pal[2+i%2],energy),.34*Math.sin(a),frost?1.31:1.71);
-    }
-  }
-  // This glint is attached to the physical weapon at release and disappears
-  // before the longer energy sweep has finished.
-  if(bladePose?.time===last&&q.p<.16){
-    const {guard,axis,length}=bladePose;
-    const streak=1-q.p/.16;
-    sb.axial(guard[0]+axis[0]*.5,guard[1]+axis[1]*.5+.015,guard[2]+axis[2]*.5,
-      axis[0],axis[1],axis[2],length*.52,.042+.02*force,'trail',
-      lit(pal[4],streak*(.42+.15*force)),lit(pal[3],streak*.20));
-  }
+  bladeReleaseGlint(sb,q,pal);
 }
 function slashBand(sb, f) {
   const q = strokeShape(f), pal = lightPalette(f);
@@ -1013,7 +1057,7 @@ function drawEchoRelay(sb,f,p){
   sb.ribbon([at(tail),at((head+tail)*.5),at(head)],[.045,.12,.15],lit(WAND[3],.90*(1-p)**1.2),'trail');
 }
 
-function drawOne(sb, f, t) {
+function drawOne(sb, f, t, reducedMotion) {
   const pal = lightPalette(f), x = f.x, z = f.z, r = f.radius || 1, p = clamp(f.progress);
   const floor = groundTint(f,pal[2]);
   switch (f.type) {
@@ -1036,7 +1080,7 @@ function drawOne(sb, f, t) {
       break;
     }
     case 'slash':
-      if(primaryBlade(f))swordRibbon(sb,f,pal);
+      if(primaryBlade(f))swordRibbon(sb,f,pal,reducedMotion);
       else slashBand(sb, f);
       break;
     case 'shock': if(f.trail==='rift')dashLightning(sb,f);else lightning(sb,f,t);break;
@@ -1244,7 +1288,7 @@ export function drawFxSprites(sb, fx, t = 0, hero, actors, inView) {
       contactCount++;
       continue;
     }
-    drawOne(sb, f, t);
+    drawOne(sb, f, t, hero?.reducedMotion);
   }
   if (last !== null) drawShots(sb, last, inView);
   if (hero) drawHero(sb, hero, t, actors);

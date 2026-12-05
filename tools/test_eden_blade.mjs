@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createFight} from '../fight.js';
+import {drawModel} from '../models.js';
 import {drawFxSprites,resetFx} from '../skill-vfx.js';
 import {learnTechniqueForm} from '../technique-forms.js';
 
@@ -39,7 +40,7 @@ function arena(heroOptions={},form){
   function ignite(){
     assert(fight.useSkill(1));
     waitFor(()=>fight.hud().utilityTime>0);
-    assert.equal(hero.utility.bladeReachScale,1.8);
+    assert.equal(hero.utility.bladeReachScale,1.32);
   }
   let lastSweepId=0;
   function swing(tier=0,{third=false,beforeContact}={}){
@@ -64,6 +65,18 @@ function renderedRadius(blade){
   return Math.max(...distances);
 }
 
+function modeledBladeLength({hero,fight},edenBlade){
+  let length;
+  const paint=draw=>draw(),skip=()=>{};
+  const methods={illustrated:paint,ink:paint,unink:paint,worldPoint:(x,y,z)=>[x,y,z]};
+  const renderer=new Proxy(methods,{get:(available,key)=>available[key]||skip});
+  drawModel(renderer,{...hero,role:'hero',detail:'field',edenBlade,captureBlade(_renderer,_actor,guard,tip){
+    length=tip-guard;
+  }},fight.elapsed);
+  assert(length>0,'The character model must render its held blade');
+  return length;
+}
+
 function strikeAtMidrange({armed=false,tier=0,distance=1.84,third=false}={}){
   const fixture=arena();
   if(armed)fixture.ignite();
@@ -80,7 +93,7 @@ assert.equal(ordinary.contact.kind,'weapon');
 const empowered=strikeAtMidrange({armed:true});
 assert(empowered.contact);
 assert(approx(ordinary.blade.radius,2.5));
-assert(approx(empowered.blade.radius,4.5),'Eden considerably extends the actual sword sweep');
+assert(approx(empowered.blade.radius,3.30),'Eden extends the actual sword sweep by 32%');
 assert.equal(empowered.blade.imbueElement,'fire');
 assert(!empowered.blade.imbueFinale);
 assert(Math.abs(empowered.contact.damage-ordinary.contact.damage*.72)<=1,'An active basic hit is weaker than the same ordinary attack');
@@ -99,6 +112,28 @@ assert(approx(renderedRadius(empowered.blade),empowered.blade.radius),
   assert(fixture.near.hp<life,'The visible longer blade hits beyond the ordinary sword');
   assert.equal(fixture.far.hp,life,'The visible edge does not damage beyond its radius');
   assert(fixture.fight.hud().utilityTime>0,'An ordinary hit leaves the flame blade equipped');
+}
+
+{
+  const fixture=arena();
+  const bladeLength=modeledBladeLength(fixture);
+  fixture.ignite();
+  assert(approx(modeledBladeLength(fixture),bladeLength*1.32),'The held blade model extends as much as the attack');
+  const duration=fixture.fight.hud().utilityTime;
+  assert(Math.abs(duration-10)<1/60,'The timer starts with ten seconds after the ignition animation');
+  fixture.step(Math.floor((duration-.55)*60));
+  const late=fixture.swing();
+  assert.equal(late.imbueElement,'fire','A single cast still empowers a cut near the end of its timer');
+  assert(approx(late.radius,empowered.blade.radius));
+  fixture.step(Math.ceil(fixture.fight.hud().utilityTime*60)-1);
+  assert(fixture.fight.hud().utilityTime>0,'The late basic cut does not end the timer early');
+  fixture.step(2);
+  assert.equal(fixture.fight.hud().utilityTime,0,'The utility expires on schedule without a full charge');
+  assert.equal(fixture.hero.utility,null);
+  assert(approx(modeledBladeLength(fixture),bladeLength));
+  const expired=fixture.swing();
+  assert(approx(expired.radius,ordinary.blade.radius));
+  assert(!expired.imbueElement);
 }
 
 const empoweredThird=strikeAtMidrange({armed:true,third:true});
@@ -147,7 +182,7 @@ const empoweredCharge=strikeAtMidrange({armed:true,tier:3});
 assert.equal(empoweredCharge.blade.charge,3);
 assert.equal(empoweredCharge.blade.imbueFinale,true);
 assert.equal(empoweredCharge.blade.imbueElement,'fire');
-assert(approx(empoweredCharge.blade.radius,6.876));
+assert(approx(empoweredCharge.blade.radius,5.0424));
 assert(approx(renderedRadius(empoweredCharge.blade),empoweredCharge.blade.radius));
 assert(empoweredCharge.contact?.kind==='weapon'&&empoweredCharge.contact.charged);
 assert(Math.abs(empoweredCharge.contact.damage-ordinaryCharge.contact.damage*1.80)<=2,
@@ -155,15 +190,19 @@ assert(Math.abs(empoweredCharge.contact.damage-ordinaryCharge.contact.damage*1.8
 
 {
   const fixture=arena();
+  const bladeLength=modeledBladeLength(fixture);
   fixture.ignite();
   const blade=fixture.swing(3,{beforeContact(){
     assert(fixture.fight.hud().utilityTime>0,'Releasing the button does not consume before the actual cut');
   }});
   assert(blade.imbueFinale);
   assert.equal(fixture.fight.hud().utilityTime,0,'The full cut consumes Eden without requiring a target');
+  const finishVisual={frost:blade.imbueElement==='frost',bladeReachScale:blade.bladeReachScale};
+  assert(approx(modeledBladeLength(fixture,finishVisual),bladeLength*1.32),'The finishing animation can retain its flame after the timer ends');
   assert.equal(fixture.fight.fx.filter(effect=>heroBlade(effect)&&effect.imbueFinale).length,1);
   fixture.step(34);
   assert.equal(fixture.hits.length,0,'This full-powered cut truly missed');
+  assert(approx(modeledBladeLength(fixture),bladeLength),'The held blade returns to ordinary after the strike');
   const next=fixture.swing();
   assert(approx(next.radius,ordinary.blade.radius),'The next swing has normal range after a missed finisher');
   assert(!next.imbueElement&&!next.imbueFinale);
@@ -199,4 +238,4 @@ for(const form of ['kindled-wave','kindled-cross']){
   assert.equal(fixture.fight.hud().utilityTime,0);
 }
 
-console.log('Eden blade reach and ribbon match; taps and short charges retain it; a full swing spends it once even on a miss.');
+console.log('Eden lasts ten seconds; its reach and ribbon match; a full swing spends it once even on a miss.');

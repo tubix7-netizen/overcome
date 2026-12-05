@@ -186,7 +186,7 @@ for(const weapon of ['sword','greatsword','bow','wand','scales']){
   if(weapon==='greatsword')assert(hero.aegisUntil>sim.elapsed);
   if(weapon==='wand')assert(hero.utility.defense>0&&hero.utility.radius>0);
   if(weapon==='scales')assert(hero.utility.slow>0&&Math.hypot(hero.utility.x-target.x,hero.utility.z-target.z)<.1);
-  tick(sim,300);
+  tick(sim,weapon==='sword'?600:300);
   assert.equal(sim.hud().utilityTime,0,weapon+' utility expires');
 }
 {

@@ -1684,10 +1684,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     else switch(w){
       case 'sword':
         utility.frost=!!(frozen||!fire&&rune(3));
-        utility.bladeReachScale=1.80;
+        utility.bladeReachScale=1.32;
         utility.basicPower=.72;
         utility.finisherPower=1.80+.045*rank+.035*rune(1)+form.fireEffect+.12*inscription+(mastery.power??0);
-        utility.until+=.75+(mastery.duration??0);
+        utility.until=time+10+duration+extended+(mastery.duration??0);
         utility.chill=1+rank*.35+rune(3)*.4+form.bladeChill+(awakened(3,'patience')?1.5:0);
         utility.color=utility.frost?'#a2e8ff':'#ff9860';
         break;
