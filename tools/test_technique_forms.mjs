@@ -3,6 +3,7 @@ import {createFight} from '../fight.js';
 import {chooseGrace,graceOptions,swordTrainingRefund} from '../growth.js';
 import {newGame,normalizeState,chooseClass} from '../journey.js';
 import {equipTechniqueForm,learnTechniqueForm,selectedTechniqueForm,techniqueForms,techniqueFormOwned} from '../technique-forms.js';
+import {techniqueTraining} from '../technique-training.js';
 
 const arena={canWalk:()=>true,enemySpawns:[{x:0,z:3},{x:2,z:5},{x:-2,z:5}]};
 function fixture(forms,techniques={}){
@@ -89,7 +90,8 @@ for(const [selected,shots] of [['kindled-wave',1],['kindled-cross',2]]){
 
 const game=newGame(),{run}=game;
 run.artUnlocks={first:true,second:true};
-run.artTraining={'mastery:sword:0:origin':3};
+run.artTraining={'mastery:sword:0:origin':3,'mastery:sword:0:crosscut':1,'mastery:sword:1:origin':2};
+run.graces=[...Array(3).fill('art-mastery:sword:0:origin'),'art-mastery:sword:0:crosscut',...Array(2).fill('art-mastery:sword:1:origin')];
 assert.equal(selectedTechniqueForm(run,0),null);
 assert.equal(techniqueForms(run,0).length,2);
 assert(!equipTechniqueForm(run,0,'fan-blades'));
@@ -106,13 +108,18 @@ for(const id of ['fan-blades','echo-blade']){
 assert(equipTechniqueForm(run,0,'fan-blades'));
 const loaded=normalizeState(JSON.parse(JSON.stringify(game)));
 assert.equal(selectedTechniqueForm(loaded.run,0).id,'fan-blades');
-assert.equal(loaded.run.artTraining['mastery:sword:0:origin'],3);
+assert.deepEqual(Object.fromEntries(Object.entries(loaded.run.artTraining).filter(([path])=>path.startsWith('mastery:'))),{'mastery:sword:0':3,'mastery:sword:1':2});
+assert.equal(techniqueTraining(loaded.run,0).rank,3);
+assert.equal(techniqueTraining(loaded.run,1).rank,2);
 assert(equipTechniqueForm(loaded.run,0,null));
 assert.equal(selectedTechniqueForm(loaded.run,0),null);
 assert(techniqueFormOwned(loaded.run,0,'echo-blade'));
-assert.equal(swordTrainingRefund(loaded.run),2);
+assert.equal(swordTrainingRefund(loaded.run),8);
 loaded.run.phase='class';
 loaded.run.clearedChurches=['ephesus','smyrna'];
 assert(chooseClass(loaded,'greatsword'));
-assert.equal(loaded.run.trainingRefundPending,2);
+assert.equal(loaded.run.trainingRefundPending,8);
+assert.equal(techniqueTraining(loaded.run,0).rank,0);
+assert.equal(loaded.run.artTraining['mastery:sword:0'],undefined);
+assert.equal(loaded.run.artTraining['mastery:sword:1'],undefined);
 assert(!Object.keys(loaded.run.artTraining).some(path=>path.startsWith('form:sword:')));

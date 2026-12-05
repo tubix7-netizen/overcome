@@ -96,6 +96,12 @@ const linkedTechniques={
   scales:['forked-verdict','weighing-field'],
   wand:['echo-seal','spirit-lantern']
 };
+const classAlternatives={
+  greatsword:['bell-breaker','iron-stance'],
+  bow:['needle','feather-step'],
+  scales:['verdict','condenser'],
+  wand:['guardian-spirit','attendant']
+};
 
 export function techniquePair(weapon){
   return Object.hasOwn(linkedTechniques,weapon)?linkedTechniques[weapon]:[];
@@ -106,6 +112,7 @@ export function openingTechniques(){
 }
 
 const slots=['first','second'];
+const swordOrigins={first:'swordAttackOrigin',second:'swordUtilityOrigin'};
 const slotKey=slot=>slots.includes(slot)?slot:Number.isInteger(slot)?slots[slot]:undefined;
 const alternateIds=new Set(Object.values(catalogue).flatMap(group=>
   slots.flatMap(slot=>group[slot].slice(1).map(entry=>entry.id))));
@@ -116,11 +123,24 @@ export function techniqueChoices(weapon='sword',slot){
   return Object.hasOwn(catalogue,weapon)?catalogue[weapon][slotKey(slot)]||[]:[];
 }
 
+export function discoverableTechniques(run,slot){
+  const options=techniqueChoices(run.weapon,slot);
+  if(!Object.hasOwn(classAlternatives,run.weapon))return options;
+  const index=slots.indexOf(slotKey(slot));
+  const primary=classAlternatives[run.weapon][index],linked=linkedTechniques[run.weapon][index];
+  return options.filter(({id})=>id==='origin'||id===primary||id===linked);
+}
+
+export function availableTechniqueChoices(run,slot){
+  const available=new Set(discoverableTechniques(run,slot).map(({id})=>id));
+  return techniqueChoices(run.weapon,slot).filter(({id})=>available.has(id)||techniqueOwned(run,slot,id));
+}
+
 export function techniqueOwned(run,slot,id){
   const key=slotKey(slot);
   if(!slotOpen(run,key)||!techniqueChoices(run.weapon,key).some(entry=>entry.id===id))return false;
   if(id!=='origin')return learned(run).includes(id);
-  return !(run.weapon==='sword'&&key==='first'&&run.swordAttackOrigin===false);
+  return run.weapon!=='sword'||run[swordOrigins[key]]!==false;
 }
 
 export function selectedTechnique(run,slot){
@@ -133,7 +153,7 @@ export function selectedTechnique(run,slot){
 export function unlockTechnique(run,slot,id){
   const key=slotKey(slot);
   if(!slotOpen(run,key)||!techniqueChoices(run.weapon,key).some(entry=>entry.id===id)||techniqueOwned(run,key,id))return false;
-  if(id==='origin')delete run.swordAttackOrigin;
+  if(id==='origin')delete run[swordOrigins[key]];
   else run.learnedTechniques=[...learned(run),id];
   return true;
 }
@@ -165,6 +185,7 @@ export function normalizeTechniques(run){
   if(owned.length)run.learnedTechniques=owned;
   else delete run.learnedTechniques;
   if(run.swordAttackOrigin!==false||!owned.includes('crosscut'))delete run.swordAttackOrigin;
+  if(run.swordUtilityOrigin!==false||!catalogue.sword.second.slice(1).some(entry=>owned.includes(entry.id)))delete run.swordUtilityOrigin;
   const techniques={};
   for(const key of slots){
     const selected=selectedTechnique(run,key);

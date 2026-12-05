@@ -5,16 +5,22 @@ import {spiritForms} from './forms-spirit.js';
 
 const profiles={
   'sword:0:origin':[
-    {id:'fan-blades',name:'갈래 빛살',description:'좁은 검기 세 발을 부채꼴로 한꺼번에 날립니다. 같은 적에게는 먼저 닿은 한 발만 맞습니다.'},
-    {id:'echo-blade',name:'메아리 빛살',description:'첫 검기 뒤 잠시 후, 처음 시전한 자리에서 같은 방향으로 두 번째 검기가 날아갑니다.'}
+    {id:'fan-blades',name:'갈래 빛살',description:'좁은 검기 세 발을 부채꼴로 한꺼번에 날립니다. 같은 적에게는 먼저 닿은 한 발만 맞습니다.',
+      refinement:{name:'끝까지 뻗는 갈래',description:'강화 단계마다 양옆 검기가 3.7° 더 벌어지고 1.15m 더 멀리 닿습니다.'}},
+    {id:'echo-blade',name:'메아리 빛살',description:'첫 검기 뒤 잠시 후, 처음 시전한 자리에서 같은 방향으로 두 번째 검기가 날아갑니다.',
+      refinement:{name:'짧은 메아리',description:'강화 단계마다 두 번째 검기가 0.06초 빨리 나오고 적을 한 명 더 관통합니다.'}}
   ],
   'sword:1:origin':[
-    {id:'kindled-wave',name:'불꽃 내보내기',description:'강화 피해가 줄고, 시전 뒤 기본 공격이나 모아치기의 첫 명중에 검기를 날립니다. 서리 각인을 새겼다면 냉각합니다.'},
-    {id:'kindled-cross',name:'교차하는 불씨',description:'강화 피해가 줄고, 시전 후 첫 모아치기를 맞히면 적의 양옆에서 검기 둘이 교차합니다. 서리 각인을 새겼다면 냉각합니다.'}
+    {id:'kindled-wave',name:'불꽃 내보내기',description:'강화 피해가 줄고, 시전 뒤 기본 공격이나 모아치기의 첫 명중에 검기를 날립니다. 서리 각인을 새겼다면 냉각합니다.',
+      refinement:{name:'꿰뚫는 불씨',description:'강화 단계마다 첫 명중의 검기가 0.8m 더 멀리 날아가고 적을 한 명 더 관통합니다.'}},
+    {id:'kindled-cross',name:'교차하는 불씨',description:'강화 피해가 줄고, 시전 후 첫 모아치기를 맞히면 적의 양옆에서 검기 둘이 교차합니다. 서리 각인을 새겼다면 냉각합니다.',
+      refinement:{name:'벌어지는 교차',description:'강화 단계마다 두 검기의 시작점이 맞힌 적에게서 양쪽으로 0.4m 멀어집니다. 각 검기는 0.9m 더 날아갑니다.'}}
   ],
   crosscut:[
-    {id:'reverse-cross',name:'앞뒤 교차',description:'앞을 먼저 베고 반대편을 이어서 벱니다. 둘러싼 적을 한 번에 상대하기 좋습니다.'},
-    {id:'reaching-cross',name:'뻗는 교차',description:'첫 참격은 발밑에서, 둘째 참격은 조준 방향 앞으로 뻗어 먼 적을 벱니다.'}
+    {id:'reverse-cross',name:'앞뒤 교차',description:'앞을 먼저 베고 반대편을 이어서 벱니다. 둘러싼 적을 한 번에 상대하기 좋습니다.',
+      refinement:{name:'등 뒤를 쓸기',description:'강화 단계마다 뒤쪽 참격의 좌우 각도가 각각 9°씩 넓어지고 맞은 적을 더 밀어냅니다.'}},
+    {id:'reaching-cross',name:'뻗는 교차',description:'첫 참격은 발밑에서, 둘째 참격은 조준 방향 앞으로 뻗어 먼 적을 벱니다.',
+      refinement:{name:'한 걸음 너머',description:'강화 단계마다 두 번째 참격의 시작점이 앞쪽으로 0.65m 더 뻗습니다. 벽 앞에서 멈춥니다.'}}
   ],
   ...meleeForms,...rangedForms,...spiritForms
 };
@@ -29,6 +35,26 @@ for(const weapon of weapons)for(const slot of [0,1])for(const technique of techn
 }
 const paths=new Set([...definitions.values()].flatMap(forms=>forms.map(form=>form.path)));
 export const isTechniqueFormPath=path=>paths.has(path);
+const refinementPath=form=>`refine:${form.path.slice(5)}`;
+const refinementPaths=new Set([...definitions.values()].flatMap(forms=>forms.filter(form=>form.refinement).map(refinementPath)));
+export const isTechniqueRefinementPath=path=>refinementPaths.has(path);
+export const maxTechniqueRefinementRank=2;
+
+export function techniqueFormRefinementRank(run,form){
+  if(!form?.refinement)return 0;
+  const rank=run.artTraining?.[refinementPath(form)];
+  return Number.isSafeInteger(rank)?Math.max(0,Math.min(maxTechniqueRefinementRank,rank)):0;
+}
+
+export function techniqueRefinementCard(run,slot){
+  const form=selectedTechniqueForm(run,slot);
+  const rank=techniqueFormRefinementRank(run,form);
+  if(!form?.refinement||rank>=maxTechniqueRefinementRank)return null;
+  const {description}=form.refinement;
+  return {...form.refinement,description:Array.isArray(description)?description[rank]:description,
+    path:refinementPath(form),rank:rank+1,maxRank:maxTechniqueRefinementRank,
+    artTechnique:form.artTechnique,techniqueSlot:slot,formName:form.name,formRefinement:true};
+}
 
 export function techniqueForms(run,slot,id=selectedTechnique(run,slot)?.id){
   return definitions.get(slotKey(run.weapon||'sword',slot,id))||[];

@@ -10,8 +10,8 @@ import {paintEquipmentPreview,setPilgrimPortraitImage} from './portrait.js';
 import {potionCount,potionDescription,potions,selectedPotion} from './potions.js';
 import {gearIcon,mountArt,relicIcon,skillArt} from './reward-icons.js';
 import {showGearComparison} from './journey-panels.js';
-import {selectedTechniqueForm,techniqueForms,techniqueFormOwned} from './technique-forms.js';
-import {selectedTechnique,techniqueChoices,techniqueOwned} from './techniques.js';
+import {maxTechniqueRefinementRank,selectedTechniqueForm,techniqueFormRefinementRank,techniqueForms,techniqueFormOwned} from './technique-forms.js';
+import {availableTechniqueChoices,selectedTechnique,techniqueOwned} from './techniques.js';
 import {techniqueTrainingPreview} from './technique-training.js';
 import {mixBonuses,uniqueGear} from './unique-gear.js';
 
@@ -308,12 +308,8 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
 }
 
 function openingArtHint(run,slot=artUnlocked(run,0)?1:0){
-  if(run.weapon!=='sword'||run.clearedChurches.length)return '';
-  if(artUnlocked(run,slot))return '';
-  if(run.firstRoomGracePending===true||!run.battleWins)return slot===0?
-    '첫 전투방에서 공격 고유기 선택':'봉인의 수호자 격파 또는 레벨 3 이후 은사 카드';
-  const seal=run.map?.rooms?.find(room=>room.id===run.map.sealRoomId);
-  return seal&&!seal.cleared?'봉인의 수호자를 이기면 남은 고유기 해금':'';
+  if(run.weapon!=='sword'||artUnlocked(run,slot))return '';
+  return slot===0?'첫 전투방 정화 후 선택':'두 번째 교회 입장 때 두 가지 중 하나 선택';
 }
 
 function buildReference(run,gear,selection,openTechnique){
@@ -348,8 +344,8 @@ function buildReference(run,gear,selection,openTechnique){
     }
     const checklist=node('ul','build-milestones');
     const milestones=build.paths.map(path=>{
-      const training=buildTraining(run,build,path),card=cards.get(training.path);
-      return {name:training.choice?artName(run,training.slot,training.choice)+' 수련':card.name,rank:training.rank};
+      const training=buildTraining(run,path),card=cards.get(training.path);
+      return {name:training.slot===undefined?card.name:techniqueSlots[training.slot]+' 수련',rank:training.rank};
     });
     for(const {name,rank} of milestones){
       const item=node('li','');item.dataset.learned=String(rank>0);
@@ -370,7 +366,6 @@ function buildReference(run,gear,selection,openTechnique){
       !artUnlocked(run,need.slot)?techniqueSlots[need.slot]+' 해금 후 은사 카드에서 습득':
         '은사 카드에서 '+artName(run,need.slot,need.choice)+' 찾기');
     const next=pairNext||openingHint||(unlock?'다음 은사 카드 · '+unlock.name:
-      !artUnlocked(run,1)?'유틸기 · 첫 교회 정화 또는 레벨 3 이후 카드에서 해금':
       nextMilestone?'카드에서 찾기 · '+nextMilestone.name:
       count<nextPieces?'장비 목표 · '+family.name+' '+(nextPieces-count)+'부위 더 착용':'추천 수련과 계열 장비를 갖췄습니다.');
     detail.replaceChildren();
@@ -409,6 +404,14 @@ function buildReference(run,gear,selection,openTechnique){
 
 const techniqueSlots=['공격 고유기','유틸기'];
 const techniqueStatusLabel={equipped:'장착 중',owned:'습득',locked:'잠김'};
+const techniqueRankText=(slot,training)=>`${techniqueSlots[slot]} 수련 ${training.rank}/${training.maxRank}`;
+const formRankText=(run,form)=>`변형 강화 ${techniqueFormRefinementRank(run,form)}/${maxTechniqueRefinementRank}`;
+function formRefinementText(run,form){
+  const {name,description}=form.refinement;
+  if(!Array.isArray(description))return name+' · '+description;
+  const rank=techniqueFormRefinementRank(run,form),next=Math.min(rank+1,description.length);
+  return name+' · '+next+'단계 '+description[next-1];
+}
 function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm},openBuild){
   const run=state.run,page=node('div','technique-codex'),slots=node('div','technique-slots');
   const layout=node('div','technique-layout'),list=node('div','technique-list'),detail=node('section','technique-detail');
@@ -444,12 +447,13 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
     const header=node('div','technique-detail-head'),summary=node('div','technique-summary');
     const heading=showing?.name||'기본 형태';
     summary.append(node('small','technique-form-context',name),node('h3','',heading));
+    if(showing?.refinement)summary.append(node('small','technique-form-context',formRankText(run,showing)));
     header.append(formArt(showing),summary);
     const action=node('div','technique-command');
     if(active&&showing?.id===activeForm?.id)action.append(node('strong','','장착 중'));
-    else if(!ready)action.append(node('span','','이 기술을 은사 카드에서 먼저 해금하세요.'));
+    else if(!ready)action.append(node('span','',openingArtHint(run,slot)||'이 기술을 은사 카드에서 먼저 습득하세요.'));
     else if(showing&&!techniqueFormOwned(run,slot,showing.id,choice.id)){
-      action.append(node('span','','이 변형은 은사 카드에서 습득합니다.'));
+      action.append(node('span','',active?'은사 카드에서 무작위로 등장':'이 기술을 장착하면 은사 카드에 등장합니다.'));
     }else if(!active)action.append(node('span','','이 기술을 먼저 장착하세요.'));
     else if(!canEquip||!onForm)action.append(node('span','','전투가 끝나면 장착할 수 있습니다.'));
     else{
@@ -459,7 +463,9 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
       equip.setAttribute('aria-label',heading+' 장착하기');
       action.append(equip);
     }
-    detail.replaceChildren(header,node('p','technique-description',showing?.description||artEffect(run,slot,choice)),action);
+    const description=node('p','technique-description',showing?.description||artEffect(run,slot,choice));
+    if(showing?.refinement)description.append(node('span','technique-training',formRefinementText(run,showing)));
+    detail.replaceChildren(header,description,action);
   }
   function draw(focus){
     slots.replaceChildren();
@@ -476,7 +482,7 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
       slots.append(pick);
       if(focus==='slot'&&selection.slot===slot)pick.focus({preventScroll:true});
     }
-    const slot=selection.slot,choices=techniqueChoices(run.weapon,slot),equipped=selectedTechnique(run,slot);
+    const slot=selection.slot,choices=availableTechniqueChoices(run,slot),equipped=selectedTechnique(run,slot);
     const chosen=choices.find(choice=>choice.id===selection.ids[slot])||equipped;
     const ready=owned(slot,chosen),active=ready&&equipped.id===chosen.id;
     const activeForm=active?selectedTechniqueForm(run,slot,chosen.id):null;
@@ -504,16 +510,15 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
     const numbers=node('div','technique-costs');
     numbers.append(node('span','','마나 '+skillCost(actor,slot,chosen)),
       node('span','','재사용 '+Number(skillCooldownSeconds(actor,slot,chosen).toFixed(2))+'초'));
-    const trained=ready&&techniqueTrainingPreview(run,slot,chosen.id,true);
-    if(trained)numbers.append(node('span','',`수련 ${trained.rank}/${trained.maxRank}`));
+    const trained=techniqueTrainingPreview(run,slot,chosen.id,true);
+    if(trained)numbers.append(node('span','',techniqueRankText(slot,trained)));
     if(active&&seconds)numbers.append(node('span','technique-cooling','대기 '+seconds+'초'));
     summary.append(node('h3','',artName(run,slot,chosen)),numbers);
     header.append(skillArt(run.weapon,slot,run,chosen),summary);
     const action=node('div','technique-command');
     if(active)action.append(node('strong','','장착 중'));
     else if(!ready){
-      const hint=chosen.id==='origin'&&openingArtHint(run,slot);
-      action.append(node('span','',hint||'은사 보상에서 해금'));
+      action.append(node('span','',openingArtHint(run,slot)||'은사 카드에서 무작위로 등장'));
     }else if(!canEquip||!onEquip)action.append(node('span','','전투가 끝나면 장착할 수 있습니다.'));
     else{
       const equip=button('kit-equip technique-equip','장착하기',()=>{
@@ -535,6 +540,7 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
     if(pairing)action.append(button('technique-build-link','연계 보기',()=>openBuild(pairing.id)));
     const description=node('p','technique-description',activeForm?.description||artEffect(run,slot,chosen));
     if(trained?.rank)description.append(node('span','technique-training',trained.description));
+    if(activeForm?.refinement)description.append(node('span','technique-training',activeForm.name+' · '+formRankText(run,activeForm)));
     detail.replaceChildren(header,description,action);
     if(focus==='form-open')formOpen?.focus({preventScroll:true});
   }
@@ -550,36 +556,49 @@ function skillDetails(state,hero,loadout,reference,gear,cooldowns){
   if(aspect.id!=='origin')summary.append(node('span','',aspect.description));
   if(loadout.discipline)summary.append(node('span','',loadout.discipline.name+' '+loadout.discipline.rank+'단계'));
   if(gear.skillDamage)summary.append(node('span','','기술 피해 +'+Number((100*gear.skillDamage).toFixed(1))+'%'));
+  summary.append(node('span','','같은 역할의 기술끼리 수련 단계를 공유합니다.'));
   const cards=node('div','kit-arts');
   for(const [index,skill] of reference.skills.entries()){
     const technique=selectedTechnique(run,index);
     const card=section(loadout.artNames[index]);
     card.querySelector('h3').prepend(skillArt(run.weapon,index,run,technique));
     const unlocked=artUnlocked(run,index)&&techniqueOwned(run,index,technique.id);
-    card.prepend(node('div','kit-meta',(index===0?'공격 고유기':'유틸기')+
-      (unlocked?skill.rank?' · 수련 '+skill.rank+'단계':' · 사용 가능':' · 봉인 중')));
+    const training=skill.training||techniqueTrainingPreview(run,index,technique.id,true);
+    const form=selectedTechniqueForm(run,index,technique.id);
+    card.prepend(node('div','kit-meta',unlocked&&training?techniqueRankText(index,training):
+      techniqueSlots[index]+(unlocked?' · 사용 가능':' · 봉인 중')));
     const seconds=Math.ceil(cooldowns[index]||0);
     const duration=Number(skillCooldownSeconds(hero,index).toFixed(2));
-    const [main,...details]=skill.description.split('. ');
+    const [main,...details]=(form?.description||skill.description).split('. ');
     card.append(node('p','build-skill-effect',details.length?main+'.':main),node('small','kit-ready',unlocked?
       '마나 '+loadout.skillCosts[index]+' · 재사용 '+duration+'초'+(seconds?' · 대기 '+seconds+'초':''):
-      openingArtHint(run,index)||(index===0?'은사 카드에서 해금':'첫 교회 정화 또는 레벨 3 이후 은사 카드에서 해금')));
+      openingArtHint(run,index)||'은사 카드에서 해금'));
     const additions=node('details','kit-compare');
-    additions.append(node('summary','kit-heading','세부 효과와 각인'));
+    additions.append(node('summary','kit-heading','세부 효과'));
     if(details.length)additions.append(node('p','',details.join('. ')));
+    if(training?.rank)additions.append(node('p','kit-meta',training.description));
+    if(form?.refinement){
+      additions.append(node('h4','',form.name+' · '+formRankText(run,form)),
+        node('p','',formRefinementText(run,form)));
+    }
     if(skill.motif){
       const [reference,image]=skill.motif;
       additions.append(node('small','kit-scripture','본문 모티프 · '+reference),node('p','kit-motif',image));
     }
     if(gear.skillRefund)additions.append(node('p','kit-meta','시전하면 다른 고유기의 남은 대기 −'+Number(gear.skillRefund.toFixed(2))+'초'));
     if(index===1&&gear.familyCounts.cantor>=2)additions.append(node('p','kit-power',gearFamilies.cantor.technique+' · '+gearFamilies.cantor.effect));
-    if(skill.inscriptionPower>1)additions.append(node('small','kit-meta',index===0?
-      '각인 위력 +'+Math.round(100*(skill.inscriptionPower-1))+'%':'각인으로 지속 시간 증가'));
-    for(const rune of skill.inscriptions){
-      additions.append(node('h4','',rune.name+' · '+rune.rank+'단계'),node('p','',rune.description));
-      if(rune.awakening)additions.append(node('p','kit-power','각성 · '+rune.awakening));
-    }
     if(additions.childElementCount>1)card.append(additions);
+    if(skill.inscriptions.length){
+      const engravings=node('details','kit-compare');
+      engravings.append(node('summary','kit-heading','각인'));
+      if(skill.inscriptionPower>1)engravings.append(node('small','kit-meta',index===0?
+        '각인 위력 +'+Math.round(100*(skill.inscriptionPower-1))+'%':'각인으로 지속 시간 증가'));
+      for(const rune of skill.inscriptions){
+        engravings.append(node('h4','',rune.name+' · '+rune.rank+'단계'),node('p','',rune.description));
+        if(rune.awakening)engravings.append(node('p','kit-power','각성 · '+rune.awakening));
+      }
+      card.append(engravings);
+    }
     cards.append(card);
   }
   pane.append(summary,cards);

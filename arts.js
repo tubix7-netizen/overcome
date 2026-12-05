@@ -2,9 +2,9 @@ import {majorGraceCards,graceLink} from './major-graces.js';
 import {churchBlessings} from './campaign.js';
 import {selectedTechnique} from './techniques.js';
 import {isTechniqueTraining,techniqueTraining,techniqueTrainingPreview} from './technique-training.js';
-import {isTechniqueFormPath,techniqueForms,techniqueFormOwned} from './technique-forms.js';
+import {isTechniqueFormPath,isTechniqueRefinementPath,techniqueForms,techniqueFormOwned,techniqueRefinementCard} from './technique-forms.js';
 
-// Legacy inscriptions occupy weapon slots. New mastery follows the individual technique.
+// Each weapon shares attack ranks within its attack slot and utility ranks within its utility slot.
 export const arts={
   sword:{
     names:['빛살 참격','에덴의 화염검'],
@@ -218,13 +218,14 @@ const unionForecasts={
 };
 export function isWeaponTraining(path){
   const target=Object.hasOwn(unionForecasts,path)?unionForecasts[path][0]:null;
-  return isTechniqueTraining(path)||isTechniqueFormPath(path)||/^(?:rune[0-4]|(?:first|second)(?:-light|-frost|-fire)?)$/.test(path)||target==='first'||target==='second';
+  return isTechniqueTraining(path)||isTechniqueFormPath(path)||isTechniqueRefinementPath(path)||
+    /^(?:rune[0-4]|(?:first|second)(?:-light|-frost|-fire)?)$/.test(path)||target==='first'||target==='second';
 }
 function forecast(target,behavior,behaviorIcon,before,after,targetLabel=targetLabels[target]){
   return {target,targetLabel,behavior,behaviorIcon,before,after};
 }
 export function nextArtUnlock(run){
-  const utilityReady=run.level>=3||run.clearedChurches?.length>0;
+  const utilityReady=run.weapon!=='sword'&&(run.level>=3||run.clearedChurches?.length>0);
   const index=!artUnlocked(run,0)?0:utilityReady&&!artUnlocked(run,1)?1:-1;
   return index<0?null:artUnlockCard(run,index);
 }
@@ -328,10 +329,9 @@ export function weaponDeck(run,includeMastered=false){
   }
   for(const [slot,target] of artPaths.slice(0,2).entries()){
     const technique=selectedTechnique(run,slot);
-    const profile=techniqueTraining(run,slot,technique?.id);
-    const preview=techniqueTrainingPreview(run,slot,technique?.id,includeMastered);
-    if(profile&&preview&&(includeMastered||profile.rank<preview.maxRank))cards.push({
-      ...preview,target,targetLabel:targetLabels[target],name:artName(run,slot)+' 수련',
+    const mastery=techniqueTrainingPreview(run,slot,technique?.id,includeMastered);
+    if(mastery)cards.push({
+      ...mastery,target,targetLabel:targetLabels[target],name:targetLabels[target]+' 수련',
       mastery:true,artTechnique:technique?.id||'origin',techniqueSlot:slot,evolved:run.evolved
     });
     if(!includeMastered)for(const alternative of techniqueForms(run,slot,technique?.id)){
@@ -339,6 +339,9 @@ export function weaponDeck(run,includeMastered=false){
       cards.push({...alternative,target,targetLabel:artName(run,slot),rank:1,maxRank:1,
         transformation:true,evolved:run.evolved});
     }
+    const refinement=!includeMastered&&techniqueRefinementCard(run,slot);
+    if(refinement)cards.push({...refinement,target,targetLabel:refinement.formName,evolved:run.evolved,
+      behavior:'변형 강화',behaviorIcon:refinement.behaviorIcon||'split',before:`${refinement.rank-1}단계`,after:`${refinement.rank}단계`});
   }
   const tempo=trainingRank(run,'tempo')+1;
   cards.push({path:'tempo',rank:tempo,maxRank:4,name:'속행',...rankForecast(run,'tempo',tempo),
@@ -394,20 +397,20 @@ export function weaponDeck(run,includeMastered=false){
 // The reference describes learned ranks; draft cards describe the next rank.
 export function artReference(run){
   const weapon=run.weapon||'sword',art=arts[weapon]||arts.sword;
-  const learned=weaponDeck(run,true).filter(card=>trainingRank(run,card.path)>0);
-  const skills=[0,1].map(index=>({
-    name:artName(run,index),motif:index===1&&selectedTechnique(run,index)?.id==='origin'?utilityMotifs[weapon]:null,
-    description:artEffect(run,index),unlocked:artUnlocked(run,index),
-    rank:techniqueTraining(run,index)?.rank||0,inscriptionPower:inscriptionPower(run,index),inscriptions:[]
-  }));
+  const learned=weaponDeck(run,true).filter(card=>!card.mastery&&trainingRank(run,card.path)>0);
+  const skills=[0,1].map(index=>{
+    const training=techniqueTrainingPreview(run,index,undefined,true);
+    return {name:artName(run,index),motif:index===1&&selectedTechnique(run,index)?.id==='origin'?utilityMotifs[weapon]:null,
+      description:artEffect(run,index),unlocked:artUnlocked(run,index),
+      rank:training?.rank||0,training:training?.rank?training:null,
+      inscriptionPower:inscriptionPower(run,index),inscriptions:[]};
+  });
   const link=graceLink(run);
   const shared=majorGraceCards(run,true).map(({name,rank,description})=>({name,rank,description}));
   if(link)shared.push({name:link.name,description:(trainingRank(run,link.path)?'4초 이내 연계 · ':'중간보스 이상 격파 시 획득 가능 · ')+link.description+' · '+link.reference});
   for(const card of learned){
     const {path,name,description}=card,rank=trainingRank(run,path);
-    if(card.mastery){
-      skills[card.techniqueSlot].inscriptions.push({name,rank,description});
-    }else if(path.startsWith('rune')){
+    if(path.startsWith('rune')){
       const seat=Number(path.slice(4)),slot=inscriptionSlot(weapon,seat);
       const awakened=rank>=5&&run.fruitPower?.[awakeningFruits[seat]]>0;
       skills[slot].inscriptions.push({name,rank,description:(decks[weapon]||decks.sword)[seat][1],awakening:awakened?awakeningText(weapon,seat):null});

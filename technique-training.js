@@ -55,12 +55,32 @@ const wand={
   'spirit-lantern':[stat('familiarPower','등불 안 영의 탄환 피해',.025,'%p')]
 };
 const profiles={sword,greatsword,bow,scales,wand};
-const weaponKinds=Object.keys(profiles);
-const pathFor=(weapon,slot,id)=>`mastery:${weapon}:${slot}:${id}`;
-const valid=new Set(weaponKinds.flatMap(weapon=>[0,1].flatMap(slot=>
-  techniqueChoices(weapon,slot).map(({id})=>pathFor(weapon,slot,id)))));
+const pathFor=(weapon,slot)=>`mastery:${weapon}:${slot}`;
+const legacyPathFor=(weapon,slot,id)=>`${pathFor(weapon,slot)}:${id}`;
+const legacyBySlot=new Map(Object.keys(profiles).flatMap(weapon=>[0,1].map(slot=>[pathFor(weapon,slot),
+  techniqueChoices(weapon,slot).map(({id})=>legacyPathFor(weapon,slot,id))])));
+const legacyPaths=new Map([...legacyBySlot].flatMap(([shared,paths])=>paths.map(path=>[path,shared])));
 
-export const isTechniqueTraining=path=>valid.has(path);
+export const techniqueTrainingPath=path=>legacyPaths.get(path)||(legacyBySlot.has(path)?path:null);
+export const isTechniqueTraining=path=>techniqueTrainingPath(path)!==null;
+
+function rankAt(training,path){
+  const stored=training?.[path];
+  return Number.isSafeInteger(stored)?Math.max(0,Math.min(maxTechniqueRank,stored)):0;
+}
+
+export function normalizeTechniqueTraining(run){
+  if(!Object.keys(run.artTraining||{}).some(path=>legacyPaths.has(path)))return;
+  const training={...run.artTraining};
+  for(const path of Object.keys(training)){
+    const shared=legacyPaths.get(path);
+    if(!shared)continue;
+    const rank=Math.max(rankAt(training,shared),rankAt(training,path));
+    if(rank)training[shared]=rank;
+    delete training[path];
+  }
+  run.artTraining=training;
+}
 const value=(entry,rank)=>entry.per===1&&entry.from>1?Number(rank>=entry.from):entry.per*rank;
 const amount=(entry,rank)=>{
   const n=Number((value(entry,rank)*(entry.unit==='%p'?100:1)).toFixed(3));
@@ -68,12 +88,11 @@ const amount=(entry,rank)=>{
 };
 
 export function techniqueTraining(run,slot,id=selectedTechnique(run,slot)?.id||'origin'){
-  const weapon=run.weapon||'sword',path=pathFor(weapon,slot,id);
-  if(!valid.has(path))return null;
+  const weapon=run.weapon||'sword',path=pathFor(weapon,slot);
+  if(!legacyPaths.has(legacyPathFor(weapon,slot,id)))return null;
   const entries=profiles[weapon][id==='origin'?`${slot}:origin`:id];
   if(!entries)return null;
-  const stored=run.artTraining?.[path];
-  const rank=Number.isSafeInteger(stored)?Math.max(0,Math.min(maxTechniqueRank,stored)):0;
+  const rank=Math.max(...[path,...legacyBySlot.get(path)].map(key=>rankAt(run.artTraining,key)));
   return {path,rank,entries};
 }
 

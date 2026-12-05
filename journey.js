@@ -14,6 +14,7 @@ import { awardAmbush, chooseEncounter, committedEncounterChoice, encounterBattle
 import {normalizeProphecies} from './prophecy.js';
 import {normalizeTechniques} from './techniques.js';
 import {normalizeTechniqueForms} from './technique-forms.js';
+import {normalizeTechniqueTraining} from './technique-training.js';
 import {normalizeWaterworksTurns,turnWaterworks,waterworksProgress,waterworksReward} from './waterworks.js';
 export { PROMISES };
 
@@ -562,6 +563,8 @@ export function chooseClass(state, weapon) {
   run.weapon = weapon;
   ensureGear(state);
   run.artUnlocks={...run.artUnlocks,first:true,second:true};
+  delete run.firstRoomGracePending;
+  delete run.techniques;
   normalizeTechniques(run);
   normalizeTechniqueForms(run);
   run.evolved = state.promises.includes(EVOLUTION[weapon]);
@@ -699,6 +702,7 @@ export function normalizeState(raw) {
     }
   }
   run.weapon=Object.hasOwn(weaponLabels,old.weapon)?old.weapon:'sword';
+  normalizeTechniqueTraining(run);
   normalizeTechniques(run);
   normalizeTechniqueForms(run);
   run.evolved=state.promises.includes(EVOLUTION[run.weapon]);
@@ -752,6 +756,7 @@ export function normalizeState(raw) {
   applyBuildHealth(run,state.pilgrim?.gender);
   if(run.entryLoadout){
     setScriptureLoadout(state,undefined,run.entryLoadout);
+    normalizeTechniqueTraining(run.entryLoadout);
     normalizeTechniques(run.entryLoadout);
     normalizeTechniqueForms(run.entryLoadout);
     run.entryLoadout.pilgrimBuild=old.entryLoadout?.pilgrimBuild;

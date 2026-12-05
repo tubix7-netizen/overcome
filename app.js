@@ -28,6 +28,7 @@ import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artName,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
 import {equipTechnique} from './techniques.js';
+import {chooseStarterUtility,starterUtilityChoices} from './starter-utility.js';
 import {equipTechniqueForm,selectedTechniqueForm} from './technique-forms.js';
 import {buildCardHint,recommendedBuild} from './build-guide.js';
 import {chargeName,maxMana,skillCost} from './combat-builds.js';
@@ -676,6 +677,7 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   const combatKind=activeEvent?ambushKind:q.cleared||q.kind==='event'?'safe':target==='captain'?'elite':q.kind;
   w.openingDrill=combatKind==='normal'&&s.difficulty==='normal'&&q.openingDrill===true;
   scene(w,'church',combatKind,d?safePoint(w,d,a,2.05):position?safePoint(w,position):w.spawn,a);
+  if(!fromGate&&showStarterUtility())return;
   const prayer=sim.locked?villagePrayer(r()):null;
   if(sim.locked)firstGuide(q.kind==='boss'?'boss':'combat');
   else if(q.hiddenMission?.active&&w.sideMission)firstGuide('mission-'+w.sideMission.id);
@@ -686,10 +688,11 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
         s.readLetters=[...(s.readLetters||[]),church];save();
       }
       redraw(0);
-      showChurchLetter(church,()=>{
+      const continueArrival=()=>{
         returnWorld();
         if(church==='ephesus')showEphesusEntrance();
-      });
+      };
+      showChurchLetter(church,()=>{if(!showStarterUtility(continueArrival))continueArrival()});
     }else{
       const {entry,letter,letterReference}=CAMPAIGN[church];
       announce(entry,letter,8,{reference:letterReference});
@@ -897,7 +900,7 @@ function enterTravel(target,scriptureLoadout){
     if(!r().map&&!startChurch(s,target,Math.random,scriptureLoadout)){returnWorld();return}
     r().visitingVillage=false;save();
     loadRoom(null,!resuming);sound('travel');
-    if(resuming&&target==='ephesus')showEphesusEntrance();
+    if(resuming&&target==='ephesus'&&mode==='world')showEphesusEntrance();
   });
 }
 function confirmTravel(target,backTo){
@@ -1892,7 +1895,7 @@ function abilityCard(choice,tier,build,select){
   title.className='art-card-name';title.textContent=card.name;
   rank.className='art-rank';rank.textContent=tier;
   summary.className='art-card-summary';
-  summary.textContent=card.technique||card.mastery?description:card.unlock?description.split('. ')[0]:card.behavior||description;
+  summary.textContent=card.technique||card.mastery||card.formRefinement?description:card.unlock?description.split('. ')[0]:card.behavior||description;
   b.append(header,title,summary);
   if(!card.unlock&&card.before!==undefined&&card.after!==undefined){
     const growth=document.createElement('small');
@@ -1922,6 +1925,20 @@ function abilityCard(choice,tier,build,select){
     }
   }
 }
+function showStarterUtility(continueArrival=returnWorld){
+  const run=r(),options=starterUtilityChoices(run);
+  if(!options.length)return false;
+  panel('두 번째 교회 · '+churchNames[run.church],'첫 유틸기 선택','하나를 골라 장착하세요. 다른 기술은 순례 중에 얻을 수 있습니다.',null,'arts',null);
+  for(const technique of options){
+    const {name,description}=technique;
+    abilityCard({openingTechnique:true,art:{name,description,technique,techniqueSlot:1,target:'second',targetLabel:'유틸기',unlock:true}},'장착',null,()=>{
+      if(r()!==run||!chooseStarterUtility(run,technique.id))return;
+      Object.assign(hero,heroStats());save();sound('gift');continueArrival();
+      firstGuide('utility');toast(name+' 장착',2);
+    });
+  }
+  return true;
+}
 function graces(){
   const run=r();
   if(prepareGraceLot(run))save();
@@ -1934,7 +1951,7 @@ function graces(){
     opening?'하나를 골라 장착하세요. 다른 기술은 순례 중에 얻을 수 있습니다.':'',null,'arts',opening?'opening-grace':refund?'training-refund':'arts');
   for(const u of choices){
     const card=u.art||u;
-    const tier=opening?'장착':card.technique?'기술 획득':card.transformation?'기술 변형':card.linked?'결합 각성':card.major?'전투 각성':card.unlock?'봉인 해제':u.art?'수련 '+card.rank+'단계':(u.tier+' · '+(u.fruit?'성령의 열매':'은혜'));
+    const tier=opening?'장착':card.technique?'기술 획득':card.transformation?'기술 변형':card.formRefinement?'변형 강화 '+card.rank+'단계':card.linked?'결합 각성':card.major?'전투 각성':card.unlock?'봉인 해제':u.art?'수련 '+card.rank+'단계':(u.tier+' · '+(u.fruit?'성령의 열매':'은혜'));
     abilityCard(u,tier,build,()=>{
       if(refund&&(r()!==run||run.trainingRefundPending!==refund))return;
       const hadFirst=artUnlocked(run,0),hadUtility=artUnlocked(run,1);
@@ -2205,7 +2222,6 @@ function updateHUD(){
   $('mountMeter').style.strokeDashoffset=String(100-(mounted?100*h.mountTime/h.mountDuration:h.mountCharge));
   mount.title=h.mountUnlocked?h.mountDescription:celestialSaddleName+'을 획득하면 봉인이 풀립니다.';
   const opening=hero.weapon==='sword'&&!r().clearedChurches.length;
-  const sealRoom=opening&&r().map?.rooms.find(room=>room.id===r().map.sealRoomId);
   const tryArt=openingArtPractice();
   for(let i=0;i<2;i++){
     const b=$('skill'+(i+1)),cooldown=h.skillCooldowns?.[i]||0;
@@ -2225,9 +2241,8 @@ function updateHUD(){
     const form=!mounted&&selectedTechniqueForm(r(),i);
     const skillLabel=h.skillNames[i]+(form?' · '+form.name:'');
     const status=utility?'효과 '+Math.ceil(h.utilityTime)+'초':cooldown>0?'재사용 '+Math.ceil(cooldown)+'초':low?'마나 부족':'사용 가능';
-    const earlyUtility=i&&opening&&!sealRoom?.cleared;
-    const lockedHint=i?(earlyUtility?'수호자 격파':'레벨 3·교회 정화'):(opening?'첫 방 정화':'은사 카드');
-    const unlockCondition=earlyUtility?'봉인의 수호자 격파 또는 레벨 3 이후 은사 카드':lockedHint;
+    const lockedHint=i?(hero.weapon==='sword'?'두 번째 교회':'은사 카드'):(opening?'첫 방 정화':'은사 카드');
+    const unlockCondition=i&&hero.weapon==='sword'?'두 번째 교회 입장 후 유틸기 선택':lockedHint;
     b.dataset.firstUse=String(i===0&&tryArt);
     b.dataset.skillHint=unlocked?(i===0&&tryArt?'U / 터치':''):lockedHint;
     b.setAttribute('aria-label',role+' '+skillLabel+(unlocked?' · 마나 '+cost+' · '+status:' 봉인 중 · '+unlockCondition));

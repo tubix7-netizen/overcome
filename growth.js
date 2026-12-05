@@ -3,9 +3,10 @@ import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,artUnlockCard,nextArtU
 import {baseMana} from './combat-builds.js';
 import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
 import {canUseQuickPotion,grantPotion,potionCount,selectedPotion} from './potions.js';
-import {equipTechnique,learnOpeningTechnique,openingTechniques,selectedTechnique,techniqueChoices,techniqueOwned,techniquePair,unlockTechnique} from './techniques.js';
-import {isTechniqueTraining} from './technique-training.js';
-import {isTechniqueFormPath,learnTechniqueForm,selectedTechniqueForm} from './technique-forms.js';
+import {discoverableTechniques,equipTechnique,learnOpeningTechnique,openingTechniques,selectedTechnique,techniqueChoices,techniqueOwned,
+  techniquePair,unlockTechnique} from './techniques.js';
+import {techniqueTrainingPath} from './technique-training.js';
+import {isTechniqueFormPath,isTechniqueRefinementPath,learnTechniqueForm,selectedTechniqueForm} from './technique-forms.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
   ['hp','강건한 몸','최대 생명 +10',[4,7,10,14,18]],
@@ -163,10 +164,7 @@ export function grantRoomGrowth(state,room){
     const first=artUnlocked(run,0),second=artUnlocked(run,1);
     if(room.kind==='normal'&&(!first||!second)&&!run.graces.some(isOpeningGrace)&&
       (!first||!run.map.rooms.some(other=>other.id!==room.id&&other.kind==='normal'&&other.cleared)))run.firstRoomGracePending=true;
-    if(room.kind==='elite'&&room.id===run.map.sealRoomId){
-      if(!first)applyTrainingCard(run,artUnlockCard(run,0));
-      if(!second)applyTrainingCard(run,artUnlockCard(run,1));
-    }
+    if(room.kind==='elite'&&room.id===run.map.sealRoomId&&!first)applyTrainingCard(run,artUnlockCard(run,0));
   }
   const graceHeal=run.graces.reduce((v,id)=>v+(gifts.get(id)?.heal||0),0);
   const rain=room.omen==='rain'?Math.ceil(run.maxHp*.12):0;
@@ -187,13 +185,15 @@ export function refundSwordTraining(run){
   // Choices record every paid rank, even when a later element replaced it.
   const spent=new Map();
   for(const id of run.graces)if(swordTrainingChoice(id)&&id.startsWith('art-')){
-    const path=id.slice(4);
+    const rawPath=id.slice(4),path=techniqueTrainingPath(rawPath)||rawPath;
     spent.set(path,(spent.get(path)||0)+1);
   }
   const training={...run.artTraining};
   for(const [path,total] of spent){
-    if(isTechniqueTraining(path)||isTechniqueFormPath(path))delete training[path];
-    else if(path.startsWith('rune')){
+    if(techniqueTrainingPath(path)){
+      for(const key of Object.keys(training))if(techniqueTrainingPath(key)===path)delete training[key];
+    }else if(isTechniqueFormPath(path))delete training[path];
+    else if(path.startsWith('rune')||isTechniqueRefinementPath(path)){
       // Oils earned in rooms can add a separate rank to the same inscription.
       const remaining=trainingRank(run,path)-total;
       if(remaining>0)training[path]=remaining;
@@ -282,6 +282,8 @@ export function graceOptions(state){
   };
   const offerForm=()=>{
     const forms=pool.filter(card=>card.transformation);
+    const refinements=pool.filter(card=>card.formRefinement);
+    if(refinements.length&&(!forms.length||random()<.65)){offerArt(refinements);return}
     const fresh=forms.filter(card=>!selectedTechniqueForm(run,card.techniqueSlot));
     if(forms.length)offerArt(fresh.length&&fresh.length<forms.length&&random()<.55?fresh:forms);
   };
@@ -308,7 +310,7 @@ export function graceOptions(state){
   }
   if(!unlock&&!refund&&choices.length<(boss?3:2)){
     const discoveries=[0,1].filter(slot=>artUnlocked(run,slot)).flatMap(slot=>
-      techniqueChoices(run.weapon,slot).filter(technique=>!techniqueOwned(run,slot,technique.id))
+      discoverableTechniques(run,slot).filter(technique=>!techniqueOwned(run,slot,technique.id))
         .map(technique=>techniqueCard(run,slot,technique)));
     const pair=techniquePair(run.weapon);
     const linked=discoveries.filter(card=>pair[card.techniqueSlot]===card.technique.id);
@@ -349,7 +351,7 @@ export function graceOptions(state){
     const supportRoll=random();
     if(supportRoll<.48){
       // Keep the established frequency of disciplines and inscriptions.
-      const support=pool.filter(card=>!card.mastery&&!card.transformation);
+      const support=pool.filter(card=>!card.mastery&&!card.transformation&&!card.formRefinement);
       const inscriptions=support.filter(card=>card.inscription);
       if(inscriptions.length&&random()<.55)offerArt(inscriptions);
       else offerArt(support);
@@ -423,7 +425,8 @@ export function growthHero(state){
     artTraining:run.artTraining||{},
     artUnlocks:run.artUnlocks,
     techniqueFormLoadout:run.techniqueFormLoadout,
-    techniques:run.techniques,learnedTechniques:run.learnedTechniques,swordAttackOrigin:run.swordAttackOrigin,
+    techniques:run.techniques,learnedTechniques:run.learnedTechniques,
+    swordAttackOrigin:run.swordAttackOrigin,swordUtilityOrigin:run.swordUtilityOrigin,
     mountTier:Math.min(maxSaddleRank,trainingRank(run,'saddle')),
     maxMana:baseMana(run.level)+pilgrimBuild(state.pilgrim?.gender).mana,
     damageMultiplier:1+.05*rank(state,'atk')+(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.attack||0),0),

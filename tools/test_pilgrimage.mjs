@@ -6,8 +6,9 @@ import {fieldWaves} from '../field-enemies.js';
 import {makeWorld} from '../world.js';
 import {restoreProphecy,writeProphecy} from '../prophecy.js';
 import {grantBossGrace,grantShards,graceOptions,chooseGrace,prepareGraceLot,rerollGrace,consumePotion,growthHero,swordTrainingRefund} from '../growth.js';
-import {weaponDeck,weaponAspects,chooseAspect,artUnlocked,elementalTraining,isWeaponTraining} from '../arts.js';
-import {equipTechnique,openingTechniques,selectedTechnique,techniqueChoices,techniqueOwned,techniquePair} from '../techniques.js';
+import {artReference,weaponDeck,weaponAspects,chooseAspect,artUnlocked,elementalTraining,isWeaponTraining} from '../arts.js';
+import {availableTechniqueChoices,discoverableTechniques,equipTechnique,openingTechniques,selectedTechnique,techniqueChoices,
+  techniqueOwned,techniquePair} from '../techniques.js';
 import {techniqueTraining,techniqueTrainingEffects} from '../technique-training.js';
 import {earnLoot,claimLoot,compareGear,equipItem,salvageGear,reforgeGear} from '../equipment.js';
 import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest,claimScriptureChapter,preferredScriptures,scriptureBonuses} from '../treasures.js';
@@ -61,7 +62,7 @@ for(let i=0;i<150;i++){
   assert.equal(draft.run.artTraining[skill.art.path],1);
   included.add(skill.art.path);
 }
-assert.deepEqual(included,new Set(['mastery:sword:0:origin','mastery:sword:1:origin']));
+assert.deepEqual(included,new Set(['mastery:sword:0','mastery:sword:1']));
 assert(fruitDrafts>0);
 assert(!weaponDeck({weapon:'sword',artTraining:{first:4,rune0:5}}).some(c=>['first','rune0'].includes(c.path)));
 const sealed=newGame();
@@ -74,7 +75,7 @@ for(let seed=0;seed<60;seed++){
   sealed.run.graceSeed='sealed-'+seed;
   assert(!graceOptions(sealed).some(card=>card.target==='first'||card.target==='second'));
 }
-let unlock=graceOptions(sealed);
+const unlock=graceOptions(sealed);
 assert.equal(unlock.length,3);
 assert.equal(unlock[0].id,'art-unlock-first');
 assert(chooseGrace(sealed,unlock[0].id));
@@ -83,9 +84,8 @@ assert(!weaponDeck(sealed.run).some(card=>card.target==='second'));
 sealed.run.gracePending=1;
 assert(!graceOptions(sealed).some(card=>card.art?.path==='unlock-second'));
 sealed.run.level=3;
-unlock=graceOptions(sealed);
-assert.equal(unlock[0].id,'art-unlock-second');
-assert(chooseGrace(sealed,unlock[0].id)&&artUnlocked(sealed.run,1));
+assert(!graceOptions(sealed).some(card=>card.art?.path==='unlock-second'));
+assert(!chooseGrace(sealed,'art-unlock-second')&&!artUnlocked(sealed.run,1));
 const legacySeal=JSON.parse(JSON.stringify(sealed));
 delete legacySeal.run.artUnlocks;
 assert(artUnlocked(normalizeState(legacySeal).run,0)&&artUnlocked(normalizeState(legacySeal).run,1));
@@ -142,17 +142,19 @@ for(const technique of openingTechniques()){
   opening.run.map.current=opening.run.map.sealRoomId;
   opening.run.phase='combat';
   assert(clearRoom(opening,80));
-  assert(artUnlocked(opening.run,0)&&artUnlocked(opening.run,1));
+  assert(artUnlocked(opening.run,0)&&!artUnlocked(opening.run,1));
   assert(graceOptions(opening).every(card=>!card.openingTechnique));
 }
 
 const acquired=newGame();
 acquired.run.rerolls=0;
-Object.assign(acquired.run,{phase:'class',gracePending:9,artUnlocks:{first:true,second:true}});
+Object.assign(acquired.run,{phase:'class',gracePending:9,firstRoomGracePending:true,artUnlocks:{first:true,second:true}});
 assert(chooseClass(acquired,'bow'));
+assert(!acquired.run.firstRoomGracePending);
 assert.equal(techniqueChoices('bow',0).length,4);
 assert.equal(techniqueChoices('bow',1).length,5);
-assert.equal(selectedTechnique(acquired.run,0).id,'origin');
+assert.deepEqual([0,1].map(slot=>availableTechniqueChoices(acquired.run,slot).length),[3,3]);
+assert.deepEqual([0,1].map(slot=>selectedTechnique(acquired.run,slot).id),['origin','origin']);
 assert(!equipTechnique(acquired.run,0,'needle'));
 assert(prepareGraceLot(acquired.run));
 assert.equal(acquired.run.rerolls,1);
@@ -162,11 +164,12 @@ assert(!rerollGrace(acquired));
 saveSlot(2,acquired);
 const resumedArt=loadSlot(2);
 assert(!prepareGraceLot(resumedArt.run),'reloading the same choices does not award another lot');
-const bowDiscoveries=techniqueChoices('bow',0).length+techniqueChoices('bow',1).length-2;
+const bowDiscoveries=discoverableTechniques(resumedArt.run,0).length+discoverableTechniques(resumedArt.run,1).length-2;
 for(let i=0;i<bowDiscoveries;i++){
   const reward=graceOptions(resumedArt).find(choice=>choice.art?.technique);
   assert(reward&&chooseGrace(resumedArt,reward.id));
   assert(techniqueOwned(resumedArt.run,reward.art.techniqueSlot,reward.art.technique.id));
+  assert.equal(selectedTechnique(resumedArt.run,reward.art.techniqueSlot).id,'origin','learning an alternative keeps the equipped technique');
   assert(prepareGraceLot(resumedArt.run));
   assert.equal(resumedArt.run.rerolls,1,'an unused lot does not accumulate');
 }
@@ -174,6 +177,10 @@ assert(!graceOptions(resumedArt).some(choice=>choice.art?.technique));
 assert(equipTechnique(resumedArt.run,0,'needle'));
 saveSlot(2,resumedArt);
 assert.equal(selectedTechnique(loadSlot(2).run,0).id,'needle');
+const legacyBow=normalizeState({...resumedArt,run:{...resumedArt.run,techniques:{first:'skyfall'},learnedTechniques:['skyfall']}});
+assert.equal(selectedTechnique(legacyBow.run,0).id,'skyfall');
+assert(availableTechniqueChoices(legacyBow.run,0).some(({id})=>id==='skyfall'));
+assert(!discoverableTechniques(legacyBow.run,0).some(({id})=>id==='skyfall'));
 
 for(const weapon of ['sword','greatsword','bow','scales','wand']){
   const study=newGame(),run=study.run;
@@ -219,7 +226,7 @@ assert(startChurch(legacyAtSeal,'ephesus',()=>.3));
 legacyAtSeal.run.map.current=legacyAtSeal.run.map.sealRoomId;
 legacyAtSeal.run.phase='combat';
 assert(clearRoom(legacyAtSeal,80));
-assert(artUnlocked(legacyAtSeal.run,0)&&artUnlocked(legacyAtSeal.run,1));
+assert(artUnlocked(legacyAtSeal.run,0)&&!artUnlocked(legacyAtSeal.run,1));
 
 // Only the first Basic combat teaches deflection. Its smaller formation has
 // stable reward keys when a player closes the game in the middle of the room.
@@ -315,22 +322,25 @@ assert.equal(lightCard.art.after,'7명');
 assert(chooseGrace(elements,lightCard.id));
 assert.deepEqual(elementalTraining(normalizeState(JSON.parse(JSON.stringify(elements))).run,0),{element:'light',rank:5});
 
-// Three paid sword mastery choices return on class change, even across a save and reload.
+// Attack and utility retain independent ranks, and each paid choice returns on promotion.
 let horseChoice=newGame();
 horseChoice.run.artUnlocks={first:true,second:true};
-for(const path of ['mastery:sword:0:origin','mastery:sword:1:origin','mastery:sword:0:origin']){
+for(const [slot,rank] of [[0,1],[1,1],[0,2]]){
+  const path='mastery:sword:'+slot;
   horseChoice.run.gracePending=1;
   let selected=null;
   for(let roll=0;roll<250&&!selected;roll++){
     horseChoice.run.graceRoll=roll;
     selected=graceOptions(horseChoice).find(choice=>choice.art?.path===path);
   }
-  assert(selected,path);
+  assert.equal(selected?.art.rank,rank);
   assert(chooseGrace(horseChoice,selected.id));
 }
-assert.equal(techniqueTraining(horseChoice.run,0).rank,2);
+assert.deepEqual([0,1].map(slot=>techniqueTraining(horseChoice.run,slot).rank),[2,1]);
 assert.equal(techniqueTrainingEffects(horseChoice.run,0,'origin').range,1.7);
-assert.equal(techniqueTrainingEffects(horseChoice.run,0,'crosscut').radius,0);
+assert.equal(techniqueTrainingEffects(horseChoice.run,0,'crosscut').radius,.34);
+assert.equal(techniqueTrainingEffects(horseChoice.run,1,'origin').duration,.45);
+assert.deepEqual(artReference(horseChoice.run).skills.map(skill=>skill.training.rank),[2,1]);
 horseChoice.run.phase='class';
 horseChoice.run.clearedChurches=['ephesus','smyrna'];
 grantBossGrace(horseChoice.run);

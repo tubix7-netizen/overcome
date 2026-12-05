@@ -8,7 +8,7 @@ const routes={
   sword:[
     {id:'flame-blade',name:'화염검 연타',focus:'빠른 근접 공격',family:'kindler',paths:['second','rune1','first'],
       steps:[1,'기본 공격 3연타','모아치기'],
-      why:'화염검이 남아 있는 동안 베기를 이어가세요. 화염검 수련은 강화 피해와 지속 시간을, 등불지기는 마나 회복을 올려 줍니다.'},
+      why:'화염검이 남아 있는 동안 베기를 이어가세요. 유틸기 수련은 화염검의 피해와 지속 시간을, 등불지기는 마나 회복을 올려 줍니다.'},
     {id:'guard-counter',name:'모아치기 반격',focus:'보스가 빈틈을 보일 때',family:'warder',paths:['discipline-counter','focus','rune4'],
       steps:['공격 피하기','2단계 이상 모아치기',0],
       why:'틈새 읽기는 모아치기를 맞힌 뒤 쓰는 참격에 충격파를 더합니다. 깊은 호흡과 별의 칼집을 갖추면 최대 모아치기에 유성우가 따라옵니다.'},
@@ -63,14 +63,13 @@ const routes={
 };
 
 export const buildChoices=run=>Object.hasOwn(routes,run.weapon)?routes[run.weapon]:routes.sword;
-export function buildTraining(run,build,path){
+export function buildTraining(run,path){
   if(path!=='first'&&path!=='second')return {path,rank:trainingRank(run,path)};
-  const slot=Number(path==='second'),id=build.pair?techniquePair(run.weapon)[slot]:'origin';
-  const choice=techniqueChoices(run.weapon,slot).find(technique=>technique.id===id);
-  const training=techniqueTraining(run,slot,id);
-  return {path:training.path,rank:training.rank||(id==='origin'?trainingRank(run,path):0),slot,choice};
+  const slot=Number(path==='second');
+  const {path:trainingPath,rank}=techniqueTraining(run,slot);
+  return {path:trainingPath,rank,slot};
 }
-export const learnedSteps=(run,build)=>build.paths.filter(path=>buildTraining(run,build,path).rank>0).length;
+export const learnedSteps=(run,build)=>build.paths.filter(path=>buildTraining(run,path).rank>0).length;
 
 export function buildTechniques(run,build){
   if(!build.pair)return [];
@@ -98,7 +97,9 @@ export function buildCardHint(run,card,recommended){
     return matching?matching.name+' · 연계 기술':'';
   }
   if(card.unlock||!card.path)return '';
-  const matches=build=>build.paths.some(path=>buildTraining(run,build,path).path===card.path);
+  const matches=build=>build.paths.some(path=>buildTraining(run,path).path===card.path);
   const matching=matches(recommended)?recommended:buildChoices(run).find(matches);
-  return matching?matching.name+' · 추천 수련':'';
+  if(!matching)return '';
+  const label=card.mastery?'추천 수련':card.inscription||card.path.startsWith('rune')?'추천 각인':'빌드 추천';
+  return matching.name+' · '+label;
 }
