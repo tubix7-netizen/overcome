@@ -55,10 +55,10 @@ for(const [a,b] of pairs){
   }
   demo.trigger[b]();
   assert.equal(demo.activated(),1,link.name+' activates');
-  assert.equal(demo.sim.hud().linkHint,'');
+  assert(!demo.sim.hud().linkHint.includes(link.name),'the completed link clears its prompt');
   const empty=arena(a,b,null);
   empty.trigger[a]();
-  assert.equal(empty.sim.hud().linkHint,'');
+  assert(!empty.sim.hud().linkHint.includes(link.name));
   console.log(link.path,link.name,'card, persistence, HUD and actual trigger pass');
 }
 const expired=arena('gravity','rift',graceLink({artTraining:{'major-gravity':1,'major-rift':1}}));

@@ -2524,8 +2524,13 @@ function redraw(dt){
       }
       else if(a===hero||a.boss||a.title){
         const model=a===hero&&staged?{...figure,expression:bossShot>2.6?'alert':'resolved'}:figure;
-        const capture=a===hero&&a.attackStage&&!a.skillPose&&(a.weapon==='sword'||a.weapon==='greatsword');
-        g.silhouette(a===hero,()=>drawModel(g,capture?{...model,captureBlade:captureBladePose}:model,clock));
+        const heldEden=a.weapon==='sword'&&a.utility?.kind==='sword'&&a.utility.bladeReachScale;
+        const strikingBlade=a===hero&&a.attackStage&&!a.skillPose&&(a.weapon==='sword'||a.weapon==='greatsword');
+        const edenLinger=a.attackStage==='strike'?1:a.attackStage==='recover'?Math.max(0,1-a.attackPhase/.24):0;
+        const spentEden=strikingBlade&&!heldEden&&edenLinger>0&&effects.find(f=>f.type==='slash'&&f.imbueFinale&&f.bladeReachScale&&f.progress<.58);
+        const edenBlade=spentEden?{frost:spentEden.imbueElement==='frost',bladeReachScale:1+(spentEden.bladeReachScale-1)*edenLinger}:undefined;
+        const capture=a===hero&&(heldEden||strikingBlade);
+        g.silhouette(a===hero,()=>drawModel(g,capture?{...model,captureBlade:captureBladePose,edenBlade}:model,clock));
       }
       else drawModel(g,figure,clock);
       g.flash=0;

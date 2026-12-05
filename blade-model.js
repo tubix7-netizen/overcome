@@ -89,3 +89,49 @@ export function drawAegisModel(g, r, pal, p = 0) {
   draw(g, aegis, pal);
   g.pop();
 }
+
+const fireBlade=['#91342b','#d9542c','#fc9e40','#ffda83','#fff5cc'];
+const frostBlade=['#255178','#4c93b3','#91d9f2','#bceeff','#f3fcff'];
+
+export const edenTipOffset=frost=>frost?0:.068;
+
+function bladeBlank(frost){
+  return sculpt(sweep=>sweep(frost?16:26,[1,2,3,4,2,0,2,4,3,2],u=>{
+    const y=(u+1)*.5, taper=Math.sin(Math.PI*y)**.56;
+    const center=frost?0:.107*Math.sin(Math.PI*y)**1.34+.068*y*y;
+    const width=(frost?.184:.165)*taper*(1+.10*Math.cos(y*11));
+    const depth=.079*taper;
+    return [[1,0],[.70,.40],[.24,.69],[.065,.89],[-.62,.53],[-1,0],
+      [-.62,-.53],[.065,-.89],[.24,-.69],[.70,-.40]].map(([x,z])=>[center+width*x,y,depth*z]);
+  }));
+}
+
+const edenFlare=bladeBlank(false),edenFrost=bladeBlank(true);
+const lickingFlame=sculpt(sweep=>sweep(12,[1,2,3,1],u=>{
+  const y=(u+1)*.5, q=Math.sin(Math.PI*y)**1.38, x=.10+.18*q-.145*y*y;
+  return [[.053,0],[0,.048],[-.063,0],[0,-.046]].map(([dx,dz])=>[x+dx*q,y,.025*q+dz*q]);
+}));
+const iceFacet=sculpt(sweep=>sweep(6,[1,3,4,2],u=>{
+  const y=(u+1)*.5,q=1-Math.abs(u),x=.105+.104*y;
+  return [[.077,0],[0,.052],[-.045,0],[0,-.035]].map(([dx,dz])=>[x+dx*q,y,dz*q]);
+}));
+
+export function drawEdenBlade(g,width,tip,frost,phase){
+  const pal=frost?frostBlade:fireBlade;
+  g.push();
+  g.translate(0,.061,0);
+  g.scale(width,tip-.061,1);
+  draw(g,frost?edenFrost:edenFlare,pal);
+  const edging=()=>{
+    for(const side of [-1,1]){
+      g.push();
+      const flicker=frost?0:Math.sin(phase+side*1.27);
+      g.translate(side*.007,side>0?.35:.15,side*.019);
+      g.scale(side*(1+.054*flicker),(side>0?.59:.64)+.026*flicker,1);
+      draw(g,frost?iceFacet:lickingFlame,pal);
+      g.pop();
+    }
+  };
+  if(g.unink)g.unink(edging);else edging();
+  g.pop();
+}

@@ -6,7 +6,7 @@ const sword={
   '0:origin':[stat('range','검기 사거리',.85,'m'),stat('pierce','검기 관통',1,'회',3)],
   crosscut:[stat('radius','두 참격의 범위',.17,'m'),stat('power','둘째 참격 위력',.07,'%p')],
   'dawn-reprisal':[stat('range','왕복 참격 사거리',.66,'m'),stat('power','되돌아오는 참격 위력',.08,'%p'),stat('window','회피 후 되베기 기회',.30,'초')],
-  '1:origin':[stat('duration','화염검 지속',.45,'초'),stat('power','강화 베기 피해',.05,'%p')],
+  '1:origin':[stat('duration','화염검 지속',.45,'초'),stat('power','마무리 베기 피해 배율',.05,'%p')],
   'pilgrim-guard':[stat('ward','피해를 막는 시간',.16,'초')],
   'watchful-step':[stat('range','옆걸음 거리',.14,'m'),stat('window','회피 시간',.035,'초'),stat('power','반격 위력',.06,'%p')]
 };

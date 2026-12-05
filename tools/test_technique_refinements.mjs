@@ -75,11 +75,14 @@ test('fan refinement opens the side blades while keeping the center blade on tar
 test('a refined frost wave completes projectile contact without breaking combat',()=>{
   const {hero,fight,tick}=fightWithForm(1,'kindled-wave',2);
   hero.artTraining['second-frost']=1;
+  const target=fight.actors.find(actor=>actor!==hero);
+  target.z=7.8;
   assert(fight.useSkill(1));
   tick(25);
-  assert(fight.attackDown());
+  assert(fight.restoreAttackCharge({weapon:'sword',strike:3,progress:1}));
   fight.attackUp();
   tick(28);
   assert(fight.fx.some(effect=>effect.shot&&effect.variant==='kindled-wave'));
   tick(50);
+  assert(target.hp<900&&target.chill>0,'the following wave contacts and chills beyond the main sweep');
 });

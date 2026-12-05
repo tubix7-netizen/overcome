@@ -9,7 +9,7 @@ export const arts={
   sword:{
     names:['빛살 참격','에덴의 화염검'],
     icons:['M3 18 18 4l3-1-1 4L6 20m-2-7 6 6M3 8l7-5','M4 20 17 7l4-4-2 7L8 21m-2-7 5 5m-7 3 3-3M14 5l1-3m6 13 2-2'],
-    effects:['앞을 향해 초승달 모양의 검기를 날립니다. 수련하면 더 멀리 날아갑니다.','잠시 검에 불을 둘러 기본 공격과 모아치기를 강화합니다. 서리 각인을 새기면 얼음검으로 적을 냉각합니다.'],
+    effects:['앞을 향해 초승달 모양의 검기를 날립니다. 수련하면 더 멀리 날아갑니다.','검 길이와 타격 범위가 80% 늘어납니다. 기본 공격과 1·2단계 모아치기는 평타 피해의 72%로 처리합니다. 3단계는 빗맞아도 화염검을 소모해 넓은 화염베기를 냅니다. 서리 각인 시 얼음검과 서리베기로 바뀝니다.'],
   },
   greatsword:{
     names:['열화 단층','광야의 불기둥'], evolved:['철장의 균열','밤을 밝히는 불기둥'],
@@ -144,7 +144,7 @@ export const swordArtPierce=rank=>rank>=3?1:0;
 const decks={
   sword:[
     ['쌍월','검기 양옆으로 작은 초승달 두 개가 날아갑니다.'],
-    ['뜨거운 칼날','에덴의 화염검으로 강화한 베기의 위력이 높아집니다.'],
+    ['뜨거운 칼날','에덴의 화염검을 소모하는 3단계 마무리 베기의 위력이 높아집니다.'],
     ['잿빛 칼끝','검기가 적중한 자리에 불꽃이 솟습니다.'],
     ['서리 칼날','검에 냉기를 두릅니다. 베기에 맞은 적은 잠시 느려집니다.'],
     ['별의 칼집','검기를 날리면 조준한 자리에 별이 떨어집니다.']],
@@ -258,6 +258,10 @@ function runeForecast(run,seat,next){
     const chill=rank=>rank?shown(weapon==='sword'?rank*.4:1+rank*.35,'초'):'미적용';
     return forecast('second',weapon==='sword'?'얼음검 냉각 보너스':'발동 냉각 지속','frost',chill(prior),chill(next));
   }
+  if(weapon==='sword'&&seat===1){
+    const bonus=rank=>'+'+shown(rank*4.7,'%p');
+    return forecast('second','마무리 베기 피해 배율','fire',bonus(prior),bonus(next));
+  }
   if(slot===1){
     const bonus=rank=>'+'+shown(rank*(weapon==='greatsword'?.052:.08),'초');
     return forecast('second','각인 지속 보너스',weapon==='greatsword'?'shield':'tempo',bonus(prior),bonus(next));
@@ -291,7 +295,7 @@ function elementalForecast(run,slot,element,rank){
     const radius=utilityRadius(weapon,Math.min(4,trainingRank(run,'second')),run.evolved,second.fireRadius);
     return [weapon==='wand'?'장막 반경':'인장 반경','fire',shown(radius,'m')];
   }
-  const labels={sword:'검 강화 피해',greatsword:'보호막 지속',bow:'독수리의 날개 이동 속도',wand:'장막 피해 감소',scales:'인장 감속'};
+  const labels={sword:'마무리 베기 피해 배율',greatsword:'보호막 지속',bow:'독수리의 날개 이동 속도',wand:'장막 피해 감소',scales:'인장 감속'};
   const unit=weapon==='greatsword'?'초':'%p';
   const value=weapon==='greatsword'?second.fireEffect:second.fireEffect*100;
   return [labels[weapon],'fire','+'+shown(value,unit)];
@@ -362,7 +366,7 @@ export function weaponDeck(run,includeMastered=false){
       const before=switchLabel?elementNames[active.element]+' '+active.rank+'단계':
         active.rank?elementalForecast(run,slot,active.element,active.rank)[2]:'미습득';
       const original=slot&&selectedTechnique(run,slot)?.id==='origin';
-      const description=original&&element==='frost'&&run.weapon==='sword'?'얼음검으로 바꿔 베기에 맞은 적을 냉각합니다.':
+      const description=original&&element==='frost'&&run.weapon==='sword'?'얼음검으로 바뀌어 베기에 맞은 적을 냉각합니다. 3단계 모아치기는 얼음검을 소모해 서리베기를 냅니다.':
         original&&element==='light'&&run.weapon==='greatsword'?'광야의 불기둥이 더 오래 지속됩니다.':
         (slot?secondForms:firstForms)[element];
       cards.push({path:path+'-'+element,rank,maxRank:maxElementRank,name:elementCardName(run.weapon,run.evolved,slot,element,run),

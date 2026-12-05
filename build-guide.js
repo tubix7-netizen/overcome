@@ -6,9 +6,9 @@ import {techniqueTraining,techniqueTrainingEffects} from './technique-training.j
 // normal combat and do not grant an effect merely for following the guide.
 const routes={
   sword:[
-    {id:'flame-blade',name:'화염검 연타',focus:'빠른 근접 공격',family:'kindler',paths:['second','rune1','first'],
-      steps:[1,'기본 공격 3연타','모아치기'],
-      why:'화염검이 남아 있는 동안 베기를 이어가세요. 유틸기 수련은 화염검의 피해와 지속 시간을, 등불지기는 마나 회복을 올려 줍니다.'},
+    {id:'flame-blade',name:'화염검 마무리',focus:'긴 리치 · 한 번의 큰 베기',family:'kindler',paths:['second','rune1','focus'],
+      steps:[1,'긴 검으로 거리 유지','3단계 모아치기'],
+      why:'긴 평타로 적을 견제하다가 3단계로 놓아 화염검을 소모하세요. 유틸기 수련은 지속 시간과 마무리 위력을 늘려 줍니다.'},
     {id:'guard-counter',name:'모아치기 반격',focus:'보스가 빈틈을 보일 때',family:'warder',paths:['discipline-counter','focus','rune4'],
       steps:['공격 피하기','2단계 이상 모아치기',0],
       why:'틈새 읽기는 모아치기를 맞힌 뒤 쓰는 참격에 충격파를 더합니다. 깊은 호흡과 별의 칼집을 갖추면 최대 모아치기에 유성우가 따라옵니다.'},

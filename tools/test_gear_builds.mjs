@@ -200,7 +200,7 @@ for(const weapon of ['sword','greatsword','bow','wand','scales']){
     damage.push(500-target.hp);
     assert.equal(target.chill>0,form==='frost');
   }
-  assert(damage[1]>damage[0]&&damage[2]>damage[0]);
+  assert(damage[1]<damage[0]&&damage[2]<damage[0],'the long sword trades basic hit damage for reach');
 }
 {
   const {sim}=fight(build('bow','scout',0));

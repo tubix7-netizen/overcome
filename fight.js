@@ -153,6 +153,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   let attackRecovery=0;
   let heldRun=null,dashLeft=0,dashAngle=0,dashStrike=0,guard=.68,hitLeft=0,cinderAt=0;
   let deflectUntil=-1,wardImpactReady=0;
+  let ironFollowThrough=null,featherTrace=null;
   let armedLink=null,linkReady=0;
   let dashOrigin=null,riftReady=0,reprisalReady=0,reprisalQueued=false,reprisalBeat=null;
   let evadeUntil=-1,evadeRewardUntil=-1,evadeCooldown=-1;
@@ -619,24 +620,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     e.enraged=true;ring(e,2.35,RED,.54);
     effect('text',e.x,e.z,1,.75,RED,{text:e.phaseAnswered===undefined?'분노':stage===3?'최후의 반격':'두 번째 공세'});
   }
-  function damageHero(points,projectile=false,angle=hero.angle+Math.PI,force=2.1) {
+  function damageHero(points,projectile=false,angle=hero.angle+Math.PI,force=2.1,meleeSource=null) {
     if(dead||hero.hp<=0)return;
     if(guard>0){
       const stance=activeUtility('greatsword');
       if(time<=evadeUntil){rewardEvade(true);evadeUntil=-1}
-      else if(stance&&time>=wardImpactReady){
-        wardImpactReady=time+.16;
-        flourish('utilityBlock',hero,hero.mounted?1.65:1.26,FIRE,.32,{angle,mounted:hero.mounted});
-        cue('block',.58,hero,angle);
-        if(!projectile&&stance?.counter>0){
-          const reach=stance.counterReach??2.65;
-          const foe=enemies.find(e=>e.hp>0&&dist(hero,e)<=reach&&Math.abs(delta(facing(hero,e),angle+Math.PI))<1.12&&freeLine(hero,e));
-          if(foe){
-            const power=stance.counter;stance.counter=0;
-            sweepTechnique({x:hero.x,z:hero.z,angle:facing(hero,foe),radius:reach+.10,halfAngle:.90,amount:power,push:.62,color:FIRE,id:'iron-stance'});
-          }
-        }
-      }
+      else if(stance)blockWithGreatsword(stance,projectile,angle,meleeSource);
       return;
     }
     if(projectile&&(hero.faithShield||legendary('watch'))&&time>=shieldReady){shieldReady=time+(hero.faithShield?4:6);ring(hero,1.12,TEAL,.4);return}
@@ -676,6 +665,26 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     if(hero.hp===0){dead=true;hero.move=hero.charge=0;locked=false;onLose?.()}
     return true;
+  }
+  function blockWithGreatsword(stance,projectile,angle,meleeSource){
+    if(locked&&!hero.mounted&&stance.followThroughPower>0&&meleeSource&&!projectile){
+      const heading=dist(hero,meleeSource)>.15?facing(hero,meleeSource):angle+Math.PI;
+      if(Math.abs(delta(heading,hero.angle))<=Math.PI/3){
+        ironFollowThrough={until:time+1.8,amount:stance.followThroughPower};
+        stance.followThroughPower=0;
+        noteTechnique('철갑 후속 베기 · 공격 고유기',1.8);
+      }
+    }
+    if(time<wardImpactReady)return;
+    wardImpactReady=time+.16;
+    flourish('utilityBlock',hero,hero.mounted?1.65:1.26,FIRE,.32,{angle,mounted:hero.mounted});
+    cue('block',.58,hero,angle);
+    if(projectile||!(stance.counter>0))return;
+    const reach=stance.counterReach??2.65;
+    const foe=enemies.find(e=>e.hp>0&&dist(hero,e)<=reach&&Math.abs(delta(facing(hero,e),angle+Math.PI))<1.12&&freeLine(hero,e));
+    if(!foe)return;
+    const power=stance.counter;stance.counter=0;
+    sweepTechnique({x:hero.x,z:hero.z,angle:facing(hero,foe),radius:reach+.10,halfAngle:.90,amount:power,push:.62,color:FIRE,id:'iron-stance'});
   }
   function shoot(actor,angle,side,speed,damage,range,color,type='bolt',radius=.23,basePierce=0) {
     if(shots.length>=64){
@@ -734,11 +743,18 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(dashAttack)return 2.80;
     return heavy?1.76:Math.PI;
   }
+  function strikeReach(level,dashAttack,imbue){
+    return (bladeReach(hero.weapon,hero)+level*.44+(dashAttack?.48:0))*(imbue?.bladeReachScale??1);
+  }
   function beginStrike(level,strike,automatic=false){
     const bow=hero.weapon==='bow',heavy=hero.weapon==='greatsword',mage=hero.weapon==='scales',summoner=hero.weapon==='wand',mounted=hero.mounted;
     const dashAttack=time<dashStrike,melee=!bow&&!mage&&!summoner;
+    const swordUtility=hero.weapon==='sword'&&!mounted?activeUtility('sword'):null;
+    const imbue=swordUtility?.bladeReachScale?swordUtility:null;
+    const hitLevel=imbue&&level<3?0:level;
     const inputHeading=Math.hypot(dx,dz)>.26?Math.atan2(dx,dz):null;
-    const range=bow||mage||mounted&&summoner?17:summoner&&level>=2?9.3+level:5.6;
+    const range=bow||mage||mounted&&summoner?17:summoner&&level>=2?9.3+level:
+      imbue?Math.max(5.6,strikeReach(hitLevel,dashAttack,imbue)+.35):5.6;
     const foe=nearestFoe(inputHeading,range);
     hero.angle=foe?facing(hero,foe):inputHeading??hero.angle;
     // Keep the slot reserved at press even if a held charge outlasts the combo window.
@@ -763,14 +779,14 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     hero.combo=combo;hero.strikeCharge=level;hero.strikeDash=dashAttack;hero.skillPose=0;
     hero.attackFinisher=finisher;
     hero.bladeGuardFrom=hero.bladeGuard===combo?hero.bladeGuardWeight:0;
-    hero.bladeProgress=0;hero.bladeSweep=melee&&!mounted?groundBladeSweep(heavy,level,dashAttack):0;
+    hero.bladeProgress=0;hero.bladeSweep=melee&&!mounted?groundBladeSweep(heavy,hitLevel,dashAttack):0;
     hero.bladeDirection=combo===2?-1:1;hero.bladeAngle=hero.angle;
     dashStrike=0;
     beginMotion(wind,duration,ready,()=>{
       // Mobility can leave a strike animation, while its commitment stays active.
       attackRecovery=Math.max(time+recovery,attackMotion.ready);
       if(mounted)resolveMountedStrike(level,foe,dashAttack);
-      else resolveStrike(level,foe,dashAttack,timing?.bladeDuration);
+      else resolveStrike(hitLevel,foe,dashAttack,timing?.bladeDuration,imbue);
     });
     if(foe&&melee&&!mounted&&dist(hero,foe)<=4&&freeLine(hero,foe,.35))
       attackMotion.approach={distance:clamp(dist(hero,foe)-(heavy?2.9:2.3),0,1.65),progress:0,
@@ -782,18 +798,20 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if((hero.weapon==='bow'||hero.weapon==='scales')&&paired('scout'))shot.pierce=(shot.pierce||0)+1;
     return shot;
   }
-  function resolveStrike(level,foe,dashAttack,finisherDuration) {
+  function resolveStrike(level,foe,dashAttack,finisherDuration,imbue) {
     const bow=hero.weapon==='bow', heavy=hero.weapon==='greatsword';
     const mage=hero.weapon==='scales',summoner=hero.weapon==='wand';
     const work=hero.modifications||[];
     const weaponDamage=heavy?24:bow?12:summoner?15:mage?14:16;
     // Build damage at the charge release so its projectiles and splash inherit it once.
     const chargePower=scriptureChargePower(level);
-    const amount=(weaponDamage+(+hero.attackBonus||0))*(hero.damageMultiplier||1)*(hero.evolved?1.38:1)*ridingDamage()*
+    const imbueFinale=!!imbue&&level===3;
+    const imbuePower=imbueFinale?imbue.finisherPower:imbue?.basicPower??1;
+    const amount=(weaponDamage+(+hero.attackBonus||0))*(hero.damageMultiplier||1)*(hero.evolved?1.38:1)*ridingDamage()*imbuePower*
       strikeScale[level]*chargePower*(level>=2?1+.20*trainingRank(hero,'focus'):1)*(!level&&combo===(mage?4:3)?1.28:1)*(dashAttack?1.36*(item('trumpet')?1.4:1):1)*(level===3&&hero.move<.05&&item('plumb')?1.2:1);
     const angle=hero.angle;
     const weight=clamp((heavy?.62:.35)+level*.15+(dashAttack?.17:0)+(!level&&combo>2?.11:0),0,1);
-    const finisher=Boolean(finisherDuration);
+    const finisher=Boolean(finisherDuration)||imbueFinale;
     cue(level>=2&&!bow&&!mage&&!summoner?'slash':'swing',weight,hero,angle,finisher?'finisher':mage||summoner?'cast':undefined);
     if(mage){
       const count=(combo===4?3:1)+(level===3||dashAttack?2:0);
@@ -827,16 +845,22 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(level>=2)arrow.chargePierceFalloff=.74;
       if(dashAttack)for(const off of [-.16,.16])rangedShot(angle+off,15,amount*.60,12,GOLD,'arrow');
     }else{
-      const reach=bladeReach(hero.weapon,hero)+level*.44+(dashAttack ? .48 :0);
+      const reach=strikeReach(level,dashAttack,imbue);
       if(!foe||dist(hero,foe)>.98)impulse(hero,angle,1.18+weight*2.26);
-      const duration=finisherDuration??(.22+weight*.09),utility=activeUtility('sword');
-      const imbue=utility?.damage?utility:null;
+      const duration=finisherDuration??(.22+weight*.09);
       const blade=arcStrike(hero,reach,duration,imbue?.color||(hero.evolved?TEAL:GOLD),{
-        weight,sweep:hero.bladeSweep,direction:hero.bladeDirection,blade:true,contactStart:time,sweepId:nextSweep++,finisher
+        weight,charge:level,sweep:hero.bladeSweep,direction:hero.bladeDirection,blade:true,contactStart:time,sweepId:nextSweep++,finisher,
+        imbueElement:imbue?imbue.frost?'frost':'fire':null,bladeReachScale:imbue?.bladeReachScale,imbueFinale
       });
       attackMotion.blade=blade;
       hero.bladeAngle=blade.angle;
-      activeBlade={blade,previous:0,amount,imbue,poiseBonus:heavy&&level>=2?level*3:0,hit:new Set()};
+      activeBlade={blade,previous:0,amount,imbue,poiseBonus:heavy&&level>=2?level*3:0,hit:new Set(),
+        crossReady:imbueFinale&&imbue.variant==='kindled-cross'};
+      if(imbueFinale){
+        if(hero.utility===imbue)hero.utility=null;
+        if(imbue.variant==='kindled-wave')queueKindledBlades(activeBlade);
+        noteTechnique(imbue.frost?'서리베기':'화염베기',1.1);
+      }
       strikeContacts();
     }
     if(work.includes('fork')&&(bow||mage||summoner)&&level){
@@ -920,33 +944,35 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const push=e.boss ? .17+level*.058 : strong ? .245+blade.weight*.51 : .10+blade.weight*.22;
       const infused=imbue&&!e.ward;
       if(infused&&imbue.frost)chillEnemy(e,imbue.chill);
-      const amount=swing.amount*(1.2-Math.min(.22,dist(blade,e)*.06))*(infused?1+imbue.damage:1);
-      const health=e.hp,angle=facing(blade,e);
+      const amount=swing.amount*(1.2-Math.min(.22,dist(blade,e)*.06));
+      const health=e.hp-(e.heldDamage||0),angle=facing(blade,e);
       damageEnemy(e,amount,angle,push,true,'weapon',level>0,{
-        level,dash,poiseBonus:swing.poiseBonus,blade,impactElement:infused?(imbue.frost?'frost':'fire'):null
+        level,dash,poiseBonus:swing.poiseBonus,blade,impactElement:infused?blade.imbueElement:null,
+        element:blade.imbueFinale&&!imbue.frost?'fire':null
       });
-      if(infused&&e.hp<health){
+      if(infused&&e.hp-(e.heldDamage||0)<health){
         flourish('utilityContact',e,level?.91:.61,imbue.color,.31,{kind:'sword',frost:imbue.frost,angle});
-        releaseKindledForm(imbue,blade,e,amount);
+        if(swing.crossReady){swing.crossReady=false;queueKindledBlades(swing,e)}
+        if(!imbue.frost&&!blade.imbueFinale)mechanics.expose('fire',e,.65,'hero',Math.min(1.8,.7+amount*.014));
       }
-      if(infused&&!imbue.frost)mechanics.expose('fire',e,.65,'hero',Math.min(1.8,.7+amount*.014));
     }
   }
-  function releaseKindledForm(imbue,blade,enemy,amount){
-    if(!imbue.formReady||imbue.until<=time||imbue.variant==='kindled-cross'&&!blade.charge)return;
-    imbue.formReady=false;
-    const element=imbue.frost?'frost':'fire',refinement=imbue.refinement||0;
-    if(imbue.variant==='kindled-wave'){
-      formCrescent({from:blade,angle:blade.angle,range:4.7+.8*refinement,radius:.40,pierce:1+refinement,amount:amount*.54,color:imbue.color,
-        variant:imbue.variant,element,chillOnHit:imbue.frost?imbue.chill:0});
+  function queueKindledBlades({imbue,blade,amount,hit},enemy){
+    // Allow the long sword to make contact first. All paths share its hit set.
+    const at=blade.contactStart+blade.duration;
+    const {refinement,variant,color}=imbue;
+    const flags={variant,color,element:blade.imbueElement,chillOnHit:imbue.frost?imbue.chill:0,exclusiveHits:hit};
+    if(!enemy){
+      delayed.push({at,formCrescent:{...flags,from:blade,angle:blade.angle,range:6.8+.8*refinement,
+        radius:.40,pierce:1+refinement,amount:amount*.54}});
       return;
     }
     for(const side of [-1,1]){
       const approach=blade.angle+side*Math.PI*.5;
       const from=techniqueStep(enemy,approach,1.42+.4*refinement,.14);
       if(dist(from,enemy)<.36||!freeLine(from,enemy,.11))continue;
-      formCrescent({from,angle:approach+Math.PI,range:3.25+.9*refinement,radius:.34,pierce:1,amount:amount*.35,color:imbue.color,
-        variant:imbue.variant,element,chillOnHit:imbue.frost?imbue.chill:0});
+      delayed.push({at,formCrescent:{...flags,from,angle:approach+Math.PI,range:3.25+.9*refinement,
+        radius:.34,pierce:1,amount:amount*.35}});
     }
   }
   function stepAttack(){
@@ -1472,7 +1498,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }
       case 'iron-stance': {
         const ward=short(.82)+(mastery.ward??0);
-        Object.assign(utility,{until:time+ward,counter:amount*(.96+fire*.20+(mastery.power??0)),
+        const counter=amount*(.96+fire*.20+(mastery.power??0));
+        ironFollowThrough=null;
+        Object.assign(utility,{until:time+ward,counter,followThroughPower:counter*.43,
           counterReach:2.65+(mastery.range??0),color:FIRE});
         protect(ward);
         break;
@@ -1486,7 +1514,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         Object.assign(utility,to,{color:advance?FIRE:TEAL,until:time+short(advance?.58:.20)+(advance?(mastery.ward??0):0)});
         effect('trail',from.x,from.z,.42,.30,utility.color,{side:'hero',angle:flow,toX:to.x,toZ:to.z});
         protect(utility.until-time);
-        if(!advance)frost(from,effectRadius(1.55),1+rank*.38);
+        if(!advance){
+          frost(from,effectRadius(1.55),1+rank*.38);
+          featherTrace=dist(from,to)>.65?{...from,until:time+2.2,firstShot:nextShot}:null;
+          if(featherTrace)noteTechnique('깃털 후퇴 · 서릿자리를 향해 사격',2.2);
+        }
         break;
       }
       case 'watchful-step': {
@@ -1652,9 +1684,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     else switch(w){
       case 'sword':
         utility.frost=!!(frozen||!fire&&rune(3));
-        utility.damage=.25+.045*rank+.035*rune(1)+form.fireEffect+.12*inscription+(mastery.power??0);
-        if(variant){utility.damage*=.62;utility.formReady=true}
-        utility.until+=mastery.duration??0;
+        utility.bladeReachScale=1.80;
+        utility.basicPower=.72;
+        utility.finisherPower=1.80+.045*rank+.035*rune(1)+form.fireEffect+.12*inscription+(mastery.power??0);
+        utility.until+=.75+(mastery.duration??0);
         utility.chill=1+rank*.35+rune(3)*.4+form.bladeChill+(awakened(3,'patience')?1.5:0);
         utility.color=utility.frost?'#a2e8ff':'#ff9860';
         break;
@@ -2069,6 +2102,14 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       standard.color,null,undefined,{variant:standard.variant});
     noteTechnique('깃발 충격',.88);
   }
+  function releaseIronFollowThrough(){
+    if(!ironFollowThrough||ironFollowThrough.until<=time)return;
+    const {amount}=ironFollowThrough;
+    ironFollowThrough=null;
+    delayed.push({at:time+.12,cut:{x:hero.x,z:hero.z,angle:hero.angle,radius:3.4,halfAngle:.57,
+      amount,push:.52,poiseBonus:10,color:'#ffd2a0',id:'iron-stance',variant:'iron-follow-through'}});
+    noteTechnique('철갑 후속 베기',.85);
+  }
   function recallStandardTargets(standard){
     const reach=standard.refinement===2?1.62:1.24;
     let remaining=standard.refinement+1;
@@ -2149,7 +2190,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const evolved=hero.evolved, center=target?.hp>0?target:hero;
     const color={sword:GOLD,bow:TEAL,greatsword:FIRE,scales:VIOLET,wand:TEAL}[w]||GOLD;
     resolveDisciplineAttack(center,amount,color);
-    if(w==='greatsword')strikeGatheringStandard(amount);
+    if(w==='greatsword'){
+      strikeGatheringStandard(amount);
+      releaseIronFollowThrough();
+    }
     if(hero.aspect==='split'){
       const shape=w==='bow'?'arrow':w==='sword'?'crescent':'bolt';
       for(const off of [-.32,.32])shoot(hero,a+off,'hero',12,amount*.46,11,color,shape,.34);
@@ -2613,7 +2657,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         }
         const distance=dist(p,hero);
         if(distance>=(p.innerRadius||0)&&distance<=p.radius&&(p.halfAngle===Math.PI||Math.abs(delta(facing(p,hero),p.angle))<=p.halfAngle)
-          &&freeLine(p,hero)&&damageHero(e.damage,false,facing(p,hero),3.5))cast.clean=false;
+          &&freeLine(p,hero)&&damageHero(e.damage,false,facing(p,hero),3.5,beat.kind==='swing'?p:null))cast.clean=false;
       }
     }
     if(beat.kind!=='bolt'&&!e.rushTime)finishBossBeat(e);
@@ -2631,7 +2675,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(inside&&!motion.contact){
       motion.contact=true;
       const crossed=guard>0&&time<=evadeUntil;
-      if(damageHero(e.damage,false,facing(frame,hero),3.0))cast.clean=false;
+      if(damageHero(e.damage,false,facing(frame,hero),3.0,beat.kind==='turningBlade'?frame:null))cast.clean=false;
       if(crossed&&skillReady[1]>time){
         skillReady[1]=Math.max(time,skillReady[1]-1.5);
         effect('text',hero.x,hero.z,1,.65,TEAL,{text:'돌파 · 유틸기 회복'});
@@ -2660,7 +2704,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(!cast.rushHit&&along>=Math.max(0,before-front)&&along<=Math.min(p.range,next+front)
       &&Math.abs(dx*sz-dz*sx)<=p.radius&&freeLine(head,hero)){
       cast.rushHit=true;
-      if(damageHero(e.damage,false,p.angle,5.7))cast.clean=false;
+      if(damageHero(e.damage,false,p.angle,5.7,head))cast.clean=false;
     }
     cast.travel=next;e.rushTime=(p.range-next)/11.5;e.move=1;e.dash=1;
     if(!e.rushTime)finishBossBeat(e);
@@ -2766,7 +2810,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const sweep=e.profile?.sweep||Math.PI;
       arcStrike(e,e.swingReach,.35,e.profile?.color||RED,{weight:.58,angle:e.aim,sweep:sweep*2});
       if(dist(e,hero)<=e.swingReach&&Math.abs(delta(facing(e,hero),e.aim))<=sweep&&freeLine(e,hero))
-        damageHero(e.damage,false,facing(e,hero),2.65);
+        damageHero(e.damage,false,facing(e,hero),2.65,e);
     }
     e.recover=e.recovery;
   }
@@ -2821,7 +2865,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const moved=shift(e,Math.sin(e.aim)*speed*step,Math.cos(e.aim)*speed*step,e.radius);
       e.rushTime=moved?e.rushTime-step:0;e.dash=e.rushTime/(e.profile?.rushTime||.32);e.move=1;
       if(!e.rushHit&&dist(hero,e)<1.07){
-        if(damageHero(e.damage,false,e.aim,5.7)&&e.profile?.chill)hero.chill=1.5;
+        if(damageHero(e.damage,false,e.aim,5.7,e)&&e.profile?.chill)hero.chill=1.5;
         e.rushHit=true;
       }
       return;
@@ -2938,6 +2982,17 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     flourish('shock',field,.93,field.color,.42,{toX:point.x,toZ:point.z,technique:field.technique});
     noteTechnique('저울의 장 · 물에 전류 방출',1.35);
   }
+  function passFeatherTrace(arrow){
+    if(!featherTrace||time>=featherTrace.until||hero.mounted||arrow.weapon!=='bow'||arrow.type!=='arrow'||
+      arrow.fragment||arrow.deflected||arrow.id<featherTrace.firstShot||dist(arrow,featherTrace)>.80||!freeLine(arrow,featherTrace,.08))return;
+    const trace=featherTrace;
+    featherTrace=null;
+    arrow.pierce=(arrow.pierce||0)+1;
+    arrow.chillOnHit=1;
+    arrow.color='#a9edff';
+    flourish('utilityContact',trace,.60,arrow.color,.24,{kind:'bow',angle:arrow.angle});
+    noteTechnique('깃털 후퇴 · 냉각과 관통',1.1);
+  }
   function stepShots(dt){
     const branches=[];
     for(let i=shots.length-1;i>=0;i--){
@@ -2950,6 +3005,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }
       if(!p.lane&&p.travel>=p.range){shots.splice(i,1);continue}
       if(p.side==='hero'){
+        if(featherTrace)passFeatherTrace(p);
         const e=enemies.find(e=>e.hp>0&&!p.hitIds?.has(e.id)&&!p.exclusiveHits?.has(e.id)&&
           dist(e,p)<(e.hurtRadius??e.radius)+p.radius&&freeLine(p,e));
         if(!e)continue;
@@ -3079,6 +3135,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }
     }
     if(hero.utility?.until<=time)hero.utility=null;
+    if(featherTrace?.until<=time)featherTrace=null;
     room.updateProps?.(dt);
     if(dashLeft>0&&dashLeft<=dt){if(legendary('brazier'))zone(hero,2.2,25,.45,FIRE,'fire');if(trainingRank(hero,'still'))frost(hero,2.3,1,{trail:'frostDash'})}
     if(dashCharges<dashCapacity() && time>=dashRecharge){dashCharges++;dashRecharge=time+dashRechargeTime()}

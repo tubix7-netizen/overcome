@@ -72,11 +72,10 @@ for(const [selected,shots] of [['kindled-wave',1],['kindled-cross',2]]){
   const {hero,fight,cast,foes,tick}=fixture([[1,selected]]);
   Object.assign(foes[0],{z:1.45});
   cast(1);tick(25);
-  if(selected==='kindled-cross'){
-    fight.attackDown();fight.attackUp();tick(26);
-    assert.equal(hero.utility.formReady,true);
-    assert(fight.restoreAttackCharge({weapon:'sword',strike:3,progress:.71}));
-  }else fight.attackDown();
+  fight.attackDown();fight.attackUp();tick(26);
+  assert(hero.utility?.bladeReachScale);
+  assert(!fight.fx.some(f=>f.shot&&f.variant===selected));
+  assert(fight.restoreAttackCharge({weapon:'sword',strike:3,progress:1}));
   fight.attackUp();
   let emitted;
   for(let i=0;i<52&&!emitted;i++){
@@ -85,7 +84,7 @@ for(const [selected,shots] of [['kindled-wave',1],['kindled-cross',2]]){
     if(matches.length)emitted=matches;
   }
   assert.equal(emitted?.length,shots);
-  assert.equal(hero.utility.formReady,false);
+  assert.equal(hero.utility,null);
 }
 
 const game=newGame(),{run}=game;

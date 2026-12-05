@@ -11,10 +11,10 @@ const profiles={
       refinement:{name:'짧은 메아리',description:'강화 단계마다 두 번째 검기가 0.06초 빨리 나오고 적을 한 명 더 관통합니다.'}}
   ],
   'sword:1:origin':[
-    {id:'kindled-wave',name:'불꽃 내보내기',description:'강화 피해가 줄고, 시전 뒤 기본 공격이나 모아치기의 첫 명중에 검기를 날립니다. 서리 각인을 새겼다면 냉각합니다.',
-      refinement:{name:'꿰뚫는 불씨',description:'강화 단계마다 첫 명중의 검기가 0.8m 더 멀리 날아가고 적을 한 명 더 관통합니다.'}},
-    {id:'kindled-cross',name:'교차하는 불씨',description:'강화 피해가 줄고, 시전 후 첫 모아치기를 맞히면 적의 양옆에서 검기 둘이 교차합니다. 서리 각인을 새겼다면 냉각합니다.',
-      refinement:{name:'벌어지는 교차',description:'강화 단계마다 두 검기의 시작점이 맞힌 적에게서 양쪽으로 0.4m 멀어집니다. 각 검기는 0.9m 더 날아갑니다.'}}
+    {id:'kindled-wave',name:'불꽃 내보내기',description:'화염검을 소모한 3단계 베기 뒤 정면으로 검기 한 줄이 더 나갑니다. 앞선 베기에 닿지 않은 적을 노립니다. 서리 각인 시 적을 냉각합니다.',
+      refinement:{name:'꿰뚫는 불씨',description:'강화 단계마다 뒤따르는 검기가 0.8m 더 멀리 날아가고 적을 한 명 더 관통합니다.'}},
+    {id:'kindled-cross',name:'교차하는 불씨',description:'화염검을 소모한 3단계 베기의 첫 적중 지점에서 검기 두 줄이 양옆으로 교차합니다. 앞선 베기에 맞은 적은 지나갑니다. 서리 각인 시 적을 냉각합니다.',
+      refinement:{name:'벌어지는 교차',description:'강화 단계마다 두 검기의 시작점이 첫 적중 지점에서 양쪽으로 0.4m 멀어집니다. 각 검기는 0.9m 더 날아갑니다.'}}
   ],
   crosscut:[
     {id:'reverse-cross',name:'앞뒤 교차',description:'앞을 먼저 베고 반대편을 이어서 벱니다. 둘러싼 적을 한 번에 상대하기 좋습니다.',

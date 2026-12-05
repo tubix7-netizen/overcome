@@ -24,6 +24,8 @@ const DAWN = ['#1d2b4a', '#3f6fb5', '#8ec5ff', '#d6ecff', '#ffffff'];
 const DREAD = ['#14060c', '#5a1426', '#e0304a', '#ff8a6a', '#ffd9c4'];
 const WAND = ['#173a32', '#357955', '#62d58f', '#b7f0b7', '#f6ffdf'];
 const SPIRIT = ['#263539', '#618787', '#a5e2d6', '#e3fff2', '#fff7d6'];
+const EDEN_FIRE = ['#472420', '#a9472d', '#ff9b46', '#ffca78', '#fff2be'];
+const EDEN_FROST = ['#234250', '#3f89a3', '#78d8ef', '#bef4ff', '#f2fdff'];
 const weaponLight = {sword:GOLD, greatsword:FIRE, bow:CYAN, scales:VIOLET, wand:WAND};
 const heldTier=charge=>charge>=1?3:charge>=.72/1.12?2:charge>=.32/1.12?1:0;
 const chainDelay=link=>Math.min(.25,link*.042);
@@ -35,7 +37,7 @@ const isFire = f => /^#ff9/i.test(f.color || '') || /^#ff[89a]/i.test(f.color ||
 
 const memory = new WeakMap();
 const trails = new Map();
-let bladePose = null;
+let bladePose = null, edenPose = null;
 const hero$ = {tier:0, stage:null, aegis:false, pose:0, anchor:{x:0, y:1, z:0, strength:16}};
 let last = null, flash = [0, 0, 0, 0];
 let budget = 1, impacts = 0;
@@ -43,18 +45,21 @@ let budget = 1, impacts = 0;
 export function screenFlash() { return flash; }
 // A new room starts with no lingering sparks, trails or flash.
 export function resetFx() {
-  clearParticles(); trails.clear(); bladePose=null; last = null; flash = [0, 0, 0, 0];
+  clearParticles(); trails.clear(); bladePose=null; edenPose=null; last = null; flash = [0, 0, 0, 0];
   hero$.tier = 0; hero$.stage = null; hero$.aegis = false; hero$.pose = 0;
 }
 function primaryBlade(f){
   return f.side==='hero'&&f.blade&&!f.skill&&(f.weapon==='sword'||f.weapon==='greatsword');
 }
 
-export function captureBladePose(g,hero,guardY,tipY,tipZ){
-  if(last===null||hero.attackStage!=='strike')return;
-  const guard=g.worldPoint(0,guardY,0),tip=g.worldPoint(0,tipY,tipZ);
+export function captureBladePose(g,hero,guardY,tipY,tipZ,tipX=0){
+  const striking=hero.attackStage==='strike',imbue=hero.weapon==='sword'&&hero.utility?.kind==='sword'&&hero.utility.bladeReachScale;
+  if(last===null||!(striking||imbue))return;
+  const guard=g.worldPoint(0,guardY,0),tip=g.worldPoint(tipX,tipY,tipZ);
   const axis=tip.map((v,i)=>v-guard[i]);
-  bladePose={guard,axis,length:Math.hypot(...axis),time:last};
+  const pose={guard,axis,length:Math.hypot(...axis),time:last};
+  if(striking)bladePose=pose;
+  if(imbue)edenPose=pose;
 }
 function flashScreen(hex, amount) {
   const c = hexColor(hex), a = Math.min(.32, amount);
@@ -625,7 +630,7 @@ function drawFoes(sb, actors, t, inView) {
 export function stepFx(fx, time, hero, actors = [], quality = 1) {
   budget = quality; impacts = 0;
   if (last === null || time < last - 1e-6 || time - last > 2) {
-    clearParticles(); trails.clear(); bladePose=null; last = time;
+    clearParticles(); trails.clear(); bladePose=null; edenPose=null; last = time;
     hero$.tier = 0; hero$.stage = null; hero$.aegis = false; hero$.pose = 0;
   }
   const dt = Math.min(.1, Math.max(0, time - last)); last = time;
@@ -668,17 +673,22 @@ function slashPoint(f, q, u, radius, dy = 0) {
 }
 function swordRibbon(sb,f,pal){
   const q=strokeShape(f),force=q.charge/3;
+  const frost=f.imbueElement==='frost';
+  const infusion=f.imbueElement==='fire'?EDEN_FIRE:frost?EDEN_FROST:null;
+  const edenFinale=Boolean(infusion&&f.imbueFinale);
+  if(infusion)pal=infusion;
   const finisher=f.finisher===true;
+  const edge=pal[(edenFinale?frost:finisher)?4:3];
   const head=f.contactInstant?1:q.head;
   const fade=(1-clamp((q.p-.36)/(finisher?.44:.61)))**(force>.3?1.26:1.65);
   if(fade<.016||!(f.radius>0)||!(q.sweep>0))return;
   const heavy=f.weapon==='greatsword';
-  const layered=q.charge>=2||q.sweep>=5.75;
+  const layered=q.charge>=2||q.sweep>=5.75||edenFinale;
   const steps=Math.max(5,Math.ceil(q.sweep*head/(budget<.75?.245:.188)));
   const heading=f.angle||0,entry=heading-q.direction*q.sweep*.5;
   const modelScale=f.modelScale||1;
   const h=(f.mounted?1.91:.81)*modelScale;
-  const width=(heavy?.69:.51)+force*.52+(f.dash?.14:0)+(finisher?.22:0);
+  const width=(heavy?.69:.51)+force*.52+(f.dash?.14:0)+(finisher?.22:0)+(edenFinale?.17:0);
   const outer=[],inner=[],hot=[],body=[],hem=[],pleat=[],gloss=[];
   for(let i=0;i<=steps;i++){
     const u=i/steps,path=head*u,a=entry+q.direction*q.sweep*path;
@@ -697,18 +707,28 @@ function swordRibbon(sb,f,pal){
     inner.push(point(f.x,rise-slope,f.z,f.radius-w,a));
     const strike=finisher?.12+.20*taper*clamp((path-.36)/.32)*(1-clamp((q.p-.33)/.30)):0;
     const brightness=fade*(.86+.19*force+.10*Number(heavy)+strike)*(.30+.70*taper);
-    hot.push(lit(finisher?pal[4]:pal[3],brightness));
+    hot.push(lit(edge,brightness));
     body.push(lit(pal[2],brightness*(layered?.76:.84)));
     if(layered){
       // A single raised fold turns through the inside of the same crescent.
       const fold=.49+.13*twist;
-      hem.push(point(f.x,rise-slope*.42+.10*taper,f.z,f.radius-w*fold,a));
+      const tooth=edenFinale?(frost?1-Math.abs(2*((path*8)%1)-1):.5+.5*Math.sin(path*TAU*5-q.p*8)):0;
+      hem.push(point(f.x,rise-slope*.42+(.10+(edenFinale?.39*tooth:0))*taper,f.z,f.radius-w*fold,a));
       pleat.push(point(f.x,rise-slope*.80,f.z,f.radius-w*(fold+.27),a));
-      gloss.push(lit(pal[2],fade*taper*(.27+.08*twist)));
+      gloss.push(lit(pal[edenFinale?3:2],fade*taper*(.27+.08*twist+(edenFinale?.30*tooth:0))));
     }
   }
   sb.band(outer,inner,hot,'slash',body);
   if(layered)sb.band(hem,pleat,gloss,'trail');
+  if(edenFinale){
+    const energy=fade*clamp(q.p*8)*.79;
+    for(let i=1;i<=4;i++){
+      const at=Math.round(steps*i/5),a=entry+q.direction*q.sweep*head*at/steps;
+      const crest=hem[at],height=.25+.14*(i%2);
+      sb.billboard(crest[0],crest[1]+height*.61,crest[2],frost?.36:.52,
+        frost?'shard':'flame',lit(pal[2+i%2],energy),.34*Math.sin(a),frost?1.31:1.71);
+    }
+  }
   // This glint is attached to the physical weapon at release and disappears
   // before the longer energy sweep has finished.
   if(bladePose?.time===last&&q.p<.16){
@@ -1170,6 +1190,22 @@ function drawChargeGlyph(sb,hero,charge){
   }
 }
 
+function drawHeldEden(sb,hero,t){
+  const art=hero.utility;
+  if(edenPose?.time!==last||!(art?.bladeReachScale&&art.until>last))return;
+  const {guard,axis,length}=edenPose,pal=art.frost?EDEN_FROST:EDEN_FIRE;
+  const wave=hero.reducedMotion?0:t;
+  const at=(u,dy=0)=>[guard[0]+axis[0]*u,guard[1]+axis[1]*u+dy,guard[2]+axis[2]*u];
+  sb.axial(...at(.52),...axis,length*.46,.066,'trail',lit(pal[4],.66),lit(pal[2],.22));
+  sb.axial(...at(.60),...axis,length*.39,.16,'trail',lit(pal[2],.32),lit(pal[1],.08));
+  for(let i=0;i<2;i++){
+    const age=(wave*(art.frost?.86:1.48)+i*.47)%1;
+    const p=at(.35+.61*age,.06+.24*age);
+    const strength=.56*Math.sin(age*Math.PI)**.65;
+    sb.billboard(...p,.17+.08*age,art.frost?'shard':'mote',lit(pal[3],strength),art.frost?.23+i*.69:0);
+  }
+}
+
 function drawHero(sb, hero, t, actors) {
   const c = clamp(hero.charge);
   const growth = clamp(((hero.skillTier || 1) - 1)/2);
@@ -1191,6 +1227,7 @@ function drawHero(sb, hero, t, actors) {
     sb.decal(hero.x, .165, hero.z, 2.6, 'rune', lit(fire ? FIRE[2] : GOLD[2], .38), -t*1.6);
   }
   drawUtility(sb,hero,actors,t,last);
+  if(hero.hp>0)drawHeldEden(sb,hero,t);
   if (hero.potionWardUntil > last) sb.decal(hero.x, .179, hero.z, 1.92, 'halo', lit('#a7c2ff', .46), -t*1.1);
 }
 

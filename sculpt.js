@@ -5,6 +5,7 @@ import {pilgrimBlade,pilgrimBladeBevel,pilgrimBootUpper,pilgrimBootSole,pilgrimS
 import {pilgrimHeads,courierFringe,scholarFringe,scholarBraid,guardianVisorField,guardianPlateField} from './visual-meshes.js';
 import {drawWorkshopHead,drawWorkshopOutfit,hasWorkshopHead,workshopSkin} from './wao-character-runtime.js';
 import {armorAppearanceFamily as armorKind} from './gear-appearance.js';
+import {drawEdenBlade,edenTipOffset} from './blade-model.js';
 // Closed, smooth-shaded surfaces for the common combat actors. The loft rings
 // follow anatomical landmarks so the geometry can deform between joint poses.
 const tau = Math.PI * 2;
@@ -869,7 +870,6 @@ const finger=loft([[-.058,.014,.019],[-.032,.023,.026],[.020,.021,.021],[.048,.0
 
 const bladeTints={rare:['#b8c8d2','#eef6fa'],epic:['#8fa6f0','#e4eaff'],
   legend:['#e3bc72','#fff2c8'],set:['#f0ece0','#ffffff']};
-const imbueTints={fire:['#ff9b56','#fff3ad'],frost:['#9cdeff','#edffff']};
 const weaponMakers={
   sword:brandSeals.flint,greatsword:brandSeals.kiln,bow:familySeals.scout,wand:brandSeals.hail,
   scales:gearRelief([[[-.77,.45],[.77,.45]],[[0,.67],[0,-.73]],
@@ -1008,11 +1008,21 @@ function weapon(g,p,a,pose) {
   }else node(g,[0,.051,0],()=>draw(g,guard,p.gold,0,0,0,1,heavy?1.62:1,1,'metal'),0,.12,Math.PI*.55);
   const length=(heavy?1.86:1.38)+grade*.045;
   const width=w*(heavy?1.06:.83)*(swordWidths[family]||1)*(1+grade*.10);
-  a.captureBlade?.(g,a,.061,length*(named?.962:.942),piece?.unique==='lampblade'?.155:0);
-  const imbue=a.utility?.kind==='sword'&&imbueTints[a.utility.frost?'frost':'fire'];
-  const tint=imbue||(piece?.trophy==='sin'?[metal,bright]:bladeTints[piece?.rar]);
-  if(named)drawNamedBlade(g,piece.unique,width,length,imbue?.[0]||metal,imbue?.[1]||bright,badge);
+  const activeEden=a.utility?.kind==='sword'&&a.utility.bladeReachScale?a.utility:null;
+  const imbue=a.weapon==='sword'&&(a.edenBlade??activeEden);
+  const tip=length*(named?.962:.942);
+  if(imbue){
+    const imbuedTip=.061+(tip-.061)*(imbue.bladeReachScale??1);
+    a.captureBlade?.(g,a,.061,imbuedTip,0,edenTipOffset(imbue.frost)*width);
+    drawEdenBlade(g,width,imbuedTip,imbue.frost,a.reducedMotion?0:(a.phase||0)*tau);
+  }
+  else if(named){
+    a.captureBlade?.(g,a,.061,tip,piece.unique==='lampblade'?.155:0);
+    drawNamedBlade(g,piece.unique,width,length,metal,bright,badge);
+  }
   else{
+    a.captureBlade?.(g,a,.061,tip,0);
+    const tint=piece?.trophy==='sin'?[metal,bright]:bladeTints[piece?.rar];
     draw(g,pilgrimBlade,tint?.[0]||(evolved?'#b78960':'#708a9b'),0,0,0,width,length,1.23,'metal');
     draw(g,pilgrimBladeBevel,tint?.[1]||edge,0,0,0,width,length,1.23,'metal');
   }
@@ -1022,22 +1032,6 @@ function weapon(g,p,a,pose) {
     if(level===2)draw(g,wandGem,bright,0,.222,.04,.44,.52,.4,'metal');
   }
   weaponMarks(g,p,piece,a.weapon,.252*length,.041,heavy?.043:.031);
-  if(imbue){
-    const glint=()=>{
-      g.beam(.12*width,.15*length,.032,.045*width,.93*length,.022,.025,imbue[1]);
-      for(const side of [-1,1]){
-        const drift=Math.sin((a.phase||0)*Math.PI*2)*.037;
-        g.tri([-.064*width,.13*length,0,
-          (side*.183+drift)*width,.47*length,.052, .026*width,.90*length,0],imbue[0]);
-        g.tri([.018*width,.37*length,.027,
-          side*.127*width,.71*length,.076,.045*width,1.075*length,.011],imbue[1]);
-        if(a.utility.frost){
-          g.tri([0,.50*length,0,side*.21*width,.61*length,.048,side*.10*width,.68*length,0],imbue[1]);
-        }
-      }
-    };
-    if(g.unink)g.unink(glint);else glint();
-  }
   draw(g,bevel,p.dark,0,.046,0,.046,.32,.049,'metal');
   draw(g,clasp,badge||(evolved?'#f9eaab':p.goldLight),0,.052,.052,.36+grade*.13,.43+grade*.09,.40,'metal');
 }
