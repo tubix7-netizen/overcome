@@ -58,27 +58,42 @@ for(const [weapon,id,type] of [
   }
 }
 
-for(const [weapon,id,applied] of [
+for(const [weapon,id,applied,{contact,onset}={}] of [
   ['sword','pilgrim-guard',hero=>hero.aegisUntil>0&&hero.chill===0],
-  ['greatsword','iron-stance',hero=>hero.utility.counter>0&&hero.aegisUntil>0],
-  ['greatsword','stone-step',hero=>hero.z>2&&hero.aegisUntil>0],
+  ['sword','watchful-step',hero=>Math.abs(hero.x)>1.9&&hero.utility.reply>0,{contact:1.05,onset:'immediate'}],
+  ['greatsword','iron-stance',hero=>hero.utility.counter>0&&hero.aegisUntil>0,{contact:2.04,onset:'immediate'}],
+  ['greatsword','stone-step',hero=>hero.z>2&&hero.aegisUntil>0,{contact:3.15,onset:'immediate'}],
   ['greatsword','anchor',(hero,_,target)=>hero.utility.defense>0&&target.chill>0],
+  ['greatsword','gathering-standard',hero=>hero.utility.standardReady,{contact:2.04,onset:'immediate'}],
   ['bow','feather-step',hero=>hero.z< -2],
   ['bow','snare',hero=>hero.utility.slow>.5],
   ['bow','hunter-mark',(hero,_,target)=>hero.utility.target===target&&hero.utility.mark>0],
+  ['bow','trail-mark',(hero,_,target)=>hero.utility.trailMark?.target===target],
   ['scales','grounding',hero=>hero.utility.projectileDefense>0&&!hero.utility.defense],
-  ['scales','condenser',(_,sim)=>sim.fx.some(fx=>fx.type==='water'&&fx.persistent)],
+  ['scales','condenser',(_,sim)=>sim.fx.some(fx=>fx.type==='water'&&fx.persistent),{contact:2.04,onset:'delayed'}],
   ['scales','repulse',hero=>hero.utility.slow>0],
+  ['scales','weighing-field',hero=>hero.utility.slow>0&&!hero.utility.conducted],
   ['wand','attendant',hero=>hero.utility.defense>0&&hero.chill===0],
-  ['wand','relay',(hero,_,target)=>hero.utility.focus===target],
-  ['wand','spirit-haste',hero=>hero.utility.haste>.9]
+  ['wand','relay',(hero,_,target)=>hero.utility.focus===target,{contact:2.04,onset:'delayed'}],
+  ['wand','spirit-haste',hero=>hero.utility.haste>.9],
+  ['wand','spirit-lantern',hero=>hero.utility.familiarPower>1,{contact:2.04}]
 ]){
-  const {hero,sim,actors,cast}=fight(weapon,[null,id],{stats:{chill:3}});
+  const {hero,sim,actors,hits,cast}=fight(weapon,[null,id],{points:[[0,contact??2.04]],stats:{chill:3}});
   cast(1);
   assert.equal(hero.utility.technique,id);
   assert(applied(hero,sim,actors[0]),`${id} applies its specialized utility`);
-  assert.equal(actors[0].hp,800,'utility does not grant free opening damage');
-  assert.equal(hero.hp,200,'utility selection never generates free healing');
+  if(onset==='immediate')assert(actors[0].hp<800,`${id} hits within its opening strike`);
+  if(onset==='delayed')assert.equal(actors[0].hp,800,`${id} waits for its placed effect`);
+  step(sim,42);
+  assert.equal(actors[0].hp<800,contact!==undefined,`${id} damages only with an authored contact effect`);
+  assert.equal(hits.some(hit=>hit.who==='enemy'&&hit.kind==='skill'),contact!==undefined,id);
+  assert(actors.slice(1).every(actor=>actor.hp===800),`${id} leaves distant enemies intact`);
+  assert.equal(hero.hp,200,`${id} selection never generates free healing`);
+  if(contact!==undefined){
+    const missed=fight(weapon,[null,id],{points:[[0,16]]});
+    missed.cast(1);step(missed.sim,68);
+    assert(missed.actors.every(actor=>actor.hp===800),`${id} cannot damage an enemy outside its reach`);
+  }
 }
 
 {
@@ -89,6 +104,11 @@ for(const [weapon,id,applied] of [
   const movement=fight('greatsword',[null,'stone-step'],{room,points:[[0,2.5]]});
   movement.cast(1);
   assert(movement.hero.z>0&&movement.hero.z<1.15,'the forward utility stops before a wall');
+  assert.equal(movement.actors[0].hp,800,'the forward utility cannot strike through a wall');
+  const condenser=fight('scales',[null,'condenser'],{room,points:[[0,2.04]]});
+  condenser.cast(1);step(condenser.sim,35);
+  assert(condenser.hero.utility.z<1.15);
+  assert.equal(condenser.actors[0].hp,800,'the placed surge cannot damage through a wall');
 }
 
 {
@@ -107,4 +127,4 @@ for(const [weapon,id,applied] of [
   assert(!sim.fx.some(fx=>fx.technique==='wheel-cleave'),'mounted arts keep their authored form');
 }
 
-console.log('Learned attack and utility variants, costs, cooldown continuity, wall collision, temporary fields and mounted arts passed.');
+console.log('Learned variants, utility contact and misses, costs, cooldown continuity, wall collision, temporary fields and mounted arts passed.');

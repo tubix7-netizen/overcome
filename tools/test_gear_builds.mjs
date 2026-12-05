@@ -165,28 +165,27 @@ for(const weapon of ['sword','bow','wand','scales']){
   assert(!sim.useSkill(0));
   tick(sim,20);const prior=sim.hud().skillCooldowns[0];
   Object.assign(near,{x:hero.x,z:hero.z+1.75,vx:0,vz:0});
-  assert(sim.useSkill(1));tick(sim,8);
+  assert(sim.useSkill(1));tick(sim,6);
   close(sim.hud().skillCooldowns[1],skillCooldownSeconds(hero,1));
-  close(prior-sim.hud().skillCooldowns[0]-8/60,gearStats(b).skillRefund);
+  close(prior-sim.hud().skillCooldowns[0]-6/60,gearStats(b).skillRefund);
   assert(sim.fx.some(f=>f.type==='frost'));assert(near.chill>0);assert(!(far.chill>0));
   if(weapon==='wand')assert(sim.actors.some(a=>a.ally));
   const base=fight(build(weapon,'cantor',0));
   assert(base.sim.useSkill(1));tick(base.sim,9);assert(!base.sim.fx.some(f=>f.type==='frost'));
 }
 
-// The second art changes the battlefield or how the pilgrim acts. No starter
-// utility deals damage on cast, even with an enemy inside its visible radius.
+// Starter utility effects must last for a meaningful window and expire.
 for(const weapon of ['sword','greatsword','bow','wand','scales']){
   const {sim,hero}=fight(build(weapon,'watchman',0),'normal');
   const [target]=targets(sim,hero,[1.8]);
   assert(sim.useSkill(1));tick(sim,35);
-  assert.equal(target.hp,500,weapon+' utility cast');
+  if(weapon==='sword'||weapon==='bow')assert.equal(target.hp,500,weapon+' utility cast');
   assert.equal(hero.utility.kind,weapon);
   assert(sim.hud().utilityTime>0);
   if(weapon==='greatsword')assert(hero.aegisUntil>sim.elapsed);
   if(weapon==='wand')assert(hero.utility.defense>0&&hero.utility.radius>0);
   if(weapon==='scales')assert(hero.utility.slow>0&&Math.hypot(hero.utility.x-target.x,hero.utility.z-target.z)<.1);
-  tick(sim,weapon==='sword'?600:300);
+  tick(sim,660);
   assert.equal(sim.hud().utilityTime,0,weapon+' utility expires');
 }
 {
@@ -200,7 +199,7 @@ for(const weapon of ['sword','greatsword','bow','wand','scales']){
     damage.push(500-target.hp);
     assert.equal(target.chill>0,form==='frost');
   }
-  assert(damage[1]<damage[0]&&damage[2]<damage[0],'the long sword trades basic hit damage for reach');
+  assert(damage[1]>=damage[0]&&damage[2]>=damage[0],'the long sword extends reach without reducing a basic hit');
 }
 {
   const {sim}=fight(build('bow','scout',0));

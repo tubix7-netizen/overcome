@@ -1065,9 +1065,9 @@ function drawSpiritMark(sb,f,t,p){
     return;
   }
   if(f.variant==='echo-answer'){
-    const answering=f.remaining===1;
-    sb.billboard(f.x,y,f.z,answering?.36:.27,answering?'chev':'wisp',lit('#eaf9a9',(answering?1.06:.70)*fade));
-    if(answering)sb.billboard(f.x,y+.19,f.z,.11,'spark4',lit('#fff4b5',.82*fade));
+    const answering=f.remaining===1,remaining=clamp(f.replyRatio??1);
+    sb.billboard(f.x,y,f.z,answering?.36:.27,answering?'chev':'wisp',lit('#eaf9a9',(answering?.76+.30*remaining:.70)*fade));
+    if(answering)sb.billboard(f.x,y+.19,f.z,.065+.060*remaining,'spark4',lit('#fff4b5',(.58+.24*remaining)*fade));
     return;
   }
   sb.billboard(f.x,y,f.z,.46,'wisp',lit(WAND[4],1.03*fade),0,1.04);

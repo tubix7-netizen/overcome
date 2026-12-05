@@ -65,10 +65,10 @@ for(const selected of ['retreating-step','crossing-reply']){
   cast(1);
   assert(selected==='retreating-step'?hero.z<-1.8:hero.z>.65);
   tick(8);assert(sim.fx.some(f=>f.text==='완벽 회피'));
-  const counter=sim.fx.find(f=>f.variant===selected&&(f.type==='slash'||f.shot));
+  const counter=sim.fx.filter(f=>f.variant===selected&&(f.type==='slash'||f.shot)).at(-1);
   assert(counter);
   if(selected==='retreating-step')assert(counter.shot&&counter.radius<.33);
-  else assert.equal(counter.sweep,2.36);
+  else assert.equal(counter.sweep,2.56);
   tick(22);assert(foes[0].hp<800,'the form counter inflicts real damage');
 }
 
@@ -85,7 +85,7 @@ for(const selected of ['running-fault','split-fault']){
   }else{
     assert.equal(marks.length,2);
     assert(marks[0].x<0&&marks[1].x>0);
-    assert(marks.every(f=>f.strikeAt===.39));
+    assert(marks.every(f=>f.strikeAt===.31));
   }
   tick(40);
   assert.equal(hits.filter(h=>h.who==='enemy').length,1,'overlapping impact sites cannot multi-hit a target');

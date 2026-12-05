@@ -9,6 +9,7 @@ const horseArts={
   wand:{name:horseNames.wand+'의 강림',color:'#a5f4c8',skills:['재앙의 행렬','청황의 수호'],descriptions:['앞길에 터지는 영의 봉인 셋을 놓고 공격령을 부릅니다.','보호막을 두르고 호위령 둘을 불러 장막 안에서 지원을 받습니다.']}
 };
 const baseCosts={sword:[24,18],greatsword:[27,22],bow:[24,16],scales:[26,20],wand:[26,21]};
+const groundUtilityCosts={sword:15,greatsword:17,bow:13,scales:16,wand:17};
 const elements={light:'빛',frost:'서리',fire:'불'};
 const attackEffects={light:'관통하는 빛살을 추가합니다.',frost:'표적 근처의 적을 냉각합니다.',fire:'표적 근처에 지연 폭발을 일으킵니다.'};
 const utilityEffects={light:'지속 시간이 늘어납니다.',frost:'베기 또는 발동 범위 안의 적을 냉각합니다.',fire:'무기 고유의 보조 효과가 더 강해집니다.'};
@@ -30,11 +31,12 @@ export const chargeName=(weapon,level,mounted=false)=>mounted?'기마 모아치�
 export const chargeDescription=weapon=>chargeStyles[weapon]?.description||null;
 
 export function skillCost(actor,slot,technique=selectedTechnique(actor,slot)){
-  const base=(baseCosts[actor.weapon]||baseCosts.sword)[slot];
+  const riding=actor.mounted&&horseLoadout(actor.weapon);
+  const utility=slot===1&&!riding;
+  const base=utility?groundUtilityCosts[actor.weapon]??groundUtilityCosts.sword:(baseCosts[actor.weapon]||baseCosts.sword)[slot];
   const training=Math.min(4,trainingRank(actor,slot===0?'first':'second'));
   const script=Math.min(3,trainingRank(actor,'discipline-script'));
-  const riding=actor.mounted&&horseLoadout(actor.weapon);
-  return Math.max(12,base+(riding?-5:technique?.manaDelta||0)-script-Math.floor(training/2));
+  return Math.max(utility?9:12,base+(riding?(slot===1?-6:-5):technique?.manaDelta||0)-script-Math.floor(training/2));
 }
 
 export function combatLoadout(actor){

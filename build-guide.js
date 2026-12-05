@@ -15,7 +15,7 @@ const routes={
       why:'틈새 읽기는 모아치기를 맞힌 뒤 쓰는 참격에 충격파를 더합니다. 깊은 호흡과 별의 칼집을 갖추면 최대 모아치기에 유성우가 따라옵니다.'},
     {id:'dawn-counter',name:'새벽 되받기',focus:'회피 직후 반격',pair:true,family:'wayfarer',paths:['discipline-counter','tempo','first'],
       steps:[1,'공격 피하기',0],trigger:'옆걸음으로 공격을 피한 직후 쓰면 참격이 돌아오며 한 번 더 벱니다.',
-      why:'파수의 옆걸음으로 공격을 피하면 가까운 적에게 자동 반격합니다.'}
+      why:'파수의 옆걸음으로 움직이며 가까운 적을 베고, 회피에 성공하면 한 번 더 벱니다. 순례자의 방패로 실제 공격을 막아도 되베기를 준비할 수 있습니다.'}
   ],
   greatsword:[
     {id:'pillar-guard',name:'불기둥 반격',focus:'막아내고 큰 한 방',family:'watchman',paths:['rune1','discipline-counter','focus'],
@@ -25,8 +25,8 @@ const routes={
       steps:['적을 직선에 모으기',0,'다가오는 적 모아치기'],
       why:'균열은 앞쪽에서 먼 쪽으로 차례로 터집니다. 측면 균열과 불티 파편을 함께 익히면 단층에 교차 포화가 붙습니다.'},
     {id:'standard-quake',name:'깃발 균열',focus:'모아 놓고 강타',pair:true,family:'warder',paths:['first','tempo','focus'],
-      steps:[1,'적 둘 모으기',0],trigger:'깃발 가까이 적 둘 이상 모인 뒤 강타하면 깃발에서도 충격이 일어납니다.',
-      why:'깃발은 일반 적을 끌어당깁니다. 균열 강타는 앞쪽의 지정 지점을 때립니다.'}
+      steps:[1,'적 둘 또는 보스 겨냥',0],trigger:'깃발 가까이 일반 적 둘이나 보스가 있을 때 공격 고유기를 쓰면 깃발에서 추가 충격이 일어납니다.',
+      why:'깃발을 꽂는 순간 가까운 적을 때리고 일반 적을 끌어당깁니다. 균열 강타는 앞쪽의 지정 지점을 때립니다.'}
   ],
   bow:[
     {id:'piercing-volley',name:'관통 사격',focus:'한 줄로 들어오는 적',family:'scout',paths:['rune0','rune1','first'],
@@ -34,10 +34,10 @@ const routes={
       why:'실바늘 관통과 척후병 두 부위를 갖추면 같은 줄의 다음 적까지 맞힐 수 있습니다. 적이 흩어지면 부채꼴로 쏘세요.'},
     {id:'mobile-bow',name:'기동 사격',focus:'거리를 열고 자리 바꾸기',family:'wayfarer',paths:['discipline-flow','second','tempo'],
       steps:[1,'화살을 먼저 모으기','대시 직후 적에게 쏘기'],
-      why:'날개가 대시 한 칸을 채우고 조준 중에도 속도를 유지합니다. 대시 직후 적 쪽으로 쏘아 맞히면 바람걸음이 다음 공격 고유기를 강화합니다.'},
+      why:'날개가 대시 한 칸을 채우고 조준 중에도 속도를 유지합니다. 첫 화살에 관통이 붙으며 대시 후 모아쏘면 옆에서 화살이 더 나갑니다.'},
     {id:'crosswind-mark',name:'표식 교차 사격',focus:'옆으로 돌며 조준',pair:true,family:'scout',paths:['first','second','discipline-flow'],
-      steps:[1,'옆으로 대시',0],trigger:run=>`표식 후 옆으로 ${Number((1.6+(techniqueTrainingEffects(run,1,'trail-mark').lateral||0)).toFixed(2))}m 이상 이동해 맞히면 관통이 늘고 대시 1칸이 찹니다.`,
-      why:'양쪽 화살이 만나는 거리에선 일반 적을 붙잡습니다.'}
+      steps:[1,'옆으로 대시',0],trigger:run=>`표식한 적에 대한 첫 직접 타격은 관통합니다. 옆으로 ${Number(Math.max(.36,1.18+(techniqueTrainingEffects(run,1,'trail-mark').lateral||0)).toFixed(2))}m 이상 이동해 맞히면 대시 1칸이 찹니다.`,
+      why:'양쪽 화살이 만나는 거리에선 일반 적을 붙잡습니다. 표식을 걸 적이 없으면 유틸기의 마나와 재사용 시간을 쓰지 않습니다.'}
   ],
   scales:[
     {id:'frost-chain',name:'서리 제어',focus:'적을 늦추고 냉각을 터뜨리기',family:'cantor',paths:['rune3','rune1','second'],
@@ -53,7 +53,7 @@ const routes={
   wand:[
     {id:'sheltered-spirits',name:'장막 소환',focus:'한 자리를 지키며 호위',family:'cantor',paths:['rune1','second','tempo'],
       steps:[1,0,'기본 공격으로 마나 회복'],
-      why:'장막 안에서 영이 더 빨리 공격하고 오래 머뭅니다. 영의 메아리와 속행을 익혀 장막과 소환의 빈 시간을 줄이세요.'},
+      why:'장막을 펼치면 바로 보호받고 안에 있는 영은 더 빠르게 공격합니다. 영이 없다면 유틸기의 소환부터 이어갈 수 있습니다.'},
     {id:'ember-spirits',name:'불씨 소환',focus:'이동하면서 지속 화력',family:'kindler',paths:['rune0','rune2','first'],
       steps:['폭발 마력탄으로 영 소환','대시로 거리 벌리기',0],
       why:'2단계 이상 모으면 마력탄이 처음 맞힌 곳에서 터지고 영 둘을 부릅니다. 영의 불씨와 쌍등불을 함께 익히면 영의 부름에 교차 포화가 붙습니다.'},

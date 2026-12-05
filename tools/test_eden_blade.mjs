@@ -97,7 +97,8 @@ assert(approx(ordinary.blade.radius,2.5));
 assert(approx(empowered.blade.radius,3.30),'Eden extends the actual sword sweep by 32%');
 assert.equal(empowered.blade.imbueElement,'fire');
 assert(!empowered.blade.imbueFinale);
-assert(Math.abs(empowered.contact.damage-ordinary.contact.damage*.72)<=1,'An active basic hit is weaker than the same ordinary attack');
+assert(Math.abs(empowered.contact.damage-ordinary.contact.damage*1.06)<=1,'An active basic hit gains damage along with its increased reach');
+assert(empowered.near.scorchedUntil>empowered.fight.elapsed,'The fire blade applies its element on direct basic contact');
 assert(approx(renderedRadius(empowered.blade),empowered.blade.radius),
   'The visible blade ribbon and contact sector reach the same world distance');
 
@@ -186,7 +187,7 @@ assert.equal(empoweredCharge.blade.imbueElement,'fire');
 assert(approx(empoweredCharge.blade.radius,5.0424));
 assert(approx(renderedRadius(empoweredCharge.blade),empoweredCharge.blade.radius));
 assert(empoweredCharge.contact?.kind==='weapon'&&empoweredCharge.contact.charged);
-assert(Math.abs(empoweredCharge.contact.damage-ordinaryCharge.contact.damage*1.80)<=2,
+assert(Math.abs(empoweredCharge.contact.damage-ordinaryCharge.contact.damage*1.96)<=2,
   'The full-charge fire cut is substantially stronger than the same unbuffed charge');
 
 {

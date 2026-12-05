@@ -44,10 +44,11 @@ const isEcho=f=>f.technique==='dawn-reprisal'&&f.returning;
     windLeft:.21,windDuration:.30,aim:Math.PI,projectiles:[],recover:4,speed:0});
   cast(1);
   assert(hero.x<-1.3,'sidesteps toward the side with clearance');
-  assert.equal(foes[0].hp,800);
+  const afterStep=foes[0].hp;
+  assert(afterStep<800,'the sidestep hits nearby threats on arrival');
   tick(8);
   assert.equal(hero.hp,200,'the positioned enemy actually releases during the evade');
-  assert(foes[0].hp<800,'the successful sidestep retaliates before any attack art');
+  assert(foes[0].hp<afterStep,'the successful sidestep adds a separate retaliation');
   assert(sim.fx.some(f=>f.technique==='watchful-step'&&f.type==='slash'));
   assert(sim.fx.some(f=>f.text==='완벽 회피'));
   cast(0);
@@ -77,14 +78,44 @@ const isEcho=f=>f.technique==='dawn-reprisal'&&f.returning;
 }
 
 {
+  const stateAtContact=block=>{
+    const {hero,sim,foes,move,tick,cast}=fixture('sword',{first:'dawn-reprisal',second:'pilgrim-guard'});
+    tick(28);
+    move(0,0,1.8,{anchor:!block,profile:null,pattern:'swing',swingReach:3.5,
+      windLeft:block?.30:0,windDuration:.44,aim:Math.PI,projectiles:[],recover:4,speed:0});
+    cast(1);
+    const mana=hero.mana;
+    tick(17);
+    assert.equal(hero.hp,200);
+    if(block){
+      assert(hero.mana>=mana+7,'a real block restores mana');
+      assert.match(sim.hud().linkHint,/방패 응전/);
+    }
+    const fullHP=foes[0].hp;
+    cast(0);
+    for(let t=0;t<30&&foes[0].hp===fullHP;t++)tick(1);
+    const initialDamage=fullHP-foes[0].hp;
+    assert(initialDamage>0);
+    let returned=false;
+    for(let t=0;t<45;t++){
+      tick(1);
+      returned||=sim.fx.some(isEcho);
+    }
+    assert.equal(returned,block,'a real block alone arms the return wave');
+    return initialDamage;
+  };
+  assert(stateAtContact(true)>stateAtContact(false),'the attack art is stronger after a real block');
+}
+
+{
   const {sim,foes,move,tick,cast}=fixture('greatsword',{first:'fault-hammer'});
-  move(0,0,3.94);move(1,0,.84);
+  move(0,0,3.94);move(1,3.6,2.8);
   cast(0);
   const fault=sim.fx.find(f=>f.technique==='fault-hammer');
   assert(fault?.fissure&&fault.z>3.4);
-  tick(20);assert.equal(foes[0].hp,800,'the raised impact site remains a warning until the delay');
-  tick(8);assert(foes[0].hp<800);
-  assert.equal(foes[1].hp,800,'the fault rewards spacing outside point-blank range');
+  tick(16);assert.equal(foes[0].hp,800,'the raised impact site remains a warning until the delay');
+  tick(6);assert(foes[0].hp<800);
+  assert.equal(foes[1].hp,800,'the fault still rewards deliberate positioning');
 }
 
 {
@@ -97,7 +128,8 @@ const isEcho=f=>f.technique==='dawn-reprisal'&&f.returning;
   tick(30);
   assert(distance(foes[1],flag)<initialSpread-.65,'an ordinary foe is pulled far enough to form a cluster');
   assert.equal(foes[2].x,-2.4,'the separating wall stops the pull');
-  assert.equal(foes[0].hp+foes[1].hp+foes[2].hp,2400,'grouping foes does not do free damage');
+  assert(foes[0].hp<800,'a target within the planting impact takes immediate damage');
+  assert.equal(foes[1].hp+foes[2].hp,1600,'pull range does not extend the planting impact');
   cast(0);
   assert(sim.fx.some(f=>f.technique==='gathering-standard'&&f.type==='eruption'),'a different attack complements the flag');
   assert.equal(flag.standardReady,false,'one placed flag grants one follow-up');

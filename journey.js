@@ -16,6 +16,7 @@ import {normalizeTechniques} from './techniques.js';
 import {normalizeTechniqueForms} from './technique-forms.js';
 import {normalizeTechniqueTraining} from './technique-training.js';
 import {normalizeWaterworksTurns,turnWaterworks,waterworksProgress,waterworksReward} from './waterworks.js';
+import {grantBlessingChestKeys,grantCombatChestKeys,normalizeChestKeys,refundChurchChestKeys,renewChestKeyMilestones} from './chest-keys.js';
 export { PROMISES };
 
 const hpGifts = {second_life:12,fruit:10,crown:15,white_robe:12,pillar:18,new_person:15};
@@ -120,6 +121,7 @@ export function newGame() {
   const state = {version: 2, difficulty:'normal', unlockedDifficulty:'hard', talents: 0, upgradeLevel: 0, promises: [], scriptureChapters: []};
   state.run = freshRun(state);
   applyStartingGrowth(state);
+  normalizeChestKeys(state);
   return state;
 }
 
@@ -359,6 +361,7 @@ export function startChurch(state, church, random = Math.random, scriptureLoadou
 export function abandonChurch(state){
   const run=state.run;
   if(!run.map||!run.entryLoadout)return false;
+  refundChurchChestKeys(state);
   state.run={...run.entryLoadout,mounted:false,celestialSaddle:ownsSaddle(run.entryLoadout),lastChurchSeed:run.map.seed,church:null,map:null,phase:'hub',visitingVillage:false};
   setScriptureLoadout(state);
   return true;
@@ -503,6 +506,7 @@ export function clearRoom(state, remainingHp, outcome) {
     awardScriptureMilestones(state);
   }
   recordHuntClear(state,room);
+  grantCombatChestKeys(state,room);
   if (['elite', 'mid', 'boss'].includes(room.kind)) run.wings = true;
   run.phase = room.kind === 'boss' ? 'reward' : 'map';
   return true;
@@ -532,7 +536,10 @@ export function claimPromise(state, id) {
   const area = run.church;
   const isChurch = CHURCH_IDS.includes(area);
   const firstClear=isChurch&&!run.clearedChurches.includes(area);
-  if(firstClear)state.letters=(state.letters||0)+1;
+  if(firstClear){
+    state.letters=(state.letters||0)+1;
+    grantBlessingChestKeys(state,area);
+  }
   if(area==='inner'&&state.pilgrim&&!state.pilgrim.written){state.pilgrim.written=true;run.nameRevealPending=true;}
   if(firstClear)run.clearedChurches.push(area);
   if(!isChurch)run.clearedFinals.push(area);
@@ -619,6 +626,7 @@ export function runRecord(run,outcome=run.phase){
 export function newRun(state) {
   if (!['complete', 'defeat'].includes(state.run.phase)) return false;
   state.runRecords=[runRecord(state.run),...(Array.isArray(state.runRecords)?state.runRecords:[])].slice(0,6);
+  if(state.run.phase==='complete')renewChestKeyMilestones(state);
   state.run = freshRun(state);
   applyStartingGrowth(state);
   return true;
@@ -762,6 +770,7 @@ export function normalizeState(raw) {
     run.entryLoadout.pilgrimBuild=old.entryLoadout?.pilgrimBuild;
     applyBuildHealth(run.entryLoadout,state.pilgrim?.gender);
   }
+  normalizeChestKeys(state);
   awardScriptureMilestones(state);
   const prophecies=normalizeProphecies(raw.prophecies,normalizeState);
   if(prophecies.length)state.prophecies=prophecies;

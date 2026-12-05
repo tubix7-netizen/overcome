@@ -6,9 +6,9 @@ export const meleeForms = {
       refinement:{name:'새벽을 버티는 칼',description:['둘째 검기가 나갈 때 시전 자리 0.9m 안이면 검기 폭이 넓어지고 한 명을 더 관통합니다.','제자리 둘째 검기가 더 넓어지고 한 명을 더 관통합니다.'],behaviorIcon:'pierce'}}
   ],
   'watchful-step': [
-    {id:'retreating-step',name:'물러선 반격',description:'적을 향한 채 뒤로 물러납니다. 공격을 피하면 가늘고 긴 검기를 날려 멀어진 적에게 반격합니다.',
+    {id:'retreating-step',name:'물러선 반격',description:'뒤로 물러나며 적에게 긴 검기를 날립니다. 공격을 피했다면 추가 검기로 반격합니다.',
       refinement:{name:'멀어진 틈새',description:['회피 후 2.7m 이상 떨어진 적을 겨누는 반격 검기가 한 명을 더 관통합니다.','먼 적을 겨누는 반격이 두 명을 관통하고 사거리가 더 길어집니다.'],behaviorIcon:'pierce'}},
-    {id:'crossing-reply',name:'사선 파고들기',description:'적의 옆을 향해 비스듬히 전진합니다. 공격을 피하면 가까운 적들을 넓게 베어 반격합니다.',
+    {id:'crossing-reply',name:'사선 파고들기',description:'적의 옆을 향해 비스듬히 파고들며 가까운 적을 벱니다. 공격을 피했다면 한 번 더 넓게 벱니다.',
       refinement:{name:'뒤를 여는 사선',description:['회피 반격으로 적 둘에게 실제 피해를 주면 잠시 뒤 등 뒤를 한 번 더 벱니다.','뒤쪽 참격의 범위와 위력이 늘어납니다.'],behaviorIcon:'split'}}
   ],
   'fault-hammer': [

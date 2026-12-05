@@ -531,6 +531,7 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
 }
 .chest-label::after{content:"";position:absolute;inset:-4px -13px calc(-1 * clamp(30px,9cqh,56px))}
 .chest-label:disabled{pointer-events:none;opacity:.75}
+.chest-label[data-chest-kind="gold"]{color:#fff0af;border-color:#f3cc65;background:#42281aeb}
 #sceneFade{position:absolute;inset:0;background:#0c1720;opacity:0;pointer-events:none;z-index:7}
 #game.cinematic::after{content:"";position:absolute;inset:0;border-block:4cqh solid #070c13;box-shadow:inset 0 0 18cqmin #070c1344;pointer-events:none;z-index:2}
 #bag,#pause,#mapMini{pointer-events:auto;touch-action:none}
@@ -1169,24 +1170,50 @@ html,body{touch-action:manipulation}
 .chest-render-fallback{display:grid;place-content:center;justify-items:center;gap:5px;color:#f4ce8c}
 .chest-render-fallback .reward-icon{width:clamp(46px,13cqh,78px)}
 .chest-contents{
-  min-width:0;min-height:0;max-height:clamp(140px,53cqh,340px);overflow:auto;scrollbar-width:thin;
+  min-width:0;display:flex;flex-direction:column;gap:5px;
   padding:clamp(7px,2cqw,17px);border:1px solid #96785792;border-radius:4px;
   background:radial-gradient(ellipse at 95% -40%,#96734c56,transparent 76%),linear-gradient(120deg,#28282b,#191e25);
 }
-.chest-contents-title{margin:0 0 6px;padding-bottom:5px;border-bottom:1px solid #c1996758;color:#edcb98;font:700 clamp(13px,4.6cqh,22px)/1.2 var(--serif)}
-#panelBody .chest-description{margin:0;font-size:clamp(11px,3.3cqh,15px);color:#d9ceba;word-break:keep-all}
+.chest-layout[data-chest-kind="gold"] :is(.chest-chamber,.chest-render-fallback,.chest-contents){border-color:#cca25e}
+.chest-layout[data-chest-kind="gold"] .chest-contents{background:radial-gradient(ellipse at 95% -35%,#995e3582,transparent 73%),linear-gradient(120deg,#332820,#201e24)}
+.chest-contents-title{margin:0;padding-bottom:4px;border-bottom:1px solid #c1996758;color:#edcb98;font:700 clamp(13px,4.6cqh,22px)/1.2 var(--serif)}
+.chest-wallet{display:flex;flex-wrap:wrap;column-gap:9px;row-gap:4px;align-items:center;color:#e8d6b8;font-size:clamp(10px,3.1cqh,14px)}
+.chest-wallet-key{display:flex;align-items:center;gap:3px;white-space:nowrap;line-height:1.2}
+.chest-wallet-key strong{font-variant-numeric:tabular-nums;color:#fff1c8}
+.chest-wallet-key .chest-key-icon,.chest-requirement .chest-key-icon{width:13px;height:13px;flex:none}
+.chest-key-icon{color:#e9b889}
+.chest-key-icon[data-key="shining"]{color:#ffe397;filter:drop-shadow(0 0 2px #fbc55f80)}
+.chest-requirement{display:flex;align-items:center;flex-wrap:wrap;gap:3px;padding:4px 0;border-block:1px solid #d9a76348;color:#ffdf9f;font-size:clamp(11px,3.35cqh,16px);line-height:1.15}
+.chest-requirement[data-affordable="false"]{color:#ffb39c}
+#panelBody .chest-package{display:grid;gap:3px;margin:0;padding:0;list-style:none;color:#e2d5c3;font-size:clamp(11px,3.3cqh,15px);line-height:1.18;word-break:keep-all}
+.chest-package li::before{content:"◆";margin-right:5px;color:#ba9c6f;font-size:.63em;vertical-align:.15em}
 #panelBody .chest-reward-list{display:grid;gap:4px;margin:0;padding:0;list-style:none}
-.chest-reward{
-  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px;padding:3px 4px;
-  border-bottom:1px solid #a18a683e;line-height:1.25;font-size:clamp(11px,3.35cqh,16px)
+.chest-reward{list-style:none}
+.chest-reward-entry{
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:5px;width:100%;padding:2px 3px;
+  border:1px solid transparent;border-bottom-color:#a18a683e;text-align:left;line-height:1.2;font-size:clamp(11px,3.35cqh,16px)
 }
+.chest-reward-entry[aria-pressed="true"]{border-color:#be985b;background:#5b473c6e}
+.chest-reward-copy{min-width:0;word-break:keep-all}
 .chest-reward-copy small{display:block;margin-top:1px;color:#d6cdb9;font-size:.85em}
-.chest-reward-icon{display:grid;place-items:center;width:clamp(23px,8cqh,44px);aspect-ratio:1;background:radial-gradient(#ae85563e,transparent 74%)}
+.chest-reward-icon{display:grid;place-items:center;width:clamp(23px,7.4cqh,42px);aspect-ratio:1;background:radial-gradient(#ae85563e,transparent 74%)}
 .chest-reward-icon .reward-icon{width:92%;height:92%}
+.chest-pages{display:grid;grid-template-columns:auto 1fr auto;align-items:center;margin-top:auto;color:#dec6a2;text-align:center;font-size:11px}
+.chest-pages button{min-width:36px;min-height:30px;padding:0;border:1px solid #a78a5b80;border-radius:3px;background:#3c302acc;color:#ffdfa4;font-size:17px;line-height:1}
+.chest-pages button:disabled{opacity:.42}
 #panel:is([data-tone="sealed-chest"],[data-tone="chest-reward"]) #panelActions{
   grid-template-columns:repeat(auto-fit,minmax(105px,1fr));margin-top:clamp(6px,1.75cqh,12px)
 }
 #panel:is([data-tone="sealed-chest"],[data-tone="chest-reward"]) #panelActions button{min-height:38px;padding:5px 7px}
+@container (max-height:330px){
+  #panel:is([data-tone="sealed-chest"],[data-tone="chest-reward"]) .panel-card{padding-block:6px}
+  #panel:is([data-tone="sealed-chest"],[data-tone="chest-reward"]) #panelTitle{margin-bottom:5px}
+  #panel:is([data-tone="sealed-chest"],[data-tone="chest-reward"]) #panelActions{margin-top:5px}
+  .chest-layout{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:7px}
+  .chest-chamber,.chest-render-fallback{height:clamp(126px,48cqh,158px)}
+  .chest-contents{gap:4px;padding:6px}
+  .chest-requirement{padding:3px 0}
+}
 
 /* Ability cards and acquired objects have their own presentation. */
 .reward-icon{display:block;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}

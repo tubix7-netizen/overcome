@@ -227,14 +227,27 @@ export function drawUtility(sb,hero,actors,t,time){
     return;
   }
   if(art.kind==='bow'){
-    if(art.technique==='trail-mark'){
-      const mark=art.trailMark,target=mark?.target;
+    if(art.technique==='trail-mark'||art.technique==='hunter-mark'){
+      const mark=art.trailMark,target=mark?.target||art.target;
       if(target?.hp>0){
         const low=target.role==='wisp'||target.profile?.visual==='wisp';
         const height=target.boss?3.82*(target.modelScale||1):low?1.49:target.role==='shade'?1.89:2.89;
-        const ready=art.variant==='rolling-mark'&&mark.dash&&mark.dash.distance>=mark.lateral&&time<=mark.dash.until;
-        sb.billboard(target.x,(target.y||0)+height,target.z,ready?.52:.43,'chev',lit(look.core,(ready?1.18:.86)*fade),Math.PI);
+        const ready=mark?.firstPierce||art.hunterHits>0||mark?.firstAngle!==undefined||
+          (art.variant==='rolling-mark'&&mark?.dash&&mark.dash.distance>=mark.lateral&&time<=mark.dash.until);
+        sb.billboard(target.x,(target.y||0)+height,target.z,ready?.52:.43,'chev',lit(art.color,(ready?1.18:.86)*fade),Math.PI);
       }
+      return;
+    }
+    if(art.technique==='snare'){
+      const color=art.color,reach=art.radius*.96,armed=art.snarePower>0;
+      for(let i=0;i<4;i++){
+        const heading=i*TAU/4;
+        const corner=point(x,.12,z,reach,heading);
+        const left=point(x,.12,z,reach,heading-.28),right=point(x,.12,z,reach,heading+.28);
+        sb.ribbon([left,corner,right],.052,lit(color,fade*(armed?.78:.40)),'trail','flat');
+        sb.billboard(...corner,.18,'spark4',lit(look.core,fade*.52),heading);
+      }
+      sb.billboard(x,.14,z,armed?.39:.26,'spark4',lit(color,fade*.64),wave*.64);
       return;
     }
     bowWind(sb,hero,wave,look,fade);

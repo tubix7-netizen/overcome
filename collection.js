@@ -161,17 +161,22 @@ export function drawFieldLoot(g,drop,t){
   }
   g.pop();
 }
-export function drawChest(g,{x,z,type},opening=0){
-  const stand=type==='treasure'?.26:0;
+export function drawChest(g,{x,z,type,chestId},opening=0){
+  const gold=chestId==='gold';
+  const stand=gold||type==='treasure'?.26:0;
   const mesh=(part,color,material)=>g.mesh(part.positions,part.normals,part.indices,color,material);
   g.push();g.translate(x,0,z);
-  if(stand)mesh(carvedChestStand,'#52666c','cloth');
+  if(stand)mesh(carvedChestStand,gold?'#74694d':'#52666c','cloth');
   g.translate(0,stand,0);
-  mesh(cedarChest,'#945943','leather');
-  mesh(chestBrass,'#c6a05d','metal');
+  mesh(cedarChest,gold?'#d5a23f':'#945943',gold?'metal':'leather');
+  mesh(chestBrass,gold?'#fae293':'#c6a05d','metal');
   for(const side of [-1,1]){
     for(const height of [.157,.275,.38]){
       g.ball(side*.484,height,.392,.020,.019,.010,'#f1d48b');
+    }
+    if(gold){
+      g.ball(side*.265,.29,.392,.064,.068,.031,'#85333a');
+      g.ball(side*.265,.30,.418,.035,.039,.014,'#d6816a');
     }
   }
   if(opening>0){
@@ -181,11 +186,11 @@ export function drawChest(g,{x,z,type},opening=0){
   }
   g.translate(0,.444,-.365);
   g.rotateX(-opening*1.48);
-  mesh(vaultedLid,'#a76b4e','leather');
-  mesh(lidBrass,'#cfaa64','metal');
+  mesh(vaultedLid,gold?'#e5b75f':'#a76b4e',gold?'metal':'leather');
+  mesh(lidBrass,gold?'#fff1b0':'#cfaa64','metal');
   if(opening<.1){
-    g.ball(0,0,.799,.051,.052,.018,'#61b5b1');
-    g.box(0,0,.816,.016,.035,.010,'#18383c');
+    g.ball(0,0,.799,gold?.073:.051,gold?.077:.052,.020,gold?'#d37767':'#61b5b1');
+    g.box(0,0,.816,.016,.035,.010,gold?'#572c30':'#18383c');
   }
   g.pop();
 }

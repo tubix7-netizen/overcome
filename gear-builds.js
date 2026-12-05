@@ -82,7 +82,8 @@ export function familyStatus(id,stats){
 export function fullChargeSeconds(hero){return 1.12*(1-(hero.drawReduction||0));}
 export function bladeReach(weapon,stats){return (weapon==='greatsword'?3.1:2.5)+(stats.bladeReach||0);}
 export function skillCooldownSeconds(hero,index,technique=selectedTechnique(hero,index)){
-  const base=index===0?3.6:6.5;
+  const longUtility=hero.mounted||hero.weapon==='sword'&&(!technique||technique.id==='origin');
+  const base=index===0?3.6:longUtility?6.5:5.4;
   const aspect=index===0&&hero.aspect==='split'?1.2:1;
   const reduction=Math.min(.65,Math.max(0,hero.cooldownReduction||0));
   const scale=hero.mounted?1:technique?.cooldownScale??1;
