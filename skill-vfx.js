@@ -974,6 +974,25 @@ function drawSpiritMark(sb,f,t,p){
   }
 }
 
+function drawEchoGather(sb,f,progress){
+  const {x,z,radius:r=1,angle=0}=f;
+  const glow=clamp(progress*5)*(.48+progress*.52);
+  const reach=r*(.49-.32*progress),y=.70+.18*progress;
+  sb.billboard(x,y,z,.38+.43*progress,'wardBloom',lit(SPIRIT[4],glow),angle);
+  for(let i=0;i<3;i++){
+    const a=angle+i*TAU/3,dx=Math.sin(a),dz=Math.cos(a);
+    sb.axial(x+dx*reach,y,z+dz*reach,-dx,.16,-dz,r*(.22+.10*progress),.13,
+      'streak',lit(SPIRIT[3],glow*.78));
+  }
+}
+
+function drawEchoRelay(sb,f,p){
+  const head=clamp(p*2.35),tail=Math.max(0,head-.38);
+  if(head-tail<.01)return;
+  const at=u=>[f.x+(f.toX-f.x)*u,.73+.50*Math.sin(u*Math.PI),f.z+(f.toZ-f.z)*u];
+  sb.ribbon([at(tail),at((head+tail)*.5),at(head)],[.045,.12,.15],lit(WAND[3],.90*(1-p)**1.2),'trail');
+}
+
 function drawOne(sb, f, t) {
   const pal = lightPalette(f), x = f.x, z = f.z, r = f.radius || 1, p = clamp(f.progress);
   const floor = groundTint(f,pal[2]);
@@ -983,6 +1002,7 @@ function drawOne(sb, f, t) {
     case 'utilityContact': drawUtilityContact(sb,f); break;
     case 'wandPulse': drawWandPulse(sb,f,p,(f.charge||0)*.24); break;
     case 'spiritEchoMark': drawSpiritMark(sb,f,t,p); break;
+    case 'trail': if(f.variant==='echo-relay'&&f.technique==='echo-seal')drawEchoRelay(sb,f,p); break;
     case 'chargeBurst': {
       const remaining=strikePhase(f,0);
       if(remaining>0)break;
@@ -1088,7 +1108,9 @@ function drawOne(sb, f, t) {
       if (f.interruptible) break;
       if(f.echo){
         const contact=(f.strikeAt??0)/(f.duration||1);
-        if(p>=contact)drawWandPulse(sb,f,clamp((p-contact)/(1-contact)),.56);
+        const nova=f.variant==='echo-nova';
+        if(p>=contact)drawWandPulse(sb,f,clamp((p-contact)/(1-contact)),nova?.82:.56);
+        else if(nova)drawEchoGather(sb,f,p/contact);
         break;
       }
       if(f.art==='wand'){drawSpiritCall(sb,f,p);break;}

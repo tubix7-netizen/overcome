@@ -1,0 +1,78 @@
+import {selectedTechnique,techniqueChoices,techniqueOwned} from './techniques.js';
+import {meleeForms} from './forms-melee.js';
+import {rangedForms} from './forms-ranged.js';
+import {spiritForms} from './forms-spirit.js';
+
+const profiles={
+  'sword:0:origin':[
+    {id:'fan-blades',name:'갈래 빛살',description:'좁은 검기 세 발을 부채꼴로 한꺼번에 날립니다. 같은 적에게는 먼저 닿은 한 발만 맞습니다.'},
+    {id:'echo-blade',name:'메아리 빛살',description:'첫 검기 뒤 잠시 후, 처음 시전한 자리에서 같은 방향으로 두 번째 검기가 날아갑니다.'}
+  ],
+  'sword:1:origin':[
+    {id:'kindled-wave',name:'불꽃 내보내기',description:'강화 피해가 줄고, 시전 뒤 기본 공격이나 모아치기의 첫 명중에 검기를 날립니다. 서리 각인을 새겼다면 냉각합니다.'},
+    {id:'kindled-cross',name:'교차하는 불씨',description:'강화 피해가 줄고, 시전 후 첫 모아치기를 맞히면 적의 양옆에서 검기 둘이 교차합니다. 서리 각인을 새겼다면 냉각합니다.'}
+  ],
+  crosscut:[
+    {id:'reverse-cross',name:'앞뒤 교차',description:'앞을 먼저 베고 반대편을 이어서 벱니다. 둘러싼 적을 한 번에 상대하기 좋습니다.'},
+    {id:'reaching-cross',name:'뻗는 교차',description:'첫 참격은 발밑에서, 둘째 참격은 조준 방향 앞으로 뻗어 먼 적을 벱니다.'}
+  ],
+  ...meleeForms,...rangedForms,...spiritForms
+};
+const weapons=['sword','greatsword','bow','scales','wand'];
+const slotKey=(weapon,slot,id)=>`${weapon}:${slot}:${id}`;
+const definitions=new Map();
+for(const weapon of weapons)for(const slot of [0,1])for(const technique of techniqueChoices(weapon,slot)){
+  const key=slotKey(weapon,slot,technique.id);
+  const forms=profiles[key]||profiles[technique.id];
+  if(forms)definitions.set(key,forms.map(form=>({...form,path:`form:${key}:${form.id}`,
+    artTechnique:technique.id,techniqueSlot:slot})));
+}
+const paths=new Set([...definitions.values()].flatMap(forms=>forms.map(form=>form.path)));
+export const isTechniqueFormPath=path=>paths.has(path);
+
+export function techniqueForms(run,slot,id=selectedTechnique(run,slot)?.id){
+  return definitions.get(slotKey(run.weapon||'sword',slot,id))||[];
+}
+const owned=(run,form)=>!!form&&run.artTraining?.[form.path]===1;
+
+export function techniqueFormOwned(run,slot,id,techniqueId){
+  return owned(run,techniqueForms(run,slot,techniqueId).find(form=>form.id===id));
+}
+
+export function selectedTechniqueForm(run,slot,id=selectedTechnique(run,slot)?.id){
+  const selected=run.techniqueFormLoadout?.[slotKey(run.weapon||'sword',slot,id)];
+  return techniqueForms(run,slot,id).find(form=>form.id===selected&&owned(run,form))||null;
+}
+
+export function equipTechniqueForm(run,slot,formId){
+  if(slot!==0&&slot!==1)return false;
+  const technique=selectedTechnique(run,slot);
+  if(!technique||!techniqueOwned(run,slot,technique.id))return false;
+  if(formId!==null&&!techniqueFormOwned(run,slot,formId,technique.id))return false;
+  const key=slotKey(run.weapon||'sword',slot,technique.id),loadout={...run.techniqueFormLoadout};
+  if(formId===null)delete loadout[key];
+  else loadout[key]=formId;
+  if(Object.keys(loadout).length)run.techniqueFormLoadout=loadout;
+  else delete run.techniqueFormLoadout;
+  return true;
+}
+
+export function learnTechniqueForm(run,slot,id){
+  if(slot!==0&&slot!==1)return false;
+  const technique=selectedTechnique(run,slot);
+  const form=techniqueForms(run,slot,technique?.id).find(choice=>choice.id===id);
+  if(!form||owned(run,form)||!techniqueOwned(run,slot,technique.id))return false;
+  run.artTraining={...run.artTraining,[form.path]:1};
+  return equipTechniqueForm(run,slot,id);
+}
+
+export function normalizeTechniqueForms(run){
+  const loadout={};
+  for(const [key,id] of Object.entries(run.techniqueFormLoadout||{})){
+    if(!key.startsWith((run.weapon||'sword')+':'))continue;
+    const form=definitions.get(key)?.find(choice=>choice.id===id);
+    if(owned(run,form)&&techniqueOwned(run,form.techniqueSlot,form.artTechnique))loadout[key]=id;
+  }
+  if(Object.keys(loadout).length)run.techniqueFormLoadout=loadout;
+  else delete run.techniqueFormLoadout;
+}

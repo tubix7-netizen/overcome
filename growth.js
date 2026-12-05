@@ -5,6 +5,7 @@ import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
 import {canUseQuickPotion,grantPotion,potionCount,selectedPotion} from './potions.js';
 import {equipTechnique,learnOpeningTechnique,openingTechniques,selectedTechnique,techniqueChoices,techniqueOwned,techniquePair,unlockTechnique} from './techniques.js';
 import {isTechniqueTraining} from './technique-training.js';
+import {isTechniqueFormPath,learnTechniqueForm,selectedTechniqueForm} from './technique-forms.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
   ['hp','강건한 몸','최대 생명 +10',[4,7,10,14,18]],
@@ -191,7 +192,7 @@ export function refundSwordTraining(run){
   }
   const training={...run.artTraining};
   for(const [path,total] of spent){
-    if(isTechniqueTraining(path))delete training[path];
+    if(isTechniqueTraining(path)||isTechniqueFormPath(path))delete training[path];
     else if(path.startsWith('rune')){
       // Oils earned in rooms can add a separate rank to the same inscription.
       const remaining=trainingRank(run,path)-total;
@@ -205,6 +206,7 @@ export function refundSwordTraining(run){
     }
   }
   run.artTraining=training;
+  delete run.techniqueFormLoadout;
   run.graces=run.graces.filter(id=>!swordTrainingChoice(id));
   run.trainingRefundPending=count;
   run.gracePending=nonnegative(run.gracePending)+count;
@@ -278,6 +280,11 @@ export function graceOptions(state){
     deck.splice(deck.indexOf(art),1);
     choices.push({id:'art-'+art.path,art});
   };
+  const offerForm=()=>{
+    const forms=pool.filter(card=>card.transformation);
+    const fresh=forms.filter(card=>!selectedTechniqueForm(run,card.techniqueSlot));
+    if(forms.length)offerArt(fresh.length&&fresh.length<forms.length&&random()<.55?fresh:forms);
+  };
   if(refund){
     const training=pool.filter(card=>isWeaponTraining(card.path));
     for(const target of ['first','second']){
@@ -314,6 +321,7 @@ export function graceOptions(state){
     const discovery=deck[Math.floor(random()*deck.length)];
     if(discovery)choices.push({id:discovery.path,art:discovery});
   }
+  if(boss&&choices.length===2)offerForm();
   if(choices.length<(boss?3:2))offerArt(pool.filter(card=>card.mastery));
   if(!unlock&&choices.length<2){
     const routes=pool.filter(card=>card.path.startsWith('discipline-'));
@@ -337,12 +345,15 @@ export function graceOptions(state){
     const gift=deck[Math.floor(random()*deck.length)];
     choices.push({...gift,...giftPreview(run,gift)});
   }
-  if(!unlock&&!boss&&choices.length===2&&choices.every(choice=>choice.art)&&random()<.48){
-    // Rotate a supporting build card alongside mastery and discoveries.
-    const support=pool.filter(card=>!card.mastery);
-    const inscriptions=support.filter(card=>card.inscription);
-    if(inscriptions.length&&random()<.55)offerArt(inscriptions);
-    else offerArt(support);
+  if(!unlock&&!boss&&choices.length===2&&choices.every(choice=>choice.art)){
+    const supportRoll=random();
+    if(supportRoll<.48){
+      // Keep the established frequency of disciplines and inscriptions.
+      const support=pool.filter(card=>!card.mastery&&!card.transformation);
+      const inscriptions=support.filter(card=>card.inscription);
+      if(inscriptions.length&&random()<.55)offerArt(inscriptions);
+      else offerArt(support);
+    }else if(supportRoll<.86)offerForm();
   }
   const fruits=FRUITS.filter(f=>fruitRank(run,f.id)<3&&(f.id!=='peace'||artUnlocked(run,0)));
   while(choices.length<3){
@@ -385,6 +396,8 @@ export function chooseGrace(state,id){
     }else if(!learnOpeningTechnique(run,selected))return false;
   }else if(g.art?.technique){
     if(!unlockTechnique(run,g.art.techniqueSlot,g.art.technique.id))return false;
+  }else if(g.art?.transformation){
+    if(!learnTechniqueForm(run,g.art.techniqueSlot,g.art.id))return false;
   }else if(g.art)applyTrainingCard(run,g.art);
   if(g.fruit){
     run.fruitPower??={};
@@ -409,6 +422,7 @@ export function growthHero(state){
   return {
     artTraining:run.artTraining||{},
     artUnlocks:run.artUnlocks,
+    techniqueFormLoadout:run.techniqueFormLoadout,
     techniques:run.techniques,learnedTechniques:run.learnedTechniques,swordAttackOrigin:run.swordAttackOrigin,
     mountTier:Math.min(maxSaddleRank,trainingRank(run,'saddle')),
     maxMana:baseMana(run.level)+pilgrimBuild(state.pilgrim?.gender).mana,

@@ -133,7 +133,7 @@ export function gearIcon(slot,weapon,item){
 }
 export function abilityIcon(choice,weapon){
   const card=choice.art||choice, path=card.path;
-  if(card.mastery)return {image:skillArt(weapon,card.techniqueSlot,{weapon,evolved:card.evolved},{id:card.artTechnique}),tone:weaponTone[weapon]||'light'};
+  if(card.mastery||card.transformation)return {image:skillArt(weapon,card.techniqueSlot,{weapon,evolved:card.evolved},{id:card.artTechnique}),tone:weaponTone[weapon]||'light'};
   if(card.technique)return {image:skillArt(weapon,card.techniqueSlot,{weapon},card.technique),tone:weaponTone[weapon]||'light'};
   const motif=card.behaviorIcon||choice.behaviorIcon;
   if(awakeningMotifs.keys.includes(path))return {image:abilityArt(path,awakeningMotifs),tone:card.tone||pathTones[motif]||'light'};

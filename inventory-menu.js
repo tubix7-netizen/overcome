@@ -10,6 +10,7 @@ import {paintEquipmentPreview,setPilgrimPortraitImage} from './portrait.js';
 import {potionCount,potionDescription,potions,selectedPotion} from './potions.js';
 import {gearIcon,mountArt,relicIcon,skillArt} from './reward-icons.js';
 import {showGearComparison} from './journey-panels.js';
+import {selectedTechniqueForm,techniqueForms,techniqueFormOwned} from './technique-forms.js';
 import {selectedTechnique,techniqueChoices,techniqueOwned} from './techniques.js';
 import {techniqueTrainingPreview} from './technique-training.js';
 import {mixBonuses,uniqueGear} from './unique-gear.js';
@@ -408,32 +409,84 @@ function buildReference(run,gear,selection,openTechnique){
 
 const techniqueSlots=['공격 고유기','유틸기'];
 const techniqueStatusLabel={equipped:'장착 중',owned:'습득',locked:'잠김'};
-function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip},openBuild){
+function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm},openBuild){
   const run=state.run,page=node('div','technique-codex'),slots=node('div','technique-slots');
   const layout=node('div','technique-layout'),list=node('div','technique-list'),detail=node('section','technique-detail');
   slots.setAttribute('role','group');slots.setAttribute('aria-label','장착 기술 종류');
-  list.setAttribute('role','group');list.setAttribute('aria-label','선택할 기술');
+  list.setAttribute('role','group');
   layout.append(list,detail);page.append(slots,layout);
 
   const owned=(slot,choice)=>artUnlocked(run,slot)&&techniqueOwned(run,slot,choice.id);
+  function showForms(slot,choice,forms,ready,active,focus){
+    const activeForm=active?selectedTechniqueForm(run,slot,choice.id):null;
+    const showing=forms.find(form=>form.id===selection.formId)||null;
+    const name=artName(run,slot,choice);
+    const formArt=form=>skillArt(run.weapon,slot,run,form?{id:form.artTechnique}:choice);
+    for(const form of [null,...forms]){
+      const selected=form===showing;
+      const learned=ready&&(!form||techniqueFormOwned(run,slot,form.id,choice.id));
+      const equipped=active&&form?.id===activeForm?.id;
+      const pick=button('technique-option technique-form-option','',()=>{
+        selection.formId=form?.id??null;draw('form-option');
+      });
+      pick.dataset.form=form?.id??'base';
+      pick.dataset.status=equipped?'equipped':learned?'owned':'locked';
+      pick.setAttribute('aria-pressed',String(selected));
+      pick.append(formArt(form),node('strong','',form?.name||'기본 형태'),
+        node('small','',techniqueStatusLabel[pick.dataset.status]));
+      list.append(pick);
+      if(selected&&focus==='form-option')pick.focus({preventScroll:true});
+    }
+    list.append(button('technique-form-back','기술 목록으로',()=>{
+      selection.formId=undefined;draw('form-open');
+    }));
+
+    const header=node('div','technique-detail-head'),summary=node('div','technique-summary');
+    const heading=showing?.name||'기본 형태';
+    summary.append(node('small','technique-form-context',name),node('h3','',heading));
+    header.append(formArt(showing),summary);
+    const action=node('div','technique-command');
+    if(active&&showing?.id===activeForm?.id)action.append(node('strong','','장착 중'));
+    else if(!ready)action.append(node('span','','이 기술을 은사 카드에서 먼저 해금하세요.'));
+    else if(showing&&!techniqueFormOwned(run,slot,showing.id,choice.id)){
+      action.append(node('span','','이 변형은 은사 카드에서 습득합니다.'));
+    }else if(!active)action.append(node('span','','이 기술을 먼저 장착하세요.'));
+    else if(!canEquip||!onForm)action.append(node('span','','전투가 끝나면 장착할 수 있습니다.'));
+    else{
+      const equip=button('kit-equip technique-equip technique-form-equip','장착하기',()=>{
+        if(onForm(slot,showing?.id??null)!==false)draw('form-option');
+      });
+      equip.setAttribute('aria-label',heading+' 장착하기');
+      action.append(equip);
+    }
+    detail.replaceChildren(header,node('p','technique-description',showing?.description||artEffect(run,slot,choice)),action);
+  }
   function draw(focus){
     slots.replaceChildren();
     for(const [slot,label] of techniqueSlots.entries()){
       const equipped=selectedTechnique(run,slot),ready=owned(slot,equipped);
-      const pick=button('technique-slot','',()=>{selection.slot=slot;draw('slot')});
+      const form=ready?selectedTechniqueForm(run,slot,equipped.id):null;
+      const pick=button('technique-slot','',()=>{selection.slot=slot;selection.formId=undefined;draw('slot')});
       pick.setAttribute('aria-pressed',String(selection.slot===slot));
       pick.dataset.slot=String(slot);
       const title=node('span','technique-slot-name');
-      title.append(node('small','',label),node('strong','',ready?artName(run,slot,equipped):'봉인 중'));
-      pick.append(skillArt(run.weapon,slot,run,equipped),title);
+      title.append(node('small',form?'technique-equipped-form':'',form?label+' · '+form.name:label),
+        node('strong','',ready?artName(run,slot,equipped):'봉인 중'));
+      pick.append(skillArt(run.weapon,slot,run,form?{id:form.artTechnique}:equipped),title);
       slots.append(pick);
       if(focus==='slot'&&selection.slot===slot)pick.focus({preventScroll:true});
     }
     const slot=selection.slot,choices=techniqueChoices(run.weapon,slot),equipped=selectedTechnique(run,slot);
     const chosen=choices.find(choice=>choice.id===selection.ids[slot])||equipped;
+    const ready=owned(slot,chosen),active=ready&&equipped.id===chosen.id;
+    const activeForm=active?selectedTechniqueForm(run,slot,chosen.id):null;
+    const forms=techniqueForms(run,slot,chosen.id),inForms=forms.length>0&&selection.formId!==undefined;
     page.dataset.slot=String(slot);
     layout.dataset.expanded=String(choices.length>4);
+    layout.toggleAttribute('data-forms',inForms);
+    list.setAttribute('aria-label',inForms?'선택할 변형':'선택할 기술');
     list.replaceChildren();
+    if(inForms){showForms(slot,chosen,forms,ready,active,focus);return;}
     for(const choice of choices){
       const has=owned(slot,choice),active=has&&equipped.id===choice.id;
       const pick=button('technique-option','',()=>{selection.ids[slot]=choice.id;draw('option')});
@@ -445,7 +498,6 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip},openB
       list.append(pick);
       if(focus==='option'&&chosen.id===choice.id)pick.focus({preventScroll:true});
     }
-    const ready=owned(slot,chosen),active=ready&&equipped.id===chosen.id;
     const header=node('div','technique-detail-head');
     const summary=node('div','technique-summary');
     const actor={...hero,mounted:false},seconds=Math.ceil(cooldowns[slot]||0);
@@ -470,11 +522,21 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip},openB
       equip.setAttribute('aria-label',artName(run,slot,chosen)+' 장착하기');
       action.append(equip);
     }
+    const formOpen=forms.length?button('technique-form-open','변형',()=>{
+      selection.formId=activeForm?.id??null;
+      draw('form-option');
+    }):null;
+    if(formOpen){
+      action.dataset.hasForms='true';
+      formOpen.setAttribute('aria-label',artName(run,slot,chosen)+' 변형 보기');
+      action.append(formOpen);
+    }
     const pairing=buildChoices(run).find(build=>buildTechniques(run,build).some(item=>item.slot===slot&&item.choice.id===chosen.id));
     if(pairing)action.append(button('technique-build-link','연계 보기',()=>openBuild(pairing.id)));
-    const description=node('p','technique-description',artEffect(run,slot,chosen));
+    const description=node('p','technique-description',activeForm?.description||artEffect(run,slot,chosen));
     if(trained?.rank)description.append(node('span','technique-training',trained.description));
     detail.replaceChildren(header,description,action);
+    if(focus==='form-open')formOpen?.focus({preventScroll:true});
   }
   draw();
   return page;
@@ -598,7 +660,7 @@ export function showSkillReference(root,state,hero,cooldowns=[],options={}){
     root.closest('.panel-card')?.scrollTo(0,0);
   }
   function openTechnique(slot,id){
-    selection.slot=slot;selection.ids[slot]=id;view(0);
+    selection.slot=slot;selection.ids[slot]=id;selection.formId=undefined;view(0);
     content.querySelector('.technique-option[aria-pressed="true"]')?.focus({preventScroll:true});
   }
   function openBuild(id){

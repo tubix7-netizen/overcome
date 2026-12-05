@@ -2,6 +2,7 @@ import {majorGraceCards,graceLink} from './major-graces.js';
 import {churchBlessings} from './campaign.js';
 import {selectedTechnique} from './techniques.js';
 import {isTechniqueTraining,techniqueTraining,techniqueTrainingPreview} from './technique-training.js';
+import {isTechniqueFormPath,techniqueForms,techniqueFormOwned} from './technique-forms.js';
 
 // Legacy inscriptions occupy weapon slots. New mastery follows the individual technique.
 export const arts={
@@ -217,7 +218,7 @@ const unionForecasts={
 };
 export function isWeaponTraining(path){
   const target=Object.hasOwn(unionForecasts,path)?unionForecasts[path][0]:null;
-  return isTechniqueTraining(path)||/^(?:rune[0-4]|(?:first|second)(?:-light|-frost|-fire)?)$/.test(path)||target==='first'||target==='second';
+  return isTechniqueTraining(path)||isTechniqueFormPath(path)||/^(?:rune[0-4]|(?:first|second)(?:-light|-frost|-fire)?)$/.test(path)||target==='first'||target==='second';
 }
 function forecast(target,behavior,behaviorIcon,before,after,targetLabel=targetLabels[target]){
   return {target,targetLabel,behavior,behaviorIcon,before,after};
@@ -333,6 +334,11 @@ export function weaponDeck(run,includeMastered=false){
       ...preview,target,targetLabel:targetLabels[target],name:artName(run,slot)+' 수련',
       mastery:true,artTechnique:technique?.id||'origin',techniqueSlot:slot,evolved:run.evolved
     });
+    if(!includeMastered)for(const alternative of techniqueForms(run,slot,technique?.id)){
+      if(techniqueFormOwned(run,slot,alternative.id,technique?.id))continue;
+      cards.push({...alternative,target,targetLabel:artName(run,slot),rank:1,maxRank:1,
+        transformation:true,evolved:run.evolved});
+    }
   }
   const tempo=trainingRank(run,'tempo')+1;
   cards.push({path:'tempo',rank:tempo,maxRank:4,name:'속행',...rankForecast(run,'tempo',tempo),

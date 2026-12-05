@@ -12,6 +12,7 @@ import {antipasEvacuationGoal} from './pergamum-trial.js';
 import { awardAmbush, chooseEncounter, committedEncounterChoice, encounterBattle, encounterDetails, encounterIds, encounterOptions, ordealEncounterId } from './encounters.js';
 import {normalizeProphecies} from './prophecy.js';
 import {normalizeTechniques} from './techniques.js';
+import {normalizeTechniqueForms} from './technique-forms.js';
 import {normalizeWaterworksTurns,turnWaterworks,waterworksProgress,waterworksReward} from './waterworks.js';
 export { PROMISES };
 
@@ -545,6 +546,7 @@ export function chooseClass(state, weapon) {
   ensureGear(state);
   run.artUnlocks={...run.artUnlocks,first:true,second:true};
   normalizeTechniques(run);
+  normalizeTechniqueForms(run);
   run.evolved = state.promises.includes(EVOLUTION[weapon]);
   run.phase = 'hub';
   return true;
@@ -680,6 +682,7 @@ export function normalizeState(raw) {
   }
   run.weapon=Object.hasOwn(weaponLabels,old.weapon)?old.weapon:'sword';
   normalizeTechniques(run);
+  normalizeTechniqueForms(run);
   run.evolved=state.promises.includes(EVOLUTION[run.weapon]);
   run.mounted=false;
   run.celestialSaddle=ownsSaddle(old);
@@ -731,6 +734,7 @@ export function normalizeState(raw) {
   if(run.entryLoadout){
     setScriptureLoadout(state,undefined,run.entryLoadout);
     normalizeTechniques(run.entryLoadout);
+    normalizeTechniqueForms(run.entryLoadout);
     run.entryLoadout.pilgrimBuild=old.entryLoadout?.pilgrimBuild;
     applyBuildHealth(run.entryLoadout,state.pilgrim?.gender);
   }

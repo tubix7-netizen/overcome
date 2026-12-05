@@ -213,11 +213,12 @@ export function drawUtility(sb,hero,actors,t,time){
   }
   if(art.kind==='bow'){
     if(art.technique==='trail-mark'){
-      const target=art.trailMark?.target;
+      const mark=art.trailMark,target=mark?.target;
       if(target?.hp>0){
         const low=target.role==='wisp'||target.profile?.visual==='wisp';
         const height=target.boss?3.82*(target.modelScale||1):low?1.49:target.role==='shade'?1.89:2.89;
-        sb.billboard(target.x,(target.y||0)+height,target.z,.43,'chev',lit(look.core,.86*fade),Math.PI);
+        const ready=art.variant==='rolling-mark'&&mark.dash&&mark.dash.distance>=mark.lateral&&time<=mark.dash.until;
+        sb.billboard(target.x,(target.y||0)+height,target.z,ready?.52:.43,'chev',lit(look.core,(ready?1.18:.86)*fade),Math.PI);
       }
       return;
     }
@@ -230,10 +231,11 @@ export function drawUtility(sb,hero,actors,t,time){
   if(art.kind==='scales'){
     // The hanging plumb line marks the center where the field checks distance.
     sb.billboard(x,1.62,z,1.14,'plumb',lit(look.core,.94*fade),.06*Math.sin(wave*3.1),2.54);
+    const repelling=art.variant==='repulsion-field';
     for(let i=0;i<6;i++){
-      const a=(i+.5)*TAU/6, d=r*(.90-.55*((wave*.48+i/6)%1));
+      const a=(i+.5)*TAU/6, travel=.55*((wave*.48+i/6)%1),d=r*(repelling?.35+travel:.90-travel);
       const [px,py,pz]=point(x,.19,z,d,a);
-      sb.decal(px,py,pz,.52,'chev',lit(look.core,fade*.58),a+Math.PI);
+      sb.decal(px,py,pz,.52,'chev',lit(look.core,fade*.58),a+(repelling?0:Math.PI));
     }
     let shown=0;
     for(const foe of actors||[]){

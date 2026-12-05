@@ -28,6 +28,7 @@ import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artName,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
 import {equipTechnique} from './techniques.js';
+import {equipTechniqueForm,selectedTechniqueForm} from './technique-forms.js';
 import {buildCardHint,recommendedBuild} from './build-guide.js';
 import {chargeName,maxMana,skillCost} from './combat-builds.js';
 import {skillCooldownSeconds} from './gear-builds.js';
@@ -1666,13 +1667,20 @@ function inventory(){
 function skillReference(ret){
   panel(names[r().weapon]+' · 수련 기록','기술도감','',ret,'skill-reference');
   const canChange=()=>mode==='panel'&&sim&&!sim.locked&&!pendingPickup&&!r().firstRoomGracePending;
+  function refreshEquipment(){
+    Object.assign(hero,heroStats());
+    save();sound('interact');lastHud=0;
+    return true;
+  }
   showSkillReference($('panelBody'),s,hero,sim?.hud().skillCooldowns||[],{
     canEquip:!!canChange(),
     onEquip(index,id){
       if(!canChange()||!equipTechnique(r(),index,id))return false;
-      Object.assign(hero,heroStats());
-      save();sound('interact');lastHud=0;
-      return true;
+      return refreshEquipment();
+    },
+    onForm(index,id){
+      if(!canChange()||!equipTechniqueForm(r(),index,id))return false;
+      return refreshEquipment();
     }
   });
 }
@@ -1825,6 +1833,7 @@ function abilityCard(choice,tier,build,select){
   if(choice.openingTechnique)b.classList.add('opening-training');
   if(card.major)b.dataset.major='true';
   if(card.mastery)b.dataset.mastery='true';
+  if(card.transformation)b.dataset.transformation='true';
   if(card.unlock)b.dataset.unlock='true';
   b.title=[card.description+quality,card.switchLabel,card.synergy].filter(Boolean).join('\n');
   const title=document.createElement('span'),rank=document.createElement('span'),summary=document.createElement('small');
@@ -1889,7 +1898,7 @@ function graces(){
     opening?'하나를 골라 장착하세요. 다른 기술은 순례 중에 얻을 수 있습니다.':'',null,'arts',opening?'opening-grace':refund?'training-refund':'arts');
   for(const u of choices){
     const card=u.art||u;
-    const tier=opening?'장착':card.technique?'기술 획득':card.linked?'결합 각성':card.major?'전투 각성':card.unlock?'봉인 해제':u.art?'수련 '+card.rank+'단계':(u.tier+' · '+(u.fruit?'성령의 열매':'은혜'));
+    const tier=opening?'장착':card.technique?'기술 획득':card.transformation?'기술 변형':card.linked?'결합 각성':card.major?'전투 각성':card.unlock?'봉인 해제':u.art?'수련 '+card.rank+'단계':(u.tier+' · '+(u.fruit?'성령의 열매':'은혜'));
     abilityCard(u,tier,build,()=>{
       if(refund&&(r()!==run||run.trainingRefundPending!==refund))return;
       const hadFirst=artUnlocked(run,0),hadUtility=artUnlocked(run,1);
@@ -2177,14 +2186,16 @@ function updateHUD(){
     b.dataset.dial=dial;
     b.lastElementChild.firstElementChild.style.strokeDashoffset=String(100-100*Math.max(0,Math.min(1,fraction)));
     const role=i?'유틸기':'공격 고유기';
+    const form=!mounted&&selectedTechniqueForm(r(),i);
+    const skillLabel=h.skillNames[i]+(form?' · '+form.name:'');
     const status=utility?'효과 '+Math.ceil(h.utilityTime)+'초':cooldown>0?'재사용 '+Math.ceil(cooldown)+'초':low?'마나 부족':'사용 가능';
     const earlyUtility=i&&opening&&!sealRoom?.cleared;
     const lockedHint=i?(earlyUtility?'수호자 격파':'레벨 3·교회 정화'):(opening?'첫 방 정화':'은사 카드');
     const unlockCondition=earlyUtility?'봉인의 수호자 격파 또는 레벨 3 이후 은사 카드':lockedHint;
     b.dataset.firstUse=String(i===0&&tryArt);
     b.dataset.skillHint=unlocked?(i===0&&tryArt?'U / 터치':''):lockedHint;
-    b.setAttribute('aria-label',role+' '+h.skillNames[i]+(unlocked?' · 마나 '+cost+' · '+status:' 봉인 중 · '+unlockCondition));
-    b.title=h.skillNames[i]+' · '+(unlocked?'마나 '+cost+' · '+h.skillDescriptions[i]:'해금 조건 · '+unlockCondition);
+    b.setAttribute('aria-label',role+' '+skillLabel+(unlocked?' · 마나 '+cost+' · '+status:' 봉인 중 · '+unlockCondition));
+    b.title=skillLabel+' · '+(unlocked?'마나 '+cost+' · '+(form?.description||h.skillDescriptions[i]):'해금 조건 · '+unlockCondition);
     if(i)b.dataset.active=unlocked&&h.utilityTime>0?String(Math.ceil(h.utilityTime)):'';
   }
   const potionButton=$('potion'),slotId=selectedPotion(s),bottle=potions[slotId];
