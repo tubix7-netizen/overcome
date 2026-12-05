@@ -128,11 +128,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const frenzy=room.omen==='frenzy'?1.22:1;
   const heavyWarnings=(difficulty==='truth'?4:difficulty==='hard'?3:2)+Number(wrath);
   const allies=[], delayed=[],skillReady=[0,0],skillMarks=new Set();
-  // Two charges by default so crowded rooms allow a reposition plus an escape;
-  // each charge refills a little slower to keep the second one meaningful.
   const bloom=id=>Array.isArray(hero.blooms)&&hero.blooms.includes(id);
   let loveReady=0,joyReady=0,lastDashAt=-9;
-  const dashCapacity=()=>Math.max(2,hero.maxDashes||2)+(hero.wings?1:0);
+  const dashCapacity=()=>Math.max(1,hero.maxDashes||1)+(hero.wings?1:0);
   const dashRechargeSeconds=difficulty==='truth'?1.04:difficulty==='hard'?.96:.88;
   let lastDeath={x:hero.x,z:hero.z}, dashCharges=dashCapacity(),dashRecharge=0;
   let summonCount=0,shieldReady=0,healingCredit=0,hoofReady=0,spiritEcho=null;

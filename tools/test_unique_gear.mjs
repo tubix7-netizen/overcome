@@ -80,17 +80,13 @@ assert.equal(gearStats(mixed).maxHpBonus,two.maxHpBonus);
 function mobility(uniquePowers=[]){
   const hero={weapon:'sword',x:0,z:0,hp:100,maxHp:100,mana:10,uniquePowers};
   const fight=createFight({hero,room:{canWalk:()=>true},kind:'safe',church:'ephesus'});
-  // Spend both default charges so the first refill is measurable.
   fight.mobilityDown();fight.mobilityUp();
-  for(let frame=0;frame<8;frame++)fight.update(1/60);
-  fight.mobilityDown();fight.mobilityUp();
-  const startMana=hero.mana;
   let firstRefill=0;
   for(let frame=1;frame<=60;frame++){
     fight.update(1/60);
     if(!firstRefill&&fight.hud().dashCharges>0)firstRefill=frame;
   }
-  return {mana:10+hero.mana-startMana,firstRefill};
+  return {mana:hero.mana,firstRefill};
 }
 const plain=mobility(),enhanced=mobility(['dewHood','swiftSoles']);
 assert(Math.abs(enhanced.mana-plain.mana-1.4)<1e-8);

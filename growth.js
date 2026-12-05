@@ -14,7 +14,7 @@ export const UPGRADES = [
   ['reroll','두루마리 지혜','여정마다 은혜 다시 뽑기 +1',[5,9,14]],
   ['luck','은혜 위에 은혜','열매 카드의 등급 판정 보너스',[8,14,20]],
   ['wisdom','지혜를 얻으라','획득 경험치 +15%',[5,9,13]],
-  ['dash','깊은 숨','대시 충전 +1 (기본 2회) · 독수리 날개와 중첩',[22]],
+  ['dash','깊은 숨','대시 충전 +1 (기본 1회) · 독수리 날개와 중첩',[22]],
   ['hope','부활의 소망','여정마다 한 번, 최대 생명 60%로 부활',[35]]
 ].map(([id,name,description,cost])=>({id,name,description,cost,max:cost.length}));
 
@@ -413,7 +413,7 @@ export function growthHero(state){
     mountTier:Math.min(maxSaddleRank,trainingRank(run,'saddle')),
     maxMana:baseMana(run.level)+pilgrimBuild(state.pilgrim?.gender).mana,
     damageMultiplier:1+.05*rank(state,'atk')+(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.attack||0),0),
-    maxDashes:rank(state,'dash')?3:2,
+    maxDashes:1+rank(state,'dash'),
     reviveAvailable:rank(state,'hope')>0&&!run.reviveUsed
   };
 }
