@@ -64,6 +64,11 @@ const texturedCoordinates=new WeakMap();
 function packedColor(r,g,b){
   return Math.round(r*255)|Math.round(g*255)<<8|Math.round(b*255)<<16;
 }
+// Lifts a packed RGB toward a warm white for the brief contact flash on struck foes.
+function flashedColor(packed,k){
+  const r=packed&255,g=packed>>8&255,b=packed>>16&255;
+  return Math.round(r+(255-r)*k)|Math.round(g+(250-g)*k)<<8|Math.round(b+(236-b)*k)<<16;
+}
 function packedCoordinates(rest){
   const existing=texturedCoordinates.get(rest);
   if(existing)return existing;
@@ -106,7 +111,7 @@ class Builder{
   get drawCount(){return this.indexing?this.indexCount:this.n/stride}
   reset(indexing=false){
     this.n=0;this.depth=0;this.m=this.stack[0];this.m.set(identity);this.shadows.length=0;
-    this.inkRanges.length=0;this.inkStart=null;this.silhouettes.length=0;this.illustration=0;this.combatOccluder=0;this.actorFade=0;
+    this.inkRanges.length=0;this.inkStart=null;this.silhouettes.length=0;this.illustration=0;this.combatOccluder=0;this.actorFade=0;this.flash=0;
     this.indexing=indexing;this.indexCount=0;
   }
   markCombatOccluder(active){this.combatOccluder=active?combatOccluderFlag:0;}
@@ -174,7 +179,7 @@ class Builder{
   }
   emit(p,x,y,z,sx,sy,sz,color){
     this.reserve(this.n+p.length*stride);
-    const m=this.m,col=packedColor(...rgb(color))|this.actorFade,a=this.a;
+    const m=this.m,base=packedColor(...rgb(color)),col=(this.flash>0?flashedColor(base,this.flash):base)|this.actorFade,a=this.a;
     if(this.indexing){
       const first=this.n/stride;
       const end=this.indexCount+p.length;
@@ -203,7 +208,7 @@ class Builder{
   mesh(positions,normals,indices,color,material='cloth',restPositions=positions){
     this.reserve(this.n+(this.indexing?positions.length/3:indices.length)*stride);
     const m=this.m,vertexPaint=color instanceof Uint32Array;
-    const col=vertexPaint?0:packedColor(...rgb(color)),surface=surfaces[material]||1,fade=this.actorFade;
+    const flash=this.flash,solid=vertexPaint?0:packedColor(...rgb(color)),col=flash>0&&!vertexPaint?flashedColor(solid,flash):solid,surface=surfaces[material]||1,fade=this.actorFade;
     const coordinates=surface<=surfaces.leather?packedCoordinates(restPositions):null;
     const finish=surface|this.illustration|this.combatOccluder;
     // Cofactor columns transform perpendiculars correctly through nested
@@ -225,7 +230,7 @@ class Builder{
       vertices[start]=m[0]*x+m[3]*y+m[6]*z+m[9];
       vertices[start+1]=m[1]*x+m[4]*y+m[7]*z+m[10];
       vertices[start+2]=m[2]*x+m[5]*y+m[8]*z+m[11];
-      bytes[start+3]=(vertexPaint?color[j]:col)|fade;
+      bytes[start+3]=(vertexPaint?(flash>0?flashedColor(color[j],flash):color[j]):col)|fade;
       bytes[start+4]=packedNormal(sign*(cx[0]*nx+cy[0]*ny+cz[0]*nz),sign*(cx[1]*nx+cy[1]*ny+cz[1]*nz),
         sign*(cx[2]*nx+cy[2]*ny+cz[2]*nz),finish);
       bytes[start+5]=coordinates?coordinates[j]:0;

@@ -3,7 +3,7 @@ import {legends,relics,drawRelic,stockRelicChest,claimRelicChest,scriptureBonuse
 import {grantPotion,potions} from './potions.js';
 import {equipmentLore,familyLore,setLore,sourceNote,supplyLore,trophyFromName,trophyLore} from './item-lore.js';
 import {roomRandom} from './pilgrimage-economy.js';
-import {gearFamilies,preferredFamily,familyStats,familyAmount,familyValue,fullChargeSeconds,bladeReach,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
+import {gearFamilies,preferredFamily,familyStats,familyAmount,familyValue,familyFullPieces,fullChargeSeconds,bladeReach,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {baseMana} from './combat-builds.js';
 import {gearAppearance} from './gear-appearance.js';
 import {mixBonuses,uniqueGear,uniqueGearDesign} from './unique-gear.js';
@@ -343,6 +343,7 @@ function gearChanges(state,before,after){
     const change=changes.at(-1);
     change.effect=true;
     change.text+=' · '+effect;
+    return change;
   }
   for(const [id,f] of Object.entries(gearFamilies)){
     if(f.weapons&&!f.weapons.includes(run.weapon))continue;
@@ -356,8 +357,12 @@ function gearChanges(state,before,after){
     const from=before.familyCounts[id],to=after.familyCounts[id];
     if(from!==to){
       const activated=(!f.techniqueWeapons||f.techniqueWeapons.includes(run.weapon))&&((from>=2)!==(to>=2));
-      row(id,f.name,from,to,n=>n+'부위'+(activated?' ('+f.technique+' '+onOff(n>=2)+')':''),to>from,n=>n+'부위');
+      const fourPieceProgress=!activated&&Math.max(from,to)>=2&&Math.min(from,to)<familyFullPieces;
+      row(id,f.name,from,to,n=>fourPieceProgress?n+'/'+familyFullPieces+'부위':
+        n+'부위'+(activated?' ('+f.technique+' '+onOff(n>=2)+')':''),to>from,n=>n+'부위');
       if(activated){changes.at(-1).note=f.effect;changes.at(-1).text+=' · '+f.effect}
+      const full=effectRow(id+'Full',f.name+' '+familyFullPieces+'부위',f.fullEffect,from>=familyFullPieces,to>=familyFullPieces);
+      if(full)full.familyFull=true;
     }
   }
   for(const [key,label] of Object.entries(compareLabels)){

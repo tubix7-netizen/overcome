@@ -87,7 +87,7 @@ export function recommendedBuild(run,familyCounts={}){
   const score=build=>{
     const pair=buildTechniques(run,build);
     const techniqueScore=pair.reduce((total,{status})=>total+({equipped:7,owned:4,locked:-3})[status],0);
-    return learnedSteps(run,build)*4+Math.min(2,familyCounts[build.family]||0)+techniqueScore;
+    return learnedSteps(run,build)*4+Math.min(4,familyCounts[build.family]||0)+techniqueScore;
   };
   return choices.map(build=>({build,score:score(build)})).reduce((best,next)=>next.score>best.score?next:best).build;
 }

@@ -8,7 +8,7 @@ const oldCheckpoint=newGame();
 oldCheckpoint.run.nextXp=9;
 grantExperience(oldCheckpoint,100);
 assert.equal(oldCheckpoint.run.level,1);
-assert.equal(oldCheckpoint.run.nextXp,240);
+assert.equal(oldCheckpoint.run.nextXp,150);
 
 const game=newGame();
 game.run.level=11;

@@ -14,7 +14,7 @@ export const UPGRADES = [
   ['reroll','두루마리 지혜','여정마다 은혜 다시 뽑기 +1',[5,9,14]],
   ['luck','은혜 위에 은혜','열매 카드의 등급 판정 보너스',[8,14,20]],
   ['wisdom','지혜를 얻으라','획득 경험치 +15%',[5,9,13]],
-  ['dash','두 번째 숨','대시 충전 +1 · 독수리 날개와 중첩',[22]],
+  ['dash','깊은 숨','대시 충전 +1 (기본 2회) · 독수리 날개와 중첩',[22]],
   ['hope','부활의 소망','여정마다 한 번, 최대 생명 60%로 부활',[35]]
 ].map(([id,name,description,cost])=>({id,name,description,cost,max:cost.length}));
 
@@ -37,10 +37,24 @@ const FRUITS=[
   ['restraint','절제','다음 열매 카드의 상위 등급 확률 증가']
 ].map(([id,name,description])=>({id,name,description,fruit:true}));
 const fruitRank=(run,id)=>(run.graces||[]).filter(value=>value===id).length;
+// The third pick of one fruit 'blooms' and changes how the pilgrim plays, not just a number.
+export const FRUIT_BLOOMS={
+  love:'공격 고유기를 쓰면 대시 1회 충전 (재발동 5초)',
+  joy:'3단계 모아치기 적중 시 주변에 충격파',
+  peace:'빛살 탄환이 적을 2명 더 관통',
+  patience:'냉각된 적이 받는 모든 피해 +12%',
+  kindness:'빛 조각을 모을 때마다 마나 +1',
+  goodness:'대시 후 0.6초 동안 받는 피해 30% 감소',
+  faith:'일반 적 이상을 쓰러뜨리면 생명 1 회복',
+  gentle:'일반·정예 적에게 치명타를 내면 1초간 노출',
+  restraint:'이후 열매 카드가 최소 영웅 등급'
+};
+export const fruitBlooms=run=>Object.keys(FRUIT_BLOOMS).filter(id=>fruitRank(run,id)>=3);
 const gifts=new Map(GRACES.map(g=>[g.id,g]));
 const nonnegative=n=>Math.max(0,Math.floor(Number(n)||0));
 const rank=(state,id)=>Math.min(UPGRADES.find(u=>u.id===id)?.max||0,nonnegative(state.upgrades?.[id]));
-const xpGoal=level=>240+Math.min(18,level-1)*76;
+// Roughly one card every two to three combat rooms keeps the build moving.
+const xpGoal=level=>150+Math.min(18,level-1)*48;
 const roomStudyBonus=10;
 export const OMENS={
   fire_rain:{name:'불비',description:'타오르는 바닥이 나타납니다.'},
@@ -123,6 +137,7 @@ export function grantExperience(state,amount){
 }
 export function grantShards(state,room,shards){
   const claimed=new Set(room.shardClaims||[]);
+  const previousCount=claimed.size;
   let value=0;
   for(const shard of shards)if(!claimed.has(shard.key)){
     value+=shard.value;claimed.add(shard.key);
@@ -134,6 +149,7 @@ export function grantShards(state,room,shards){
     grantExperience(state,Math.floor(scaled));
     state.run.xpRemainder=scaled%1;
   }
+  return claimed.size-previousCount;
 }
 export function grantRoomGrowth(state,room){
   const total=roomExperience(state,room);
@@ -335,8 +351,11 @@ export function graceOptions(state){
     if(fruits.length){
       fruits.splice(i,1);
       const roll=random()+luck*.035+(run.fruitPower?.restraint||0)*.025;
-      const quality=roll>.97?3:roll>.84?2:roll>.54?1:0;
-      const card={...gift,quality,tier:['일반','희귀','영웅','전설'][quality]};
+      const rolled=roll>.97?3:roll>.84?2:roll>.54?1:0;
+      const quality=fruitRank(run,'restraint')>=3?Math.max(2,rolled):rolled;
+      const step=fruitRank(run,gift.id)+1;
+      const card={...gift,quality,tier:['일반','희귀','영웅','전설'][quality],fruitStep:step,
+        ...(step===3?{bloom:FRUIT_BLOOMS[gift.id]}:{})};
       choices.push({...card,...giftPreview(run,card)});
     }else choices.push({...gift,...giftPreview(run,gift)});
   }
@@ -394,7 +413,7 @@ export function growthHero(state){
     mountTier:Math.min(maxSaddleRank,trainingRank(run,'saddle')),
     maxMana:baseMana(run.level)+pilgrimBuild(state.pilgrim?.gender).mana,
     damageMultiplier:1+.05*rank(state,'atk')+(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.attack||0),0),
-    maxDashes:rank(state,'dash')?2:1,
+    maxDashes:rank(state,'dash')?3:2,
     reviveAvailable:rank(state,'hope')>0&&!run.reviveUsed
   };
 }

@@ -61,7 +61,10 @@ function billboardStroke(g,x1,y1,x2,y2,w,col){
 function digits(g,fx){
   const text=String(fx.text||''),p=clamp(fx.progress);
   g.push();g.translate(fx.x,1.76+(fx.lift||0)+.88*p,fx.z);g.rotateY(.525);g.rotateX(-.40);
-  const scale=.35+(fx.critical?.10:0)+Math.sin(Math.min(1,p*4)*Math.PI)*.115;g.scale(scale,scale,scale);
+  // Plain taps stay small so critical and full-charge numbers clearly stand out.
+  const big=fx.critical?.58:fx.heavy?.48:.30;
+  const pop=Math.sin(Math.min(1,p*(fx.critical||fx.heavy?5:4))*Math.PI)*(fx.critical?.30:fx.heavy?.22:.10);
+  const scale=big+pop;g.scale(scale,scale,scale);
   if(/^[0-9]+$/.test(text)){
     g.translate(-(text.length*.78-.22)/2,0,0);
     if(fx.reflected){
@@ -71,9 +74,10 @@ function digits(g,fx){
     }
     for(const digit of text){
       const path=glyphs[Number(digit)];
-      for(let i=1;i<path.length;i++)billboardStroke(g,...path[i-1],...path[i],.095,'#201b31');
+      const bold=fx.critical||fx.heavy;
+      for(let i=1;i<path.length;i++)billboardStroke(g,...path[i-1],...path[i],bold?.12:.095,'#201b31');
       g.translate(0,0,.027);
-      for(let i=1;i<path.length;i++)billboardStroke(g,...path[i-1],...path[i],.056,fx.reflected?'#a1fff0':fx.critical?'#ffac4f':'#fff2da');
+      for(let i=1;i<path.length;i++)billboardStroke(g,...path[i-1],...path[i],bold?.075:.056,fx.reflected?'#a1fff0':fx.critical?'#ffd24a':fx.heavy?'#ffb45e':'#fff2da');
       g.translate(.76,0,-.027);
     }
   }else{

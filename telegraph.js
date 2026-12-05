@@ -33,16 +33,17 @@ function edgeLine(sb, ax, az, bx, bz, k, color = HOT) {
   sb.ribbon([[ax, Y - .004, az], [bx, Y - .004, bz]], .26, paint(INK, k*.68), 'groundStroke', 'flat');
   sb.ribbon([[ax, Y + .006, az], [bx, Y + .006, bz]], .13, paint(color, k), 'groundStroke', 'flat');
 }
-const imminent=f=>f.moving||f.progress>=.75;
+const imminent=f=>f.moving||f.progress>=.75||Number.isFinite(f.warningRemaining)&&f.warningRemaining<=.24;
+const focusCount=2,quietOpacity=.68;
 const urgency=p=>.43+.57*clamp((p-.32)/.68);
 
-function zone(sb, f, t, pass) {
+function zone(sb, f, t, pass, opacity=1) {
   const {x, z} = f, r = Math.max(.2, f.radius || 1), p = clamp(f.progress), beat = urgency(p);
   const inner = Math.max(0, Math.min(r, f.innerRadius || 0));
   const half = Math.min(Math.PI, f.halfAngle ?? Math.PI), a = f.angle || 0, full = half >= Math.PI - 1e-3;
   const from = full ? 0 : a - half, to = full ? TAU : a + half;
   const steps = Math.max(8, Math.ceil(32*half/Math.PI));
-  const appear = clamp(p*7);
+  const appear = clamp(p*7)*opacity;
   if(!appear)return;
   if(pass!=='outline')sector(sb,x,z,r,inner,from,to,paint(CORE,(f.moving?.44:.08+.16*p)*appear),'zone',steps);
   if(pass!=='fill'){
@@ -89,9 +90,9 @@ function zone(sb, f, t, pass) {
   }
 }
 
-function lane(sb, f, t, pass) {
+function lane(sb, f, t, pass, opacity=1) {
   const {x, z} = f, a = f.angle || 0, len = Math.max(.1, f.range || 1), w = Math.max(.1, f.radius || .4);
-  const p = clamp(f.progress), beat = urgency(p), appear = clamp(p*7);
+  const p = clamp(f.progress), beat = urgency(p), appear = clamp(p*7)*opacity;
   if(!appear)return;
   const dx = Math.sin(a), dz = Math.cos(a), sx = Math.cos(a), sz = -Math.sin(a);
   const along = (d, side = 0, y = Y) => [x + dx*d + sx*side, y, z + dz*d + sz*side];
@@ -164,6 +165,17 @@ function visible(f,inView){
   return inView(x,z,radius,Y);
 }
 
+function focusedAttacks(threats){
+  const times=new Map();
+  for(const f of threats){
+    if((f.type!=='dangerZone'&&f.type!=='dangerLane')||imminent(f))continue;
+    const group=f.warningGroup??f;
+    const wait=Number.isFinite(f.warningRemaining)?f.warningRemaining:1-clamp(f.progress||0);
+    times.set(group,Math.min(times.get(group)??Infinity,wait));
+  }
+  return new Set([...times].sort((a,b)=>a[1]-b[1]).slice(0,focusCount).map(([group])=>group));
+}
+
 export function drawUrgentTelegraphs(sb, fx, inView){
   if(!Array.isArray(fx))return;
   for(const f of fx){
@@ -200,10 +212,14 @@ export function drawTelegraphs(sb, fx, t, inView, deferUrgent=false) {
     } else threats.push(f);
   }
   drawCinderTrail(sb,cinder);
+  // One attack can own several simultaneous lanes. Keep their boundaries and
+  // direction cues equally readable, even when they compete with a faster cast.
+  const focused=focusedAttacks(threats);
   for(const f of threats){
-    const pass=deferUrgent&&imminent(f)?'fill':'all';
-    if(f.type==='dangerZone')zone(sb,f,t,pass);
-    else if(f.type==='dangerLane')lane(sb,f,t,pass);
+    const urgent=imminent(f),pass=deferUrgent&&urgent?'fill':'all';
+    const opacity=urgent||focused.has(f.warningGroup??f)?1:quietOpacity;
+    if(f.type==='dangerZone')zone(sb,f,t,pass,opacity);
+    else if(f.type==='dangerLane')lane(sb,f,t,pass,opacity);
     else if(f.type==='beam')releasedBeam(sb,f);
     else if(f.type==='bossRing'){
       const radius=f.innerRadius+(f.radius-f.innerRadius)*clamp(f.progress*1.4);

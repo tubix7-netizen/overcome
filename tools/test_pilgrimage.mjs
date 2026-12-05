@@ -14,7 +14,8 @@ import {relics,legends,hasRelicChest,stockRelicChest,claimRelicChest,claimScript
 const arena={canWalk:()=>true,hazards:[],enemySpawns:[{x:0,z:4},{x:3,z:4}]};
 const tick=(sim,frames)=>{for(let i=0;i<frames;i++)sim.update(1/60)};
 const pilgrim=(extra={})=>({x:0,z:0,weapon:'sword',...extra});
-for(const [wings,maxDashes,total] of [[false,1,1],[true,1,2],[true,2,3]]){
+// Two charges are the floor; the upgrade and eagle wings each add one.
+for(const [wings,maxDashes,total] of [[false,1,2],[false,2,2],[true,2,3],[true,3,4]]){
   const hero=pilgrim({wings,maxDashes}),sim=createFight({hero,room:arena});
   assert.equal(sim.hud().dashCharges,total);
   for(let i=0;i<total;i++){sim.mobilityDown();tick(sim,8);sim.mobilityUp()}

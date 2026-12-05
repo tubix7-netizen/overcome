@@ -22,7 +22,7 @@ import {bellLength,renderThirdBell} from './third-bell.js';
 import {endingLength,renderEnding} from './ending.js?v=krv1961';
 import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.js';
 import {migrateLegacySlots} from './legacy.js';
-import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,prepareGraceLot,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,swordTrainingRefund,isOpeningGrace,OMENS} from './growth.js';
+import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,prepareGraceLot,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,swordTrainingRefund,isOpeningGrace,OMENS,fruitBlooms} from './growth.js';
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
 import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,claimTreasureRoom,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName} from './equipment.js';
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,tapPulse} from './sound.js';
@@ -460,7 +460,7 @@ function resumeSlot(){
 function heroStats(){
   const gear=gearStats(s),fruit=r().fruitPower||{},build=pilgrimBuild(s.pilgrim?.gender),chapter=scriptureBonuses(s);
   const growth=growthHero(s),prayer=place==='church'&&!practice&&r().phase==='combat'?villagePrayer(r()):null;
-  return {...growth,...gear,fruit,items:r().items||[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
+  return {...growth,...gear,fruit,blooms:fruitBlooms(r()),items:r().items||[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
     damageMultiplier:growth.damageMultiplier*(prayer?.damageMultiplier??1),incomingDamageMultiplier:prayer?.incomingDamageMultiplier??1,
     churchBlessingCount:churchBlessings(s).length,
     aspect:r().aspects?.[r().weapon]||'origin',modifications:r().modifications||[],vows:r().vows||{},tribulation:r().tribulation||0,
@@ -563,9 +563,10 @@ function scene(w,where,kind,pos,face=0,training=false){
       if(swept&&hit.sweepId===lastPausedSweep&&!sameFrame)return;
       const heavyHit=hit.critical||hit.chargeLevel===3;
       const finisher=hit.finisher===true;
+      // A killing blow or full charge holds clearly longer than a plain tap so endings read.
       const stop=swept
-        ? (hit.killed ? .066 : finisher ? .061 : heavyHit ? .056 : hit.charged ? .044 : .034)
-        : (hit.killed ? .085 : heavyHit ? .073 : hit.charged||hit.kind!=='weapon' ? .05 : .028);
+        ? (hit.killed&&heavyHit ? .10 : hit.killed ? .074 : heavyHit ? .07 : finisher ? .061 : hit.charged ? .044 : .034)
+        : (hit.killed&&heavyHit ? .12 : hit.killed ? .092 : heavyHit ? .088 : hit.charged||hit.kind!=='weapon' ? .05 : .028);
       if(hit.kind==='weapon')kick=Math.max(kick,hit.killed ? .16 : finisher ? .12 : .07);
       if(!sameFrame&&clock-lastHitStop<.10)return;
       if(swept)lastPausedSweep=hit.sweepId;
@@ -917,6 +918,10 @@ function startPickup(o){
   pendingPickup={object:o,age:0};
   if(dist(hero,o)>.12)hero.angle=Math.atan2(o.x-hero.x,o.z-hero.z);
 }
+function collectShards(room,shards){
+  const count=grantShards(s,room,shards);
+  if(count&&hero.blooms?.includes('kindness'))sim.restoreMana(count);
+}
 function stepShards(dt){
   if(!shards.length)return;
   const gathered=[],remaining=[];
@@ -931,7 +936,7 @@ function stepShards(dt){
     if(dist(shard,hero)<.40||(sim.betweenWaves&&shard.age>.30))gathered.push(shard);
     else remaining.push(shard);
   }
-  if(gathered.length)grantShards(s,here(),gathered);
+  if(gathered.length)collectShards(here(),gathered);
   shards=remaining;
 }
 function stepCollection(dt){
@@ -1008,7 +1013,8 @@ function wonRoom(result={}){
   const {at}=result;
   const q=here(),had=r().wings,seal=bossSealStatus(s);
   const sealedArts=[0,1].filter(index=>!artUnlocked(r(),index));
-  grantShards(s,q,shards);shards=[];
+  if(shards.length)collectShards(q,shards);
+  shards=[];
   if(!clearRoom(s,hero.hp,result))return;
   hero.hp=r().hp;
   recordBroken();rememberCombatResources();
@@ -1856,6 +1862,10 @@ function abilityCard(choice,tier,build,select){
     const change=document.createElement('small');
     change.className='art-switch';change.textContent=card.switchLabel;b.append(change);
   }
+  if(card.fruit&&card.fruitStep){
+    const note=document.createElement('small');note.className='art-synergy'+(card.bloom?' ready':'');
+    note.textContent=card.bloom?'열매 3/3 · 개화: '+card.bloom:'열매 '+card.fruitStep+'/3 · 3회째에 개화';b.append(note);
+  }
   if(card.completesPair){
     const note=document.createElement('small');note.className='art-synergy ready';
     note.textContent=card.synergy.split(' — ')[0];b.append(note);
@@ -2434,6 +2444,9 @@ function redraw(dt){
       const church=a===hero?a.church:a.church||world.church;
       const modelDetail=a===hero&&!bossShot?'field':undefined;
       const figure=detail||modelDetail||church!==a.church?{...a,church,detail,modelDetail}:a;
+      // Struck foes flash warm white for the first ~0.1s of their contact window.
+      const struck=a!==hero&&!a.ally&&a.hp>0&&a.hit>.3?Math.min(1,(a.hit-.3)/.7)*(.55+.35*Math.min(1,a.hitWeight??.5)):0;
+      if(struck>0)g.flash=struck;
       if(life){
         g.actorTransition(life.kind,life.progress,()=>{
           if(a.boss||a.title)g.silhouette(false,()=>drawModel(g,figure,clock));
@@ -2446,6 +2459,7 @@ function redraw(dt){
         g.silhouette(a===hero,()=>drawModel(g,capture?{...model,captureBlade:captureBladePose}:model,clock));
       }
       else drawModel(g,figure,clock);
+      g.flash=0;
       if(a!==hero&&!a.ally&&(!life||life.visibility>.64))drawHealth(g,a,clock);
     }
     for(const shard of shards){

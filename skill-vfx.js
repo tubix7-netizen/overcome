@@ -551,7 +551,10 @@ function heroFx(hero, time, dt) {
     hero$.tier = tier;
     flare(hero.x, anchor.y, hero.z, .9 + tier*.45, pal, {sprite:tier === 3 ? 'spark8' : 'spark4', life:.22});
     motes(hero.x, .3, hero.z, 5 + tier*4, {color:pal[4], to:pal[2], radius:[.3, .9], rise:[2, 4]});
-    if (tier === 3) flashScreen(pal[3], .05);
+    if(!hero.reducedMotion){
+      ringWave(hero.x, hero.z, .6, 2.2 + tier*.45, pal[4], .30, 1.1 + tier*.2, 'ring', .2);
+      flashScreen(pal[3], tier === 3 ? .07 : .03);
+    }
   }
   if ((hero.weapon==='sword'||hero.weapon==='greatsword')&&hero.attackStage==='strike'&&hero$.stage!=='strike'&&hero.strikeCharge>=2&&!hero.skillPose) {
     const a = hero.angle || 0, fx = Math.sin(a), fz = Math.cos(a), big = hero.strikeCharge === 3;
@@ -1136,12 +1139,12 @@ function drawChargeGlyph(sb,hero,charge){
   const tier=heldTier(charge),palette=weaponLight[hero.weapon]||GOLD;
   const {x,z}=hero,size=hero.mounted?2.78:2.40;
   const [dx,,dz]=sb.forward,angle=Math.atan2(dx,dz);
-  const strength=.32+.12*tier+.06*charge;
+  const strength=.48+.16*tier+.08*charge;
   sb.decal(x,.186,z,size,'chargeGlyph',lit(palette[3],strength),angle);
   const [px,,pz]=point(x,.19,z,size*.40,angle),sideX=Math.cos(angle),sideZ=-Math.sin(angle);
   for(let i=0;i<tier;i++){
-    const side=(i-(tier-1)*.5)*.19;
-    sb.decal(px+sideX*side,.19,pz+sideZ*side,.18,'dot',lit(palette[4],.60));
+    const side=(i-(tier-1)*.5)*.27;
+    sb.decal(px+sideX*side,.19,pz+sideZ*side,.27,'dot',lit(palette[4],.92));
   }
 }
 
@@ -1156,6 +1159,9 @@ function drawHero(sb, hero, t, actors) {
       sb.billboard(hero.x, height, hero.z, 1.18, 'glow', lit('#ffe0a1', light*.30));
     }
   }
+  // A steady pale ring keeps the pilgrim easy to find under crossing red warnings.
+  if(hero.hp>0&&actors?.some(a=>a!==hero&&!a.ally&&!a.peaceful&&a.hp>0))
+    sb.decal(hero.x,.192,hero.z,hero.mounted?1.9:1.45,'halo',lit('#e9f6ff',.34),0);
   if(hero.hp>0&&c>.025)drawChargeGlyph(sb,hero,c);
   if(c>=1)sb.billboard(hero.x,hero.mounted?1.8:1.15,hero.z,hero.reducedMotion?1.4:1.4+.2*Math.sin(t*14),'spark4',lit((weaponLight[hero.weapon]||GOLD)[4],.8),hero.reducedMotion?0:t*1.5);
   if (hero.aegisUntil > last && hero.utility?.kind!=='greatsword') {

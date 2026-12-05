@@ -1,5 +1,5 @@
 import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,upgradePreview} from './equipment.js';
-import {gearFamilies,familyStatus,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
+import {gearFamilies,familyStatus,familyFullPieces,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {artEffect,artName,artNames,artReference,artUnlocked,nextArtUnlock,weaponAspects,weaponDeck} from './arts.js';
 import {buildChoices,buildTechniques,buildTraining,learnedSteps,recommendedBuild} from './build-guide.js';
 import {chargeDescription,combatLoadout,horseLoadout,maxMana,skillCost} from './combat-builds.js';
@@ -85,13 +85,16 @@ function inspect(state,items,item,filter,locked,move){
     const changes=compareGear(state,item,{remove:item.equipped});
     const numeric=changes.filter(change=>change.deltaText);
     const primary=['attackBonus','maxHpBonus','defense'];
-    const previewRows=[...numeric.filter(change=>primary.includes(change.key)),...numeric.filter(change=>!primary.includes(change.key))].slice(0,3);
+    const full=changes.find(change=>change.familyFull);
+    const previewLimit=full?2:3;
+    const previewRows=[...numeric.filter(change=>primary.includes(change.key)),...numeric.filter(change=>!primary.includes(change.key))].slice(0,previewLimit);
     const loss=numeric.find(change=>!change.up);
-    if(loss&&previewRows.length===3&&previewRows.every(change=>change.up))previewRows[2]=loss;
+    if(loss&&previewRows.length===previewLimit&&previewRows.every(change=>change.up))previewRows[previewLimit-1]=loss;
     const summary=node('div','kit-swap-preview');
     summary.append(node('strong','',item.equipped?'해제 시':'장착 시'));
+    if(full)summary.append(node('span',full.up?'gain':'loss',full.label+' '+(full.up?'활성':'해제')));
     for(const change of previewRows)summary.append(node('span',change.up?'gain':'loss',change.label+' '+change.deltaText));
-    if(!previewRows.length)summary.append(node('span','kit-muted',changes.length?'효과 변경':'능력치 변화 없음'));
+    if(!full&&!previewRows.length)summary.append(node('span','kit-muted',changes.length?'효과 변경':'능력치 변화 없음'));
     const current=items.find(i=>i.slot===item.slot&&i.equipped);
     const comparison=node('div','kit-compare kit-swap-details');
     comparison.id='kit-swap-details';
@@ -353,8 +356,11 @@ function buildReference(run,gear,selection,openTechnique){
       checklist.append(item);
     }
     const family=gearFamilies[build.family],count=gear.familyCounts[build.family]||0;
+    const nextPieces=count<2?2:familyFullPieces;
     const equipment=node('div','build-gear');
-    equipment.append(node('strong','',family.name+' '+(count>2?count:count+'/2')+'부위'),node('span','',family.effect));
+    equipment.append(node('strong','','2부위 · '+family.technique+' '+(count>=2?'활성':'미달성')),node('span','',family.effect));
+    const fullEquipment=node('div','build-gear');
+    fullEquipment.append(node('strong','',familyFullPieces+'부위 · '+(count>=familyFullPieces?'활성':'미달성')),node('span','',family.fullEffect));
     const nextMilestone=milestones.find(step=>!step.rank);
     const unlock=nextArtUnlock(run);
     const openingHint=openingArtHint(run);
@@ -365,7 +371,7 @@ function buildReference(run,gear,selection,openTechnique){
     const next=pairNext||openingHint||(unlock?'다음 은사 카드 · '+unlock.name:
       !artUnlocked(run,1)?'유틸기 · 첫 교회 정화 또는 레벨 3 이후 카드에서 해금':
       nextMilestone?'카드에서 찾기 · '+nextMilestone.name:
-      count<2?'장비 목표 · '+family.name+' '+(2-count)+'부위 더 착용':'추천 수련과 계열 장비를 갖췄습니다.');
+      count<nextPieces?'장비 목표 · '+family.name+' '+(nextPieces-count)+'부위 더 착용':'추천 수련과 계열 장비를 갖췄습니다.');
     detail.replaceChildren();
     if(pair.length){
       const parts=node('div','build-pair');
@@ -389,10 +395,10 @@ function buildReference(run,gear,selection,openTechnique){
     if(!pair.length&&build.steps.some(step=>typeof step==='number'&&selectedTechnique(run,step)?.id!=='origin'))
       detail.append(node('small','kit-meta','기본 고유기 기준 순서'));
     const training=node('details','build-training');
-    training.append(node('summary','',`추천 수련 ${learnedSteps(run,build)}/${build.paths.length} · ${family.name} ${Math.min(2,count)}/2부위`));
+    training.append(node('summary','',`추천 수련 ${learnedSteps(run,build)}/${build.paths.length} · ${family.name} ${Math.min(nextPieces,count)}/${nextPieces}부위`));
     const notes=node('p','build-why',build.why);
     if(pair.length)training.append(notes);else detail.append(notes);
-    training.append(equipment,checklist);
+    training.append(equipment,fullEquipment,checklist);
     detail.append(node('p','build-next',next),training);
   }
   showRoute(options.find(build=>build.id===selection.route)||recommended);
