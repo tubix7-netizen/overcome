@@ -5,6 +5,7 @@ import {ensureGear,grantEventGear} from './equipment.js';
 import {awardAntipasVictory} from './antipas-record.js';
 import {sanitizeFieldLoot,trophyCatalog} from './loot.js';
 import {drawRelic,relics,claimScriptureChapter,preferredScriptures,scriptureBonuses,scriptureChapterIds,scriptureSelection,starterScriptureId} from './treasures.js';
+import {awardScriptureMilestones} from './scripture-milestones.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {recordHuntClear,sanitizeHunt} from './hunt.js';
 import {antipasComplete} from './antipas-record.js';
@@ -496,7 +497,10 @@ export function clearRoom(state, remainingHp, outcome) {
   if(room.doorReward==='talent')run.talentCache=(run.talentCache||0)+2;
   if(room.doorReward==='potion')grantPotion(run,roomPotion(room));
   if(room.doorReward==='gold')room.goldDrop=(room.goldDrop||0)+32;
-  if(room.kind==='antipasTrial')awardAntipasVictory(state,room);
+  if(room.kind==='antipasTrial'){
+    awardAntipasVictory(state,room);
+    awardScriptureMilestones(state);
+  }
   recordHuntClear(state,room);
   if (['elite', 'mid', 'boss'].includes(room.kind)) run.wings = true;
   run.phase = room.kind === 'boss' ? 'reward' : 'map';
@@ -536,6 +540,7 @@ export function claimPromise(state, id) {
   run.church = null;
   run.map = null;
   run.visitingVillage = false;
+  if(isChurch)awardScriptureMilestones(state);
   if (area === 'spirit') {
     run.phase = 'complete';
     run.ending = state.difficulty === 'truth' ? 'true' : 'standard';
@@ -752,6 +757,7 @@ export function normalizeState(raw) {
     run.entryLoadout.pilgrimBuild=old.entryLoadout?.pilgrimBuild;
     applyBuildHealth(run.entryLoadout,state.pilgrim?.gender);
   }
+  awardScriptureMilestones(state);
   const prophecies=normalizeProphecies(raw.prophecies,normalizeState);
   if(prophecies.length)state.prophecies=prophecies;
   else delete state.prophecies;

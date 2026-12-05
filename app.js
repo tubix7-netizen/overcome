@@ -36,6 +36,7 @@ import {showInventory,showSkillReference} from './inventory-menu.js';
 import {showChestView,stopChestView} from './sealed-chest.js';
 import {showClassSelection,showGearComparison,showUpgradeAltar,showChronicle} from './journey-panels.js';
 import {showScriptureSelection} from './scripture-selection.js';
+import {scriptureMilestoneList} from './scripture-milestones.js';
 import {spawnEnemyLoot,queueBrokenPropLoot,queueScriptureDrop,groundLootObjects,claimGroundLoot,restoreGroundPositions,celestialSaddleName,trophyCatalog} from './loot.js';
 import {showBazaar,showCamp,showPilgrimEvent,showWorkshop,showHunt} from './pilgrimage-market.js';
 import {showWaterworks,waterworksProgress} from './waterworks.js';
@@ -113,6 +114,18 @@ function toast(t,sec=3,art){
     node.replaceChildren(art,label);
   }else node.textContent=t;
   node.hidden=false;timeToast=mode==='world'&&sim?.locked?Math.min(1.5,sec):sec;
+}
+function scriptureAwardSince(previous=[]){
+  if(previous===s.scriptureChapters)return '';
+  const awards=availableScriptures(s).filter(id=>!previous.includes(id));
+  return awards.length?'태초 말씀 획득 · '+awards.map(id=>scriptureChapters[id].name).join(' · '):'';
+}
+function showScriptureAward(receipt){
+  if(!receipt)return;
+  const row=document.createElement('p'),text=document.createElement('strong');
+  text.textContent=receipt;
+  row.setAttribute('role','status');
+  row.append(text);$('panelBody').append(row);
 }
 const panelTip=document.createElement('aside');
 panelTip.className='first-guide';panelTip.hidden=true;$('panelTitle').after(panelTip);
@@ -1018,7 +1031,9 @@ function wonRoom(result={}){
   const sealedArts=[0,1].filter(index=>!artUnlocked(r(),index));
   if(shards.length)collectShards(q,shards);
   shards=[];
+  const previousScriptures=s.scriptureChapters;
   if(!clearRoom(s,hero.hp,result))return;
+  const scriptureAward=scriptureAwardSince(previousScriptures);
   hero.hp=r().hp;
   recordBroken();rememberCombatResources();
   q.dropAnchor=safePoint(world,at||hero);
@@ -1037,6 +1052,7 @@ function wonRoom(result={}){
     if(item){
       collectBurst(q.dropAnchor,'event');dropCue(item);
       panel('버가모 · 증인의 피난처','세 무리가 모두 대피했습니다','전설 장비가 가방에 담겼습니다.',returnWorld,'witness',null);
+      showScriptureAward(scriptureAward);
       witnessDialogue([['guide','마지막 무리까지 무사히 빠져나갔네. 자네가 길을 열어 준 덕분이야.'],['hero','왼쪽 길을 맡아 주셨잖아요. 함께 사람들을 지켰어요.']],()=>{
         lootBody(item.name,item.description,gearIcon(item.slot,r().weapon,item),item.source);
         action('장비 살펴보기',()=>comparePickup(item));action('순례 계속하기',returnWorld,'secondary');
@@ -1045,7 +1061,7 @@ function wonRoom(result={}){
     }
   }
   const routeNotice=q.eventResult||q.huntResult||(q.hiddenCache?'벽 틈에서 봉인된 상자가 드러났습니다.':'')||({oil:q.oiledPath?'기름병으로 보유 각인이 강화되었습니다.':'포도주 부대 +1',talent:'정산 달란트 +2',potion:potions[roomPotion(q)].name+' +1'})[q.doorReward]||(q.id===seal.roomId?'봉인이 풀렸습니다. 이제 보스의 성소로 갈 수 있습니다.':q.kind==='boss'?sanctuaryHint(q)+'.':q.wingDrop?'독수리 날개가 내려왔습니다.':'문이 열렸습니다.');
-  const notice=reading?'태초 말씀이 떨어졌습니다. '+routeNotice:routeNotice;
+  const notice=[scriptureAward,reading?'태초 말씀이 떨어졌습니다.':'',routeNotice].filter(Boolean).join(' ');
   if(q.hiddenCache||specialAmbush){collectBurst(q.dropAnchor,'event');sound('rareEvent')}
   else if(q.eventResult){collectBurst(q.dropAnchor,'event');sound('event')}
   const openedArts=sealedArts.filter(index=>artUnlocked(r(),index));
@@ -1143,11 +1159,14 @@ function speakToResident(person){
 }
 function readChapter(id,back){
   const chapter=scriptureChapters[id],found=availableScriptures(s).includes(id);
-  const note=found?'교회로 떠나기 전에 이 말씀을 마음에 새길 수 있습니다.':'순례 중 떨어진 말씀을 발견하면 다음 교회부터 마음에 새길 수 있습니다.';
+  const milestone=scriptureMilestoneList(s).find(entry=>entry.id===id);
+  const note=found?'교회로 떠나기 전에 이 말씀을 마음에 새길 수 있습니다.'
+    :milestone?'획득 조건 · '+milestone.condition+'\n순례 중 두루마리로도 얻을 수 있습니다.'
+    :'순례 중 떨어진 말씀을 발견하면 다음 교회부터 마음에 새길 수 있습니다.';
   panel('말씀 읽기 · '+chapter.reference,chapter.name,chapter.reflection+'\n\n'+note+'\n순례 효과 · '+chapter.description,back,'journal');
   action('돌아가기',back,'secondary');
 }
-function sideMissionConversation(mission,ending=false){
+function sideMissionConversation(mission,ending=false,scriptureAward=''){
   const q=here(),story=mission.story,lines=ending?story.closing:story.opening;
   function line(index){
     const [speaker,words]=lines[index];
@@ -1155,6 +1174,7 @@ function sideMissionConversation(mission,ending=false){
     const focused=$('panelActions').contains(document.activeElement);
     panel('숨은 이야기 · '+churchNames[r().church],story.title,'',returnWorld,'side-mission');
     dialogueLine($('panelBody'),'mission-dialogue')(name,words,isHero);
+    showScriptureAward(scriptureAward);
     converse(name,isHero?{heroSpeaking:true,partner:story.speaker,hero:ending?'resolved':'alert'}:undefined);
     if(index<lines.length-1){
       const next=action('다음 대화',()=>line(index+1));
@@ -1183,10 +1203,11 @@ function handleMissionStation(object){
   const q=here(),mission=world.sideMission;
   if(!missionObjectVisible(s,q,mission,object))return;
   if(!object.index){sideMissionConversation(mission);return}
+  const previousScriptures=s.scriptureChapters;
   const result=useMissionStation(s,q,mission,object);
   if(!result)return;
   save();setupSigns();updateHUD();
-  if(result==='complete'){sound('gift');sideMissionConversation(mission,true)}
+  if(result==='complete'){sound('gift');sideMissionConversation(mission,true,scriptureAwardSince(previousScriptures))}
   else{sound('interact');toast(result,2.6)}
 }
 
@@ -1360,14 +1381,19 @@ function finishSanctuary(id){
   const wasEvolved=r().evolved;
   rememberCombatResources();
   const received=gift.rar&&!s.promises.includes(id);
+  const previousScriptures=s.scriptureChapters;
   if(!claimPromise(s,id))return;
+  const scriptureAward=scriptureAwardSince(previousScriptures);
   if(s.unlockedDifficulty==='truth')write('wao-true-unlocked','yes');
   sound('gift');save();
-  if(received){
+  if(received||scriptureAward){
     panel('교회 정화 · 복의 약속',gift.label,gift.description+' ('+scriptureReference(gift.reference)+')',null,'loot');
-    const benefit=document.createElement('p');benefit.className='comparison-quality';
-    benefit.textContent='에픽 순례 보상 · '+gift.effect;
-    $('panelBody').append(benefit);
+    if(received){
+      const benefit=document.createElement('p');benefit.className='comparison-quality';
+      benefit.textContent='에픽 순례 보상 · '+gift.effect;
+      $('panelBody').append(benefit);
+    }
+    showScriptureAward(scriptureAward);
     action('계속하기',advance);
   }else advance();
   function advance(){
@@ -1732,6 +1758,13 @@ function recordCards(back){
   }
   $('panelBody').append(deck);
 }
+function scriptureMilestonesPanel(){
+  panel('순례 일지','태초 말씀 획득 조건','보유한 말씀은 교회 입장 전에 마음에 새길 수 있습니다.',journal,'journal',null);
+  for(const {id,condition,acquired} of scriptureMilestoneList(s)){
+    const detail=(acquired?'획득':'미획득')+' · '+condition;
+    action(scriptureChapters[id].name,()=>readChapter(id,scriptureMilestonesPanel),'choice',detail);
+  }
+}
 function journal(){
   const blessings=churchBlessings(s),chapters=availableScriptures(s).map(id=>scriptureChapters[id]);
   const active=(r().scriptureLoadout||[]).map(id=>scriptureChapters[id]);
@@ -1741,6 +1774,8 @@ function journal(){
     churches:CHURCH_IDS.map(id=>({name:churchNames[id],cleared:r().clearedChurches.includes(id)})),
     difficulty:difficulties[s.difficulty]||'기본',blessings,chapters,active,finalRewards,relics:(r().items||[]).map(id=>relics[id]?.[0]||id)
   });
+  const milestoneButton=action('태초 말씀 획득 조건',scriptureMilestonesPanel,'secondary');
+  $('panelBody').querySelector('.chronicle-page:last-child')?.prepend(milestoneButton);
   const letters=CHURCH_IDS.filter(id=>(s.readLetters||[]).includes(id)||r().clearedChurches.includes(id)||churchBlessings(s,id).length);
   if(letters.length)action('교회의 편지 다시 읽기',()=>letterArchive(letters),'secondary');
   action('순례 일지',()=>{

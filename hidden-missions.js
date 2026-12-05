@@ -1,5 +1,6 @@
 import {roomRandom} from './pilgrimage-economy.js';
 import {drawModel} from './models.js';
+import {awardScriptureMilestones} from './scripture-milestones.js';
 
 const stories={
   lamps:{
@@ -160,6 +161,7 @@ export function useMissionStation(state,room,mission,object){
   progress.active=false;progress.filled=false;
   const key=mission.id==='water'?'gold':'goldDust',amount={lamps:2,water:35,loom:3}[mission.id];
   for(const run of [state.run,state.run.entryLoadout].filter(Boolean))run[key]=(run[key]||0)+amount;
+  if(mission.id==='lamps')awardScriptureMilestones(state);
   return 'complete';
 }
 
