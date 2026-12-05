@@ -333,4 +333,59 @@ for(const [remaining,element] of [[.06,null],[.22,'fire']]){
   assert.equal(Boolean(near.scorchedUntil>fight.elapsed),Boolean(element),'In-flight damage keeps the same element after expiry');
 }
 
-console.log('Eden lasts ten seconds, matches the ribbon, infuses attack arts and is spent only by the full swing.');
+const followUps=({fight})=>fight.fx.filter(effect=>effect.shot&&effect.variant==='eden-follow-up');
+function readyFollowUp(rank,element='fire'){
+  const fixture=arena({artTraining:{'utility-mechanic:sword':rank,...(element==='frost'&&{'second-frost':1})}});
+  const {hero,fight,near,step,waitFor}=fixture;
+  fixture.ignite();
+  Object.assign(near,{x:hero.x,z:hero.z+2.8});
+  assert(fight.useSkill(0));
+  waitFor(()=>hero.utility?.followReady>fight.elapsed);
+  step(26);
+  return fixture;
+}
+
+{
+  const fixture=readyFollowUp(0);
+  fixture.swing(1);
+  fixture.step(17);
+  assert.equal(followUps(fixture).length,0,'Rank zero needs a tap even though partial charge damage counts as a basic hit');
+  assert(!fixture.hero.utility.followUsed);
+  fixture.swing();
+  fixture.waitFor(()=>followUps(fixture).length>0);
+  assert(fixture.hero.utility.followUsed);
+  assert.equal(followUps(fixture)[0].imbueElement,'fire');
+  fixture.step(45);
+  fixture.swing();
+  fixture.step(17);
+  assert.equal(followUps(fixture).length,0,'Only one wave follows each ignition');
+}
+
+for(const rank of [1,2]){
+  const fixture=readyFollowUp(rank,'frost');
+  fixture.swing(2);
+  const front=fixture.waitFor(()=>followUps(fixture)[0]);
+  assert(fixture.hero.utility.followUsed,'A learned partial charge releases the wave');
+  assert.equal(front.imbueElement,'frost');
+  const projectiles=new Map([[front.id,front]]);
+  for(let frame=0;frame<40;frame++){
+    fixture.step(1);
+    for(const effect of followUps(fixture))projectiles.set(effect.id,effect);
+  }
+  assert.equal(projectiles.size,rank===2?2:1);
+  if(rank===2){
+    const [,back]=projectiles.values();
+    assert(Math.abs(Math.cos(front.angle-back.angle)+1)<1e-6,'The returning blade travels in the opposite direction');
+  }
+  assert(fixture.fight.hud().utilityTime>0);
+}
+
+{
+  const fixture=readyFollowUp(2);
+  fixture.swing(3);
+  fixture.step(23);
+  assert.equal(followUps(fixture).length,0,'An armed full charge still consumes the flame blade without releasing a follow-up');
+  assert.equal(fixture.fight.hud().utilityTime,0);
+}
+
+console.log('Eden lasts ten seconds, infuses attack arts, links confirmed hits to follow-up waves and is spent only by the full swing.');

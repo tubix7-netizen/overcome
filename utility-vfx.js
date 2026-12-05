@@ -244,6 +244,13 @@ export function drawUtility(sb,hero,actors,t,time){
       sb.billboard(foe.x,foe.boss?.75:.47,foe.z,reach*.56,'plumb',lit(look.body,.53*fade),0,1.52);
       shown++;
     }
+    for(const foe of art.plumbMarks?.keys()||[]){
+      if(foe.hp<=(foe.heldDamage||0)||Math.hypot(x-foe.x,z-foe.z)>r)continue;
+      const low=foe.role==='wisp'||foe.profile?.visual==='wisp';
+      const height=(foe.y||0)+(foe.boss?2.24:low?1.24:1.66)*(foe.modelScale||1);
+      sb.billboard(foe.x,height,foe.z,.34,'spark4',lit(look.core,fade),0,1.26);
+      sb.billboard(foe.x,height+.26,foe.z,.16,'spark4',lit(look.body,.84*fade),0,1.2);
+    }
     return;
   }
   const covered=Math.hypot(hero.x-x,hero.z-z)<=r;

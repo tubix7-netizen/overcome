@@ -13,6 +13,7 @@ import {antipasEvacuation,antipasEvacuationGoal,antipasTrialStages,antipasWaveMe
 import {selectedTechnique} from './techniques.js';
 import {techniqueTrainingEffects} from './technique-training.js';
 import {selectedTechniqueForm,techniqueFormRefinementRank} from './technique-forms.js';
+import {utilityMechanicRank} from './utility-mechanics.js';
 
 // Movement, melee arcs, projectile collisions and enemy navigation all use world X/Z.
 const TAU = Math.PI * 2;
@@ -153,7 +154,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   let attackRecovery=0;
   let heldRun=null,dashLeft=0,dashAngle=0,dashStrike=0,guard=.68,hitLeft=0,cinderAt=0;
   let deflectUntil=-1,wardImpactReady=0;
-  let ironFollowThrough=null,featherTrace=null;
+  let ironFollowThrough=null,pillarEmbers=null,featherTrace=null;
   let armedLink=null,linkReady=0;
   let dashOrigin=null,riftReady=0,reprisalReady=0,reprisalQueued=false,reprisalBeat=null;
   let evadeUntil=-1,evadeRewardUntil=-1,evadeCooldown=-1;
@@ -569,6 +570,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(trait(e,'thorns')&&kind==='weapon'&&dist(e,hero)<1.5&&time>=e.reflectReady){
       e.reflectReady=time+1;damageHero(3,false,facing(e,hero),.9)
     }
+    primeEdenFollowUp(maneuver?.edenPrimer);
     onHit?.({who:'enemy',damage,x:e.x,z:e.z,critical,angle,weight,kind,charged,chargeLevel:maneuver?.level||0,
       killed:e.hp===0,...(blade&&{sweepId:blade.sweepId,sweepAngle:blade.angle,finisher:!!blade.finisher})});
   }
@@ -755,7 +757,14 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const inputHeading=Math.hypot(dx,dz)>.26?Math.atan2(dx,dz):null;
     const range=bow||mage||mounted&&summoner?17:summoner&&level>=2?9.3+level:
       imbue?Math.max(5.6,strikeReach(hitLevel,dashAttack,imbue)+.35):5.6;
-    const foe=nearestFoe(inputHeading,range);
+    let foe=nearestFoe(inputHeading,range);
+    if(!foe&&bow&&level>=2&&inputHeading!==null){
+      const dash=readyEagleDash(eagleWing());
+      if(dash){
+        const candidate=nearestFoe(null,range);
+        if(candidate&&eagleLane(dash,candidate))foe=candidate;
+      }
+    }
     hero.angle=foe?facing(hero,foe):inputHeading??hero.angle;
     // Keep the slot reserved at press even if a held charge outlasts the combo window.
     if(level)combo=chargeStrike()?strike:1;
@@ -786,7 +795,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       // Mobility can leave a strike animation, while its commitment stays active.
       attackRecovery=Math.max(time+recovery,attackMotion.ready);
       if(mounted)resolveMountedStrike(level,foe,dashAttack);
-      else resolveStrike(hitLevel,foe,dashAttack,timing?.bladeDuration,imbue);
+      else resolveStrike(hitLevel,foe,dashAttack,timing?.bladeDuration,imbue,level);
     });
     if(foe&&melee&&!mounted&&dist(hero,foe)<=4&&freeLine(hero,foe,.35))
       attackMotion.approach={distance:clamp(dist(hero,foe)-(heavy?2.9:2.3),0,1.65),progress:0,
@@ -798,7 +807,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if((hero.weapon==='bow'||hero.weapon==='scales')&&paired('scout'))shot.pierce=(shot.pierce||0)+1;
     return shot;
   }
-  function resolveStrike(level,foe,dashAttack,finisherDuration,imbue) {
+  function resolveStrike(level,foe,dashAttack,finisherDuration,imbue,inputLevel) {
     const bow=hero.weapon==='bow', heavy=hero.weapon==='greatsword';
     const mage=hero.weapon==='scales',summoner=hero.weapon==='wand';
     const work=hero.modifications||[];
@@ -816,11 +825,14 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(mage){
       const count=(combo===4?3:1)+(level===3||dashAttack?2:0);
       const volleyHits=level>=2&&count>1?new Map():null;
+      const plumb=activeUtility('scales');
+      const plumbVolley=nextShot;
       for(let i=0;i<count;i++){
         const middle=i===(count-1)/2;
         const power=count===1||level>=2&&middle?1:.82;
         const bolt=rangedShot(angle+(i-(count-1)/2)*.17,10+level,amount*power,13,VIOLET,'bolt',middle&&level>=2?.43:.37);
         if(volleyHits)bolt.volleyHits=volleyHits;
+        if(plumb?.plumbMarks&&!plumb.plumbSpent)Object.assign(bolt,{plumbField:plumb,plumbVolley});
         if(middle&&level>=2){
           bolt.maneuver.element='shock';
           bolt.chargeImpact={kind:'scales',radius:1.10+.14*level,waterPower:chargePower};
@@ -828,21 +840,34 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }
       if(hero.evolved && foe && combo===4)zone(foe,2.25,amount*.64,.31,VIOLET);
     }else if(summoner){
+      const cloud=cloudGuideField();
       if(level>=2){
         const bolt=shoot(hero,angle,'hero',11+level,amount*(hero.evolved?1.18:1),9.3+level,TEAL,'bolt',.25+.074*level);
         bolt.chargeImpact={kind:'wand',radius:1.22+.22*level};
+        if(cloud)bolt.cloudGuide=cloud;
       }else{
         const reach=2+level*.28;
         flourish('wandPulse',hero,reach,TEAL,.27,{weapon:'wand',charge:level});
         breakNear(hero.x,hero.z,reach,angle,1.6);
-        for(const e of enemies)if(dist(e,hero)<reach&&freeLine(hero,e))
+        let guided=null,nearest=reach;
+        for(const e of enemies){
+          const gap=dist(e,hero);
+          if(e.hp<=0||gap>=reach||!freeLine(hero,e))continue;
+          const before=cloud&&!e.ward?e.hp-(e.heldDamage||0):null;
           damageEnemy(e,amount,angle,.28,true,'weapon',level>0,{level,dash:dashAttack,impactStyle:'spirit',color:TEAL});
+          if(before!==null&&before>e.hp-(e.heldDamage||0)&&e.hp>0&&gap<nearest){guided=e;nearest=gap}
+        }
+        if(guided)guideFamiliarTarget(cloud,guided);
         if(hero.evolved)shoot(hero,angle,'hero',10,amount*.64,11,TEAL);
       }
       if(level || dashAttack || !allies.length)summon(level>=2?2:1);
     }else if(bow){
       const arrow=rangedShot(angle,16+level,amount,15+level*1.5,GOLD,'arrow',.27+level*.05,Math.max(0,level-1));
       if(level>=2)arrow.chargePierceFalloff=.74;
+      if(level>=2){
+        const wing=eagleWing(),dash=readyEagleDash(wing);
+        if(dash)arrow.eagleAim={wing,dash:{...dash}};
+      }
       if(dashAttack)for(const off of [-.16,.16])rangedShot(angle+off,15,amount*.60,12,GOLD,'arrow');
     }else{
       const reach=strikeReach(level,dashAttack,imbue);
@@ -856,11 +881,13 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       hero.bladeAngle=blade.angle;
       activeBlade={blade,previous:0,amount,imbue,poiseBonus:heavy&&level>=2?level*3:0,hit:new Set(),
         crossReady:imbueFinale&&imbue.variant==='kindled-cross'};
+      if(imbue&&!imbueFinale)releaseEdenFollowUp(imbue,blade,amount,inputLevel);
       if(imbueFinale){
         if(hero.utility===imbue)hero.utility=null;
         if(imbue.variant==='kindled-wave')queueKindledBlades(activeBlade);
         noteTechnique(imbue.frost?'서리베기':'화염베기',1.1);
       }
+      if(heavy)releasePillarEmbers(blade,amount);
       strikeContacts();
     }
     if(work.includes('fork')&&(bow||mage||summoner)&&level){
@@ -975,6 +1002,24 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         radius:.34,pierce:1,amount:amount*.35}});
     }
   }
+  function primeEdenFollowUp(eden){
+    if(!eden||hero.mounted||eden!==activeUtility('sword')||eden.followUsed||eden.followReady>time)return;
+    eden.followReady=Math.min(time+2.8,eden.until);
+    noteTechnique(eden.mechanicRank?'불씨 잇기 · 평타 / 1·2단계':'불씨 잇기 · 평타',eden.followReady-time);
+  }
+  function releaseEdenFollowUp(eden,blade,amount,inputLevel){
+    const rank=eden.mechanicRank;
+    if(eden!==activeUtility('sword')||!(eden.followReady>time)||eden.followUsed||inputLevel>0&&rank===0)return;
+    const {angle}=blade,element=blade.imbueElement;
+    const end=techniqueStep(blade,angle,4.55,.20),range=dist(blade,end);
+    if(range<.34)return;
+    eden.followUsed=true;
+    const cut={from:blade,angle,range,radius:.36,pierce:1,amount:amount*.80,element,variant:'eden-follow-up'};
+    const at=blade.contactStart+blade.duration*.82;
+    delayed.push({at,formCrescent:cut});
+    if(rank===2)delayed.push({at:at+range/16+.06,formCrescent:{...cut,from:end,angle:angle+Math.PI,amount:cut.amount*.70}});
+    noteTechnique(rank===2?'돌아오는 불씨':'불씨 잇기',.85);
+  }
   function stepAttack(){
     if(attackMotion){
       const motion=attackMotion;
@@ -1026,6 +1071,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const rolling=hero.weapon==='bow'?rollingTrail()?.dash:null;
       if(rolling)rolling.distance=Math.max(rolling.distance,dist(rolling,hero));
       dashLeft-=step;
+      const wing=eagleWing(),glide=wing?.eagleDash;
+      if(glide&&glide.started===lastDashAt){
+        glide.dx=hero.x-glide.x;glide.dz=hero.z-glide.z;
+        if(dashLeft<=1e-6&&readyEagleDash(wing))noteTechnique('날개 · 2단계 이상 발사',Math.min(1.8,wing.until-time));
+      }
       if(dashLeft<=1e-6&&dashOrigin){
         if(locked)releaseDashRift(dashOrigin);
         dashOrigin=null;
@@ -1317,6 +1367,27 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       a.move=.91;a.phase=(a.phase+dt*1.9)%1;
     }
   }
+  function cloudGuideField(){
+    const cloud=activeUtility('wand');
+    return cloud?.technique==='origin'&&!hero.mounted&&dist(hero,cloud)<=cloud.radius&&conductiveLine(hero,cloud)?cloud:null;
+  }
+  function guideFamiliarTarget(cloud,foe){
+    if(!cloud||foe.hp<=0)return;
+    cloud.focus=foe;
+    cloud.focusUntil=Math.min(cloud.until,time+(cloud.guideRank>0?3:2.2));
+    if(cloud.guideShots>0&&!cloud.guideReady){
+      cloud.guideReady=true;
+      noteTechnique('구름의 인도 · 표식',1.05);
+    }
+  }
+  function fireCloudGuide(cloud,familiar,foe,amount){
+    if(!cloud.guideReady||cloud.focus!==foe||!cloud.guideShots)return;
+    const shot=shoot(familiar,facing(familiar,foe),'hero',13,amount*.65,7.4,'#b5f2e0','bolt',.28,cloud.guideRank===2?1:0);
+    Object.assign(shot,{skill:true,familiar:false,technique:'cloud-guidance'});
+    cloud.guideShots--;
+    cloud.guideReady=false;
+    noteTechnique('구름의 인도 · 추가 탄환',.86);
+  }
   function stepAllies(dt){
     const shelter=activeUtility('wand');
     const walkingLantern=shelter?.technique==='spirit-lantern'&&shelter.variant==='walking-lantern';
@@ -1327,7 +1398,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const inside=walkingLantern?lit:near;
       a.life-=dt*(inside?shelter.lifeScale??.50:1);a.ready-=dt*(inside?1+(shelter.haste||0)+movingHaste:1);a.attack=Math.max(0,a.attack-dt*4.5);
       if(a.life<=0){allies.splice(i,1);continue}
-      const focus=inside&&shelter.focus?.hp>0?shelter.focus:spiritEcho?.target;
+      const cloudFocused=inside&&shelter.technique==='origin'&&shelter.focus?.hp>0&&shelter.focusUntil>time&&conductiveLine(shelter,a);
+      const focus=cloudFocused||inside&&shelter.technique!=='origin'&&shelter.focus?.hp>0?shelter.focus:spiritEcho?.target;
       const directed=focus?.hp>0&&dist(a,focus)<9&&freeLine(a,focus);
       const foe=directed?focus:enemies.filter(e=>e.hp>0&&freeLine(a,e)).sort((l,r)=>dist(a,l)-dist(a,r))[0];
       const target=foe||hero,d=dist(a,target);a.angle=facing(a,target);
@@ -1338,6 +1410,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         const amount=(7+(hero.attackBonus||0)*.25)*(hero.damageMultiplier||1)*(hero.evolved?1.35:1)*a.power*ridingDamage();
         const shot=shoot(a,a.angle,'hero',10,amount*(lit?shelter.familiarPower:1),7,lit?shelter.color:TEAL,'bolt',.32);
         if(lit){shot.technique=shelter.technique;fireLanternLance(shelter,foe);}
+        if(cloudFocused&&directed)fireCloudGuide(shelter,a,foe,amount);
         if(inside&&(!shelter.familiarPower||lit))
           flourish('utilityContact',a,.61,shelter.color,.28,{kind:'familiar',angle:a.angle,technique:shelter.technique});
       }
@@ -1684,6 +1757,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     else switch(w){
       case 'sword':
         utility.frost=!!(frozen||!fire&&rune(3));
+        utility.mechanicRank=utilityMechanicRank(hero);
         utility.bladeReachScale=1.32;
         utility.basicPower=.72;
         utility.finisherPower=1.80+.045*rank+.035*rune(1)+form.fireEffect+.12*inscription+(mastery.power??0);
@@ -1691,17 +1765,23 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         utility.chill=1+rank*.35+rune(3)*.4+form.bladeChill+(awakened(3,'patience')?1.5:0);
         utility.color=utility.frost?'#a2e8ff':'#ff9860';
         break;
-      case 'greatsword':
+      case 'greatsword': {
         utility.color=FIRE;
         utility.until=time+1.18+.65*duration+.10*rune(1)+form.fireEffect+extended+(mastery.ward??0);
         protect(utility.until-time);
         if(hero.evolved)hero.chill=0;
+        const mechanicRank=utilityMechanicRank(hero);
+        pillarEmbers={until:time+3.6,rank:mechanicRank};
+        noteTechnique(mechanicRank===2?'불길 준비 · 차지 / 일반 3타':'불길 준비 · 2단계 이상 차지',3.6);
         break;
+      }
       case 'bow':
         utility.speed=.28+.035*rank+form.fireEffect+(hero.evolved?.09:0)+(mastery.speed??0);
         utility.until+=.11*rune(4);
         utility.color='#99f5d8';
         dashCharges=Math.min(dashCapacity(),dashCharges+1);
+        utility.eagleRank=utilityMechanicRank(hero);
+        noteTechnique('날개 · 차지 중 옆 대시',Math.min(2.15,utility.until-time));
         break;
       case 'wand':
         utility.radius=utilityRadius(w,rank,hero.evolved,form.fireRadius);
@@ -1709,11 +1789,15 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         utility.haste=.58+.09*rune(1)+.07*rank+(hero.evolved?.17:0);
         utility.until+=.65;
         utility.color='#83e9dc';
+        utility.guideRank=utilityMechanicRank(hero);
+        utility.guideShots=utility.guideRank>0?2:1;
         break;
       case 'scales':
-        Object.assign(utility,{x:center.x,z:center.z,radius:utilityRadius(w,rank,hero.evolved,form.fireRadius),color:VIOLET});
+        Object.assign(utility,{x:center.x,z:center.z,radius:utilityRadius(w,rank,hero.evolved,form.fireRadius),color:VIOLET,
+          plumbMarks:new Map(),plumbRank:utilityMechanicRank(hero),plumbSpent:false});
         utility.slow=Math.min(.55,.28+.035*rank+.035*rune(1)+form.fireEffect)+(mastery.slow??0);
         utility.until+=.12*rune(4);
+        noteTechnique('다림줄 · 장 안의 적을 사격',1.35);
         break;
     }
     if((w==='bow'||w==='scales')&&awakened(4,'faith'))utility.until+=.65;
@@ -1831,7 +1915,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(e.hp>0&&bladeTouches(sweep,e)&&freeLine(sweep,e)){
         const before=e.hp-(e.heldDamage||0);
         damageEnemy(e,amount,facing(sweep,e),e.boss?push*.24:push,true,'skill',false,{
-          poiseBonus,color,impactStyle:'slash',element:imbueElement,impactElement:imbueElement
+          poiseBonus,color,impactStyle:'slash',element:imbueElement,impactElement:imbueElement,edenPrimer:sweep.edenPrimer
         });
         if(e.hp-(e.heldDamage||0)<before){
           landed++;
@@ -1842,18 +1926,18 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     return landed;
   }
   const edenArtColor=element=>element==='frost'?'#a2e8ff':FIRE;
-  function infuseEdenArtShot(shot,element){
+  function infuseEdenArtShot(shot,element,edenPrimer){
     if(!element)return shot;
     shot.imbueElement=element;
     shot.color=edenArtColor(element);
-    shot.maneuver={...shot.maneuver,element,impactElement:element};
+    shot.maneuver={...shot.maneuver,element,impactElement:element,edenPrimer};
     if(element==='frost')shot.chillOnHit??=1;
     return shot;
   }
-  function formCrescent({from,angle,range,radius,pierce,amount,color=GOLD,variant,element,chillOnHit,exclusiveHits,evolved=false}){
+  function formCrescent({from,angle,range,radius,pierce,amount,color=GOLD,variant,element,chillOnHit,exclusiveHits,evolved=false,edenPrimer}){
     const blade=shoot(from,angle,'hero',variant==='echo-blade'?13:16,amount,range,color,'crescent',radius,pierce);
     Object.assign(blade,{art:'sword',skill:true,charged:false,maneuver:null,variant,chillOnHit,exclusiveHits,evolved});
-    infuseEdenArtShot(blade,element);
+    infuseEdenArtShot(blade,element,edenPrimer);
   }
   function techniquePulse(id,type,point,radius,delay,amount,color,element=null,hitGroup,visual){
     flourish(type,point,blastRadius(radius,element),color,delay+.30,{strikeAt:delay,technique:id,...visual});
@@ -1935,7 +2019,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     delayed.push({at:time+.27,fork:{origins,variant,hitGroup,reach:3.95+rank*.22+(mastery.branchReach??0),
       stepReach:refinement*.65,amount:amount*.67,color:VIOLET}});
   }
-  function dawnReprisal(rank,amount,color,mastery,variant,edenElement){
+  function dawnReprisal(rank,amount,color,mastery,variant,edenElement,edenPrimer){
     const speed=21,angle=hero.angle,origin={x:hero.x,z:hero.z};
     const to=techniqueStep(hero,angle,6.8+rank*.58+(mastery.range??0),.12);
     const range=dist(hero,to),armed=dawnReprisalUntil>time;
@@ -1953,20 +2037,20 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(reach<.32)continue;
       const blade=shoot(start,heading,'hero',speed,amount*.82,reach,color,'crescent',.29,pierce);
       Object.assign(blade,{skill:true,art:'sword',technique:'dawn-reprisal',variant,volleyHits});
-      infuseEdenArtShot(blade,edenElement);
+      infuseEdenArtShot(blade,edenElement,edenPrimer);
       if(refinement&&armed)returnPaths.push({from:end,angle:heading+Math.PI,range:reach});
       emitted=true;
     }
     if(!emitted){
       const blade=shoot(hero,angle,'hero',speed,amount*1.20,range,color,'crescent',.33,pierce);
       Object.assign(blade,{art:'sword',technique:'dawn-reprisal',variant});
-      infuseEdenArtShot(blade,edenElement);
+      infuseEdenArtShot(blade,edenElement,edenPrimer);
     }
     if(!armed)return;
     const forward=variant==='standing-dawn';
     const delay=forward?.24:range/speed+.045;
     const factor=(forward?.73:.69)+(mastery.power??0);
-    const echo={from:forward?origin:to,angle:forward?angle:angle+Math.PI,range,amount:amount*factor,pierce,variant,forward,refinement,edenElement};
+    const echo={from:forward?origin:to,angle:forward?angle:angle+Math.PI,range,amount:amount*factor,pierce,variant,forward,refinement,edenElement,edenPrimer};
     if(returnPaths.length){
       const sharedHits=new Map();
       for(const path of returnPaths)delayed.push({at:time+delay,
@@ -2021,7 +2105,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     impact(techniqueStep(hero,angle,forward,.32,!!variant),1.68+rank*.16+add,.39,1.43);
   }
-  function resolveAttackTechnique(id,target,rank,amount,color,mastery={},variant=null,edenElement=null){
+  function resolveAttackTechnique(id,target,rank,amount,color,mastery={},variant=null,edenElement=null,edenPrimer){
     const angle=hero.angle,foe=techniqueTarget(target,id==='skyfall'?14:id==='crosswind-volley'?13:9);
     const point=foe||techniqueStep(hero,angle,4.15,.20);
     switch(id){
@@ -2029,7 +2113,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         const refinement=mastery.refinement||0;
         const imbuedColor=edenElement?edenArtColor(edenElement):null;
         const sweep={x:hero.x,z:hero.z,angle:variant?angle:angle-.27,radius:2.43+rank*.16+(mastery.radius??0),
-          halfAngle:.93,amount:amount*.76,push:.29,color:imbuedColor||color,id,variant,imbueElement:edenElement};
+          halfAngle:.93,amount:amount*.76,push:.29,color:imbuedColor||color,id,variant,imbueElement:edenElement,edenPrimer};
         sweepTechnique(sweep);
         const reach=variant==='reaching-cross',rear=variant==='reverse-cross';
         const from=reach?techniqueStep(sweep,angle,1.6+.65*refinement,.28):sweep;
@@ -2039,7 +2123,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         break;
       }
       case 'dawn-reprisal':
-        dawnReprisal(rank,amount,color,mastery,variant,edenElement);
+        dawnReprisal(rank,amount,color,mastery,variant,edenElement,edenPrimer);
         break;
       case 'fault-hammer':
         faultHammer(rank,amount,color,mastery,variant);
@@ -2129,6 +2213,27 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       amount,push:.52,poiseBonus:10,color:'#ffd2a0',id:'iron-stance',variant:'iron-follow-through'}});
     noteTechnique('철갑 후속 베기',.85);
   }
+  function releasePillarEmbers(blade,amount){
+    if(!pillarEmbers||pillarEmbers.until<=time)return;
+    const {rank}=pillarEmbers;
+    const charged=blade.charge>=2;
+    if(!charged&&!(rank===2&&blade.charge===0&&blade.combo===3&&!blade.dash))return;
+    pillarEmbers=null;
+    const {angle}=blade,forwardX=Math.sin(angle),forwardZ=Math.cos(angle);
+    const hitGroup=new Set();
+    const factor=blade.charge===3?.46:charged?.38:.45;
+    const placements=[[1.65,0,.105],[3.4,0,.19]];
+    if(rank>=1&&blade.charge===3)placements.push([3.85,-1.38,.26],[3.85,1.38,.26]);
+    for(const [distance,lateral,delay] of placements){
+      const point={x:blade.x+forwardX*distance+forwardZ*lateral,z:blade.z+forwardZ*distance-forwardX*lateral};
+      if(!freeLine(blade,point,.18,true))continue;
+      const radius=.88;
+      flourish('eruption',point,blastRadius(radius,'fire'),FIRE,delay+.35,
+        {strikeAt:delay,technique:'wilderness-pillar'});
+      zone(point,radius,amount*factor,delay,FIRE,'fire',true,hitGroup,{terrainLineOfSight:true});
+    }
+    noteTechnique(placements.length===4?'갈라지는 불길':'광야의 불길',.90);
+  }
   function recallStandardTargets(standard){
     const reach=standard.refinement===2?1.62:1.24;
     let remaining=standard.refinement+1;
@@ -2215,6 +2320,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       strikeGatheringStandard(amount);
       releaseIronFollowThrough();
     }
+    if(w==='scales')releasePlumbLine(activeUtility('scales'),amount*.56);
     if(hero.aspect==='split'){
       const shape=w==='bow'?'arrow':w==='sword'?'crescent':'bolt';
       for(const off of [-.32,.32])infuseEdenArtShot(shoot(hero,a+off,'hero',12,amount*.46,11,color,shape,.34),edenElement);
@@ -2223,7 +2329,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(legendary('psalm'))for(const off of [-.40,0,.40])shoot(hero,a+off,'hero',13,amount*.46,10,GOLD);
     if(hero.fruit?.peace)shoot(hero,a,'hero',14,amount*.55*hero.fruit.peace,11,TEAL,'crescent',.36).pierce=(trainingRank(hero,'aurora')?3:0)+(bloom('peace')?2:0);
     if(formId!=='origin'){
-      resolveAttackTechnique(formId,target,pattern,amount,color,mastery,variant,edenElement);
+      resolveAttackTechnique(formId,target,pattern,amount,color,mastery,variant,edenElement,eden);
       return true;
     }
     if(w==='sword')effect('bladeWind',hero.x,hero.z,1,.22,edenElement?edenArtColor(edenElement):color,
@@ -2263,9 +2369,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         const exclusiveHits=new Set();
         const spread=.30+.065*refinement;
         for(const offset of [-spread,0,spread])formCrescent({from:hero,angle:a+offset,range:range+(offset?1.15*refinement:0),radius:.31,pierce,
-          amount:amount*(offset?.94:1),variant,exclusiveHits,evolved,element:edenElement});
+          amount:amount*(offset?.94:1),variant,exclusiveHits,evolved,element:edenElement,edenPrimer:eden});
       }else if(variant==='echo-blade'){
-        const cut={from:{x:hero.x,z:hero.z},angle:a,range,radius:.63,pierce,amount:amount*.87,variant,evolved,element:edenElement};
+        const cut={from:{x:hero.x,z:hero.z},angle:a,range,radius:.63,pierce,amount:amount*.87,variant,evolved,element:edenElement,edenPrimer:eden};
         formCrescent(cut);
         delayed.push({at:time+.32-.06*refinement,formCrescent:{...cut,pierce:pierce+refinement,amount:amount*.69,color:'#fff1bb'}});
       }else{
@@ -2273,7 +2379,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         blade.evolved=evolved;
         blade.pierce=(blade.pierce||0)+pierce;
         blade.art='sword';
-        infuseEdenArtShot(blade,edenElement);
+        infuseEdenArtShot(blade,edenElement,eden);
       }
     }else if(w==='greatsword'){
       for(const offset of evolved?[-.31,.31]:[0]){
@@ -2952,6 +3058,43 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const utility=activeUtility('bow');
     return utility?.technique==='trail-mark'&&utility.variant==='rolling-mark'?utility.trailMark:null;
   }
+  function eagleWing(){
+    if(!locked||hero.weapon!=='bow'||hero.mounted)return null;
+    const utility=activeUtility('bow');
+    return utility?.technique==='origin'&&!utility.eagleSpent?utility:null;
+  }
+  function readyEagleDash(wing){
+    const glide=wing?.eagleDash;
+    return glide&&Math.hypot(glide.dx,glide.dz)>=1.45?glide:null;
+  }
+  function eagleLane(dash,enemy){
+    const angle=facing(dash,enemy);
+    const lateral=Math.abs(dash.dx*Math.cos(angle)-dash.dz*Math.sin(angle));
+    return lateral>=.80&&dist(dash,enemy)>=.85&&freeLine(dash,enemy,.095);
+  }
+  function aimEagleEcho(arrow,enemy){
+    const {wing,dash}=arrow.eagleAim;
+    if(eagleWing()!==wing||!eagleLane(dash,enemy))return null;
+    wing.eagleSpent=true;
+    const rank=wing.eagleRank;
+    return {from:dash,target:enemy,angle:facing(dash,enemy),range:dist(dash,enemy)+2.9,
+      amount:arrow.damage*(rank?.56:.42),rank};
+  }
+  function fireEagleEcho({from,target,angle,range,amount,rank}){
+    const color='#99f5d8',echo=shoot(from,angle,'hero',23,amount,range,color,'arrow',.28);
+    Object.assign(echo,{damage:amount,color,fragment:true,needle:false,pierce:rank?1:0,
+      eagleRefund:rank===2?target:null,followUp:true,technique:'eagle-wing'});
+    flourish('utilityContact',from,.92,color,.31,{kind:'bow',angle});
+    noteTechnique('날개 · 바람 사격',1.1);
+  }
+  function recoverEagleDash(arrow,enemy){
+    if(arrow.eagleRefund!==enemy)return;
+    arrow.eagleRefund=null;
+    if(hero.weapon!=='bow'||hero.mounted||dashCharges>=dashCapacity())return;
+    dashCharges++;
+    flourish('utilityContact',enemy,.76,'#99f5d8',.30,{kind:'bow',angle:arrow.angle});
+    noteTechnique('날개 · 대시 1회 회복',1.35);
+  }
   function pinBowEnemy(arrow,enemy){
     enemy.crosswindPinnedUntil=Math.max(enemy.crosswindPinnedUntil||0,time+arrow.pinTime);
     flourish('utilityContact',enemy,.75,TEAL,.32,{kind:'bow',angle:arrow.angle});
@@ -3005,6 +3148,35 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     flourish('shock',field,.93,field.color,.42,{toX:point.x,toZ:point.z,technique:field.technique});
     noteTechnique('저울의 장 · 물에 전류 방출',1.35);
   }
+  function plumbTarget(field,enemy){
+    return enemy.hp-(enemy.heldDamage||0)>0&&dist(field,enemy)<=field.radius&&conductiveLine(field,enemy);
+  }
+  function releasePlumbLine(field,amount){
+    if(!field?.plumbMarks?.size||field.plumbSpent)return;
+    const targets=[...field.plumbMarks.keys()].filter(enemy=>plumbTarget(field,enemy));
+    if(!targets.length)return;
+    field.plumbSpent=true;
+    field.plumbMarks.clear();
+    for(const enemy of targets){
+      effect('shock',field.x,field.z,.58,.34,'#eaddfb',{side:'hero',technique:'plumb-line',toX:enemy.x,toZ:enemy.z});
+      flourish('judgment',enemy,.66,'#eaddfb',.30,{strikeAt:0,technique:'plumb-line'});
+      damageEnemy(enemy,amount,facing(field,enemy),.16,false,'skill',false,{element:'shock',color:'#eaddfb'});
+    }
+    noteTechnique(targets.length>1?'다림줄 · 이중 낙뢰':'다림줄 · 판결의 낙뢰',1.15);
+  }
+  function plumbContact(shot,enemy,damage){
+    const field=shot.plumbField;
+    if(field!==activeUtility('scales')||field.plumbSpent||dist(field,enemy)>field.radius||!conductiveLine(field,enemy))return;
+    if(field.plumbMarks.has(enemy)){
+      if(field.plumbRank>=1&&shot.charge>=2&&field.plumbMarks.get(enemy)!==shot.plumbVolley)releasePlumbLine(field,damage*.92);
+      return;
+    }
+    for(const target of field.plumbMarks.keys())if(!plumbTarget(field,target))field.plumbMarks.delete(target);
+    if(enemy.hp-(enemy.heldDamage||0)<=0||field.plumbMarks.size>=(field.plumbRank===2?2:1))return;
+    field.plumbMarks.set(enemy,shot.plumbVolley);
+    flourish('utilityContact',enemy,.68,field.color,.32,{kind:'scales',technique:'plumb-line'});
+    noteTechnique(field.plumbRank?'다림줄 · 고유기 또는 차지':'다림줄 · 공격 고유기로 낙뢰',1.25);
+  }
   function passFeatherTrace(arrow){
     if(!featherTrace||time>=featherTrace.until||hero.mounted||arrow.weapon!=='bow'||arrow.type!=='arrow'||
       arrow.fragment||arrow.deflected||arrow.id<featherTrace.firstShot||dist(arrow,featherTrace)>.80||!freeLine(arrow,featherTrace,.08))return;
@@ -3018,6 +3190,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   }
   function stepShots(dt){
     const branches=[];
+    let eagleEcho=null;
     for(let i=shots.length-1;i>=0;i--){
       const p=shots[i],step=p.lane?Math.min(p.speed*dt,p.range-p.travel):p.speed*dt;
       p.x+=Math.sin(p.angle)*step;p.z+=Math.cos(p.angle)*step;p.travel+=step;
@@ -3046,10 +3219,18 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         if(p.water){mechanics.expose('water',e,1.45,'hero');effect('water',e.x,e.z,1.45,.46,TEAL,{side:'hero'})}
         const arrow=p.type==='arrow'&&!p.fragment,warded=e.ward;
         const echoing=p.familiar&&spiritEcho?.target===e;
-        const previous=echoing||p.chillOnHit?e.hp-(e.heldDamage||0):0;
+        const cloudGuide=p.cloudGuide&&!warded&&cloudGuideField()===p.cloudGuide?p.cloudGuide:null;
+        const eagle=p.eagleAim||p.eagleRefund;
+        const previous=echoing||p.chillOnHit||cloudGuide||p.plumbField||eagle?e.hp-(e.heldDamage||0):0;
         damageEnemy(e,damage,p.angle,e.boss?.085:.26,true,p.skill?'skill':'weapon',p.charged,{...p.maneuver,shot:p});
+        if(p.plumbField&&e.hp-(e.heldDamage||0)<previous)plumbContact(p,e,damage);
+        if(cloudGuide&&e.hp-(e.heldDamage||0)<previous)guideFamiliarTarget(cloudGuide,e);
         if(p.chillOnHit&&!warded&&e.hp>0&&e.hp-(e.heldDamage||0)<previous)chillEnemy(e,p.chillOnHit);
         if(arrow&&!warded)bowArrowContact(p,e);
+        if(eagle&&!warded&&e.hp-(e.heldDamage||0)<previous){
+          if(p.eagleAim)eagleEcho??=aimEagleEcho(p,e);
+          else recoverEagleDash(p,e);
+        }
         if(echoing&&e.hp-(e.heldDamage||0)<previous)triggerSpiritEcho(e);
         if(p.verdictRadius){
           techniquePulse('verdict','judgment',e,p.verdictRadius,.12,damage*.66,VIOLET,'shock',new Set([e.id]));
@@ -3117,6 +3298,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const fragment=shoot(b,b.angle,'hero',15,b.damage,6,VIOLET,'arrow',.24);
       Object.assign(fragment,{color:VIOLET,fragment:true,needle:false,pierce:0,hitIds:new Set([b.id])});
     }
+    if(eagleEcho)fireEagleEcho(eagleEcho);
   }
   function stepTerrain(){
     for(let i=poison.length-1;i>=0;i--){
@@ -3171,13 +3353,13 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       else if(d.fork)forkVerdict(d.fork);
       else if(d.crosswind)crosswindWing(d.crosswind);
       else if(d.dawnEcho){
-        const {from,angle,range,amount,pierce,variant,forward,refinement,sharedHits,edenElement}=d.dawnEcho;
+        const {from,angle,range,amount,pierce,variant,forward,refinement,sharedHits,edenElement,edenPrimer}=d.dawnEcho;
         const standing=refinement&&forward&&dist(hero,from)<=.9;
         const spread=sharedHits&&refinement===2;
         const radius=forward?.46+(standing?refinement*.10:0):spread?.46:.38;
         const echo=shoot(from,angle,'hero',24,amount,range,TEAL,'crescent',radius,pierce+(standing?refinement:spread?1:0));
         Object.assign(echo,{skill:true,art:'sword',technique:'dawn-reprisal',variant,returning:!forward,followUp:true,volleyHits:sharedHits});
-        infuseEdenArtShot(echo,edenElement);
+        infuseEdenArtShot(echo,edenElement,edenPrimer);
       }
       else blast(d,d.radius,d.damage,d.color,d.push,d.element,d.signature,d.hitGroup,d.options);
     }
@@ -3300,6 +3482,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       dashCharges--;hero.rushUntil=time+2;lastDashAt=time;
       const mark=hero.weapon==='bow'?rollingTrail():null;
       if(mark)mark.dash={x:hero.x,z:hero.z,distance:0,until:time+mark.dashWindow};
+      const wing=eagleWing();
+      if(wing&&chargeStart!==null)wing.eagleDash={x:hero.x,z:hero.z,dx:0,dz:0,started:time};
       if(item('dove'))frost(hero,2.1,1,{trail:'frostDash'});
 
       attackMotion=null;inputBuffer.length=0;hero.attack=0;hero.attackStage=null;hero.skillPose=0;hero.attackFinisher=false;

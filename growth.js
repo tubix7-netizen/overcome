@@ -7,6 +7,7 @@ import {discoverableTechniques,equipTechnique,learnOpeningTechnique,openingTechn
   techniquePair,unlockTechnique} from './techniques.js';
 import {techniqueTrainingPath} from './technique-training.js';
 import {isTechniqueFormPath,isTechniqueRefinementPath,learnTechniqueForm,selectedTechniqueForm} from './technique-forms.js';
+import {isUtilityMechanicPath} from './utility-mechanics.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 export const UPGRADES = [
   ['hp','강건한 몸','최대 생명 +10',[4,7,10,14,18]],
@@ -192,7 +193,7 @@ export function refundSwordTraining(run){
   for(const [path,total] of spent){
     if(techniqueTrainingPath(path)){
       for(const key of Object.keys(training))if(techniqueTrainingPath(key)===path)delete training[key];
-    }else if(isTechniqueFormPath(path))delete training[path];
+    }else if(isTechniqueFormPath(path)||isUtilityMechanicPath(path))delete training[path];
     else if(path.startsWith('rune')||isTechniqueRefinementPath(path)){
       // Oils earned in rooms can add a separate rank to the same inscription.
       const remaining=trainingRank(run,path)-total;
@@ -280,9 +281,11 @@ export function graceOptions(state){
     deck.splice(deck.indexOf(art),1);
     choices.push({id:'art-'+art.path,art});
   };
-  const offerForm=()=>{
+  const offerGimmick=()=>{
     const forms=pool.filter(card=>card.transformation);
-    const refinements=pool.filter(card=>card.formRefinement);
+    const refinements=pool.filter(card=>card.formRefinement||card.utilityMechanic);
+    const utility=refinements.find(card=>card.utilityMechanic);
+    if(utility&&choices.some(({art})=>art?.mastery&&art.target==='second')&&random()<.65){offerArt([utility]);return}
     if(refinements.length&&(!forms.length||random()<.65)){offerArt(refinements);return}
     const fresh=forms.filter(card=>!selectedTechniqueForm(run,card.techniqueSlot));
     if(forms.length)offerArt(fresh.length&&fresh.length<forms.length&&random()<.55?fresh:forms);
@@ -323,7 +326,7 @@ export function graceOptions(state){
     const discovery=deck[Math.floor(random()*deck.length)];
     if(discovery)choices.push({id:discovery.path,art:discovery});
   }
-  if(boss&&choices.length===2)offerForm();
+  if(boss&&choices.length===2)offerGimmick();
   if(choices.length<(boss?3:2))offerArt(pool.filter(card=>card.mastery));
   if(!unlock&&choices.length<2){
     const routes=pool.filter(card=>card.path.startsWith('discipline-'));
@@ -351,11 +354,11 @@ export function graceOptions(state){
     const supportRoll=random();
     if(supportRoll<.48){
       // Keep the established frequency of disciplines and inscriptions.
-      const support=pool.filter(card=>!card.mastery&&!card.transformation&&!card.formRefinement);
+      const support=pool.filter(card=>!card.mastery&&!card.transformation&&!card.formRefinement&&!card.utilityMechanic);
       const inscriptions=support.filter(card=>card.inscription);
       if(inscriptions.length&&random()<.55)offerArt(inscriptions);
       else offerArt(support);
-    }else if(supportRoll<.86)offerForm();
+    }else if(supportRoll<.86)offerGimmick();
   }
   const fruits=FRUITS.filter(f=>fruitRank(run,f.id)<3&&(f.id!=='peace'||artUnlocked(run,0)));
   while(choices.length<3){

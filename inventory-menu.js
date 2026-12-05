@@ -13,6 +13,7 @@ import {showGearComparison} from './journey-panels.js';
 import {maxTechniqueRefinementRank,selectedTechniqueForm,techniqueFormRefinementRank,techniqueForms,techniqueFormOwned} from './technique-forms.js';
 import {availableTechniqueChoices,selectedTechnique,techniqueOwned} from './techniques.js';
 import {techniqueTrainingPreview} from './technique-training.js';
+import {utilityMechanicInfo,utilityMechanicRank} from './utility-mechanics.js';
 import {mixBonuses,uniqueGear} from './unique-gear.js';
 
 const packPageSize=6;
@@ -345,7 +346,7 @@ function buildReference(run,gear,selection,openTechnique){
     const checklist=node('ul','build-milestones');
     const milestones=build.paths.map(path=>{
       const training=buildTraining(run,path),card=cards.get(training.path);
-      return {name:training.slot===undefined?card.name:techniqueSlots[training.slot]+' 수련',rank:training.rank};
+      return {name:training.slot===undefined?card.name:techniqueSlots[training.slot]+' 능력치 수련',rank:training.rank};
     });
     for(const {name,rank} of milestones){
       const item=node('li','');item.dataset.learned=String(rank>0);
@@ -404,8 +405,16 @@ function buildReference(run,gear,selection,openTechnique){
 
 const techniqueSlots=['공격 고유기','유틸기'];
 const techniqueStatusLabel={equipped:'장착 중',owned:'습득',locked:'잠김'};
-const techniqueRankText=(slot,training)=>`${techniqueSlots[slot]} 수련 ${training.rank}/${training.maxRank}`;
-const formRankText=(run,form)=>`변형 강화 ${techniqueFormRefinementRank(run,form)}/${maxTechniqueRefinementRank}`;
+const techniqueRankText=(slot,training)=>`${techniqueSlots[slot]} 능력치 수련 ${training.rank}/${training.maxRank}`;
+const formRankText=(run,form)=>`기믹 수련 ${techniqueFormRefinementRank(run,form)}/${maxTechniqueRefinementRank}`;
+const utilityRankText=(run,mechanic)=>`기믹 수련 ${utilityMechanicRank(run)}/${mechanic.ranks.length}`;
+function describeUtilityMechanic(mechanic){
+  const copy=node('p','technique-description','기본 효과 · '+mechanic.summary);
+  for(const [index,{name,description}] of mechanic.ranks.entries()){
+    copy.append(node('span','technique-training',`${index+1}단계 · ${name} · ${description}`));
+  }
+  return copy;
+}
 function formRefinementText(run,form){
   const {name,description}=form.refinement;
   if(!Array.isArray(description))return name+' · '+description;
@@ -420,12 +429,12 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
   layout.append(list,detail);page.append(slots,layout);
 
   const owned=(slot,choice)=>artUnlocked(run,slot)&&techniqueOwned(run,slot,choice.id);
-  function showForms(slot,choice,forms,ready,active,focus){
+  function showForms(slot,choice,forms,mechanic,ready,active,focus){
     const activeForm=active?selectedTechniqueForm(run,slot,choice.id):null;
     const showing=forms.find(form=>form.id===selection.formId)||null;
     const name=artName(run,slot,choice);
     const formArt=form=>skillArt(run.weapon,slot,run,form?{id:form.artTechnique}:choice);
-    for(const form of [null,...forms]){
+    for(const form of forms.length?[null,...forms]:[]){
       const selected=form===showing;
       const learned=ready&&(!form||techniqueFormOwned(run,slot,form.id,choice.id));
       const equipped=active&&form?.id===activeForm?.id;
@@ -440,17 +449,25 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
       list.append(pick);
       if(selected&&focus==='form-option')pick.focus({preventScroll:true});
     }
-    list.append(button('technique-form-back','기술 목록으로',()=>{
+    const back=button('technique-form-back','기술 목록으로',()=>{
       selection.formId=undefined;draw('form-open');
-    }));
+    });
+    list.append(back);
+    if(!forms.length&&focus==='form-option')back.focus({preventScroll:true});
 
     const header=node('div','technique-detail-head'),summary=node('div','technique-summary');
-    const heading=showing?.name||'기본 형태';
+    const utilityTraining=!showing&&mechanic;
+    const heading=showing?.name||utilityTraining?.name||'기본 형태';
     summary.append(node('small','technique-form-context',name),node('h3','',heading));
     if(showing?.refinement)summary.append(node('small','technique-form-context',formRankText(run,showing)));
+    if(utilityTraining)summary.append(node('small','technique-form-context',utilityRankText(run,utilityTraining)));
     header.append(formArt(showing),summary);
     const action=node('div','technique-command');
-    if(active&&showing?.id===activeForm?.id)action.append(node('strong','','장착 중'));
+    if(active&&showing?.id===activeForm?.id){
+      action.append(node('strong','','장착 중'));
+      if(utilityTraining&&utilityMechanicRank(run)<utilityTraining.ranks.length)
+        action.append(node('span','','은사 카드에서 수련'));
+    }
     else if(!ready)action.append(node('span','',openingArtHint(run,slot)||'이 기술을 은사 카드에서 먼저 습득하세요.'));
     else if(showing&&!techniqueFormOwned(run,slot,showing.id,choice.id)){
       action.append(node('span','',active?'은사 카드에서 무작위로 등장':'이 기술을 장착하면 은사 카드에 등장합니다.'));
@@ -460,10 +477,11 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
       const equip=button('kit-equip technique-equip technique-form-equip','장착하기',()=>{
         if(onForm(slot,showing?.id??null)!==false)draw('form-option');
       });
-      equip.setAttribute('aria-label',heading+' 장착하기');
+      equip.setAttribute('aria-label',(showing?.name||'기본 형태')+' 장착하기');
       action.append(equip);
     }
-    const description=node('p','technique-description',showing?.description||artEffect(run,slot,choice));
+    const description=utilityTraining?describeUtilityMechanic(utilityTraining):
+      node('p','technique-description',showing?.description||artEffect(run,slot,choice));
     if(showing?.refinement)description.append(node('span','technique-training',formRefinementText(run,showing)));
     detail.replaceChildren(header,description,action);
   }
@@ -486,13 +504,15 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
     const chosen=choices.find(choice=>choice.id===selection.ids[slot])||equipped;
     const ready=owned(slot,chosen),active=ready&&equipped.id===chosen.id;
     const activeForm=active?selectedTechniqueForm(run,slot,chosen.id):null;
-    const forms=techniqueForms(run,slot,chosen.id),inForms=forms.length>0&&selection.formId!==undefined;
+    const forms=techniqueForms(run,slot,chosen.id);
+    const mechanic=slot===1?utilityMechanicInfo(run,chosen.id):null;
+    const hasGimmick=!!(forms.length||mechanic),inForms=hasGimmick&&selection.formId!==undefined;
     page.dataset.slot=String(slot);
     layout.dataset.expanded=String(choices.length>4);
     layout.toggleAttribute('data-forms',inForms);
-    list.setAttribute('aria-label',inForms?'선택할 변형':'선택할 기술');
+    list.setAttribute('aria-label',inForms?'기믹 수련 옵션':'선택할 기술');
     list.replaceChildren();
-    if(inForms){showForms(slot,chosen,forms,ready,active,focus);return;}
+    if(inForms){showForms(slot,chosen,forms,mechanic,ready,active,focus);return;}
     for(const choice of choices){
       const has=owned(slot,choice),active=has&&equipped.id===choice.id;
       const pick=button('technique-option','',()=>{selection.ids[slot]=choice.id;draw('option')});
@@ -527,13 +547,13 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
       equip.setAttribute('aria-label',artName(run,slot,chosen)+' 장착하기');
       action.append(equip);
     }
-    const formOpen=forms.length?button('technique-form-open','변형',()=>{
+    const formOpen=hasGimmick?button('technique-form-open','기믹 수련',()=>{
       selection.formId=activeForm?.id??null;
       draw('form-option');
     }):null;
     if(formOpen){
       action.dataset.hasForms='true';
-      formOpen.setAttribute('aria-label',artName(run,slot,chosen)+' 변형 보기');
+      formOpen.setAttribute('aria-label',artName(run,slot,chosen)+' 기믹 수련 보기');
       action.append(formOpen);
     }
     const pairing=buildChoices(run).find(build=>buildTechniques(run,build).some(item=>item.slot===slot&&item.choice.id===chosen.id));
@@ -556,7 +576,7 @@ function skillDetails(state,hero,loadout,reference,gear,cooldowns){
   if(aspect.id!=='origin')summary.append(node('span','',aspect.description));
   if(loadout.discipline)summary.append(node('span','',loadout.discipline.name+' '+loadout.discipline.rank+'단계'));
   if(gear.skillDamage)summary.append(node('span','','기술 피해 +'+Number((100*gear.skillDamage).toFixed(1))+'%'));
-  summary.append(node('span','','같은 역할의 기술끼리 수련 단계를 공유합니다.'));
+  summary.append(node('span','','같은 역할의 기술끼리 능력치 수련 단계를 공유합니다.'));
   const cards=node('div','kit-arts');
   for(const [index,skill] of reference.skills.entries()){
     const technique=selectedTechnique(run,index);
@@ -588,6 +608,12 @@ function skillDetails(state,hero,loadout,reference,gear,cooldowns){
     if(gear.skillRefund)additions.append(node('p','kit-meta','시전하면 다른 고유기의 남은 대기 −'+Number(gear.skillRefund.toFixed(2))+'초'));
     if(index===1&&gear.familyCounts.cantor>=2)additions.append(node('p','kit-power',gearFamilies.cantor.technique+' · '+gearFamilies.cantor.effect));
     if(additions.childElementCount>1)card.append(additions);
+    const mechanic=unlocked&&index===1?utilityMechanicInfo(run):null;
+    if(mechanic){
+      const gimmick=node('details','kit-compare');
+      gimmick.append(node('summary','kit-heading',utilityRankText(run,mechanic)),describeUtilityMechanic(mechanic));
+      card.append(gimmick);
+    }
     if(skill.inscriptions.length){
       const engravings=node('details','kit-compare');
       engravings.append(node('summary','kit-heading','각인'));

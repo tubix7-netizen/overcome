@@ -8,7 +8,7 @@ const routes={
   sword:[
     {id:'flame-blade',name:'화염검 마무리',focus:'긴 리치 · 한 번의 큰 베기',family:'kindler',paths:['second','rune1','focus'],
       steps:[1,'긴 검으로 거리 유지','3단계 모아치기'],
-      why:'긴 평타로 적을 견제하다가 3단계로 놓아 화염검을 소모하세요. 유틸기 수련은 지속 시간과 마무리 위력을 늘려 줍니다.'},
+      why:'긴 평타로 적을 견제하다가 3단계로 놓아 화염검을 소모하세요. 유틸기 능력치 수련은 지속 시간과 마무리 위력을 늘려 줍니다.'},
     {id:'guard-counter',name:'모아치기 반격',focus:'보스가 빈틈을 보일 때',family:'warder',paths:['discipline-counter','focus','rune4'],
       steps:['공격 피하기','2단계 이상 모아치기',0],
       why:'틈새 읽기는 모아치기를 맞힌 뒤 쓰는 참격에 충격파를 더합니다. 깊은 호흡과 별의 칼집을 갖추면 최대 모아치기에 유성우가 따라옵니다.'},
@@ -100,6 +100,6 @@ export function buildCardHint(run,card,recommended){
   const matches=build=>build.paths.some(path=>buildTraining(run,path).path===card.path);
   const matching=matches(recommended)?recommended:buildChoices(run).find(matches);
   if(!matching)return '';
-  const label=card.mastery?'추천 수련':card.inscription||card.path.startsWith('rune')?'추천 각인':'빌드 추천';
+  const label=card.mastery?'추천 능력치 수련':card.inscription||card.path.startsWith('rune')?'추천 각인':'빌드 추천';
   return matching.name+' · '+label;
 }

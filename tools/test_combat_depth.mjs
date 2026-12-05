@@ -35,7 +35,7 @@ function fixture(weapon,extra={},settings={}){
   assert(fight.useSkill(1));tick(fight,29);
   assert.match(fight.hud().linkHint,/두루마리의 불 · 공격 고유기/);
   assert(fight.useSkill(0));tick(fight,18);
-  assert.equal(fight.hud().linkHint,'');
+  assert.doesNotMatch(fight.hud().linkHint,/두루마리의 불/,'the attack consumes the discipline hint even when it prepares a sword follow-up');
 }
 
 {

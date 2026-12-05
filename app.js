@@ -1862,6 +1862,19 @@ function vowPanel(){
     }
   }
 }
+const isGimmickTraining=card=>card.utilityMechanic||card.transformation||card.formRefinement;
+function graceTier(choice,opening){
+  const card=choice.art;
+  if(opening)return '장착';
+  if(!card)return choice.tier+' · '+(choice.fruit?'성령의 열매':'은혜');
+  if(card.technique)return '기술 획득';
+  if(card.linked)return '결합 각성';
+  if(card.major)return '전투 각성';
+  if(card.unlock)return '봉인 해제';
+  if(isGimmickTraining(card))return '기믹 수련'+(card.transformation?'':' '+card.rank+'단계');
+  if(card.inscription||card.path.startsWith('rune'))return '각인 '+card.rank+'단계';
+  return '능력치 수련 '+card.rank+'단계';
+}
 function abilityCard(choice,tier,build,select){
   const card=choice.art||choice,weapon=r().weapon;
   const {image,tone}=abilityIcon(choice,weapon);
@@ -1872,7 +1885,7 @@ function abilityCard(choice,tier,build,select){
   if(choice.openingTechnique)b.classList.add('opening-training');
   if(card.major)b.dataset.major='true';
   if(card.mastery)b.dataset.mastery='true';
-  if(card.transformation)b.dataset.transformation='true';
+  if(isGimmickTraining(card))b.dataset.transformation='true';
   if(card.unlock)b.dataset.unlock='true';
   b.title=[card.description+quality,card.switchLabel,card.synergy].filter(Boolean).join('\n');
   const title=document.createElement('span'),rank=document.createElement('span'),summary=document.createElement('small');
@@ -1895,7 +1908,8 @@ function abilityCard(choice,tier,build,select){
   title.className='art-card-name';title.textContent=card.name;
   rank.className='art-rank';rank.textContent=tier;
   summary.className='art-card-summary';
-  summary.textContent=card.technique||card.mastery||card.formRefinement?description:card.unlock?description.split('. ')[0]:card.behavior||description;
+  summary.textContent=card.technique||card.mastery||isGimmickTraining(card)?description:
+    card.unlock?description.split('. ')[0]:card.behavior||description;
   b.append(header,title,summary);
   if(!card.unlock&&card.before!==undefined&&card.after!==undefined){
     const growth=document.createElement('small');
@@ -1951,7 +1965,7 @@ function graces(){
     opening?'하나를 골라 장착하세요. 다른 기술은 순례 중에 얻을 수 있습니다.':'',null,'arts',opening?'opening-grace':refund?'training-refund':'arts');
   for(const u of choices){
     const card=u.art||u;
-    const tier=opening?'장착':card.technique?'기술 획득':card.transformation?'기술 변형':card.formRefinement?'변형 강화 '+card.rank+'단계':card.linked?'결합 각성':card.major?'전투 각성':card.unlock?'봉인 해제':u.art?'수련 '+card.rank+'단계':(u.tier+' · '+(u.fruit?'성령의 열매':'은혜'));
+    const tier=graceTier(u,opening);
     abilityCard(u,tier,build,()=>{
       if(refund&&(r()!==run||run.trainingRefundPending!==refund))return;
       const hadFirst=artUnlocked(run,0),hadUtility=artUnlocked(run,1);

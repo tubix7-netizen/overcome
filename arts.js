@@ -3,6 +3,7 @@ import {churchBlessings} from './campaign.js';
 import {selectedTechnique} from './techniques.js';
 import {isTechniqueTraining,techniqueTraining,techniqueTrainingPreview} from './technique-training.js';
 import {isTechniqueFormPath,isTechniqueRefinementPath,techniqueForms,techniqueFormOwned,techniqueRefinementCard} from './technique-forms.js';
+import {isUtilityMechanicPath,utilityMechanicCard} from './utility-mechanics.js';
 
 // Each weapon shares attack ranks within its attack slot and utility ranks within its utility slot.
 export const arts={
@@ -218,7 +219,7 @@ const unionForecasts={
 };
 export function isWeaponTraining(path){
   const target=Object.hasOwn(unionForecasts,path)?unionForecasts[path][0]:null;
-  return isTechniqueTraining(path)||isTechniqueFormPath(path)||isTechniqueRefinementPath(path)||
+  return isTechniqueTraining(path)||isTechniqueFormPath(path)||isTechniqueRefinementPath(path)||isUtilityMechanicPath(path)||
     /^(?:rune[0-4]|(?:first|second)(?:-light|-frost|-fire)?)$/.test(path)||target==='first'||target==='second';
 }
 function forecast(target,behavior,behaviorIcon,before,after,targetLabel=targetLabels[target]){
@@ -345,8 +346,10 @@ export function weaponDeck(run,includeMastered=false){
     }
     const refinement=!includeMastered&&techniqueRefinementCard(run,slot);
     if(refinement)cards.push({...refinement,target,targetLabel:refinement.formName,evolved:run.evolved,
-      behavior:'변형 강화',behaviorIcon:refinement.behaviorIcon||'split',before:`${refinement.rank-1}단계`,after:`${refinement.rank}단계`});
+      behavior:'기믹 수련',behaviorIcon:refinement.behaviorIcon||'split',before:`${refinement.rank-1}단계`,after:`${refinement.rank}단계`});
   }
+  const mechanic=!includeMastered&&artUnlocked(run,1)&&utilityMechanicCard(run);
+  if(mechanic)cards.push({...mechanic,targetLabel:artName(run,1)});
   const tempo=trainingRank(run,'tempo')+1;
   cards.push({path:'tempo',rank:tempo,maxRank:4,name:'속행',...rankForecast(run,'tempo',tempo),
     description:'두 고유기의 재사용 시간이 줄어듭니다.'});
