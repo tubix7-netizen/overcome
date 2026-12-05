@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {createFight} from '../fight.js';
 import {drawModel} from '../models.js';
-import {drawFxSprites,resetFx} from '../skill-vfx.js';
+import {drawFxSprites,resetFx,stepFx} from '../skill-vfx.js';
 import {learnTechniqueForm} from '../technique-forms.js';
+import {equipTechnique,unlockTechnique} from '../techniques.js';
 
 const life=500;
 const restoreAt=[0,.32,.66,1];
@@ -238,4 +239,98 @@ for(const form of ['kindled-wave','kindled-cross']){
   assert.equal(fixture.fight.hud().utilityTime,0);
 }
 
-console.log('Eden lasts ten seconds; its reach and ribbon match; a full swing spends it once even on a miss.');
+const attackArtFx=effect=>effect.side==='hero'&&(
+  (effect.shot&&effect.type==='crescent')||(effect.type==='slash'&&effect.technique==='crosscut')
+);
+
+function castAttackArt({technique='origin',form,imbue,spent=false}={}){
+  const fixture=arena(imbue==='frost'?{artTraining:{'second-frost':2}}:{});
+  const {hero,fight,near,hits,step}=fixture;
+  if(technique!=='origin'){
+    assert(unlockTechnique(hero,0,technique));
+    assert(equipTechnique(hero,0,technique));
+  }
+  if(form)assert(learnTechniqueForm(hero,0,form));
+  if(imbue)fixture.ignite();
+  if(spent){fixture.swing(3);step(34)}
+  near.z=hero.z+(technique==='crosscut'?1.85:3);
+  near.x=hero.x;
+  near.chill=imbue==='frost'?0:4;
+  assert(fight.useSkill(0));
+  const attacks=new Map();
+  function collectAttacks(){
+    for(const effect of fight.fx.filter(attackArtFx))attacks.set(effect.shot?effect.id:effect,effect);
+  }
+  const firstHit=fixture.waitFor(()=>{
+    collectAttacks();
+    return hits[0];
+  });
+  const melted=near.chill===0&&near.exposedUntil>fight.elapsed&&near.scorchedUntil>fight.elapsed;
+  const chilled=near.chill>0;
+  for(let frame=0;frame<30;frame++){
+    step(1);
+    collectAttacks();
+  }
+  return {attacks:[...attacks.values()],firstHit,melted,chilled,utilityTime:fight.hud().utilityTime};
+}
+
+function crescentColors(shot){
+  resetFx();
+  const colors=[],skip=()=>{};
+  const methods={plane(...args){if(args[9]==='crescent')colors.push(args[10])}};
+  const batch=new Proxy(methods,{get:(available,key)=>available[key]||skip});
+  stepFx([shot],1);
+  drawFxSprites(batch,[shot],1);
+  assert(colors.length>0,'The traveling skill draws a crescent');
+  return colors;
+}
+
+for(const [technique,form,count] of [
+  ['origin',undefined,1],['origin','fan-blades',3],['origin','echo-blade',2],
+  ['crosscut',undefined,2],['dawn-reprisal',undefined,1],
+]){
+  const normal=castAttackArt({technique,form});
+  const fire=castAttackArt({technique,form,imbue:'fire'});
+  const label=form||technique;
+  assert.equal(normal.attacks.length,count,label);
+  assert.equal(fire.attacks.length,count,label);
+  assert(normal.attacks.every(effect=>!effect.imbueElement),label+' stays ordinary when Eden is off');
+  assert(fire.attacks.every(effect=>effect.imbueElement==='fire'),label+' renders fire on every emitted blade');
+  assert.equal(fire.firstHit.kind,normal.firstHit.kind,label+' remains the same kind of attack');
+  assert(normal.chilled&&!normal.melted,label+' does not melt with Eden off');
+  assert(fire.melted,label+' melts and scorches on its actual hit');
+  assert(fire.utilityTime>0,label+' does not spend the utility');
+  if(technique==='origin'&&!form){
+    const isWarm=color=>(color&255)>((color>>>16)&255);
+    assert(!crescentColors(normal.attacks[0]).some(isWarm));
+    assert(crescentColors(fire.attacks[0]).every(isWarm),'The fire palette reaches the drawn crescent');
+  }
+}
+
+const frostArt=castAttackArt({imbue:'frost'});
+assert(frostArt.attacks.every(effect=>effect.imbueElement==='frost'));
+assert(frostArt.chilled&&!frostArt.melted&&frostArt.utilityTime>0);
+
+const spentArt=castAttackArt({imbue:'fire',spent:true});
+assert(spentArt.attacks.every(effect=>!effect.imbueElement));
+assert(spentArt.chilled&&!spentArt.melted);
+assert.equal(spentArt.utilityTime,0);
+
+for(const [remaining,element] of [[.06,null],[.22,'fire']]){
+  const fixture=arena();
+  const {hero,fight,near,hits,step,waitFor}=fixture;
+  assert(learnTechniqueForm(hero,0,'echo-blade'));
+  fixture.ignite();
+  step(Math.floor((fight.hud().utilityTime-remaining)*60));
+  Object.assign(near,{x:hero.x,z:hero.z+4.7,chill:4});
+  assert(fight.hud().utilityTime>0&&fight.useSkill(0));
+  const outbound=waitFor(()=>fight.fx.find(attackArtFx));
+  assert.equal(outbound.imbueElement??null,element,'The element is fixed at skill release, after windup');
+  const echo=waitFor(()=>fight.fx.find(effect=>attackArtFx(effect)&&effect.id!==outbound.id));
+  assert.equal(fight.hud().utilityTime,0,'The echo is emitted after the buff runs out');
+  assert.equal(echo.imbueElement??null,element,'The scheduled echo preserves the original release element');
+  waitFor(()=>hits.length>0);
+  assert.equal(Boolean(near.scorchedUntil>fight.elapsed),Boolean(element),'In-flight damage keeps the same element after expiry');
+}
+
+console.log('Eden lasts ten seconds, matches the ribbon, infuses attack arts and is spent only by the full swing.');

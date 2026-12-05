@@ -26,6 +26,7 @@ const WAND = ['#173a32', '#357955', '#62d58f', '#b7f0b7', '#f6ffdf'];
 const SPIRIT = ['#263539', '#618787', '#a5e2d6', '#e3fff2', '#fff7d6'];
 const EDEN_FIRE = ['#472420', '#e53721', '#ff671c', '#ffad42', '#fff2be'];
 const EDEN_FROST = ['#234250', '#3f89a3', '#78d8ef', '#bef4ff', '#f2fdff'];
+const edenPalette=f=>f.side==='hero'?(f.imbueElement==='fire'?EDEN_FIRE:f.imbueElement==='frost'?EDEN_FROST:null):null;
 const weaponLight = {sword:GOLD, greatsword:FIRE, bow:CYAN, scales:VIOLET, wand:WAND};
 const heldTier=charge=>charge>=1?3:charge>=.72/1.12?2:charge>=.32/1.12?1:0;
 const chainDelay=link=>Math.min(.25,link*.042);
@@ -203,7 +204,7 @@ function begin(f) {
       break;
     }
     case 'slash': {
-      if (enemy || primaryBlade(f)) break;
+      if (enemy || primaryBlade(f) || edenPalette(f)) break;
       const spin = (f.sweep || 0) >= 6;
       if (spin) {
         ringWave(x, z, .6, r*2.15, floor, .29, .76);
@@ -232,12 +233,13 @@ function begin(f) {
     }
     case 'bladeWind': {
       const a = f.angle || 0, fx = Math.sin(a), fz = Math.cos(a);
+      const cut=edenPalette(f)||pal;
       for (let i = 0; i < 12*budget; i++) {
         const side = rand(-1, 1), speed = rand(5, 10);
         spawn({x:x+fz*side*.8, y:rand(.62, 1.38), z:z-fx*side*.8, vx:fx*speed+fz*side*3, vy:rand(-.2, .4), vz:fz*speed-fx*side*3,
-          life:rand(.14, .26), size:rand(.08, .13), end:.03, sprite:'streak', mode:'s', stretch:.068, color:pal[4], to:pal[2], k:1.03, drag:4});
+          life:rand(.14, .26), size:rand(.08, .13), end:.03, sprite:'streak', mode:'s', stretch:.068, color:cut[cut===EDEN_FIRE?3:4], to:cut[2], k:1.03, drag:4});
       }
-      flare(x+fx*.8,1.06,z+fz*.8,1.49,pal,{sprite:'flare',rot:-a*.2,k:1.14});
+      flare(x+fx*.8,1.06,z+fz*.8,1.49,cut,{sprite:'flare',rot:-a*.2,k:cut===EDEN_FIRE?.92:1.14});
       break;
     }
     case 'summonSeal': {
@@ -484,34 +486,38 @@ function persistent(f, dt) {
 
 // Projectiles -------------------------------------------------------------------
 const shotHeight = f => f.type === 'crescent' ? 1.08 : .96;
-function trackShot(f, time, dt) {
+const shotPalette=f=>(f.type==='crescent'&&edenPalette(f))||(f.art==='sword'?DAWN:lightPalette(f));
+function trackShot(f, time, dt, reducedMotion) {
   let tr = trails.get(f.id);
   const y = shotHeight(f);
   if (!tr) {
     tr = {id:f.id, pts:[], start:[f.x, f.z], gone:0};
     trails.set(f.id, tr);
-    const pal = f.art==='sword'?DAWN:lightPalette(f);
+    const pal = shotPalette(f);
     if (f.side !== 'enemy') spawn({x:f.x, y, z:f.z, size:f.type === 'crescent' ? 1.8 : .9, end:.4, sprite:'glow', color:pal[3], k:1.2, life:.12, fadeIn:.01});
   }
   Object.assign(tr, {x:f.x, y, z:f.z, type:f.type, color:f.color, side:f.side, radius:f.radius || .25,
     angle:f.angle || 0, evolved:f.evolved, water:f.water, needle:f.needle, fragment:f.fragment,
-    weapon:f.weapon,charge:f.charge,art:f.art,seen:time});
+    weapon:f.weapon,charge:f.charge,art:f.art,imbueElement:f.imbueElement,reducedMotion,seen:time});
   const end = tr.pts[tr.pts.length-1];
   if (!end || Math.hypot(f.x-end[0], f.z-end[2]) > .1) { tr.pts.push([f.x, y, f.z, time]); if (tr.pts.length > 26) tr.pts.shift(); }
   if (!(dt > 0)) return;
-  const pal = tr.art==='sword'?DAWN:lightPalette(f), a = tr.angle, sx = Math.cos(a), sz = -Math.sin(a);
+  const pal = shotPalette(tr), a = tr.angle, sx = Math.cos(a), sz = -Math.sin(a);
   if (f.side === 'enemy') {
     if (Math.random() < dt*12) motes(f.x, y-.1, f.z, 1, {color:RED[3], to:RED[2], radius:[0, .15], rise:[.1, .5], life:[.25, .4], size:[.12, .2]});
     return;
   }
   if (f.type === 'crescent') {
-    const span = 2.1*tr.radius, rate = (26 + 40*tr.radius)*budget;
+    const infused=Boolean(edenPalette(tr)),flaming=pal===EDEN_FIRE;
+    const span = 2.1*tr.radius, rate = (26 + 40*tr.radius)*budget*(infused?(reducedMotion?.30:.74):1);
     const n = Math.floor(tr.carry = (tr.carry || 0) + rate*dt); tr.carry -= n;
     for (let i = 0; i < n; i++) {
-      const u = rand(-1, 1), back = (1-u*u)*.25 - .55*u*u;
+      const u = rand(-1, 1), back = infused?(.28+.36*u*u):(1-u*u)*.25 - .55*u*u;
       spawn({x:f.x + sx*u*span - Math.sin(a)*back*tr.radius, y:y+rand(-.1, .15), z:f.z + sz*u*span - Math.cos(a)*back*tr.radius,
-        vx:-Math.sin(a)*rand(.5, 2), vy:rand(-.2, .8), vz:-Math.cos(a)*rand(.5, 2), life:rand(.25, .5), size:rand(.16, .32), end:.03,
-        sprite:Math.random() < .55 ? 'spark4' : 'mote', color:pal[4], to:pal[2], k:1.3, drag:2.5, spin:rand(-5, 5)});
+        vx:-Math.sin(a)*rand(.5, 2), vy:rand(infused?.10:-.2, infused?1.28:.8), vz:-Math.cos(a)*rand(.5, 2),
+        life:infused?rand(.13,.26):rand(.25,.5),size:rand(.16,.32),end:.03,
+        sprite:Math.random()<.55?(infused?(flaming?'flame':'shard'):'spark4'):'mote',
+        color:pal[flaming?3:4],to:pal[flaming?1:2],k:infused?1.04:1.3,drag:2.5,spin:flaming?0:rand(-5,5)});
     }
   } else {
     const rate = (tr.art==='bow'?17:f.type==='arrow'?26:34)*budget;
@@ -523,9 +529,16 @@ function trackShot(f, time, dt) {
   }
 }
 function finishShot(tr) {
-  const pal = tr.art==='sword'?DAWN:lightPalette(tr);
+  const pal = shotPalette(tr);
   if (tr.side === 'enemy') { flare(tr.x, tr.y, tr.z, .7, RED, {life:.12}); return; }
   if (tr.type === 'crescent') {
+    if(edenPalette(tr)){
+      flare(tr.x,tr.y,tr.z,.85+tr.radius*.91,pal,{sprite:'spark6',life:.14,k:.81});
+      if(!tr.reducedMotion)sparks(tr.x,tr.y,tr.z,6,{sprite:pal===EDEN_FIRE?'mote':'shard',mode:'b',
+        angle:tr.angle+Math.PI,spread:1.28,color:pal[3],to:pal[1],speed:[.7,2.4],up:[.23,1.65],
+        gravity:-3,life:[.12,.27],size:[.10,.23],k:.91});
+      return;
+    }
     flare(tr.x, tr.y, tr.z, 1.2 + tr.radius*1.6, pal, {sprite:'spark8', life:.22});
     sparks(tr.x, tr.y, tr.z, 8 + tr.radius*10, {sprite:'spark4', mode:'b', color:pal[4], to:pal[2], speed:[1, 4], up:[0, 2.5], gravity:-3, life:[.3, .55], size:[.18, .32], spin:5});
   } else if(tr.art==='bow'){
@@ -637,7 +650,7 @@ export function stepFx(fx, time, hero, actors = [], quality = 1) {
   const live = new Set();
   for (const f of Array.isArray(fx) ? fx : []) {
     if (!Number.isFinite(f.x) || !Number.isFinite(f.z) || f.interruptible) continue;
-    if (f.shot) { live.add(f.id); trackShot(f, time, dt); continue; }
+    if (f.shot) { live.add(f.id); trackShot(f, time, dt, hero?.reducedMotion); continue; }
     if (f.persistent) { persistent(f, dt); continue; }
     let st = memory.get(f);
     if (!st) { st = {age:0}; memory.set(f, st); begin(f); }
@@ -902,15 +915,15 @@ function dashLightning(sb,f){
   sb.ribbon(points,.11+.16*fade,tints,'bolt');
 }
 function crescentHead(sb, tr, x, z, k, scale) {
-  const art=tr.art==='sword',pal=art?DAWN:lightPalette(tr),a=tr.angle,r=tr.radius*scale;
+  const infused=edenPalette(tr),art=tr.art==='sword'||infused,pal=shotPalette(tr),a=tr.angle,r=tr.radius*scale;
   const fx = Math.sin(a), fz = Math.cos(a), sx = Math.cos(a), sz = -Math.sin(a);
   if(art){
     const span=r*2.34, rise=r*1.18, slope=r*.54;
-    sb.plane(x,1.02,z,sx*span,0,sz*span,fx*slope,rise,fz*slope,'crescent',shade(DAWN[0],.34*k));
-    sb.plane(x,1.045,z,sx*span,0,sz*span,fx*slope,rise,fz*slope,'crescent',lit(DAWN[2],1.14*k));
+    sb.plane(x,1.02,z,sx*span,0,sz*span,fx*slope,rise,fz*slope,'crescent',shade(pal[0],.34*k));
+    sb.plane(x,1.045,z,sx*span,0,sz*span,fx*slope,rise,fz*slope,'crescent',lit(pal[2],1.14*k));
     sb.plane(x+fx*.09,1.04,z+fz*.09,sx*span*.89,0,sz*span*.89,
-      fx*slope,rise*.91,fz*slope,'crescent',lit(DAWN[4],1.20*k));
-    if(k===1)for(const side of [-1,1]){
+      fx*slope,rise*.91,fz*slope,'crescent',lit(pal[infused===EDEN_FIRE?3:4],(infused?.86:1.2)*k));
+    if(k===1&&!infused)for(const side of [-1,1]){
       const dx=sx*span*.68*side,dz=sz*span*.68*side;
       sb.axial(x+dx-fx*.43,1.20,z+dz-fz*.43,fx,.1,fz,span*.68,.12,'streak',lit(DAWN[3],.94));
     }
@@ -924,6 +937,18 @@ function crescentHead(sb, tr, x, z, k, scale) {
   sb.plane(x,1.08,z,ux,0,uz,vx,vy,vz,'crescent',lit(pal[3],(full?1.25:.75)*k));
   sb.plane(x+fx*.05*r,1.1,z+fz*.05*r,ux*.86,0,uz*.86,vx*.80,vy*.80,vz*.80,'crescent',lit(pal[4],(full?.74:.45)*k));
   if(full&&k===1)sb.axial(x,1.14,z,fx,0,fz,1.33*r,.27*r,'streak',lit(pal[4],.92));
+}
+function edenShotWake(sb,tr,pal,travelled){
+  if(tr.reducedMotion||travelled<.48)return;
+  const fire=pal===EDEN_FIRE,a=tr.angle,r=Math.min(tr.radius,.88);
+  const fx=Math.sin(a),fz=Math.cos(a),sx=Math.cos(a),sz=-Math.sin(a);
+  for(const side of [-1,1]){
+    const flank=r*(side>0?.94:.57)*side,back=Math.min(travelled*.41,.24+r*.22);
+    const halfHeight=.19+r*(fire?.66:.38),halfWidth=.12+r*(fire?.41:.25),lean=back*.81;
+    sb.plane(tr.x+sx*flank-fx*back,tr.y+halfHeight*.66,tr.z+sz*flank-fz*back,
+      sx*halfWidth,0,sz*halfWidth,-fx*lean,halfHeight,-fz*lean,
+      fire?'flame':'shard',lit(pal[fire?2:3],fire?1.08:.88));
+  }
 }
 function visibleShot(tr,time,window,inView){
   const padding=tr.type==='crescent'?2.4+5.5*tr.radius:1.7;
@@ -943,7 +968,7 @@ function drawShots(sb, time, inView) {
     const artArrow=tr.type==='arrow'&&tr.art==='bow';
     const chargedArrow=tr.type==='arrow'&&!artArrow&&tr.charge>=2;
     const brightArrow=tr.type==='arrow'&&(tr.water||tr.evolved||chargedArrow);
-    const pal=tr.art==='sword'?DAWN:chargedBolt?weaponLight[tr.weapon]:lightPalette(tr),enemy=tr.side==='enemy';
+    const pal=chargedBolt?weaponLight[tr.weapon]:shotPalette(tr),enemy=tr.side==='enemy';
     const window = tr.type === 'crescent' ? .2 : enemy ? .12 : .15;
     if(inView&&!visibleShot(tr,time,window,inView))continue;
     const pts = [], cols = [], widths = [];
@@ -960,11 +985,13 @@ function drawShots(sb, time, inView) {
     if (tr.type === 'crescent') {
       // Afterimages trail the blade of light along its straight flight.
       const travelled = Math.hypot(tr.x - tr.start[0], tr.z - tr.start[1]), step = .42 + .5*tr.radius;
-      for (let k = tr.art==='sword'?2:4; k >= 1; k--) {
+      const infused=edenPalette(tr);
+      for (let k = infused?(tr.reducedMotion?0:1):tr.art==='sword'?2:4; k >= 1; k--) {
         if (travelled < k*step) continue;
         crescentHead(sb, tr, tr.x - Math.sin(tr.angle)*k*step, tr.z - Math.cos(tr.angle)*k*step, .42*Math.pow(.62, k-1), 1 - .06*k);
       }
       crescentHead(sb, tr, tr.x, tr.z, 1, 1);
+      if(infused)edenShotWake(sb,tr,infused,travelled);
       sb.billboard(tr.x, 1.1, tr.z, 2.6*tr.radius + .6, 'glow', lit(pal[2], .32));
     } else if (enemy) {
       sb.billboard(tr.x, tr.y, tr.z, 1.05, 'glow', lit(DREAD[2], .8));
@@ -1080,7 +1107,7 @@ function drawOne(sb, f, t, reducedMotion) {
       break;
     }
     case 'slash':
-      if(primaryBlade(f))swordRibbon(sb,f,pal,reducedMotion);
+      if(primaryBlade(f)||f.weapon==='sword'&&edenPalette(f))swordRibbon(sb,f,pal,reducedMotion);
       else slashBand(sb, f);
       break;
     case 'shock': if(f.trail==='rift')dashLightning(sb,f);else lightning(sb,f,t);break;
@@ -1207,14 +1234,15 @@ function drawOne(sb, f, t, reducedMotion) {
     case 'sanctuary': sb.decal(x, .16, z, r*2/.82, 'ring', lit('#ffd890', .5), 0); break;
     case 'bladeWind': {
       const a = f.angle || 0;
+      const cut=edenPalette(f),steps=cut&&reducedMotion?6:10;
       for (const side of [-1, 1]) {
         const pts = [];
-        for (let i = 0; i <= 10; i++) {
-          const u = i/10, bend = Math.sin(Math.PI*u);
+        for (let i = 0; i <= steps; i++) {
+          const u = i/steps, bend = Math.sin(Math.PI*u);
           const lx = side*(.26 + 1.12*u + .48*p), ly = .64 + .38*bend + (f.mounted ? 1.2 : .34) - .34, lz = .64 - 1.8*u - .74*p;
           pts.push([x + Math.cos(a)*lx + Math.sin(a)*lz, ly, z - Math.sin(a)*lx + Math.cos(a)*lz]);
         }
-        sb.ribbon(pts, .3*(1 - p), lit('#e6f4ef', .9*(1 - p)), 'trail');
+        sb.ribbon(pts, .3*(1 - p), lit(cut?.[2]||'#e6f4ef', .9*(1 - p)), 'trail');
       }
       break;
     }
