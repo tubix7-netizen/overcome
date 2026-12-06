@@ -37,6 +37,7 @@ export function showClassSelection(root,options,onConfirm,{refundCount=0}={}){
   confirm.disabled=true;
   affirm.append(confirm);
   if(refundCount>0)affirm.append(element('small','calling-refund',`지금까지 고른 은사 카드 ${refundCount}장을 모두 돌려받습니다`));
+  affirm.append(element('small','calling-refund','전직의 힘 · 모든 공격 위력 +25% · 받는 피해 −10%'));
   const picks=[];
 
   function select(option){

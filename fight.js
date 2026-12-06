@@ -282,6 +282,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     return Array.isArray(hero.items) && hero.items.some(v=>v===id || v?.id===id);
   }
   const legendary=id=>hero.legendPowers?.includes(id);
+  // 전직의 힘: a pilgrim who has taken up one of the four horses' callings
+  // hits harder and stands firmer than the sword they started with.
+  const promoted=()=>hero.weapon&&hero.weapon!=='sword';
+  const callingPowerScale=1.25,callingGuard=.9;
   // Legendary powers keep their own clocks.
   let jawStacks=0,jawUntil=-1,brazierReady=0,sunReady=0,mantleReady=0,mantleArmed=false,mantleEcho=null,
     balmUntil=-1,balmTick=0,reedTarget=null,reedCheck=0,starShot=0,starIndex=0;
@@ -514,6 +518,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(mark?.target===e)points*=1+mark.mark;
     points*=kit.damageScale(e,kind,maneuver);
     points*=legendDamage(e);
+    if(kind!=='companion'&&promoted())points*=callingPowerScale;
     if(legendary('flint')&&kind==='weapon'&&!maneuver?.shot?.familiar&&!e.boss&&!e.ward&&
       remaining-points>0&&remaining-points<=e.maxHp*.15){
       points=remaining;
@@ -767,7 +772,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const gate=projectile&&unique('stoneGate') ? .84 : 1;
     const scriptureGuard=projectile?1-scriptureRate(hero.scriptureProjectileDefense):1;
     const stride=bloom('goodness')&&time-lastDashAt<.6?.70:1;
-    const incoming=points*(1-clamp(hero.defense||0,0,.85))*ward*reed*gate*scriptureGuard*stride*(hero.incomingDamageMultiplier??1);
+    const incoming=points*(1-clamp(hero.defense||0,0,.85))*ward*reed*gate*scriptureGuard*stride*(hero.incomingDamageMultiplier??1)*(promoted()?callingGuard:1);
     const damage=Math.max(1,Math.round(incoming*(1-fieldDefense)));
     if(fieldDefense&&Math.round(incoming)>damage){
       flourish('utilityContact',hero,1.05,shelter.color,.35,{kind:shelter.kind,angle,mounted:hero.mounted});

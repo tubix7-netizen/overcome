@@ -10,7 +10,8 @@ function score(weapon,id,rank){
   const {cooldown}=techniqueChoices(weapon,0).find(entry=>entry.id===id);
   const group=castSkill(weapon,0,id,{rank,frames:480,foes:layouts.group}).dealt;
   const single=castSkill(weapon,0,id,{rank,frames:480,foes:layouts.single}).dealt;
-  return (group+single)/2/cooldown;
+  // Promoted callings carry a flat +25%; compare the skills themselves.
+  return (group+single)/2/cooldown/(weapon==='sword'?1:1.25);
 }
 test('attack skills of one mastery rank sit near the middle', ()=>{
   for(const rank of [0,4]){
@@ -21,3 +22,4 @@ test('attack skills of one mastery rank sit near the middle', ()=>{
       `rank ${rank} ${row.id} ${row.value.toFixed(1)} vs median ${median.toFixed(1)}`);
   }
 });
+

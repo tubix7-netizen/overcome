@@ -250,7 +250,8 @@ for(const weapon of ['sword','wand']){
   assert.deepEqual(attacks(arrival).map(cue=>[cue.combo,cue.charge]),[[3,3]]);
 }
 
-for(const [weapon,damage] of [['sword',41],['greatsword',54]]){
+// The greatsword carries the promoted calling's +25% (54 before it).
+for(const [weapon,damage] of [['sword',41],['greatsword',68]]){
   const {fight,hits,hero}=setup(weapon,[[0,.75]]);
   release(fight,3);tick(fight,24);
   assert.equal(hero.combo,3);
