@@ -50,7 +50,7 @@ export const augments=Object.freeze([
     ['검기가 네 발로 늘어납니다.','검기가 적을 꿰뚫습니다.']),
   aug('soul-charge','charge','spirit','영혼 수확','모아치기로 적을 쓰러뜨리면 마나를 회복하고 그 영혼이 공격령이 됩니다.',
     ['모아치기를 맞힐 때마다 마나를 회복합니다.','쓰러뜨린 적 하나가 공격령 둘이 됩니다.']),
-  aug('swift-charge','charge','wind','숨결 집중','모으는 시간이 25% 짧아지고, 3단계 모아치기는 대시 한 칸을 채웁니다.',
+  aug('swift-charge','charge','storm','전류 집중','몸에 전류가 흘러 모으는 시간이 25% 짧아지고, 3단계 모아치기는 대시 한 칸을 채웁니다.',
     ['모으는 시간이 35% 짧아집니다.','모으는 시간이 45% 짧아지고 3단계를 놓는 순간 잠시 무적이 됩니다.']),
   // 공격 고유기
   aug('brand-art','first','fire','화염 낙인','공격 고유기에 맞은 적이 4초 동안 불탑니다.',
@@ -65,8 +65,8 @@ export const augments=Object.freeze([
     ['대기 시간이 60% 줄어듭니다.','적을 쓰러뜨릴 때 마나도 8 회복합니다.']),
   aug('siphon-art','first','light','은혜 흡수','공격 고유기를 맞힐 때마다 마나를 회복합니다.',
     ['회복하는 마나가 늘어납니다.','공격 고유기의 마나 소모가 30% 줄어듭니다.']),
-  aug('ward-art','first','light','수호 시전','공격 고유기를 쓰면 2초 동안 받는 피해가 40% 줄어듭니다.',
-    ['보호가 3초 동안 이어집니다.','쓰는 순간 빛의 파동이 주변 적을 밀어냅니다.']),
+  aug('ward-art','first','frost','서리 갑옷','공격 고유기를 쓰면 2초 동안 서리 갑옷을 둘러 받는 피해가 40% 줄어듭니다.',
+    ['갑옷이 3초 동안 이어집니다.','쓰는 순간 냉기 파동이 주변 적을 밀어내고 냉각합니다.']),
   aug('mark-art','first','spirit','표적 각인','공격 고유기에 맞은 적에게 표식이 새겨집니다. 표식된 적을 평타로 치면 표식이 터집니다.',
     ['표식이 터질 때 주변 적에게도 피해가 번집니다.','표식 폭발 피해가 60% 늘어납니다.']),
   // 유틸기
@@ -76,7 +76,7 @@ export const augments=Object.freeze([
     ['2초 동안 서리 고리가 따라다니며 닿는 적을 냉각합니다.','냉각된 적이 1초 동안 얼어붙습니다.']),
   aug('thunder-step','second','storm','낙뢰 동행','유틸기를 쓰면 가까운 적 셋에게 번개가 떨어집니다.',
     ['다섯 명에게 떨어집니다.','번개가 낙뢰가 되어 주변까지 터집니다.']),
-  aug('mirror-step','second','light','거울 분신','유틸기를 쓴 자리에 분신이 남아 적을 끌어모은 뒤 폭발합니다.',
+  aug('mirror-step','second','spirit','영혼 분신','유틸기를 쓴 자리에 영혼 분신이 남아 적을 끌어모은 뒤 폭발합니다.',
     ['폭발에 맞은 적이 잠시 기절합니다.','분신 폭발 피해가 50% 늘어납니다.']),
   aug('arrival-shock','second','wind','도착 충격','유틸기를 쓴 뒤(이동하면 도착하는 순간) 충격파가 주변 적을 밀어냅니다.',
     ['충격파가 적을 잠시 기절시킵니다.','충격파 범위가 1m 넓어집니다.']),
@@ -99,13 +99,53 @@ export function augmentRank(actor,id){
 export function heldAugments(actor){
   return augments.filter(entry=>augmentRank(actor,entry.id)>0).map(entry=>({...entry,rank:augmentRank(actor,entry.id)}));
 }
-export function heldAugment(actor,slot){
-  return heldAugments(actor).find(entry=>entry.slot===slot)||null;
+// Each tool carries up to two awakenings; two together fuse into a new form.
+export const slotCapacity=2;
+export function heldInSlot(actor,slot){
+  return heldAugments(actor).filter(entry=>entry.slot===slot);
 }
+export function heldAugment(actor,slot){
+  return heldInSlot(actor,slot)[0]||null;
+}
+
+const fusion=(a,b,name,effect)=>[[a,b].sort().join('+'),Object.freeze({key:[a,b].sort().join('+'),elements:[a,b],name,effect})];
+export const fusions=new Map([
+  fusion('fire','frost','증기 폭발','뜨거운 증기가 터져 주변 적에게 피해를 주고 2초 동안 크게 느리게 합니다.'),
+  fusion('fire','storm','플라즈마','불붙은 번개가 적 넷을 차례로 잇고 모두 불태웁니다.'),
+  fusion('fire','light','태양 불꽃','작은 태양이 터지며 넓게 불사릅니다.'),
+  fusion('fire','spirit','도깨비불','불붙은 영혼 셋이 날아가 적을 쫓습니다.'),
+  fusion('fire','wind','화염 회오리','불의 회오리가 생겨 적을 빨아들이며 태웁니다.'),
+  fusion('frost','storm','빙뢰','얼어 있는 적에게 번개가 꽂혀 산산조각 내고 기절시킵니다. 얼지 않은 적은 얼립니다.'),
+  fusion('frost','light','수정 창','수정 창 다섯 개가 사방으로 날아가 적을 꿰뚫고 냉각합니다.'),
+  fusion('frost','spirit','서리 망령','서리 망령 둘이 적을 쫓고, 주변을 얼어붙게 합니다.'),
+  fusion('frost','wind','눈보라','그 자리에 눈보라가 몰아쳐 안의 적을 계속 얼리고 깎아 냅니다.'),
+  fusion('light','storm','심판의 빛','잠시 뒤 하늘에서 빛의 벼락이 내리꽂힙니다.'),
+  fusion('spirit','storm','번개 정령','번개 정령이 나타나 함께 싸우고, 주변 적 셋에게 번개를 잇습니다.'),
+  fusion('storm','wind','뇌풍','번개 바람이 적 여섯을 휩쓸며 밀어냅니다.'),
+  fusion('light','spirit','성령의 칼날','빛의 수호령이 나타나 함께 싸우고 생명을 조금 회복합니다.'),
+  fusion('light','wind','빛살 폭풍','빛의 검기 여섯 줄기가 사방으로 퍼져 나갑니다.'),
+  fusion('spirit','wind','영혼 회오리','영혼 넷이 회오리치듯 흩어져 적을 쫓습니다.'),
+  fusion('fire','fire','업화','땅에서 거대한 불길이 치솟고 적을 오래 태웁니다.'),
+  fusion('frost','frost','절대영도','주변 적을 통째로 얼려 기절시킵니다.'),
+  fusion('storm','storm','뇌우','가까운 적 셋에게 낙뢰가 연달아 떨어집니다.'),
+  fusion('light','light','성광','눈부신 빛이 퍼지며 적을 태우고 생명을 회복합니다.'),
+  fusion('spirit','spirit','망령 군단','영혼 다섯이 쏟아져 나와 적을 쫓습니다.'),
+  fusion('wind','wind','질풍노도','돌풍이 주변 적을 날려 버리고 잠시 몸이 빨라집니다.')
+]);
+export const fusionTriggers={
+  basic:'평타 세 번 맞힐 때마다',charge:'모아치기를 놓을 때마다',
+  first:'공격 고유기를 쓸 때마다 처음 맞힌 적에게서',second:'유틸기를 쓸 때마다 내 자리에서'
+};
+const fusionKey=(a,b)=>[a,b].sort().join('+');
+export function fusionFor(actor,slot){
+  const [a,b]=heldInSlot(actor,slot);
+  return a&&b?fusions.get(fusionKey(a.element,b.element))||null:null;
+}
+// Resonance needs the same element on two different tools.
 export function resonances(actor){
-  const count={};
-  for(const entry of heldAugments(actor))count[entry.element]=(count[entry.element]||0)+1;
-  return Object.keys(count).filter(id=>count[id]>=2);
+  const slots={};
+  for(const entry of heldAugments(actor))(slots[entry.element]??=new Set()).add(entry.slot);
+  return Object.keys(slots).filter(id=>slots[id].size>=2);
 }
 const slotReady=(run,slot)=>slot==='basic'||slot==='charge'||
   (run.artUnlocks==null||run.artUnlocks[slot]===true);
@@ -113,8 +153,8 @@ const slotReady=(run,slot)=>slot==='basic'||slot==='charge'||
 // Text for the next rank a card would grant.
 export function augmentCard(run,entry){
   const prior=augmentRank(run,entry.id),rank=prior+1;
-  const held=heldAugment(run,entry.slot);
-  const replaces=held&&held.id!==entry.id?held:null;
+  const partner=!prior?heldInSlot(run,entry.slot).find(other=>other.id!==entry.id):null;
+  const fused=partner?fusions.get(fusionKey(partner.element,entry.element)):null;
   const element=elements[entry.element];
   const description=prior?entry.ranks[prior-1]:entry.description;
   const slot=augmentSlots[entry.slot];
@@ -123,21 +163,21 @@ export function augmentCard(run,entry){
   return {path:augmentPath(entry.id),augment:true,augmentId:entry.id,augmentSlot:entry.slot,element:entry.element,
     name:entry.name,rank,maxRank:3,description,target:slot.target,targetLabel:slot.label+' · '+element.name,
     tone:entry.element,behaviorIcon:element.icon,behavior:element.name+' 각성',
-    before:replaces?replaces.name+' '+replaces.rank+'단계':prior?prior+'단계':'미각성',
-    after:replaces?entry.name+' 1단계':rank+'단계',
-    replaces:replaces?.name||null,resonance,firstLine:entry.description};
+    before:prior?prior+'단계':'미각성',after:rank+'단계',replaces:null,resonance,firstLine:entry.description,
+    fusion:fused?{name:fused.name,effect:fused.effect,partner:partner.name}:null};
 }
 
-// Weighted pick of awakening cards for a draft. Upgrades of held awakenings
-// and empty tools are favoured; replacements still appear now and then.
+// Weighted pick of awakening cards for a draft. Upgrades are favoured, a
+// second awakening that would fuse comes often, and full tools only upgrade.
 export function augmentOffers(run,random,count,exclude=new Set()){
   const pool=[];
   for(const entry of augments){
     if(!slotReady(run,entry.slot)||exclude.has(entry.id))continue;
     const rank=augmentRank(run,entry.id);
     if(rank>=3)continue;
-    const held=heldAugment(run,entry.slot);
-    const weight=rank?2.2:!held?1.3:.45;
+    const held=heldInSlot(run,entry.slot).length;
+    if(!rank&&held>=slotCapacity)continue;
+    const weight=rank?2:held===1?1.5:1.3;
     pool.push({entry,weight});
   }
   const picks=[],usedSlots=new Set();
@@ -153,12 +193,16 @@ export function augmentOffers(run,random,count,exclude=new Set()){
   return picks;
 }
 
-// Learning an awakening clears any other awakening held by the same tool.
+// A full tool drops its weakest awakening before taking a new one.
 export function learnAugment(run,id){
   const entry=byId.get(id);
   if(!entry)return false;
   const training={...run.artTraining};
-  for(const other of augments)if(other.slot===entry.slot&&other.id!==id)delete training[augmentPath(other.id)];
+  const held=heldInSlot(run,entry.slot).filter(other=>other.id!==id);
+  if(!augmentRank(run,id)&&held.length>=slotCapacity){
+    const weakest=held.reduce((low,next)=>next.rank<low.rank?next:low);
+    delete training[augmentPath(weakest.id)];
+  }
   training[augmentPath(id)]=Math.min(3,augmentRank(run,id)+1);
   run.artTraining=training;
   return true;
