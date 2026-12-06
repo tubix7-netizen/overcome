@@ -1,6 +1,7 @@
 import {techniqueRank} from './technique-training.js';
 import {trainingRank} from './arts.js';
 import {createAugmentEngine} from './augment-kit.js';
+import {skillBalance} from './skill-balance.js';
 
 // Runtime for every attack and utility skill. The fight hands over its
 // primitives (damage, shots, movement, effects); skills keep their own state
@@ -985,7 +986,7 @@ export function createSkillKit(api){
       const run=group?.[technique?.id||'origin']||group?.origin;
       if(!run)return false;
       const r=rankOf(slot),from={x:hero.x,z:hero.z},motion=buff.motion;
-      run(amount,r,evolved);
+      run(amount*skillBalance(hero.weapon,slot,technique?.id||'origin'),r,evolved);
       if(trainingRank(hero,'surge'))buff.surgeUntil=now()+3;
       augment.onCast(slot,amount,from);
       if(slot===1){

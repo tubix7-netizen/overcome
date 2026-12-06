@@ -3,17 +3,18 @@
 // press calls it. Weak kinds come in crowds, strong kinds come alone, and the
 // slot's mastery is spent either on a bigger host (more of each kind) or on
 // mightier creatures (harder hits, longer stay). The plagues of Egypt
-// (출 7–9) give the creatures their shapes.
+// (출 7–9) give the creatures their shapes. Powers are tuned so a full host
+// of any kind deals about the same steady damage to a single foe.
 export const summonKinds=Object.freeze({
-  origin:Object.freeze({kind:'spirit',name:'공격령',reference:'출 14:19',batch:2,cap:4,hostStep:1,power:1,life:10,
+  origin:Object.freeze({kind:'spirit',name:'공격령',reference:'출 14:19',batch:2,cap:4,hostStep:1,power:.72,life:10,
     ranged:true,reach:6.2,speed:5.75,cooldown:1.16,color:'#7ce8cf'}),
-  'soul-swarm':Object.freeze({kind:'fly',name:'파리 떼',reference:'출 8:24',batch:3,cap:10,hostStep:3,power:.34,life:9,
+  'soul-swarm':Object.freeze({kind:'fly',name:'파리 떼',reference:'출 8:24',batch:3,cap:10,hostStep:3,power:.17,life:9,
     reach:.95,speed:7.6,cooldown:.42,color:'#c9d27a'}),
-  'plague-field':Object.freeze({kind:'frog',name:'개구리 떼',reference:'출 8:6',batch:2,cap:6,hostStep:2,power:.62,life:10,
+  'plague-field':Object.freeze({kind:'frog',name:'개구리 떼',reference:'출 8:6',batch:2,cap:6,hostStep:2,power:.44,life:10,
     reach:1.15,speed:4.8,cooldown:.82,slow:.3,color:'#8fdc7a'}),
-  'staff-serpent':Object.freeze({kind:'serpent',name:'지팡이 뱀',reference:'출 7:10',batch:1,cap:2,hostStep:.5,power:2.5,life:14,
+  'staff-serpent':Object.freeze({kind:'serpent',name:'지팡이 뱀',reference:'출 7:10',batch:1,cap:2,hostStep:.5,power:1.8,life:14,
     reach:1.55,speed:5.3,cooldown:1.1,color:'#f0c46a'}),
-  'hail-cloud':Object.freeze({kind:'hail',name:'우박 구름',reference:'출 9:23',batch:1,cap:1,hostStep:.25,power:3.4,life:12,
+  'hail-cloud':Object.freeze({kind:'hail',name:'우박 구름',reference:'출 9:23',batch:1,cap:1,hostStep:.25,power:3.6,life:12,
     reach:7,speed:3.3,cooldown:1.6,radius:1.7,color:'#cfe9ff'})
 });
 export const summonOrder=Object.freeze(Object.keys(summonKinds));
