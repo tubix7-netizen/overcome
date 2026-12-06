@@ -250,6 +250,20 @@ function begin(f) {
       motes(x, .3, z, 6 + r*3, {color:pal[4], to:pal[2], radius:[0, r*.6], rise:[1, 2.6], size:[.12, .22], life:[.35, .6], sprite:'petal'});
       break;
     case 'meteor': break;
+    case 'fusion': {
+      const other = named[f.second] || family(f.second);
+      flare(x, 1, z, 1.6, pal, {sprite:'spark8', life:.22, k:1.4});
+      flare(x, 1, z, 1.2, other, {sprite:'spark6', life:.26, k:1.2, rot:.4});
+      ringWave(x, z, .4, r*2.4, pal[2], .45, 1.1, 'ring');
+      ringWave(x, z, .3, r*2, other[2], .4, 1.1, 'shock');
+      for (let i = 0; i < 20*budget; i++) {
+        const a = i/20*TAU, use = i%2 ? other : pal, speed = rand(2.5, 4.5);
+        spawn({x:x+Math.sin(a)*.4, y:rand(.6, 1.2), z:z+Math.cos(a)*.4, vx:Math.sin(a)*speed, vy:rand(.5, 2), vz:Math.cos(a)*speed,
+          life:rand(.35, .6), size:rand(.12, .22), end:.03, sprite:'spark4', color:use[4], to:use[2], k:1.3, drag:2.2,
+          swirl:{x, z, w:i%2 ? 7 : -7}, spin:rand(-6, 6)});
+      }
+      break;
+    }
     case 'thrust': {
       const tx = f.toX ?? x, tz = f.toZ ?? z;
       for (let i = 0; i < 26*budget; i++) {
@@ -679,6 +693,13 @@ function drawBurst(sb, f, t) {
       }
       break;
     }
+    case 'fusion': {
+      const other = named[f.second] || family(f.second), fade = (1-p)**1.3, s = r*(1 + p*1.2);
+      sb.decal(x, .14, z, s*2, 'seal', lit(pal[2], .8*fade), p*5);
+      sb.decal(x, .15, z, s*1.6, 'rune', lit(other[2], .8*fade), -p*6);
+      sb.billboard(x, 1, z, 1.6*fade + .4, 'glow', lit(pal[3], .7*fade));
+      break;
+    }
     case 'echo': {
       const fade = (1-p)**1.4;
       sb.decal(x, .14, z, r*2*ease(p), 'ring', lit(pal[3], .9*fade), p*2);
@@ -749,7 +770,7 @@ export function drawSkillFx(sb, f, t) {
 // Dynamic light for the 3D pass: [height, radius scale, intensity].
 const glow = {orbit:[1, 1.6, .5], pillar:[1.6, 2.2, .8], cyclone:[.8, 1.5, .6], orb:[1, 3.4, .75], lantern:[1.4, 2.2, .6],
   shield:[1, 2.4, .4], decoy:[1, 2.6, .5], plague:[.4, 1.2, .35], wisp:[1, 2, .35], thunderMark:[.5, 1.2, .4],
-  thunder:[2, 2.6, 1.1], meteor:[1, 2.4, .9], echo:[.8, 1.6, .5], frostWave:[.6, 1.6, .5], frostAura:[.5, 1.2, .3], brand:[2.2, .6, .3], beam:[1, 2.4, .9], slam:[.6, 2, .8], nova:[.8, 2, .6], parryFlash:[1, 2.6, .9], roar:[1, 2, .6], bolt:[1, 2, .7]};
+  thunder:[2, 2.6, 1.1], fusion:[1, 2.2, .8], meteor:[1, 2.4, .9], echo:[.8, 1.6, .5], frostWave:[.6, 1.6, .5], frostAura:[.5, 1.2, .3], brand:[2.2, .6, .3], beam:[1, 2.4, .9], slam:[.6, 2, .8], nova:[.8, 2, .6], parryFlash:[1, 2.6, .9], roar:[1, 2, .6], bolt:[1, 2, .7]};
 export function skillLight(f) {
   const spec = glow[f.kit];
   if (!spec) return null;

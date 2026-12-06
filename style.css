@@ -2035,3 +2035,20 @@ html,body{touch-action:manipulation}
 .aug-gems i[data-element="spirit"]{--gem:#8ff0b6}
 .aug-gems i[data-element="wind"]{--gem:#bdf5e6}
 #attack .aug-gems{top:4%;right:4%}
+
+/* Fusion notes. */
+#panelActions .art-card .art-fusion{color:#fff0b8;font-weight:800;text-shadow:0 0 8px #ffd27a88;
+  background:linear-gradient(90deg,#ffd27a22,transparent);border-top-color:#ffd27a88;padding-left:4px}
+.augment-title[data-element="fire"]{--a-ink:#ffad80}.augment-title[data-element="frost"]{--a-ink:#aaedf3}
+.augment-title[data-element="storm"]{--a-ink:#e5c8fc}.augment-title[data-element="light"]{--a-ink:#ffe39a}
+.augment-title[data-element="spirit"]{--a-ink:#a9f3c9}.augment-title[data-element="wind"]{--a-ink:#c4f6ea}
+.augment-slot .augment-open{color:#8f857a;font-style:italic}
+.augment-fusion{margin-top:3px;padding:5px 7px;border-radius:6px;border:1px solid #ffe2a066;
+  background:linear-gradient(120deg,#3a2f22cc,#2b2340cc);box-shadow:0 0 10px #ffd27a22}
+.augment-fusion strong{color:#ffe9b8;font:800 12px/1.35 var(--sans)}
+.augment-fusion p{color:#e6d6bf!important}
+
+.augment-fusion-tag{justify-self:start;margin-top:2px;padding:1px 7px;border-radius:999px;border:1px solid #ffe2a088;
+  background:linear-gradient(90deg,#4a3a22,#2e2440);color:#ffe9b8;font:800 10px/1.5 var(--sans);box-shadow:0 0 8px #ffd27a33}
+#panelBody .augment-description .augment-fusion-text{color:#ffe9b8;font-weight:700}
+#panelBody .augment-description .augment-open,.augment-slot .augment-open{color:#968b7f;font:500 10px/1.3 var(--sans)}
