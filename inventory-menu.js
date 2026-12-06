@@ -15,7 +15,7 @@ import {availableTechniqueChoices,selectedTechnique,techniqueOwned} from './tech
 import {techniqueTrainingPreview} from './technique-training.js';
 import {utilityMechanicInfo,utilityMechanicRank} from './utility-mechanics.js';
 import {mixBonuses,uniqueGear} from './unique-gear.js';
-import {augmentSlots,elements,heldAugment,resonances} from './augments.js';
+import {augmentSlots,elements,heldInSlot,fusionFor,fusionTriggers,resonances,slotCapacity} from './augments.js';
 
 const packPageSize=6;
 const quality=['legend','set','epic','rare','common'];
@@ -635,39 +635,51 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
 }
 
 // The four tools and the awakening each one carries.
+// The four tools, up to two awakenings each, and the fusion they form.
 function augmentBoard(run){
   const board=node('section','augment-board');
   const head=node('div','augment-head');
-  head.append(node('strong','','각성 빌드'),node('small','','레벨업 은사 카드 · 도구마다 하나 · 최대 3단계'));
+  head.append(node('strong','','각성 빌드'),node('small','','도구마다 각성 두 개 · 두 개가 모이면 융합 기술'));
   const grid=node('div','augment-grid');
   grid.setAttribute('role','group');grid.setAttribute('aria-label','각성을 확인할 도구');
   const description=node('div','augment-description');description.setAttribute('aria-live','polite');
   const entries=Object.entries(augmentSlots).map(([slot,{label}],index)=>{
-    const held=heldAugment(run,slot),cell=button('augment-slot','',()=>inspect(index));
+    const held=heldInSlot(run,slot),fused=fusionFor(run,slot),cell=button('augment-slot','',()=>inspect(index));
     cell.dataset.slot=slot;
-    if(held){
-      cell.dataset.element=held.element;
-      const title=node('span','augment-title');
-      const pips=node('span','augment-pips');
-      pips.setAttribute('aria-label',held.rank+' / 3단계');
-      for(let n=1;n<=3;n++){const pip=node('i');if(n<=held.rank)pip.dataset.on='true';pips.append(pip)}
-      title.append(node('strong','',held.name),pips);
-      cell.append(node('small','augment-label',label+' · '+elements[held.element].name),title);
+    cell.append(node('small','augment-label',label));
+    if(held.length){
+      cell.dataset.element=held[0].element;
+      for(const entry of held){
+        const title=node('span','augment-title'),pips=node('span','augment-pips');
+        title.dataset.element=entry.element;
+        pips.setAttribute('aria-label',entry.rank+' / 3단계');
+        for(let n=1;n<=3;n++){const pip=node('i');if(n<=entry.rank)pip.dataset.on='true';pips.append(pip)}
+        title.append(node('strong','',entry.name),pips);
+        cell.append(title);
+      }
+      if(fused)cell.append(node('span','augment-fusion-tag','융합 · '+fused.name));
+      else if(held.length<slotCapacity)cell.append(node('small','augment-open','빈 자리 1'));
     }else{
       cell.dataset.empty='true';
-      cell.append(node('small','augment-label',label),node('strong','augment-empty','각성 없음'));
+      cell.append(node('strong','augment-empty','각성 없음'));
     }
     grid.append(cell);
-    return {label,held,cell};
+    return {slot,label,held,fused,cell};
   });
   function inspect(index){
-    const {held,label}=entries[index];
+    const {slot,held,fused,label}=entries[index];
     entries.forEach(({cell},i)=>cell.setAttribute('aria-pressed',String(index===i)));
-    const text=held?.description||'은사 카드에서 '+label+' 각성을 만나면 이 자리에 새겨집니다.';
-    const ranks=held?.ranks.slice(0,held.rank-1)??[];
-    description.replaceChildren(node('p','',text),...ranks.map(line=>node('p','augment-rank','+ '+line)));
+    const lines=[];
+    if(!held.length)lines.push(node('p','','은사 카드에서 '+label+' 각성을 만나면 이 자리에 새겨집니다. 두 개가 모이면 융합 기술이 생깁니다.'));
+    for(const entry of held){
+      lines.push(node('p','',entry.name+' · '+entry.description));
+      for(const line of entry.ranks.slice(0,entry.rank-1))lines.push(node('p','augment-rank','+ '+line));
+    }
+    if(fused)lines.push(node('p','augment-fusion-text','융합 · '+fused.name+' — '+fusionTriggers[slot]+' '+fused.effect));
+    else if(held.length===1)lines.push(node('p','augment-open','각성을 하나 더 새기면 두 속성이 섞인 융합 기술이 생깁니다.'));
+    description.replaceChildren(...lines);
   }
-  inspect(Math.max(0,entries.findIndex(({held})=>held)));
+  inspect(Math.max(0,entries.findIndex(({held})=>held.length)));
   board.append(head,grid,description);
   const active=resonances(run);
   if(active.length){
