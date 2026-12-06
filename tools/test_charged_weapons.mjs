@@ -186,7 +186,7 @@ for(const [weapon,strike] of [['sword',3],['greatsword',3],['wand',2]]){
   arrival.fight.attackUp();arrival.fight.attackUp();tick(arrival.fight,16);
   assert.equal(arrival.cues.filter(cue=>['swing','slash'].includes(cue.kind)).length,1);
   assert.equal(arrival.hero.combo,strike);
-  const charged=arrival.fight.fx.find(fx=>weapon==='wand'?fx.kit==='orb'&&fx.palette==='spirit':fx.weapon===weapon&&fx.charge===3);
+  const charged=arrival.fight.fx.find(fx=>weapon==='wand'?fx.kit==='slam':fx.weapon===weapon&&fx.charge===3);
   assert(charged);
   if(weapon!=='wand')assert.equal(charged.combo,3);
 }
@@ -263,33 +263,29 @@ for(const [weapon,damage] of [['sword',41],['greatsword',54]]){
   assert(foes[0].hp<hp);
   assert.equal(foes[1].hp,hp);
   assert.equal(fight.actors.filter(a=>a.ally).length,1);
-  assert(fight.fx.some(fx=>fx.type==='wandPulse'));
-  assert(!fight.fx.some(fx=>fx.type==='slash'||fx.type==='ring'));
+  assert(fight.fx.some(fx=>fx.type==='slash'&&fx.weapon==='wand'),'the rod swings in close combat');
 }
 
+// 홍해 가르기: the rod strikes the ground, the lane splits and its walls throw
+// enemies aside; at full charge the waters close down the middle again.
 for(const level of [2,3]){
-  const endpoint=level===3?9.4:8.3;
-  const {fight,foes,hits}=setup('wand',[[0,4.3],[1.2,endpoint],[3.2,endpoint]]);
+  const {fight,foes,hits}=setup('wand',[[0,1.6],[.6,4.2],[4.2,4.2]]);
   release(fight,level);tick(fight,14);
-  assert(fight.fx.some(effect=>effect.kit==='orb'&&effect.palette==='spirit'));
-  assert.equal(foes[0].hp,hp,'charged spell must travel before it hits');
+  assert(fight.fx.some(effect=>effect.kit==='slam'));
+  assert(foes[0].hp<hp&&foes[1].hp<hp,'the strike and the parted lane both land');
+  assert.equal(foes[2].hp,hp,'enemies beside the lane are untouched');
+  assert(hits.some(hit=>hit.charged&&hit.kind==='weapon'&&hit.chargeLevel===level));
+  const before=foes[1].hp;
+  tick(fight,45);
+  assert.equal(foes[1].hp<before,level===3,'only the full charge closes the sea again');
   assert(!fight.actors.some(actor=>actor.ally));
-  tick(fight,65);
-  assert(foes[0].hp<hp,'moving orb hits the target in its path');
-  assert(hits.some(hit=>hit.charged&&hit.kind==='weapon'&&hit.chargeLevel===level),
-    'the orb reports its release tier on contact');
-  tick(fight,39);
-  assert(foes[1].hp<hp,'the orb detonates at the end of its travel');
-  assert.equal(foes[2].hp,hp,'the burst leaves farther targets alone');
-  assert.equal(fight.actors.filter(actor=>actor.ally).length,level===3?2:0);
-  assert(!fight.fx.some(fx=>fx.type==='slash'||fx.type==='ring'));
 }
 
 {
   const room={...arena,canWalk:(_x,z)=>z<=3||z>=3.45};
   const {fight,foes}=setup('wand',[[0,4.15]],{room});
   release(fight,3);tick(fight,125);
-  assert.equal(foes[0].hp,hp,'the moving orb and its explosion respect a wall');
+  assert.equal(foes[0].hp,hp,'the parted lane respects a wall');
 }
 
 {
@@ -312,7 +308,7 @@ for(const level of [2,3]){
   assert(!fight.fx.some(fx=>['slash','wandPulse','crescent'].includes(fx.type)));
 }
 
-for(const level of [0,2,3]){
+for(const level of [0]){
   const gearOptions=[[{},0],[{familyCounts:{scout:2}},1],[{legendPowers:['reed']},1],
     [{familyCounts:{scout:2},legendPowers:['reed']},2]];
   for(const [hero,bonus] of gearOptions){
@@ -320,36 +316,27 @@ for(const level of [0,2,3]){
     release(fight,level);tick(fight,65);
     const losses=foes.map(foe=>hp-foe.hp).filter(Boolean);
     assert.equal(losses.length,(level||1)+bonus,'gear pierce adds to the bow charge');
-    if(level>=2)assert(losses.slice(1).every((loss,j)=>losses[j]>loss),'extra targets retain charge damage falloff');
   }
 }
 
-{
-  const room={...arena,surfaces:[{type:'water',x:.8,z:5.6,r:1.40}]};
-  const {fight,foes}=setup('scales',[[0,5.5],[1.75,5.9]],{room});
-  foes[0].chill=4;
-  release(fight,2);tick(fight,39);
-  assert.equal(foes[0].chill,0);
-  assert(fight.fx.some(fx=>fx.text==='깨뜨림'));
-  assert(fight.fx.some(fx=>fx.type==='chargeBurst'&&fx.weapon==='scales'&&fx.charge===2));
-  assert(foes[1].hp<hp,'charged scales shot conducts through water even when the bolt misses the neighbor');
+// The bow's charged strike is a kick: front kick, roundhouse, flying kick.
+for(const level of [1,2,3]){
+  const {fight,foes,hero}=setup('bow',level===3?[[29,30],[28,31],[0,4.4]]:[[0,1.7],[0,-1.7],[0,4.4]]);
+  release(fight,level);tick(fight,30);
+  const struck=foes.map(foe=>foe.hp<hp);
+  if(level===1)assert.deepEqual(struck,[true,false,false],'the front kick hits only ahead');
+  if(level===2)assert.deepEqual(struck.slice(0,2),[true,true],'the roundhouse hits all around');
+  if(level===3){assert(struck[2]&&hero.z>2,'the flying kick closes the distance');assert(foes[2].kitStunUntil>0)}
+  assert(!fight.fx.some(fx=>fx.shot),'a kick fires no arrows');
 }
 
-{
-  const lane=[[0,5.5],[1.5,5.5]];
-  function shootScales(frostStrike=0){
-    const {fight,foes,hits}=setup('scales',lane,{hero:{frostStrike,critChance:0}});
-    foes[0].chill=4;
-    release(fight,2);tick(fight,54);
-    assert.equal(foes[0].chill,0);
-    return {fight,foes,hits};
-  }
-  const normal=shootScales(),bonus=shootScales(.20);
-  assert(normal.fight.fx.some(fx=>fx.text==='깨뜨림'));
-  assert(normal.foes[0].stagger>.35,'lightning retains its stagger bonus');
-  assert.equal(normal.foes[1].hp,hp,'the tier-two bolt only shatters its struck target on dry ground');
-  assert.equal(normal.hits.filter(hit=>hit.kind==='weapon').length,1);
-  assert(bonus.foes[0].hp<normal.foes[0].hp,'the consuming hit gets the chilled-target damage bonus');
+// The scales' charged release is a falling weight that draws enemies in.
+for(const level of [2,3]){
+  const {fight,foes}=setup('scales',[[0,4.6],[1.9,4.6]]);
+  release(fight,level);tick(fight,40);
+  assert(foes[0].hp<hp&&foes[1].hp<hp,'the weight lands on the target and the one it drew in');
+  assert.equal(foes[0].kitExposeUntil>0,level===3,'a full charge leaves the weighed foe exposed');
+  assert(!fight.fx.some(fx=>fx.shot),'the charged scales fire no bolts');
 }
 
 for(const weapon of ['sword','greatsword']){
@@ -377,47 +364,36 @@ for(const weapon of ['sword','greatsword','bow','scales','wand']){
   matchesScale(weaponHit(weapon,3,chargeScripture),weaponHit(weapon,3),1.12);
 }
 matchesScale(weaponHit('bow',3,chargeScripture,'normal',true),weaponHit('bow',3,{},'normal',true),1.12);
-for(const kind of ['normal','elite'])assert.equal(weaponHit('bow',3,bossScripture,kind),weaponHit('bow',3,{},kind));
+assert.equal(weaponHit('bow',3,bossScripture),weaponHit('bow',3,{}));
+// The seal room's guardian is a mid-boss, so boss scripture applies to it.
+matchesScale(weaponHit('bow',3,bossScripture,'elite'),weaponHit('bow',3,{},'elite'),1.15);
 matchesScale(weaponHit('bow',3,{...chargeScripture,...bossScripture},'boss'),weaponHit('bow',3,{},'boss'),1.12*1.15);
 
 function midbossHit(power){
   const {fight,hits,hero}=setup('bow',[],{kind:'mid',hero:{attackBonus:125,...power}});
-  for(let wave=1;wave<3;wave++){
-    assert.equal(fight.hud().wave,wave);
-    for(const foe of fight.actors)if(!foe.ally&&foe!==hero)foe.hp=0;
-    tick(fight,65);
-  }
-  const warden=fight.actors.find(foe=>foe.boss);
-  assert.equal(warden.role,'warden');
-  for(const foe of fight.actors)if(foe!==hero)Object.assign(foe,{x:foe===warden?0:28,z:4.3,anchor:true,ward:false});
+  tick(fight,30);
+  const guardian=fight.actors.find(foe=>foe.boss);
+  assert(guardian.midBoss);
+  Object.assign(guardian,{x:0,z:4.3,anchor:true,ward:false,recover:99});
   release(fight,0);tick(fight,22);
   return hits.find(hit=>hit.kind==='weapon').damage;
 }
 matchesScale(midbossHit(bossScripture),midbossHit({}),1.15);
 
 function wandImpact(power){
-  const {fight,hits}=setup('wand',[[0,5.5],[1.55,9.5]],{hero:{attackBonus:125,...power}});
-  release(fight,3);tick(fight,125);
-  return hits.find(hit=>hit.kind==='skill'&&hit.x===1.55).damage;
+  const {fight,hits}=setup('wand',[[.4,4.5]],{hero:{attackBonus:125,...power}});
+  release(fight,3);tick(fight,70);
+  return hits.filter(hit=>hit.kind==='weapon'&&hit.charged).at(-1).damage;
 }
 matchesScale(wandImpact(chargeScripture),wandImpact({}),1.12);
 
-function chargedWater(power){
-  const room={...arena,surfaces:[{type:'water',x:.8,z:5.6,r:1.40}]};
-  const {fight,foes}=setup('scales',[[0,5.5],[1.75,5.9]],{room,hero:power});
-  release(fight,2);tick(fight,39);
-  return hp-foes[1].hp;
-}
-assert.equal(chargedWater(chargeScripture),Math.round(7.6*1.12));
-assert.equal(chargedWater({}),Math.round(7.6));
-
 function relicEcho(power){
-  const {fight,hits}=setup('wand',[[0,1.4],[0,2.52]],{kind:'boss',hero:{items:['echo'],attackBonus:125,...power}});
+  const {fight,hits}=setup('wand',[[0,1.4],[0,2.82]],{kind:'boss',hero:{items:['echo'],attackBonus:125,...power}});
   release(fight,0);tick(fight,12);
   for(const ally of fight.actors.filter(a=>a.ally))ally.ready=60;
   tick(fight,37);
   const first=hits.filter(hit=>hit.z===1.4).map(hit=>hit.damage);
-  const neighbor=hits.filter(hit=>hit.z===2.52).map(hit=>hit.damage);
+  const neighbor=hits.filter(hit=>hit.z===2.82).map(hit=>hit.damage);
   assert.equal(first.length,2);assert.equal(neighbor.length,1);
   return {first,neighbor};
 }
@@ -425,4 +401,4 @@ const ordinaryEcho=relicEcho({}),scriptureEcho=relicEcho(bossScripture);
 assert.deepEqual(scriptureEcho.neighbor,ordinaryEcho.neighbor,'boss damage never propagates to a regular foe by echo');
 for(let i=0;i<2;i++)matchesScale(scriptureEcho.first[i],ordinaryEcho.first[i],1.15);
 
-console.log('Weapon charge shapes, mounts, bolt impacts, reactions and wand summon visuals passed.');
+console.log('Weapon charge shapes, bow kicks, the parted sea, the scales weight, mounts and reactions passed.');

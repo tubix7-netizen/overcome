@@ -1,3 +1,4 @@
+import {midBossFor} from './mid-bosses.js';
 // Profiles supply different enemies and squad compositions to generated rooms.
 export const fieldEnemies={
   demetrius:{
@@ -42,6 +43,8 @@ const squads={
 };
 export function fieldWaves(room,area,kind,rank,difficulty,wrath=false){
   if(!['normal','elite','mid'].includes(kind)||(!Number.isSafeInteger(room.layoutSeed)&&!Number.isSafeInteger(room.id)))return null;
+  // Guardian rooms hold one strong mid-boss and nothing else.
+  if(kind==='elite'||kind==='mid')return [[midBossFor(area,kind)]];
   const profile=squads[area]||squads.ephesus;
   let seed=(room.layoutSeed??room.id*17713)>>>0;
   for(const ch of area)seed=Math.imul(seed^ch.charCodeAt(0),16777619);

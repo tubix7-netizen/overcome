@@ -22,9 +22,9 @@ export const mountCooldown=actor=>40-4*Math.min(3,trainingRank(actor,'saddle'));
 const chargeStyles={
   sword:{names:['강화 베기','넓은 베기','최대 범위 베기'],description:'모아칠수록 사거리와 베기 각도가 넓어집니다. 3단계는 몸 주위를 거의 한 바퀴 가릅니다.'},
   greatsword:{names:['강화 베기','대지 강타','천지 강타'],description:'2단계부터 내려친 자리 앞에서 충격파가 터져 적을 밀어내고 경직을 쌓습니다. 3단계 충격파는 더 넓고 강합니다.'},
-  bow:{names:['강화 사격','관통 사격','빛의 세 화살'],description:'2단계부터 화살이 적을 꿰뚫습니다. 3단계는 꿰뚫는 빛의 화살 세 발을 한꺼번에 쏩니다.'},
-  scales:{names:['강화 사격','전도탄','연쇄 전도탄'],description:'2단계부터 가운데 탄환에 번개가 담깁니다. 3단계 탄환은 맞은 적에게서 주변 적 셋에게 번개가 건너갑니다.'},
-  wand:{names:['영혼 파동','영혼 구슬','큰 영혼 구슬'],description:'가볍게 누르면 가까이에 영혼 파동이 퍼집니다. 2단계부터 천천히 나아가며 닿는 적을 계속 할퀴는 영혼 구슬을 보냅니다. 3단계 구슬은 끝에서 공격령 둘로 흩어집니다.'}
+  bow:{names:['앞차기','돌려차기','독수리 날아차기'],description:'모으면 활 대신 발로 찹니다. 1단계는 앞의 적을 걷어차 밀어내고, 2단계는 몸을 돌려 주위의 적을 모두 차 냅니다. 3단계는 멀리 있는 적에게 날아들어 차고 1초 동안 기절시킵니다. 차는 동안 잠깐 피해를 받지 않습니다.'},
+  scales:{names:['강화 사격','저울의 추','심판의 추'],description:'2단계부터 탄환 대신 겨눈 자리에 무거운 추를 떨어뜨립니다. 추는 떨어지기 전에 주변 적을 끌어모읍니다. 3단계 추는 더 넓게 떨어지고, 맞은 적은 3초 동안 받는 피해가 25% 늘어납니다(달아 보니 부족함).'},
+  wand:{names:['지팡이 후려치기','홍해 가르기','바다가 닫힘'],description:'재앙의 지팡이는 가까이에서 휘둘러 칩니다. 2단계는 지팡이로 땅을 쳐 앞길을 가르고, 갈라진 물벽이 길 위의 적을 양옆으로 밀쳐 냅니다(출 14:21). 3단계는 더 길게 가른 뒤 물이 다시 닫히며 길 가운데의 적을 크게 치고 기절시킵니다.'}
 };
 export const chargeName=(weapon,level,mounted=false)=>mounted?'기마 모아치기':chargeStyles[weapon]?.names[level-1]||'모아치기';
 export const chargeDescription=weapon=>chargeStyles[weapon]?.description||null;

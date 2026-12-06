@@ -133,7 +133,7 @@ for(const difficulty of ['normal','hard','truth']){
 }
 
 // Keep the first and last waves alive long enough to see the warnings and releases.
-const wrath=createFight({hero:pilgrim(),room:arena,church:'ephesus',kind:'elite',wrath:true});
+const wrath=createFight({hero:pilgrim(),room:arena,church:'ephesus',kind:'normal',difficulty:'truth',wrath:true});
 const specials=new Map(),released=new Set();
 for(let frame=0;frame<60*100&&wrath.locked;frame++){
   const wave=wrath.hud().wave;

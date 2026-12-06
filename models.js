@@ -590,7 +590,25 @@ const fieldOutfits={
   steam_oracle:{base:'seer',weapon:'wand',cloth:'#5a819a',gold:'#c2e8df'},
   mirror_echo:{base:'seer',weapon:'scales',cloth:'#707caa',gold:'#cddfff'},
   gilded_guard:{base:'warden',cloth:'#8d6554',gold:'#edc66d'},
-  abyss_lantern:{base:'wisp',cloth:'#544a87',gold:'#dbc7fc'}
+  abyss_lantern:{base:'wisp',cloth:'#544a87',gold:'#dbc7fc'},
+  // Mid-boss guardians: their own cloth, trim and weapon over the shared bodies.
+  mb_false_apostle:{base:'seer',weapon:'sword',cloth:'#8a6a3e',gold:'#f1d08a'},
+  mb_lamp_keeper:{base:'warden',cloth:'#7d4e36',gold:'#f0b56f'},
+  mb_ten_day_jailer:{base:'warden',cloth:'#3f5566',gold:'#b7cbd6'},
+  mb_slanderer:{base:'seer',weapon:'scales',cloth:'#5c4c78',gold:'#cdb9ef'},
+  mb_throne_guard:{base:'warden',cloth:'#45603f',gold:'#c4d79a'},
+  mb_idol_priest:{base:'seer',weapon:'wand',cloth:'#7b4a33',gold:'#efa86b'},
+  mb_deep_things:{base:'wisp',cloth:'#3e2f63',gold:'#b598f0'},
+  mb_jezebel_disciple:{base:'seer',weapon:'wand',cloth:'#7a3d44',gold:'#f0a39a'},
+  mb_hollow_name:{base:'warden',cloth:'#525a74',gold:'#ccd2e8'},
+  mb_soiled_garment:{base:'shade',cloth:'#5d5a49',gold:'#b6b08a'},
+  mb_door_shutter:{base:'warden',cloth:'#6f5f3a',gold:'#efd99a'},
+  mb_hour_of_trial:{base:'wisp',cloth:'#6c6338',gold:'#f3e7a8'},
+  mb_self_rich:{base:'warden',cloth:'#7d6127',gold:'#ffd977'},
+  mb_lukewarm:{base:'seer',weapon:'wand',cloth:'#3f7175',gold:'#bfe9e6'},
+  mb_double_mind:{base:'seer',weapon:'scales',cloth:'#5d6292',gold:'#d6dcff'},
+  mb_merchant:{base:'warden',cloth:'#8d6554',gold:'#edc66d'},
+  mb_locust:{base:'shade',cloth:'#4a3d70',gold:'#d6c2ff'}
 };
 function wispSurface(profile,contour){
   const sections=12,points=[],indices=[];

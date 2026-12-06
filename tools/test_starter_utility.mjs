@@ -57,7 +57,20 @@ for(const id of ids){
     assert(sim.hud().skillCooldowns[1]>0);
     if(id==='origin')assert(hero.utility.bladeReachScale>1);
     if(id==='parry')assert(sim.fx.some(effect=>effect.kit==='parry'));
-    if(id==='afterimage')assert(Math.hypot(hero.x,hero.z)>3);
+    if(id==='afterimage'){
+      assert(Math.hypot(hero.x,hero.z)<.5,'the light double does not move the pilgrim');
+      assert(sim.fx.some(effect=>effect.kit==='mirror'));
+      for(let frame=0;frame<60&&!sim.actors.some(actor=>actor!==hero&&actor.hp>0);frame++)sim.update(1/60);
+      const foe=sim.actors.find(actor=>actor!==hero&&actor.hp>0);
+      for(const other of sim.actors)if(other!==hero&&other!==foe)Object.assign(other,{x:30,z:30,recover:60});
+      Object.assign(foe,{x:0,z:1.6,hp:500,maxHp:500,recover:60,anchor:true,ward:false});
+      const before=foe.hp;
+      sim.attackDown();sim.attackUp();
+      let copied=false;
+      for(let frame=0;frame<30;frame++){sim.update(1/60);copied||=sim.fx.filter(effect=>effect.kit==='mirror').length>=2}
+      assert(copied,'the double copies the strike');
+      assert(foe.hp<before);
+    }
 
     assert(abandonChurch(state));
     assert.equal(selectedTechnique(state.run,1).id,id);

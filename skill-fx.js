@@ -439,6 +439,7 @@ function stepKit(f, dt, time) {
 }
 function start(f, st, time) {
   if (f.kit === 'decoy' && f.ghost) holdGhost(f.ghost, time, '#e8f3ff', 1.55, .75);
+  if (f.kit === 'mirror' && f.ghost) holdGhost(f.ghost, time, '#e8f3ff', f.ghostLife || .42, .8);
   if (f.kit === 'pillar') {
     pillarOfLight(f.x, f.z, 6, 1, PAL.fire, 1, .5);
     ringWave(f.x, f.z, .4, (f.radius||2)*2, PAL.fire[2], .45, 1.2);
@@ -482,6 +483,15 @@ function drawDecoy(sb, f, t) {
   sb.billboard(x, 1, z, 2.2, 'glow', lit(pal[2], .38*fade*pulse));
   // Rising warning glow tells when the image will burst.
   if (p > .6) sb.billboard(x, 1, z, 1 + (p-.6)*5, 'spark8', lit('#ffffff', (p-.6)*2*fade), t*4);
+}
+// The light double: a small seal under its feet and a soft column of light.
+function drawMirror(sb, f, t) {
+  if (f.ghost) return;
+  const pal = palette(f), {x, z} = f, p = clamp(f.progress), fade = clamp(Math.min(p*12, (1-p)*8)), pulse = .82 + .18*Math.sin(t*9);
+  sb.decal(x, .13, z, 1.7, 'seal', lit(pal[2], .7*fade), t*1.6);
+  sb.axial(x, 1, z, 0, 1, 0, .8, .42, 'ray', lit(pal[3], .55*fade*pulse), lit(pal[1], .08*fade));
+  sb.billboard(x, 1, z, 1.6, 'glow', lit(pal[2], .3*fade*pulse));
+  if (p > .8) sb.billboard(x, 1, z, .8 + (p-.8)*5, 'spark8', lit('#ffffff', (p-.8)*3*fade), t*4);
 }
 function drawParry(sb, f, t) {
   const pal = palette(f), a = f.angle || 0, {x, z} = f;
@@ -744,6 +754,7 @@ export function drawSkillFx(sb, f, t) {
   switch (f.kit) {
     case 'orbit': drawOrbit(sb, f, t); break;
     case 'decoy': drawDecoy(sb, f, t); break;
+    case 'mirror': drawMirror(sb, f, t); break;
     case 'parry': drawParry(sb, f, t); break;
     case 'cyclone': drawCyclone(sb, f, t); break;
     case 'target': drawTarget(sb, f, t); break;
@@ -769,7 +780,7 @@ export function drawSkillFx(sb, f, t) {
 }
 // Dynamic light for the 3D pass: [height, radius scale, intensity].
 const glow = {orbit:[1, 1.6, .5], pillar:[1.6, 2.2, .8], cyclone:[.8, 1.5, .6], orb:[1, 3.4, .75], lantern:[1.4, 2.2, .6],
-  shield:[1, 2.4, .4], decoy:[1, 2.6, .5], plague:[.4, 1.2, .35], wisp:[1, 2, .35], thunderMark:[.5, 1.2, .4],
+  shield:[1, 2.4, .4], decoy:[1, 2.6, .5], mirror:[1, 1.6, .35], plague:[.4, 1.2, .35], wisp:[1, 2, .35], thunderMark:[.5, 1.2, .4],
   thunder:[2, 2.6, 1.1], fusion:[1, 2.2, .8], meteor:[1, 2.4, .9], echo:[.8, 1.6, .5], frostWave:[.6, 1.6, .5], frostAura:[.5, 1.2, .3], brand:[2.2, .6, .3], beam:[1, 2.4, .9], slam:[.6, 2, .8], nova:[.8, 2, .6], parryFlash:[1, 2.6, .9], roar:[1, 2, .6], bolt:[1, 2, .7]};
 export function skillLight(f) {
   const spec = glow[f.kit];

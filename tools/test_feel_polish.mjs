@@ -104,7 +104,7 @@ assert(hitStagger(4,true)>hitStagger(0,true),'warder benefits during the actual 
 {
   const {sim,target}=combat('scales',{familyCounts:{scout:4}},'boss',3.6);
   assert(sim.restoreAttackCharge({weapon:'scales',strike:1,progress:1}));
-  sim.attackUp();tick(sim,32);
+  sim.attackUp();tick(sim,48);
   assert(target.exposedUntil>sim.elapsed&&target.poise>0,'scout exposes after the charged hit builds poise');
 }
 

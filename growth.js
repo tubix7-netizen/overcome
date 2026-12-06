@@ -160,7 +160,7 @@ export function grantRoomGrowth(state,room){
   const run=applyStartingGrowth(state);
   room.growthClaimed=true;
   grantExperience(state,total);
-  if(['mid','boss','antipasTrial'].includes(room.kind))grantBossGrace(run);
+  if(['mid','boss','antipasTrial'].includes(room.kind)||room.kind==='elite'&&room.id!=null&&room.id===run.map?.sealRoomId)grantBossGrace(run);
   if(run.map&&run.weapon==='sword'&&!run.clearedChurches.length){
     const first=artUnlocked(run,0),second=artUnlocked(run,1);
     if(room.kind==='normal'&&(!first||!second)&&!run.graces.some(isOpeningGrace)&&

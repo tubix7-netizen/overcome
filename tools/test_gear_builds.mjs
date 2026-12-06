@@ -297,7 +297,9 @@ for(const weapon of ['sword','greatsword','bow','scales','wand']){
       sim.move((nearest.x-hero.x)*direction/distance,(nearest.z-hero.z)*direction/distance);
     }
     if(frame%30===0)sim.attackDown();
-    if(frame%30===22)sim.attackUp();
+    // The bow shoots at range and saves its charged kick for enemies up close.
+    const kickRange=weapon!=='bow'||nearest&&range(nearest)<3.2;
+    if(frame%30===(kickRange?22:2))sim.attackUp();
     if(frame%12===0){sim.useSkill(0);sim.useSkill(1)}
     tick(sim,1);
   }

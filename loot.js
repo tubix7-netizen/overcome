@@ -158,7 +158,7 @@ export function spawnEnemyLoot(state,room,enemy,point){
       greater:greaterRoll(run,seed,source,quality)}));
   }
 
-  const elite=Boolean(enemy.title)||enemy.boss&&room.kind==='mid';
+  const elite=Boolean(enemy.title)||enemy.midBoss||enemy.boss&&room.kind==='mid';
   const wisp=enemy.role==='wisp'||enemy.visualRole==='wisp';
   const marked=room.doorReward==='gear'&&!wisp&&!alreadyDropped(room,'door:gear');
   const source=marked?'door:gear':elite?'elite:captain':'enemy:'+enemy.rewardKey;
@@ -167,7 +167,7 @@ export function spawnEnemyLoot(state,room,enemy,point){
   // Unclaimed saddles on the map also suppress that rare roll while exploring.
   if(!marked&&!run.celestialSaddle&&!waitingSaddle(run)&&roll<(elite?.012:.00045))return queue(room,source,point,{type:'fieldSaddle'});
   if(marked||elite||roll<(wisp?.015:.060)){
-    const quality=gearQuality(enemy.boss&&room.kind==='mid'?'mid':elite?'elite':marked?'marked':'field',random(),run.tribulation);
+    const quality=gearQuality(enemy.midBoss||enemy.boss&&room.kind==='mid'?'mid':elite?'elite':marked?'marked':'field',random(),run.tribulation);
     return queue(room,source,point,gearReward(state,random,{quality,family:marked?preferredFamily(run.weapon):undefined,uniqueChance:marked?0:.55,
       greater:greaterRoll(run,seed,source,quality)}));
   }

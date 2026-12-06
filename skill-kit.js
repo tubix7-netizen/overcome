@@ -40,10 +40,13 @@ export function createSkillKit(api){
   function spawn(entity){entities.push(entity);return entity}
 
   // Damage ------------------------------------------------------------------
-  function hit(e,amount,angle,push,{id,slot,tint,element=null,impact,poise=0,stun=0,tick=false,heavy=false,chargeLevel}={}){
+  function hit(e,amount,angle,push,{id,slot,tint,element=null,impact,poise=0,stun=0,tick=false,heavy=false,chargeLevel,charged=false}={}){
     if(!(e.hp>0))return false;
     const before=e.hp-(e.heldDamage||0);
-    api.damageEnemy(e,amount,angle,push,true,'skill',false,
+    // Charged weapon releases built here still count as the weapon's 모아치기.
+    if(charged)api.damageEnemy(e,amount,angle,push,true,'weapon',true,
+      {level:chargeLevel,kit:'charge',color:tint,element,impactStyle:impact,poiseBonus:poise,kitHeavy:heavy});
+    else api.damageEnemy(e,amount,angle,push,true,'skill',false,
       {kit:id,kitSlot:slot,color:tint,element,impactStyle:impact,poiseBonus:poise+(e.boss?stun*10:0),kitTick:tick,kitHeavy:heavy,kitChargeLevel:chargeLevel});
     const landed=e.hp-(e.heldDamage||0)<before;
     if(landed&&stun>0&&e.hp>0&&low(e))e.kitStunUntil=Math.max(e.kitStunUntil||0,now()+stun);
@@ -287,33 +290,49 @@ export function createSkillKit(api){
     api.effect('text',hero.x,hero.z,1,.7,GOLD,{text:'반격!'});
     return true;
   }
+  // 빛의 분신: a light double fights beside the pilgrim and copies every basic
+  // strike at its own position. It never moves the pilgrim (that is 섬광 돌파).
   function afterimage(A,r){
-    const from={x:hero.x,z:hero.z},ghost={...hero};
-    const angle=moveAngle(hero.angle+Math.PI);
-    const to=api.step(hero,angle,4.3+(r>=1?1:0),.35,true);
-    api.effect('vanish',from.x,from.z,1.1,.42,WHITE);
-    hero.x=to.x;hero.z=to.z;hero.angle=angle;
-    api.effect('arrival',to.x,to.z,1.1,.36,WHITE);
-    api.invulnerable(.3);
-    if(r>=4){buff.critUntil=now()+1.5;api.noteTechnique('잔상 · 치명타 1.5초',1.5)}
-    const view=visual('decoy',{x:from.x,z:from.z,radius:4.2,color:WHITE,angle:hero.angle,ghost});
-    const until=now()+1.5,power=A*1.15*(r>=2?1.35:1);
-    spawn({step(dt){
-      view.progress=1-(until-now())/1.5;
-      for(const e of enemies){
-        if(!(e.hp>0)||!low(e)||e.anchor)continue;
-        const d=dist(e,from);
-        if(d>4.4||d<.6)continue;
-        const pull=Math.min(d-.55,dt*3.4);
-        api.shift(e,(from.x-e.x)/d*pull,(from.z-e.z)/d*pull,e.radius??.4);
-      }
-      if(now()<until)return true;
+    for(let i=entities.length-1;i>=0;i--)if(entities[i].mirror)entities[i].finish(false);
+    const duration=6+(r>=1?2:0),power=A*.62*(r>=2?1.35:1);
+    const offset=()=>hero.angle+Math.PI*.72;
+    const start=api.step(hero,offset(),1.35,.3,true),pos={x:start.x,z:start.z};
+    const view=visual('mirror',{x:pos.x,z:pos.z,radius:1.2,color:WHITE,angle:hero.angle});
+    const until=now()+duration;
+    burst('nova',pos.x,pos.z,1.2,.35,WHITE);
+    api.cue('skill',.6,hero);
+    if(r>=4)api.noteTechnique('빛의 분신 · 끝나면 돌격',1.2);
+    const entity=spawn({mirror:true,pos,step(dt){
+      const want=api.step(hero,offset(),1.35,.3,true),gap=dist(want,pos);
+      if(gap>.05){const k=Math.min(1,dt*7/gap);pos.x+=(want.x-pos.x)*k;pos.z+=(want.z-pos.z)*k}
+      if(gap>6){pos.x=want.x;pos.z=want.z}
+      view.x=pos.x;view.z=pos.z;view.progress=1-(until-now())/duration;
+      if(now()>=until){this.finish(r>=4);return false}
+      return true;
+    },strike(level){
+      const foe=nearest(pos,4.2);
+      const angle=foe?facing(pos,foe):hero.angle;
+      const ghost=visual('mirror',{x:pos.x,z:pos.z,color:WHITE,ghostLife:.38,
+        ghost:{...hero,x:pos.x,z:pos.z,angle,attackStage:'strike',attackPhase:.55,attack:.75,skillPose:0,strikeCharge:level,utility:null}});
+      spawn({at:now()+.3,step(){if(now()<this.at)return true;drop(ghost);return false}});
+      const spin=level>=2,radius=spin?3.0:2.5;
+      api.effect('slash',pos.x,pos.z,radius,.28,WHITE,{angle,combo:1,charge:level,weight:spin?.9:.6,modelScale:1,direction:1,
+        dash:false,mounted:false,weapon:'sword',skill:2,side:'hero',sweep:spin?Math.PI*2:2.4});
+      area(pos,radius,power*(spin?1.5:1),{id:'afterimage',slot:1,tint:WHITE,impact:'slash',push:spin?.7:.3,
+        stun:spin&&r>=3?1.2:0,heavy:spin,filter:spin?null:e=>Math.abs(delta(facing(pos,e),angle))<=1.25});
+    },finish(charge){
       drop(view);
-      burst('nova',from.x,from.z,2.9,.45,WHITE);
-      area(from,2.9,power,{id:'afterimage',slot:1,tint:WHITE,impact:'force',push:.7,stun:r>=3?1.2:0});
-      api.cue('impact',.8,from);
-      return false;
+      const index=entities.indexOf(this);if(index>=0)entities.splice(index,1);
+      burst('nova',pos.x,pos.z,1.4,.4,WHITE);
+      if(!charge)return;
+      const foe=nearest(pos,8);
+      const to=foe?{x:foe.x,z:foe.z}:pos;
+      burst('thrust',pos.x,pos.z,1,.4,WHITE,{toX:to.x,toZ:to.z,angle:facing(pos,to)});
+      burst('nova',to.x,to.z,2.6,.45,WHITE);
+      area(to,2.6,A*1.2,{id:'afterimage',slot:1,tint:WHITE,impact:'force',push:.7,heavy:true});
+      api.cue('impact',.8,to);
     }});
+    return entity;
   }
 
   // ---------------------------------------------------------------------
@@ -926,6 +945,75 @@ export function createSkillKit(api){
     }});
   }
 
+  // 홍해 가르기 (출 14:21): the rod strikes the ground in front, the floor
+  // splits into a lane and its two walls throw enemies aside. At full charge
+  // the waters close again down the middle of the lane.
+  function partSea(level,angle,amount){
+    const full=level>=3,length=full?7:5.6,width=1.75;
+    const front=api.step(hero,angle,1.2,.2,true);
+    const end=api.step(hero,angle,length,.2,true);
+    const from={x:hero.x,z:hero.z};
+    burst('slam',front.x,front.z,1.5,.45,TEAL);
+    area(front,1.5,amount*.9,{id:'charge',tint:TEAL,push:.6,impact:'force',chargeLevel:level,charged:true,poise:8});
+    for(const side of [-1,1]){
+      const a=angle+side*Math.PI/2,s0={x:from.x+Math.sin(a)*width,z:from.z+Math.cos(a)*width};
+      const s1={x:end.x+Math.sin(a)*width,z:end.z+Math.cos(a)*width};
+      burst('thrust',s0.x,s0.z,1,.6,TEAL,{toX:s1.x,toZ:s1.z,angle});
+    }
+    burst('crack',(from.x+end.x)/2,(from.z+end.z)/2,dist(from,end),.9,TEAL,{angle});
+    const group=new Set();
+    for(const e of enemies){
+      if(!(e.hp>0)||group.has(e.id))continue;
+      const {gap,along}=segmentGap(e,from,end);
+      if(gap>width+(e.hurtRadius??e.radius??.4)||along<.3||!api.freeLine(from,e))continue;
+      group.add(e.id);
+      const side=Math.sign((e.x-from.x)*Math.cos(angle)-(e.z-from.z)*Math.sin(angle))||1;
+      const out=angle+side*Math.PI/2;
+      hit(e,amount*.75,out,e.boss?.1:1.05,{id:'charge',tint:TEAL,impact:'force',chargeLevel:level,charged:true,poise:6});
+    }
+    api.cue('impact',full?.95:.7,hero,angle,'heavy');
+    if(!full)return;
+    spawn({at:now()+.55,step(){
+      if(now()<this.at)return true;
+      burst('thrust',from.x,from.z,1.4,.5,'#d8fbff',{toX:end.x,toZ:end.z,angle});
+      for(let i=1;i<=3;i++){const p=api.step(from,angle,length*i/3.2,.2,true);burst('nova',p.x,p.z,1.6,.4,TEAL)}
+      line(from,end,width+.2,amount*1.35,{id:'charge',tint:TEAL,impact:'force',push:.25,stun:1,heavy:true,chargeLevel:level,charged:true,poise:16});
+      api.cue('impact',1,end,angle,'heavy');
+      api.effect('text',end.x,end.z,1,.6,TEAL,{text:'바다가 닫힙니다'});
+      return false;
+    }});
+  }
+  // 저울의 추: a weight falls where the scales point, draws enemies in,
+  // then lands. At full charge the weighed enemies are found wanting
+  // (단 5:27) and take more damage for three seconds.
+  function balanceWeight(level,angle,amount,foe){
+    const full=level>=3,radius=full?2.1:1.65;
+    const at=foe?.hp>0&&dist(hero,foe)<9?{x:foe.x,z:foe.z}:api.step(hero,angle,4.6,.2,true);
+    const pull=full?3.6:2.8,land=now()+(full?.5:.38);
+    const view=visual('target',{x:at.x,z:at.z,radius,color:VIOLET});
+    burst('nova',hero.x,hero.z,1,.3,VIOLET);
+    api.cue('skill',.7,hero,angle);
+    spawn({step(dt){
+      view.progress=1-(land-now())/(full?.5:.38);
+      for(const e of enemies){
+        if(!(e.hp>0)||e.anchor)continue;
+        const d=dist(e,at);
+        if(d>pull||d<.45)continue;
+        const k=Math.min(d-.4,dt*(e.boss?.8:4.2));
+        api.shift(e,(at.x-e.x)/d*k,(at.z-e.z)/d*k,e.radius??.4);
+      }
+      if(now()<land)return true;
+      drop(view);
+      burst('slam',at.x,at.z,radius,.5,VIOLET);
+      burst('nova',at.x,at.z,radius*1.3,.45,VIOLET);
+      area(at,radius,amount*(full?1.55:1.15),{id:'charge',tint:VIOLET,impact:'force',push:.3,heavy:full,chargeLevel:level,charged:true,poise:full?16:8,
+        onHit:e=>{if(full)e.kitExposeUntil=Math.max(e.kitExposeUntil||0,now()+3)}});
+      if(full)api.effect('text',at.x,at.z,1,.6,VIOLET,{text:'달아 보니 부족하다'});
+      api.cue('impact',full?1:.75,at,angle,'heavy');
+      return false;
+    }});
+  }
+
   const augment=createAugmentEngine({api,hero,enemies,allies,now,burst,visual,drop,spawn,buff,
     burn,lavaPool,launchWisp,addSpeed,startMotion});
 
@@ -1140,6 +1228,7 @@ export function createSkillKit(api){
     },
     basicStrike({angle,amount,level=0,foe}){
       if(!hero.mounted)augment.onStrike({angle,amount,level,foe});
+      if(!hero.mounted)for(const entity of entities)if(entity.mirror)entity.strike(level);
       if(hero.weapon==='bow'&&buff.eagleUntil>now()){
         for(const off of [-.16,.16]){
           const s=api.shoot(hero,angle+off,'hero',17,amount*.55,14,WHITE,'arrow',.26);
@@ -1156,7 +1245,7 @@ export function createSkillKit(api){
     },
     allyExpired(a){a.onExpire?.(a)},
     // Charged finishers that give every calling its own release.
-    chargeFinisher(weapon,level,angle,amount){
+    chargeFinisher(weapon,level,angle,amount,foe){
       if(weapon==='greatsword'&&level>=2){
         const reach=level>=3?3.2:2.4,radius=level>=3?2.1:1.5;
         const spot=api.step(hero,angle,reach,.2,true);
@@ -1176,7 +1265,8 @@ export function createSkillKit(api){
         }
         burst('fan',hero.x,hero.z,2,.25,WHITE,{angle,spread:.5});
       }
-      if(weapon==='wand'&&level>=2)spiritOrb(level,angle,amount);
+      if(weapon==='wand'&&level>=2)partSea(level,angle,amount);
+      if(weapon==='scales'&&level>=2)balanceWeight(level,angle,amount,foe);
     },
     chainFrom(e,amount,links){
       let from=e;const touched=new Set([e]);

@@ -782,11 +782,14 @@ function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted,gait,skirt) {
   const stepLift=foot.lift*(skirt?.36:1)*(1-guardWeight)+pivotStep*(skirt?.58:1);
   const lift=blade?mix(stepLift+dashLift,(bladeLead?blade.frontLift:blade.rearLift)*(skirt?.67:1),blade.weight):
     stance?mix(stepLift+dashLift,stepArc*(step?.lift??.15)*(skirt?.095/.15:1),stance.weight):stepLift+dashLift;
-  const y=mounted?hip-.66:.112+lift+(gait?bootGroundLift(solePitch):0);
+  let y=mounted?hip-.66:.112+lift+(gait?bootGroundLift(solePitch):0);
   const walkZ=mix(foot.z+(s<0?.18:-.14)*(1-m)+s*(.18+pose.follow*.2)*pose.power-
     s*(gait?.dashDrive??dash)*.32+pivotStep*.64,guardLead?.39:-.19,guardWeight);
-  const z=mounted?-.16:blade?mix(walkZ,bladeLead?blade.front:blade.rear,blade.weight)-blade.advance:
+  let z=mounted?-.16:blade?mix(walkZ,bladeLead?blade.front:blade.rear,blade.weight)-blade.advance:
     stance?mix(walkZ,leading?.19+(step?.length??.365)*stance.step:(step?.rear??-.265),stance.weight):walkZ;
+  // The bow's charged release is a kick: the right foot drives forward at hip height.
+  const kickWeight=s===1&&!mounted?clamp(pose.kick||0):0;
+  if(kickWeight){y=mix(y,hip-.10,kickWeight);z=mix(z,.64,kickWeight)}
   const hY=hip-.01;
   const dy=y-hY,dz=z,span=Math.hypot(dy,dz)||1,dx=blade?footX-hipX:0;
   const bend=Math.sqrt(Math.max(.008,.459*.459-(span*span+dx*dx)/4));
@@ -2043,6 +2046,7 @@ export function drawAdventurer(g,a,t){
   const isFootHero=a.role==='hero'&&!a.mounted;
   const phase=a.phase||0, m=clamp(isFootHero?a.gaitMove??a.move:a.move), dash=clamp(a.dash), hit=clamp(a.hit);
   const pose=stroke(a);
+  pose.kick=a.role==='hero'&&!a.mounted?clamp(a.kickPose||0):0;
   const poseCycle=Math.cos(phase*tau-.13);
   pose.carry=readyBlade(a,m,poseCycle);
   pose.guard=chainGuard(a,m,poseCycle);

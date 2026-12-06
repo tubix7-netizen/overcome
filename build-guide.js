@@ -8,7 +8,7 @@ const route=(id,name,focus,family,skills,paths,steps,why)=>({id,name,focus,famil
 const routes={
   sword:[
     route('light-poke','빛살 견제','거리를 두고 일직선 정리','scout',['origin','afterimage'],['first','tempo','afterglow'],
-      [0,'적을 한 줄로 유도',1],'빛살 참격으로 줄 선 적을 꿰뚫고, 붙으면 빛의 잔상으로 빠지며 적을 한데 모은 뒤 다시 꿰뚫으세요.'),
+      [0,'적을 한 줄로 유도',1],'빛살 참격으로 멀리서 꿰뚫고, 적이 붙으면 빛의 분신을 세워 한 번 벨 때 두 번 베어 내세요.'),
     route('blade-dancer','섬광 암살','돌진과 처치로 이어 달리기','wayfarer',['flash-thrust','parry'],['first','surge','afterglow'],
       [0,'약한 적부터 처치',1],'섬광 돌파는 적을 쓰러뜨리면 바로 다시 쓸 수 있습니다. 위험할 땐 되받는 방패로 막아 공격 고유기를 초기화하세요.'),
     route('flame-host','불꽃 천군','붙어서 몰아치기','kindler',['host-blades','origin'],['second','focus','surge'],

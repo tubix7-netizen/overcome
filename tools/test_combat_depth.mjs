@@ -4,6 +4,7 @@ import {CAMPAIGN} from '../campaign.js';
 import {combatLoadout} from '../combat-builds.js';
 import {fieldEnemies,fieldWaves} from '../field-enemies.js';
 import {createFight} from '../fight.js';
+import {midBosses} from '../mid-bosses.js';
 import {graceOptions} from '../growth.js';
 
 const arena={canWalk:()=>true,enemySpawns:[{x:0,z:2.05}]};
@@ -235,55 +236,33 @@ assert(!fixture('sword',{mountUnlocked:true,mountCharge:100}).fight.activateMoun
   }
   assert.equal(listed.size,10);
 }
-for(const [church,role] of [['ephesus','demetrius'],['inner','elymas']]){
-  const offers=[],room={...arena,id:0,layoutSeed:7};
-  for(const difficulty of ['normal','hard','truth']){
-    const waves=fieldWaves(room,church,'elite',4,difficulty);
-    assert.equal(waves.at(-1)[0],role);
-    assert.equal(waves.flat().filter(id=>id===role).length,1);
-    assert(!fieldWaves(room,church,'normal',4,difficulty).flat().includes(role));
+// Guardian rooms hold one strong mid-boss drawn from the church's letter,
+// a different one for the seal room and the later watch room.
+{
+  const met=new Set();
+  for(const church of Object.keys(CAMPAIGN))for(const kind of ['elite','mid']){
+    const room={...arena,id:0,layoutSeed:7};
+    for(const difficulty of ['normal','hard','truth']){
+      const waves=fieldWaves(room,church,kind,4,difficulty);
+      assert.equal(waves.length,1);assert.equal(waves[0].length,1);
+      assert(midBosses[waves[0][0]],church+' '+kind+' guardian');
+    }
+    const offers=[];
+    const {fight,hero}=fixture('sword',{hp:2000,maxHp:2000},{room,church,kind,onEncounter:event=>offers.push(event)});
+    tick(fight,30);
+    const guardians=fight.actors.filter(actor=>actor!==hero&&actor.hp>0);
+    assert.equal(guardians.length,1);
+    const [guardian]=guardians;
+    assert(guardian.boss&&guardian.midBoss&&guardian.score.finale);
+    assert(guardian.rotation.length>=3,'a guardian opens with at least three different moves');
+    assert.equal(fight.hud().bossName,midBosses[guardian.role].name);
+    assert.equal(offers.length,1);
+    assert(offers[0].line.includes(midBosses[guardian.role].reference));
+    met.add(guardian.role);
   }
-  const {fight,hero}=fixture('sword',{hp:2000,maxHp:2000},{room,church,kind:'elite',onEncounter:event=>offers.push(event)});
-  for(let n=0;n<600&&!fight.elite;n++){
-    for(const actor of fight.actors)if(actor!==hero)actor.hp=0;
-    tick(fight);
-  }
-  const captain=fight.elite;
-  assert.equal(captain?.role,role);
-  assert.equal(offers.length,1);
-  assert.equal(offers[0].speaker,captain.variantName);
-  assert(offers[0].line.includes(captain.profile.memory.reference));
-  const guards=fight.actors.filter(actor=>actor!==captain&&actor!==hero&&actor.hp>0);
-  for(const [i,guard] of guards.entries()){
-    guard.recover=99;guard.x=i<3?2+i:15+i;guard.z=4;
-  }
-  captain.x=0;captain.z=4;captain.recover=0;
-  tick(fight);
-  if(role==='demetrius'){
-    assert.equal(captain.pattern,'guard');
-    tick(fight,60);
-    assert.equal(guards.filter(a=>a.rallyUntil>0).length,2);
-    assert(guards[0].ward);
-    assert(guards[0].rallyUntil&&guards[1].rallyUntil);
-    assert(!guards[3].rallyUntil,'distant guards cannot receive his rally');
-  }else{
-    assert.equal(captain.pattern,'rain');
-    assert.equal(captain.blastSites.length,2);
-    const targets=captain.blastSites;
-    assert(targets.every(p=>Math.hypot(p.x-hero.x,p.z-hero.z)>captain.profile.radius));
-    assert(fight.fx.filter(f=>f.type==='dangerZone').length>=2);
-    const before=hero.hp;
-    tick(fight,60);
-    assert.equal(hero.hp,before,'the unmarked middle of the fork is safe');
-    captain.actions=0;captain.recover=0;
-    tick(fight);
-    const mark=captain.blastSites[0];
-    hero.x=mark.x;hero.z=mark.z;
-    tick(fight,60);
-    assert(hero.hp<before&&hero.chill>0,'entering the marked fork takes frost damage');
-  }
+  assert(met.size>=15,'each church sends its own guardians');
 }
-console.log('Two referenced biblical elite encounters and their distinct field tactics passed.');
+console.log('Every church sends its own single mid-boss guardian.');
 console.log('Mana commitment, four timed ultimates, elapsed charge cooldown, diverse awakening drafts, and ten distinct seeded encounter types passed.');
 {
   // Dashing in answer to a windup slips through the blow; that is called out with an evade cue.
