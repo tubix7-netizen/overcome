@@ -27,7 +27,7 @@ import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,
 import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName} from './equipment.js';
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artName,artEffect,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
-import {heldAugment} from './augments.js';
+import {heldInSlot} from './augments.js';
 import {equipTechnique} from './techniques.js';
 import {chooseStarterUtility,starterUtilityChoices} from './starter-utility.js';
 import {equipTechniqueForm,selectedTechniqueForm} from './technique-forms.js';
@@ -292,7 +292,7 @@ function guide(ret){
   for(const [heading,copy] of [
     ['이동과 대시','왼쪽 화면을 누르고 밀어 이동하세요. 이동기 버튼을 짧게 누르면 대시하고 길게 누르면 달립니다. 날아오는 탄환을 향해 대시하면 되받을 수 있습니다.'],
     ['기본 공격과 모아치기','공격을 짧게 누르면 한 타가 나갑니다. 계속 누르면 검·큰 칼은 1·2타 뒤 3타를, 재앙(완드)은 1타 뒤 2타를 모읍니다. 활·저울은 첫 타부터 모을 수 있습니다. 모으면서 이동할 수 있고, 문을 넘어도 충전이 이어집니다. 버튼을 놓으면 모아치기가 나갑니다. 고유기에 쓴 마나는 명중과 되받아치기로 회복합니다.'],
-    ['은사와 각성','레벨이 오르면 은사 카드 세 장 중 하나를 고릅니다. 카드의 중심은 각성입니다. 평타·모아치기·공격 고유기·유틸기에 각각 하나씩 새겨지며, 같은 각성을 다시 고르면 최대 3단계까지 강해지고 다른 각성을 고르면 교체됩니다. 같은 속성 각성을 두 도구에 새기면 공명 효과가 열립니다. 수호자를 쓰러뜨리면 대시·유틸기·최대 모아치기·정확한 회피에 동작을 더하는 수호자 은혜도 나옵니다.'],
+    ['은사와 각성','레벨이 오르면 은사 카드 세 장 중 하나를 고릅니다. 카드의 중심은 각성입니다. 평타·모아치기·공격 고유기·유틸기에 각각 두 개까지 새겨지며, 같은 각성을 다시 고르면 최대 3단계까지 강해집니다. 한 도구에 각성 두 개가 모이면 두 속성이 섞인 융합 기술(예: 불+서리 → 증기 폭발)이 생깁니다. 같은 속성 각성을 서로 다른 두 도구에 새기면 공명 효과도 열립니다. 수호자를 쓰러뜨리면 대시·유틸기·최대 모아치기·정확한 회피에 동작을 더하는 수호자 은혜도 나옵니다.'],
 
     ['원소 반응','서리에 언 적을 번개로 치면 깨뜨림(피해 60% 증가), 불로 녹이면 녹아내림(잠시 약점 노출)이 일어납니다. 불에 그을린 적이 쓰러지면 불길이 이웃에게 번집니다.'],
     ['빌드와 파밍','브살렐의 공방에서 전설 장비를 분해하면 그 능력이 추출됩니다. 추출한 능력은 정금 6개로 일반·희귀·영웅 장비에 새길 수 있고, 옵션 하나는 정금으로 다시 재련할 수 있습니다. 보스마다 이름 붙은 전리품이 있으며 얻지 못할수록 다음 확률이 오릅니다. 환난 단계가 높을수록 희귀한 장비가 잘 나옵니다.'],
@@ -2037,6 +2037,12 @@ function abilityCard(choice,tier,build,select){
     const swap=document.createElement('small');
     swap.className='art-switch art-replace';swap.textContent='교체 · '+josa(card.replaces,'을','를')+' 내려놓습니다';b.append(swap);
   }
+  if(card.fusion){
+    const fuse=document.createElement('small');
+    fuse.className='art-synergy ready art-fusion';
+    fuse.textContent='융합 · '+card.fusion.partner+' + '+card.name+' → '+card.fusion.name;
+    fuse.title=card.fusion.effect;b.append(fuse);
+  }
   if(card.resonance){
     const echo=document.createElement('small');
     echo.className='art-synergy ready';echo.textContent=card.resonance;b.append(echo);
@@ -2843,7 +2849,7 @@ function showAwakenings(actor){
   for(const [id,slots] of Object.entries(marks)){
     const button=$(id);
     let gems=button.querySelector('.aug-gems');
-    const elements=slots.map(slot=>heldAugment(actor,slot)?.element).filter(Boolean);
+    const elements=slots.flatMap(slot=>heldInSlot(actor,slot).map(entry=>entry.element));
     const key=elements.join(',');
     if((gems?.dataset.key??'')===key)continue;
     if(!gems){gems=document.createElement('span');gems.className='aug-gems';gems.setAttribute('aria-hidden','true');button.append(gems)}
