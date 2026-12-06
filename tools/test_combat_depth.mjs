@@ -117,9 +117,9 @@ assert(!fixture('sword',{mountUnlocked:true,mountCharge:100}).fight.activateMoun
 }
 
 {
-  function afterDeflect({evadeSkill=0,wings=false,legendPowers=[],wait=45}={}){
+  function afterDeflect({evadeSkill=0,wings=false,legendPowers=[],items=[],wait=45}={}){
     const hits=[];
-    const {fight,hero,cues}=fixture('bow',{hp:500,maxHp:500,evadeSkill,legendPowers},
+    const {fight,hero,cues}=fixture('bow',{hp:500,maxHp:500,evadeSkill,legendPowers,items},
       {church:'inner',kind:'boss',onHit:hit=>hits.push(hit)});
     tick(fight,22);
     const boss=fight.actors.find(actor=>actor.role==='old_self');
@@ -142,7 +142,7 @@ assert(!fixture('sword',{mountUnlocked:true,mountCharge:100}).fight.activateMoun
   assert.equal(afterDeflect({evadeSkill:.28,wings:true}).attack,reward.attack,'ordinary wings do not spend the reward');
   const expired={wings:true,wait:150};
   assert.equal(afterDeflect({...expired,evadeSkill:.28}).attack,afterDeflect(expired).attack,'the saved reward still expires');
-  const gem={wings:true,legendPowers:['mantle']};
+  const gem={wings:true,items:['lampstand']};
   const utility=afterDeflect(gem),rewardedUtility=afterDeflect({...gem,evadeSkill:.28});
   assert(utility.utility>0&&rewardedUtility.utility>utility.utility,'damaging utility receives the reward');
   assert(Math.abs(rewardedUtility.attack-utility.attack)<=1,'damaging utility spends the reward once');

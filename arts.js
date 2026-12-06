@@ -3,6 +3,7 @@ import {churchBlessings} from './campaign.js';
 import {selectedTechnique} from './techniques.js';
 import {techniqueTrainingPreview} from './technique-training.js';
 import {learnAugment,isAugmentPath} from './augments.js';
+import {summonHost,summonMight,summonMasteryCards} from './summons.js';
 
 // Each weapon shares attack ranks within its attack slot and utility ranks within its utility slot.
 export const arts={
@@ -36,8 +37,8 @@ export const arts={
   wand:{
     names:['영의 부름','광야의 구름기둥'], evolved:['광야의 호위','머무르는 구름기둥'],
     icons:['M4 19c0-4 1-8 5-10-1 4 2 4 2 7 0 3-4 4-7 3z M13 14c0-4 1-9 5-12-1 4 3 5 3 8 0 3-4 5-8 4z','M12 2l8 4v6c0 5-5 8-8 10-3-2-8-5-8-10V6z M12 7v9m-4-4h8'],
-    effects:['공격령 둘을 불러냅니다. 공격령은 10초 동안 곁을 따라다니며 가까운 적에게 영탄을 쏩니다.',
-      '발밑에 7초 동안 구름 장막을 펼칩니다. 장막 안에서는 받는 피해가 35% 줄고 공격령이 50% 빠르게 공격합니다.'],
+    effects:['공격령 둘을 불러냅니다(최대 4). 공격령은 곁을 따라다니며 가까운 적에게 영탄을 쏩니다. 버튼을 짧게 누르면 배운 소환수 종류가 바뀌고, 꾹 누르면 소환합니다.',
+      '발밑에 7초 동안 구름 장막을 펼칩니다. 장막 안에서는 받는 피해가 35% 줄고, 소환수가 50% 빠르게 공격하며 천천히 사라집니다.'],
     evolution:'공격령이 하나 더 나오고 장막이 0.6m 더 넓게 펼쳐집니다.',
   }
 };
@@ -74,7 +75,7 @@ export function weaponAspects(state){
   const names=aspects[state.run.weapon]||aspects.sword,blessings=churchBlessings(state).length;
   return [
     {id:'origin',name:names[0],need:0,description:'무기 고유의 위력과 재사용 시간'},
-    {id:'split',name:names[1],need:2,description:'첫 고유기에 부채꼴 투사체 2발 추가 · 해당 기술의 재사용 시간 +20%'},
+    {id:'split',name:names[1],need:2,description:state.run.weapon==='wand'?'떼로 부르는 소환수가 한 번에 하나 더 나옵니다 · 소환 재사용 시간 +20%':'첫 고유기에 부채꼴 투사체 2발 추가 · 해당 기술의 재사용 시간 +20%'},
     {id:'bastion',name:names[2],need:4,description:'보조 고유기를 쓰면 0.8초 보호막을 펼칩니다.'}
   ].map(a=>({...a,unlocked:blessings>=a.need}));
 }
@@ -115,6 +116,11 @@ export function applyTrainingCard(run,card){
     return;
   }
   run.artTraining={...run.artTraining,[card.path]:card.rank};
+  if(card.summonFocus){
+    // Both choices share the slot's four mastery steps.
+    const spent=summonHost(run)+summonMight(run);
+    run.artTraining['mastery:wand:0']=Math.min(4,spent);
+  }
 }
 
 const targetLabels={basic:'기본 공격',first:'공격 고유기',second:'유틸기',shared:'공통'};
@@ -136,7 +142,7 @@ export const generalCards={
   afterglow:{name:'잔광',maxRank:2,target:'shared',icon:'light',
     description:'고유기로 적을 쓰러뜨리면 다른 고유기의 대기 시간이 1초 줄어듭니다.',value:rank=>rank?'−'+rank+'초':'없음',behavior:'처치 시 다른 고유기 대기'}
 };
-export const isWeaponTraining=path=>Object.hasOwn(generalCards,path)||path==='saddle'||/^mastery:/.test(path)||isAugmentPath(path);
+export const isWeaponTraining=path=>Object.hasOwn(generalCards,path)||path==='saddle'||/^(?:mastery|summon):/.test(path)||isAugmentPath(path);
 
 export function nextArtUnlock(run){
   const utilityReady=run.weapon!=='sword'&&(run.level>=3||run.clearedChurches?.length>0);
@@ -160,6 +166,18 @@ export function weaponDeck(run,includeMastered=false){
   const cards=[];
   for(const [slot,target] of artPaths.slice(0,2).entries()){
     const technique=selectedTechnique(run,slot);
+    if(run.weapon==='wand'&&slot===0){
+      // The summoner's call trains either a bigger host or mightier creatures.
+      const host=summonHost(run),might=summonMight(run),spent=host+might;
+      if(spent<4||includeMastered)for(const [focus,current] of [['host',host],['might',might]]){
+        const spec=summonMasteryCards[focus],rank=includeMastered?current:current+1;
+        if(includeMastered&&!current)continue;
+        cards.push({path:'summon:'+focus,name:spec.name,rank,maxRank:4,description:spec.description,
+          mastery:true,summonFocus:focus,artTechnique:technique?.id||'origin',techniqueSlot:0,evolved:run.evolved,
+          ...forecast(target,spec.behavior,spec.icon,current+'단계',rank+'단계',artName(run,0))});
+      }
+      continue;
+    }
     const mastery=techniqueTrainingPreview(run,slot,technique?.id,includeMastered);
     if(mastery)cards.push({
       ...mastery,target,targetLabel:artName(run,slot),name:targetLabels[target]+' 수련',

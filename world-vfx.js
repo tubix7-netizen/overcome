@@ -17,7 +17,7 @@ function paint(hex, coverage) {
 const dust = {ephesus:'#ffd9a0', smyrna:'#e9c9ff', pergamum:'#ffc4a2', thyatira:'#ffb6d4', sardis:'#c4ddff',
   philadelphia:'#ccffd9', laodicea:'#b9fff0', inner:'#d4ccff', babylon:'#ffd27a', spirit:'#e2f2ff'};
 export const rarityLight = {rare:'#8fe6ff', epic:'#d39cff', set:'#9df07d', legend:'#ffb54a'};
-const beamHeight = {rare:2.4, epic:3.6, set:4.4, legend:6};
+const beamHeight = {rare:2.4, epic:3.6, set:4.4, legend:8};
 const equipmentDrops=new Set(['gear','fieldGear','fieldSaddle']);
 const dropQuality=drop=>drop.type==='fieldSaddle'?'legend':drop.rar||drop.item?.rar;
 const dropLight=drop=>equipmentDrops.has(drop.type)?rarityLight[dropQuality(drop)]:null;
@@ -191,7 +191,30 @@ function drops(sb, list, t, inView) {
       sb.axial(drop.x, h*.5, drop.z, 0, 1, 0, h*.5, rar === 'legend' ? .75 : .55, 'ray', lit(color, .55*pulse));
       sb.axial(drop.x, h*.42, drop.z, 0, 1, 0, h*.42, .16, 'ray', lit('#ffffff', .45*pulse));
       sb.decal(drop.x, .16, drop.z, 1.35, 'halo', lit(color, .55), t*.9);
-      if (rar === 'legend') sb.decal(drop.x, .17, drop.z, 2.2, 'seal', lit(color, .35), -t*.5);
+      if (rar === 'legend') {
+        // Legends: a double seal, orbiting sparks and a crown of rays; a fresh
+        // drop first falls as a star and lands with a ring of light.
+        sb.decal(drop.x, .17, drop.z, 2.2, 'seal', lit(color, .35), -t*.5);
+        sb.decal(drop.x, .175, drop.z, 3.1, 'rune', lit('#ffe7a8', .28), t*.35);
+        for (let i = 0; i < 6; i++) {
+          const a = t*1.4 + i*Math.PI/3, r = 1.05 + .12*Math.sin(t*2 + i);
+          sb.billboard(drop.x + Math.sin(a)*r, .6 + .5*Math.sin(t*1.7 + i*1.3), drop.z + Math.cos(a)*r, .34, 'spark8', lit('#fff3c4', .8*pulse), t + i);
+        }
+        for (let i = 0; i < 4; i++) {
+          const a = t*.6 + i*Math.PI/2;
+          sb.axial(drop.x + Math.sin(a)*.5, h*.3, drop.z + Math.cos(a)*.5, 0, 1, 0, h*.3, .22, 'ray', lit('#ffd27a', .3*pulse));
+        }
+        const age = Number.isFinite(drop.arrivedAt) ? t - drop.arrivedAt : 99;
+        if (age >= 0 && age < .7) {
+          const fall = 1 - age/.7, y = .4 + fall*fall*9;
+          sb.billboard(drop.x, y, drop.z, 1.4, 'spark8', lit('#ffffff', .95), t*3);
+          sb.axial(drop.x, y + 1.2, drop.z, 0, 1, 0, 1.4, .3, 'ray', lit('#ffe7a8', .7));
+        } else if (age >= .7 && age < 1.6) {
+          const k = (age - .7)/.9;
+          sb.decal(drop.x, .2, drop.z, 1.5 + k*5, 'halo', lit('#ffe7a8', .8*(1 - k)), 0);
+          sb.decal(drop.x, .19, drop.z, 1 + k*3.5, 'glow', lit('#fff6d8', .6*(1 - k)), 0);
+        }
+      }
       if(drop.greater){
         const y=.84+h*.74+.13*Math.sin(t*3);
         sb.billboard(drop.x,y,drop.z,1,'spark8',lit('#ffd378',.78*pulse),t*.39);
@@ -200,8 +223,27 @@ function drops(sb, list, t, inView) {
     }
   }
 }
+// A pilgrim wearing legendary pieces glows: a gold pool at the feet, motes
+// rising around the body and a gleam on a legendary weapon.
+function legendAura(sb, a, t) {
+  const pieces = Object.values(a.look || {}).filter(piece => piece?.rar === 'legend');
+  if (!pieces.length) return;
+  const n = pieces.length, pulse = .8 + .2*Math.sin(t*2.6);
+  const color = pieces[0].accent || '#ffd27a';
+  sb.decal(a.x, .15, a.z, 1.6 + .25*n, 'glow', lit('#ffcf6a', (.16 + .05*n)*pulse), 0);
+  sb.decal(a.x, .155, a.z, 1.3 + .2*n, 'halo', lit(color, .22*pulse), t*.7);
+  for (let i = 0; i < 2 + n*2; i++) {
+    const k = (t*.45 + i*.37) % 1, ang = i*2.39 + t*.3;
+    sb.billboard(a.x + Math.sin(ang)*.42, .2 + k*2.1, a.z + Math.cos(ang)*.42, .16*(1 - k*.6), 'spark8', lit('#fff0c0', .7*(1 - k)), t + i);
+  }
+  if (a.look?.weapon?.rar === 'legend') {
+    const hand = (a.angle || 0) + .7;
+    sb.billboard(a.x + Math.sin(hand)*.38, 1.05 + .05*Math.sin(t*4), a.z + Math.cos(hand)*.38, .55*pulse, 'spark8', lit(color, .8), t*1.3);
+  }
+}
 function auras(sb, actors, t, inView) {
   for (const a of actors || []) {
+    if (a.role === 'hero' && a.look && (!inView || inView(a.x, a.z, 2, 1))) legendAura(sb, a, t);
     if (!(a.hp > 0) || a.ally || a.role === 'hero') continue;
     const r = (a.radius || .5)*(a.modelScale || 1);
     if(inView&&!inView(a.x,a.z,r*2.75+.5,.15))continue;

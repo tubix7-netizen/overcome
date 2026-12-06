@@ -14,7 +14,7 @@ export function createAugmentEngine(ctx){
   const rank=id=>augmentRank(hero,id);
   const resonant=element=>resonances(hero).includes(element);
   const state={fusionHits:0,fusionReady:0,fusedCast:false,basicCount:0,graceHits:0,lastCast:[0,0],siphon:0,wardUntil:-1,hasteUntil:-1,hasteCrit:false,
-    frostAuraUntil:-1,frostAura:null,sanctum:null,procReady:0};
+    frostAuraUntil:-1,frostAura:null,sanctum:null,procReady:0,souls:0,soulBoost:0,soulBoostUntil:-1,soulGuard:0,soulGuardUntil:-1,dawnHits:0,charges:0,chargedUntil:-1};
   const spiritScale=()=>resonant('spirit')?1.3:1;
 
   // Damage that comes from an awakening never triggers awakenings again.
@@ -79,12 +79,6 @@ export function createAugmentEngine(ctx){
   function wisps(at,count,power,tint){
     for(let i=0;i<count;i++)ctx.launchWisp(at,i*TAU/count+Math.random()*.4,power,0,i,2,{aug:true});
   }
-  function radial(at,count,power,tint,type='crescent'){
-    for(let i=0;i<count;i++){
-      const s=api.shoot(at,i*TAU/count,'hero',15,power,8,tint,type,.36,2);
-      s.art='sword';s.maneuver={...s.maneuver,aug:true};
-    }
-  }
   function fuse(slot,at,P){
     const form=fusionFor(hero,slot);
     if(!form||!at)return;
@@ -111,10 +105,12 @@ export function createAugmentEngine(ctx){
         }
         break;
       case 'frost+light':
-        for(let i=0;i<5;i++){
-          const s=api.shoot(point,i*TAU/5,'hero',14,P*.5,7,FROST,'crescent',.32,2);
-          s.art='sword';s.maneuver={...s.maneuver,aug:true};s.chillOnHit=2;
-        }
+        burst('frostWave',point.x,point.z,2,.45,FROST);
+        blast(point,2,P*.6,{tint:FROST,impact:'frost',push:.2,each:e=>chill(e,2)});
+        spawn({at:now()+.5,step(){
+          if(now()<this.at)return true;
+          burst('nova',point.x,point.z,2.2,.4,LIGHT);blast(point,2.2,P*.45,{tint:LIGHT,push:.4});
+          return false;}});
         break;
       case 'frost+spirit':wisps(point,2,P*.5,FROST);burst('frostWave',point.x,point.z,2,.4,FROST);for(const e of nearestFoes(point,2.2,8))chill(e,2);break;
       case 'frost+wind':blizzard(point,P);break;
@@ -123,19 +119,27 @@ export function createAugmentEngine(ctx){
         burst('thunder',point.x,point.z,1.7,.5,LIGHT,{heavy:true});
         blast(point,1.7,P*1.4,{tint:LIGHT,element:'shock',impact:'shock',push:.5});api.cue('impact',.9,point,0,'heavy');
         return false;}});break;
-      case 'spirit+storm':
-        api.summon(1,1.1,1,{familiarArt:true,at:point,lifeScale:.7,ready:.15,limit:5});
-        {const [first]=nearestFoes(point,5,1);if(first)chain(first,P*.35,3)}
-        break;
+      case 'spirit+storm':{
+        const [first]=nearestFoes(point,5,1);
+        if(first){
+          strike(first,P*.35,0,.1,{tint:STORM,element:'shock',impact:'shock'});chain(first,P*.35,3);
+          spawn({at:now()+.5,step(){
+            if(now()<this.at)return true;
+            if(first.hp>0){burst('echo',first.x,first.z,1,.35,SPIRIT);strike(first,P*.3*spiritScale(),0,.1,{tint:SPIRIT,impact:'spirit'});chain(first,P*.3*spiritScale(),3)}
+            return false;}});
+        }
+        break;}
       case 'storm+wind':{
         const [first]=nearestFoes(point,6,1);
         if(first){strike(first,P*.35,0,.6,{tint:STORM,element:'shock',impact:'shock'});chain(first,P*.35,5)}
         burst('slam',point.x,point.z,2.2,.4,WIND,{echo:true});break;}
       case 'light+spirit':
-        api.summon(1,1.3,1,{familiarArt:true,at:point,lifeScale:.9,ready:.15,limit:5});
-        hero.hp=Math.min(hero.maxHp,hero.hp+Math.max(1,Math.round(hero.maxHp*.02)));
-        burst('nova',point.x,point.z,1.8,.45,LIGHT);break;
-      case 'light+wind':radial(point,6,P*.45,LIGHT);break;
+        hero.hp=Math.min(hero.maxHp,hero.hp+Math.max(1,Math.round(hero.maxHp*.03)));
+        burst('nova',point.x,point.z,2,.45,LIGHT);burst('echo',point.x,point.z,1.6,.4,SPIRIT);
+        blast(point,2,P*.7*spiritScale(),{tint:LIGHT,impact:'spirit',push:.3});break;
+      case 'light+wind':
+        burst('slam',point.x,point.z,2.6,.4,LIGHT,{echo:true});
+        blast(point,2.6,P*.55,{tint:LIGHT,push:1.2});slowArea(point,2.6,.4,1.5);break;
       case 'spirit+wind':wisps(point,4,P*.38,SPIRIT);break;
       case 'fire+fire':fireBlast(point,2.4,P*1.2,{lingering:2});for(const e of nearestFoes(point,2.6,8))ctx.burn(e,P*.2*burnScale(),3,'fusion');break;
       case 'frost+frost':
@@ -188,14 +192,6 @@ export function createAugmentEngine(ctx){
   function onStrike({angle,amount,level,foe}){
     if(level===0){
       state.basicCount++;
-      const dawn=rank('dawn-edge');
-      if(dawn&&state.basicCount%3===0){
-        for(const off of dawn>=2?[-.16,.16]:[0]){
-          const s=api.shoot(hero,angle+off,'hero',16,amount*.9*(dawn>=3?1.6:1),10,LIGHT,'crescent',.42,5);
-          s.art='sword';s.maneuver={...s.maneuver,aug:true};
-        }
-        burst('nova',hero.x,hero.z,1,.25,LIGHT);
-      }
       const stat=rank('static-edge');
       if(stat>=3&&state.basicCount%3===0&&foe?.hp>0)chain(foe,amount*.6,3);
       return;
@@ -221,32 +217,6 @@ export function createAugmentEngine(ctx){
         if(frostRank>=3&&level>=3&&low(e))e.kitStunUntil=Math.max(e.kitStunUntil||0,now()+1);
       }
     }
-    const thunder=rank('thunder-charge');
-    if(thunder&&(level>=3||thunder>=2&&level>=2)){
-      const count=level>=3?(thunder>=3?3:2):1;
-      nearestFoes(hero,8,count).forEach((e,i)=>spawn({at:now()+.12+i*.1,step(){
-        if(now()<this.at)return true;
-        burst('thunder',e.x,e.z,1.3,.45,STORM,{small:true});
-        blast(e,1.3,amount*.8,{tint:STORM,element:'shock',impact:'shock',push:.3,stun:thunder>=3?.6:0});
-        api.cue('shock',.6,e);
-        return false;
-      }}));
-    }
-    const meteor=rank('meteor-charge');
-    if(meteor&&level>=3){
-      const delay=meteor>=2?.55:.95,spots=[target];
-      if(meteor>=3)for(const side of [-1,1])spots.push({x:target.x+Math.cos(angle)*1.6*side,z:target.z-Math.sin(angle)*1.6*side});
-      spots.forEach((spot,i)=>{
-        const big=i===0;
-        api.effect('kit',spot.x,spot.z,big?2.4:1.4,delay+.5,FIRE,{kit:'meteor',side:'hero',impactAt:delay/(delay+.5),big});
-        spawn({at:now()+delay+i*.08,step(){
-          if(now()<this.at)return true;
-          blast(spot,big?2.4:1.4,amount*(big?1.5:.5),{tint:FIRE,element:'fire',impact:'fire',push:.8});
-          api.cue('impact',big?1:.6,spot,0,'heavy');
-          return false;
-        }});
-      });
-    }
     const dash=rank('dash-charge');
     if(dash&&!ctx.buff.motion){
       const length=3+(dash>=3?1.5:0),from={x:hero.x,z:hero.z},hit=new Set();
@@ -263,14 +233,6 @@ export function createAugmentEngine(ctx){
           if(dash>=3){burst('slam',hero.x,hero.z,2.4,.4,WIND,{echo:true});blast(hero,2.4,amount*.6,{tint:WIND,push:.8})}
         }});
     }
-    const split=rank('split-charge');
-    if(split){
-      const offsets=split>=2?[-.5,-.25,.25,.5]:[-.28,.28];
-      for(const off of offsets){
-        const s=api.shoot(hero,angle+off,'hero',15,amount*.6,9,LIGHT,'crescent',.4,split>=3?3:0);
-        s.art='sword';s.maneuver={...s.maneuver,aug:true};
-      }
-    }
     const swift=rank('swift-charge');
     if(swift&&level>=3){
       api.dash.add(1);
@@ -284,16 +246,47 @@ export function createAugmentEngine(ctx){
     if(kind==='weapon'&&!maneuver?.shot?.familiar){
       const level=maneuver?.level||0;
       if(level===0)onBasicHit(e,points,maneuver);
-      else{
-        const soul=rank('soul-charge');
-        if(soul>=2&&ready(e,'soul',.2))api.recoverMana(4);
-      }
+      else onChargedHit(e,points,level);
     }
     const slot=maneuver?.kitSlot;
     if(slot===0)onArtHit(e,points);
   }
+  function onChargedHit(e,points,level){
+    const soul=rank('soul-charge');
+    if(soul>=2&&ready(e,'soul',.2))api.recoverMana(4);
+    const current=rank('thunder-charge');
+    if(current&&level>=2&&ready(e,'current',.3)){
+      const count=level>=3&&current>=3?3:current>=2?2:1;
+      chain(e,points*.45,count);
+      if(current>=3&&level>=3&&low(e)&&e.hp>0)e.kitStunUntil=Math.max(e.kitStunUntil||0,now()+.6);
+    }
+    const kiln=rank('meteor-charge');
+    if(kiln&&(level>=3||kiln>=3&&level>=2)){
+      burst('nova',e.x,e.z,.9,.3,FIRE);
+      ctx.burn(e,points*.22*(kiln>=3?1.5:1)*burnScale(),4,'sear');
+    }
+    const brand=rank('split-charge');
+    if(brand&&e.hp>0){
+      if(e.kitBrand)drop(e.kitBrand.view);
+      e.kitBrand={until:now()+6,power:points*.7*(brand>=3?1.6:1),view:visual('brand',{x:e.x,z:e.z,color:LIGHT,target:e})};
+    }
+  }
   function onBasicHit(e,points,maneuver){
     const angle=facing(hero,e);
+    const dawn=rank('dawn-edge');
+    if(dawn&&++state.dawnHits%3===0){
+      const radius=dawn>=3?2:1.4;
+      burst('nova',e.x,e.z,radius,.35,LIGHT);
+      blast(e,radius,points*.8*(dawn>=3?1.6:1),{tint:LIGHT,push:.35,each:foe=>{if(dawn>=2)foe.kitDawnUntil=now()+3}});
+    }
+    if(state.charges>0&&state.chargedUntil>now()&&ready(e,'charged',.1)){
+      state.charges--;
+      const step=rank('thunder-step');
+      chain(e,points*.6,2);
+      if(step>=3)for(const foe of nearestFoes(e,5.5,2,new Set([e])))if(low(foe))foe.kitStunUntil=Math.max(foe.kitStunUntil||0,now()+.5);
+    }
+    const gather=rank('spirit-edge');
+    if(gather)state.souls=Math.min(gather>=2?8:5,state.souls+1);
     if(++state.fusionHits%3===0&&now()>=state.fusionReady&&fusionFor(hero,'basic')){
       state.fusionReady=now()+.6;fuse('basic',e,points*2.2);
     }
@@ -329,10 +322,6 @@ export function createAugmentEngine(ctx){
     }
     const gale=rank('gale-edge');
     if(gale>=3&&low(e))api.impulse(e,angle,2.6);
-    const spirit=rank('spirit-edge');
-    if(spirit&&Math.random()<[0,.15,.25,.35][spirit]){
-      ctx.launchWisp(e,angle+Math.PI*(Math.random()-.5),points*.8*spiritScale(),spirit>=3?3:0,0,2,{aug:true});
-    }
     if(e.kitMark&&e.kitMark.until>now()){
       const mark=e.kitMark;e.kitMark=null;drop(mark.view);
       burst('nova',e.x,e.z,1.6,.4,SPIRIT);
@@ -344,6 +333,14 @@ export function createAugmentEngine(ctx){
   }
   function onArtHit(e,points){
     const A=state.lastCast[0]||points;
+    if(e.kitBrand&&e.kitBrand.until>now()){
+      const mark=e.kitBrand,brand=rank('split-charge');e.kitBrand=null;drop(mark.view);
+      burst('nova',e.x,e.z,1.8,.45,LIGHT);
+      strike(e,mark.power,facing(hero,e),.4,{tint:LIGHT});
+      if(brand>=2)blast(e,2,mark.power*.5,{tint:LIGHT,push:.3,skip:new Set([e])});
+      if(brand>=3)api.recoverMana(4);
+      api.cue('impact',.7,e);
+    }
     if(!state.fusedCast){state.fusedCast=true;fuse('first',e,A*.9)}
     const brand=rank('brand-art');
     if(brand)ctx.burn(e,A*.25*(brand>=3?1.6:1)*burnScale(),4,'brand');
@@ -378,6 +375,12 @@ export function createAugmentEngine(ctx){
     state.lastCast[slot]=A;
     if(slot===0){
       state.siphon=rank('siphon-art')>=2?18:12;state.fusedCast=false;
+      if(state.souls>0){
+        state.soulBoost=state.souls;state.soulBoostUntil=now()+1.6;
+        if(rank('spirit-edge')>=3)api.recoverMana(state.souls*2);
+        burst('echo',hero.x,hero.z,1+.1*state.souls,.4,SPIRIT);
+        state.souls=0;
+      }
       const echo=rank('echo-art');
       if(echo){
         const at={x:hero.x,z:hero.z};
@@ -412,34 +415,15 @@ export function createAugmentEngine(ctx){
         if(!state.frostAura)state.frostAura=visual('frostAura',{radius:2,color:FROST});
       }
     }
-    const thunder=rank('thunder-step');
-    if(thunder){
-      nearestFoes(hero,8,thunder>=2?5:3).forEach(e=>{
-        api.effect('shock',hero.x,hero.z,.5,.3,STORM,{side:'hero',toX:e.x,toZ:e.z,link:0});
-        strike(e,A*.45,facing(hero,e),.2,{tint:STORM,element:'shock',impact:'shock'});
-        if(thunder>=3){burst('thunder',e.x,e.z,1.2,.4,STORM,{small:true});blast(e,1.3,A*.3,{tint:STORM,element:'shock',push:.3,skip:new Set([e])})}
-      });
-      api.cue('shock',.7,hero);
+    const charged=rank('thunder-step');
+    if(charged){
+      state.charges=charged>=2?5:3;state.chargedUntil=now()+8;
+      burst('thunder',hero.x,hero.z,1,.35,STORM,{small:true});api.cue('shock',.5,hero);
     }
-    const mirror=rank('mirror-step');
-    if(mirror){
-      const view=visual('decoy',{x:from.x,z:from.z,radius:3.6,color:SPIRIT,ghost:{...hero,x:from.x,z:from.z}});
-      const until=now()+1;
-      spawn({step(dt){
-        view.progress=1-(until-now());
-        for(const e of enemies){
-          if(!(e.hp>0)||!low(e)||e.anchor)continue;
-          const d=dist(e,from);
-          if(d>3.8||d<.6)continue;
-          const pull=Math.min(d-.55,dt*3);
-          api.shift(e,(from.x-e.x)/d*pull,(from.z-e.z)/d*pull,e.radius??.4);
-        }
-        if(now()<until)return true;
-        drop(view);burst('nova',from.x,from.z,2.6,.45,SPIRIT);
-        blast(from,2.6,A*.9*(mirror>=3?1.5:1)*spiritScale(),{tint:SPIRIT,impact:'spirit',push:.7,stun:mirror>=2?.8:0});
-        api.cue('impact',.75,from);
-        return false;
-      }});
+    const guard=rank('mirror-step');
+    if(guard){
+      state.soulGuard=guard>=3?2:1;state.soulGuardUntil=now()+4;
+      burst('echo',hero.x,hero.z,1.3,.4,SPIRIT);
     }
     const haste=rank('haste-step');
     if(haste){
@@ -483,19 +467,25 @@ export function createAugmentEngine(ctx){
     if(e.kitBurn&&e.kitBurn.until>now()){
       const source=e.kitBurn.source;
       if(source==='ember'&&rank('ember-edge')>=2)fireBlast(e,1.8,e.kitBurn.dps*2.4);
+      if(source==='sear'&&rank('meteor-charge')>=2){
+        fireBlast(e,2,e.kitBurn.dps*2);
+        for(const other of nearestFoes(e,2.6,3))ctx.burn(other,e.kitBurn.dps*.6,3,'ember');
+      }
       if(source==='brand'&&rank('brand-art')>=2){
         burst('nova',e.x,e.z,1.6,.35,FIRE);
         for(const other of nearestFoes(e,3,2))ctx.burn(other,e.kitBurn.dps,4,'brand');
       }
     }
     if(e.kitMark)drop(e.kitMark.view);
+    if(e.kitBrand){drop(e.kitBrand.view);e.kitBrand=null}
     if(maneuver?.aug)return;
     if(kind==='weapon'&&(maneuver?.level||0)>=1){
       const soul=rank('soul-charge');
       if(soul){
         api.recoverMana(6);
-        api.summon(soul>=3?2:1,1,0,{familiarArt:true,at:{x:e.x,z:e.z},lifeScale:.8,ready:.2,limit:5});
-        burst('nova',e.x,e.z,1,.35,SPIRIT);
+        if(soul>=3)api.skillReady[0]=Math.max(now(),api.skillReady[0]-1);
+        burst('echo',e.x,e.z,1,.35,SPIRIT);
+        api.effect('shock',e.x,e.z,.4,.3,SPIRIT,{side:'hero',toX:hero.x,toZ:hero.z,link:0});
       }
     }
     if(maneuver?.kitSlot===0){
@@ -521,6 +511,11 @@ export function createAugmentEngine(ctx){
       }
       if(state.sanctum&&t>=state.sanctum.until){drop(state.sanctum.view);state.sanctum=null}
       for(const e of enemies){
+        const brand=e.kitBrand;
+        if(brand){
+          if(e.hp<=0||t>=brand.until){drop(brand.view);e.kitBrand=null}
+          else{brand.view.x=e.x;brand.view.z=e.z;brand.view.height=e.boss?3.4:2.2}
+        }
         const mark=e.kitMark;
         if(!mark)continue;
         if(e.hp<=0||t>=mark.until){drop(mark.view);e.kitMark=null;continue}
@@ -543,9 +538,21 @@ export function createAugmentEngine(ctx){
       let scale=1;
       if(resonant('frost')&&e.chill>0)scale*=1.15;
       if(resonant('light')&&(maneuver?.kitSlot===0||maneuver?.kitSlot===1)&&!maneuver?.aug)scale*=1.12;
+      if(maneuver?.kitSlot===0&&!maneuver?.aug){
+        if(state.soulBoostUntil>now())scale*=1+.08*state.soulBoost;
+        if(e.kitDawnUntil>now())scale*=1.2;
+      }
       return scale;
     },
     incoming(points){
+      if(state.soulGuard>0&&state.soulGuardUntil>now()&&points>0){
+        const guard=rank('mirror-step'),A=state.lastCast[1]||12;
+        state.soulGuard--;
+        burst('nova',hero.x,hero.z,2.4,.45,SPIRIT);
+        blast(hero,2.4,A*.8*(guard>=3?1.5:1)*spiritScale(),{tint:SPIRIT,impact:'spirit',push:.8,stun:guard>=2?.8:0});
+        api.cue('impact',.75,hero);
+        return 0;
+      }
       if(state.wardUntil>now())points*=.6;
       if(state.sanctum&&now()<state.sanctum.until&&dist(hero,state.sanctum)<=2.5)points*=.7;
       return points;

@@ -408,7 +408,7 @@ const comparison=newGame();
 const mantle={id:'gear-1',name:'엘리야의 겉옷',slot:'helm',aff:[{k:'hp',v:12}],rar:'legend',legend:'mantle',level:0};
 const silver={...mantle,id:'gear-2',name:'은 투구',rar:'rare',legend:undefined};
 comparison.run.inventory=[mantle,silver];
-assert(compareGear(comparison,mantle).some(change=>change.up&&change.text.includes('추가 충격파')));
+assert(compareGear(comparison,mantle).some(change=>change.up&&change.text.includes('갑절의 영감')));
 equipItem(comparison,mantle.id);
 assert.deepEqual(compareGear(comparison,silver).map(({up})=>up),[false]);
 const duplicate={...mantle,id:'gear-3',slot:'belt'};
@@ -419,7 +419,7 @@ const qualityState=newGame(),bag=qualityState.run;
 let serial=0;
 for(const kind of ['elite','boss']){
   if(kind==='boss')bag.clearedChurches=['sardis'];
-  const q={kind},loot=earnLoot(qualityState,q,{deferItem:true,random:()=>kind==='elite'?.0007:.003});
+  const q={kind},loot=earnLoot(qualityState,q,{deferItem:true,random:()=>kind==='elite'?.0004:.0015});
   assert.equal(loot.item.rar,'legend');assert(legends[loot.item.legend]);
   const item=claimLoot(qualityState,q);assert.equal(claimLoot(qualityState,q),null);
   assert(compareGear(qualityState,item).length);assert(equipItem(qualityState,item.id));serial++;
@@ -467,7 +467,7 @@ for(const weapon of ['sword','wand','bow','greatsword','scales']){
   const pilgrimWithForm=pilgrim({weapon,aspect:'split'});
   const f=createFight({hero:pilgrimWithForm,room:arena});
   assert(f.useSkill(0));tick(f,8);
-  assert(f.hud().skillCooldowns[0]>4);
+  assert(f.hud().skillCooldowns[0]>(weapon==='wand'?2:4));
   assert(chooseAspect(forms,'bastion'));
   const guarded=pilgrim({weapon,aspect:'bastion'}),g=createFight({hero:guarded,room:arena});
   assert(g.useSkill(1));tick(g,9);assert(guarded.aegisUntil>g.elapsed);

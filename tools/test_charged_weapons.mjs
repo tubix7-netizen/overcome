@@ -186,7 +186,7 @@ for(const [weapon,strike] of [['sword',3],['greatsword',3],['wand',2]]){
   arrival.fight.attackUp();arrival.fight.attackUp();tick(arrival.fight,16);
   assert.equal(arrival.cues.filter(cue=>['swing','slash'].includes(cue.kind)).length,1);
   assert.equal(arrival.hero.combo,strike);
-  const charged=arrival.fight.fx.find(fx=>weapon==='wand'?fx.kit==='slam':fx.weapon===weapon&&fx.charge===3);
+  const charged=arrival.fight.fx.find(fx=>weapon==='wand'?fx.color==='#ffe48a':fx.weapon===weapon&&fx.charge===3);
   assert(charged);
   if(weapon!=='wand')assert.equal(charged.combo,3);
 }
@@ -262,22 +262,19 @@ for(const [weapon,damage] of [['sword',41],['greatsword',54]]){
   release(fight,0);tick(fight,10);
   assert(foes[0].hp<hp);
   assert.equal(foes[1].hp,hp);
-  assert.equal(fight.actors.filter(a=>a.ally).length,1);
+  assert.equal(fight.actors.filter(a=>a.ally).length,0,'the rod strike no longer calls free spirits');
   assert(fight.fx.some(fx=>fx.type==='slash'&&fx.weapon==='wand'),'the rod swings in close combat');
 }
 
-// 홍해 가르기: the rod strikes the ground, the lane splits and its walls throw
-// enemies aside; at full charge the waters close down the middle again.
+// 초달 (잠 13:24): the charged rod becomes a shining whip. It lashes a long
+// arc in front, humbles the enemies it strikes and rouses nearby summons.
 for(const level of [2,3]){
-  const {fight,foes,hits}=setup('wand',[[0,1.6],[.6,4.2],[4.2,4.2]]);
+  const {fight,foes,hits}=setup('wand',[[0,1.6],[.6,4.2],[5,0]]);
   release(fight,level);tick(fight,14);
-  assert(fight.fx.some(effect=>effect.kit==='slam'));
-  assert(foes[0].hp<hp&&foes[1].hp<hp,'the strike and the parted lane both land');
-  assert.equal(foes[2].hp,hp,'enemies beside the lane are untouched');
+  assert(foes[0].hp<hp&&foes[1].hp<hp,'the whip reaches the near and the far enemy');
+  assert.equal(foes[2].hp,hp,'enemies beside the hero are untouched');
+  assert(foes[0].whipUntil>fight.elapsed&&foes[0].kitSlowUntil>fight.elapsed,'struck enemies are humbled and slowed');
   assert(hits.some(hit=>hit.charged&&hit.kind==='weapon'&&hit.chargeLevel===level));
-  const before=foes[1].hp;
-  tick(fight,45);
-  assert.equal(foes[1].hp<before,level===3,'only the full charge closes the sea again');
   assert(!fight.actors.some(actor=>actor.ally));
 }
 
@@ -285,7 +282,7 @@ for(const level of [2,3]){
   const room={...arena,canWalk:(_x,z)=>z<=3||z>=3.45};
   const {fight,foes}=setup('wand',[[0,4.15]],{room});
   release(fight,3);tick(fight,125);
-  assert.equal(foes[0].hp,hp,'the parted lane respects a wall');
+  assert.equal(foes[0].hp,hp,'the whip respects a wall');
 }
 
 {

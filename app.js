@@ -28,7 +28,8 @@ import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artName,artEffect,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
 import {heldInSlot} from './augments.js';
-import {equipTechnique} from './techniques.js';
+import {equipTechnique,selectedTechnique} from './techniques.js';
+import {summonFor,summonCap} from './summons.js';
 import {chooseStarterUtility,starterUtilityChoices} from './starter-utility.js';
 import {equipTechniqueForm,selectedTechniqueForm} from './technique-forms.js';
 import {buildCardHint,recommendedBuild} from './build-guide.js';
@@ -606,8 +607,10 @@ function scene(w,where,kind,pos,face=0,training=false){
     },
     onKill(enemy,point){
       if(enemy.falseIncarnation){sound('vision');announce('부서진 형상','껍질만 남았다. 진짜 심장은 이곳에 없다.',3.5,{hero:'resolved',other:'anger'})}
-      if(campaignRoom&&spawnEnemyLoot(s,here(),enemy,safePoint(world,point)).length){
+      const dropped=campaignRoom?spawnEnemyLoot(s,here(),enemy,safePoint(world,point)):[];
+      if(dropped.length){
         fieldChanged=true;registerSaddle();
+        for(const drop of dropped)if(drop.gear?.rar==='legend')announceLegendDrop(drop);
       }
       if(practice||!enemy.rewardKey||here()?.shardClaims?.includes(enemy.rewardKey))return;
       const q=here();const name=enemy.variantName||enemy.title||({shade:'그림자 사냥개',seer:'거짓 목자',warden:'파수꾼',wisp:'길 잃은 혼불'})[enemy.role]||CAMPAIGN[r().church]?.foe;
@@ -1072,6 +1075,7 @@ function sanctuaryHint(room){
 function ensureDrops(){
   if(place!=='church'||practice)return [];
   const q=here(),out=groundLootObjects(s,q);
+  for(const drop of out)if(legendArrivals.has(drop.id))drop.arrivedAt=legendArrivals.get(drop.id);
   for(const drop of out)if(drop.type==='fieldGold')Object.assign(drop,goldFlights.get(drop.id));
   const anchor=q.dropAnchor||world.spawn;
   if(q.wingDrop&&!r().wings)out.push({...safePoint(world,anchor,-1.5,.85),type:'wing',id:'wings',sourceLabel:'독수리 날개',label:'독수리 날개 줍기'});
@@ -1491,6 +1495,19 @@ function finishSanctuary(id){
     }
   })}
 }
+// A legendary find is an event: a star falls, a gold pillar rises, time slows
+// for a breath and a banner names the piece.
+const legendArrivals=new Map();
+function announceLegendDrop(drop){
+  legendArrivals.set(drop.id,clock);
+  sound('dropLegend');
+  if(!reducedMotion.matches){lootSlow=Math.max(lootSlow,.45);shake=Math.max(shake,.2)}
+  collectBurst(drop,'event');
+  const banner=document.createElement('span');banner.className='legend-toast-mark';banner.textContent='✦';
+  toast('전설 장비 출현 · '+(drop.gear?.name||'전설'),3.4,banner);
+  $('toast').classList.add('legend-toast');
+  setTimeout(()=>$('toast').classList.remove('legend-toast'),3400);
+}
 function dropCue(item){
   const rar=item?.rar;
   sound(item?.greater?'dropLegend':({common:'pickup',rare:'dropRare',epic:'dropEpic',legend:'dropLegend',set:'dropSet'})[rar]||'gift');
@@ -1714,7 +1731,8 @@ function trade(type,receipt='',selected,job='gear'){
   const atForge=()=>here()===q&&mode==='panel'&&$('panel').dataset.tone==='workshop';
   const repairs=run.modifications||[];
   const patterns=[
-    [melee?'orbit':'fork',melee?'회전 모아치기':'갈래 모아치기',melee?'모은 칼날이 한 바퀴를 전부 벱니다.':'모은 공격에서 좌우 탄환 2발 추가'],
+    [melee?'orbit':'fork',melee?'회전 모아치기':'갈래 모아치기',melee?'모은 칼날이 한 바퀴를 전부 벱니다.':
+      run.weapon==='scales'?'모은 사격에서 좌우 탄환 2발 추가':'모은 일격의 충격이 양옆으로 갈라져 퍼짐'],
     ['step','되울림 발걸음','대시 공격에 지연 충격파 추가']
   ].map(([id,name,description])=>({
     id,name,description,owned:repairs.includes(id),disabled:repairs.length>=2||repairs.includes(id)||run.gold<45
@@ -2408,7 +2426,11 @@ function updateHUD(){
     const lockedHint=i?(hero.weapon==='sword'?'두 번째 교회':'은사 카드'):(opening?'첫 방 정화':'은사 카드');
     const unlockCondition=i&&hero.weapon==='sword'?'두 번째 교회 입장 후 유틸기 선택':lockedHint;
     b.dataset.firstUse=String(i===0&&tryArt);
-    b.dataset.skillHint=unlocked?(i===0&&tryArt?'U / 터치':''):lockedHint;
+    const summoner=i===0&&unlocked&&!mounted&&hero.weapon==='wand';
+    const kind=summoner?summonFor(selectedTechnique(equipped,0)?.id):null;
+    b.dataset.summonKind=kind?kind.name+' '+(sim?.actors||[]).filter(a=>a.ally&&a.kind===kind.kind).length+'/'+summonCap(equipped,selectedTechnique(equipped,0)?.id):'';
+    b.style.setProperty('--summon-hold',String(summoner?sim?.summonHoldProgress||0:0));
+    b.dataset.skillHint=unlocked?(i===0&&tryArt?(summoner?'탭 전환 · 꾹 소환':'U / 터치'):''):lockedHint;
     b.setAttribute('aria-label',role+' '+skillLabel+(unlocked?' · 마나 '+cost+' · '+status:' 봉인 중 · '+unlockCondition));
     b.title=skillLabel+' · '+(unlocked?'마나 '+cost+' · '+(form?.description||h.skillDescriptions[i]):'해금 조건 · '+unlockCondition);
     if(i)b.dataset.active=unlocked&&h.utilityTime>0?String(Math.ceil(h.utilityTime)):'';
@@ -3006,13 +3028,29 @@ for(const [id,activate] of Object.entries(hudActions)){
   });
   control.onclick=event=>{if(event.detail===0&&!held.has(id))open()};
 }
-const tapActions={skill1:()=>cast(0),skill2:()=>cast(1),mount:mountToggle,potion,pickup:pickupNearby};
+// A summoner's first skill button: a tap turns to the next creature, a hold calls it.
+let summonHeld=false;
+function skillOnePress(){
+  if(mode==='world'&&sim&&!bossShot&&!transitionAction&&!pendingPickup&&sim.summonHoldable?.()){
+    summonHeld=sim.summonPress();
+    return summonHeld;
+  }
+  return cast(0);
+}
+function skillOneRelease(){
+  if(!summonHeld)return;
+  summonHeld=false;
+  const next=sim?.summonRelease();
+  if(next&&equipTechnique(r(),0,next)){save();lastHud=0;updateHUD();sound('interact')}
+}
+const tapActions={skill1:skillOnePress,skill2:()=>cast(1),mount:mountToggle,potion,pickup:pickupNearby};
 for(const [id,activate] of Object.entries(tapActions)){
   const button=$(id);
   bindPointerControl(button,held,{
     enabled:worldInput,
     // Skills, flasks and the mount answer the moment a thumb lands; a rolled thumb no longer loses the press.
-    start:event=>controlPress(id,activate,event)
+    start:event=>controlPress(id,activate,event),
+    end:id==='skill1'?()=>skillOneRelease():undefined
   });
   // Keyboard and assistive activation use click. Each touch, including a secondary one, uses its own pointer.
   button.onclick=event=>{if(event.detail===0&&!held.has(id)&&!button.disabled&&worldInput())controlPress(id,activate)};
@@ -3033,7 +3071,7 @@ document.addEventListener('keydown',e=>{
   keys.add(e.code);
   if(attackKey(e.code))press('attack',e.code);
   if(e.code==='ShiftLeft'||e.code==='KeyK')press('mobility',e.code);
-  if(e.code==='KeyE')pickupNearby();if(e.code==='KeyU')cast(0);if(e.code==='KeyL')cast(1);if(e.code==='KeyQ')potion();
+  if(e.code==='KeyE')pickupNearby();if(e.code==='KeyU')skillOnePress();if(e.code==='KeyL')cast(1);if(e.code==='KeyQ')potion();
   if(e.code==='KeyB')mountToggle();if(e.code==='KeyI')inventory();if(e.code==='KeyM')largeMap();
   if(e.code==='Escape')pause()
 });
@@ -3041,6 +3079,7 @@ document.addEventListener('keyup',e=>{
   if(!keys.delete(e.code))return;
   if(attackKey(e.code))release('attack',e.code);
   if(e.code==='ShiftLeft'||e.code==='KeyK')release('mobility',e.code);
+  if(e.code==='KeyU')skillOneRelease();
 });
 window.addEventListener('blur',()=>{if(mode==='world')pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='world')pause()});
 // Keep menu activation, keyboard focus and scrolling native. Only the held appearance is delegated.

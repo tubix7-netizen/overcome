@@ -55,7 +55,7 @@ const seq=values=>{let i=0;return ()=>values[i++%values.length]};
 
 // Tribulation makes rare results likelier.
 {
-  const roll=.006;
+  const roll=.003;
   assert.equal(gearQuality('boss',roll,0),'epic');
   assert.equal(gearQuality('boss',roll,6),'legend');
 }

@@ -2052,3 +2052,18 @@ html,body{touch-action:manipulation}
   background:linear-gradient(90deg,#4a3a22,#2e2440);color:#ffe9b8;font:800 10px/1.5 var(--sans);box-shadow:0 0 8px #ffd27a33}
 #panelBody .augment-description .augment-fusion-text{color:#ffe9b8;font-weight:700}
 #panelBody .augment-description .augment-open,.augment-slot .augment-open{color:#968b7f;font:500 10px/1.3 var(--sans)}
+
+/* Summoner: the first skill shows the creature it will call and fills while held. */
+.skill-button[data-summon-kind]:not([data-summon-kind=""])::after{content:attr(data-summon-kind);position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);z-index:2;padding:1px 4px;border-radius:3px;background:#173326f0;color:#d9ffe9;font:700 clamp(8px,2.2cqh,10px)/1.2 var(--sans);white-space:nowrap;pointer-events:none;box-shadow:0 0 calc(var(--summon-hold,0) * 14px) #9effcf}
+.skill-button[data-summon-kind]:not([data-summon-kind=""]){box-shadow:inset 0 0 0 3px #101c2980,inset 0 0 0 4px #cfb78355,0 0 0 calc(var(--summon-hold,0) * 5px) #9effcfaa}
+
+/* A legendary drop's banner glows gold. */
+#toast.legend-toast{background:linear-gradient(90deg,#3a2508f2,#5c3d0ef2,#3a2508f2);color:#fff1c4;border:1px solid #ffd27a;box-shadow:0 0 18px #ffbf4a99,inset 0 0 10px #ffd27a55;animation:legendToast 1.4s ease-in-out infinite alternate}
+#toast .legend-toast-mark{display:inline-block;margin-right:6px;color:#ffe08a;text-shadow:0 0 8px #ffcf5a}
+@keyframes legendToast{from{box-shadow:0 0 10px #ffbf4a66,inset 0 0 6px #ffd27a33}to{box-shadow:0 0 26px #ffcf5acc,inset 0 0 14px #ffd27a66}}
+@media (prefers-reduced-motion:reduce){#toast.legend-toast{animation:none}}
+/* Legendary pieces shimmer wherever they are shown. */
+.kit-cell[data-rarity="legend"]{box-shadow:0 0 0 1px #ffd27a88,0 0 14px #ffb54a55;animation:legendCell 2.2s ease-in-out infinite alternate}
+.gear-art[data-gear-rarity="legend"]{filter:drop-shadow(0 0 6px #ffcf6aaa)}
+@keyframes legendCell{from{box-shadow:0 0 0 1px #ffd27a66,0 0 8px #ffb54a33}to{box-shadow:0 0 0 1px #ffe7a8cc,0 0 18px #ffbf4a88}}
+@media (prefers-reduced-motion:reduce){.kit-cell[data-rarity="legend"]{animation:none}}

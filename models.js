@@ -883,7 +883,7 @@ function drawActor(g,a,t){
     else if(a.role==='serpent')serpent(g,a,t);
     else if(a.role==='sin')sinCore(g,a,t);
     else if(a.role==='congregation')congregation(g,a,t);
-    else if(a.role==='familiar')familiar(g,a,t);
+    else if(a.role==='familiar')(summonDrawings[a.kind]||familiar)(g,a,t);
     else if(Object.hasOwn(regal,a.role))courtModel(g,a,t);
     else if(Object.hasOwn(residentLooks,a.role))drawResident(g,a,t);
     else humanoid(g,a,t);
@@ -1290,6 +1290,60 @@ const familiarBody=wispSurface([
   [-.214,.010,.014,.023],[-.171,.057,.058,.027],[-.115,.091,.077,.028],[-.041,.118,.101,.031],
   [.042,.115,.115,.040],[.103,.084,.085,.053],[.161,.040,.046,.060],[.177,.009,.011,.067]
 ],([z,width,depth,y],angle)=>[width*Math.sin(angle),y-depth*Math.cos(angle),z]);
+// The summoner's creatures (출 7–9): flies, frogs, the staff serpent and hail.
+function flySwarm(g,a,t){
+  const seed=(a.id||0)*1.7;
+  for(let i=0;i<4;i++){
+    const k=seed+i*2.1,lift=.55+.18*Math.sin(t*5+k)+i*.05;
+    const x=.22*Math.sin(t*3.1+k),z=.22*Math.cos(t*2.7+k*1.3);
+    node(g,x,lift,z,()=>{
+      g.ball(0,0,0,.055,.045,.075,'#2e3322');
+      g.ball(0,.012,.06,.032,.03,.03,'#59613c');
+      for(const s of [-1,1])g.ball(s*.05,.04,0,.045,.008,.03,'#d9e8c8bb');
+    },0,t*4+k,0);
+  }
+}
+function frog(g,a,t){
+  const hop=Math.sin(Math.min(1,a.hop||0)*Math.PI)*.35+(a.move?.08*Math.abs(Math.sin(t*7)):0);
+  node(g,0,.12+hop,0,()=>{
+    g.ball(0,.06,0,.2,.13,.22,'#5d9a45');
+    g.ball(0,.13,.14,.14,.1,.11,'#6fb152');
+    g.ball(0,.02,.05,.15,.08,.17,'#d6e7a8');
+    for(const s of [-1,1]){
+      g.ball(s*.08,.23,.17,.045,.045,.045,'#e9f0b0');
+      g.ball(s*.085,.24,.205,.02,.025,.015,'#1d2416');
+      g.ball(s*.17,-.02,-.09,.07,.05,.13,'#4f873a');
+      g.ball(s*.13,-.04,.15,.04,.03,.06,'#4f873a');
+    }
+  });
+}
+function staffSerpent(g,a,t){
+  const n=9,wave=t*5.2,coil=a.attack>0?.5:1;
+  let prev=null;
+  for(let i=0;i<n;i++){
+    const z=.42-i*.11*coil,x=.10*Math.sin(wave-i*.8)*(1+i*.08),y=.11+(i===0?.08+.12*(a.attack||0):0);
+    const r=i===0?.09:.075-i*.004;
+    g.ball(x,y,z,r,r*.85,r*1.1,i%2?'#a77b35':'#c99a46');
+    if(prev)g.beam(prev[0],prev[1],prev[2],x,y,z,r*.9,'#b88b3e');
+    prev=[x,y,z];
+  }
+  g.ball(-.04,.22,.47,.016,.016,.016,'#2a1a08');g.ball(.04,.22,.47,.016,.016,.016,'#2a1a08');
+  g.beam(0,.17,.5,0,.17,.6,.008,'#d6463c');
+}
+function hailCloud(g,a,t){
+  const lift=2.3+.12*Math.sin(t*1.8);
+  node(g,0,lift,0,()=>{
+    for(const [x,y,z,r] of [[0,0,0,.42],[.34,-.04,.05,.3],[-.33,-.03,-.04,.32],[.1,.14,-.18,.3],[-.12,.1,.2,.28]])
+      g.ball(x,y,z,r,r*.7,r,'#c9d6e4');
+    g.ball(0,-.18,0,.5,.12,.4,'#8ea2b8');
+  });
+  const drop=(t*2.3)%1;
+  for(let i=0;i<3;i++){
+    const k=(drop+i/3)%1;
+    g.ball(Math.sin(i*2.1)*.25,lift-.3-k*2,Math.cos(i*2.1)*.25,.05,.05,.05,'#eef8ff');
+  }
+}
+const summonDrawings={fly:flySwarm,frog,serpent:staffSerpent,hail:hailCloud};
 function familiar(g,a,t){
   const flap=Math.sin(t*8.4),lift=.77+.13*Math.sin(t*3.44);
   node(g,0,lift,0,()=>{

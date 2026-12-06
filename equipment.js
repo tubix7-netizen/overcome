@@ -47,15 +47,16 @@ function namedGear(item,name,variant){
   return item.slot==='weapon'&&weapon!=='sword'&&Object.hasOwn(weaponLabels,weapon)?variant+' · '+weaponLabels[weapon]:name;
 }
 // Cumulative odds are expressed from the rarest result upward.
+// Legends are rare on purpose: half the old odds, so every one is an event.
 const gearOdds={
-  field:[.00003,.00015,.0025,.035],
-  marked:[.0002,.0008,.009,.09],
-  elite:[.0003,.0012,.014,.12],
-  mid:[.0006,.0024,.024,.16],
-  boss:[.001,.005,.042,.22],
-  treasure:[.0003,.0015,.014,.12],
-  vendor:[.0001,.0005,.006,.07],
-  hunt:[0,.005,.030,.20]
+  field:[.00003,.000075,.0025,.035],
+  marked:[.0002,.0004,.009,.09],
+  elite:[.0003,.0006,.014,.12],
+  mid:[.0006,.0012,.024,.16],
+  boss:[.001,.0025,.042,.22],
+  treasure:[.0003,.00075,.014,.12],
+  vendor:[.0001,.00025,.006,.07],
+  hunt:[0,.0025,.030,.20]
 };
 export function gearQuality(source,roll,tribulation=0){
   const odds=gearOdds[source]||gearOdds.field;
@@ -76,7 +77,7 @@ function rollFamily(weapon,random){
 }
 function makeItem(run,r,quality,familyId,availableSlots=Object.keys(slots),greater=false){
   const depth=dropDepth(run);
-  const roll=r();const tier=quality||(roll<.52?'common':roll<.83?'rare':roll<.96?'epic':'legend');
+  const roll=r();const tier=quality||(roll<.52?'common':roll<.83?'rare':roll<.98?'epic':'legend');
   const slot=choose(availableSlots,r), mul=1+depth*.08;
   const item={slot,rar:tier,id:itemId(run),name:'',level:0,aff:[]};
   if(slot==='weapon')item.motifWeapon=runWeapon(run);
@@ -484,7 +485,7 @@ export function rollFieldGear(state,random,{quality,family,slot,legend,name,trop
 export function claimTreasureRoom(state,room){
   if(room?.kind!=='treasure'||!room.offeringAvailable)return null;
   const run=ensureGear(state),random=roomRandom(room.layoutSeed??run.map?.seed,'treasure room reward');
-  const quality=random()<Math.min(.3,.16+.014*(run.tribulation||0))?'legend':'epic';
+  const quality=random()<Math.min(.2,.1+.012*(run.tribulation||0))?'legend':'epic';
   const gear=rollFieldGear(state,random,{quality,greater:random()<.25,uniqueChance:1});
   const gold=75+(run.items?.includes('pearl')?20:0);
   stockRelicChest(run,room,random);

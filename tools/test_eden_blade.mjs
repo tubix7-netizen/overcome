@@ -147,18 +147,6 @@ for(const tier of [1,2]){
 }
 
 {
-  const fixture=arena({legendPowers:['flint']});
-  fixture.ignite();
-  for(let beat=1;beat<=5;beat++){
-    fixture.swing(beat%2===0?1:2);
-    const extras=fixture.fight.fx.filter(effect=>effect.shot&&effect.side==='hero');
-    assert.equal(extras.length,beat===5?1:0,'Both partial tiers count toward the five-basic-hit item');
-    fixture.step(4);
-  }
-  assert(fixture.fight.hud().utilityTime>0);
-}
-
-{
   const fixture=arena();
   fixture.ignite();
   const strikes=new Map();

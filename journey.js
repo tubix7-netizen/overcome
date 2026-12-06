@@ -496,7 +496,7 @@ export function clearRoom(state, remainingHp, outcome) {
   if(room.doorReward==='oil'){
     // Anointing oil deepens a card the pilgrim already trained.
     const caps={focus:3,tempo:3,surge:3,wellspring:3,afterglow:2};
-    const cap=id=>/^mastery:/.test(id)?4:caps[id]||0;
+    const cap=id=>id==='mastery:wand:0'?0:/^mastery:/.test(id)?4:caps[id]||0;
     const paths=Object.keys(run.artTraining||{}).filter(id=>run.artTraining[id]>0&&run.artTraining[id]<cap(id));
     const path=paths.length?paths[(room.layoutSeed||0)%paths.length]:null;
     if(path){run.artTraining[path]++;room.oiledPath=path}else grantPotion(run,'ward');

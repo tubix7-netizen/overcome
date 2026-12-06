@@ -781,25 +781,8 @@ export function createSkillKit(api){
 
   // ---------------------------------------------------------------------
   // Wand
-  function callSpirits(A,r,evolved){
-    const count=2+(r>=1?1:0)+(evolved?1:0);
-    const haste=r>=2?1.6:0,lifeScale=(10+(r>=4?5:0))/(hero.evolved?13:9);
-    api.summon(count,1,haste,{familiarArt:true,lifeScale,ready:.12,limit:5,kitSlot:0});
-    for(const a of allies.slice(-count)){
-      if(r>=3)a.onExpire=ally=>{
-        burst('nova',ally.x,ally.z,1.8,.4,SPIRIT);
-        area(ally,1.8,A*.6,{id:'origin',slot:0,tint:SPIRIT,push:.5,impact:'spirit'});
-      };
-    }
-    api.flourish('summonSeal',hero,2.25,SPIRIT,.6,{art:'wand',spiritCount:count});
-    api.cue('skill',.7,hero);
-  }
-  function soulSwarm(A,r){
-    const count=6+(r>=1?2:0),power=A*.36*(r>=2?1.2:1);
-    const base=aimAngle(12);
-    for(let i=0;i<count;i++)launchWisp(hero,base+(i/(count-1)-.5)*2.4,power,r,i);
-    api.cue('skill',.75,hero,base);
-  }
+  // The wand's attack slot calls the chosen creature (see summons.js).
+  const callKind=id=>()=>{api.summonCreatures(id);api.cue('skill',.7,hero)};
   function launchWisp(from,angle,power,r,index=0,generation=0,{aug=false}={}){
     const w={x:from.x,z:from.z,angle,speed:6.5,age:0,life:3.2,target:null,generation};
     const view=visual('wisp',{x:w.x,z:w.z,radius:.32,color:SPIRIT,angle});
@@ -832,39 +815,23 @@ export function createSkillKit(api){
       return true;
     }});
   }
-  function plague(A,r){
-    const target=groundTarget(10,4),at={x:target.x,z:target.z};
-    const radius=2.8+(r>=1?.6:0),duration=4+(r>=2?2:0),until=now()+duration;
-    const view=visual('plague',{x:at.x,z:at.z,radius,color:PLAGUE});
-    const field={...at,radius,until,r,A};
-    buff.plagues=(buff.plagues||[]).filter(p=>p.until>now()).concat(field);
-    let tick=now()+.2;
-    spawn({step(){
-      view.progress=1-(until-now())/duration;
-      if(r>=3)for(const e of enemies)if(e.hp>0&&dist(e,at)<=radius)slow(e,.3,.3);
-      if(now()>=tick){tick+=.4;area(at,radius,A*.12,{id:'plague-field',slot:0,tint:PLAGUE,push:0,impact:'spirit',tick:true})}
-      if(now()<until)return true;
-      drop(view);return false;
-    }});
-    api.cue('skill',.65,hero);
-  }
   function cloudPillar(A,r,evolved){
     const radius=3+(r>=1?.6:0)+(evolved?.6:0),duration=7+(r>=2?2:0);
     hero.utility={kind:'wand',technique:'kit:origin',x:hero.x,z:hero.z,radius,start:now(),until:now()+duration,
       defense:.35,projectileDefense:.35,haste:.5,lifeScale:.5,color:SPIRIT};
-    if(r>=3)api.summon(1,1,0,{familiarArt:true,ready:.12,limit:5});
+    if(r>=3)api.summonCreatures(undefined,{single:true});
     buff.cloudHeal=r>=4?{until:now()+duration,tick:now()+1}:null;
     api.protect(.25);
   }
   function spiritBurst(A,r){
     const spirits=allies.filter(a=>a.role==='familiar');
-    const radius=1.8+(r>=2?.5:0),power=A*.95*(r>=1?1.25:1);
+    const radius=1.8+(r>=2?.5:0),base=A*.95*(r>=1?1.25:1);
     if(!spirits.length){
-      api.summon(1,1,0,{familiarArt:true,ready:.1,limit:5});
-      api.flourish('summonSeal',hero,1.6,SPIRIT,.5,{art:'wand',spiritCount:1});
+      api.summonCreatures(undefined,{single:true});
       return;
     }
     for(const a of spirits){
+      const power=base*Math.max(.45,Math.min(2.2,a.power||1));
       const index=allies.indexOf(a);if(index>=0)allies.splice(index,1);
       const target=nearest(a,12)||nearest(hero,12);
       const p={x:a.x,z:a.z};
@@ -884,15 +851,17 @@ export function createSkillKit(api){
         return false;
       }});
     }
-    if(r>=3)spawn({at:now()+.45,step(){if(now()<this.at)return true;api.summon(1,1,0,{familiarArt:true,ready:.1,limit:5});return false}});
+    if(r>=3)spawn({at:now()+.45,step(){if(now()<this.at)return true;api.summonCreatures(undefined,{single:true});return false}});
     api.cue('skill',.8,hero);
   }
   function lantern(A,r){
     const at=api.step(hero,hero.angle,.7,.25,true),duration=6+(r>=1?2:0),until=now()+duration;
     const view=visual('lantern',{x:at.x,z:at.z,radius:3,color:'#ffe9a8'});
     let heal=now()+1,shotAt=now()+.3;
-    spawn({step(){
+    spawn({step(dt){
       view.progress=1-(until-now())/duration;view.covered=dist(hero,at)<=3;
+      // Creatures resting by the lamp stay and strike faster.
+      for(const a of allies)if(a.role==='familiar'&&dist(a,at)<=3){a.life+=dt;a.ready-=dt*.3}
       if(now()>=heal){
         heal+=1;
         if(dist(hero,at)<=3&&hero.hp<hero.maxHp){
@@ -945,44 +914,6 @@ export function createSkillKit(api){
     }});
   }
 
-  // 홍해 가르기 (출 14:21): the rod strikes the ground in front, the floor
-  // splits into a lane and its two walls throw enemies aside. At full charge
-  // the waters close again down the middle of the lane.
-  function partSea(level,angle,amount){
-    const full=level>=3,length=full?7:5.6,width=1.75;
-    const front=api.step(hero,angle,1.2,.2,true);
-    const end=api.step(hero,angle,length,.2,true);
-    const from={x:hero.x,z:hero.z};
-    burst('slam',front.x,front.z,1.5,.45,TEAL);
-    area(front,1.5,amount*.9,{id:'charge',tint:TEAL,push:.6,impact:'force',chargeLevel:level,charged:true,poise:8});
-    for(const side of [-1,1]){
-      const a=angle+side*Math.PI/2,s0={x:from.x+Math.sin(a)*width,z:from.z+Math.cos(a)*width};
-      const s1={x:end.x+Math.sin(a)*width,z:end.z+Math.cos(a)*width};
-      burst('thrust',s0.x,s0.z,1,.6,TEAL,{toX:s1.x,toZ:s1.z,angle});
-    }
-    burst('crack',(from.x+end.x)/2,(from.z+end.z)/2,dist(from,end),.9,TEAL,{angle});
-    const group=new Set();
-    for(const e of enemies){
-      if(!(e.hp>0)||group.has(e.id))continue;
-      const {gap,along}=segmentGap(e,from,end);
-      if(gap>width+(e.hurtRadius??e.radius??.4)||along<.3||!api.freeLine(from,e))continue;
-      group.add(e.id);
-      const side=Math.sign((e.x-from.x)*Math.cos(angle)-(e.z-from.z)*Math.sin(angle))||1;
-      const out=angle+side*Math.PI/2;
-      hit(e,amount*.75,out,e.boss?.1:1.05,{id:'charge',tint:TEAL,impact:'force',chargeLevel:level,charged:true,poise:6});
-    }
-    api.cue('impact',full?.95:.7,hero,angle,'heavy');
-    if(!full)return;
-    spawn({at:now()+.55,step(){
-      if(now()<this.at)return true;
-      burst('thrust',from.x,from.z,1.4,.5,'#d8fbff',{toX:end.x,toZ:end.z,angle});
-      for(let i=1;i<=3;i++){const p=api.step(from,angle,length*i/3.2,.2,true);burst('nova',p.x,p.z,1.6,.4,TEAL)}
-      line(from,end,width+.2,amount*1.35,{id:'charge',tint:TEAL,impact:'force',push:.25,stun:1,heavy:true,chargeLevel:level,charged:true,poise:16});
-      api.cue('impact',1,end,angle,'heavy');
-      api.effect('text',end.x,end.z,1,.6,TEAL,{text:'바다가 닫힙니다'});
-      return false;
-    }});
-  }
   // 저울의 추: a weight falls where the scales point, draws enemies in,
   // then lands. At full charge the weighed enemies are found wanting
   // (단 5:27) and take more damage for three seconds.
@@ -1035,7 +966,8 @@ export function createSkillKit(api){
       second:{origin:plumbField,'storm-step':stormStep,'static-shield':staticShield}
     },
     wand:{
-      first:{origin:callSpirits,'soul-swarm':soulSwarm,'plague-field':plague},
+      first:{origin:callKind('origin'),'soul-swarm':callKind('soul-swarm'),'plague-field':callKind('plague-field'),
+        'staff-serpent':callKind('staff-serpent'),'hail-cloud':callKind('hail-cloud')},
       second:{origin:cloudPillar,'spirit-burst':spiritBurst,'healing-lantern':lantern}
     }
   };
@@ -1203,6 +1135,7 @@ export function createSkillKit(api){
     incoming(points,projectile){
       let steady=false;
       points=augment.incoming(points);
+      if(points<=0)return {absorbed:true,points:0};
       if(buff.stance&&now()<buff.stance.until){
         buff.stance.absorbed+=points*.8;points*=.2;steady=true;
         if(buff.stance.r>=4)api.recoverMana(5);
@@ -1265,7 +1198,6 @@ export function createSkillKit(api){
         }
         burst('fan',hero.x,hero.z,2,.25,WHITE,{angle,spread:.5});
       }
-      if(weapon==='wand'&&level>=2)partSea(level,angle,amount);
       if(weapon==='scales'&&level>=2)balanceWeight(level,angle,amount,foe);
     },
     chainFrom(e,amount,links){

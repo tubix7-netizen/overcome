@@ -11,15 +11,26 @@ test('each of the four tools has eight awakenings with three ranks', ()=>{
   }
 });
 
-test('a tool holds one awakening: repeats upgrade, others replace', ()=>{
+test('a tool holds two awakenings that fuse; a third replaces the weakest', ()=>{
   const run={artUnlocks:{first:true,second:true},artTraining:{}};
   learnAugment(run,'ember-edge');learnAugment(run,'ember-edge');
   assert.equal(augmentRank(run,'ember-edge'),2);
   const card=augmentCard(run,augments.find(entry=>entry.id==='frost-edge'));
-  assert.equal(card.replaces,'불씨 칼날');
+  assert.equal(card.fusion.partner,'불씨 타격');
   learnAugment(run,'frost-edge');
-  assert.equal(augmentRank(run,'ember-edge'),0);
-  assert.equal(heldAugment(run,'basic').id,'frost-edge');
+  assert.equal(augmentRank(run,'ember-edge'),2);
+  learnAugment(run,'static-edge');
+  assert.equal(augmentRank(run,'frost-edge'),0);
+  assert.equal(heldAugment(run,'basic').id,'ember-edge');
+});
+
+test('awakenings never fire unrelated sword beams, sky strikes or summons', async ()=>{
+  const {readFile}=await import('node:fs/promises');
+  const source=await readFile(new URL('../augment-kit.js',import.meta.url),'utf8');
+  assert.doesNotMatch(source,/kit:'meteor'/);
+  assert.doesNotMatch(source,/'crescent'/);
+  assert.doesNotMatch(source,/api\.summon/);
+  for(const entry of augments)assert.doesNotMatch(entry.name,/칼날/,entry.id);
 });
 
 test('two awakenings of one element on different tools resonate', ()=>{

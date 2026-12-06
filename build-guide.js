@@ -40,11 +40,11 @@ const routes={
   ],
   wand:[
     route('cloud-escort','구름 호위','영과 함께 버티기','cantor',['origin','origin'],['first','second','tempo'],
-      [0,1,'장막 안에서 싸우기'],'공격령을 부르고 구름기둥 안에 머무르면 영들이 더 빠르게 쏘고 받는 피해가 줄어듭니다.'),
-    route('soul-barrage','영혼 폭격','쏟아붓고 터뜨리기','kindler',['soul-swarm','spirit-burst'],['first','second','afterglow'],
-      [0,'공격령 모으기',1],'영혼의 무리를 계속 날리고, 공격령이 모이면 영혼 폭발로 한꺼번에 터뜨리세요.'),
-    route('plague-host','재앙 증식','쓰러진 적을 영으로','cantor',['plague-field','healing-lantern'],['first','second','wellspring'],
-      [1,0,'늪 안에서 처치'],'재앙의 늪에서 쓰러진 적은 공격령이 됩니다. 생명의 등불 곁에서 버티며 영의 무리를 늘리세요.')
+      [0,1,'장막 안에서 싸우기'],'공격령을 부르고 구름기둥 안에 머무르면 소환수가 더 빠르게 싸우고 받는 피해가 줄어듭니다.'),
+    route('soul-barrage','파리 떼 폭격','많이 부르고 터뜨리기','kindler',['soul-swarm','spirit-burst'],['first','second','afterglow'],
+      [0,'파리 떼 모으기',1],'파리 떼를 가득 부른 뒤 영혼 폭발로 한꺼번에 돌진시켜 터뜨리세요. 소환 수련은 무리 쪽이 어울립니다.'),
+    route('plague-host','개구리 행렬','등불 곁에서 오래 싸우기','cantor',['plague-field','healing-lantern'],['first','second','wellspring'],
+      [1,0,'등불 곁에서 싸우기'],'생명의 등불 곁의 소환수는 사라지지 않고 더 빨리 싸웁니다. 개구리 떼로 적을 느리게 묶고, 초달로 소환수를 고무하세요.')
   ]
 };
 
