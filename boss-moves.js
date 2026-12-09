@@ -224,12 +224,14 @@ Object.assign(scores,{
     summon:move(6,1.8,{...seal,add:'shade'}),
     rain:{...move(8,1.6,hint(marks(1.4,sides,1.05,true),'양옆이 먼저 타오릅니다 · 다음은 가운데'),ember),stage:2}
   },
+  // A name read aloud from a scroll: the guardian keeps its distance and
+  // writes lines of light, unlike the watchman's blade and bell up close.
   mb_hollow_name:{
-    swing:move(3.1,1.55,hint(cut(3.1,1.15,1.1),'앞을 벤 뒤 등 뒤를 벱니다 · 옆으로'),cut(3.1,1.15,.85,pi)),
-    blink:move(3,1.6,blink(cut(2.8,1.3,1.05),'behind','빈 갑옷이 등 뒤에서 일어섭니다 · 앞으로'),
-      blink(cut(2.8,1.3,.9),'side','다시 옆에서 · 반대쪽으로')),
-    bell:move(4,1.6,hint(hollow(1.6,4,1.2),'첫 종은 고리 안쪽이 안전합니다'),hint(marks(1.6,center,1.05),'둘째 종은 가운데 · 바깥으로')),
-    rush:{...move(4.5,1.5,charge(4.5,.8,1.0),charge(4.5,.8,.9,pi)),stage:2}
+    fan:move(7,1.5,hint(volley(fan,1.0),'살았다 하는 이름이 날아옵니다 · 틈으로'),volley(fork,.92)),
+    beam:move(8,1.6,beams([0],8,.6,1.15,{tell:'이름이 빛줄기로 적힙니다 · 옆으로'}),
+      beams([-.5,.5],8,.6,1.0,{retarget:true,tell:'두 줄로 갈라집니다 · 가운데로'})),
+    rush:move(4.5,1.5,charge(4.5,.8,1.0)),
+    circle:{...move(6,1.5,volley(spokes,1.05,{turn:pi/6})),stage:2}
   },
   mb_soiled_garment:{
     rush:move(4.4,1.5,charge(4.4,.75,.95),hint({...charge(4.4,.75,.9),retarget:true},'다시 달려듭니다 · 옆으로')),
@@ -304,9 +306,8 @@ Object.assign(finales,{
   mb_jezebel_disciple:move(8,2.0,volley(fork,1.1,{tell:'두 불길 사이가 열려 있습니다'}),
     {...breakSeals(3.3,[[-1.8,0],[1.8,0]],2.2,'유혹의 불씨 둘을 공격해 끄세요 · 남으면 붉은 원 밖으로'),...altarSeals('유혹의 불씨')},
     leap(2.0,1.15,'제자가 덮쳐 옵니다 · 자리를 비우세요')),
-  mb_hollow_name:move(8,2.0,blink(cut(3,1.3,1.15),'behind','죽은 이름이 다시 일어섭니다 · 앞으로'),
-    ripple(.95,5,.68,1.15,.97,{at:'mark',tell:'종이 퍼집니다 · 지나간 고리 안으로'}),
-    ripple(.95,5,.68,1.1,1.0,{at:'mark',inward:true,tell:'메아리가 돌아옵니다 · 고리를 가로질러 바깥으로'})),
+  mb_hollow_name:move(8,2.0,beams(cardinal,6.5,.55,1.15,{at:'mark',tell:'이름이 십자로 새겨집니다 · 대각선으로'}),
+    beams(cardinal,6.5,.55,1.0,{at:'mark',turn:pi/4,tell:'비껴 다시 새겨집니다 · 지나간 줄로'}),volley(spokes,1.0,{turn:pi/6})),
   mb_soiled_garment:move(8,2.0,charge(4.6,.8,1.05),hint({...charge(4.6,.8,.95),retarget:true},'다시 돌진합니다 · 옆으로'),
     hint(marks(1.3,crown,1.05),'흰 옷을 지키세요 · 원 사이로')),
   mb_door_shutter:move(7,3.0,beams([0,0],8,.63,1.1,{lanes:[-1.65,1.65],tell:'양옆 문이 닫힙니다 · 가운데가 열려 있습니다'}),

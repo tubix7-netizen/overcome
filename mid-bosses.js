@@ -22,7 +22,7 @@ export const midBosses={
   mb_jezebel_disciple:guardian('이세벨의 제자','계 2:20','“선생님께서 가르치신 대로 너도 꾀어 주마.”',
     'seer','#d88a8a',[680,1.85,8,7,.88,1.32],'wand'),
   mb_hollow_name:guardian('살았다 하는 이름','계 3:1','“나는 살아 있다. 모두가 내 이름을 그렇게 부른다.”',
-    'warden','#a4acc8',[560,1.85,9,3.1,.88,1.30]),
+    'seer','#cdb4e0',[600,1.8,8,7,.88,1.34],'sword'),
   mb_soiled_garment:guardian('더럽혀진 옷','계 3:4','“흰 옷이 무슨 소용이냐. 너도 곧 얼룩지리라.”',
     'shade','#8c8a74',[660,2.35,9,4.4,.84,1.26]),
   mb_door_shutter:guardian('문을 닫으려는 자','계 3:8','“열린 문이라고? 내가 지금 닫아 주마.”',

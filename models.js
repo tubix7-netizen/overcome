@@ -600,7 +600,7 @@ const fieldOutfits={
   mb_idol_priest:{base:'seer',weapon:'wand',cloth:'#7b4a33',gold:'#efa86b'},
   mb_deep_things:{base:'wisp',cloth:'#3e2f63',gold:'#b598f0'},
   mb_jezebel_disciple:{base:'seer',weapon:'wand',cloth:'#7a3d44',gold:'#f0a39a'},
-  mb_hollow_name:{base:'warden',cloth:'#525a74',gold:'#ccd2e8'},
+  mb_hollow_name:{base:'seer',weapon:'sword',cloth:'#4a3a58',gold:'#e3cfa2'},
   mb_soiled_garment:{base:'shade',cloth:'#5d5a49',gold:'#b6b08a'},
   mb_door_shutter:{base:'warden',cloth:'#6f5f3a',gold:'#efd99a'},
   mb_hour_of_trial:{base:'wisp',cloth:'#6c6338',gold:'#f3e7a8'},

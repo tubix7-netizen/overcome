@@ -290,8 +290,8 @@ for(const level of [2,3]){
   const {fight}=setup('wand',[],{kind:'safe',hero:{evolved:true}});
   assert(fight.useSkill(1));tick(fight,28);
   assert(fight.useSkill(0));tick(fight,12);
-  assert.equal(fight.actors.filter(a=>a.ally).length,3,'the evolved art summons an additional familiar');
-  assert(fight.fx.some(fx=>fx.type==='summonSeal'&&fx.art==='wand'&&fx.spiritCount===3));
+  assert.equal(fight.actors.filter(a=>a.ally).length,1,'each call brings one lasting creature, evolved or not');
+  assert(fight.fx.some(fx=>fx.type==='summonSeal'&&fx.art==='wand'&&fx.spiritCount===1));
   assert(!fight.fx.some(fx=>['slash','bladeWind','crescent'].includes(fx.type)));
 }
 
@@ -359,7 +359,9 @@ function weaponHit(weapon,level,power={},kind='normal',mounted=false){
 
 for(const weapon of ['sword','greatsword','bow','scales','wand']){
   assert.equal(weaponHit(weapon,0,chargeScripture),weaponHit(weapon,0));
-  matchesScale(weaponHit(weapon,3,chargeScripture),weaponHit(weapon,3),1.12);
+  // The summoner's charge bonuses strengthen the blessing on the host, not the lash.
+  if(weapon==='wand')assert.equal(weaponHit(weapon,3,chargeScripture),weaponHit(weapon,3));
+  else matchesScale(weaponHit(weapon,3,chargeScripture),weaponHit(weapon,3),1.12);
 }
 matchesScale(weaponHit('bow',3,chargeScripture,'normal',true),weaponHit('bow',3,{},'normal',true),1.12);
 assert.equal(weaponHit('bow',3,bossScripture),weaponHit('bow',3,{}));
@@ -383,7 +385,7 @@ function wandImpact(power){
   release(fight,3);tick(fight,70);
   return hits.filter(hit=>hit.kind==='weapon'&&hit.charged).at(-1).damage;
 }
-matchesScale(wandImpact(chargeScripture),wandImpact({}),1.12);
+assert.equal(wandImpact(chargeScripture),wandImpact({}),"the charge bonus goes to the host blessing");
 
 function relicEcho(power){
   const {fight,hits}=setup('wand',[[0,1.4],[0,2.82]],{kind:'boss',hero:{items:['echo'],attackBonus:125,...power}});

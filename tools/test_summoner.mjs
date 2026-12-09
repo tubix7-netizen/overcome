@@ -36,12 +36,12 @@ test('a tap switches kind, a hold summons the chosen kind', ()=>{
   assert(fight.summonPress());tick(fight,4);
   assert.equal(fight.summonRelease(),'soul-swarm');
   hold(fight,hero);
-  assert.equal(creatures(fight,'fly').length,3);
+  assert.equal(creatures(fight,'fly').length,1,'one creature per call');
   assert(fight.summonPress());tick(fight,4);
   assert.equal(fight.summonRelease(),'plague-field');
   hold(fight,hero);
-  assert.equal(creatures(fight,'frog').length,2);
-  assert.equal(creatures(fight,'fly').length,3,'other kinds stay');
+  assert.equal(creatures(fight,'frog').length,1);
+  assert.equal(creatures(fight,'fly').length,1,'other kinds stay');
 });
 
 test('weak kinds crowd, strong kinds are few, and host mastery raises caps', ()=>{
@@ -78,4 +78,56 @@ test('creatures fight and the charged whip rouses them and humbles foes', ()=>{
   tick(fight,70);fight.attackUp();tick(fight,30);
   assert(foes[0].whipUntil>fight.elapsed,'struck foe is humbled');
   assert(creatures(fight,'spirit').some(a=>a.whipUntil>fight.elapsed),'summons are roused');
+});
+
+test('creatures have health, stay without a timer, and follow into the next room', ()=>{
+  const {hero,fight,foes}=room({techniques:{first:'staff-serpent'}});
+  hold(fight,hero);
+  const [serpent]=creatures(fight,'serpent');
+  assert(serpent.maxHp>1&&serpent.hp===serpent.maxHp,'a creature has real health');
+  foes.forEach(foe=>Object.assign(foe,{x:40,z:40}));
+  tick(fight,60*40);
+  assert.equal(creatures(fight,'serpent').length,1,'no life timer');
+  const host=fight.summonHost();
+  assert.deepEqual(host.map(entry=>entry.id),['staff-serpent']);
+  host[0].hp=7;
+  const next={x:0,z:0,weapon:'wand',hp:900,maxHp:900,mana:99,artUnlocks:{first:true,second:true},summonHost:host};
+  const after=createFight({hero:next,room:arena,kind:'safe'});
+  after.update(1/60);
+  const [carried]=after.actors.filter(a=>a.ally&&a.kind==='serpent');
+  assert(carried,'the host walks in');
+  assert(carried.hp>=7&&carried.hp<carried.maxHp,'wounds carry over');
+});
+
+test('foe blows wound creatures and a creature at zero falls', ()=>{
+  const {hero,fight,foes}=room({techniques:{first:'plague-field'}});
+  hold(fight,hero);
+  const [frog]=creatures(fight,'frog');
+  frog.hp=1;
+  const foe=foes[0];
+  Object.assign(foe,{anchor:false,x:frog.x+.9,z:frog.z,recover:0,windLeft:0});
+  hero.x=frog.x-3.2;hero.z=frog.z;
+  for(const other of foes.slice(1))Object.assign(other,{x:-40,z:-40});
+  tick(fight,60*4);
+  assert.equal(creatures(fight,'frog').length,0,'the frog was struck down');
+});
+
+test('the wand basic attack never fires a projectile', ()=>{
+  const {hero,fight}=room({evolved:true});
+  const before=fight.fx.filter(p=>p.side==='hero').length;
+  for(let i=0;i<6;i++){fight.attackDown();tick(fight,2);fight.attackUp();tick(fight,24)}
+  assert.equal(fight.fx.filter(p=>p.side==='hero'&&p.type==='bolt').length,0);
+});
+
+test('charge training strengthens the whip blessing on the host', ()=>{
+  const roused=extra=>{
+    const {hero,fight}=room({artTraining:{focus:2,...extra}});
+    hold(fight,hero);
+    assert(fight.restoreAttackCharge({weapon:'wand',strike:fight.hud().chargeStrike,progress:0}));
+    tick(fight,70);fight.attackUp();tick(fight,30);
+    return creatures(fight,'spirit')[0];
+  };
+  const plain=roused({focus:0}),trained=roused({});
+  assert(trained.whipPower>plain.whipPower,'more focus, stronger blessing');
+  assert(trained.whipUntil>plain.whipUntil,'and it lasts longer');
 });

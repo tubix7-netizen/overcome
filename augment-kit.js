@@ -1,4 +1,4 @@
-import {augmentRank,resonances,fusionFor} from './augments.js';
+import {augmentRank,resonances,fusionFor,heldAugments} from './augments.js';
 
 // Runtime for 각성 cards. The skill kit forwards combat events here
 // (basic strikes, charged releases, skill casts and hits, kills) and each
@@ -26,7 +26,66 @@ export function createAugmentEngine(ctx){
     if(landed&&stun>0&&e.hp>0&&low(e))e.kitStunUntil=Math.max(e.kitStunUntil||0,now()+stun);
     return landed;
   }
+  // Mastery flair: the deeper an element is trained, the grander every
+  // awakening of that element looks, and at the third rank each element adds
+  // its own signature move on top (a whirlwind, a lingering flame, ...).
+  const tintElement={[FIRE]:'fire',[FROST]:'frost',[STORM]:'storm',[LIGHT]:'light',[SPIRIT]:'spirit',[WIND]:'wind'};
+  const flairReady={},signatureReady={};
+  function elementMastery(element){
+    let best=0;
+    for(const entry of heldAugments(hero))if(entry.element===element)best=Math.max(best,entry.rank);
+    return best;
+  }
+  function flair(tint,at,radius,amount=0){
+    const element=tintElement[tint];
+    if(!element||!at)return;
+    const mastery=elementMastery(element),t=now();
+    if(mastery<2||(flairReady[element]||0)>t)return;
+    flairReady[element]=t+.14;
+    const grand=mastery>=3,r=radius*(grand?1.25:1.05),{x,z}=at,angle=hero.angle;
+    switch(element){
+      case 'fire':burst('flameRing',x,z,r,.45,FIRE);if(grand)api.effect('eruption',x,z,r*.9,.55,FIRE,{side:'hero'});break;
+      case 'frost':burst('frostWave',x,z,r,.4,FROST);if(grand)burst('crack',x,z,r*1.1,.6,FROST,{angle});break;
+      case 'storm':burst('thunder',x,z,r*.8,.4,STORM,{small:!grand});if(grand)burst('nova',x,z,r*.9,.3,STORM);break;
+      case 'light':burst('nova',x,z,r,.45,LIGHT);if(grand)api.effect('radiance',x,z,r,.6,LIGHT,{side:'hero'});break;
+      case 'spirit':burst('echo',x,z,r,.45,SPIRIT);if(grand)burst('nova',x,z,r*.8,.4,SPIRIT);break;
+      case 'wind':burst('feathers',x,z,r,.4,WIND);if(grand)burst('fan',x,z,r*1.2,.35,WIND,{angle,spread:1.2});break;
+    }
+    if(resonant(element))burst('fusion',x,z,r*.7,.45,tint,{second:'#ffffff'});
+    if(!grand||!(amount>0)||(signatureReady[element]||0)>t)return;
+    signatureReady[element]=t+2.6;
+    const spot={x,z},P=amount;
+    switch(element){
+      case 'fire':ctx.lavaPool(spot,P*.12,2.5);break;
+      case 'frost':slowArea(spot,r*1.2,.4,2.2);burst('frostWave',x,z,r*1.4,.6,FROST);break;
+      case 'storm':{const [first]=nearestFoes(spot,4,1);if(first)chain(first,P*.35,2);break;}
+      case 'light':spawn({at:t+.35,step(){
+        if(now()<this.at)return true;
+        burst('nova',x,z,r*1.15,.4,LIGHT);blast(spot,r*1.15,P*.3,{tint:LIGHT,push:.3,noFlair:true});return false}});break;
+      case 'spirit':wisps(spot,2,P*.3,SPIRIT);break;
+      case 'wind':gust(spot,P*.4);break;
+    }
+  }
+  // A small whirlwind that drags foes inward: the wind's third-rank signature.
+  function gust(at,P){
+    const view=visual('cyclone',{x:at.x,z:at.z,radius:1.2,color:WIND});
+    const until=now()+1.4,angle=hero.angle,spot={...at};let tick=now();
+    spawn({step(dt){
+      const nx=spot.x+Math.sin(angle)*2.2*dt,nz=spot.z+Math.cos(angle)*2.2*dt;
+      if(api.walkable(nx,nz,.3)){spot.x=nx;spot.z=nz}
+      view.x=spot.x;view.z=spot.z;view.progress=1-(until-now())/1.4;
+      for(const e of enemies){
+        if(!(e.hp>0)||!low(e)||e.anchor)continue;
+        const d=dist(e,spot);if(d>2.6||d<.45)continue;
+        const pull=Math.min(d-.4,dt*2.2);api.shift(e,(spot.x-e.x)/d*pull,(spot.z-e.z)/d*pull,e.radius??.4);
+      }
+      if(now()>=tick){tick+=.3;blast(spot,1.3,P*.2,{tint:WIND,impact:'slash',push:0,tick:true,noFlair:true})}
+      if(now()<until)return true;
+      drop(view);return false;
+    }});
+  }
   function blast(center,radius,amount,options={}){
+    if(!options.tick&&!options.noFlair)flair(options.tint,center,radius,amount);
     api.breakNear(center.x,center.z,radius);
     for(const e of enemies){
       if(!(e.hp>0)||options.skip?.has(e))continue;
@@ -46,6 +105,7 @@ export function createAugmentEngine(ctx){
       const [next]=nearestFoes(source,5.5,1,touched);
       if(!next)break;
       api.effect('shock',source.x,source.z,.5,.32,STORM,{side:'hero',toX:next.x,toZ:next.z,link:j});
+      if(j===0)flair(STORM,next,1.1);
       strike(next,amount*(storm?1.2:1),facing(source,next),.1,{tint:STORM,element:'shock',impact:'shock'});
       touched.add(next);source=next;
     }

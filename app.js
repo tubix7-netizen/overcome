@@ -501,11 +501,18 @@ function heroStats(){
     critChance:Math.min(.8,gear.critChance+chapter.critChance+.05*(fruit.gentle||0)),
     scriptureBossDamage:chapter.bossDamage,scriptureChargeDamage:chapter.chargeDamage,scriptureProjectileDefense:chapter.projectileDefense};
 }
-function makeHero(pos){return {role:'hero',modelScale:.78,...pos,...heroStats(),angle:Math.PI,phase:0,hp:r().hp,weapon:r().weapon,mana:r().mana,
+function makeHero(pos){return {role:'hero',modelScale:.78,...pos,...heroStats(),angle:Math.PI,phase:0,hp:r().hp,weapon:r().weapon,mana:r().mana,summonHost:r().summonHost,
   mountCharge:r().mountCharge??(r().celestialSaddle?100:0),wings:r().wings,evolved:r().evolved,items:r().items||[],skillTier:1+(s.promises.length>=3)+(s.promises.length>=6)}}
+// The summoner's creatures follow the run between rooms and the village.
+function rememberSummons(){
+  if(!hero||practice||!sim?.summonHost)return;
+  if(hero.weapon==='wand'&&hero.hp>0)r().summonHost=sim.summonHost();
+  else delete r().summonHost;
+}
 function rememberCombatResources(){
   if(!hero||practice)return;
   if(Number.isFinite(hero.mana))r().mana=Math.max(0,hero.mana);
+  rememberSummons();
   if(hero.mountUnlocked&&hero.weapon!=='sword')r().mountCharge=hero.mountCharge;
 }
 function registerSaddle(){
@@ -522,6 +529,7 @@ function safePoint(w,base,angle=0,distance=0){
 }
 function scene(w,where,kind,pos,face=0,training=false){
   bridgeMapOpened=false;goldFlights.clear();
+  if(sim&&hero&&!practice&&hero.hp>0&&s?.run)rememberSummons();
   world=w;place=where;practice=training;bossShot=0;epoch++;resetFx();resetCombatLights();resetAfterimages();doorGrace=.36;pendingPickup=null;pickupQueue=[];collectBursts=[];coins=[];shards=[];lootSlow=0;fieldChanged=false;hero=makeHero(pos||world.spawn);hero.angle=face;
   let lastPausedSweep;
   if(training){hero.hp=trial?.hp??hero.maxHp;hero.mana=undefined;hero.mountCharge=hero.mountUnlocked?100:0}
@@ -2736,7 +2744,7 @@ function redraw(dt){
       }
       else drawModel(g,figure,clock);
       g.flash=0;
-      if(a!==hero&&!a.ally&&(!life||life.visibility>.64))drawHealth(g,a,clock);
+      if(a!==hero&&(!a.ally||a.summonId)&&(!life||life.visibility>.64))drawHealth(g,a,clock);
     }
     for(const shard of shards){
       if(!g.inView(shard.x,shard.z,1,.24))continue;

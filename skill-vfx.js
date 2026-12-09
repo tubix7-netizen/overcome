@@ -920,7 +920,10 @@ function crescentHead(sb, tr, x, z, k, scale) {
   const infused=edenPalette(tr),art=tr.art==='sword'||infused,pal=shotPalette(tr),a=tr.angle,r=tr.radius*scale;
   const fx = Math.sin(a), fz = Math.cos(a), sx = Math.cos(a), sz = -Math.sin(a);
   if(art){
-    const span=r*2.34, rise=r*1.18, slope=r*.54;
+    // Lean the blade of light into its flight so the convex edge reads as the
+    // heading from the high camera: standing it upright made a slash thrown
+    // toward the viewer bulge up the screen, against its travel.
+    const span=r*2.34, rise=r*.40, slope=r*1.16;
     sb.plane(x,1.02,z,sx*span,0,sz*span,fx*slope,rise,fz*slope,'crescent',shade(pal[0],.34*k));
     sb.plane(x,1.045,z,sx*span,0,sz*span,fx*slope,rise,fz*slope,'crescent',lit(pal[2],1.14*k));
     sb.plane(x+fx*.09,1.04,z+fz*.09,sx*span*.89,0,sz*span*.89,

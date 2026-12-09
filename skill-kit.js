@@ -833,7 +833,10 @@ export function createSkillKit(api){
     }
     for(const a of spirits){
       const power=base*Math.max(.45,Math.min(2.2,a.power||1));
-      const index=allies.indexOf(a);if(index>=0)allies.splice(index,1);
+      // Lasting creatures pour out part of their strength and stay; brief
+      // spirits from other blessings are spent whole.
+      if(a.summonId&&a.maxHp)a.hp=Math.max(1,a.hp-a.maxHp*.3);
+      else{const index=allies.indexOf(a);if(index>=0)allies.splice(index,1)}
       const target=nearest(a,12)||nearest(hero,12);
       const p={x:a.x,z:a.z};
       const view=visual('wisp',{x:p.x,z:p.z,radius:.5,color:SPIRIT,angle:0,big:true});
@@ -862,7 +865,10 @@ export function createSkillKit(api){
     spawn({step(dt){
       view.progress=1-(until-now())/duration;view.covered=dist(hero,at)<=3;
       // Creatures resting by the lamp stay and strike faster.
-      for(const a of allies)if(a.role==='familiar'&&dist(a,at)<=3){a.life+=dt;a.ready-=dt*.3}
+      for(const a of allies)if(a.role==='familiar'&&dist(a,at)<=3){
+        a.life+=dt;a.ready-=dt*.3;
+        if(a.summonId&&a.maxHp)a.hp=Math.min(a.maxHp,a.hp+a.maxHp*(r>=2?.1:.07)*dt);
+      }
       if(now()>=heal){
         heal+=1;
         if(dist(hero,at)<=3&&hero.hp<hero.maxHp){

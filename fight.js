@@ -16,7 +16,8 @@ import {techniqueTrainingEffects} from './technique-training.js';
 import {selectedTechniqueForm,techniqueFormRefinementRank} from './technique-forms.js';
 import {utilityMechanicRank} from './utility-mechanics.js';
 import {createSkillKit} from './skill-kit.js';
-import {summonFor,summonCap,summonPower,summonLife,summonOrder} from './summons.js';
+import {summonFor,summonCap,summonPower,summonHealth,summonOrder} from './summons.js';
+import {heldInSlot} from './augments.js';
 import {mountCooldown} from './combat-builds.js';
 
 // Movement, melee arcs, projectile collisions and enemy navigation all use world X/Z.
@@ -54,7 +55,7 @@ names.false_sin = falseIncarnationScene.speaker;
 const leaders = new Set(Object.keys(names).filter(role => role !== 'warden'));
 const bossRooms = {
   ephesus:[['nicolas','seer']], pergamum:[['balak','balaam']], smyrna:[['congregation','shade','shade']],
-  thyatira:[['jezebel','seer']], sardis:[['shade','seer'],['warden','shade'],['warden','shade']],
+  thyatira:[['jezebel','seer']], sardis:[['warden','seer']],
   philadelphia:[['seer','seer'],['shade','warden'],['warden','seer','seer']],
   laodicea:[['shade','shade','seer'],['warden','seer'],['warden','shade','seer']],
   inner:[['old_self']], babylon:[['harlot'],Array(5).fill('ten_kings'),Array(5).fill('ten_kings'),['eighth_king']],
@@ -995,7 +996,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const reply=spiritEcho?.variant==='echo-answer'&&spiritEcho.replyUntil>time?spiritEcho:null;
       const rally=level&&wandRally();
       if(level>=2){
-        whipLash(level,angle,amount);
+        // For the summoner, charge training strengthens the blessing on the host
+        // rather than the lash itself.
+        const focus=1+.25*Math.min(3,trainingRank(hero,'focus'));
+        const awakened=heldInSlot(hero,'charge').reduce((sum,entry)=>sum+entry.rank,0);
+        const buff=focus*chargePower*(1+.15*awakened);
+        whipLash(level,angle,amount/(focus*chargePower),buff);
       }else{
         // The rod is a staff in close combat: a swing across the front.
         const reach=2.35+level*.3,half=level?1.45:1.15;
@@ -1013,13 +1019,21 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         }
         if(guided)guideFamiliarTarget(cloud,guided);
         if(answer)answerSpiritEcho(reply,answer,level);
-        if(hero.evolved)shoot(hero,angle,'hero',10,amount*.64,11,TEAL);
+        // The evolved rod answers with a shockwave at the end of the swing,
+        // never a bolt: the summoner's own blows stay in arm's reach.
+        if(hero.evolved){
+          const spot={x:hero.x+Math.sin(angle)*(reach-.4),z:hero.z+Math.cos(angle)*(reach-.4)};
+          effect('impact',spot.x,spot.z,1.2,.3,TEAL,{side:'hero'});
+          zone(spot,1.25,amount*.6,.05,TEAL);
+        }
       }
       if(rally?.sparkReady){
         rally.sparkReady=false;
-        const spark=shoot(hero,angle,'hero',17,amount*.60,10.5,rally.color,'bolt',.30,1);
-        Object.assign(spark,{technique:'spirit-haste',skill:true,charge:Math.max(1,level)});
-        noteTechnique('격려 · 관통 영탄',.85);
+        const spot={x:hero.x+Math.sin(angle)*1.6,z:hero.z+Math.cos(angle)*1.6};
+        flourish('summonSeal',spot,1.5,rally.color,.4,{art:'wand',spiritCount:1,technique:'spirit-haste'});
+        zone(spot,1.7,amount*.75,.05,rally.color);
+        for(const a of allies)if(a.summonId&&dist(a,hero)<9){a.whipUntil=Math.max(a.whipUntil||0,time+2.5);a.whipPower=Math.max(a.whipPower||0,1.3);a.whipHaste=Math.max(a.whipHaste||0,.4)}
+        noteTechnique('격려 · 근접 파동과 소환수 고무',.85);
       }
     }else if(bow&&level>=1){
       bowKick(level,angle,amount,foe);
@@ -1554,7 +1568,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const origin=at||lantern||hero;
     const spiritLimit=Math.max(limit,summonCap(hero,'origin'));
     for(let n=0;n<count;n++){
-      const spirits=allies.filter(a=>(a.kind||'spirit')==='spirit');
+      const spirits=allies.filter(a=>(a.kind||'spirit')==='spirit'&&!a.summonId);
       if(spirits.length>=spiritLimit)allies.splice(allies.indexOf(spirits[0]),1);
       const angle=(summonCount++*.81+1.4)*Math.PI;
       const p={x:origin.x+Math.sin(angle)*.9,z:origin.z+Math.cos(angle)*.9};
@@ -1569,26 +1583,66 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   }
   // 소환술: the wand's attack slot calls one kind of creature per press.
   const summonRank=()=>clamp(trainingRank(hero,'mastery:wand:0'),0,4);
-  function summonCreatures(id=selectedTechnique(hero,0)?.id||'origin',{at,extra=0,single=false}={}){
-    const spec=summonFor(id),rank=summonRank(),cap=summonCap(hero,id)+(spec.kind==='hail'&&rank>=4?0:0);
-    const count=single?1:spec.batch+extra+(spec.kind==='frog'&&rank>=4?1:0)+(hero.aspect==='split'&&spec.batch>1?1:0)+(hero.evolved&&spec.kind==='spirit'?1:0);
+  // Each call brings one creature, and it stays at the pilgrim's side, from
+  // room to room and in the village, until its own health runs out.
+  function makeCreature(id,p,{hp,ready=.15}={}){
+    const spec=summonFor(id),rank=summonRank(),maxHp=summonHealth(hero,id);
+    const creature={...p,role:'familiar',kind:spec.kind,summonId:id,ally:true,id:nextId++,angle:hero.angle,phase:Math.random(),
+      move:0,hit:0,dash:0,attack:0,power:summonPower(hero,id),haste:0,familiarArt:true,kitSlot:0,rank,
+      modelScale:spec.kind==='serpent'?1.25:spec.kind==='hail'?1.1:spec.kind==='fly'?.7:1,
+      charge:0,windup:0,life:Infinity,maxLife:Infinity,ready,hp:clamp(Number.isFinite(hp)?hp:maxHp,1,maxHp),maxHp,hop:0,hurtAt:-9};
+    allies.push(creature);
+    return creature;
+  }
+  function summonCreatures(id=selectedTechnique(hero,0)?.id||'origin',{at}={}){
+    const spec=summonFor(id),cap=summonCap(hero,id);
     const origin=at||hero;
-    for(let n=0;n<count;n++){
-      const same=allies.filter(a=>a.kind===spec.kind);
-      if(same.length>=cap)allies.splice(allies.indexOf(same[0]),1);
-      const angle=(summonCount++*.81+1.4)*Math.PI,spread=spec.kind==='hail'?0:.9+(n%3)*.25;
-      const p={x:origin.x+Math.sin(angle)*spread,z:origin.z+Math.cos(angle)*spread};
-      if(!walkable(p.x,p.z,.2)||!freeLine(origin,p,.20,true))Object.assign(p,{x:origin.x,z:origin.z});
-      const life=summonLife(hero,id)*(hero.evolved?1.2:1)*(item('almond')?1.3:1)*(spec.kind==='hail'&&rank>=4?1.17:1)*(1+.15*(hero.fruit?.patience||0));
-      allies.push({...p,role:'familiar',kind:spec.kind,summonId:id,ally:true,id:nextId++,angle:hero.angle,phase:Math.random(),
-        move:0,hit:0,dash:0,attack:0,power:summonPower(hero,id),haste:0,familiarArt:true,kitSlot:0,rank,
-        modelScale:spec.kind==='serpent'?1.25:spec.kind==='hail'?1.1:spec.kind==='fly'?.7:1,
-        charge:0,windup:0,life,maxLife:life,ready:.15+n*.06,hp:1,maxHp:1,hop:0});
+    const same=allies.filter(a=>a.kind===spec.kind&&a.summonId);
+    if(same.length>=cap){
+      // A full host is mended instead: the call restores the weakest creature.
+      const weakest=same.reduce((low,a)=>a.hp/a.maxHp<low.hp/low.maxHp?a:low,same[0]);
+      weakest.hp=Math.min(weakest.maxHp,weakest.hp+weakest.maxHp*.5);
+      ring(weakest,.9,spec.color,.4,'hero');
+      flourish('summonSeal',weakest,1.1,spec.color,.45,{art:'wand',spiritCount:1,technique:id});
+      noteTechnique(spec.name+' '+same.length+'/'+cap+' · 가장 약한 소환수 회복',1.1);
+      return origin;
     }
-    flourish('summonSeal',origin,1.2+Math.min(1.4,count*.3)+(spec.power>2?.6:0),spec.color,.58,{art:'wand',spiritCount:count,technique:id});
-    const total=allies.filter(a=>a.kind===spec.kind).length;
-    noteTechnique(spec.name+' '+total+'/'+cap,1.1);
+    const angle=(summonCount++*.81+1.4)*Math.PI,spread=spec.kind==='hail'?0:.95;
+    const p={x:origin.x+Math.sin(angle)*spread,z:origin.z+Math.cos(angle)*spread};
+    if(!walkable(p.x,p.z,.2)||!freeLine(origin,p,.20,true))Object.assign(p,{x:origin.x,z:origin.z});
+    makeCreature(id,p);
+    flourish('summonSeal',origin,1.3+(spec.power>2?.6:0),spec.color,.58,{art:'wand',spiritCount:1,technique:id});
+    noteTechnique(spec.name+' '+(same.length+1)+'/'+cap,1.1);
     return origin;
+  }
+  // Creatures caught in a foe's attack lose health; at zero they fall.
+  function hurtFamiliars(center,radius,amount,{angle=null,half=Math.PI,inner=0,source=null}={}){
+    for(const a of allies){
+      if(!a.summonId||a.hp<=0||a.kind==='hail'&&!source?.boss)continue;
+      const d=dist(center,a);
+      if(d<inner||d>radius+.3)continue;
+      if(angle!==null&&half<Math.PI&&Math.abs(delta(facing(center,a),angle))>half+.15)continue;
+      a.hp-=amount*(source?.boss?.8:1);a.hit=1;a.hurtAt=time;
+      effect('impact',a.x,a.z,.55,.2,RED,{side:'enemy'});
+      if(a.hp<=0)familiarFalls(a);
+    }
+  }
+  function familiarInReach(e,reach){
+    let best=null,bestGap=Math.min(reach,dist(e,hero)-.4);
+    for(const a of allies){
+      if(!a.summonId||a.hp<=0||a.kind==='hail')continue;
+      const gap=dist(e,a);
+      if(gap<bestGap&&freeLine(e,a)){best=a;bestGap=gap}
+    }
+    return best;
+  }
+  function familiarFalls(a){
+    const i=allies.indexOf(a);if(i<0)return;
+    allies.splice(i,1);
+    const spec=summonFor(a.summonId);
+    effect('arrival',a.x,a.z,.9,.45,spec.color);ring(a,1,spec.color,.4,'hero');
+    creatureExpired(a);
+    noteTechnique(spec.name+' 쓰러짐',.9);
   }
   // Tap the summon button to turn to the next learned kind.
   function cycleSummon(){
@@ -1610,7 +1664,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   // 초달 (잠 13:24): the rod becomes a shining whip. Struck enemies are
   // humbled (slower, softer to summons); creatures it passes over are roused.
   const WHIP='#ffe48a';
-  function whipLash(level,angle,amount){
+  function whipLash(level,angle,amount,buff=1){
     const full=level>=3,reach=full?5.8:4.7,half=full?1.25:.85;
     const tip={x:hero.x+Math.sin(angle)*reach,z:hero.z+Math.cos(angle)*reach};
     arcStrike(hero,reach,.34,WHIP,{weight:.85,charge:level,sweep:half*2,direction:hero.bladeDirection||1});
@@ -1621,19 +1675,26 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     for(const e of enemies){
       if(e.hp<=0||dist(e,hero)>reach+(e.hurtRadius??.4)||Math.abs(delta(facing(hero,e),angle))>half+.2||!freeLine(hero,e))continue;
       damageEnemy(e,amount*(full?1.45:1.12),facing(hero,e),.28,true,'weapon',true,{level,impactStyle:'force',color:WHIP,poise:full?14:8});
-      e.whipUntil=time+(full?5:4);
+      e.whipUntil=time+(full?6:4.5)*Math.min(1.6,buff);
       e.kitSlow=Math.max(e.kitSlowUntil>time?e.kitSlow||0:0,full?.35:.25);
       e.kitSlowUntil=Math.max(e.kitSlowUntil||0,time+(full?3:2));
       ring(e,.9,WHIP,.3,'hero');
       struck++;
     }
+    // 초달 rouses every creature in the pilgrim's host. Charge training
+    // (깊은 호흡, 모아치기 각성) feeds this blessing instead of the lash's damage.
     let roused=0;
+    const power=(full?1.65:1.45)+.45*(buff-1),haste=(full?.75:.55)+.3*(buff-1);
     for(const a of allies){
-      if(a.role!=='familiar'||dist(a,hero)>8)continue;
-      a.whipUntil=time+(full?6:4.5);
+      if(a.role!=='familiar'||dist(a,hero)>12)continue;
+      a.whipUntil=time+(full?8:6)*Math.min(1.8,.8+.2*buff+.2);
+      a.whipPower=Math.max(a.whipUntil>time&&a.whipPower||0,power);
+      a.whipHaste=haste;
+      if(a.summonId&&a.maxHp)a.hp=Math.min(a.maxHp,a.hp+a.maxHp*(full?.22:.12)*buff);
       if(full)a.life=Math.min((a.maxLife||a.life)+3,a.life+3);
       a.ready=Math.min(a.ready,.05);
-      ring(a,.7,WHIP,.35,'hero');
+      ring(a,.85,WHIP,.45,'hero');
+      effect('impact',a.x,a.z,.7,.3,WHIP,{side:'hero'});
       roused++;
     }
     cue('impact',full?.9:.7,hero,angle,'heavy');
@@ -1641,8 +1702,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   }
   function creatureAmount(a,foe){
     let amount=(7+(hero.attackBonus||0)*.25)*(hero.damageMultiplier||1)*(hero.evolved?1.35:1)*a.power*ridingDamage();
-    if(a.whipUntil>time)amount*=1.3;
-    if(foe?.whipUntil>time)amount*=1.25;
+    if(a.whipUntil>time)amount*=a.whipPower||1.45;
+    if(foe?.whipUntil>time)amount*=1.3;
     return amount;
   }
   function trySkill(index){
@@ -1699,7 +1760,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const close=foe?d<reach:d<1.5;
     a.move=close?0:.9;
     if(!close){
-      const speed=spec.speed*(a.whipUntil>time?1.2:1);
+      const speed=spec.speed*(a.whipUntil>time?1.35:1);
       shift(a,Math.sin(a.angle)*dt*speed,Math.cos(a.angle)*dt*speed,.16);
       a.phase=(a.phase+dt*(spec.kind==='fly'?6:2.2))%1;
     }
@@ -1834,7 +1895,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const lit=near&&shelter.familiarPower&&conductiveLine(shelter,a);
       const sentry=lit&&shelter.variant==='sentry-lantern';
       const inside=walkingLantern?lit:near;
-      a.life-=dt*(inside?shelter.lifeScale??.50:1);a.ready-=dt*(inside?1+(shelter.haste||0)+movingHaste:1);a.attack=Math.max(0,a.attack-dt*4.5);
+      a.life-=dt*(inside?shelter.lifeScale??.50:1);a.ready-=dt*(inside?1+(shelter.haste||0)+movingHaste:1);a.attack=Math.max(0,a.attack-dt*4.5);a.hit=Math.max(0,(a.hit||0)-dt*5);
       if(a.life<=0){allies.splice(i,1);kit.allyExpired(a);creatureExpired(a);continue}
       const cloudFocused=inside&&shelter.technique==='origin'&&shelter.focus?.hp>0&&shelter.focusUntil>time&&conductiveLine(shelter,a);
       const focus=cloudFocused||inside&&shelter.technique!=='origin'&&shelter.focus?.hp>0?shelter.focus:spiritEcho?.target;
@@ -1843,19 +1904,27 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const visible=directed?null:enemies.filter(e=>e.hp>0&&freeLine(a,e)).sort((l,r)=>dist(a,l)-dist(a,r));
       const alternate=sentry&&sentryTargets?.size&&visible?.find(e=>!sentryTargets.has(e)&&dist(a,e)<reach);
       const foe=directed?focus:alternate||visible[0];
+      const roused=a.whipUntil>time;
+      if(roused){
+        a.ready-=dt*(a.whipHaste??.5);
+        if(Math.floor(time*2.5)!==Math.floor((time-dt)*2.5))ring(a,.5,WHIP,.22,'hero');
+      }
+      // The lantern and the village rest mend creatures that stay close.
+      if(a.summonId&&a.hp<a.maxHp){
+        const mend=(inside&&shelter.technique==='spirit-lantern'?.06:0)+(!locked?.08:0)+(time-a.hurtAt>6?.01:0);
+        if(mend)a.hp=Math.min(a.maxHp,a.hp+a.maxHp*mend*dt);
+      }
       if(a.kind&&a.kind!=='spirit'){
-        if(a.whipUntil>time)a.ready-=dt*.4;
         stepCreature(a,foe&&dist(foe,hero)<11?foe:null,dt,1+(a.haste||0)*.16);
         continue;
       }
-      if(a.whipUntil>time)a.ready-=dt*.4;
       const target=foe||hero,d=dist(a,target);a.angle=facing(a,target);
       a.move=!sentry&&d>(foe?2.1:1.6) ? .88 : 0;
       if(a.move){shift(a,Math.sin(a.angle)*dt*5.75,Math.cos(a.angle)*dt*5.75,.19);a.phase=(a.phase+dt*2.1)%1}
       if(foe&&d<reach&&a.ready<=0){
         a.attack=1;a.ready=(sentry?1.32:1.16)/(1+a.haste*.16);
         const amount=(7+(hero.attackBonus||0)*.25)*(hero.damageMultiplier||1)*(hero.evolved?1.35:1)*a.power*ridingDamage();
-        const boost=(a.whipUntil>time?1.3:1)*(foe.whipUntil>time?1.25:1);
+        const boost=(roused?a.whipPower||1.45:1)*(foe.whipUntil>time?1.3:1);
         const summoned=a.summonId?a.rank||0:0;
         const shot=shoot(a,a.angle,'hero',10,amount*boost*(lit?shelter.familiarPower:1),sentry?reach+.8:7,lit?shelter.color:TEAL,'bolt',.32,(sentry?(shelter.refinement>=3?2:1):0)+(summoned>=1?1:0));
         shot.familiarOrigin={x:a.x,z:a.z};
@@ -3604,7 +3673,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const endurance=!boss||role==='false_sin' ? 1 : formation||role==='balak'||role==='balaam' ? 1.46 : bossRules.endurance;
     const lateFight=kind==='boss'&&boss&&!formation&&role!=='false_sin';
     const lateEndurance=lateFight?1+bossRules.lateEndurance*clamp(rank-2,0,5):1;
-    const baseHp=boss&&role==='warden'?bossWardenHp:base;
+    // Sardis meets its watchman alone from the first moment, so he carries a
+    // full court boss's health instead of a closing-wave captain's.
+    const sardisLord=boss&&role==='warden'&&kind==='boss'&&area==='sardis';
+    const baseHp=boss&&role==='warden'?(sardisLord?1420:bossWardenHp):base;
     const maxHp=Math.round(baseHp*(1+.115*rank)*challenge*endurance*lateEndurance*(hero.vows?.endurance?1.20:1)*(1+.25*(hero.tribulation||0)));
     const body={id:nextId++,role,x:p.x,z:p.z,bornAt:time,angle:facing(p,hero),move:0,phase:Math.random(),attack:0,
       hit:0,dash:0,charge:0,windup:0,hp:maxHp,maxHp,speed:speed*frenzy*(1.24+.13*challenge),damage:damage*challenge*(1+.075*rank)*(boss&&role!=='false_sin'?bossRules.damage:1),reach:role==='old_self'&&['bow','scales'].includes(hero.weapon)?7:reach,weapon:role==='old_self'?hero.weapon:undefined,gender:role==='old_self'?hero.gender:undefined,
@@ -3636,7 +3708,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         body.stage=1;body.phaseAnswered=false;body.heldDamage=0;body.responseTravel=0;
       }
     }
-    body.modelScale=guardian?1.3:boss?1.38:role==='wisp'?.8:1;
+    body.modelScale=guardian?1.3:sardisLord?1.62:boss?1.38:role==='wisp'?.8:1;
     if(role==='false_sin'){
       body.role='sin';
       body.falseIncarnation=true;
@@ -3793,6 +3865,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(e.boss){beginBossCast(e,pattern);return}
     e.actions++;e.pattern=pattern;e.swingReach=e.profile?Math.min(e.profile.visual==='warden'?2.72:2.32,e.reach):e.signature?Math.min(2.1,e.reach):e.reach;
     e.aim=facing(e,hero);e.angle=e.aim;
+    // A foe hemmed in by creatures turns its blade on them.
+    const pest=pattern==='swing'||pattern==='rush'?familiarInReach(e,e.swingReach+.4):null;
+    if(pest){e.aim=facing(e,pest);e.angle=e.aim}
     e.windDuration=Math.max(.46,e.wind);e.windLeft=e.windDuration;
     e.combo=(e.actions-1)%3+1;
     e.impact={x:hero.x,z:hero.z};
@@ -3942,6 +4017,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }else if(beat.kind==='beam'){
         const end={x:p.x+Math.sin(p.angle)*p.range,z:p.z+Math.cos(p.angle)*p.range};
         effect('beam',p.x,p.z,p.radius,.36,VIOLET,{toX:end.x,toZ:end.z,angle:p.angle,side:'enemy'});
+        for(const a of [...allies])if(a.summonId&&a.hp>0&&inBossLane(p,a))hurtFamiliars(a,.1,e.damage*1.08,{source:e});
         if(inBossLane(p,hero)&&damageHero(e.damage*1.08,false,p.angle,3.5))cast.clean=false;
       }else if(beat.kind==='shatter'){
         const anchors=cast.anchors.filter(anchor=>anchor.hp>0);
@@ -3989,6 +4065,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
           effect('burst',p.x,p.z,p.radius,.38,beat.fire?FIRE:VIOLET,{hostile:true,side:'enemy'});
           if(beat.fire)mechanics.expose('fire',p,p.radius,'enemy',1.2);
         }
+        hurtFamiliars(p,p.radius,e.damage,{angle:p.angle,half:p.halfAngle??Math.PI,inner:p.innerRadius||0,source:e});
         const distance=dist(p,hero);
         if(distance>=(p.innerRadius||0)&&distance<=p.radius&&(p.halfAngle===Math.PI||Math.abs(delta(facing(p,hero),p.angle))<=p.halfAngle)
           &&freeLine(p,hero)&&damageHero(e.damage,false,facing(p,hero),3.5,beat.kind==='swing'?p:null))cast.clean=false;
@@ -4031,6 +4108,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     if(cast.projection)effect('trail',body.x,body.z,.45,.16,VIOLET,{toX:head.x,toZ:head.z,angle:p.angle});
     body.x=head.x;body.z=head.z;e.vx=e.vz=0;
+    cast.allyStruck??=new Set();
+    for(const a of [...allies])if(a.summonId&&a.hp>0&&!cast.allyStruck.has(a)&&dist(a,head)<e.radius+.4){cast.allyStruck.add(a);hurtFamiliars(a,.1,e.damage,{source:e})}
     const dx=hero.x-p.x,dz=hero.z-p.z,along=dx*sx+dz*sz;
     // Test the leading body before contact resolution can push a stationary
     // hero down the lane. The two end caps are the warned rectangle's ends.
@@ -4126,6 +4205,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       for(const p of e.blastSites){
         effect(element==='frost'?'frost':element==='water'?'water':'burst',p.x,p.z,radius,.42,e.profile?.color||FIRE,{hostile:true,side:'enemy'});
         mechanics.expose(element,p,radius,'enemy',1.2);
+        hurtFamiliars(p,radius,e.damage,{source:e});
         if(dist(p,hero)<radius&&freeLine(p,hero)&&damageHero(e.damage,false,facing(p,hero),3.5)&&e.profile?.chill)hero.chill=1.8;
       }
     }else if(e.pattern==='guard'){
@@ -4138,11 +4218,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         }
       }
     }else if(e.pattern==='rush'){
-      e.rushTime=e.profile?.rushTime||.32; e.rushHit=false;
+      e.rushTime=e.profile?.rushTime||.32; e.rushHit=false;e.rushStruck=new Set();
       cue('dash',.55,e,e.aim);
     }else if(e.pattern==='swing'){
       const sweep=e.profile?.sweep||Math.PI;
       arcStrike(e,e.swingReach,.35,e.profile?.color||RED,{weight:.58,angle:e.aim,sweep:sweep*2});
+      hurtFamiliars(e,e.swingReach,e.damage,{angle:e.aim,half:sweep,source:e});
       if(dist(e,hero)<=e.swingReach&&Math.abs(delta(facing(e,hero),e.aim))<=sweep&&freeLine(e,hero))
         damageHero(e.damage,false,facing(e,hero),2.65,e);
     }
@@ -4202,6 +4283,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const speed=e.profile?.rushSpeed||11.5;
       const moved=shift(e,Math.sin(e.aim)*speed*step,Math.cos(e.aim)*speed*step,e.radius);
       e.rushTime=moved?e.rushTime-step:0;e.dash=e.rushTime/(e.profile?.rushTime||.32);e.move=1;
+      for(const a of allies)if(a.summonId&&a.hp>0&&!e.rushStruck?.has(a)&&dist(a,e)<1.1){e.rushStruck?.add(a);hurtFamiliars(a,.1,e.damage,{source:e})}
       if(!e.rushHit&&dist(hero,e)<1.07){
         if(damageHero(e.damage,false,e.aim,5.7,e)&&e.profile?.chill)hero.chill=1.5;
         e.rushHit=true;
@@ -4232,6 +4314,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(e.recover<=0&&!crowded&&!pairedBossBusy&&(!e.formation||enemies.filter(other=>other.hp>0&&other.formation&&other.cast).length<2)){
       const clearCast=e.boss?(attack==='rain'||freeLine(e,hero)):line;
       if(d<=reach&&clearCast){startWind(e,pattern);return}
+      if(!e.boss&&(attack==='swing'||attack==='rush')&&familiarInReach(e,Math.min(reach,2.6))){startWind(e,pattern);return}
       if(e.phaseAnswered!==undefined){
         e.responseTravel+=dt;
         if(e.responseTravel>=(e.heldDamage>0?.35:2.1)){answerAtRange(e,pattern);return}
@@ -4659,6 +4742,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
           continue;
         }
       }else{
+        // A creature in the bolt's path takes it in the pilgrim's place.
+        const shield=!p.cast?.beat?.counterOnly&&allies.find(a=>a.summonId&&a.hp>0&&a.kind!=='hail'&&dist(a,p)<p.radius+.32);
+        if(shield){hurtFamiliars(shield,.1,p.damage);shots.splice(i,1);continue}
         let inLane=true;
         if(p.lane){
           const along=(hero.x-p.lane.x)*Math.sin(p.angle)+(hero.z-p.lane.z)*Math.cos(p.angle);
@@ -4854,6 +4940,15 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     return true;
   }
 
+  // Creatures called earlier in the pilgrimage walk in beside the pilgrim.
+  if(hero.weapon==='wand'&&!training&&Array.isArray(hero.summonHost)){
+    for(const [n,saved] of hero.summonHost.slice(0,24).entries()){
+      if(!summonOrder.includes(saved?.id))continue;
+      const angle=n*2.4+.6,p={x:hero.x+Math.sin(angle)*1.1,z:hero.z+Math.cos(angle)*1.1};
+      if(!walkable(p.x,p.z,.2))Object.assign(p,{x:hero.x,z:hero.z});
+      makeCreature(saved.id,p,{hp:Number(saved.hp),ready:.4+n*.05});
+    }
+  }
   return {
     update(dt){
       if(!Number.isFinite(dt)||dt<=0)return;
@@ -4941,6 +5036,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     get summonHoldProgress(){return summonHold&&!summonHold.fired?clamp((time-summonHold.start)/summonHoldSeconds,0,1):0},
     useSkill:index=>trySkill(index),
     get elapsed(){return time},
+    summonHost(){return allies.filter(a=>a.summonId&&a.hp>0).map(a=>({id:a.summonId,hp:Math.round(a.hp)}))},
     get actors(){return [hero,...enemies,...fallen.filter(e=>e.hp<=0&&!enemies.includes(e)),...allies,...(antipas?[antipas]:[]),...(rescue?.actors||[])]},
     get fx(){
       return [...warnings(),...mechanics.fx,...effects,...kit.fx,...shots.map(p=>({shot:true,id:p.id,type:p.type,x:p.x,z:p.z,toX:p.x,toZ:p.z,angle:p.angle,
@@ -4966,7 +5062,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       else if(locked&&wandField?.variant==='gate-lantern'&&wandField.gateCharges)
         linkHint='기착 등불 · '+(wandField.refinement&&wandField.gateInside?'밖으로 대시':'밖에서 안으로 대시')+' · '+wandField.gateCharges+'회';
       else if(locked&&wandField?.technique==='spirit-haste'&&wandField.sparkReady)
-        linkHint=wandField.spiritCharge?'격려 · 다음 모아치기 1단계':'격려 · 모아치기로 관통 영탄';
+        linkHint=wandField.spiritCharge?'격려 · 다음 모아치기 1단계':'격려 · 다음 공격이 근접 파동';
       else if(locked){
         linkHint=bowUtilityHint();
         if(!linkHint&&discipline&&comboUntil>time)linkHint=discipline.name+' · 공격 고유기 '+Math.ceil(comboUntil-time)+'초';

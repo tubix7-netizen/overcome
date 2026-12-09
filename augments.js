@@ -159,7 +159,11 @@ export function augmentCard(run,entry){
   const partner=!prior?heldInSlot(run,entry.slot).find(other=>other.id!==entry.id):null;
   const fused=partner?fusions.get(fusionKey(partner.element,entry.element)):null;
   const element=elements[entry.element];
-  const description=prior?entry.ranks[prior-1]:entry.description;
+  const signature={fire:'맞은 자리에 불길이 남습니다',frost:'둘레가 얼어붙어 느려집니다',storm:'번개가 두 번 더 튑니다',
+    light:'잠시 뒤 빛이 한 번 더 터집니다',spirit:'영혼 둘이 날아가 적을 찾습니다',wind:'작은 회오리가 적을 끌어당깁니다'}[entry.element];
+  const flourish=rank===2?' · 숙련 2단계: '+element.name+' 속성 효과가 더 화려해집니다.'
+    :rank===3?' · 숙련 3단계: '+element.name+' 고유 동작 — '+signature+'.':'';
+  const description=(prior?entry.ranks[prior-1]:entry.description)+flourish;
   const slot=augmentSlots[entry.slot];
   const pairs=heldAugments(run).filter(other=>other.slot!==entry.slot&&other.element===entry.element);
   const resonance=!prior&&!resonances(run).includes(entry.element)&&pairs.length>=1?element.resonance:null;

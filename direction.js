@@ -75,17 +75,19 @@ export function drawGateMark(g,d,kind,t){
 const healthShown=new WeakMap();
 export function drawHealth(g,a,t=0){
   if(a.hp>=a.maxHp||a.hp<=0||!a.maxHp)return;
-  const fill=Math.max(0,Math.min(1,a.hp/a.maxHp)),w=a.boss?1.05:a.title?.78:.62;
+  const fill=Math.max(0,Math.min(1,a.hp/a.maxHp)),w=a.ally?.42:a.boss?1.05:a.title?.78:.62;
   const shown=healthShown.get(a)||{lag:1,at:t};
   const dt=Math.max(0,Math.min(.1,t-shown.at));shown.at=t;
   shown.lag=shown.lag<fill?fill:Math.max(fill,shown.lag-dt*.55*(shown.lag-fill<.02?3:1));
   healthShown.set(a,shown);
-  const frame=a.title?'#d9b26a':a.boss?'#7a3b3e':'#1d1c27',bar=a.boss?'#ff8a62':a.title?'#e87ad0':'#e5675e';
-  g.push();g.translate(a.x,a.boss?3.47*(a.modelScale||1):a.role==='wisp'?.86:a.role==='shade'?1.26:2.53,a.z);g.rotateY(.525);
+  const kin=a.ally&&a.role==='familiar';
+  const frame=kin?'#1c2a24':a.title?'#d9b26a':a.boss?'#7a3b3e':'#1d1c27',bar=kin?'#7fe0a4':a.boss?'#ff8a62':a.title?'#e87ad0':'#e5675e';
+  const lift=kin?(a.kind==='hail'?2.35:a.kind==='fly'?.95:1.25)*(a.modelScale||1):a.boss?3.47*(a.modelScale||1):a.role==='wisp'?.86:a.role==='shade'?1.26:2.53;
+  g.push();g.translate(a.x,lift,a.z);g.rotateY(.525);
   g.box(0,0,-.006,w+.1,.105,.024,frame);
   g.box(0,0,0,w+.04,.066,.03,'#2a2533');
   if(shown.lag>fill)g.box((fill+shown.lag)*w/2-w/2,0,.012,w*(shown.lag-fill),.046,.026,'#fff0d6');
   g.box((fill-1)*w/2,0,.016,w*fill,.046,.026,bar);
-  g.box((fill-1)*w/2,.012,.02,w*fill,.014,.026,a.boss?'#ffc2a2':'#ffa59a');
+  g.box((fill-1)*w/2,.012,.02,w*fill,.014,.026,kin?'#c4f5d4':a.boss?'#ffc2a2':'#ffa59a');
   g.pop();
 }
