@@ -8,10 +8,23 @@ export function scenePoint(bounds, clientX, clientY, turned) {
 export function stickMotion(anchor, point, radius) {
   const dx=point.x-anchor.x, dy=point.y-anchor.y;
   const distance=Math.hypot(dx,dy);
-  const deadZone=4;
+  const deadZone=Math.min(6,radius*.12);
   if (distance<=deadZone) return [0,0];
-  const strength=Math.min(1,(distance-deadZone)/Math.max(1,radius-deadZone));
+  // Full speed arrives a little before the ring edge, and a gentle ease keeps
+  // small nudges precise without making the walk feel sluggish.
+  const t=Math.min(1,(distance-deadZone)/Math.max(1,radius*.82-deadZone));
+  const strength=Math.min(1,.18+.82*Math.pow(t,.85));
   return [dx/distance*strength,dy/distance*strength];
+}
+
+// Drags the anchor behind the thumb once it passes the ring. Returns true when moved.
+export function followStick(anchor, point, radius) {
+  const dx=point.x-anchor.x, dy=point.y-anchor.y, distance=Math.hypot(dx,dy);
+  const leash=radius*1.15;
+  if (distance<=leash) return false;
+  const pull=(distance-leash)/distance;
+  anchor.x+=dx*pull; anchor.y+=dy*pull;
+  return true;
 }
 
 // Each control owns its initiating pointer until release, cancellation or a scene reset.
@@ -57,16 +70,27 @@ export function bindPointerControl(element, held, {enabled, start, move, end}) {
   element.addEventListener('lostpointercapture',event=>finish(event,false));
 }
 
-// An iOS home-screen app draws beneath the status bar but reports a viewport
-// without it, so a portrait-locked stage would stop one status bar short of the
-// far edge and slide under the notch. Measure the gap and let the stage cover it.
+// Size the stage from the box the browser actually paints fixed content into.
+// Viewport units disagree with that box on iOS (toolbars, home-screen status bar),
+// which pushed the far edge of the turned stage, and its buttons, off screen.
+let stageProbe;
 export function fitStage(root = document.documentElement) {
-  let gap = 0;
-  if (navigator.standalone === true && innerHeight > innerWidth) {
-    const missing = Math.max(screen.width, screen.height) - innerHeight;
-    if (missing > 0 && missing <= 80) gap = missing;
+  if (!stageProbe) {
+    stageProbe = document.createElement('div');
+    stageProbe.setAttribute('aria-hidden', 'true');
+    stageProbe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none;z-index:-1';
+    document.body.append(stageProbe);
   }
-  root.style.setProperty('--stage-gap', gap + 'px');
+  const box = stageProbe.getBoundingClientRect();
+  let width = Math.round(box.width) || innerWidth, height = Math.round(box.height) || innerHeight;
+  const vv = window.visualViewport;
+  if (vv && Math.abs(vv.scale - 1) < .01) {
+    width = Math.min(width, Math.round(vv.width));
+    height = Math.min(height, Math.round(vv.height));
+  }
+  root.style.setProperty('--view-w', width + 'px');
+  root.style.setProperty('--view-h', height + 'px');
+  if (scrollX || scrollY) scrollTo(0, 0);
 }
 
 // WebKit can select text under a rotated game surface unless the gesture is

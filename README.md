@@ -2,7 +2,7 @@
 
 요한이 보낸 편지를 교회에서 들은 한 성도의 창작 순례를 그리는 모바일 가로 화면용 3D 액션 로그라이크입니다.
 
-[휴대폰에서 플레이](https://tubix7-netizen.github.io/overcome/?v=summoner1)
+[휴대폰에서 플레이](https://tubix7-netizen.github.io/overcome/?v=fit1)
 
 성경 인용 출처는 [성경전서 개역한글판 © 대한성서공회 1961](https://bible.bskorea.or.kr/copyright_notice)입니다.
 

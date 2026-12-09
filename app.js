@@ -53,7 +53,7 @@ import {saddleLore,sourceNote,trophyLore} from './item-lore.js';
 import {encounterBattle} from './encounters.js';
 import {CAMPAIGN,CHURCH_IDS,pilgrimBuild,weaponLabels,horseNames,EVOLUTION} from './campaign.js?v=krv1961';
 import {scripture,scriptureAttribution} from './scripture.js';
-import {bindPointerControl,requestLandscape,scenePoint,stickMotion,fitStage,guardStageSelection} from './landscape.js';
+import {bindPointerControl,requestLandscape,scenePoint,stickMotion,followStick,fitStage,guardStageSelection} from './landscape.js';
 import {paintPilgrimArtwork,paintSpeakerArtwork,setPilgrimPortraitImage,speakerPortrait,updateBossPortrait,
   warmInitialPortraits,warmPilgrimPortrait,warmRegionPortraits} from './portrait.js';
 import {dialogueLine} from './dialogue-stage.js';
@@ -2334,6 +2334,10 @@ function openingArtPractice(){
 }
 function updateHUD(){
   if(!sim||mode!=='world'||transitionAction)return;
+  // A first-time tip waits behind spoken dialogue and gets its full time afterwards.
+  const talking=!$('caption').hidden;
+  fieldTip.classList.toggle('waiting',talking);
+  if(talking)guideUntil=Math.max(guideUntil,clock+9);
   if(!fieldTip.hidden&&clock>=guideUntil)fieldTip.hidden=true;
   const h=sim.hud(),q=here(),equipped=world.practiceDrill?hero:r();
   const openingVolley=openingProjectileLesson(h);
@@ -2955,7 +2959,15 @@ function beginStick(event){
 }
 function moveStick(event){
   if(!joyAnchor)return;
-  joy=stickMotion(joyAnchor,inputPoint(event),joyWidth*.39);
+  const point=inputPoint(event),reach=joyWidth*.39;
+  // A floating base trails a thumb that overshoots the ring, so reversing
+  // direction answers at once instead of first travelling back to the anchor.
+  if(followStick(joyAnchor,point,reach)){
+    const base=$('joystick');
+    base.style.setProperty('--stick-x',joyAnchor.x+'px');
+    base.style.setProperty('--stick-y',joyAnchor.y+'px');
+  }
+  joy=stickMotion(joyAnchor,point,reach);
   const [x,y]=joy.map(component=>component*joyWidth*.29);
   $('stick').style.transform=`translate(calc(-50% + ${x}px),calc(-50% + ${y}px))`;
 }

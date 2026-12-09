@@ -4,6 +4,7 @@
   --serif:Georgia,"Palatino Linotype","AppleMyungjo","Batang",serif;--sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
 }
 *{box-sizing:border-box}
+html{background:#101826}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body{font:16px/1.4 var(--sans);color:var(--pale);background:var(--deep);-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-appearance:none;appearance:none}
@@ -19,7 +20,7 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
   --edge-x:max(18px,var(--safe-left),var(--safe-right),2.5cqw);
   --edge-y:max(10px,var(--safe-top),2.2cqh);
   --floor:max(14px,var(--safe-bottom),4cqh);
-  position:absolute;top:0;left:0;width:100%;height:100%;height:100dvh;
+  position:fixed;top:0;left:0;width:100%;height:100%;height:100dvh;width:var(--view-w,100%);height:var(--view-h,100dvh);
   container-type:size;isolation:isolate;overflow:hidden;background:#111f29;
 }
 /* Draw the landscape scene sideways when the OS keeps its portrait viewport. */
@@ -29,11 +30,12 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
     --safe-right:env(safe-area-inset-bottom,0px);
     --safe-bottom:env(safe-area-inset-left,0px);
     --safe-left:env(safe-area-inset-top,0px);
-    width:calc(100vh + var(--stage-gap,0px));height:100vw;width:calc(100dvh + var(--stage-gap,0px));height:100dvw;
+    width:100vh;height:100vw;width:100dvh;height:100dvw;
+    width:var(--view-h,100dvh);height:var(--view-w,100dvw);
     transform-origin:top left;
     /* Horizontal translation is the rotated scene's height, not its width. */
     transform:translateX(100vw) rotate(90deg);
-    transform:translateX(100dvw) rotate(90deg);
+    transform:translateX(var(--view-w,100dvw)) rotate(90deg);
   }
 }
 #gameCanvas{position:absolute;inset:0;z-index:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -299,9 +301,11 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
 .skill-pad{position:relative}
 .right-controls button{flex:none;pointer-events:auto;touch-action:none}
 .right-controls button>*{pointer-events:none}
+/* Thumbs land a little off the art: widen the touch target past the visible ring. */
+#attack::after,#mobility::after{content:"";position:absolute;inset:-9px;border-radius:50%}
 .control-button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;line-height:1.15;padding:2px;border-radius:50%;border:1px solid #e4d0a2bf;background:radial-gradient(ellipse at 34% 17%,#4d6b6edb,transparent 64%),linear-gradient(145deg,#213a44ee,#172332f0);color:#f4ebd6;box-shadow:inset 0 0 0 3px #111b28aa,inset 0 0 0 4px #c4bca16e,0 3px 10px #0a162685;font-size:clamp(11px,2cqh,14px);font-weight:700}
-#mobility{width:clamp(55px,14cqh,83px);aspect-ratio:1;border-color:#83c0b9b0}
-#attack{position:relative;width:clamp(70px,18cqh,103px);aspect-ratio:1;margin-bottom:clamp(10px,3.5cqh,25px);background:radial-gradient(ellipse at 35% 14%,#a9794bea,transparent 66%),linear-gradient(142deg,#644426f5,#2f2330f8)}
+#mobility{width:clamp(58px,15cqh,86px);aspect-ratio:1;border-color:#83c0b9b0}
+#attack{position:relative;width:clamp(76px,20cqh,108px);aspect-ratio:1;margin-bottom:clamp(10px,3.5cqh,25px);background:radial-gradient(ellipse at 35% 14%,#a9794bea,transparent 66%),linear-gradient(142deg,#644426f5,#2f2330f8)}
 .right-controls :is(.control-button,.mount-button)>.command-art{
   position:absolute;inset:3px;width:auto;border-radius:50%;box-shadow:inset 0 -14px 12px #101621c8;
 }
@@ -515,7 +519,7 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
   .cover img{object-position:57% 49%}
   .title-nav{max-width:280px}
 }
-@container (max-height:350px){#joystick{width:75px}#attack{width:66px}#mobility{width:54px}#mapMini{width:clamp(82px,12cqw,108px)}}
+@container (max-height:350px){#joystick{width:75px}#attack{width:70px}#mobility{width:56px}#mapMini{width:clamp(82px,12cqw,108px)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .world-signs{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1}
 .landmark-label{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;padding:2px 7px;border-bottom:1px solid #c4a66e88;background:linear-gradient(90deg,transparent,#172022cc 15%,#172022cc 85%,transparent);font:600 clamp(10px,1.65cqh,15px)/1.4 var(--serif);color:#fff0c8;text-shadow:0 1px 3px #000}
@@ -1646,6 +1650,7 @@ html,body{touch-action:manipulation}
 }
 .field-guide{display:block;background:#172026ed;margin:0;text-align:center;max-width:36ch;pointer-events:none}
 .field-guide strong{display:block}
+.field-guide.waiting{visibility:hidden}
 .encounter-dialogue{margin:8px 0 12px;text-align:left;border-left:2px solid #aa885a;padding:3px 10px;background:#1b1c2290}
 .encounter-dialogue p{margin:3px 0!important}
 .encounter-dialogue strong{font-size:.92em;color:#f0ca86;margin-right:.7em}
