@@ -145,10 +145,32 @@ export const generalCards={
   wake:{name:'발자취',maxRank:3,target:'shared',icon:'dash',
     description:'대시로 떠난 자리가 잠시 뒤 터집니다. 1단계 빛의 고리, 2단계 적을 태우는 불꽃, 3단계 더 넓은 화염 폭발로 바뀝니다.',
     value:rank=>rank?['','고리','불꽃','화염 폭발'][rank]:'없음',behavior:'대시 자리 폭발'},
+  guardian:{name:'보호의 영',maxRank:3,target:'shared',icon:'shield',
+    description:'순례자 곁을 맴도는 보호의 영이 함께합니다(시 91:11). 단계마다 영이 하나 늘고 받는 피해가 6% 줄며, 영에 닿은 적은 피해를 입습니다. 2단계부터 영이 날아오는 탄환을 대신 막고(영마다 3초에 한 번), 3단계에서는 닿은 적을 밀쳐 냅니다.',
+    value:rank=>rank?rank+'영 · −'+rank*6+'%':'없음',behavior:'보호의 영'},
   afterglow:{name:'잔광',maxRank:2,target:'shared',icon:'light',
     description:'고유기로 적을 쓰러뜨리면 다른 고유기의 대기 시간이 1초 줄어듭니다.',value:rank=>rank?'−'+rank+'초':'없음',behavior:'처치 시 다른 고유기 대기'}
 };
-export const isWeaponTraining=path=>Object.hasOwn(generalCards,path)||path==='saddle'||/^(?:mastery|summon):/.test(path)||isAugmentPath(path);
+// 직업 단련: each calling trains the pilgrim's own body, not a skill.
+export const callingCards={
+  sword:{name:'빛의 갑옷',reference:'롬 13:12',icon:'shield',
+    description:'순례자 자신이 단단해집니다. 단계마다 받는 피해가 5% 줄고 이동 속도가 4% 빨라지며, 3단계에서는 치명타 확률이 8% 오릅니다.',
+    value:rank=>rank?'−'+rank*5+'% 피해':'없음',behavior:'받는 피해 · 이동'},
+  greatsword:{name:'거인의 뼈대',reference:'삿 16:28',icon:'shield',
+    description:'단계마다 받는 피해가 7% 줄고, 2단계부터 맞아도 밀려나지 않으며, 3단계에서는 모든 공격의 위력이 10% 오릅니다.',
+    value:rank=>rank?'−'+rank*7+'% 피해':'없음',behavior:'받는 피해 · 버팀'},
+  bow:{name:'독수리의 눈',reference:'사 40:31',icon:'dash',
+    description:'단계마다 치명타 확률이 6%, 이동 속도가 5% 오르고, 3단계에서는 대시 충전이 20% 빨라집니다.',
+    value:rank=>rank?'+'+rank*6+'% 치명':'없음',behavior:'치명타 · 이동'},
+  scales:{name:'지혜의 샘',reference:'약 1:5',icon:'river',
+    description:'단계마다 고유기 위력이 8%, 마나 회복이 20% 오르고, 3단계에서는 최대 마나가 20 늘어납니다.',
+    value:rank=>rank?'+'+rank*8+'% 고유기':'없음',behavior:'고유기 · 마나'},
+  wand:{name:'목자의 마음',reference:'요 10:11',icon:'heart',
+    description:'단계마다 받는 피해가 5% 줄고 공격력이 5% 오르며, 3단계에서는 전투 중 3초마다 생명을 1 회복합니다.',
+    value:rank=>rank?'−'+rank*5+'% 피해':'없음',behavior:'받는 피해 · 공격'}
+};
+export const callingPath=weapon=>'calling:'+weapon;
+export const isWeaponTraining=path=>Object.hasOwn(generalCards,path)||path==='saddle'||/^(?:mastery|summon|calling):/.test(path)||isAugmentPath(path);
 
 export function nextArtUnlock(run){
   const utilityReady=run.weapon!=='sword'&&(run.level>=3||run.clearedChurches?.length>0);
@@ -192,6 +214,12 @@ export function weaponDeck(run,includeMastered=false){
     });
   }
   for(const path of Object.keys(generalCards))cards.push(generalCard(run,path,includeMastered));
+  const calling=callingCards[run.weapon||'sword'];
+  if(calling){
+    const path=callingPath(run.weapon||'sword'),prior=trainingRank(run,path),rank=includeMastered?prior:prior+1;
+    if(!includeMastered||prior)cards.push({path,name:'직업 단련 · '+calling.name,rank,maxRank:3,description:calling.description+' ('+calling.reference+')',general:true,
+      ...forecast('shared',calling.behavior,calling.icon,calling.value(prior),calling.value(rank))});
+  }
   if((run.celestialSaddle||run.mountUnlocked)&&run.weapon&&run.weapon!=='sword'){
     const prior=trainingRank(run,'saddle'),rank=includeMastered?prior:prior+1;
     cards.push({path:'saddle',name:'기마 수련',rank,maxRank:maxSaddleRank,description:'기마 강림이 1초 더 이어지고 재사용 대기 시간이 4초 줄어듭니다.',

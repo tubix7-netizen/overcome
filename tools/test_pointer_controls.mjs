@@ -48,3 +48,14 @@ assert.equal(held.size,0);
 const bounds={left:0,top:0,right:320};
 const anchor=scenePoint(bounds,240,100,true),east=scenePoint(bounds,240,140,true);
 assert.deepEqual(stickMotion(anchor,east,35),[1,0]);
+
+// A hold whose pointerup was lost is released by the next tap on that control.
+{
+  const lost=control('mobility','BUTTON');
+  pointer(lost.element,'pointerdown',7);
+  view.dispatchEvent(Object.assign(new Event('touchend'),{touches:[]}));
+  assert(!held.has('mobility'),'no finger left on the screen releases the lost hold');
+  pointer(lost.element,'pointerdown',8);
+  assert.equal(held.get('mobility'),8,'the next thumb takes the control');
+  pointer(view,'pointerup',8);
+}

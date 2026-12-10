@@ -503,6 +503,21 @@ function drawOrbit(sb, f, t) {
     sb.billboard(...tip, .32, 'spark4', lit(pal[4], 1*fade), t*3);
   }
 }
+// 보호의 영: small winged lights circling the pilgrim; a spent one dims.
+function drawWard(sb, f, t) {
+  const pal = palette(f), {x, z} = f, r = f.radius;
+  sb.decal(x, .11, z, r*2.2, 'ring', lit(pal[2], .10 + .04*f.count), t*.4);
+  for (let i = 0; i < f.count; i++) {
+    const a = f.spin + i*TAU/f.count, px = x+Math.sin(a)*r, pz = z+Math.cos(a)*r, y = 1.05 + .1*Math.sin(t*5+i*2);
+    const k = f.dim?.[i] ? .35 : 1, tx = Math.cos(a), tz = -Math.sin(a);
+    sb.billboard(px, y, pz, .9, 'glow', lit(pal[2], .55*k));
+    sb.billboard(px, y, pz, .34, 'orb', lit('#ffffff', 1.3*k));
+    for (const s of [-1, 1]) sb.axial(px, y+.05, pz, tz*s, .35, -tx*s, .34, .12, 'streak', lit(pal[4], .9*k));
+    const trail = [], cols = [];
+    for (let j = 0; j <= 5; j++) { const b = a - j*.12; trail.push([x+Math.sin(b)*r, y, z+Math.cos(b)*r]); cols.push(lit(pal[3], (1-j/5)*.3*k)); }
+    sb.ribbon(trail, .14, cols, 'trail');
+  }
+}
 function drawDecoy(sb, f, t) {
   const pal = palette(f), {x, z} = f, p = clamp(f.progress), fade = clamp(Math.min(p*10, (1-p)*8)), pulse = .8 + .2*Math.sin(t*14);
   sb.decal(x, .13, z, 2.4 + p*.6, 'seal', lit(pal[2], .75*fade), -t*2.2);
@@ -781,6 +796,7 @@ export function drawSkillFx(sb, f, t) {
   if (f.type === 'kit') { drawBurst(sb, f, t); return; }
   switch (f.kit) {
     case 'orbit': drawOrbit(sb, f, t); break;
+    case 'ward': drawWard(sb, f, t); break;
     case 'decoy': drawDecoy(sb, f, t); break;
     case 'mirror': drawMirror(sb, f, t); break;
     case 'parry': drawParry(sb, f, t); break;

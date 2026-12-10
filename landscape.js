@@ -27,9 +27,63 @@ export function followStick(anchor, point, radius) {
   return true;
 }
 
+// Pointers the screen currently reports as down, with their last activity.
+// iOS sometimes drops a pointerup when several thumbs lift together; a
+// control still holding such a lost pointer would refuse every later tap.
+const livePointers=new Map();
+const controls=new Map();
+let trackingPointers=false;
+function trackPointers(view){
+  if(trackingPointers)return;
+  trackingPointers=true;
+  // Only touch pointers are counted against the touch list.
+  const mice=new Set();
+  const mark=event=>{
+    if(event.pointerType&&event.pointerType!=='touch')mice.add(event.pointerId);
+    livePointers.set(event.pointerId,performance.now());
+  };
+  view.addEventListener('pointerdown',mark,{capture:true,passive:true});
+  view.addEventListener('pointermove',event=>{if(livePointers.has(event.pointerId))mark(event)},{capture:true,passive:true});
+  for(const type of ['pointerup','pointercancel'])
+    view.addEventListener(type,event=>livePointers.delete(event.pointerId),{capture:true,passive:true});
+  // The touch list is the ground truth: when fewer fingers remain than the
+  // pointers we still track, the quietest ones were lifted without an event.
+  const settle=event=>{
+    const remaining=(event.touches?.length??0)+[...livePointers.keys()].filter(id=>mice.has(id)).length;
+    if(livePointers.size<=remaining)return;
+    const quiet=[...livePointers].filter(([id])=>!mice.has(id)).sort((a,b)=>a[1]-b[1]).slice(0,livePointers.size-remaining);
+    for(const [pointer] of quiet){
+      livePointers.delete(pointer);
+      for(const control of controls.values())control.drop(pointer);
+    }
+  };
+  view.addEventListener('touchend',settle,{capture:true,passive:true});
+  view.addEventListener('touchcancel',settle,{capture:true,passive:true});
+}
+// A thumb that lands just beside a button still presses it.
+export function nearestControl(x, y, slack=26) {
+  let best=null,bestGap=slack;
+  for(const control of controls.values()){
+    const element=control.element;
+    if(control.id==='joystickZone'||element.disabled||element.closest('[hidden]')||!control.enabled())continue;
+    const box=element.getBoundingClientRect();
+    if(!box.width||!box.height)continue;
+    const gap=Math.hypot(Math.max(box.left-x,0,x-box.right),Math.max(box.top-y,0,y-box.bottom));
+    if(gap<bestGap){best=control;bestGap=gap}
+  }
+  return best;
+}
+export function pressNearestControl(event, slack) {
+  const control=nearestControl(event.clientX,event.clientY,slack);
+  if(!control)return false;
+  control.begin(event);
+  return true;
+}
+
 // Each control owns its initiating pointer until release, cancellation or a scene reset.
 export function bindPointerControl(element, held, {enabled, start, move, end}) {
   const id=element.id,view=element.ownerDocument.defaultView;
+  trackPointers(view);
   let feedbackTimer;
   function feedback(accepted){
     if(element.tagName!=='BUTTON')return;
@@ -43,16 +97,22 @@ export function bindPointerControl(element, held, {enabled, start, move, end}) {
   element.addEventListener('touchstart',event=>{
     if(event.cancelable)event.preventDefault();
   },{passive:false});
-  element.addEventListener('pointerdown',event=>{
-    if((event.pointerType!=='touch'&&event.button!==0)||element.disabled||!enabled())return;
+  function begin(event){
     if(event.cancelable)event.preventDefault();
+    // A hold whose pointer the screen no longer reports was lost: let it go.
+    if(held.has(id)&&!livePointers.has(held.get(id)))finish({pointerId:held.get(id)},true);
     if(held.has(id))return;
+    livePointers.set(event.pointerId,performance.now());
     held.set(id,event.pointerId);
     // Capture can fail as the viewport turns. Window handlers still route this pointer.
     try{element.setPointerCapture?.(event.pointerId)}catch{}
     element.classList.add('pressed');
     const accepted=start?.(event)!==false;
     if(held.get(id)===event.pointerId)feedback(accepted);
+  }
+  element.addEventListener('pointerdown',event=>{
+    if((event.pointerType!=='touch'&&event.button!==0)||element.disabled||!enabled())return;
+    begin(event);
   });
   if(move)view.addEventListener('pointermove',event=>{
     if(held.get(id)===event.pointerId)move(event);
@@ -65,6 +125,7 @@ export function bindPointerControl(element, held, {enabled, start, move, end}) {
     if(!completed)element.classList.remove('tapped','rejected');
     else if(typeof accepted==='boolean'&&!element.closest('[hidden]'))feedback(accepted);
   };
+  controls.set(id,{id,element,enabled,begin,drop:pointer=>finish({pointerId:pointer},true)});
   view.addEventListener('pointerup',event=>finish(event,true),true);
   view.addEventListener('pointercancel',event=>finish(event,false),true);
   element.addEventListener('lostpointercapture',event=>finish(event,false));

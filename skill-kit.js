@@ -43,6 +43,46 @@ export function createSkillKit(api){
   // rising spiral at 2, a turning sigil at 3 and a crowned pillar at 4. From
   // rank 2 an attack skill also leaves an echo where it lands, which grows
   // from a ring into a two-colored burst and finally a falling bolt.
+  // 보호의 영: guardian spirits circle the pilgrim from the moment the card is
+  // taken. Each rank adds a spirit and lowers the damage taken; from rank 2 a
+  // spirit catches a projectile, and at rank 3 their touch throws foes back.
+  let ward=null;
+  const wardRank=()=>Math.min(3,trainingRank(hero,'guardian'));
+  const wardRadius=r=>1.2+.12*r;
+  function wardPoint(i,count){return ahead(hero,ward.spin+i*TAU/count,wardRadius(count))}
+  function stepWard(dt){
+    const r=wardRank();
+    if(!r){if(ward){drop(ward.view);ward=null}return}
+    if(!ward)ward={spin:0,spirits:[],view:visual('ward',{radius:wardRadius(r),color:WHITE,count:r,spin:0,dim:[]})};
+    while(ward.spirits.length<r)ward.spirits.push({ready:0,hits:new Map()});
+    ward.spirits.length=r;
+    ward.spin+=dt*(2.1+.35*r);
+    const t=now(),power=(5+(+hero.attackBonus||0)*.3)*(hero.damageMultiplier||1)*(.8+.2*r);
+    Object.assign(ward.view,{x:hero.x,z:hero.z,spin:ward.spin,count:r,radius:wardRadius(r),dim:ward.spirits.map(s=>s.ready>t)});
+    ward.spirits.forEach((spirit,i)=>{
+      const p=wardPoint(i,r);
+      for(const e of enemies){
+        if(!(e.hp>0)||dist(e,p)>.55+(e.hurtRadius??e.radius??.4)||(spirit.hits.get(e.id)||0)>t)continue;
+        spirit.hits.set(e.id,t+.6);
+        hit(e,power,facing(hero,e),r>=3?.35:.08,{id:'guardian',tint:WHITE,impact:'spirit',tick:true});
+        if(r>=3)burst('snap',p.x,p.z,.6,.2,WHITE);
+      }
+    });
+  }
+  function wardIncoming(points,projectile){
+    const r=wardRank();
+    if(!r||!ward)return {points};
+    if(projectile&&r>=2){
+      const t=now(),i=ward.spirits.findIndex(s=>s.ready<=t);
+      if(i>=0){
+        ward.spirits[i].ready=t+3.2;
+        const p=wardPoint(i,r);
+        burst('nova',p.x,p.z,.8,.25,WHITE);
+        return {points:0,absorbed:true};
+      }
+    }
+    return {points:points*(1-.06*r)};
+  }
   const echoPower=[0,0,.10,.16,.24];
   function masteryMark(slot,r,amount){
     if(r<1)return;
@@ -1037,6 +1077,7 @@ export function createSkillKit(api){
         if(entity.step(dt)===false){const index=entities.indexOf(entity);if(index>=0)entities.splice(index,1)}
       }
       buff.speed=buff.speed.filter(s=>s.until>t);
+      stepWard(dt);
       augment.step();
       if(buff.parry&&t>buff.parry.until){drop(buff.parry.view);buff.parry=null}
       if(buff.parry)Object.assign(buff.parry.view,{x:hero.x,z:hero.z,angle:hero.angle});
@@ -1163,7 +1204,9 @@ export function createSkillKit(api){
     // Shields and stances trim incoming damage; returns {points,steady}.
     incoming(points,projectile){
       let steady=false;
-      points=augment.incoming(points);
+      const guarded=wardIncoming(points,projectile);
+      if(guarded.absorbed)return guarded;
+      points=augment.incoming(guarded.points);
       if(points<=0)return {absorbed:true,points:0};
       if(buff.stance&&now()<buff.stance.until){
         buff.stance.absorbed+=points*.8;points*=.2;steady=true;

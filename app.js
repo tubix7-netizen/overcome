@@ -53,7 +53,7 @@ import {saddleLore,sourceNote,trophyLore} from './item-lore.js';
 import {encounterBattle} from './encounters.js';
 import {CAMPAIGN,CHURCH_IDS,pilgrimBuild,weaponLabels,horseNames,EVOLUTION} from './campaign.js?v=krv1961';
 import {scripture,scriptureAttribution} from './scripture.js';
-import {bindPointerControl,requestLandscape,scenePoint,stickMotion,followStick,fitStage,guardStageSelection} from './landscape.js';
+import {bindPointerControl,pressNearestControl,requestLandscape,scenePoint,stickMotion,followStick,fitStage,guardStageSelection} from './landscape.js';
 import {paintPilgrimArtwork,paintSpeakerArtwork,setPilgrimPortraitImage,speakerPortrait,updateBossPortrait,
   warmInitialPortraits,warmPilgrimPortrait,warmRegionPortraits} from './portrait.js';
 import {dialogueLine} from './dialogue-stage.js';
@@ -3034,6 +3034,15 @@ for(const id of ['attack','mobility']){
   });
   $(id).onclick=event=>{if(event.detail===0&&!held.has(id)&&worldInput()&&controlPress(id,()=>press(id,id)))release(id,id)};
 }
+// A thumb that misses a button by a few pixels, in the gaps of the right
+// hand cluster, still presses the closest one instead of vanishing.
+game.addEventListener('pointerdown',event=>{
+  if(!worldInput()||(event.pointerType!=='touch'&&event.pointerType!=='pen'))return;
+  const target=event.target;
+  if(target.closest?.('button,#joystickZone,#panel,#title'))return;
+  if(!target.closest?.('#controls')&&target.id!=='gameCanvas')return;
+  if(pressNearestControl(event,28)&&event.cancelable)event.preventDefault();
+},{capture:true,passive:false});
 const hudActions={mapMini:largeMap,bag:inventory,pause};
 for(const [id,activate] of Object.entries(hudActions)){
   const control=$(id);

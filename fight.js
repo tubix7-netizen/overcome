@@ -214,8 +214,32 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const disciplineRank=id=>Math.min(3,trainingRank(hero,'discipline-'+id));
   const gracePower=()=> (30+(hero.attackBonus||0))*(hero.damageMultiplier||1)*(1+Math.max(0,hero.skillDamage||0));
   const availableMana=()=>Math.min(maxMana(hero),hero.mana);
+  // 직업 단련: the calling's training shapes the pilgrim's own body.
+  const calling=Math.min(3,trainingRank(hero,'calling:'+hero.weapon));
+  if(calling){
+    const w=hero.weapon,guard=w==='sword'||w==='wand'?.05:w==='greatsword'?.07:0;
+    if(guard)hero.incomingDamageMultiplier=(hero.incomingDamageMultiplier??1)*(1-guard*calling);
+    if(w==='sword'||w==='bow')hero.speedBonus=(hero.speedBonus||0)+(w==='bow'?.05:.04)*calling;
+    if(w==='bow')hero.critChance=(hero.critChance||0)+.06*calling;
+    if(w==='sword'&&calling>=3)hero.critChance=(hero.critChance||0)+.08;
+    if(w==='greatsword'&&calling>=3)hero.damageMultiplier=(hero.damageMultiplier||1)*1.1;
+    if(w==='wand')hero.damageMultiplier=(hero.damageMultiplier||1)*(1+.05*calling);
+    if(w==='scales')hero.skillDamage=(hero.skillDamage||0)+.08*calling;
+    if(w==='scales'&&calling>=3)hero.manaCapacity=(hero.manaCapacity||0)+20;
+  }
+  const callingTint={sword:'#ffdc8f',greatsword:'#ff9e60',bow:'#9ce8e5',scales:'#bc9cff',wand:'#a5f4c8'}[hero.weapon]||'#ffdc8f';
+  let callingPulse=0,callingMend=0;
+  function stepCalling(dt){
+    if(!calling||dead)return;
+    // The trained body shows: a ring of the calling's color breathes under the pilgrim.
+    if((callingPulse-=dt)<=0){callingPulse=3.2-.5*calling;ring(hero,.7+.18*calling,callingTint,.6,'hero')}
+    if(hero.weapon==='wand'&&calling>=3&&locked&&(callingMend+=dt)>=3){
+      callingMend=0;if(hero.hp>0&&hero.hp<hero.maxHp)hero.hp=Math.min(hero.maxHp,hero.hp+1);
+    }
+  }
   function recoverMana(amount){
-    hero.mana=Math.min(maxMana(hero),hero.mana+Math.max(0,amount));
+    const spring=hero.weapon==='scales'&&calling?1+.2*calling:1;
+    hero.mana=Math.min(maxMana(hero),hero.mana+Math.max(0,amount)*spring);
   }
   function noteTechnique(text,seconds){
     techniqueNote={text,until:time+seconds};
@@ -338,7 +362,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
   }
   const unique=id=>hero.uniquePowers?.includes(id);
-  const dashRechargeTime=()=>dashRechargeSeconds*(unique('swiftSoles') ? .85 : 1)*kit.dashScale();
+  const dashRechargeTime=()=>dashRechargeSeconds*(unique('swiftSoles') ? .85 : 1)*kit.dashScale()*(hero.weapon==='bow'&&calling>=3?.8:1);
   const paired=id=>(hero.familyCounts?.[id]||0)>=2;
   const fullSet=id=>(hero.familyCounts?.[id]||0)>=4;
   let wayfarerReady=0;
@@ -764,7 +788,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const intercepted=kit.incoming(points,projectile);
     if(intercepted.absorbed){guard=Math.max(guard,.25);cue('block',.6,hero,angle);return}
     points=intercepted.points;
-    if(intercepted.steady)force=0;
+    if(intercepted.steady||hero.weapon==='greatsword'&&calling>=2)force=0;
     const ward=hero.potionWardUntil>time?potions.ward.damageScale:1;
     const shelter=activeUtility(hero.weapon);
     const sheltered=shelter&&dist(shelter,hero)<=shelter.radius&&(!shelter.technique||shelter.technique==='origin'||freeLine(shelter,hero));
@@ -4980,7 +5004,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(dashCharges<dashCapacity() && time>=dashRecharge){dashCharges++;dashRecharge=time+dashRechargeTime()}
     if(antipas&&locked)stepCompanion(dt);
     stepAllies(dt);stepVenoms();stepSummonHold();stepLegends();
-    kit.step(dt);
+    kit.step(dt);stepCalling(dt);
     for(let i=delayed.length-1;i>=0;i--){
       const d=delayed[i];if(time<d.at)continue;delayed.splice(i,1);
       if(d.cut)sweepTechnique(d.cut);
