@@ -7,7 +7,7 @@ import {techniqueChoices} from '../techniques.js';
 
 const arena={canWalk:()=>true};
 const tick=(fight,frames)=>{for(let i=0;i<frames;i++)fight.update(1/60)};
-const all=['soul-swarm','plague-field','staff-serpent','hail-cloud'];
+const all=['soul-swarm','plague-field','staff-serpent','hail-cloud','archangel'];
 
 function room(extra={}){
   const hero={x:0,z:0,weapon:'wand',hp:900,maxHp:900,mana:999,maxMana:999,artUnlocks:{first:true,second:true},learnedTechniques:all,...extra};
@@ -26,7 +26,7 @@ function hold(fight,hero){
   tick(fight,40);
 }
 
-test('the wand attack slot offers five summon kinds', ()=>{
+test('the wand attack slot offers six summon kinds', ()=>{
   const ids=techniqueChoices('wand',0).map(entry=>entry.id);
   assert.deepEqual(ids,Object.keys(summonKinds));
 });
@@ -46,10 +46,11 @@ test('a tap switches kind, a hold summons the chosen kind', ()=>{
 
 test('creatures share the summoner capacity: weak ones take little, strong ones much', ()=>{
   assert.equal(summonCapacity({}),10);
-  assert.deepEqual(Object.keys(summonKinds).map(summonCost),[3,2,3,5,10]);
-  const {hero,fight}=room({techniques:{first:'staff-serpent'}});
+  assert.deepEqual(Object.fromEntries(Object.entries(summonKinds).map(([id])=>[id,summonCost(id)])),
+    {origin:5,'soul-swarm':2,'plague-field':2,'hail-cloud':3,'staff-serpent':4,archangel:10});
+  const {hero,fight}=room();
   for(let i=0;i<4;i++){hold(fight,hero);tick(fight,320)}
-  assert.equal(creatures(fight,'serpent').length,2,'two serpents fill a capacity of 10');
+  assert.equal(creatures(fight,'host').length,2,'two soldiers of the host fill a capacity of 10');
   assert.deepEqual(fight.summonCapacity,{used:10,max:10});
   assert(fight.summonPress());tick(fight,4);fight.summonRelease();
   hero.mana=999;assert(fight.summonPress());tick(fight,24);fight.summonRelease();tick(fight,40);
@@ -84,7 +85,7 @@ test('creatures fight and the charged whip rouses them and humbles foes', ()=>{
   assert(fight.restoreAttackCharge({weapon:'wand',strike:fight.hud().chargeStrike,progress:0}));
   tick(fight,70);fight.attackUp();tick(fight,30);
   assert(foes[0].whipUntil>fight.elapsed,'struck foe is humbled');
-  assert(creatures(fight,'spirit').some(a=>a.whipUntil>fight.elapsed),'summons are roused');
+  assert(creatures(fight,'host').some(a=>a.whipUntil>fight.elapsed),'summons are roused');
 });
 
 test('creatures have health, stay without a timer, and follow into the next room', ()=>{
@@ -132,9 +133,43 @@ test('charge training strengthens the whip blessing on the host', ()=>{
     hold(fight,hero);
     assert(fight.restoreAttackCharge({weapon:'wand',strike:fight.hud().chargeStrike,progress:0}));
     tick(fight,70);fight.attackUp();tick(fight,30);
-    return creatures(fight,'spirit')[0];
+    return creatures(fight,'host')[0];
   };
   const plain=roused({focus:0}),trained=roused({});
   assert(trained.whipPower>plain.whipPower,'more focus, stronger blessing');
   assert(trained.whipUntil>plain.whipUntil,'and it lasts longer');
+});
+
+test('flies and hail strike from afar, frogs and the host close in', ()=>{
+  const gap=id=>{
+    const {hero,fight,foes}=room({techniques:{first:id}});
+    foes.forEach((foe,i)=>Object.assign(foe,{x:5+i*.3,z:5}));
+    hold(fight,hero);tick(fight,200);
+    const [a]=fight.actors.filter(x=>x.ally&&x.summonId===id);
+    return Math.min(...foes.map(f=>Math.hypot(f.x-a.x,f.z-a.z)));
+  };
+  assert(gap('soul-swarm')>2.5,'flies sting from a distance');
+  assert(gap('hail-cloud')>3,'the hail cloud shells from afar');
+  assert(gap('plague-field')<2,'frogs leap in');
+  assert(gap('origin')<2.2,'the host fights in close');
+});
+
+test('trained creatures take new forms: the host rides out as cavalry', ()=>{
+  const {hero,fight,foes}=room({artTraining:{'mastery:wand:0':3,'summon:might':3}});
+  foes.forEach((foe,i)=>Object.assign(foe,{x:5+i*.3,z:0}));
+  hold(fight,hero);
+  const [rider]=creatures(fight,'host');
+  assert(rider.upgraded&&rider.formName==='천군 기마병');
+  tick(fight,60);
+  assert(rider.rushAt>0,'the cavalry charges');
+});
+
+test('the archangel takes the whole base capacity and uses its arts', ()=>{
+  const {hero,fight,foes}=room({techniques:{first:'archangel'}});
+  hold(fight,hero);
+  assert.equal(creatures(fight,'archangel').length,1);
+  assert.deepEqual(fight.summonCapacity,{used:10,max:10});
+  const before=foes.reduce((sum,f)=>sum+f.hp,0);
+  tick(fight,60*5);
+  assert(foes.reduce((sum,f)=>sum+f.hp,0)<before-40,'sword, spear and judgment wound the foes');
 });

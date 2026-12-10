@@ -82,7 +82,7 @@ export function drawHealth(g,a,t=0){
   healthShown.set(a,shown);
   const kin=a.ally&&a.role==='familiar';
   const frame=kin?'#1c2a24':a.title?'#d9b26a':a.boss?'#7a3b3e':'#1d1c27',bar=kin?'#7fe0a4':a.boss?'#ff8a62':a.title?'#e87ad0':'#e5675e';
-  const lift=kin?(a.kind==='hail'?2.35:a.kind==='fly'?.95:1.25)*(a.modelScale||1):a.boss?3.47*(a.modelScale||1):a.role==='wisp'?.86:a.role==='shade'?1.26:2.53;
+  const lift=kin?(a.kind==='hail'?2.35:a.kind==='fly'?.95:a.kind==='archangel'?1.45:a.kind==='host'?(a.upgraded?1.5:1.1):1.25)*(a.modelScale||1):a.boss?3.47*(a.modelScale||1):a.role==='wisp'?.86:a.role==='shade'?1.26:2.53;
   g.push();g.translate(a.x,lift,a.z);g.rotateY(.525);
   g.box(0,0,-.006,w+.1,.105,.024,frame);
   g.box(0,0,0,w+.04,.066,.03,'#2a2533');

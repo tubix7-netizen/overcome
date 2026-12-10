@@ -994,7 +994,7 @@ export function createSkillKit(api){
     },
     wand:{
       first:{origin:callKind('origin'),'soul-swarm':callKind('soul-swarm'),'plague-field':callKind('plague-field'),
-        'staff-serpent':callKind('staff-serpent'),'hail-cloud':callKind('hail-cloud')},
+        'staff-serpent':callKind('staff-serpent'),'hail-cloud':callKind('hail-cloud'),archangel:callKind('archangel')},
       second:{origin:cloudPillar,'spirit-burst':spiritBurst,'healing-lantern':lantern}
     }
   };

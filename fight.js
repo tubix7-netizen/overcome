@@ -16,7 +16,7 @@ import {techniqueTrainingEffects} from './technique-training.js';
 import {selectedTechniqueForm,techniqueFormRefinementRank} from './technique-forms.js';
 import {utilityMechanicRank} from './utility-mechanics.js';
 import {createSkillKit} from './skill-kit.js';
-import {summonFor,summonCap,summonCapacity,summonCost,summonLoad,summonPower,summonHealth,summonOrder} from './summons.js';
+import {summonFor,summonCap,summonCapacity,summonCost,summonLoad,summonPower,summonHealth,summonOrder,summonForm} from './summons.js';
 import {heldInSlot} from './augments.js';
 import {mountCooldown} from './combat-builds.js';
 
@@ -1601,10 +1601,15 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   // Each call brings one creature, and it stays at the pilgrim's side, from
   // room to room and in the village, until its own health runs out.
   function makeCreature(id,p,{hp,ready=.15}={}){
-    const spec=summonFor(id),rank=summonRank(),maxHp=summonHealth(hero,id);
+    const spec=summonFor(id),rank=summonRank(),upgraded=rank>=spec.upgradeAt;
+    // Trained creatures take a new form: tougher bodies for the frog, the
+    // serpent and the host (whose riders mount at rank 3).
+    const sturdy=(spec.kind==='frog'&&upgraded?1.4:1)*(spec.kind==='host'&&rank>=2?1.25:1)*(spec.kind==='host'&&upgraded?1.2:1)*(spec.kind==='serpent'&&upgraded?1.2:1);
+    const maxHp=Math.round(summonHealth(hero,id)*sturdy);
     const creature={...p,role:'familiar',kind:spec.kind,summonId:id,ally:true,id:nextId++,angle:hero.angle,phase:Math.random(),
-      move:0,hit:0,dash:0,attack:0,power:summonPower(hero,id),haste:0,familiarArt:true,kitSlot:0,rank,
-      modelScale:spec.kind==='serpent'?1.25:spec.kind==='hail'?1.1:spec.kind==='fly'?.7:1,
+      move:0,hit:0,dash:0,attack:0,power:summonPower(hero,id)*(spec.kind==='frog'&&upgraded?1.4:1),haste:0,familiarArt:true,kitSlot:0,rank,upgraded,
+      formName:summonForm(id,rank),
+      modelScale:({serpent:1.25,hail:1.1,fly:.7,host:1,archangel:1.35}[spec.kind]||1)*(upgraded?spec.kind==='archangel'?1.12:1.2:1),
       charge:0,windup:0,life:Infinity,maxLife:Infinity,ready,hp:clamp(Number.isFinite(hp)?hp:maxHp,1,maxHp),maxHp,hop:0,hurtAt:-9};
     allies.push(creature);
     return creature;
@@ -1635,7 +1640,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(!walkable(p.x,p.z,.2)||!freeLine(origin,p,.20,true))Object.assign(p,{x:origin.x,z:origin.z});
     makeCreature(id,p);
     flourish('summonSeal',origin,1.3+(spec.power>2?.6:0),spec.color,.58,{art:'wand',spiritCount:1,technique:id});
-    noteTechnique(spec.name+' '+(same.length+1)+' · '+capacityNote(),1.1);
+    noteTechnique(summonForm(id,summonRank())+' '+(same.length+1)+' · '+capacityNote(),1.1);
     return origin;
   }
   // Creatures caught in a foe's attack lose health; at zero they fall.
@@ -1760,45 +1765,103 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     return foe.hp-(foe.heldDamage||0)<=0;
   }
+  // Shots fired by creatures carry the summoner's familiar credit.
+  function creatureShot(a,angle,speed,amount,range,color,radius,pierce=0){
+    const shot=shoot(a,angle,'hero',speed,amount,range,color,'bolt',radius,pierce);
+    shot.familiarOrigin={x:a.x,z:a.z};shot.maneuver={...shot.maneuver,kitSlot:0};
+    return shot;
+  }
+  function creatureArc(a,radius,half,amount,options){
+    let struck=0;
+    for(const e of enemies){
+      if(e.hp<=0||dist(e,a)>radius+(e.hurtRadius??.4)||Math.abs(delta(facing(a,e),a.angle))>half||!freeLine(a,e))continue;
+      creatureHit(a,e,amount,options);struck++;
+    }
+    return struck;
+  }
   function stepCreature(a,foe,dt,haste){
     const spec=summonFor(a.summonId),r=a.rank||0;
     a.hop=Math.max(0,(a.hop||0)-dt*3);
-    const target=foe||hero;
+    const roused=a.whipUntil>time?1.35:1;
     if(spec.kind==='hail'){
-      // The cloud drifts over the foe and drops hail from above.
-      const goal=foe||{x:hero.x+Math.sin(hero.angle+2.4)*1.4,z:hero.z+Math.cos(hero.angle+2.4)*1.4};
-      const d=dist(a,goal);a.angle=facing(a,goal);a.move=d>.4?.6:0;
-      if(d>.4){const step=Math.min(d,dt*spec.speed);a.x+=Math.sin(a.angle)*step;a.z+=Math.cos(a.angle)*step}
-      if(foe&&d<1.4&&a.ready<=0){
-        a.attack=1;a.ready=spec.cooldown/haste;
-        const radius=spec.radius+(r>=1?.4:0),amount=creatureAmount(a,foe);
-        effect('impact',a.x,a.z,radius,.35,spec.color,{side:'hero'});ring(a,radius,spec.color,.3,'hero');
-        for(const e of enemies){
-          if(e.hp<=0||dist(e,a)>radius+(e.hurtRadius??.4))continue;
-          creatureHit(a,e,amount,{style:'frost',push:.2,stun:r>=3?.4:0});
-          if(r>=2&&e.hp>0)chillEnemy(e,1);
-        }
-        cue('impact',.45,a,0);
+      // 포격: the cloud stays over the pilgrim's shoulder, marks a far foe
+      // and the hail falls there a moment later.
+      const rest={x:hero.x+Math.sin(hero.angle+2.5)*1.6,z:hero.z+Math.cos(hero.angle+2.5)*1.6};
+      const d=dist(a,rest);a.angle=facing(a,foe||rest);a.move=d>.5?.6:0;
+      if(d>.5){const step=Math.min(d,dt*spec.speed*roused),go=facing(a,rest);a.x+=Math.sin(go)*step;a.z+=Math.cos(go)*step}
+      if(!foe||a.ready>0||dist(a,foe)>spec.reach)return;
+      a.attack=1;a.ready=spec.cooldown/haste;
+      const radius=spec.radius+(r>=1?.4:0),amount=creatureAmount(a,foe),fire=r>=4,tint=fire?FIRE:spec.color;
+      const second=r>=3?enemies.find(e=>e!==foe&&e.hp>0&&dist(a,e)<=spec.reach&&dist(e,foe)>radius):null;
+      for(const t of second?[foe,second]:[foe]){
+        const at={x:t.x,z:t.z};
+        ring(at,radius,tint,.55,'hero');
+        later(.55,()=>{
+          effect('kit',at.x,at.z,radius,.5,tint,{kit:fire?'flameRing':'frostWave',side:'hero'});
+          for(const e of enemies){
+            if(e.hp<=0||dist(e,at)>radius+(e.hurtRadius??.4))continue;
+            creatureHit(a,e,amount,{style:'frost',push:.2});
+            if(r>=2&&e.hp>0)chillEnemy(e,1);
+          }
+          if(fire)zone(at,radius*.8,amount*.5,.25,FIRE,'fire');
+          cue('impact',.4,at,0);
+        });
       }
       return;
     }
+    if(spec.kind==='fly'){
+      // 독침: the swarm hangs back at its reach and stings from there.
+      const goal=foe||{x:hero.x+Math.sin(hero.angle-2)*1.2,z:hero.z+Math.cos(hero.angle-2)*1.2};
+      const d=dist(a,goal),keep=foe?spec.reach-.5:1.2;
+      a.angle=facing(a,goal);a.move=d>keep?.8:0;
+      if(a.move){const speed=spec.speed*roused;shift(a,Math.sin(a.angle)*dt*speed,Math.cos(a.angle)*dt*speed,.16)}
+      a.phase=(a.phase+dt*6)%1;
+      if(!foe||a.ready>0||d>spec.reach+(foe.hurtRadius??.4)||!freeLine(a,foe))return;
+      a.attack=1;a.ready=spec.cooldown*(r>=1?.8:1)/haste;
+      const amount=creatureAmount(a,foe),locust=r>=4;
+      for(const turn of locust?[-.16,.16]:[0]){
+        const shot=creatureShot(a,a.angle+turn,12,amount*(locust?.65:1),spec.reach+1.2,locust?'#e8c85a':spec.color,.17);
+        shot.kitOnHit=e=>{
+          if(r>=2){e.kitSlow=Math.max(e.kitSlowUntil>time?e.kitSlow||0:0,.15);e.kitSlowUntil=Math.max(e.kitSlowUntil||0,time+2)}
+          if(locust&&e.hp-(e.heldDamage||0)<=0)summonCreatures(a.summonId,{at:e,quiet:true});
+        };
+      }
+      return;
+    }
+    if(spec.kind==='archangel'){stepArchangel(a,foe,dt,haste,spec,r,roused);return}
+    if(spec.kind==='host'&&a.rush){
+      // 기마 돌격: the fiery horse runs straight through the line.
+      const step=Math.min(a.rush.left,dt*15);a.rush.left-=step;a.move=1;
+      shift(a,Math.sin(a.rush.angle)*step,Math.cos(a.rush.angle)*step,.2);
+      for(const e of enemies)if(e.hp>0&&!a.rush.hit.has(e)&&dist(e,a)<1+(e.hurtRadius??.4)){
+        a.rush.hit.add(e);creatureHit(a,e,creatureAmount(a,e)*1.5,{push:.6,style:'force',stun:.4,poise:14});
+      }
+      if(r>=4&&a.rush.left<a.rush.mark){a.rush.mark-=1.2;zone(a,.9,creatureAmount(a)*.35,.1,FIRE,'fire')}
+      if(a.rush.left<=.01)a.rush=null;
+      return;
+    }
+    const target=foe||hero;
     const reach=spec.reach+(foe?.hurtRadius??.4),d=dist(a,target);
     a.angle=facing(a,target);
+    if(spec.kind==='host'&&a.upgraded&&foe&&d>1.8&&d<6.5&&time>=(a.rushAt||0)&&freeLine(a,foe)){
+      a.rushAt=time+4;const run=Math.min(6,d+1.6);
+      a.rush={angle:a.angle,left:run,mark:run,hit:new Set()};
+      effect('kit',a.x,a.z,1,.4,FIRE,{kit:'roar',side:'hero',palette:'fire'});
+      noteTechnique('천군 기마병 · 돌격',.8);
+      return;
+    }
     const close=foe?d<reach:d<1.5;
     a.move=close?0:.9;
     if(!close){
-      const speed=spec.speed*(a.whipUntil>time?1.35:1);
+      const speed=spec.speed*(spec.kind==='host'&&a.upgraded?1.4:1)*roused;
       shift(a,Math.sin(a.angle)*dt*speed,Math.cos(a.angle)*dt*speed,.16);
-      a.phase=(a.phase+dt*(spec.kind==='fly'?6:2.2))%1;
+      a.phase=(a.phase+dt*2.2)%1;
     }
     if(!foe||!close||a.ready>0)return;
     a.attack=1;
-    a.ready=spec.cooldown*(spec.kind==='fly'&&r>=1?.8:1)/haste;
+    a.ready=spec.cooldown/haste;
     const amount=creatureAmount(a,foe);
-    if(spec.kind==='fly'){
-      const killed=creatureHit(a,foe,amount,{push:.04,slow:r>=2?.15:0,slowFor:2});
-      if(killed&&r>=4)summonCreatures(a.summonId,{at:foe,quiet:true});
-    }else if(spec.kind==='frog'){
+    if(spec.kind==='frog'){
       a.hop=1;
       const killed=creatureHit(a,foe,amount,{push:.3,slow:r>=2?.45:spec.slow,slowFor:1.6});
       if(r>=1)for(const e of enemies)if(e!==foe&&e.hp>0&&dist(e,foe)<1.1+(e.hurtRadius??.4))creatureHit(a,e,amount*.4,{push:.2});
@@ -1807,6 +1870,61 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       creatureHit(a,foe,amount,{push:.55,style:'force',stun:r>=1?.6:0,poise:r>=3?16:8});
       if(r>=2&&foe.hp>0)venoms.push({e:foe,dps:amount*.2,until:time+3,tick:time+1});
       effect('impact',foe.x,foe.z,.8,.25,spec.color,{side:'hero'});
+    }else if(spec.kind==='host'){
+      // 창 찌르기, and from rank 2 a sweep of the spear around the soldier.
+      creatureHit(a,foe,amount,{push:.35,style:'slash',stun:r>=1?.4:0,poise:10});
+      if(r>=2)for(const e of enemies)if(e!==foe&&e.hp>0&&dist(e,a)<1.4+(e.hurtRadius??.4))creatureHit(a,e,amount*.5,{push:.3});
+      effect('impact',foe.x,foe.z,.7,.22,a.upgraded?FIRE:spec.color,{side:'hero'});
+    }
+  }
+  // 천사장: the sword in close, spears of light from afar, and two arts of its own.
+  const ARCH='#fff1c2';
+  function stepArchangel(a,foe,dt,haste,spec,r,roused){
+    const michael=a.upgraded,tint=michael?FIRE:ARCH;
+    // 날개 방패: wings spread over the pilgrim and mend the host.
+    if(r>=2&&foe&&time>=(a.wingAt||0)&&dist(a,hero)<7){
+      a.wingAt=time+8;protect(1);
+      for(const o of allies)if(o.summonId&&o.maxHp)o.hp=Math.min(o.maxHp,o.hp+o.maxHp*.1);
+      effect('kit',hero.x,hero.z,1.6,.7,ARCH,{kit:'feathers',side:'hero'});
+      noteTechnique(a.formName+' · 날개 방패',.8);
+    }
+    // 심판의 빛: light falls on several foes at once.
+    if(a.judgeAt===undefined)a.judgeAt=time+2;
+    if(foe&&time>=a.judgeAt){
+      a.judgeAt=time+7/haste;
+      const marks=enemies.filter(e=>e.hp>0&&dist(a,e)<9).sort((l,m)=>dist(a,l)-dist(a,m)).slice(0,r>=3?5:3);
+      const amount=creatureAmount(a)*2.2;
+      for(const e of marks){
+        const at={x:e.x,z:e.z};
+        ring(at,1.3,ARCH,.6,'hero');
+        later(.6,()=>{
+          effect('kit',at.x,at.z,1.3,.55,ARCH,{kit:'thunder',side:'hero',small:true,palette:'lantern'});
+          for(const o of enemies)if(o.hp>0&&dist(o,at)<1.3+(o.hurtRadius??.4))creatureHit(a,o,amount,{push:.3,style:'spirit',poise:12});
+        });
+      }
+      if(michael)later(.95,()=>{
+        effect('kit',a.x,a.z,3.4,.6,ARCH,{kit:'nova',side:'hero'});
+        for(const o of enemies)if(o.hp>0&&dist(o,a)<3.4+(o.hurtRadius??.4))creatureHit(a,o,creatureAmount(a)*1.5,{push:.5,style:'force'});
+      });
+      a.attack=1;noteTechnique(a.formName+' · 심판의 빛',.9);
+    }
+    const goal=foe||{x:hero.x+Math.sin(hero.angle+2.2)*1.3,z:hero.z+Math.cos(hero.angle+2.2)*1.3};
+    const d=dist(a,goal);
+    a.angle=facing(a,goal);
+    const near=foe&&d<spec.reach+(foe.hurtRadius??.4);
+    a.move=foe?(!near&&d<4.2?.9:0):d>.6?.9:0;
+    if(a.move){const speed=spec.speed*roused;shift(a,Math.sin(a.angle)*dt*speed,Math.cos(a.angle)*dt*speed,.2);a.phase=(a.phase+dt*2)%1}
+    if(!foe||a.ready>0)return;
+    const amount=creatureAmount(a,foe);
+    if(near){
+      a.attack=1;a.ready=spec.cooldown/haste;
+      const radius=michael?2.8:2.2;
+      creatureArc(a,radius,michael?1.4:1.1,amount,{push:.45,style:'slash',poise:14});
+      effect('kit',a.x,a.z,radius*.8,.3,tint,{kit:'fan',side:'hero',angle:a.angle,spread:michael?2.6:2});
+      if(michael)zone({x:a.x+Math.sin(a.angle)*1.4,z:a.z+Math.cos(a.angle)*1.4},1.2,amount*.4,.15,FIRE,'fire');
+    }else if(d<=spec.throwReach&&freeLine(a,foe)){
+      a.attack=1;a.ready=1.4/haste;
+      creatureShot(a,a.angle,16,amount*1.1,spec.throwReach+1,tint,.3,r>=1?2:1);
     }
   }
   function creatureExpired(a){
@@ -1814,7 +1932,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(spec.kind==='fly'&&r>=3)zone(a,1.4,creatureAmount(a)*2.2,.2,spec.color);
     if(spec.kind==='serpent'&&r>=4){skillReady[0]=Math.max(time,skillReady[0]-3);ring(hero,1,spec.color,.4)}
     if(spec.kind==='hail'&&r>=4)zone(a,2.4,creatureAmount(a)*1.5*4,.3,spec.color);
-    if(spec.kind==='spirit'&&a.summonId&&r>=3)zone(a,1.8,creatureAmount(a)*3,.15,spec.color);
+    // 불병거: a fallen rider of the host sweeps the ground ahead with fire.
+    if(spec.kind==='host'&&r>=4)for(let i=1;i<=3;i++)zone({x:a.x+Math.sin(a.angle)*i*1.2,z:a.z+Math.cos(a.angle)*i*1.2},1.1,creatureAmount(a)*2/3,.1+i*.08,FIRE,'fire');
   }
   function stepVenoms(){
     for(let i=venoms.length-1;i>=0;i--){

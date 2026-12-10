@@ -8,7 +8,7 @@ import {mountCooldown,mountDuration} from '../combat-builds.js';
 test('every weapon carries three attack and three utility skills with four mastery steps', ()=>{
   for(const weapon of ['sword','greatsword','bow','scales','wand'])for(const slot of [0,1]){
     const choices=techniqueChoices(weapon,slot);
-    assert.equal(choices.length,weapon==='wand'&&slot===0?5:3,`${weapon} slot ${slot}`);
+    assert.equal(choices.length,weapon==='wand'&&slot===0?6:3,`${weapon} slot ${slot}`);
     for(const skill of choices){
       assert.equal(skill.ranks.length,4,`${weapon}:${skill.id}`);
       assert.ok(skill.style,`${weapon}:${skill.id} has a playstyle tag`);

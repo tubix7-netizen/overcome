@@ -1293,12 +1293,14 @@ const familiarBody=wispSurface([
 // The summoner's creatures (출 7–9): flies, frogs, the staff serpent and hail.
 function flySwarm(g,a,t){
   const seed=(a.id||0)*1.7;
-  for(let i=0;i<4;i++){
+  // 황충: trained flies become a golden locust swarm.
+  const locust=a.upgraded,body=locust?'#8a6a24':'#2e3322',head=locust?'#e8c85a':'#59613c';
+  for(let i=0;i<(locust?6:4);i++){
     const k=seed+i*2.1,lift=.55+.18*Math.sin(t*5+k)+i*.05;
     const x=.22*Math.sin(t*3.1+k),z=.22*Math.cos(t*2.7+k*1.3);
     node(g,x,lift,z,()=>{
-      g.ball(0,0,0,.055,.045,.075,'#2e3322');
-      g.ball(0,.012,.06,.032,.03,.03,'#59613c');
+      g.ball(0,0,0,.055,.045,locust?.1:.075,body);
+      g.ball(0,.012,.06,.032,.03,.03,head);
       for(const s of [-1,1])g.ball(s*.05,.04,0,.045,.008,.03,'#d9e8c8bb');
     },0,t*4+k,0);
   }
@@ -1309,6 +1311,7 @@ function frog(g,a,t){
     g.ball(0,.06,0,.2,.13,.22,'#5d9a45');
     g.ball(0,.13,.14,.14,.1,.11,'#6fb152');
     g.ball(0,.02,.05,.15,.08,.17,'#d6e7a8');
+    if(a.upgraded)for(let i=0;i<5;i++){const k=(i-2)*.05;g.ball(k,.25+(i%2)*.03,.1,.018,.04,.018,'#f0c64a')}
     for(const s of [-1,1]){
       g.ball(s*.08,.23,.17,.045,.045,.045,'#e9f0b0');
       g.ball(s*.085,.24,.205,.02,.025,.015,'#1d2416');
@@ -1335,7 +1338,8 @@ function hailCloud(g,a,t){
   node(g,0,lift,0,()=>{
     for(const [x,y,z,r] of [[0,0,0,.42],[.34,-.04,.05,.3],[-.33,-.03,-.04,.32],[.1,.14,-.18,.3],[-.12,.1,.2,.28]])
       g.ball(x,y,z,r,r*.7,r,'#c9d6e4');
-    g.ball(0,-.18,0,.5,.12,.4,'#8ea2b8');
+    g.ball(0,-.18,0,.5,.12,.4,a.upgraded?'#6a4a48':'#8ea2b8');
+    if(a.upgraded)for(let i=0;i<3;i++)g.ball(Math.sin(t*3+i*2)*.3,-.2,Math.cos(t*3+i*2)*.25,.07,.05,.07,'#ff8a3c');
   });
   const drop=(t*2.3)%1;
   for(let i=0;i<3;i++){
@@ -1343,7 +1347,76 @@ function hailCloud(g,a,t){
     g.ball(Math.sin(i*2.1)*.25,lift-.3-k*2,Math.cos(i*2.1)*.25,.05,.05,.05,'#eef8ff');
   }
 }
-const summonDrawings={fly:flySwarm,frog,serpent:staffSerpent,hail:hailCloud};
+// 천군 (왕하 6:17): a soldier of the heavenly host with spear and shield;
+// trained to rank 3 he rides a horse of fire as cavalry.
+function heavenlyRider(g,a,t,lift){
+  const thrust=(a.attack||0)*.22;
+  node(g,0,lift,0,()=>{
+    g.ball(0,.32,0,.13,.2,.1,'#f4efe0');
+    g.ball(0,.36,.04,.12,.14,.06,'#e2c46a');
+    g.ball(0,.6,0,.085,.09,.085,'#f2d7b5');
+    g.ball(0,.66,0,.095,.06,.095,'#e9c860');
+    g.beam(0,.7,-.02,0,.82,-.06,.012,'#ff7a4a');
+    // Shield on the left arm, spear in the right.
+    g.ball(-.17,.34,.06,.025,.13,.13,'#d9b04c');
+    g.ball(-.19,.34,.06,.01,.07,.07,'#fff3c4');
+    g.beam(.15,.3,-.25+thrust,.15,.42,.55+thrust,.014,'#c9a46a');
+    g.ball(.15,.43,.6+thrust,.025,.025,.06,'#fff6d8');
+  });
+}
+function heavenlyHost(g,a,t){
+  if(a.upgraded){
+    const run=a.move?Math.sin(t*12):Math.sin(t*2)*.2,bob=.03*Math.abs(run);
+    node(g,0,bob,0,()=>{
+      g.ball(0,.52,0,.17,.17,.36,'#e8643a');
+      g.ball(0,.58,.02,.14,.12,.3,'#ff9a52');
+      g.beam(0,.6,.28,0,.8,.46,.07,'#e8643a');
+      g.ball(0,.82,.52,.07,.07,.13,'#f27a46');
+      for(let i=0;i<4;i++){
+        const k=i/4;g.ball(0,.76+.06*Math.sin(t*9+i),.4-k*.5,.04,.08+.03*Math.sin(t*11+i),.06,i%2?'#ffd27a':'#ff6a2c');
+      }
+      g.ball(0,.6,-.4,.04,.1+.04*Math.sin(t*10),.12,'#ffc35a');
+      for(const [s,z,ph] of [[-1,.24,0],[1,.24,Math.PI],[-1,-.24,Math.PI],[1,-.24,0]]){
+        const swing=run*.28*Math.cos(ph);
+        g.beam(s*.09,.45,z,s*.09,.05,z+swing,.035,'#d9532e');
+        g.ball(s*.09,.04,z+swing,.04,.03,.05,'#ffd27a');
+      }
+    });
+    heavenlyRider(g,a,t,.44);
+    return;
+  }
+  const step=a.move?Math.sin(t*9):0;
+  for(const s of [-1,1])g.beam(s*.06,.2,0,s*.06,0,step*s*.1,.03,'#e9e2cc');
+  heavenlyRider(g,a,t,0);
+}
+// 천사장: tall, winged and haloed; 미가엘 carries a burning sword.
+function archangelFigure(g,a,t){
+  const michael=a.upgraded,flap=Math.sin(t*3.2),swing=(a.attack||0);
+  const blade=michael?'#ff8a3c':'#fff6d8',glow=michael?'#ffd27a':'#fff1c2';
+  node(g,0,.12+.06*Math.sin(t*2),0,()=>{
+    g.ball(0,.36,0,.17,.34,.13,'#f8f4ea');
+    g.ball(0,.62,.02,.15,.13,.1,'#e8c45c');
+    g.ball(0,.5,0,.17,.03,.12,'#d6a640');
+    g.ball(0,.9,0,.09,.1,.09,'#f2d7b5');
+    for(let i=0;i<10;i++){const k=i/10*Math.PI*2;g.ball(Math.sin(k)*.14,1.08,Math.cos(k)*.14-.03,.025,.025,.025,glow)}
+    for(const s of [-1,1]){
+      node(g,s*.1,.7,-.1,()=>{
+        for(let i=0;i<5;i++){
+          const len=.55-i*.07;
+          g.beam(0,0,0,s*(.25+len*.9),.25-i*.12,-.15-i*.03,.03,i%2?'#ffffff':'#f0ead8');
+        }
+        g.ball(s*.32,.12,-.12,.2,.08,.06,'#fffdf6');
+      },0,0,s*(.15+.25*flap));
+    }
+    g.beam(.16,.62,.05,.2,.5,.2,.025,'#f2d7b5');
+    node(g,.22,.5,.22,()=>{
+      g.beam(0,0,0,0,.08,.75,.028,blade);
+      g.beam(-.08,0,.02,.08,0,.02,.02,'#d6a640');
+      if(michael)for(let i=0;i<3;i++)g.ball(0,.08+.04*Math.sin(t*12+i),.25+i*.2,.04,.06,.06,'#ffb04a');
+    },-.4*swing,.9*swing,0);
+  });
+}
+const summonDrawings={fly:flySwarm,frog,serpent:staffSerpent,hail:hailCloud,host:heavenlyHost,archangel:archangelFigure};
 function familiar(g,a,t){
   const flap=Math.sin(t*8.4),lift=.77+.13*Math.sin(t*3.44);
   node(g,0,lift,0,()=>{

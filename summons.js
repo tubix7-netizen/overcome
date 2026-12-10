@@ -7,16 +7,24 @@
 // (출 7–9) give the creatures their shapes. Powers are tuned so a full host
 // of any kind deals about the same steady damage to a single foe.
 export const summonKinds=Object.freeze({
-  origin:Object.freeze({kind:'spirit',cost:3,name:'공격령',reference:'출 14:19',batch:2,cap:4,hostStep:1,power:.72,life:10,health:46,
-    ranged:true,reach:6.2,speed:5.75,cooldown:1.16,color:'#7ce8cf'}),
-  'soul-swarm':Object.freeze({kind:'fly',cost:2,name:'파리 떼',reference:'출 8:24',batch:3,cap:10,hostStep:3,power:.17,life:9,health:18,
-    reach:.95,speed:7.6,cooldown:.42,color:'#c9d27a'}),
-  'plague-field':Object.freeze({kind:'frog',cost:3,name:'개구리 떼',reference:'출 8:6',batch:2,cap:6,hostStep:2,power:.44,life:10,health:32,
+  // 천군 (왕하 6:17): the heavenly host fights in close with spear and
+  // shield; trained far enough it rides out as cavalry on horses of fire.
+  origin:Object.freeze({kind:'host',cost:5,name:'천군',upgraded:'천군 기마병',upgradeAt:3,reference:'왕하 6:17',batch:1,cap:2,hostStep:.5,power:1.55,life:14,health:118,
+    reach:1.45,speed:5.4,cooldown:.95,color:'#ffe39a'}),
+  // The weakest pair: flies sting from a distance, frogs leap in.
+  'soul-swarm':Object.freeze({kind:'fly',cost:2,name:'파리 떼',upgraded:'황충 떼',upgradeAt:4,reference:'출 8:24',batch:1,cap:5,hostStep:1,power:.42,life:9,health:22,
+    ranged:true,reach:4.6,speed:6.8,cooldown:.78,color:'#c9d27a'}),
+  'plague-field':Object.freeze({kind:'frog',cost:2,name:'개구리 떼',upgraded:'왕개구리',upgradeAt:4,reference:'출 8:6',batch:1,cap:5,hostStep:1,power:.5,life:10,health:34,
     reach:1.15,speed:4.8,cooldown:.82,slow:.3,color:'#8fdc7a'}),
-  'staff-serpent':Object.freeze({kind:'serpent',cost:5,name:'지팡이 뱀',reference:'출 7:10',batch:1,cap:2,hostStep:.5,power:1.8,life:14,health:84,
+  // Next in strength: the hail cloud keeps back and shells foes from afar.
+  'hail-cloud':Object.freeze({kind:'hail',cost:3,name:'우박 구름',upgraded:'불우박 구름',upgradeAt:4,reference:'출 9:23',batch:1,cap:3,hostStep:1,power:1.05,life:12,health:52,
+    ranged:true,reach:8,speed:4.2,cooldown:1.7,radius:1.35,color:'#cfe9ff'}),
+  'staff-serpent':Object.freeze({kind:'serpent',cost:4,name:'지팡이 뱀',upgraded:'삼키는 뱀',upgradeAt:4,reference:'출 7:10',batch:1,cap:2,hostStep:.5,power:1.25,life:14,health:84,
     reach:1.55,speed:5.3,cooldown:1.1,color:'#f0c46a'}),
-  'hail-cloud':Object.freeze({kind:'hail',cost:10,name:'우박 구름',reference:'출 9:23',batch:1,cap:1,hostStep:.25,power:3.6,life:12,health:64,
-    reach:7,speed:3.3,cooldown:1.6,radius:1.7,color:'#cfe9ff'})
+  // 천사장 (유 1:9 · 계 12:7): one archangel takes the whole base capacity.
+  // It cuts in close, throws spears of light from afar and has its own arts.
+  archangel:Object.freeze({kind:'archangel',cost:10,name:'천사장',upgraded:'천사장 미가엘',upgradeAt:4,reference:'계 12:7',batch:1,cap:1,hostStep:0,power:2.4,life:16,health:240,
+    ranged:true,reach:1.9,throwReach:7.5,speed:5.8,cooldown:1.0,color:'#fff1c2'})
 });
 export const summonOrder=Object.freeze(Object.keys(summonKinds));
 export const summonByKind=kind=>Object.values(summonKinds).find(entry=>entry.kind===kind)||summonKinds.origin;
@@ -30,7 +38,8 @@ const rankAt=(run,path)=>{
 export const summonHost=run=>rankAt(run,'summon:host');
 export const summonMight=run=>rankAt(run,'summon:might');
 // 역량 (capacity): every creature takes a share of the summoner's capacity.
-// A fly takes 2, a frog or spirit 3, a serpent 5 and the hail cloud 10.
+// A fly or frog takes 2, the hail cloud 3, a serpent 4, the heavenly host 5
+// and the archangel the whole base capacity of 10.
 // The base 10 grows with host training (+2 a step), the evolved wand (+2),
 // Aaron's budding rod (+2), the fruit of patience and a few relics, to 20.
 export const SUMMON_CAPACITY_BASE=10,SUMMON_CAPACITY_MAX=20;
@@ -60,7 +69,13 @@ export function summonLife(run,id){
 }
 export const summonMasteryCards=Object.freeze({
   host:{name:'소환 수련 · 무리',icon:'echo',behavior:'최대 소환 수',
-    description:'소환 역량이 2 늘어납니다(기본 10 · 최대 20). 역량은 파리 2, 공격령·개구리 3, 뱀 5, 우박 구름 10씩 차지합니다.'},
+    description:'소환 역량이 2 늘어납니다(기본 10 · 최대 20). 역량은 파리·개구리 2, 우박 구름 3, 뱀 4, 천군 5, 천사장 10씩 차지합니다.'},
   might:{name:'소환 수련 · 위력',icon:'burst',behavior:'소환수 위력',
     description:'모든 소환수의 위력이 22% 오르고 생명이 15% 늘어납니다.'}
 });
+
+// Each kind takes a new form once the summon mastery reaches its step.
+export function summonForm(id,rank){
+  const spec=summonFor(id);
+  return rank>=spec.upgradeAt?spec.upgraded:spec.name;
+}
