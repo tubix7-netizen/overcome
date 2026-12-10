@@ -19,8 +19,10 @@ export const summonKinds=Object.freeze({
   // Next in strength: the hail cloud keeps back and shells foes from afar.
   'hail-cloud':Object.freeze({kind:'hail',cost:3,name:'우박 구름',upgraded:'불우박 구름',upgradeAt:4,reference:'출 9:23',batch:1,cap:3,hostStep:1,power:1.05,life:12,health:52,
     ranged:true,reach:8,speed:4.2,cooldown:1.7,radius:1.35,color:'#cfe9ff'}),
-  'staff-serpent':Object.freeze({kind:'serpent',cost:4,name:'지팡이 뱀',upgraded:'삼키는 뱀',upgradeAt:4,reference:'출 7:10',batch:1,cap:2,hostStep:.5,power:1.25,life:14,health:84,
-    reach:1.55,speed:5.3,cooldown:1.1,color:'#f0c46a'}),
+  // 양 (요 10:27): the sheep never strikes. It stays at the pilgrim's side and
+  // its calm blesses everyone near it; trained fully it becomes the ram.
+  'flock-sheep':Object.freeze({kind:'sheep',cost:3,name:'양',upgraded:'숫양',upgradeAt:4,reference:'요 10:27',batch:1,cap:3,hostStep:1,power:0,life:14,health:70,
+    support:true,aura:3.6,reach:0,speed:5.6,cooldown:1,color:'#f6f1e2'}),
   // 천사장 (유 1:9 · 계 12:7): one archangel takes the whole base capacity.
   // It cuts in close, throws spears of light from afar and has its own arts.
   archangel:Object.freeze({kind:'archangel',cost:10,name:'천사장',upgraded:'천사장 미가엘',upgradeAt:4,reference:'계 12:7',batch:1,cap:1,hostStep:0,power:2.4,life:16,health:240,
@@ -38,7 +40,7 @@ const rankAt=(run,path)=>{
 export const summonHost=run=>rankAt(run,'summon:host');
 export const summonMight=run=>rankAt(run,'summon:might');
 // 역량 (capacity): every creature takes a share of the summoner's capacity.
-// A fly or frog takes 2, the hail cloud 3, a serpent 4, the heavenly host 5
+// A fly or frog takes 2, the hail cloud or a sheep 3, the heavenly host 5
 // and the archangel the whole base capacity of 10.
 // The base 10 grows with host training (+2 a step), the evolved wand (+2),
 // Aaron's budding rod (+2), the fruit of patience and a few relics, to 20.
@@ -69,7 +71,7 @@ export function summonLife(run,id){
 }
 export const summonMasteryCards=Object.freeze({
   host:{name:'소환 수련 · 무리',icon:'echo',behavior:'최대 소환 수',
-    description:'소환 역량이 2 늘어납니다(기본 10 · 최대 20). 역량은 파리·개구리 2, 우박 구름 3, 뱀 4, 천군 5, 천사장 10씩 차지합니다.'},
+    description:'소환 역량이 2 늘어납니다(기본 10 · 최대 20). 역량은 파리·개구리 2, 우박 구름·양 3, 천군 5, 천사장 10씩 차지합니다.'},
   might:{name:'소환 수련 · 위력',icon:'burst',behavior:'소환수 위력',
     description:'모든 소환수의 위력이 22% 오르고 생명이 15% 늘어납니다.'}
 });

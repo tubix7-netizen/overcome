@@ -797,7 +797,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const gate=projectile&&unique('stoneGate') ? .84 : 1;
     const scriptureGuard=projectile?1-scriptureRate(hero.scriptureProjectileDefense):1;
     const stride=bloom('goodness')&&time-lastDashAt<.6?.70:1;
-    const incoming=points*(1-clamp(hero.defense||0,0,.85))*ward*reed*gate*scriptureGuard*stride*(hero.incomingDamageMultiplier??1)*(promoted()?callingGuard:1);
+    const flock=flockNear(hero),wool=1-flock.count*(flock.ram?.1:.06);
+    const incoming=points*wool*(1-clamp(hero.defense||0,0,.85))*ward*reed*gate*scriptureGuard*stride*(hero.incomingDamageMultiplier??1)*(promoted()?callingGuard:1);
     const damage=Math.max(1,Math.round(incoming*(1-fieldDefense)));
     if(fieldDefense&&Math.round(incoming)>damage){
       flourish('utilityContact',hero,1.05,shelter.color,.35,{kind:shelter.kind,angle,mounted:hero.mounted});
@@ -1628,12 +1629,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const spec=summonFor(id),rank=summonRank(),upgraded=rank>=spec.upgradeAt;
     // Trained creatures take a new form: tougher bodies for the frog, the
     // serpent and the host (whose riders mount at rank 3).
-    const sturdy=(spec.kind==='frog'&&upgraded?1.4:1)*(spec.kind==='host'&&rank>=2?1.25:1)*(spec.kind==='host'&&upgraded?1.2:1)*(spec.kind==='serpent'&&upgraded?1.2:1);
+    const sturdy=(spec.kind==='frog'&&upgraded?1.4:1)*(spec.kind==='host'&&rank>=2?1.25:1)*(spec.kind==='host'&&upgraded?1.2:1)*(spec.kind==='sheep'&&upgraded?1.3:1);
     const maxHp=Math.round(summonHealth(hero,id)*sturdy);
     const creature={...p,role:'familiar',kind:spec.kind,summonId:id,ally:true,id:nextId++,angle:hero.angle,phase:Math.random(),
       move:0,hit:0,dash:0,attack:0,power:summonPower(hero,id)*(spec.kind==='frog'&&upgraded?1.4:1),haste:0,familiarArt:true,kitSlot:0,rank,upgraded,
       formName:summonForm(id,rank),
-      modelScale:({serpent:1.25,hail:1.1,fly:.7,host:1,archangel:1.35}[spec.kind]||1)*(upgraded?spec.kind==='archangel'?1.12:1.2:1),
+      modelScale:({sheep:.95,hail:1.1,fly:.7,host:1,archangel:1.35}[spec.kind]||1)*(upgraded?spec.kind==='archangel'?1.12:1.2:1),
       charge:0,windup:0,life:Infinity,maxLife:Infinity,ready,hp:clamp(Number.isFinite(hp)?hp:maxHp,1,maxHp),maxHp,hop:0,hurtAt:-9};
     allies.push(creature);
     return creature;
@@ -1752,8 +1753,22 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     cue('impact',full?.9:.7,hero,angle,'heavy');
     noteTechnique('초달'+(roused?' · 소환수 '+roused+' 고무':'')+(struck?' · 적 '+struck+' 약화':''),1.2);
   }
+  // 양의 축복: every sheep near a creature or the pilgrim blesses them, up
+  // to three; a ram (rank 4) blesses nearly twice as much.
+  function flockNear(p){
+    let count=0,ram=false;
+    for(const s of allies){
+      if(s.kind!=='sheep'||s.hp<=0||count>=3)continue;
+      if(dist(s,p)>sheepAura(s))continue;
+      count++;if(s.upgraded)ram=true;
+    }
+    return {count,ram};
+  }
+  const sheepAura=s=>summonFor(s.summonId).aura+((s.rank||0)>=1?1:0);
+  function flockPower(p){const f=flockNear(p);return 1+f.count*(f.ram?.32:.18)}
+  function flockHaste(p){const f=flockNear(p);return 1+f.count*(f.ram?.2:.12)}
   function creatureAmount(a,foe){
-    let amount=(7+(hero.attackBonus||0)*.25)*(hero.damageMultiplier||1)*(hero.evolved?1.35:1)*a.power*ridingDamage();
+    let amount=(7+(hero.attackBonus||0)*.25)*(hero.damageMultiplier||1)*(hero.evolved?1.35:1)*a.power*ridingDamage()*flockPower(a);
     if(a.whipUntil>time)amount*=a.whipPower||1.45;
     if(foe?.whipUntil>time)amount*=1.3;
     return amount;
@@ -1853,6 +1868,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       return;
     }
     if(spec.kind==='archangel'){stepArchangel(a,foe,dt,haste,spec,r,roused);return}
+    if(spec.kind==='sheep'){stepSheep(a,dt,spec,r,roused);return}
     if(spec.kind==='host'&&a.rush){
       // 기마 돌격: the fiery horse runs straight through the line.
       const step=Math.min(a.rush.left,dt*15);a.rush.left-=step;a.move=1;
@@ -1890,15 +1906,35 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const killed=creatureHit(a,foe,amount,{push:.3,slow:r>=2?.45:spec.slow,slowFor:1.6});
       if(r>=1)for(const e of enemies)if(e!==foe&&e.hp>0&&dist(e,foe)<1.1+(e.hurtRadius??.4))creatureHit(a,e,amount*.4,{push:.2});
       if(killed&&r>=3&&hero.hp<hero.maxHp)hero.hp=Math.min(hero.maxHp,hero.hp+1);
-    }else if(spec.kind==='serpent'){
-      creatureHit(a,foe,amount,{push:.55,style:'force',stun:r>=1?.6:0,poise:r>=3?16:8});
-      if(r>=2&&foe.hp>0)venoms.push({e:foe,dps:amount*.2,until:time+3,tick:time+1});
-      effect('impact',foe.x,foe.z,.8,.25,spec.color,{side:'hero'});
     }else if(spec.kind==='host'){
       // 창 찌르기, and from rank 2 a sweep of the spear around the soldier.
       creatureHit(a,foe,amount,{push:.35,style:'slash',stun:r>=1?.4:0,poise:10});
       if(r>=2)for(const e of enemies)if(e!==foe&&e.hp>0&&dist(e,a)<1.4+(e.hurtRadius??.4))creatureHit(a,e,amount*.5,{push:.3});
       effect('impact',foe.x,foe.z,.7,.22,a.upgraded?FIRE:spec.color,{side:'hero'});
+    }
+  }
+  // 양: it never attacks. It keeps close behind the pilgrim and blesses.
+  function stepSheep(a,dt,spec,r,roused){
+    const slot=allies.filter(o=>o.kind==='sheep').indexOf(a);
+    const behind=hero.angle+Math.PI+(slot-1)*.7;
+    const goal={x:hero.x+Math.sin(behind)*1.3,z:hero.z+Math.cos(behind)*1.3};
+    const d=dist(a,goal);
+    a.angle=d>.3?facing(a,goal):hero.angle;a.move=d>.35?.8:0;
+    if(a.move){const speed=spec.speed*(d>4?1.6:1)*roused;shift(a,Math.sin(a.angle)*dt*speed,Math.cos(a.angle)*dt*speed,.18);a.phase=(a.phase+dt*3)%1}
+    const aura=sheepAura(a),near=dist(a,hero)<=aura;
+    // The blessing breathes as a soft wool-white ring.
+    if((a.pulse=(a.pulse||0)-dt)<=0){a.pulse=1.6;ring(a,aura,a.upgraded?'#ffe39a':spec.color,.9,'hero')}
+    if(r>=2&&near&&(a.manaTick=(a.manaTick||0)+dt)>=2){a.manaTick=0;recoverMana(1)}
+    if(r>=3)for(const o of allies)if(o.summonId&&o!==a&&o.maxHp&&o.hp<o.maxHp&&dist(o,a)<=aura)o.hp=Math.min(o.maxHp,o.hp+o.maxHp*.02*dt);
+    if(a.upgraded&&locked&&time>=(a.bleatAt??(a.bleatAt=time+3))){
+      // 숫양의 울음: the ram's call rouses every creature near it.
+      a.bleatAt=time+8;a.attack=1;
+      for(const o of allies)if(o.role==='familiar'&&o!==a&&dist(o,a)<=aura+1){
+        o.whipUntil=Math.max(o.whipUntil||0,time+3);o.whipPower=Math.max(o.whipUntil>time&&o.whipPower||0,1.3);o.whipHaste=Math.max(o.whipHaste||0,.35);
+        ring(o,.8,'#ffe39a',.4,'hero');
+      }
+      effect('kit',a.x,a.z,aura*.6,.5,'#ffe39a',{kit:'roar',side:'hero',palette:'lantern'});
+      noteTechnique('숫양의 울음 · 곁의 소환수 고무',.9);
     }
   }
   // 천사장: the sword in close, spears of light from afar, and two arts of its own.
@@ -1954,7 +1990,6 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   function creatureExpired(a){
     const spec=summonFor(a.summonId),r=a.rank||0;
     if(spec.kind==='fly'&&r>=3)zone(a,1.4,creatureAmount(a)*2.2,.2,spec.color);
-    if(spec.kind==='serpent'&&r>=4){skillReady[0]=Math.max(time,skillReady[0]-3);ring(hero,1,spec.color,.4)}
     if(spec.kind==='hail'&&r>=4)zone(a,2.4,creatureAmount(a)*1.5*4,.3,spec.color);
     // 불병거: a fallen rider of the host sweeps the ground ahead with fire.
     if(spec.kind==='host'&&r>=4)for(let i=1;i<=3;i++)zone({x:a.x+Math.sin(a.angle)*i*1.2,z:a.z+Math.cos(a.angle)*i*1.2},1.1,creatureAmount(a)*2/3,.1+i*.08,FIRE,'fire');
@@ -2085,7 +2120,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         if(mend)a.hp=Math.min(a.maxHp,a.hp+a.maxHp*mend*dt);
       }
       if(a.kind&&a.kind!=='spirit'){
-        stepCreature(a,foe&&dist(foe,hero)<11?foe:null,dt,1+(a.haste||0)*.16);
+        stepCreature(a,foe&&dist(foe,hero)<11?foe:null,dt,(1+(a.haste||0)*.16)*(a.kind==='sheep'?1:flockHaste(a)));
         continue;
       }
       const target=foe||hero,d=dist(a,target);a.angle=facing(a,target);

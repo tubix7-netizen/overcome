@@ -129,10 +129,10 @@ const catalogue={
         description:'뒤편 하늘에 우박 구름을 띄웁니다(역량 3). 구름은 순례자 곁에 머물며 멀리 있는 적에게 표시를 그린 뒤 우박을 퍼붓습니다. 출 9:23',
         icon:'M7 14a4 4 0 1 1 1-8 5 5 0 0 1 9 2 3 3 0 0 1 0 6zM8 18l-1 2m5-2-1 2m5-2-1 2',
         ranks:['포격 범위가 0.4m 넓어집니다.','우박에 맞은 적이 냉각됩니다.','포격이 한 번에 두 곳에 떨어집니다.','불우박 구름이 됩니다. 불덩이 섞인 우박이 적을 태우고(출 9:24), 흩어질 때 큰 우박(150%)을 떨어뜨립니다.']}),
-      skill('staff-serpent',{name:'지팡이 뱀',style:'소환 · 근접 · 정예',art:'serpent-staff',cost:22,cooldown:4,
-        description:'지팡이를 던져 큰 뱀으로 바꿉니다(역량 4). 느리지만 강하게 물어 적을 밀쳐 냅니다. 출 7:10',
-        icon:'M6 20c4 0 4-4 8-4s4-4 0-4-4-4 0-4 4-2 4-4M17 4l2-1',
-        ranks:['뱀에게 물린 일반 적이 0.6초 동안 기절합니다.','물린 적이 독에 걸려 3초 동안 피해(60%)를 받습니다.','뱀이 보스에게 경직을 두 배로 쌓습니다.','삼키는 뱀이 됩니다. 몸이 커지고, 쓰러질 때 지팡이로 돌아와 공격 고유기 대기 시간이 3초 줄어듭니다.']}),
+      skill('flock-sheep',{name:'양',style:'소환 · 지원',art:'flock-sheep',cost:16,cooldown:3,
+        description:'순례자 곁을 따르는 양을 부릅니다(역량 3). 양은 싸우지 않지만, 곁(3.6m)에 있는 순례자는 받는 피해가 6% 줄고 소환수는 위력이 18%, 공격 속도가 12% 오릅니다. 양이 여럿이면 셋까지 함께 쌓입니다. 요 10:27',
+        icon:'M6 13a3 3 0 0 1 2-5 3 3 0 0 1 5-1 3 3 0 0 1 4 3 3 3 0 0 1-1 6H8a3 3 0 0 1-2-3zM17 12h3l1 2-2 1M9 16v4m5-4v4',
+        ranks:['양의 곁이 1m 더 넓어집니다.','곁에 있는 순례자가 2초마다 마나를 1 회복합니다.','곁에 있는 소환수가 1초마다 생명을 2% 회복합니다.','숫양이 됩니다(창 22:13). 축복이 두 배 가까이 강해지고, 8초마다 우렁차게 울어 곁의 소환수를 고무합니다.']}),
       skill('archangel',{name:'천사장',style:'소환 · 근접·원거리 · 최강',art:'archangel',cost:40,cooldown:12,
         description:'천사장을 부릅니다(역량 10). 가까운 적은 검으로 베고, 먼 적에게는 빛의 창을 던지며, 7초마다 적 셋 위에 심판의 빛을 내립니다. 계 12:7',
         icon:'M12 3v6m-3-3h6M5 10c2 0 4 2 7 2s5-2 7-2l-2 5c-2 1-3 2-5 2s-3-1-5-2zM9 17l3 4 3-4',
@@ -180,7 +180,7 @@ const legacyTechniques={
     {'feather-step':'origin','trail-mark':'hunter-mark'}],
   scales:[{verdict:'ball-lightning',confluence:'thunderfall','forked-verdict':'origin'},
     {grounding:'static-shield',condenser:'origin',repulse:'storm-step','weighing-field':'origin'}],
-  wand:[{'guardian-spirit':'origin','spirit-bloom':'plague-field','echo-seal':'soul-swarm'},
+  wand:[{'guardian-spirit':'origin','spirit-bloom':'plague-field','echo-seal':'soul-swarm','staff-serpent':'flock-sheep'},
     {attendant:'origin',relay:'spirit-burst','spirit-haste':'spirit-burst','spirit-lantern':'healing-lantern'}]
 };
 

@@ -1320,18 +1320,30 @@ function frog(g,a,t){
     }
   });
 }
-function staffSerpent(g,a,t){
-  const n=9,wave=t*5.2,coil=a.attack>0?.5:1;
-  let prev=null;
-  for(let i=0;i<n;i++){
-    const z=.42-i*.11*coil,x=.10*Math.sin(wave-i*.8)*(1+i*.08),y=.11+(i===0?.08+.12*(a.attack||0):0);
-    const r=i===0?.09:.075-i*.004;
-    g.ball(x,y,z,r,r*.85,r*1.1,i%2?'#a77b35':'#c99a46');
-    if(prev)g.beam(prev[0],prev[1],prev[2],x,y,z,r*.9,'#b88b3e');
-    prev=[x,y,z];
-  }
-  g.ball(-.04,.22,.47,.016,.016,.016,'#2a1a08');g.ball(.04,.22,.47,.016,.016,.016,'#2a1a08');
-  g.beam(0,.17,.5,0,.17,.6,.008,'#d6463c');
+// 양 (요 10:27): a woolly sheep that trots behind the pilgrim; the ram
+// (창 22:13) is larger, golden-fleeced and carries curled horns.
+function sheep(g,a,t){
+  const ram=a.upgraded,trot=a.move?Math.sin(t*10):0,bob=.025*Math.abs(trot)+(a.attack||0)*.05;
+  const wool=ram?'#f4e6bf':'#f4f1e8',shade=ram?'#e2cf9a':'#dedad0',face='#3a332e';
+  node(g,0,bob,0,()=>{
+    for(const [x,y,z,r] of [[0,.36,0,.2],[.1,.38,.12,.13],[-.1,.38,.12,.13],[.1,.38,-.12,.13],[-.1,.38,-.12,.13],[0,.47,0,.14],[0,.36,-.2,.12]])
+      g.ball(x,y,z,r,r*.9,r,(x+z)>0?wool:shade);
+    for(const [sx,sz] of [[-1,1],[1,1],[-1,-1],[1,-1]]){
+      const swing=trot*.12*sx*sz;
+      g.beam(sx*.09,.24,sz*.12,sx*.09,.02,sz*.12+swing,.025,face);
+    }
+    node(g,0,.44,.25,()=>{
+      g.ball(0,0,.03,.075,.085,.1,face);
+      g.ball(0,.05,-.01,.08,.05,.06,wool);
+      for(const s of [-1,1])g.ball(s*.08,.01,0,.05,.018,.03,face);
+      for(const s of [-1,1])g.ball(s*.035,.03,.1,.01,.012,.01,'#f6eed0');
+      if(ram)for(const s of [-1,1])for(let i=0;i<5;i++){
+        const k=i/4*Math.PI*1.3;
+        g.ball(s*(.07+.05*Math.sin(k)),.05+.06*Math.cos(k),-.02-.03*i,.028-.003*i,.028-.003*i,.028-.003*i,'#b58a4a');
+      }
+    },.15*Math.sin(t*2)*(a.move?0:1));
+    if(ram)g.ball(0,.6,0,.1,.02,.1,'#ffe39a');
+  });
 }
 function hailCloud(g,a,t){
   const lift=2.3+.12*Math.sin(t*1.8);
@@ -1416,7 +1428,7 @@ function archangelFigure(g,a,t){
     },-.4*swing,.9*swing,0);
   });
 }
-const summonDrawings={fly:flySwarm,frog,serpent:staffSerpent,hail:hailCloud,host:heavenlyHost,archangel:archangelFigure};
+const summonDrawings={fly:flySwarm,frog,sheep,hail:hailCloud,host:heavenlyHost,archangel:archangelFigure};
 function familiar(g,a,t){
   const flap=Math.sin(t*8.4),lift=.77+.13*Math.sin(t*3.44);
   node(g,0,lift,0,()=>{

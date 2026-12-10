@@ -885,7 +885,8 @@ export function createSkillKit(api){
     api.protect(.25);
   }
   function spiritBurst(A,r){
-    const spirits=allies.filter(a=>a.role==='familiar');
+    // The sheep never charges into a foe; only fighting creatures burst.
+    const spirits=allies.filter(a=>a.role==='familiar'&&a.kind!=='sheep');
     const radius=1.8+(r>=2?.5:0),base=A*.95*(r>=1?1.25:1);
     if(!spirits.length){
       api.summonCreatures(undefined,{single:true});
@@ -1034,7 +1035,7 @@ export function createSkillKit(api){
     },
     wand:{
       first:{origin:callKind('origin'),'soul-swarm':callKind('soul-swarm'),'plague-field':callKind('plague-field'),
-        'staff-serpent':callKind('staff-serpent'),'hail-cloud':callKind('hail-cloud'),archangel:callKind('archangel')},
+        'flock-sheep':callKind('flock-sheep'),'hail-cloud':callKind('hail-cloud'),archangel:callKind('archangel')},
       second:{origin:cloudPillar,'spirit-burst':spiritBurst,'healing-lantern':lantern}
     }
   };

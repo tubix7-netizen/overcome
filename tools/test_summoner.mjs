@@ -3,11 +3,11 @@ import {test} from 'node:test';
 import {createFight} from '../fight.js';
 import {summonCapacity,summonCost,summonKinds} from '../summons.js';
 import {weaponDeck,applyTrainingCard} from '../arts.js';
-import {techniqueChoices} from '../techniques.js';
+import {techniqueChoices,migrateLegacyTechniques} from '../techniques.js';
 
 const arena={canWalk:()=>true};
 const tick=(fight,frames)=>{for(let i=0;i<frames;i++)fight.update(1/60)};
-const all=['soul-swarm','plague-field','staff-serpent','hail-cloud','archangel'];
+const all=['soul-swarm','plague-field','flock-sheep','hail-cloud','archangel'];
 
 function room(extra={}){
   const hero={x:0,z:0,weapon:'wand',hp:900,maxHp:900,mana:999,maxMana:999,artUnlocks:{first:true,second:true},learnedTechniques:all,...extra};
@@ -47,7 +47,7 @@ test('a tap switches kind, a hold summons the chosen kind', ()=>{
 test('creatures share the summoner capacity: weak ones take little, strong ones much', ()=>{
   assert.equal(summonCapacity({}),10);
   assert.deepEqual(Object.fromEntries(Object.entries(summonKinds).map(([id])=>[id,summonCost(id)])),
-    {origin:5,'soul-swarm':2,'plague-field':2,'hail-cloud':3,'staff-serpent':4,archangel:10});
+    {origin:5,'soul-swarm':2,'plague-field':2,'hail-cloud':3,'flock-sheep':3,archangel:10});
   const {hero,fight}=room();
   for(let i=0;i<4;i++){hold(fight,hero);tick(fight,320)}
   assert.equal(creatures(fight,'host').length,2,'two soldiers of the host fill a capacity of 10');
@@ -74,6 +74,7 @@ test('summon mastery is a choice between host and might', ()=>{
 
 test('creatures fight and the charged whip rouses them and humbles foes', ()=>{
   for(const id of Object.keys(summonKinds)){
+    if(summonKinds[id].support)continue;
     const {hero,fight,foes}=room({techniques:{first:id}});
     hold(fight,hero);
     const before=foes[0].hp;
@@ -89,20 +90,20 @@ test('creatures fight and the charged whip rouses them and humbles foes', ()=>{
 });
 
 test('creatures have health, stay without a timer, and follow into the next room', ()=>{
-  const {hero,fight,foes}=room({techniques:{first:'staff-serpent'}});
+  const {hero,fight,foes}=room({techniques:{first:'hail-cloud'}});
   hold(fight,hero);
-  const [serpent]=creatures(fight,'serpent');
+  const [serpent]=creatures(fight,'hail');
   assert(serpent.maxHp>1&&serpent.hp===serpent.maxHp,'a creature has real health');
   foes.forEach(foe=>Object.assign(foe,{x:40,z:40}));
   tick(fight,60*40);
-  assert.equal(creatures(fight,'serpent').length,1,'no life timer');
+  assert.equal(creatures(fight,'hail').length,1,'no life timer');
   const host=fight.summonHost();
-  assert.deepEqual(host.map(entry=>entry.id),['staff-serpent']);
+  assert.deepEqual(host.map(entry=>entry.id),['hail-cloud']);
   host[0].hp=7;
   const next={x:0,z:0,weapon:'wand',hp:900,maxHp:900,mana:99,artUnlocks:{first:true,second:true},summonHost:host};
   const after=createFight({hero:next,room:arena,kind:'safe'});
   after.update(1/60);
-  const [carried]=after.actors.filter(a=>a.ally&&a.kind==='serpent');
+  const [carried]=after.actors.filter(a=>a.ally&&a.kind==='hail');
   assert(carried,'the host walks in');
   assert(carried.hp>=7&&carried.hp<carried.maxHp,'wounds carry over');
 });
@@ -172,4 +173,33 @@ test('the archangel takes the whole base capacity and uses its arts', ()=>{
   const before=foes.reduce((sum,f)=>sum+f.hp,0);
   tick(fight,60*5);
   assert(foes.reduce((sum,f)=>sum+f.hp,0)<before-40,'sword, spear and judgment wound the foes');
+});
+
+test('the sheep never attacks but blesses the pilgrim and the host', ()=>{
+  const {hero,fight,foes}=room({techniques:{first:'flock-sheep'}});
+  hold(fight,hero);
+  const [lamb]=creatures(fight,'sheep');
+  assert(lamb,'a sheep comes');
+  const before=foes.reduce((sum,f)=>sum+f.hp,0);
+  tick(fight,60*4);
+  assert.equal(foes.reduce((sum,f)=>sum+f.hp,0),before,'the sheep does not strike');
+  assert(Math.hypot(lamb.x-hero.x,lamb.z-hero.z)<2.5,'it stays at the pilgrim side');
+  // A frog beside the sheep hits harder than one alone.
+  const bite=withSheep=>{
+    const {hero,fight,foes}=room({techniques:{first:'plague-field'},learnedTechniques:['plague-field','flock-sheep']});
+    foes.forEach((foe,i)=>Object.assign(foe,{x:1+i*.3,z:1}));
+    if(withSheep){hero.techniques={first:'flock-sheep'};hold(fight,hero);tick(fight,200);hero.techniques={first:'plague-field'}}
+    hold(fight,hero);
+    const start=foes.reduce((sum,f)=>sum+f.hp,0);
+    tick(fight,60*4);
+    return start-foes.reduce((sum,f)=>sum+f.hp,0);
+  };
+  assert(bite(true)>bite(false)*1.08,'the flock blesses the frogs');
+});
+
+test('an old save with the staff serpent gets the sheep instead', ()=>{
+  const run={weapon:'wand',learnedTechniques:['staff-serpent'],techniques:{first:'staff-serpent'}};
+  migrateLegacyTechniques(run);
+  assert(run.learnedTechniques.includes('flock-sheep'));
+  assert.equal(run.techniques.first,'flock-sheep');
 });
