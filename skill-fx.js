@@ -250,6 +250,34 @@ function begin(f) {
       motes(x, .3, z, 6 + r*3, {color:pal[4], to:pal[2], radius:[0, r*.6], rise:[1, 2.6], size:[.12, .22], life:[.35, .6], sprite:'petal'});
       break;
     case 'meteor': break;
+    // Skill and charge mastery: every training rank adds a visible layer.
+    // 1 a rune ring, 2 a rising spiral, 3 a turning sigil and halo,
+    // 4 a crowned pillar of light with white feathers.
+    case 'mastery': {
+      const rank = f.rank || 1, k = .8 + rank*.15;
+      ringWave(x, z, r*.25, r*(1.3 + rank*.25), pal[2], .32 + rank*.05, k, 'ring');
+      motes(x, .2, z, 4 + rank*3, {color:pal[4], to:pal[2], radius:[r*.3, r*.9], rise:[1, 2 + rank*.6], size:[.1, .2], life:[.35, .7], sprite:'spark4'});
+      if (rank >= 2) for (let i = 0; i < (8 + rank*3)*budget; i++) {
+        const a = i/(8 + rank*3)*TAU, speed = rand(1.2, 2.4);
+        spawn({x:x+Math.sin(a)*r*.6, y:.3, z:z+Math.cos(a)*r*.6, vx:Math.sin(a)*speed*.4, vy:rand(2.5, 4.5), vz:Math.cos(a)*speed*.4,
+          life:rand(.4, .7), size:rand(.1, .18), end:.03, sprite:'spark4', color:pal[4], to:pal[2], k:1.3, drag:1.4,
+          swirl:{x, z, w:i%2 ? 6 : -6}, spin:rand(-6, 6)});
+      }
+      if (rank >= 3) {
+        spawn({x, y:.15, z, size:r*1.6, end:r*2.2, sprite:'hex', mode:'d', color:pal[3], k:.85, life:.6, fadeIn:.02, fade:1.2, rot:Math.random()*TAU, spin:2.5});
+        spawn({x, y:1.1, z, size:r*.8, end:r*1.8, sprite:'halo', color:pal[4], to:pal[2], k:1, life:.42, fadeIn:.01, fade:1.5});
+      }
+      if (rank >= 4) {
+        pillarOfLight(x, z, 7, .8, pal, 1.2, .5);
+        flare(x, 1.2, z, 2.4, PAL.white, {sprite:'spark8', life:.24, k:1.5, spin:2});
+        for (let i = 0; i < 10*budget; i++) {
+          const a = Math.random()*TAU, speed = rand(2, 4);
+          spawn({x, y:rand(.8, 1.6), z, vx:Math.sin(a)*speed, vy:rand(1.5, 3.5), vz:Math.cos(a)*speed, life:rand(.6, 1), size:rand(.2, .32), end:.1,
+            sprite:'feather', color:'#ffffff', to:pal[2], k:1, gravity:-1.2, drag:1.6, spin:rand(-6, 6), fadeIn:.03, fade:1});
+        }
+      }
+      break;
+    }
     case 'fusion': {
       const other = named[f.second] || family(f.second);
       flare(x, 1, z, 1.6, pal, {sprite:'spark8', life:.22, k:1.4});

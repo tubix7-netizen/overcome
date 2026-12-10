@@ -39,6 +39,26 @@ export function createSkillKit(api){
     return api.effect('kit',x,z,radius,duration,tint,{kit:kind,side:'hero',...options});
   }
   function spawn(entity){entities.push(entity);return entity}
+  // Every mastery rank shows on the cast itself: a rune ring at rank 1, a
+  // rising spiral at 2, a turning sigil at 3 and a crowned pillar at 4. From
+  // rank 2 an attack skill also leaves an echo where it lands, which grows
+  // from a ring into a two-colored burst and finally a falling bolt.
+  const echoPower=[0,0,.10,.16,.24];
+  function masteryMark(slot,r,amount){
+    if(r<1)return;
+    const tint=color(hero.weapon);
+    burst('mastery',hero.x,hero.z,.9+.12*r,.55+.08*r,tint,{rank:r});
+    if(slot!==0||r<2||hero.weapon==='wand')return;
+    const foe=api.nearestFoe(null,7.5);
+    const at=foe?{x:foe.x,z:foe.z}:ahead(hero,hero.angle,3.2);
+    const radius=1.15+.25*(r-2),power=amount*echoPower[Math.min(4,r)],group=new Set();
+    spawn({at:now()+.3,step(){
+      if(now()<this.at)return true;
+      burst(r>=4?'thunder':r>=3?'fusion':'nova',at.x,at.z,radius,.45,tint,{small:true,second:WHITE});
+      area(at,radius,power,{group,id:'mastery-echo',slot:0,tint,impact:r>=4?'shock':'slash',push:.2});
+      return false;
+    }});
+  }
 
   // Damage ------------------------------------------------------------------
   function hit(e,amount,angle,push,{id,slot,tint,element=null,impact,poise=0,stun=0,tick=false,heavy=false,chargeLevel,charged=false}={}){
@@ -992,7 +1012,9 @@ export function createSkillKit(api){
       const run=group?.[technique?.id||'origin']||group?.origin;
       if(!run)return false;
       const r=rankOf(slot),from={x:hero.x,z:hero.z},motion=buff.motion;
-      run(amount*skillBalance(hero.weapon,slot,technique?.id||'origin'),r,evolved);
+      const scaled=amount*skillBalance(hero.weapon,slot,technique?.id||'origin');
+      run(scaled,r,evolved);
+      masteryMark(slot,r,scaled);
       if(trainingRank(hero,'surge'))buff.surgeUntil=now()+3;
       augment.onCast(slot,amount,from);
       if(slot===1){

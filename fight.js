@@ -16,7 +16,7 @@ import {techniqueTrainingEffects} from './technique-training.js';
 import {selectedTechniqueForm,techniqueFormRefinementRank} from './technique-forms.js';
 import {utilityMechanicRank} from './utility-mechanics.js';
 import {createSkillKit} from './skill-kit.js';
-import {summonFor,summonCap,summonPower,summonHealth,summonOrder} from './summons.js';
+import {summonFor,summonCap,summonCapacity,summonCost,summonLoad,summonPower,summonHealth,summonOrder} from './summons.js';
 import {heldInSlot} from './augments.js';
 import {mountCooldown} from './combat-builds.js';
 
@@ -56,8 +56,8 @@ const leaders = new Set(Object.keys(names).filter(role => role !== 'warden'));
 const bossRooms = {
   ephesus:[['nicolas','seer']], pergamum:[['balak','balaam']], smyrna:[['congregation','shade','shade']],
   thyatira:[['jezebel','seer']], sardis:[['warden','seer']],
-  philadelphia:[['seer','seer'],['shade','warden'],['warden','seer','seer']],
-  laodicea:[['shade','shade','seer'],['warden','seer'],['warden','shade','seer']],
+  philadelphia:[['warden','seer']],
+  laodicea:[['warden','shade']],
   inner:[['old_self']], babylon:[['harlot'],Array(5).fill('ten_kings'),Array(5).fill('ten_kings'),['eighth_king']],
   spirit:[Array(4).fill('fallen_angel'),['dragon'],['serpent']]
 };
@@ -970,6 +970,21 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const weight=clamp((heavy?.62:.35)+level*.15+(dashAttack?.17:0)+(!level&&combo>2?.11:0),0,1);
     const finisher=Boolean(finisherDuration)||imbueFinale;
     cue(level>=2&&!bow&&!mage&&!summoner?'slash':'swing',weight,hero,angle,finisher?'finisher':mage||summoner?'cast':undefined);
+    // 공명 마무리: the last blow of a string ripples ahead, and the ripple
+    // changes shape with each rank.
+    const resonance=Math.min(3,trainingRank(hero,'resonance'));
+    if(resonance&&!level&&combo===(mage?4:3)){
+      const at={x:hero.x+Math.sin(angle)*1.5,z:hero.z+Math.cos(angle)*1.5},radius=1.3+.25*resonance;
+      const tint=resonance>=3?'#d9c2ff':'#fff3d2';
+      zone(at,radius,amount*[0,.30,.45,.65][resonance],.12,tint,resonance>=3?'shock':null);
+      effect('kit',at.x,at.z,radius,.45,tint,{kit:resonance>=3?'thunder':resonance>=2?'fusion':'nova',side:'hero',small:true,second:'#ffdc8f'});
+    }
+    // 깊은 호흡 shows on every charged release: each rank adds a layer, and a
+    // full charge reaches one layer further.
+    const breath=Math.min(3,trainingRank(hero,'focus'));
+    if(level>=2&&breath)effect('kit',hero.x+Math.sin(angle)*1.1,hero.z+Math.cos(angle)*1.1,.75+.15*breath,.5+.06*breath,
+      {sword:'#ffdc8f',greatsword:'#ff9e60',bow:'#9ce8e5',scales:'#bc9cff',wand:'#a5f4c8'}[hero.weapon]||'#ffdc8f',
+      {kit:'mastery',side:'hero',rank:Math.min(4,breath+(level===3?1:0))});
     if(mage&&level>=2){
       // The scales' charged release is a falling weight, not another bolt volley.
       kit.chargeFinisher('scales',level,angle,amount,foe);
@@ -1594,17 +1609,25 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     allies.push(creature);
     return creature;
   }
-  function summonCreatures(id=selectedTechnique(hero,0)?.id||'origin',{at}={}){
-    const spec=summonFor(id),cap=summonCap(hero,id);
+  const capacityUsed=()=>summonLoad(allies);
+  const capacityNote=()=>'역량 '+capacityUsed()+'/'+summonCapacity(hero);
+  // Room for one more of this kind, or a creature of it to mend instead.
+  function summonFits(id){
+    const spec=summonFor(id);
+    return capacityUsed()+spec.cost<=summonCapacity(hero)||allies.some(a=>a.summonId&&a.kind===spec.kind);
+  }
+  function summonCreatures(id=selectedTechnique(hero,0)?.id||'origin',{at,quiet=false}={}){
+    const spec=summonFor(id);
     const origin=at||hero;
     const same=allies.filter(a=>a.kind===spec.kind&&a.summonId);
-    if(same.length>=cap){
+    if(capacityUsed()+spec.cost>summonCapacity(hero)){
+      if(quiet||!same.length){if(!quiet)noteTechnique(spec.name+' · 역량 부족 · '+capacityNote(),1.2);return origin}
       // A full host is mended instead: the call restores the weakest creature.
       const weakest=same.reduce((low,a)=>a.hp/a.maxHp<low.hp/low.maxHp?a:low,same[0]);
       weakest.hp=Math.min(weakest.maxHp,weakest.hp+weakest.maxHp*.5);
       ring(weakest,.9,spec.color,.4,'hero');
       flourish('summonSeal',weakest,1.1,spec.color,.45,{art:'wand',spiritCount:1,technique:id});
-      noteTechnique(spec.name+' '+same.length+'/'+cap+' · 가장 약한 소환수 회복',1.1);
+      noteTechnique(spec.name+' · '+capacityNote()+' · 가장 약한 소환수 회복',1.1);
       return origin;
     }
     const angle=(summonCount++*.81+1.4)*Math.PI,spread=spec.kind==='hail'?0:.95;
@@ -1612,7 +1635,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(!walkable(p.x,p.z,.2)||!freeLine(origin,p,.20,true))Object.assign(p,{x:origin.x,z:origin.z});
     makeCreature(id,p);
     flourish('summonSeal',origin,1.3+(spec.power>2?.6:0),spec.color,.58,{art:'wand',spiritCount:1,technique:id});
-    noteTechnique(spec.name+' '+(same.length+1)+'/'+cap,1.1);
+    noteTechnique(spec.name+' '+(same.length+1)+' · '+capacityNote(),1.1);
     return origin;
   }
   // Creatures caught in a foe's attack lose health; at zero they fall.
@@ -1655,8 +1678,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     summonReady[current]=skillReady[0];
     skillReady[0]=Math.max(time,summonReady[next]||0);
     hero.techniques={...hero.techniques,first:next};
-    const spec=summonFor(next),total=allies.filter(a=>a.kind===spec.kind).length;
-    noteTechnique('소환 준비 · '+spec.name+' '+total+'/'+summonCap(hero,next),1.3);
+    const spec=summonFor(next);
+    noteTechnique('소환 준비 · '+spec.name+' (역량 '+spec.cost+') · '+capacityNote(),1.3);
     ring(hero,1.1,spec.color,.35);
     cue('swing',.3,hero,hero.angle);
     return next;
@@ -1710,6 +1733,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(dead||(index!==0&&index!==1)||!canUseArt(index)||skillReady[index]-time>.30||
       (hero.skillPose===index+1&&attackMotion?.resolve)||inputBuffer.some(action=>action.skill===index))return false;
     if(!hero.mounted&&!kit.canCast(index,selectedTechnique(hero,index)))return false;
+    if(index===0&&hero.weapon==='wand'&&!hero.mounted){
+      const id=selectedTechnique(hero,0)?.id||'origin';
+      if(!summonFits(id)){noteTechnique(summonFor(id).name+' · 역량 부족 · '+capacityNote(),1.2);return false}
+    }
     if(availableMana()<skillCost(hero,index))return false;
     return requestAction({skill:index});
   }
@@ -1770,7 +1797,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const amount=creatureAmount(a,foe);
     if(spec.kind==='fly'){
       const killed=creatureHit(a,foe,amount,{push:.04,slow:r>=2?.15:0,slowFor:2});
-      if(killed&&r>=4&&allies.filter(x=>x.kind==='fly').length<summonCap(hero,a.summonId))summonCreatures(a.summonId,{at:foe,single:true});
+      if(killed&&r>=4)summonCreatures(a.summonId,{at:foe,quiet:true});
     }else if(spec.kind==='frog'){
       a.hop=1;
       const killed=creatureHit(a,foe,amount,{push:.3,slow:r>=2?.45:spec.slow,slowFor:1.6});
@@ -3673,9 +3700,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const endurance=!boss||role==='false_sin' ? 1 : formation||role==='balak'||role==='balaam' ? 1.46 : bossRules.endurance;
     const lateFight=kind==='boss'&&boss&&!formation&&role!=='false_sin';
     const lateEndurance=lateFight?1+bossRules.lateEndurance*clamp(rank-2,0,5):1;
-    // Sardis meets its watchman alone from the first moment, so he carries a
-    // full court boss's health instead of a closing-wave captain's.
-    const sardisLord=boss&&role==='warden'&&kind==='boss'&&area==='sardis';
+    // Sardis, Philadelphia and Laodicea meet their watchman from the first
+    // moment, so he carries a full court boss's health and size instead of a
+    // closing-wave captain's.
+    const sardisLord=boss&&role==='warden'&&kind==='boss'&&['sardis','philadelphia','laodicea'].includes(area);
     const baseHp=boss&&role==='warden'?(sardisLord?1420:bossWardenHp):base;
     const maxHp=Math.round(baseHp*(1+.115*rank)*challenge*endurance*lateEndurance*(hero.vows?.endurance?1.20:1)*(1+.25*(hero.tribulation||0)));
     const body={id:nextId++,role,x:p.x,z:p.z,bornAt:time,angle:facing(p,hero),move:0,phase:Math.random(),attack:0,
@@ -4943,7 +4971,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   // Creatures called earlier in the pilgrimage walk in beside the pilgrim.
   if(hero.weapon==='wand'&&!training&&Array.isArray(hero.summonHost)){
     for(const [n,saved] of hero.summonHost.slice(0,24).entries()){
-      if(!summonOrder.includes(saved?.id))continue;
+      if(!summonOrder.includes(saved?.id)||capacityUsed()+summonCost(saved.id)>summonCapacity(hero))continue;
       const angle=n*2.4+.6,p={x:hero.x+Math.sin(angle)*1.1,z:hero.z+Math.cos(angle)*1.1};
       if(!walkable(p.x,p.z,.2))Object.assign(p,{x:hero.x,z:hero.z});
       makeCreature(saved.id,p,{hp:Number(saved.hp),ready:.4+n*.05});
@@ -4990,6 +5018,14 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const wing=eagleWing();
       if(wing&&chargeStart!==null)wing.eagleDash={x:hero.x,z:hero.z,dx:0,dz:0,started:time};
       if(item('dove'))frost(hero,2.1,1,{trail:'frostDash'});
+      const wake=Math.min(3,trainingRank(hero,'wake'));
+      if(wake){
+        // 발자취: the spot the hero dashes from bursts a moment later.
+        const left={x:hero.x,z:hero.z},radius=1.2+.3*wake,tint=wake>=2?'#ff9e60':'#fff3d2';
+        const power=(16+(+hero.attackBonus||0))*(hero.damageMultiplier||1)*[0,.8,1.1,1.6][wake];
+        zone(left,radius,power,.42,tint,wake>=2?'fire':null);
+        later(.42,()=>effect('kit',left.x,left.z,radius,.5,tint,{kit:wake>=3?'slam':wake>=2?'flameRing':'nova',side:'hero',palette:wake>=2?'fire':undefined}));
+      }
 
       attackMotion=null;inputBuffer.length=0;hero.attack=0;hero.attackStage=null;hero.skillPose=0;hero.attackFinisher=false;
       dashAngle=Math.hypot(dx,dz)>.035?Math.atan2(dx,dz):hero.angle;
@@ -5036,6 +5072,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     get summonHoldProgress(){return summonHold&&!summonHold.fired?clamp((time-summonHold.start)/summonHoldSeconds,0,1):0},
     useSkill:index=>trySkill(index),
     get elapsed(){return time},
+    get summonCapacity(){return {used:capacityUsed(),max:summonCapacity(hero)}},
     summonHost(){return allies.filter(a=>a.summonId&&a.hp>0).map(a=>({id:a.summonId,hp:Math.round(a.hp)}))},
     get actors(){return [hero,...enemies,...fallen.filter(e=>e.hp<=0&&!enemies.includes(e)),...allies,...(antipas?[antipas]:[]),...(rescue?.actors||[])]},
     get fx(){

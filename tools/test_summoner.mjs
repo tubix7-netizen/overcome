@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createFight} from '../fight.js';
-import {summonCap,summonKinds} from '../summons.js';
+import {summonCapacity,summonCost,summonKinds} from '../summons.js';
 import {weaponDeck,applyTrainingCard} from '../arts.js';
 import {techniqueChoices} from '../techniques.js';
 
@@ -44,13 +44,20 @@ test('a tap switches kind, a hold summons the chosen kind', ()=>{
   assert.equal(creatures(fight,'fly').length,1,'other kinds stay');
 });
 
-test('weak kinds crowd, strong kinds are few, and host mastery raises caps', ()=>{
+test('creatures share the summoner capacity: weak ones take little, strong ones much', ()=>{
+  assert.equal(summonCapacity({}),10);
+  assert.deepEqual(Object.keys(summonKinds).map(summonCost),[3,2,3,5,10]);
   const {hero,fight}=room({techniques:{first:'staff-serpent'}});
   for(let i=0;i<4;i++){hold(fight,hero);tick(fight,320)}
-  assert.equal(creatures(fight,'serpent').length,summonCap(hero,'staff-serpent'));
-  assert.equal(summonCap({},'soul-swarm'),10);
-  assert.equal(summonCap({},'hail-cloud'),1);
-  assert(summonCap({artTraining:{'summon:host':4}},'soul-swarm')>summonCap({},'soul-swarm'));
+  assert.equal(creatures(fight,'serpent').length,2,'two serpents fill a capacity of 10');
+  assert.deepEqual(fight.summonCapacity,{used:10,max:10});
+  assert(fight.summonPress());tick(fight,4);fight.summonRelease();
+  hero.mana=999;assert(fight.summonPress());tick(fight,24);fight.summonRelease();tick(fight,40);
+  assert.equal(fight.actors.filter(a=>a.ally&&a.summonId).length,2,'a different kind finds no room in a full host');
+  assert.deepEqual(fight.summonCapacity,{used:10,max:10});
+  // Training, the evolved wand and relics raise capacity, never past 20.
+  assert.equal(summonCapacity({artTraining:{'summon:host':2}}),14);
+  assert.equal(summonCapacity({artTraining:{'summon:host':4},evolved:true,items:['almond','staff'],fruit:{patience:3}}),20);
 });
 
 test('summon mastery is a choice between host and might', ()=>{

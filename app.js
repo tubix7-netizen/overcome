@@ -29,7 +29,7 @@ import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreSc
 import {arts,artNames,artName,artEffect,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
 import {heldInSlot} from './augments.js';
 import {equipTechnique,selectedTechnique} from './techniques.js';
-import {summonFor,summonCap} from './summons.js';
+import {summonFor} from './summons.js';
 import {chooseStarterUtility,starterUtilityChoices} from './starter-utility.js';
 import {equipTechniqueForm,selectedTechniqueForm} from './technique-forms.js';
 import {buildCardHint,recommendedBuild} from './build-guide.js';
@@ -2440,7 +2440,8 @@ function updateHUD(){
     b.dataset.firstUse=String(i===0&&tryArt);
     const summoner=i===0&&unlocked&&!mounted&&hero.weapon==='wand';
     const kind=summoner?summonFor(selectedTechnique(equipped,0)?.id):null;
-    b.dataset.summonKind=kind?kind.name+' '+(sim?.actors||[]).filter(a=>a.ally&&a.kind===kind.kind).length+'/'+summonCap(equipped,selectedTechnique(equipped,0)?.id):'';
+    const capacity=summoner?sim?.summonCapacity:null;
+    b.dataset.summonKind=kind?kind.name+' '+kind.cost+' · 역량 '+(capacity?capacity.used+'/'+capacity.max:''):'';
     b.style.setProperty('--summon-hold',String(summoner?sim?.summonHoldProgress||0:0));
     b.dataset.skillHint=unlocked?(i===0&&tryArt?(summoner?'탭 전환 · 꾹 소환':'U / 터치'):''):lockedHint;
     b.setAttribute('aria-label',role+' '+skillLabel+(unlocked?' · 마나 '+cost+' · '+status:' 봉인 중 · '+unlockCondition));

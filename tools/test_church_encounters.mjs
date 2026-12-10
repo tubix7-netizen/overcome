@@ -125,7 +125,9 @@ for(const difficulty of ['normal','hard','truth']){
     expected.push('sin');
     const sin=bosses.get('sin');
     assert(sin.maxHp>weak.maxHp*4&&sin.damage>weak.damage*2);
-    assert.deepEqual(sin.rotation,['circle','rain','rush']);
+    // The collapse joins the rotation once the source of sin reaches its second stage.
+    assert.deepEqual(sin.rotation.slice(0,3),['circle','rain','rush']);
+    assert(sin.rotation.slice(3).every(key=>key==='collapse'));
   }
   assert.deepEqual([...bosses.keys()],expected);
   assert.deepEqual(stages,expected.slice(1),'later stages announce their actual boss in sequence');

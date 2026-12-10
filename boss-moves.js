@@ -56,7 +56,8 @@ const scores={
   balak:{rush:move(4.8,1.55,charge(4.8,.82,1.05),
     hint({...cut(2.75,.78,1.18),retarget:true},'발락이 착지한 자리에서 다시 겨눕니다 · 옆으로 피하세요')),
     swing:move(3,1.55,cut(3,1.45,.92),cut(3,.90,.83,pi)),
-    leap:{...move(8,1.6,leap(2.2,1.2,'발락이 뛰어올라 내려찍습니다 · 자리를 비우세요'),cut(3.2,pi,.95)),stage:2}},
+    leap:{...move(8,1.6,leap(2.2,1.2,'발락이 뛰어올라 내려찍습니다 · 자리를 비우세요'),cut(3.2,pi,.95)),stage:2},
+    tribute:move(8,1.6,hint(marks(1.3,crown,1.1),'왕의 조공이 둘레에 쏟아집니다 · 원 사이로'),charge(4.8,.8,.95))},
   balaam:{bolt:move(8,1.38,thrust),
     rain:move(8,1.60,marks(1.25,[[0,0],[0,2.7],[0,5.4]],1.18),
       hint(marks(1.25,sides,1.05),'제단의 양옆이 터집니다 · 가운데로 돌아가세요')),
@@ -88,12 +89,14 @@ const scores={
     summon:move(7,1.85,seal),circle:move(6,1.5,volley(spokes,1.1)),
     beam:{...move(8,1.6,beams(cardinal,7,.6,1.15,{at:'mark',tell:'잔의 빛이 십자로 뻗습니다 · 대각선으로'}),
       beams(cardinal,7,.6,1.0,{at:'mark',turn:pi/4,tell:'비스듬히 다시 뻗습니다 · 지나간 줄로'})),stage:2}},
-  ten_kings:{swing:move(2.55,1.3,cut(2.55,.87,1)),rush:move(3.6,1.4,charge(3.6,.62,1.12))},
+  ten_kings:{swing:move(2.55,1.3,cut(2.55,.87,1)),rush:move(3.6,1.4,charge(3.6,.62,1.12)),
+    crown:{...move(8,1.6,leap(1.8,1.2,'뿔 달린 왕이 뛰어듭니다 · 자리를 비우세요')),stage:2}},
   eighth_king:{rush:move(5,1.9,hint(charge(5,.94,1.18),'왕이 같은 길로 되돌아옵니다 · 옆으로 피하세요'),charge(5,.94,.95,pi)),
     rain:move(8,1.55,marks(1.4,[[0,0],[0,3],[-3,0],[3,0]],1.2)),
     circle:move(4.3,1.55,ripple(.85,5.25,.76,1.22,.92,{tell:'왕관의 파문이 퍼집니다 · 파문을 가로지르세요'})),
     flank:{...move(4,1.5,blink(cut(3,1.3,1.05),'side','왕이 옆에서 나타납니다 · 반대쪽으로'),charge(5,.9,.95)),stage:2}},
-  fallen_angel:{bolt:move(7,1.32,volley(fork,1.05)),circle:move(6,1.4,volley([0,pi/2,pi,3*pi/2],1.08))},
+  fallen_angel:{bolt:move(7,1.32,volley(fork,1.05)),circle:move(6,1.4,volley([0,pi/2,pi,3*pi/2],1.08)),
+    trumpet:{...move(8,1.5,beams([0],7,.55,1.15,{tell:'나팔 소리가 곧게 뻗습니다 · 옆으로'})),stage:2}},
   dragon:{fan:move(6,1.85,hint(cut(6,.51,1.25,-.68),'세 번 휩씁니다 · 지나간 자리로 피하세요'),cut(6,.51,.83),cut(6,.51,.83,.68)),
     rush:move(5.2,1.6,charge(5.2,1.12,1.18)),rain:move(8,1.65,marks(1.6,[[0,-3],[0,0],[0,3]],1.22,true)),
     leap:{...move(8,1.8,leap(2.6,1.3,'용이 날아올라 덮칩니다 · 자리를 비우세요'),
@@ -106,7 +109,9 @@ const scores={
   // Its charge ends in a full-circle impact at the landing point.
   sin:{circle:move(7,1.78,volley(spokes,1.15),volley(spokes,.99,{turn:pi/6,tell:'둘째 탄막이 빗겨 옵니다 · 새 틈으로 옮기세요'})),
     rain:move(8,1.82,marks(1.9,center,1.16),marks(1.42,crown,1.0)),
-    rush:move(5.2,1.9,charge(5.2,.9,1.1),cut(2.75,pi,1.15))},
+    rush:move(5.2,1.9,charge(5.2,.9,1.1),cut(2.75,pi,1.15)),
+    collapse:{...move(6,1.8,turningBlade(4.6,1.0,3.4,1.25,1.1,{tell:'죄의 그림자가 크게 돕니다 · 지나간 쪽으로'}),
+      ripple(.8,5.4,.72,1.1,1.0,{at:'mark',tell:'무너짐이 퍼집니다 · 고리를 건너세요'})),stage:2}},
   false_sin:{fan:move(6,1.65,volley(fork,1.18,{speed:4.8,range:6})),
     rain:move(7,1.75,marks(1.45,center,1.18))},
   warden:{swing:move(2.65,1.35,cut(2.65,pi,1)),rush:move(4,1.68,lunge,
@@ -175,12 +180,15 @@ Object.assign(scores,{
       hint(marks(1.7,center,1.0),'표적이 가운데로 닫힙니다 · 바깥으로')),
     summon:{...move(6,1.8,{...seal,add:'seer'}),stage:2}
   },
+  // The lamp keeper guards a circle of light: rings, a sweeping lampstand
+  // and sparks. Nicolas keeps the blade, the charge and the embers.
   mb_lamp_keeper:{
-    swing:move(3.1,1.5,hint(cut(3.1,1.3,1.05),'촛대를 휘두른 뒤 되돌아옵니다 · 등 뒤로'),cut(3.1,1.3,.85,pi)),
-    leap:move(8,1.7,leap(2.1,1.2,'촛대지기가 뛰어올라 내려찍습니다 · 처음 자리에서 벗어나세요'),
-      ripple(1.1,4.4,.6,1.0,.9,{tell:'꺼진 불씨의 파문 · 고리를 건너세요'})),
-    rain:move(8,1.6,ember,hint(marks(1.25,four,1.0,true),'불씨가 네 방향으로 번집니다 · 대각선으로')),
-    rush:{...move(4.5,1.6,charge(4.5,.85,1.0),hint({...charge(4.5,.85,.9),retarget:true},'다시 돌진합니다 · 옆으로')),stage:2}
+    lamp:move(5,1.6,hint(hollow(1.5,4.1,1.15),'등불의 바깥 고리가 탑니다 · 촛대 곁 안쪽으로'),
+      ripple(.6,4.3,.65,1.0,.9,{at:'mark',inward:true,tell:'빛이 안으로 거두어집니다 · 고리를 가로질러 바깥으로'})),
+    stand:move(4,1.6,turningBlade(3.6,.8,3.0,1.15,1.0,{tell:'촛대가 크게 돕니다 · 지나간 쪽으로'})),
+    sparks:move(6,1.5,volley(spokes,1.05,{range:7}),volley(spokes,.92,{turn:pi/6,range:7,tell:'불티가 엇갈립니다 · 새 틈으로'})),
+    move:{...move(8,1.6,beams([0],7.5,.6,1.1,{tell:'촛대를 옮기는 빛 · 옆으로'}),
+      beams([-.55,.55],7.5,.6,.95,{retarget:true,tell:'빛이 두 갈래로 · 가운데로'})),stage:2}
   },
   mb_ten_day_jailer:{
     chain:move(7,1.6,beams([0],7.5,.6,1.1,{tell:'사슬이 곧게 뻗습니다 · 옆으로'}),
@@ -198,9 +206,9 @@ Object.assign(scores,{
   },
   mb_throne_guard:{
     swing:move(3.2,1.55,cut(3.2,1.4,1.1),cut(3.2,1.4,.85,pi)),
-    leap:move(8,1.7,leap(2.3,1.25,'보좌지기가 뛰어 내려앉습니다 · 자리를 비우세요'),
-      ripple(1.2,4.8,.65,1.0,.95,{tell:'보좌의 진동 · 고리를 건너세요'})),
-    rush:move(4.8,1.6,charge(4.8,.9,1.05),hint({...cut(2.8,1.0,1.1),retarget:true},'착지한 자리에서 다시 겨눕니다 · 옆으로')),
+    sweep:move(4.5,1.6,turningBlade(4.0,.9,3.4,1.2,1.05,{tell:'창이 보좌를 돌아 훑습니다 · 지나간 쪽으로'})),
+    decree:move(8,1.6,beams([0,pi],7,.6,1.1,{at:'mark',tell:'보좌의 명령이 앞뒤로 · 옆으로'}),
+      beams([pi/2,3*pi/2],7,.6,.95,{at:'mark',tell:'명령이 좌우로 돌아섭니다 · 앞뒤로'})),
     rain:{...move(8,1.6,marks(1.3,[[0,0],[0,2.7],[0,5.4]],1.15),hint(marks(1.3,sides,1.0),'양옆이 무너집니다 · 가운데로')),stage:2}
   },
   mb_idol_priest:{
@@ -218,11 +226,15 @@ Object.assign(scores,{
       beams(cardinal,6.5,.55,1.0,{at:'mark',turn:pi/4,tell:'비스듬히 다시 갈라집니다 · 지나간 줄로'})),
     rise:{...move(3,1.5,blink(cut(2.6,pi,1.05),'behind','깊은 것이 등 뒤에서 솟습니다 · 원 밖으로')),stage:2}
   },
+  // The disciple teaches: it calls listeners, draws circles of the 'deep
+  // things' and slips about. Jezebel herself keeps the furnace and the fork.
   mb_jezebel_disciple:{
-    fan:move(7,1.45,volley(fork,1.0,{tell:'두 불길 사이가 비어 있습니다'}),volley([0],.9,{tell:'가운데로 돌아옵니다 · 옆으로'})),
-    rush:move(5,1.55,charge(5,.8,1.0),volley(fan,.9,{retarget:true,tell:'돌진 끝의 불길 · 틈으로'})),
     summon:move(6,1.8,{...seal,add:'shade'}),
-    rain:{...move(8,1.6,hint(marks(1.4,sides,1.05,true),'양옆이 먼저 타오릅니다 · 다음은 가운데'),ember),stage:2}
+    teach:move(6,1.55,hint(hollow(1.5,4,1.15),'가르침의 고리가 바깥을 덮습니다 · 안쪽으로'),
+      ripple(.6,4.3,.65,1.0,.9,{at:'mark',inward:true,tell:'고리가 조여 옵니다 · 가로질러 바깥으로'})),
+    whisper:move(8,1.55,beams([0],7.5,.6,1.1,{tell:'속삭임이 곧게 뻗습니다 · 옆으로'}),volley(spokes,.95,{turn:pi/6,range:7})),
+    slip:{...move(3,1.5,blink(cut(2.7,1.2,1.0),'side','제자가 옆으로 숨어듭니다 · 반대쪽으로'),
+      blink(cut(2.7,1.2,.9),'behind','다시 등 뒤에서 · 앞으로')),stage:2}
   },
   // A name read aloud from a scroll: the guardian keeps its distance and
   // writes lines of light, unlike the watchman's blade and bell up close.
@@ -239,11 +251,14 @@ Object.assign(scores,{
     swing:move(3,1.45,cut(3,pi,1.05)),
     leap:{...move(8,1.6,leap(2.0,1.15),cut(2.8,pi,.9)),stage:2}
   },
+  // A shadow that would bar the open door: it slams, bars and lunges.
+  // The watchman of Philadelphia keeps the gates of light and the refuges.
   mb_door_shutter:{
-    gates:move(7,1.55,gates,volley([0],1.0,{range:7.8,tell:'문이 닫힙니다 · 가운데 줄에서 벗어나세요'})),
-    rush:move(4.8,1.6,charge(4.8,.7,1.05),cut(2.7,pi,.95)),
-    door:move(4,1.6,turningBlade(3.7,.8,3.2,1.15,1.0,{tell:'문짝이 돌며 닫힙니다 · 지나간 쪽으로'})),
-    refuge:{...move(7,2.8,refuge(1,1.6,'열린 문 안에 서서 버티세요'),refuge(-1,1.8,'두 번째 열린 문으로 옮기세요')),stage:2}
+    slam:move(3,1.5,cut(3,1.3,1.05),hint(cut(3,1.3,.85,pi),'문을 되밀어 닫습니다 · 옆으로')),
+    bar:move(8,1.6,leap(2.1,1.15,'빗장이 내려꽂힙니다 · 자리를 비우세요'),
+      hint(marks(1.25,four,1.0),'빗장이 네 방향으로 · 대각선으로')),
+    rush:move(4.8,1.5,charge(4.8,.75,1.0),hint({...charge(4.8,.75,.9),retarget:true},'다시 문으로 달려듭니다 · 옆으로')),
+    lock:{...move(6,1.5,volley(spokes,1.05),volley(spokes,.9,{turn:pi/6,tell:'자물쇠가 엇갈려 잠깁니다 · 새 틈으로'})),stage:2}
   },
   mb_hour_of_trial:{
     hands:move(4.5,1.6,turningBlade(4.2,.9,3.6,1.2,1.1,{tell:'시곗바늘이 돕니다 · 바늘이 지나간 쪽으로'})),
@@ -288,36 +303,36 @@ Object.assign(finales,{
   mb_false_apostle:move(8,1.9,blink(cut(3,1.2,1.1),'behind','시험하는 자의 마지막 거짓 · 앞으로 빠지세요'),
     beams(cardinal,6.5,.55,1.1,{at:'mark',tell:'거짓이 십자로 드러납니다 · 대각선으로'}),volley(spokes,1.0,{turn:pi/6})),
   mb_lamp_keeper:move(8,2.0,hint(hollow(1.6,4.2,1.2),'첫사랑의 등불 · 고리 안쪽이 안전합니다'),
-    hint(marks(1.7,center,1.05,true),'가운데가 타오릅니다 · 바깥으로'),
+    volley(spokes,1.05,{turn:pi/6,range:7.5}),
     turningBlade(3.6,.8,2.6,1.2,.9,{retarget:true,tell:'촛대가 돌며 훑습니다 · 지나간 쪽으로'})),
-  mb_ten_day_jailer:move(8,2.0,beams(cardinal,6.5,.56,1.2,{at:'mark',tell:'열흘의 사슬 · 대각선으로'}),
-    beams(cardinal,6.5,.56,1.05,{at:'mark',turn:pi/4,tell:'사슬이 비껴 조여 옵니다 · 지나간 줄로'}),
-    leap(2.2,1.15,'간수가 덮칩니다 · 자리를 비우세요')),
+  mb_ten_day_jailer:move(8,2.0,hint(hollow(1.5,4.2,1.2),'옥문이 둘레를 닫습니다 · 안쪽에 머무세요'),
+    hint(marks(1.6,center,1.05),'옥 안이 무너집니다 · 바깥으로'),
+    charge(5,.85,1.0),leap(2.2,1.15,'간수가 덮칩니다 · 자리를 비우세요')),
   mb_slanderer:move(8,2.6,hint(marks(1.3,crown,1.15),'소문이 둘레에 퍼집니다 · 원 사이로'),
     volley(spokes,1.05,{turn:pi/6}),returnBolt),
-  mb_throne_guard:move(8,2.0,leap(2.4,1.25,'보좌가 흔들립니다 · 자리를 비우세요'),
-    turningBlade(3.9,.9,3.0,1.2,1.0,{retarget:true,tell:'홀이 크게 돕니다 · 지나간 쪽으로'}),
+  mb_throne_guard:move(8,2.0,turningBlade(3.9,.9,3.0,1.2,1.0,{tell:'홀이 크게 돕니다 · 지나간 쪽으로'}),
+    beams(cardinal,6.5,.56,1.1,{at:'mark',tell:'보좌에서 사방으로 · 대각선으로'}),
     ripple(.9,5.2,.7,1.1,1.0,{tell:'보좌의 마지막 진동 · 고리를 건너세요'})),
   mb_idol_priest:move(8,2.0,{...breakSeals(3.4,[[-1.85,0],[1.85,0]],2.2,'제단 불씨 둘을 공격해 끄세요 · 남으면 붉은 원 밖으로'),...altarSeals('제단 불씨')},
     volley(spokes,1.05),hint(marks(1.8,center,1.05,true),'제단이 마지막으로 타오릅니다 · 바깥으로')),
   mb_deep_things:move(8,2.0,hint(hollow(1.6,4.3,1.2),'깊음의 바깥 고리 · 중심이 안전합니다'),
     ripple(.6,4.6,.7,1.05,.95,{at:'mark',inward:true,tell:'깊음이 다시 조여 옵니다 · 고리를 가로질러 바깥으로'}),
     volley(spokes,1.0,{turn:pi/6})),
-  mb_jezebel_disciple:move(8,2.0,volley(fork,1.1,{tell:'두 불길 사이가 열려 있습니다'}),
-    {...breakSeals(3.3,[[-1.8,0],[1.8,0]],2.2,'유혹의 불씨 둘을 공격해 끄세요 · 남으면 붉은 원 밖으로'),...altarSeals('유혹의 불씨')},
-    leap(2.0,1.15,'제자가 덮쳐 옵니다 · 자리를 비우세요')),
+  mb_jezebel_disciple:move(8,2.0,{...seal,add:'shade'},
+    hint(hollow(1.5,4.2,1.15),'마지막 가르침의 고리 · 안쪽으로'),volley(spokes,1.0,{turn:pi/6,range:7.5})),
   mb_hollow_name:move(8,2.0,beams(cardinal,6.5,.55,1.15,{at:'mark',tell:'이름이 십자로 새겨집니다 · 대각선으로'}),
     beams(cardinal,6.5,.55,1.0,{at:'mark',turn:pi/4,tell:'비껴 다시 새겨집니다 · 지나간 줄로'}),volley(spokes,1.0,{turn:pi/6})),
   mb_soiled_garment:move(8,2.0,charge(4.6,.8,1.05),hint({...charge(4.6,.8,.95),retarget:true},'다시 돌진합니다 · 옆으로'),
     hint(marks(1.3,crown,1.05),'흰 옷을 지키세요 · 원 사이로')),
-  mb_door_shutter:move(7,3.0,beams([0,0],8,.63,1.1,{lanes:[-1.65,1.65],tell:'양옆 문이 닫힙니다 · 가운데가 열려 있습니다'}),
-    refuge(1,1.6,'첫 번째 열린 문으로'),refuge(-1,1.85,'두 번째 열린 문으로 · 두 문을 지키면 큰 빈틈이 열립니다')),
+  mb_door_shutter:move(8,2.0,leap(2.3,1.15,'문을 닫으려는 자가 덮칩니다 · 자리를 비우세요'),
+    hint(marks(1.3,four,1.05),'빗장이 사방으로 · 대각선으로'),charge(5,.85,.95)),
   mb_hour_of_trial:move(8,2.1,turningBlade(4.2,.9,3.6,1.2,1.1,{tell:'첫 바늘 · 지나간 쪽으로'}),
     turningBlade(4.2,.9,-3.6,1.0,1.1,{retarget:true,tell:'거꾸로 도는 바늘 · 반대로 피하세요'}),volley(spokes,1.0)),
   mb_self_rich:move(8,2.0,hint(marks(1.3,crown,1.15),'부요의 왕관 · 원 사이로'),
     leap(2.3,1.15,'무게로 짓누릅니다 · 자리를 비우세요'),volley(spokes,1.0,{turn:pi/6})),
-  mb_lukewarm:move(8,2.0,hint(marks(1.6,center,1.1,true),'뜨거움 · 바깥으로'),hint(hollow(1.6,4.2,1.1),'차가움 · 안쪽으로'),
-    beams([0,pi],6,.65,1.1,{at:'mark',retarget:true,tell:'미지근함이 토해집니다 · 옆으로'})),
+  mb_lukewarm:move(8,2.0,volley(spokes,1.05),
+    ripple(.6,4.4,.68,1.05,.92,{at:'mark',inward:true,tell:'미지근한 물이 조여 옵니다 · 가로질러 바깥으로'}),
+    beams([-.5,.5],7,.6,1.0,{retarget:true,tell:'두 갈래로 토해 냅니다 · 가운데로'})),
   mb_double_mind:move(8,2.0,blink(cut(3,1.2,1.1),'behind','두 마음이 갈라섭니다 · 앞으로'),
     blink(cut(3,1.2,.95),'side','다시 옆에서 · 반대쪽으로'),volley(spokes,1.0)),
   mb_merchant:move(8,2.0,hint(marks(1.35,crown,1.15),'바벨론의 상품이 쏟아집니다 · 원 사이로'),

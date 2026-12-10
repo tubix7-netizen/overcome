@@ -139,6 +139,12 @@ export const generalCards={
     description:'고유기를 쓴 뒤 3초 동안 기본 공격 속도가 빨라집니다.',value:rank=>rank?'+'+rank*12+'%':'없음',behavior:'고유기 후 공격 속도'},
   wellspring:{name:'은혜의 샘',maxRank:3,target:'shared',icon:'river',
     description:'최대 마나가 12 늘고, 기본 공격으로 회복하는 마나가 25% 늘어납니다.',value:rank=>'+'+rank*12,behavior:'최대 마나'},
+  resonance:{name:'공명 마무리',maxRank:3,target:'basic',targetLabel:'기본 공격',icon:'light',
+    description:'연타의 마지막 타격이 앞에 파문을 일으켜 주변 적에게 공격력의 일부만큼 피해를 줍니다. 1단계 빛의 고리, 2단계 두 빛깔의 소용돌이, 3단계 내리치는 번개로 바뀝니다.',
+    value:rank=>rank?'+'+[0,30,45,65][rank]+'%':'없음',behavior:'마무리 파문 피해'},
+  wake:{name:'발자취',maxRank:3,target:'shared',icon:'dash',
+    description:'대시로 떠난 자리가 잠시 뒤 터집니다. 1단계 빛의 고리, 2단계 적을 태우는 불꽃, 3단계 더 넓은 화염 폭발로 바뀝니다.',
+    value:rank=>rank?['','고리','불꽃','화염 폭발'][rank]:'없음',behavior:'대시 자리 폭발'},
   afterglow:{name:'잔광',maxRank:2,target:'shared',icon:'light',
     description:'고유기로 적을 쓰러뜨리면 다른 고유기의 대기 시간이 1초 줄어듭니다.',value:rank=>rank?'−'+rank+'초':'없음',behavior:'처치 시 다른 고유기 대기'}
 };
