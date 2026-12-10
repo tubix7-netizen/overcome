@@ -587,7 +587,7 @@ function scene(w,where,kind,pos,face=0,training=false){
       }
       if(cue.kind==='evade'&&!reducedMotion.matches&&clock-lastHitStop>=.10){lastHitStop=clock;impactPause=Math.max(impactPause,.05)}
       if(cue.kind!=='impact')return;
-      shake=Math.max(shake,.045+force*.15);
+      shake=Math.max(shake,.065+force*.2);
       if(Number.isFinite(cue.angle))shakeAngle=cue.angle;
       if(force>=.83)kick=Math.max(kick,.13+force*.20);
     },
@@ -2732,7 +2732,9 @@ function redraw(dt){
       const frozen=foe&&a.frozenUntil>fightTime?Math.min(1,(a.frozenUntil-fightTime)*2):0;
       const burning=foe&&(a.kitBurn?.until>fightTime||a.scorchedUntil>fightTime)?.16+.08*Math.sin(clock*17+a.id):0;
       const chilled=foe&&a.chill>0?.22:0;
-      if(struck>.05){g.flash=struck;setFlashTint(flashTints[a.hitElement]||flashTints.light)}
+      // The first frames of a hit go pure white, then the element color.
+      if(foe&&a.squash>.8){g.flash=1;setFlashTint(hitWhite)}
+      else if(struck>.05){g.flash=struck;setFlashTint(flashTints[a.hitElement]||flashTints.light)}
       else if(frozen){g.flash=.55*frozen;setFlashTint(flashTints.ice)}
       else if(burning){g.flash=burning;setFlashTint(flashTints.fire)}
       else if(chilled){g.flash=chilled;setFlashTint(flashTints.frost)}
@@ -2779,6 +2781,7 @@ function redraw(dt){
     },coverActors,
     ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns(width,height)
 }
+const hitWhite=[255,255,255];
 const flashTints={light:[255,250,236],fire:[255,140,60],frost:[160,225,255],ice:[200,238,255],shock:[225,195,255],spirit:[190,255,210]};
 function updateDamageFeedback(dt){
   const active=mode==='world'&&!document.hidden&&hero?.hp>0;

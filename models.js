@@ -869,8 +869,14 @@ function drawActor(g,a,t){
     // 쫀득한 피격: a struck foe squashes, overshoots and settles like jelly.
     if(a.squash>0&&!a.ally&&a.role!=='hero'){
       const q=Math.min(1,a.squash),w=(.55+.45*Math.min(1,a.squashWeight??.5))*(a.boss?.45:1);
-      const wobble=Math.sin((1-q)*Math.PI*3.2)*q*q;
-      const across=1+.17*w*wobble,up=1-.2*w*wobble;
+      // The blow lands at full squash on the first frame, then rings out.
+      const wobble=Math.cos((1-q)*Math.PI*3.4)*q**1.4;
+      const across=1+.22*w*wobble,up=1-.25*w*wobble;
+      // Pushed back along the blow, and shaken hard while the hit holds.
+      const ha=Number.isFinite(a.hitAngle)?a.hitAngle:0;
+      const push=.16*w*q*q;
+      const jolt=q>.7?Math.sin((typeof performance!=='undefined'?performance.now():t*1000)*.12)*.085*w*(q-.7)/.3:0;
+      g.translate(Math.sin(ha)*push+Math.cos(ha)*jolt,0,Math.cos(ha)*push-Math.sin(ha)*jolt);
       g.scale(across,up,across);
     }
     // A frozen foe stands rigid inside its ice, trembling now and then.

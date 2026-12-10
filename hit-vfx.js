@@ -19,11 +19,54 @@ function light(hex,strength){
   return packColor(r*strength,g*strength,b*strength);
 }
 
+// 타격 불꽃: the hit spark action games put on every contact. A white-hot
+// star pops at full size on the first frames, a thin cut line or cross rays
+// slice through the body, a shock ring snaps outward, and heavy blows add
+// radial speed lines. Everything sits on the camera side of the foe so it
+// reads over the body, not behind it.
+function drawHitSpark(sb,hit,age,tint,detail){
+  const heavy=!!(hit.critical||hit.finisher||hit.charge>=2);
+  const w=clamp(hit.weight??.4);
+  const R=(.85+.5*w+(heavy?.4:0))*(detail?1:.75);
+  const F=sb.forward||[0,0,1],Rt=sb.right||[1,0,0],Up=sb.up||[0,1,0];
+  const cx=hit.x-F[0]*.6,cy=(hit.height??1)-F[1]*.6,cz=hit.z-F[2]*.6;
+  const snap=age<.16?1:Math.max(0,1-(age-.16)/.5);
+  const fade=(1-age)**1.5;
+  const seed=Math.sin(hit.x*12.9898+hit.z*78.233)*43758.5453,r=seed-Math.floor(seed);
+  const white=light('#ffffff',1.25*fade),core=light(tint[0],1.05*fade),rim=light(tint[1],.85*fade);
+  // Soft glow behind, then the hard star on top.
+  sb.billboard(cx,cy,cz,R*1.25*(1-.35*age),'glow',light(tint[1],.38*fade));
+  sb.billboard(cx,cy,cz,R*(.5+1.05*snap),'spark4',white,r*1.5);
+  sb.billboard(cx,cy,cz,R*(.35+.8*snap),'spark8',core,r*1.5+.39);
+  sb.billboard(cx,cy,cz,R*(.45+2.1*age**.55),'ring',light(tint[0],.8*(1-age)**2.2));
+  // A screen-space direction, diagonal like a real cut.
+  const th=(r>.5?1:-1)*(.42+.42*r);
+  const dir=k=>[Rt[0]*Math.cos(k)+Up[0]*Math.sin(k),Rt[1]*Math.cos(k)+Up[1]*Math.sin(k),Rt[2]*Math.cos(k)+Up[2]*Math.sin(k)];
+  const style=hit.impactStyle;
+  if(style==='slash'||style==='counter'){
+    const d=dir(th);
+    sb.axial(cx,cy,cz,...d,R*(1.15+.6*age),R*.13*(1-age)**.8,'streak',white,rim);
+    if(heavy){const d2=dir(th+Math.PI/2.6);sb.axial(cx,cy,cz,...d2,R*(.95+.5*age),R*.1*(1-age),'streak',core,rim)}
+  }else{
+    const d=dir(th*.4),d2=dir(th*.4+Math.PI/2);
+    sb.axial(cx,cy,cz,...d,R*(.9+.55*age)*(style==='pierce'?1.4:1),R*.07*(1-age),'streak',white,rim);
+    sb.axial(cx,cy,cz,...d2,R*(.6+.4*age),R*.06*(1-age),'streak',core,rim);
+  }
+  if(heavy&&detail){
+    // Radial speed lines burst out of the contact like an impact frame.
+    for(let i=0;i<10;i++){
+      const k=i/10*Math.PI*2+r*3,d=dir(k),rad=R*(.55+1.9*age**.7);
+      sb.axial(cx+d[0]*rad,cy+d[1]*rad,cz+d[2]*rad,...d,R*(.32+.25*(i%3)/2)*(1-age*.6),R*.035,'streak',light(tint[0],1.2*fade),light(tint[1],0));
+    }
+  }
+}
+
 export function drawMonsterImpact(sb,hit,detail,contrast){
   const age=clamp(hit.progress/.79);
   if(age>=1)return;
   const {x,z,angle=0,height=.94,impactStyle:style}=hit;
   const tint=(style==='slash'&&tints[hit.impactElement])||tints[style]||tints.force;
+  if(!hit.periodicHit)drawHitSpark(sb,hit,age,tint,detail);
   const charge=clamp(hit.charge/3);
   const finish=Number(!!hit.finisher);
   const reach=(.95+.5*clamp(hit.weight)+.32*charge+.22*finish)*(1+.34*age);

@@ -255,12 +255,14 @@ function begin(f) {
       const y = f.height ?? 1, a = f.angle ?? 0, big = f.heavy ? 1.5 : 1, n = big*budget;
       flare(x, y, z, r*1.5*big, pal, {sprite:'spark8', life:.16, k:1.5, spin:2});
       ringWave(x, z, r*.3, r*1.9*big, pal[3], .24, 1.1, 'ring', y*.5);
+      // Knocked back: dust skids off the feet away from the blow.
+      smoke(x - Math.sin(a)*.2, .18, z - Math.cos(a)*.2, 2*big, {color:'#8a7a6a', radius:[0, .25], size:[.45, .75], out:[1.5, 3], rise:[.1, .4], cover:.3});
       if (f.kit === 'hitSlash') {
-        sparks(x, y, z, 12*big, {angle:a, spread:1.6, color:'#ffffff', to:pal[2], speed:[6, 13], up:[.5, 3.5], size:[.06, .11], life:[.14, .3]});
+        sparks(x, y, z, 12*big, {angle:a, spread:1.6, color:'#ffffff', to:pal[2], speed:[6, 13], up:[.5, 3.5], size:[.1, .19], life:[.16, .34]});
         spawn({x, y, z, size:r*1.6*big, end:r*2.4*big, sprite:'streak', mode:'s', stretch:.12, vx:Math.sin(a)*9, vy:0, vz:Math.cos(a)*9,
           color:'#ffffff', to:pal[3], k:1.6, life:.14, fadeIn:.01, fade:1.6, drag:6});
       } else if (f.kit === 'hitForce') {
-        sparks(x, y*.6, z, 10*big, {angle:a, spread:2.4, color:pal[4], to:pal[2], speed:[3, 8], up:[2, 5], size:[.08, .14]});
+        sparks(x, y*.6, z, 10*big, {angle:a, spread:2.4, color:pal[4], to:pal[2], speed:[3, 8], up:[2, 5], size:[.12, .2]});
         for (let i = 0; i < 6*n; i++) {
           const d = a + rand(-1.1, 1.1), speed = rand(2, 5);
           spawn({x, y:.3, z, vx:Math.sin(d)*speed, vy:rand(3, 6), vz:Math.cos(d)*speed, life:rand(.4, .7), size:rand(.12, .22), end:.08,
@@ -268,7 +270,7 @@ function begin(f) {
         }
         smoke(x, .25, z, 3*big, {color:'#5a4a40', radius:[0, .4], size:[.5, .8], out:[1, 2.5], rise:[.2, .6], cover:.35});
       } else if (f.kit === 'hitPierce') {
-        sparks(x, y, z, 10*big, {angle:a, spread:.5, color:'#ffffff', to:pal[2], speed:[9, 16], up:[-.3, 1], size:[.05, .08], life:[.12, .24]});
+        sparks(x, y, z, 10*big, {angle:a, spread:.5, color:'#ffffff', to:pal[2], speed:[9, 16], up:[-.3, 1], size:[.09, .15], life:[.14, .28]});
         sparks(x, y, z, 5*big, {angle:a + Math.PI, spread:1.2, color:pal[4], to:pal[2], speed:[2, 5], up:[.5, 2]});
       } else if (f.kit === 'hitFire') {
         flames(x, z, 4*big, .35, {rise:[2.5, 5], life:[.3, .55]});
@@ -287,7 +289,7 @@ function begin(f) {
           spawn({x:x+Math.sin(d)*len*.5, y:y+rand(-.2, .3), z:z+Math.cos(d)*len*.5, size:len, end:len*.6, sprite:'streak', mode:'s', stretch:.1,
             vx:Math.sin(d)*6, vy:rand(-2, 2), vz:Math.cos(d)*6, color:'#ffffff', to:pal[2], k:1.8, life:.1, fadeIn:.01, fade:1.8, drag:8});
         }
-        sparks(x, y, z, 14*big, {color:'#ffffff', to:pal[2], speed:[4, 11], up:[1, 4], size:[.05, .09], life:[.12, .28], gravity:-4});
+        sparks(x, y, z, 14*big, {color:'#ffffff', to:pal[2], speed:[4, 11], up:[1, 4], size:[.09, .16], life:[.14, .3], gravity:-4});
       } else {
         motes(x, y, z, 10*big, {color:pal[4], to:pal[2], radius:[0, .4], rise:[1, 2.6], out:[.8, 2], size:[.14, .24], life:[.4, .7], sprite:'petal'});
         sparks(x, y, z, 6*big, {angle:a, spread:2, color:'#ffffff', to:pal[2], speed:[3, 7], up:[1, 3]});

@@ -63,9 +63,11 @@ function digits(g,fx){
   const text=String(fx.text||''),p=clamp(fx.progress);
   g.push();g.translate(fx.x,1.76+(fx.lift||0)+.88*p,fx.z);g.rotateY(.525);g.rotateX(-.40);
   // Plain taps stay small so critical and full-charge numbers clearly stand out.
-  const big=fx.critical?.58:fx.heavy?.48:.30;
-  const pop=Math.sin(Math.min(1,p*(fx.critical||fx.heavy?5:4))*Math.PI)*(fx.critical?.30:fx.heavy?.22:.10);
-  const scale=big+pop;g.scale(scale,scale,scale);
+  const big=fx.critical?.62:fx.heavy?.52:.38;
+  // Numbers punch in oversized and snap down to size, like a stamp.
+  const punch=Math.max(0,1-p*7);
+  const pop=punch*punch*(fx.critical?.75:fx.heavy?.6:.42)+Math.sin(Math.min(1,p*4)*Math.PI)*.06;
+  const scale=big*(1+pop);g.scale(scale,scale,scale);
   if(/^[0-9]+$/.test(text)){
     g.translate(-(text.length*.78-.22)/2,0,0);
     if(fx.reflected){
