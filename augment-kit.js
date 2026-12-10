@@ -112,7 +112,8 @@ export function createAugmentEngine(ctx){
   }
   function chill(e,seconds){
     if(!(e.hp>0))return;
-    e.chill=Math.max(e.chill||0,seconds);
+    if(api.chill)api.chill(e,seconds);
+    else e.chill=Math.max(e.chill||0,seconds);
   }
   function burnScale(){return resonant('fire')?1.4:1}
   function ready(e,key,gap){

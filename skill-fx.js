@@ -250,6 +250,76 @@ function begin(f) {
       motes(x, .3, z, 6 + r*3, {color:pal[4], to:pal[2], radius:[0, r*.6], rise:[1, 2.6], size:[.12, .22], life:[.35, .6], sprite:'petal'});
       break;
     case 'meteor': break;
+    // Hit bursts: every direct blow throws a burst shaped by what struck.
+    case 'hitSlash': case 'hitForce': case 'hitPierce': case 'hitFire': case 'hitFrost': case 'hitShock': case 'hitSpirit': {
+      const y = f.height ?? 1, a = f.angle ?? 0, big = f.heavy ? 1.5 : 1, n = big*budget;
+      flare(x, y, z, r*1.5*big, pal, {sprite:'spark8', life:.16, k:1.5, spin:2});
+      ringWave(x, z, r*.3, r*1.9*big, pal[3], .24, 1.1, 'ring', y*.5);
+      if (f.kit === 'hitSlash') {
+        sparks(x, y, z, 12*big, {angle:a, spread:1.6, color:'#ffffff', to:pal[2], speed:[6, 13], up:[.5, 3.5], size:[.06, .11], life:[.14, .3]});
+        spawn({x, y, z, size:r*1.6*big, end:r*2.4*big, sprite:'streak', mode:'s', stretch:.12, vx:Math.sin(a)*9, vy:0, vz:Math.cos(a)*9,
+          color:'#ffffff', to:pal[3], k:1.6, life:.14, fadeIn:.01, fade:1.6, drag:6});
+      } else if (f.kit === 'hitForce') {
+        sparks(x, y*.6, z, 10*big, {angle:a, spread:2.4, color:pal[4], to:pal[2], speed:[3, 8], up:[2, 5], size:[.08, .14]});
+        for (let i = 0; i < 6*n; i++) {
+          const d = a + rand(-1.1, 1.1), speed = rand(2, 5);
+          spawn({x, y:.3, z, vx:Math.sin(d)*speed, vy:rand(3, 6), vz:Math.cos(d)*speed, life:rand(.4, .7), size:rand(.12, .22), end:.08,
+            sprite:'debris', color:'#6d5a4a', cover:.9, gravity:-18, drag:.6, floor:.15, spin:rand(-9, 9), fade:.4});
+        }
+        smoke(x, .25, z, 3*big, {color:'#5a4a40', radius:[0, .4], size:[.5, .8], out:[1, 2.5], rise:[.2, .6], cover:.35});
+      } else if (f.kit === 'hitPierce') {
+        sparks(x, y, z, 10*big, {angle:a, spread:.5, color:'#ffffff', to:pal[2], speed:[9, 16], up:[-.3, 1], size:[.05, .08], life:[.12, .24]});
+        sparks(x, y, z, 5*big, {angle:a + Math.PI, spread:1.2, color:pal[4], to:pal[2], speed:[2, 5], up:[.5, 2]});
+      } else if (f.kit === 'hitFire') {
+        flames(x, z, 4*big, .35, {rise:[2.5, 5], life:[.3, .55]});
+        embers(x, y, z, 14*big, {speed:[1.5, 5], up:[3, 7]});
+        flare(x, y, z, r*1.2*big, PAL.fire, {sprite:'spark6', life:.22, k:1.4});
+      } else if (f.kit === 'hitFrost') {
+        for (let i = 0; i < 10*n; i++) {
+          const d = a + rand(-1.4, 1.4), speed = rand(3, 8);
+          spawn({x, y, z, vx:Math.sin(d)*speed, vy:rand(1.5, 5), vz:Math.cos(d)*speed, life:rand(.35, .65), size:rand(.1, .2), end:.04,
+            sprite:'shard', color:'#ffffff', to:'#8fd8ff', k:1.4, gravity:-14, drag:1.4, floor:.14, spin:rand(-12, 12), fade:1});
+        }
+        motes(x, y*.6, z, 8*big, {color:'#e6f8ff', to:'#8fd8ff', radius:[0, .5], rise:[.2, 1], size:[.14, .26], life:[.5, .9], sprite:'mote'});
+      } else if (f.kit === 'hitShock') {
+        for (let i = 0; i < 3*big; i++) {
+          const d = Math.random()*TAU, len = rand(.5, 1.1);
+          spawn({x:x+Math.sin(d)*len*.5, y:y+rand(-.2, .3), z:z+Math.cos(d)*len*.5, size:len, end:len*.6, sprite:'streak', mode:'s', stretch:.1,
+            vx:Math.sin(d)*6, vy:rand(-2, 2), vz:Math.cos(d)*6, color:'#ffffff', to:pal[2], k:1.8, life:.1, fadeIn:.01, fade:1.8, drag:8});
+        }
+        sparks(x, y, z, 14*big, {color:'#ffffff', to:pal[2], speed:[4, 11], up:[1, 4], size:[.05, .09], life:[.12, .28], gravity:-4});
+      } else {
+        motes(x, y, z, 10*big, {color:pal[4], to:pal[2], radius:[0, .4], rise:[1, 2.6], out:[.8, 2], size:[.14, .24], life:[.4, .7], sprite:'petal'});
+        sparks(x, y, z, 6*big, {angle:a, spread:2, color:'#ffffff', to:pal[2], speed:[3, 7], up:[1, 3]});
+      }
+      break;
+    }
+    // 빙결: ice closes around a foe.
+    case 'freeze':
+      ringWave(x, z, .3, r*2.2, '#bfeaff', .4, 1.2, 'ring');
+      spawn({x, y:.14, z, size:r*1.6, end:r*2, sprite:'hex', mode:'d', color:'#9fe6ff', k:.9, life:.8, fadeIn:.02, fade:1.2, rot:Math.random()*TAU});
+      for (let i = 0; i < 12*budget; i++) {
+        const d = i/12*TAU;
+        spawn({x:x+Math.sin(d)*r*.9, y:.2, z:z+Math.cos(d)*r*.9, vx:-Math.sin(d)*2, vy:rand(2, 4), vz:-Math.cos(d)*2, life:.4, size:rand(.12, .2), end:.04,
+          sprite:'spark4', color:'#ffffff', to:'#9fe6ff', k:1.4, drag:3, fade:1});
+      }
+      flare(x, 1, z, 1.6, PAL.frost, {sprite:'spark8', life:.2});
+      break;
+    // 파쇄: the ice bursts apart in glittering shards.
+    case 'shatter': {
+      const big = f.big ? 1.6 : 1;
+      flare(x, 1, z, 2.4*big, PAL.frost, {sprite:'spark8', life:.26, k:1.7, spin:3});
+      ringWave(x, z, .4, r*2.6*big, '#dff6ff', .42, 1.4, 'shock');
+      ringWave(x, z, .3, r*1.8*big, '#9fe6ff', .32, 1.2, 'ring');
+      for (let i = 0; i < 26*big*budget; i++) {
+        const d = Math.random()*TAU, speed = rand(4, 11)*big;
+        spawn({x:x+rand(-.2, .2), y:rand(.4, 1.5), z:z+rand(-.2, .2), vx:Math.sin(d)*speed, vy:rand(2, 7), vz:Math.cos(d)*speed,
+          life:rand(.45, .8), size:rand(.14, .3), end:.05, sprite:Math.random() < .6 ? 'shard' : 'spark4', color:'#ffffff', to:'#8fd8ff',
+          cover:.4, k:1.5, gravity:-16, drag:.9, floor:.14, spin:rand(-14, 14), fade:.7});
+      }
+      motes(x, .6, z, 12*big, {color:'#f2fbff', to:'#9fe6ff', radius:[0, .8], rise:[.4, 1.6], out:[1, 3], size:[.18, .32], life:[.6, 1], sprite:'mote'});
+      break;
+    }
     // Skill and charge mastery: every training rank adds a visible layer.
     // 1 a rune ring, 2 a rising spiral, 3 a turning sigil and halo,
     // 4 a crowned pillar of light with white feathers.

@@ -6,7 +6,8 @@ import {relics,legends,availableScriptures,preferredScriptures,scriptureChapters
 import {relicIcon,gearIcon,abilityIcon,setSkillArt,skillArt} from './reward-icons.js';
 import {travelMap} from './travel.js';
 import {coinsAt,updateCoins,pullFieldGold,drawCoins,drawGear,drawChest,drawFieldLoot} from './collection.js';
-import {createRenderer} from './renderer.js';
+import {createRenderer,setFlashTint} from './renderer.js';
+import {drawEnemyStatus} from './hit-vfx.js';
 import {fieldFrame,fieldSize} from './field-camera.js';
 import {drawModel} from './models.js';
 import {makeWorld} from './world.js';
@@ -605,8 +606,8 @@ function scene(w,where,kind,pos,face=0,training=false){
       const finisher=hit.finisher===true;
       // Put the pause on the contact beat. Long pauses are reserved for committed hits.
       const stop=swept
-        ? (hit.killed&&heavyHit ? .082 : hit.killed ? .057 : heavyHit ? .061 : finisher ? .047 : hit.charged ? .035 : .021)
-        : (hit.killed&&heavyHit ? .090 : hit.killed ? .062 : heavyHit ? .068 : hit.charged||hit.kind!=='weapon' ? .040 : .021);
+        ? (hit.killed&&heavyHit ? .10 : hit.killed ? .07 : heavyHit ? .075 : finisher ? .06 : hit.charged ? .045 : .032)
+        : (hit.killed&&heavyHit ? .110 : hit.killed ? .075 : heavyHit ? .085 : hit.charged||hit.kind!=='weapon' ? .052 : .036);
       if(hit.kind==='weapon')kick=Math.max(kick,hit.killed ? .16 : finisher ? .12 : .07);
       if(!sameFrame&&clock-lastHitStop<.10)return;
       if(swept)lastPausedSweep=hit.sweepId;
@@ -2724,9 +2725,18 @@ function redraw(dt){
       const church=a===hero?a.church:a.church||world.church;
       const modelDetail=a===hero&&!bossShot?'field':undefined;
       const figure=detail||modelDetail||church!==a.church?{...a,church,detail,modelDetail}:a;
-      // Struck foes flash warm white for the first ~0.1s of their contact window.
-      const struck=a!==hero&&!a.ally&&a.hp>0&&a.hit>.3?Math.min(1,(a.hit-.3)/.7)*(.55+.35*Math.min(1,a.hitWeight??.5)):0;
-      if(struck>0)g.flash=struck;
+      // Struck foes flash in the color of what hit them (white, fire, frost,
+      // lightning, spirit) and fade with the squash; frozen foes stay icy.
+      const foe=a!==hero&&!a.ally&&a.hp>0;
+      const struck=foe&&a.squash>0?Math.min(1,a.squash*1.25)**1.4*(.62+.38*Math.min(1,a.squashWeight??.5)):0;
+      const frozen=foe&&a.frozenUntil>fightTime?Math.min(1,(a.frozenUntil-fightTime)*2):0;
+      const burning=foe&&(a.kitBurn?.until>fightTime||a.scorchedUntil>fightTime)?.16+.08*Math.sin(clock*17+a.id):0;
+      const chilled=foe&&a.chill>0?.22:0;
+      if(struck>.05){g.flash=struck;setFlashTint(flashTints[a.hitElement]||flashTints.light)}
+      else if(frozen){g.flash=.55*frozen;setFlashTint(flashTints.ice)}
+      else if(burning){g.flash=burning;setFlashTint(flashTints.fire)}
+      else if(chilled){g.flash=chilled;setFlashTint(flashTints.frost)}
+      if(foe)a.frozen=frozen;
       if(life){
         g.actorTransition(life.kind,life.progress,()=>{
           if(a.boss||a.title)g.silhouette(false,()=>drawModel(g,figure,clock));
@@ -2744,7 +2754,7 @@ function redraw(dt){
         g.silhouette(a===hero,()=>drawModel(g,capture?{...model,captureBlade:captureBladePose,edenBlade}:model,clock));
       }
       else drawModel(g,figure,clock);
-      g.flash=0;
+      g.flash=0;setFlashTint();
       if(a!==hero&&(!a.ally||a.summonId)&&(!life||life.visibility>.64))drawHealth(g,a,clock);
     }
     for(const shard of shards){
@@ -2760,6 +2770,7 @@ function redraw(dt){
       drawWorldSprites(b,world,clock,scene);
       drawFxSprites(b,effects,clock,hero,actors,scene.inView);
       drawEnemyLifecycleSprites(b,actors,fightTime,scene.inView,fxQuality,hero.reducedMotion);
+      drawEnemyStatus(b,actors,fightTime,clock,scene.inView);
       drawHazardCues(b,world,fightTime,scene.locked,scene.inView,'fill');
       hostileOutlines=drawTelegraphs(b,effects,clock,scene.inView,true);
     },prioritySprites:b=>{
@@ -2768,6 +2779,7 @@ function redraw(dt){
     },coverActors,
     ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns(width,height)
 }
+const flashTints={light:[255,250,236],fire:[255,140,60],frost:[160,225,255],ice:[200,238,255],shock:[225,195,255],spirit:[190,255,210]};
 function updateDamageFeedback(dt){
   const active=mode==='world'&&!document.hidden&&hero?.hp>0;
   const critical=active&&hero.hp*10<=hero.maxHp;

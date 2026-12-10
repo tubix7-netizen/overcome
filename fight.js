@@ -17,7 +17,7 @@ import {selectedTechniqueForm,techniqueFormRefinementRank} from './technique-for
 import {utilityMechanicRank} from './utility-mechanics.js';
 import {createSkillKit} from './skill-kit.js';
 import {summonFor,summonCap,summonCapacity,summonCost,summonLoad,summonPower,summonHealth,summonOrder,summonForm} from './summons.js';
-import {heldInSlot} from './augments.js';
+import {heldInSlot,heldAugments} from './augments.js';
 import {mountCooldown} from './combat-builds.js';
 
 // Movement, melee arcs, projectile collisions and enemy navigation all use world X/Z.
@@ -193,6 +193,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     hero,enemies,allies,
     time:()=>time,
     effect,ring,flourish,cue,shoot,damageEnemy,protect,recoverMana,walkable,freeLine,nearestFoe,
+    chill:(e,seconds)=>frostBite(e,seconds),
     step:techniqueStep,shift,impulse,noteTechnique,breakNear,
     summon:(count,power,haste,options={})=>summon(count,power,haste,options),
     summonCreatures:(id,options={})=>summonCreatures(id,options),
@@ -578,8 +579,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const chilled=e.chill>0;
     const element=maneuver?.element||(kind==='fire'||kind==='shock'?kind:null);
     let reaction=1;
+    const directBlow=kind==='weapon'||kind==='skill'||kind==='deflect';
+    if(e.frozenUntil>time&&directBlow&&!maneuver?.kitTick)reaction*=shatterFrozen(e,points,angle);
     if(chilled&&element==='shock'){
-      e.chill=0;reaction=1.6;
+      e.chill=0;reaction*=1.6;
       reactionMark(e,'깨뜨림',TEAL,'frost');
       if(!e.boss)e.stagger=Math.max(e.stagger,.9);
     }else if(chilled&&element==='fire'){
@@ -620,6 +623,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }else e.hp=Math.max(0,e.hp-damage);
     e.hitTime=.17;
     const weight=clamp(.16+push*.67+damage*.011, .21,1);
+    // 쫀득한 피격: a squash that rebounds, and a flash tinted by what struck.
+    const style=maneuver?.impactStyle||element||(maneuver?.shot?.weapon==='scales'?'shock':maneuver?.shot?.weapon==='wand'?'spirit':kind==='deflect'?'counter':'force');
+    if(!maneuver?.kitTick&&kind!=='fire'&&kind!=='shock'){e.squash=1;e.squashWeight=Math.max(weight,(e.squash>.4?e.squashWeight:0)||0)}
+    else e.squash=Math.max(e.squash||0,.45);
+    e.hitElement=element==='shock'||style==='shock'?'shock':element==='fire'||style==='fire'?'fire':style==='frost'||element==='frost'?'frost':style==='spirit'||style==='familiar'?'spirit':'light';
+    if(e.hitElement==='shock')e.shockedUntil=time+.7;
     e.hitAngle=angle;e.hitWeight=weight;
     const committed=e.cast&&(e.cast.beat.kind==='rush'||e.cast.motion||e.cast.signature&&e.windLeft>0);
     if(push>0&&!committed&&!e.anchor)impulse(e,angle,push*12.6);
@@ -639,6 +648,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const color=kind==='deflect'?TEAL:shot?.color||maneuver?.color||blade?.color||(allowEcho?GOLD:VIOLET);
       const low=e.role==='shade'||e.role==='wisp'||e.profile?.visual==='wisp';
       const height=(e.y||0)+(low?.64:e.boss?1.14:1.02)*(e.modelScale||1);
+      if(!periodicHit&&!maneuver?.kitTick&&!(e.burstAt>time)){
+        e.burstAt=time+.07;
+        const burstKind={fire:'hitFire',frost:'hitFrost',shock:'hitShock',spirit:'hitSpirit',familiar:'hitSpirit',
+          pierce:'hitPierce',slash:'hitSlash',counter:'hitSlash'}[impactStyle==='slash'&&element?element==='shock'?'shock':element:impactStyle]||'hitForce';
+        effect('kit',e.x,e.z,.55+weight*.6,.32,color,{kit:burstKind,side:'hero',angle,height,heavy:critical||(maneuver?.level||0)>=2||!!blade?.finisher});
+      }
       effect('impact',e.x,e.z,.52+weight*.72,.20+weight*.14,color,{
         angle,weight,critical,side:'hero',height,impactStyle,periodicHit,
         impactElement:maneuver?.impactElement??element,
@@ -2337,7 +2352,44 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   }
   function chillEnemy(enemy,rank){
     const duration=(1+.35*rank+(item('hyssop')?1:0))*(1+.15*(hero.fruit?.patience||0));
-    enemy.chill=Math.max(enemy.chill||0,duration);
+    frostBite(enemy,duration);
+  }
+  // 빙결: cold that keeps landing on an already chilled foe freezes it solid.
+  // Ordinary foes freeze on the third bite, elites need more and stay frozen
+  // briefly; bosses only grow heavy with frost.
+  function frostBite(e,seconds){
+    if(!(e.hp>0))return;
+    const already=e.chill>0;
+    e.chill=Math.max(e.chill||0,seconds);
+    if(e.frozenUntil>time||!already||e.boss||e.thawUntil>time||e.frostLast>time-.3)return;
+    const sturdy=e.profile||e.midBoss||e.title;
+    e.frostBuild=(e.frostLast>time-2.5?e.frostBuild||0:0)+1;e.frostLast=time;
+    if(e.frostBuild<(sturdy?5:3))return;
+    e.frostBuild=0;
+    const hold=sturdy?1.1:1.9;
+    e.frozenUntil=time+hold;e.thawUntil=time+hold+2.5;e.kitStunUntil=Math.max(e.kitStunUntil||0,time+hold);
+    e.chill=Math.max(e.chill,hold+.6);
+    effect('kit',e.x,e.z,1.1,.5,TEAL,{kit:'freeze',side:'hero'});
+    effect('text',e.x,e.z+.35,1,.6,'#cfefff',{text:'빙결',reaction:true});
+    cue('impact',.5,e,0);
+  }
+  // Breaking a frozen foe: a heavy bonus, and with a frost awakening the ice
+  // bursts into shards that fly out and chill whoever they strike.
+  function shatterFrozen(e,points,angle){
+    e.frozenUntil=0;e.kitStunUntil=Math.min(e.kitStunUntil||0,time+.25);
+    const frostHeld=heldAugments(hero).some(entry=>entry.element==='frost');
+    effect('kit',e.x,e.z,1.3,.55,TEAL,{kit:'shatter',side:'hero',angle,big:frostHeld});
+    effect('text',e.x,e.z+.35,1,.7,'#e8f8ff',{text:'파쇄',reaction:true});
+    cue('impact',.95,e,angle,'heavy');
+    if(frostHeld){
+      const count=7,power=Math.max(4,points*.45);
+      for(let i=0;i<count;i++){
+        const shard=shoot(e,angle+i*Math.PI*2/count+.2,'hero',13,power,4.2,'#bfeaff','bolt',.2,1);
+        shard.iceShard=true;shard.exclusiveHits=new Set([e.id]);
+        shard.kitOnHit=o=>frostBite(o,1.6);
+      }
+    }
+    return frostHeld?1.8:1.45;
   }
   function frost(at,radius,rank,options){
     flourish('frost',at,radius,TEAL,.65,options);
@@ -5068,7 +5120,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     stepGatheringStandard(dt);
     if(hero.aegisUntil>time&&!activeUtility('greatsword'))effect('aegis',hero.x,hero.z,1.35,dt,GOLD,{progress:time%1});
     if(locked && spawnIn!==null){spawnIn-=dt;if(spawnIn<=0){spawnIn=null;spawnWave()}}
-    for(const e of enemies){if(e.hp>0)stepEnemy(e,dt);if(dead)return}
+    for(const e of enemies){
+      e.squash=Math.max(0,(e.squash||0)-dt*3.3);
+      if(e.frozenUntil>time)e.kitStunUntil=Math.max(e.kitStunUntil||0,Math.min(e.frozenUntil,time+.2));
+      if(e.hp>0)stepEnemy(e,dt);if(dead)return
+    }
     const actors=[hero,...enemies.filter(e=>e.hp>0&&!e.anchor)];
     for(const actor of actors)integrateBody(actor,dt,room,bodies);
     resolveContacts(actors.filter(a=>a.hp>0),dt,room,bodySlam);

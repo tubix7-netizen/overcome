@@ -65,10 +65,13 @@ function packedColor(r,g,b){
   return Math.round(r*255)|Math.round(g*255)<<8|Math.round(b*255)<<16;
 }
 // Lifts a packed RGB toward a warm white for the brief contact flash on struck foes.
+// The target can be tinted by the element that struck (fire, frost, lightning).
+let flashTarget=[255,250,236];
 function flashedColor(packed,k){
-  const r=packed&255,g=packed>>8&255,b=packed>>16&255;
-  return Math.round(r+(255-r)*k)|Math.round(g+(250-g)*k)<<8|Math.round(b+(236-b)*k)<<16;
+  const r=packed&255,g=packed>>8&255,b=packed>>16&255,[tr,tg,tb]=flashTarget;
+  return Math.round(r+(tr-r)*k)|Math.round(g+(tg-g)*k)<<8|Math.round(b+(tb-b)*k)<<16;
 }
+export function setFlashTint(rgb){flashTarget=rgb||[255,250,236]}
 function packedCoordinates(rest){
   const existing=texturedCoordinates.get(rest);
   if(existing)return existing;

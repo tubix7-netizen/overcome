@@ -866,6 +866,15 @@ function drawActor(g,a,t){
   const yaw=Number.isFinite(a.angle)?a.angle:0;
   node(g,a.x||0,a.y||0,a.z||0,()=>{
     if(a.modelScale&&a.modelScale!==1)g.scale(a.modelScale,a.modelScale,a.modelScale);
+    // 쫀득한 피격: a struck foe squashes, overshoots and settles like jelly.
+    if(a.squash>0&&!a.ally&&a.role!=='hero'){
+      const q=Math.min(1,a.squash),w=(.55+.45*Math.min(1,a.squashWeight??.5))*(a.boss?.45:1);
+      const wobble=Math.sin((1-q)*Math.PI*3.2)*q*q;
+      const across=1+.17*w*wobble,up=1-.2*w*wobble;
+      g.scale(across,up,across);
+    }
+    // A frozen foe stands rigid inside its ice, trembling now and then.
+    if(a.frozen>0)g.translate(Math.sin(t*47)*.012*a.frozen,0,0);
     if(a.wrath&&!a.boss)wrathGrowth(g,a,t);
     if(Object.hasOwn(fieldOutfits,a.role))fieldEnemy(g,a,t,fieldOutfits[a.role]);
     else if(a.role==='publican')taxCollector(g,a,t);
