@@ -19,7 +19,11 @@ export const elements={
   spirit:{name:'영',color:'#a5f4c8',icon:'echo',resonance:'영 공명 · 메아리·영혼·표식 피해 +30%'},
   wind:{name:'바람',color:'#bdf5e6',icon:'dash',resonance:'바람 공명 · 이동 속도 +10% · 대시 충전 20% 빠르게'}
 };
-const aug=(id,slot,element,name,description,ranks)=>Object.freeze({id,slot,element,name,description,ranks:Object.freeze(ranks)});
+const aug=(id,slot,element,name,description,ranks)=>({id,slot,element,name,description,ranks:Object.freeze(ranks)});
+// A calling-only awakening is offered (and works) only for that weapon.
+const only=(weapon,entry)=>Object.freeze({...entry,weapon});
+const forCalling=(actor,entry)=>!entry.weapon||!actor?.weapon||entry.weapon===actor.weapon;
+export const callingOnlyLabel={scales:'마법사 전용',wand:'소환술사 전용'};
 export const augments=Object.freeze([
   // 평타
   aug('ember-edge','basic','fire','불씨 타격','평타에 맞은 적이 3초 동안 불탑니다.',
@@ -88,8 +92,26 @@ export const augments=Object.freeze([
   aug('refresh-step','second','wind','재정비','유틸기를 쓰면 대시 한 칸이 차고 공격 고유기 대기 시간이 1.5초 줄어듭니다.',
     ['공격 고유기 대기 시간이 2.5초 줄어듭니다.','마나도 10 회복합니다.']),
   aug('sanctuary-step','second','light','성소의 빛','유틸기를 쓰면 잠시 무적이 되고 생명을 3% 회복합니다.',
-    ['생명을 5% 회복합니다.','3초 동안 발밑에 성소가 열려 받는 피해가 30% 줄어듭니다.'])
-]);
+    ['생명을 5% 회복합니다.','3초 동안 발밑에 성소가 열려 받는 피해가 30% 줄어듭니다.']),
+  // 직업 전용 · 마법사(저울): the pilgrim's own spells grow.
+  only('scales',aug('arcane-edge','basic','storm','마력 각인','평타 탄환에 맞은 적에게 각인이 쌓이고, 세 번째 각인에서 마력이 폭발합니다(120%).',
+    ['폭발이 둘레 1.6m의 적에게도 번집니다.','각인 두 개만으로 터집니다.'])),
+  only('scales',aug('overload-charge','charge','storm','과부하','2단계 이상 모아치기에 맞은 적 위로 0.4초 간격으로 낙뢰가 두 번 더 떨어집니다(각 50%).',
+    ['낙뢰가 세 번 떨어집니다.','낙뢰 하나하나가 80%로 강해집니다.'])),
+  only('scales',aug('surge-art','first','light','마력 증폭','공격 고유기를 쓰면 4초 동안 평타가 탄환을 두 발 더 쏩니다(60%).',
+    ['증폭이 6초 동안 이어집니다.','더 쏘는 탄환이 적을 꿰뚫습니다.'])),
+  only('scales',aug('mana-step','second','wind','마력 도약','유틸기를 쓰면 마나를 15 회복하고, 2초 동안 받는 피해가 25% 줄어듭니다.',
+    ['마나를 25 회복합니다.','쓴 자리 둘레의 적이 감전되며 밀려납니다(60%).'])),
+  // 직업 전용 · 소환술사(완드): the host obeys better.
+  only('wand',aug('shepherd-edge','basic','spirit','목자의 지휘','지휘받은 적에게 소환수가 주는 피해가 20% 더 늘고, 지휘가 2초 더 이어집니다.',
+    ['더 주는 피해가 35%가 됩니다.','지휘받은 적이 쓰러지면 마나를 6 회복합니다.'])),
+  only('wand',aug('trumpet-charge','charge','light','나팔 신호','총공격 뒤 4초 동안 소환수가 받는 피해가 50% 줄어듭니다.',
+    ['총공격 때 소환수의 생명을 25% 회복합니다.','총공격이 0.5초 뒤 한 번 더 몰아칩니다.'])),
+  only('wand',aug('swarm-art','first','wind','떼 부름','소환할 때 역량이 남으면 25% 확률로 같은 소환수가 하나 더 옵니다.',
+    ['확률이 40%가 됩니다.','확률이 60%가 됩니다.'])),
+  only('wand',aug('veil-step','second','frost','보호의 장막','유틸기를 쓰면 모든 소환수의 생명을 30% 회복합니다.',
+    ['50%를 회복합니다.','5초 동안 소환수가 받는 피해가 40% 줄어듭니다.']))
+].map(entry=>Object.freeze(entry)));
 const byId=new Map(augments.map(entry=>[entry.id,entry]));
 export const augmentPath=id=>'aug:'+id;
 export const isAugmentPath=path=>typeof path==='string'&&path.startsWith('aug:')&&byId.has(path.slice(4));
@@ -100,7 +122,7 @@ export function augmentRank(actor,id){
   return Number.isSafeInteger(value)?Math.max(0,Math.min(3,value)):0;
 }
 export function heldAugments(actor){
-  return augments.filter(entry=>augmentRank(actor,entry.id)>0).map(entry=>({...entry,rank:augmentRank(actor,entry.id)}));
+  return augments.filter(entry=>forCalling(actor,entry)&&augmentRank(actor,entry.id)>0).map(entry=>({...entry,rank:augmentRank(actor,entry.id)}));
 }
 // Each tool carries up to two awakenings; two together fuse into a new form.
 export const slotCapacity=2;
@@ -168,7 +190,7 @@ export function augmentCard(run,entry){
   const pairs=heldAugments(run).filter(other=>other.slot!==entry.slot&&other.element===entry.element);
   const resonance=!prior&&!resonances(run).includes(entry.element)&&pairs.length>=1?element.resonance:null;
   return {path:augmentPath(entry.id),augment:true,augmentId:entry.id,augmentSlot:entry.slot,element:entry.element,
-    name:entry.name,rank,maxRank:3,description,target:slot.target,targetLabel:slot.label+' · '+element.name,
+    name:entry.name,rank,maxRank:3,description,target:slot.target,targetLabel:slot.label+' · '+element.name+(entry.weapon?' · '+callingOnlyLabel[entry.weapon]:''),
     tone:entry.element,behaviorIcon:element.icon,behavior:element.name+' 각성',
     before:prior?prior+'단계':'미각성',after:rank+'단계',replaces:null,resonance,firstLine:entry.description,
     fusion:fused?{name:fused.name,effect:fused.effect,partner:partner.name}:null};
@@ -179,7 +201,7 @@ export function augmentCard(run,entry){
 export function augmentOffers(run,random,count,exclude=new Set()){
   const pool=[];
   for(const entry of augments){
-    if(!slotReady(run,entry.slot)||exclude.has(entry.id))continue;
+    if(!slotReady(run,entry.slot)||exclude.has(entry.id)||!forCalling(run,entry))continue;
     const rank=augmentRank(run,entry.id);
     if(rank>=3)continue;
     const held=heldInSlot(run,entry.slot).length;

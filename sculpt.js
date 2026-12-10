@@ -1320,6 +1320,10 @@ function flex(surface,t,drift,curl,m,dash,side=0) {
     normals[k]=nx/length;normals[k+1]=ny/length;normals[k+2]=nz/length;
   }
 }
+function skirtDye(p){
+  const c=p.cloth||p.coat||p.mantle;
+  return typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)?c:null;
+}
 function mantleCloth(g,p,a,t,m,dash,pose){
   const curl=pose.sweep*.16+clamp(a.turn,-1,1)*.24;
   const drift=.29*m+.41*dash+pose.follow*.16;
@@ -2112,10 +2116,12 @@ export function drawAdventurer(g,a,t){
     node(g,[0,hip,0],()=>{
       node(g,[0,-hip,0],()=>{
         let skirt=false;
-        if(a.role==='hero'&&a.gender==='female'&&!mounted&&!a.look?.armor){
+        // A sister always wears a skirt; armor dyes it in the armor's colors.
+        if(a.role==='hero'&&a.gender==='female'&&!mounted){
           node(g,[0,hip-.076,0],()=>{
             const hemSpread=clamp(stride*.88+dash*.48+pose.power*.68);
-            skirt=drawWorkshopOutfit(g,a,'skirt',{scale:[1.52,1.07,1.36],hemSpread});
+            const tint=a.look?.armor?skirtDye(p):null;
+            skirt=drawWorkshopOutfit(g,a,'skirt',{scale:[1.52,1.07,1.36],hemSpread,tint});
           },-stride*.17-dash*.18,cycles*stride*.035,cycles*stride*.046);
         }
         leg(g,p,-1,hip,phase,legStride,dash,recoil,pose,mounted,gait,skirt);

@@ -1142,6 +1142,7 @@ export function createSkillKit(api){
       return power;
     },
     forceCrit:kind=>kind==='weapon'&&(buff.critUntil>now()||augment.forceCrit(kind)),
+    surgeBolts:()=>augment.surgeBolts(),
     chargeScale:()=>augment.chargeScale(),
     dashScale:()=>augment.dashScale(),
     manaRegen(){

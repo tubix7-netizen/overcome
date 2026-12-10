@@ -27,9 +27,9 @@ import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
 import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName} from './equipment.js';
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
-import {arts,artNames,artName,artEffect,artUnlocked,weaponAspects,chooseAspect} from './arts.js';
-import {heldInSlot} from './augments.js';
-import {equipTechnique,selectedTechnique} from './techniques.js';
+import {arts,artNames,artName,artEffect,artUnlocked,weaponAspects,chooseAspect,callingCards,callingPath} from './arts.js';
+import {heldInSlot,augments as allAugments,augmentSlots,augmentPath,elements as augmentElements} from './augments.js';
+import {equipTechnique,selectedTechnique,techniqueChoices} from './techniques.js';
 import {summonFor,summonForm} from './summons.js';
 import {chooseStarterUtility,starterUtilityChoices} from './starter-utility.js';
 import {equipTechniqueForm,selectedTechniqueForm} from './technique-forms.js';
@@ -503,7 +503,8 @@ function heroStats(){
     scriptureBossDamage:chapter.bossDamage,scriptureChargeDamage:chapter.chargeDamage,scriptureProjectileDefense:chapter.projectileDefense};
 }
 function makeHero(pos){return {role:'hero',modelScale:.78,...pos,...heroStats(),angle:Math.PI,phase:0,hp:r().hp,weapon:r().weapon,mana:r().mana,summonHost:r().summonHost,
-  mountCharge:r().mountCharge??(r().celestialSaddle?100:0),wings:r().wings,evolved:r().evolved,items:r().items||[],skillTier:1+(s.promises.length>=3)+(s.promises.length>=6)}}
+  mountCharge:r().mountCharge??(r().celestialSaddle?100:0),wings:r().wings,evolved:r().evolved,items:r().items||[],skillTier:1+(s.promises.length>=3)+(s.promises.length>=6),
+  ...(world?.lab?labHero():{})}}
 // The summoner's creatures follow the run between rooms and the village.
 function rememberSummons(){
   if(!hero||practice||!sim?.summonHost)return;
@@ -1589,12 +1590,84 @@ function eventChoice(id,origin=hero){
   toast(result.message,4);
 }
 function trainingStart(){
-  if(!s.promises.includes('last_victory')){basicTraining();return}
-  panel('수련장','어떤 수련을 할까요?','인내의 시련은 힘이 다하거나 도중에 나오면 그 자리에서 마무리됩니다.',returnWorld,'default','endurance');
+  const endurance=s.promises.includes('last_victory');
+  panel('수련장','어떤 수련을 할까요?',endurance?'인내의 시련은 힘이 다하거나 도중에 나오면 그 자리에서 마무리됩니다.':'',returnWorld,'default','endurance');
   action('기본 수련',basicTraining,'choice');
-  action('인내의 시련',()=>{
+  action('실험실',labOpen,'choice','직업 · 기술 · 각성을 마음대로 골라 끝없이 나오는 적에게 시험 · 기록에는 남지 않음');
+  if(endurance)action('인내의 시련',()=>{
     trial={floor:0,remaining:480,hp:hero.maxHp};nextTrialRoom();
   },'choice','8분 · 열 곳 돌파 · 완주 시 은사 카드 한 장 · 여정당 1회');
+}
+// 실험실: try any calling, skill, rank and awakening without touching the
+// save. The pilgrim cannot fall and never runs out of mana in here.
+let labSetup=null;
+const labWeapons=['sword','greatsword','bow','scales','wand'];
+const labCallingNames={sword:'검사',greatsword:'전사',bow:'궁수',scales:'마법사',wand:'소환술사'};
+function labDefaults(weapon){
+  return {weapon,first:'origin',second:'origin',summons:weapon==='wand'?['origin']:[],firstRank:0,secondRank:0,calling:0,augments:{}};
+}
+function labHero(){
+  const L=labSetup;if(!L)return {};
+  const training={[`mastery:${L.weapon}:0`]:L.firstRank,[`mastery:${L.weapon}:1`]:L.secondRank,[callingPath(L.weapon)]:L.calling};
+  if(L.weapon==='wand')Object.assign(training,{'summon:host':4,'summon:might':2});
+  for(const [id,rank] of Object.entries(L.augments))if(rank>0)training[augmentPath(id)]=rank;
+  const firstPool=L.weapon==='wand'?[...new Set([L.first,...L.summons])]:[L.first];
+  const learnedTechniques=[...firstPool,L.second].filter(id=>id!=='origin');
+  return {weapon:L.weapon,artUnlocks:{first:true,second:true,tempo:true},techniques:{first:L.first,second:L.second},
+    learnedTechniques,artTraining:training,summonHost:[],swordAttackOrigin:true,swordUtilityOrigin:true,mounted:false,mountUnlocked:false,lab:true};
+}
+function labOpen(){
+  labSetup??=labDefaults(r().weapon||'sword');
+  const L=labSetup;
+  panel('수련장','실험실','고른 대로 바로 시험해 볼 수 있어요. 여기서는 쓰러지지 않고 마나도 줄지 않으며, 순례 기록은 바뀌지 않습니다.',trainingStart,'default','lab');
+  const body=$('panelBody'),make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n};
+  const root=make('div','lab');body.append(root);
+  const section=(title,note)=>{const sec=make('section','lab-section');sec.append(make('h3','',title));if(note)sec.append(make('p','lab-note',note));const row=make('div','lab-row');sec.append(row);root.append(sec);return row};
+  const chip=(row,label,on,fn,sub)=>{const b=make('button','lab-chip'+(on?' on':''),label);b.type='button';if(sub)b.append(make('small','',sub));
+    b.onclick=()=>{unlockSound();sound('interact');const card=document.querySelector('.panel-card'),top=card.scrollTop;fn();labOpen();card.scrollTop=top};row.append(b);return b};
+  const calling=section('직업');
+  for(const w of labWeapons)chip(calling,labCallingNames[w],L.weapon===w,()=>{labSetup=labDefaults(w)},names[w]);
+  const firstList=techniqueChoices(L.weapon,'first'),secondList=techniqueChoices(L.weapon,'second');
+  const nameOf=(t,slot)=>t.id==='origin'?artNames(L.weapon,false)[slot]:t.name;
+  if(L.weapon==='wand'){
+    const row=section('소환수','누른 소환수가 모두 부를 수 있는 목록에 들어갑니다. 공격 고유기 버튼을 짧게 누르면 종류가 바뀌어요.');
+    for(const t of firstList){
+      const on=L.summons.includes(t.id);
+      chip(row,nameOf(t,0),on,()=>{
+        if(on&&L.summons.length>1)L.summons=L.summons.filter(id=>id!==t.id);else if(!on)L.summons=[...L.summons,t.id];
+        if(!L.summons.includes(L.first))L.first=L.summons[0];
+      },t.style);
+    }
+  }else{
+    const row=section('공격 고유기');
+    for(const t of firstList)chip(row,nameOf(t,0),L.first===t.id,()=>{L.first=t.id},t.style);
+  }
+  const rankRow=(title,key)=>{const row=section(title);for(let k=0;k<=4;k++)chip(row,k?k+'단계':'수련 전',L[key]===k,()=>{L[key]=k})};
+  rankRow('공격 고유기 수련','firstRank');
+  const second=section('유틸기');
+  for(const t of secondList)chip(second,nameOf(t,1),L.second===t.id,()=>{L.second=t.id},t.style);
+  rankRow('유틸기 수련','secondRank');
+  const card=callingCards[L.weapon];
+  if(card){const row=section('직업 단련 · '+card.name,card.description);for(let k=0;k<=3;k++)chip(row,k?k+'단계':'없음',L.calling===k,()=>{L.calling=k})}
+  for(const [slot,info] of Object.entries(augmentSlots)){
+    const pool=allAugments.filter(a=>a.slot===slot&&(!a.weapon||a.weapon===L.weapon));
+    const held=pool.filter(a=>(L.augments[a.id]||0)>0).length;
+    const row=section('각성 · '+info.label,'누를 때마다 1→2→3단계→해제 · 한 도구에 둘까지 (둘이면 융합)');
+    for(const a of pool){
+      const rank=L.augments[a.id]||0;
+      chip(row,a.name+(rank?' '+rank:''),rank>0,()=>{
+        if(!rank&&held>=2)return;
+        L.augments={...L.augments,[a.id]:(rank+1)%4};
+      },(augmentElements[a.element]?.name||'')+(a.weapon?' · '+labCallingNames[a.weapon]+' 전용':''));
+    }
+  }
+  action('실험 시작',labStart);
+  action('모두 초기화',()=>{labSetup=labDefaults(L.weapon);labOpen()},'secondary');
+}
+function labStart(){
+  const w=makeWorld({kind:'normal',id:4,church:'ephesus',neighbors:[]});
+  w.practiceDrill=true;w.lab=true;
+  fade(()=>{scene(w,'training','normal',w.spawn,Math.PI,true);toast('실험실 · 일시정지 메뉴에서 나갈 수 있어요',2.5)},true);
 }
 function nextTrialRoom(){
   if(trial.floor===10){
@@ -2204,6 +2277,7 @@ function pauseScreen(){
   action('기술도감',()=>skillReference(pauseScreen),'secondary');
   if(!practice&&!sim.locked&&!pendingPickup&&canWriteProphecy(s))action('예언서',()=>prophecyBook(pauseScreen),'secondary');
   if(place==='church'&&!practice)action('쉼터로 돌아가기',()=>confirmAbandon(pauseScreen),'secondary');
+  if(world?.lab)action('실험실 설정으로',()=>{sim=null;fade(()=>{goVillage();labOpen()})},'secondary');
   if(practice)action('수련 마치기',goVillage,'secondary');
   action('타이틀로',()=>{if(!practice){recordBroken();if(!sim?.locked)rememberCombatResources();save()}startTitle()},'secondary');
 }
@@ -2382,7 +2456,7 @@ function updateHUD(){
   chargeHint.hidden=openingVolley||place==='village'||!!bossShot||!h.nextStrike;
   if(chargeHint.textContent!==chargeCopy)chargeHint.textContent=chargeCopy;
   $('attack').classList.toggle('charge-ready',!chargeHint.hidden&&canCharge);
-  $('area').textContent=place==='village'?'순례자의 마을':practice?(trial?'시련 '+trial.floor+'/10 · '+Math.ceil(trial.remaining)+'초':'수련장'):churchNames[r().church]+' · '+rooms[q?.kind];
+  $('area').textContent=place==='village'?'순례자의 마을':practice?(trial?'시련 '+trial.floor+'/10 · '+Math.ceil(trial.remaining)+'초':world?.lab?'실험실 · '+labCallingNames[hero.weapon]:'수련장'):churchNames[r().church]+' · '+rooms[q?.kind];
   $('hpText').textContent=Math.ceil(h.hp)+' / '+h.maxHp;$('hpFill').style.width=Math.min(100,100*h.hp/h.maxHp)+'%';
   const mana=Math.floor(h.mana),maxMana=h.maxMana;
   $('manaLine').hidden=!artUnlocked(equipped,0)&&!artUnlocked(equipped,1)&&!h.mountUnlocked;
@@ -2503,6 +2577,7 @@ function updateHUD(){
   else if(sim.locked&&q?.kind==='antipasTrial')objective.textContent=h.wave<3?'두 파도를 막고 안디바를 기다리세요':
     h.rescueBlocked?'오른쪽 출구를 막는 적을 쓰러뜨리세요':h.rescuedGroups<3?'세 무리가 오른쪽 출구에 닿도록 길을 지키세요':'대피 완료 · 남은 공격을 막으세요';
   else if(sim.locked&&q?.kind==='ordeal')objective.textContent='파수의 시험 · '+h.wave+' / '+h.waves+' 파도';
+  else if(sim.locked&&world.lab)objective.textContent='실험실 · 쓰러지지 않고 마나가 줄지 않아요';
   else if(sim.locked&&world.practiceDrill&&h.wave===1)objective.textContent='수련 · 탄환이 가까워지면 탄환 쪽으로 대시';
   else if(world.openingDrill&&!fieldTip.hidden&&fieldTip.dataset.topic==='combat')objective.textContent='';
   else if(sim.locked)objective.textContent=h.exposed?'빈틈 · 모아치기 +35% · 고유기 +25%':h.counterPending?'반격 예고 · 반격 후 누적 피해 적용':h.lamp?'촛불이 줄어듭니다 · 금빛 원 안으로':h.bossName?'보스 경직 '+h.poise+' / 100':'적의 예고 동작을 살피세요';
@@ -2619,6 +2694,7 @@ function logic(dt,frameTime=dt){
     return;
   }
   if(trial){trial.remaining-=dt;if(trial.remaining<=0){trainingEnd('시련의 시간이 끝났습니다.');return}}
+  if(world?.lab&&hero){hero.hp=Math.max(hero.hp,hero.maxHp*.5);if(Number.isFinite(hero.maxMana))hero.mana=hero.maxMana}
   if(impactPause>0){
     const frozen=Math.min(impactPause,frameTime);
     impactPause-=frozen;

@@ -118,9 +118,38 @@ export function drawWorkshopHead(g,actor,{role=actor.role,detail=actor.modelDeta
 }
 
 export function drawWorkshopOutfit(g,actor,layer,{role=actor.role,detail=actor.detail,
-  x=0,y=0,z=0,scale=1,hemSpread=0}={}){
+  x=0,y=0,z=0,scale=1,hemSpread=0,tint=null}={}){
   const outfit=workshop.characterOutfits?.[workshopHeadId(actor,role)]?.[layer];
-  return drawParts(g,lod(outfit,detail),x,y,z,scale,hiddenNone,1,0,hemSpread);
+  return drawParts(g,lod(outfit,detail),x,y,z,scale,hiddenNone,1,0,hemSpread,tint);
+}
+// Re-dye painted cloth in another color while keeping its folds and shading.
+const dyeCache=new Map();
+function dyed(color,tint){
+  if(!tint)return color;
+  const key=tint;
+  let byTint=dyeCache.get(color);
+  if(!byTint){byTint=new Map();dyeCache.set(color,byTint)}
+  if(byTint.has(key))return byTint.get(key);
+  const h=tint.replace('#',''),tr=parseInt(h.slice(0,2),16),tg=parseInt(h.slice(2,4),16),tb=parseInt(h.slice(4,6),16);
+  const shade=(r,g,b)=>{
+    const lum=Math.min(1.35,(r*.3+g*.59+b*.11)/150);
+    const c=v=>Math.max(0,Math.min(255,Math.round(v*lum)));
+    return [c(tr),c(tg),c(tb)];
+  };
+  let out;
+  if(color instanceof Uint32Array){
+    out=new Uint32Array(color.length);
+    for(let i=0;i<color.length;i++){
+      const v=color[i],[r,g,b]=shade(v&255,v>>8&255,v>>16&255);
+      out[i]=r|g<<8|b<<16;
+    }
+  }else{
+    const hh=String(color).replace('#','');
+    const [r,g,b]=shade(parseInt(hh.slice(0,2),16),parseInt(hh.slice(2,4),16),parseInt(hh.slice(4,6),16));
+    out='#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');
+  }
+  byTint.set(key,out);
+  return out;
 }
 
 function spreadHem(g,geometry,color,finish,spread){
@@ -152,7 +181,7 @@ function spreadHem(g,geometry,color,finish,spread){
   g.mesh(mesh.positions,mesh.normals,indices,color,finish,positions);
 }
 
-function drawParts(g,scan,x,y,z,scale,hide,blink,sway,hemSpread=0){
+function drawParts(g,scan,x,y,z,scale,hide,blink,sway,hemSpread=0,tint=null){
   if(!scan?.length)return false;
   g.push();
   try{
@@ -160,7 +189,7 @@ function drawParts(g,scan,x,y,z,scale,hide,blink,sway,hemSpread=0){
     if(Array.isArray(scale))g.scale(...scale);else g.scale(scale,scale,scale);
     const closure=Math.max(.11,Math.min(1.08,blink));
     for(const part of parts(scan)){
-      const {layer,finish,color,geometry}=part;
+      const {layer,finish,geometry}=part,color=dyed(part.color,tint);
       const {positions,normals,indices,eyePivot,top}=geometry;
       if(hide.includes(layer))continue;
       if(hemSpread){spreadHem(g,geometry,color,finish,hemSpread);continue}

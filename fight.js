@@ -17,7 +17,7 @@ import {selectedTechniqueForm,techniqueFormRefinementRank} from './technique-for
 import {utilityMechanicRank} from './utility-mechanics.js';
 import {createSkillKit} from './skill-kit.js';
 import {summonFor,summonCap,summonCapacity,summonCost,summonLoad,summonPower,summonHealth,summonOrder,summonForm} from './summons.js';
-import {heldInSlot,heldAugments} from './augments.js';
+import {heldInSlot,heldAugments,augmentRank} from './augments.js';
 import {mountCooldown} from './combat-builds.js';
 
 // Movement, melee arcs, projectile collisions and enemy navigation all use world X/Z.
@@ -125,7 +125,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const ordeal=kind==='ordeal'?encounterBattle({id:ordealEncounterId,committed:room.ordeal}):null;
   const rescue=trial?createAntipasRescue(room):null;
   const regional=trial?antipasTrialStages.map(stage=>stage.foes):kind==='ordeal'?ordeal?.waves??[]:fieldWaves(room,area,kind,rank,difficulty,wrath);
-  const usualWaves=training&&room.practiceDrill?[['opening_archer'],['shade','shade'],['shade','seer']]:
+  // 실험실: an endless parade of sturdy foes to try skills on.
+  const labWaves=room.lab?Array.from({length:40},(_,i)=>[['shade','seer','shade','wisp'],['warden','shade','shade'],['seer','seer','wisp','wisp','shade']][i%3]):null;
+  const usualWaves=labWaves||training&&room.practiceDrill?labWaves||[['opening_archer'],['shade','shade'],['shade','seer']]:
     regional||wavesFor(kind,area,rank,difficulty);
   const fifthBoss=kind==='boss'&&!training&&!room.cleared&&isFifthChurch(area,clearedChurches);
   const waves=fifthBoss?[...usualWaves,['false_sin']]:usualWaves;
@@ -487,6 +489,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       add.hp=add.maxHp=Math.ceil(add.maxHp*.55);enemies.push(add);
     }
     if(kill)kit.onKill(e,kill.kind,kill.maneuver);
+    if(command?.target===e&&hostRank('shepherd-edge')>=3)recoverMana(6);
   }
   function dropActor(e,from,angle){endEnemy(e,angle,from,true)}
   function ramProp(e,angle,speed){
@@ -557,6 +560,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     points*=kit.damageScale(e,kind,maneuver);
     points*=legendDamage(e);
     if(kind!=='companion'&&promoted())points*=callingPowerScale;
+    if((maneuver?.familiarArt||maneuver?.shot?.familiar||maneuver?.familiarOrigin)&&commandedFoe()===e){
+      const shepherd=hostRank('shepherd-edge');
+      points*=(command.strong?1.4:1.25)+(shepherd>=2?.35:shepherd?.2:0);
+    }
     if(legendary('flint')&&kind==='weapon'&&!maneuver?.shot?.familiar&&!e.boss&&!e.ward&&
       remaining-points>0&&remaining-points<=e.maxHp*.15){
       points=remaining;
@@ -1061,6 +1068,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
           if(level>=3)bolt.kitOnHit=e=>kit.chainFrom(e,amount*.45,3);
         }
       }
+      const surge=level<2?kit.surgeBolts():null;
+      if(surge)for(let k=0;k<surge.count;k++){
+        const extra=rangedShot(angle+(k?.24:-.24),11,amount*surge.power,scalesBoltRange,'#ffe08a','bolt',.32,surge.pierce);
+        extra.maneuver.surge=true;
+      }
       if(hero.evolved && foe && combo===4)zone(foe,2.25,amount*.64,.31,VIOLET);
     }else if(summoner){
       const cloud=cloudGuideField();
@@ -1073,6 +1085,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         const awakened=heldInSlot(hero,'charge').reduce((sum,entry)=>sum+entry.rank,0);
         const buff=focus*chargePower*(1+.15*awakened);
         whipLash(level,angle,amount/(focus*chargePower),buff);
+        const mark=foe&&dist(hero,foe)<14?foe:nearestFoe(angle,9);
+        if(mark){
+          commandFoe(mark,level>=3?6:4.5,true);
+          const struck=allOutAttack(mark);
+          if(struck)noteTechnique('총공격 · 소환수 '+struck,1.1);
+        }
       }else{
         // The rod is a staff in close combat: a swing across the front.
         const reach=2.35+level*.3,half=level?1.45:1.15;
@@ -1090,6 +1108,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         }
         if(guided)guideFamiliarTarget(cloud,guided);
         if(answer)answerSpiritEcho(reply,answer,level);
+        // The staff also points: the struck (or aimed) foe becomes the host's target.
+        const pointed=foe&&foe.hp>0&&dist(hero,foe)<9?foe:null;
+        if(pointed)commandFoe(pointed,3.2);
         // The evolved rod answers with a shockwave at the end of the swing,
         // never a bolt: the summoner's own blows stay in arm's reach.
         if(hero.evolved){
@@ -1695,6 +1716,13 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const p={x:origin.x+Math.sin(angle)*spread,z:origin.z+Math.cos(angle)*spread};
     if(!walkable(p.x,p.z,.2)||!freeLine(origin,p,.20,true))Object.assign(p,{x:origin.x,z:origin.z});
     makeCreature(id,p);
+    // 떼 부름: sometimes a second of the same kind answers the call.
+    const swarm=hostRank('swarm-art');
+    if(swarm&&!quiet&&capacityUsed()+spec.cost<=summonCapacity(hero)&&Math.random()<[0,.25,.4,.6][swarm]){
+      const twin={x:origin.x-Math.sin(angle)*spread,z:origin.z-Math.cos(angle)*spread};
+      makeCreature(id,walkable(twin.x,twin.z,.2)?twin:p);
+      effect('text',origin.x,origin.z+.4,.8,.5,spec.color,{text:'떼 부름'});
+    }
     flourish('summonSeal',origin,1.3+(spec.power>2?.6:0),spec.color,.58,{art:'wand',spiritCount:1,technique:id});
     noteTechnique(summonForm(id,summonRank())+' '+(same.length+1)+' · '+capacityNote(),1.1);
     return origin;
@@ -1706,7 +1734,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const d=dist(center,a);
       if(d<inner||d>radius+.3)continue;
       if(angle!==null&&half<Math.PI&&Math.abs(delta(facing(center,a),angle))>half+.15)continue;
-      a.hp-=amount*(source?.boss?.8:1);a.hit=1;a.hurtAt=time;
+      a.hp-=amount*(source?.boss?.8:1)*(a.guardUntil>time?a.guardScale??1:1);a.hit=1;a.hurtAt=time;
       effect('impact',a.x,a.z,.55,.2,RED,{side:'enemy'});
       if(a.hp<=0)familiarFalls(a);
     }
@@ -1748,6 +1776,44 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   // 초달 (잠 13:24): the rod becomes a shining whip. Struck enemies are
   // humbled (slower, softer to summons); creatures it passes over are roused.
   const WHIP='#ffe48a';
+  // 지휘: the summoner's staff points out a foe and the whole host turns on
+  // it. A plain blow marks it for a few seconds (+25% from creatures); a
+  // charged blow is 총공격, every creature strikes it at once (+40%).
+  const COMMAND='#b9ffd8';
+  const hostRank=id=>hero.weapon==='wand'?augmentRank(hero,id):0;
+  let command=null,commandPulse=0;
+  function commandedFoe(){return command&&command.until>time&&command.target.hp>0?command.target:null}
+  function commandFoe(e,seconds,strong=false){
+    if(!e||!(e.hp>0))return;
+    const fresh=command?.target!==e||command.until<=time;
+    seconds+=hostRank('shepherd-edge')?2:0;
+    command={target:e,until:Math.max(fresh?0:command.until,time+seconds),strong:strong||(!fresh&&command.strong&&command.until>time)};
+    if(!fresh&&!strong)return;
+    ring(e,1.15,COMMAND,.38,'hero');
+    effect('impact',e.x,e.z,1,.3,COMMAND,{side:'hero',height:1.1});
+    for(const a of allies)if(a.summonId&&dist(a,hero)<13)effect('shock',a.x,a.z,.32,.3,COMMAND,{side:'hero',toX:e.x,toZ:e.z,link:0});
+    if(fresh||strong)effect('text',e.x,e.z+.3,.8,.55,COMMAND,{text:strong?'총공격':'지휘'});
+  }
+  function allOutAttack(e,echo=false){
+    if(!e||!(e.hp>0))return 0;
+    let struck=0;
+    const trumpet=hostRank('trumpet-charge');
+    if(trumpet){
+      for(const a of allies)if(a.summonId&&dist(a,hero)<13){
+        a.guardUntil=time+4;a.guardScale=.5;
+        if(trumpet>=2&&!echo&&a.maxHp)a.hp=Math.min(a.maxHp,a.hp+a.maxHp*.25);
+      }
+      if(trumpet>=3&&!echo)later(.5,()=>{if(e.hp>0)allOutAttack(e,true)});
+    }
+    for(const a of allies){
+      if(!a.summonId||a.kind==='sheep'||dist(a,hero)>13||e.hp<=0)continue;
+      effect('shock',a.x,a.z,.4,.32,COMMAND,{side:'hero',toX:e.x,toZ:e.z,link:0});
+      creatureHit(a,e,(a.power||8)*.9,{style:'familiar',push:.18});
+      a.ready=Math.min(a.ready,.05);a.attack=1;
+      struck++;
+    }
+    return struck;
+  }
   function whipLash(level,angle,amount,buff=1){
     const full=level>=3,reach=full?5.8:4.7,half=full?1.25:.85;
     const tip={x:hero.x+Math.sin(angle)*reach,z:hero.z+Math.cos(angle)*reach};
@@ -2126,6 +2192,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const walkingLantern=shelter?.technique==='spirit-lantern'&&shelter.variant==='walking-lantern';
     const movingHaste=walkingLantern&&hero.move>.15?.16*shelter.refinement:0;
     const sentryTargets=shelter?.variant==='sentry-lantern'&&shelter.refinement>=2?new Set():null;
+    const marked=commandedFoe();
+    if(marked&&(commandPulse-=dt)<=0){commandPulse=.5;ring(marked,.95,COMMAND,.32,'hero')}
     for(let i=allies.length-1;i>=0;i--){
       const a=allies[i],near=shelter&&dist(shelter,a)<=shelter.radius;
       const lit=near&&shelter.familiarPower&&conductiveLine(shelter,a);
@@ -2134,9 +2202,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       a.life-=dt*(inside?shelter.lifeScale??.50:1);a.ready-=dt*(inside?1+(shelter.haste||0)+movingHaste:1);a.attack=Math.max(0,a.attack-dt*4.5);a.hit=Math.max(0,(a.hit||0)-dt*5);
       if(a.life<=0){allies.splice(i,1);kit.allyExpired(a);creatureExpired(a);continue}
       const cloudFocused=inside&&shelter.technique==='origin'&&shelter.focus?.hp>0&&shelter.focusUntil>time&&conductiveLine(shelter,a);
-      const focus=cloudFocused||inside&&shelter.technique!=='origin'&&shelter.focus?.hp>0?shelter.focus:spiritEcho?.target;
+      const commanded=a.summonId&&dist(a,hero)<13?commandedFoe():null;
+      const focus=commanded||(cloudFocused||inside&&shelter.technique!=='origin'&&shelter.focus?.hp>0?shelter.focus:spiritEcho?.target);
       const reach=sentry&&shelter.refinement>=1?7.4:6.2;
-      const directed=focus?.hp>0&&dist(a,focus)<(sentry?reach:9)&&freeLine(a,focus);
+      const directed=focus?.hp>0&&dist(a,focus)<(commanded?14:sentry?reach:9)&&(commanded||freeLine(a,focus));
       const visible=directed?null:enemies.filter(e=>e.hp>0&&freeLine(a,e)).sort((l,r)=>dist(a,l)-dist(a,r));
       const alternate=sentry&&sentryTargets?.size&&visible?.find(e=>!sentryTargets.has(e)&&dist(a,e)<reach);
       const foe=directed?focus:alternate||visible[0];
@@ -2151,7 +2220,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         if(mend)a.hp=Math.min(a.maxHp,a.hp+a.maxHp*mend*dt);
       }
       if(a.kind&&a.kind!=='spirit'){
-        stepCreature(a,foe&&dist(foe,hero)<11?foe:null,dt,(1+(a.haste||0)*.16)*(a.kind==='sheep'?1:flockHaste(a)));
+        stepCreature(a,foe&&(foe===commanded||dist(foe,hero)<11)?foe:null,dt,(1+(a.haste||0)*.16)*(a.kind==='sheep'?1:flockHaste(a)));
         continue;
       }
       const target=foe||hero,d=dist(a,target);a.angle=facing(a,target);
@@ -3905,6 +3974,14 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       return true;
     }
     if(i&&hero.aspect==='bastion')protect(.8);
+    const veil=i?hostRank('veil-step'):0;
+    if(veil){
+      for(const a of allies)if(a.summonId&&a.maxHp){
+        a.hp=Math.min(a.maxHp,a.hp+a.maxHp*(veil>=2?.5:.3));
+        if(veil>=3){a.guardUntil=Math.max(a.guardUntil||0,time+5);a.guardScale=.6}
+        ring(a,.8,'#9fe6ff',.4,'hero');
+      }
+    }
     if(!i){
       const color={sword:GOLD,bow:TEAL,greatsword:FIRE,scales:VIOLET,wand:TEAL}[w]||GOLD;
       if(hero.aspect==='split'&&w!=='wand'){

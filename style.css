@@ -2072,3 +2072,14 @@ html,body{touch-action:manipulation}
 .gear-art[data-gear-rarity="legend"]{filter:drop-shadow(0 0 6px #ffcf6aaa)}
 @keyframes legendCell{from{box-shadow:0 0 0 1px #ffd27a66,0 0 8px #ffb54a33}to{box-shadow:0 0 0 1px #ffe7a8cc,0 0 18px #ffbf4a88}}
 @media (prefers-reduced-motion:reduce){.kit-cell[data-rarity="legend"]{animation:none}}
+
+/* 실험실 */
+.lab{display:grid;gap:10px;margin-top:8px}
+.lab-section h3{margin:0 0 4px;font-size:.86rem;color:var(--gold);letter-spacing:.02em}
+.lab-note{margin:0 0 5px;font-size:.72rem;color:var(--muted)}
+.lab-row{display:flex;flex-wrap:wrap;gap:5px}
+.lab-chip{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:34px;padding:5px 9px;border-radius:8px;
+  border:1px solid var(--line);background:#1a2638cc;color:var(--pale);font:inherit;font-size:.8rem;cursor:pointer;text-align:left}
+.lab-chip small{font-size:.64rem;color:var(--muted)}
+.lab-chip.on{border-color:var(--gold);background:linear-gradient(#4a3a22,#2d2416);color:#ffe7b5;box-shadow:0 0 0 1px #dabc8655 inset}
+.lab-chip.on small{color:#e9d3a6}

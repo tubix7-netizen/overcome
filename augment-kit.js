@@ -12,8 +12,9 @@ const low=e=>!e.boss;
 export function createAugmentEngine(ctx){
   const {api,hero,enemies,now,burst,visual,drop,spawn}=ctx;
   const rank=id=>augmentRank(hero,id);
+  const mageRank=id=>hero.weapon==='scales'?rank(id):0;
   const resonant=element=>resonances(hero).includes(element);
-  const state={fusionHits:0,fusionReady:0,fusedCast:false,basicCount:0,graceHits:0,lastCast:[0,0],siphon:0,wardUntil:-1,hasteUntil:-1,hasteCrit:false,
+  const state={surgeUntil:-1,manaWardUntil:-1,fusionHits:0,fusionReady:0,fusedCast:false,basicCount:0,graceHits:0,lastCast:[0,0],siphon:0,wardUntil:-1,hasteUntil:-1,hasteCrit:false,
     frostAuraUntil:-1,frostAura:null,sanctum:null,procReady:0,souls:0,soulBoost:0,soulBoostUntil:-1,soulGuard:0,soulGuardUntil:-1,dawnHits:0,charges:0,chargedUntil:-1};
   let fusing=null;
   const spiritScale=()=>resonant('spirit')?1.3:1;
@@ -318,6 +319,18 @@ export function createAugmentEngine(ctx){
     if(slot===0)onArtHit(e,points);
   }
   function onChargedHit(e,points,level){
+    const overload=mageRank('overload-charge');
+    if(overload&&level>=2&&ready(e,'overload',.8)){
+      const times=overload>=2?3:2,power=points*(overload>=3?.8:.5);
+      for(let k=1;k<=times;k++)spawn({at:now()+.4*k,step(){
+        if(now()<this.at)return true;
+        if(!(e.hp>0))return false;
+        burst('thunder',e.x,e.z,1.1,.4,STORM,{small:true});
+        blast(e,1.1,power,{tint:STORM,element:'shock',impact:'shock',push:.15});
+        api.cue('impact',.5,e);
+        return false;
+      }});
+    }
     const soul=rank('soul-charge');
     if(soul>=2&&ready(e,'soul',.2))api.recoverMana(4);
     const current=rank('thunder-charge');
@@ -339,6 +352,18 @@ export function createAugmentEngine(ctx){
   }
   function onBasicHit(e,points,maneuver){
     const angle=facing(hero,e);
+    const arcane=mageRank('arcane-edge');
+    if(arcane&&maneuver?.shot){
+      e.kitArcane=(e.kitArcaneUntil>now()?e.kitArcane||0:0)+1;e.kitArcaneUntil=now()+4;
+      api.effect('impact',e.x,e.z,.5+.15*e.kitArcane,.25,STORM,{side:'hero',height:1.3});
+      if(e.kitArcane>=(arcane>=3?2:3)){
+        e.kitArcane=0;
+        burst('thunder',e.x,e.z,1,.4,STORM,{small:true});
+        api.effect('text',e.x,e.z+.3,.8,.5,STORM,{text:'마력 폭발'});
+        if(arcane>=2)blast(e,1.6,points*1.2,{tint:STORM,element:'shock',impact:'shock',push:.4});
+        else strike(e,points*1.2,angle,.3,{tint:STORM,element:'shock',impact:'shock'});
+      }
+    }
     const dawn=rank('dawn-edge');
     if(dawn&&++state.dawnHits%3===0){
       const radius=dawn>=3?2:1.4;
@@ -440,6 +465,8 @@ export function createAugmentEngine(ctx){
   function onCast(slot,A,from){
     state.lastCast[slot]=A;
     if(slot===0){
+      const surge=mageRank('surge-art');
+      if(surge){state.surgeUntil=now()+(surge>=2?6:4);burst('nova',hero.x,hero.z,1.2,.35,LIGHT)}
       state.siphon=rank('siphon-art')>=2?18:12;state.fusedCast=false;
       if(state.souls>0){
         state.soulBoost=state.souls;state.soulBoostUntil=now()+1.6;
@@ -467,6 +494,12 @@ export function createAugmentEngine(ctx){
       return;
     }
     fuse('second',{x:hero.x,z:hero.z},A*.9);
+    const leap=mageRank('mana-step');
+    if(leap){
+      api.recoverMana(leap>=2?25:15);state.manaWardUntil=now()+2;
+      burst('thunder',from.x,from.z,1,.35,STORM,{small:true});
+      if(leap>=3)blast(from,2.4,A*.6,{tint:STORM,element:'shock',impact:'shock',push:.9});
+    }
     const flare=rank('flare-step');
     if(flare)fireBlast(from,2.4,A*.7,{lingering:flare>=2?3:0});
     const frost=rank('frost-step');
@@ -599,6 +632,11 @@ export function createAugmentEngine(ctx){
       return [1,.75,.65,.55][swift];
     },
     forceCrit:kind=>kind==='weapon'&&state.hasteCrit&&state.hasteUntil>now(),
+    // 마력 증폭: extra bolts on the mage's basic attack while it lasts.
+    surgeBolts(){
+      const surge=mageRank('surge-art');
+      return surge&&state.surgeUntil>now()?{count:2,power:.6,pierce:surge>=3?1:0}:null;
+    },
     burnScale,
     damageScale(e,kind,maneuver){
       let scale=1;
@@ -620,6 +658,7 @@ export function createAugmentEngine(ctx){
         return 0;
       }
       if(state.wardUntil>now())points*=.6;
+      if(state.manaWardUntil>now())points*=.75;
       if(state.sanctum&&now()<state.sanctum.until&&dist(hero,state.sanctum)<=2.5)points*=.7;
       return points;
     }

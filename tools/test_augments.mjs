@@ -3,10 +3,11 @@ import {test} from 'node:test';
 import {augments,augmentCard,augmentOffers,augmentRank,heldAugment,learnAugment,resonances} from '../augments.js';
 import {createFight} from '../fight.js';
 
-test('each of the four tools has eight awakenings with three ranks', ()=>{
+test('each of the four tools has eight shared awakenings, plus one per calling for mage and summoner', ()=>{
   for(const slot of ['basic','charge','first','second']){
     const list=augments.filter(entry=>entry.slot===slot);
-    assert.equal(list.length,8,slot);
+    assert.equal(list.filter(entry=>!entry.weapon).length,8,slot);
+    assert.deepEqual(list.filter(entry=>entry.weapon).map(entry=>entry.weapon).sort(),['scales','wand'],slot);
     for(const entry of list)assert.equal(entry.ranks.length,2,`${entry.id} lists ranks 2 and 3`);
   }
 });

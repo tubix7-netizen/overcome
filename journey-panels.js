@@ -17,8 +17,8 @@ function button(className,text,activate){
 const routes={
   bow:{range:'원거리 · 기동 사격',style:'부채꼴로 화살을 쏘고 대시로 사격 위치를 바꿉니다.'},
   greatsword:{range:'근접 · 넓은 베기',style:'가까운 적을 넓게 베고 불기둥 방패로 공격을 막습니다.'},
-  scales:{range:'중거리 · 번개와 인장',style:'적 사이로 번개를 잇고 인장으로 이동을 늦춥니다.'},
-  wand:{label:'재앙',range:'중거리 · 영과 장막',style:'완드로 공격령을 부르고 장막 안에서 피해를 줄입니다.'}
+  scales:{label:'마법사',range:'중거리 · 번개 주문',style:'직접 번개 탄을 쏘고 추를 떨어뜨리며, 고유기로 번개를 잇고 낙뢰를 내립니다.'},
+  wand:{label:'소환술사',range:'근접 지휘 · 소환수 군대',style:'직접 싸우기보다 천군과 짐승들을 부르고, 지팡이로 적을 가리켜 소환수에게 지휘하고 총공격을 명령합니다.'}
 };
 
 export function showClassSelection(root,options,onConfirm,{refundCount=0}={}){
