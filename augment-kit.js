@@ -15,13 +15,14 @@ export function createAugmentEngine(ctx){
   const resonant=element=>resonances(hero).includes(element);
   const state={fusionHits:0,fusionReady:0,fusedCast:false,basicCount:0,graceHits:0,lastCast:[0,0],siphon:0,wardUntil:-1,hasteUntil:-1,hasteCrit:false,
     frostAuraUntil:-1,frostAura:null,sanctum:null,procReady:0,souls:0,soulBoost:0,soulBoostUntil:-1,soulGuard:0,soulGuardUntil:-1,dawnHits:0,charges:0,chargedUntil:-1};
+  let fusing=null;
   const spiritScale=()=>resonant('spirit')?1.3:1;
 
   // Damage that comes from an awakening never triggers awakenings again.
   function strike(e,amount,angle,push,{tint,element=null,impact='force',stun=0,tick=false}={}){
     if(!(e.hp>0))return false;
     const before=e.hp-(e.heldDamage||0);
-    api.damageEnemy(e,amount,angle,push,false,'skill',false,{aug:true,kit:'aug',color:tint,element,impactStyle:impact,kitTick:tick});
+    api.damageEnemy(e,amount,angle,push,false,'skill',false,{aug:true,kit:'aug',color:tint,element,impactStyle:impact,kitTick:tick,look:fusing||tintElement[tint]||null});
     const landed=e.hp-(e.heldDamage||0)<before;
     if(landed&&stun>0&&e.hp>0&&low(e))e.kitStunUntil=Math.max(e.kitStunUntil||0,now()+stun);
     return landed;
@@ -143,6 +144,10 @@ export function createAugmentEngine(ctx){
   function fuse(slot,at,P){
     const form=fusionFor(hero,slot);
     if(!form||!at)return;
+    fusing=form.key;
+    try{fuseCast(form,at,P)}finally{fusing=null}
+  }
+  function fuseCast(form,at,P){
     const point={x:at.x,z:at.z};
     burst('fusion',point.x,point.z,1.4,.6,elementColor(form.elements[0]),{second:elementColor(form.elements[1])});
     api.effect('text',point.x,point.z+.3,1,.7,elementColor(form.elements[1]),{text:form.name});

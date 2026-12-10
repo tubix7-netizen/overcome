@@ -48,3 +48,23 @@ test('without frost nothing freezes', ()=>{
   swing(fight,hero,60*4);
   assert(!foes.some(e=>e.frozenUntil>0));
 });
+
+test('engraved elements color the hit: fire burns, and fire with frost bursts into steam', ()=>{
+  const looks=training=>{
+    const {hero,fight,foes}=room(training);
+    const seen=new Set(),flash=new Set();
+    swing(fight,hero,90,()=>{
+      for(const x of fight.fx)if(x.kit==='hitLook')seen.add(x.look);
+      for(const e of foes)if(e.hitElement)flash.add(e.hitElement);
+    });
+    return {seen,flash};
+  };
+  const fire=looks({[augmentPath('ember-edge')]:1});
+  assert(fire.seen.has('fire'),'a fire awakening on 평타 makes fire hits');
+  assert(fire.flash.has('fire'));
+  const steam=looks({[augmentPath('ember-edge')]:1,[augmentPath('frost-edge')]:1});
+  assert(steam.seen.has('fire+frost'),'fire and frost on one tool hit as steam');
+  assert(steam.flash.has('steam'));
+  const plain=looks({});
+  assert.equal(plain.seen.size,0,'no awakening, no element look');
+});

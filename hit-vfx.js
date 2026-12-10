@@ -13,6 +13,12 @@ const tints={
   counter:['#effff0','#76cabb'],
   force:['#fff1dd','#baa58e']
 };
+// Engraved elements tint the hit spark too.
+const lookTints={
+  fire:['#ffe0a8','#ff7a3c'],frost:['#f0fbff','#7fd2ff'],storm:['#f6eaff','#b48bff'],
+  light:['#fff8d8','#ffc566'],spirit:['#effff4','#7df0b2'],wind:['#f2fff9','#8fe0c4'],
+  'fire+frost':['#ffffff','#cfe3ea'],'fire+storm':['#ffe4f6','#ff6ac8']
+};
 
 function light(hex,strength){
   const [r,g,b]=hexColor(hex);
@@ -69,7 +75,7 @@ export function drawMonsterImpact(sb,hit,detail,contrast){
   if(age>=1)return;
   const {x,z,angle=0,height=.94,impactStyle:style}=hit;
   const tint=(style==='slash'&&tints[hit.impactElement])||tints[style]||tints.force;
-  if(!hit.periodicHit)drawHitSpark(sb,hit,age,tint,detail);
+  if(!hit.periodicHit)drawHitSpark(sb,hit,age,hit.look&&(lookTints[hit.look]||lookTints[hit.look.split('+')[0]])||tint,detail);
   const charge=clamp(hit.charge/3);
   const finish=Number(!!hit.finisher);
   const reach=(.95+.5*clamp(hit.weight)+.32*charge+.22*finish)*(1+.34*age);

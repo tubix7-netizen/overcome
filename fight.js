@@ -533,6 +533,18 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     return nearest;
   }
+  // Which tool struck (평타, 모아치기, 공격 고유기, 유틸기) and what is engraved
+  // on it: one element, or two that read as their fusion ('fire+frost').
+  const lookFlash={fire:'fire',frost:'frost',storm:'shock',light:'light',spirit:'spirit',wind:'wind',
+    'fire+frost':'steam','fire+storm':'plasma'};
+  function hitLook(kind,maneuver){
+    if(maneuver?.aug)return maneuver.look||null;
+    const tool=kind==='weapon'&&!maneuver?.shot?.familiar?((maneuver?.level||0)>0?'charge':'basic')
+      :maneuver?.kitSlot===0?'first':maneuver?.kitSlot===1?'second':null;
+    if(!tool)return null;
+    const held=heldInSlot(hero,tool).map(entry=>entry.element).slice(0,2);
+    return held.length?held.sort().join('+'):null;
+  }
   function damageEnemy(e,points,angle,push,allowEcho,kind='weapon',charged=false,maneuver) {
     const remaining=e.hp-(e.heldDamage||0);
     if(remaining<=0)return;
@@ -628,6 +640,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(!maneuver?.kitTick&&kind!=='fire'&&kind!=='shock'){e.squash=1;e.squashWeight=Math.max(weight,(e.squash>.4?e.squashWeight:0)||0)}
     else e.squash=Math.max(e.squash||0,.45);
     e.hitElement=element==='shock'||style==='shock'?'shock':element==='fire'||style==='fire'?'fire':style==='frost'||element==='frost'?'frost':style==='spirit'||style==='familiar'?'spirit':'light';
+    // 속성 피격: the awakenings engraved on the tool that struck color the hit.
+    const look=hitLook(kind,maneuver);
+    if(look)e.hitElement=lookFlash[look]||lookFlash[look.split('+')[0]]||e.hitElement;
     if(e.hitElement==='shock')e.shockedUntil=time+.7;
     e.hitAngle=angle;e.hitWeight=weight;
     const committed=e.cast&&(e.cast.beat.kind==='rush'||e.cast.motion||e.cast.signature&&e.windLeft>0);
@@ -653,11 +668,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         const burstKind={fire:'hitFire',frost:'hitFrost',shock:'hitShock',spirit:'hitSpirit',familiar:'hitSpirit',
           pierce:'hitPierce',slash:'hitSlash',counter:'hitSlash'}[impactStyle==='slash'&&element?element==='shock'?'shock':element:impactStyle]||'hitForce';
         effect('kit',e.x,e.z,.55+weight*.6,.32,color,{kit:burstKind,side:'hero',angle,height,heavy:critical||(maneuver?.level||0)>=2||!!blade?.finisher});
+        if(look)effect('kit',e.x,e.z,.55+weight*.6,.5,color,{kit:'hitLook',look,side:'hero',angle,height,heavy:critical||(maneuver?.level||0)>=2||!!blade?.finisher});
       }
       effect('impact',e.x,e.z,.52+weight*.72,.20+weight*.14,color,{
         angle,weight,critical,side:'hero',height,impactStyle,periodicHit,
         impactElement:maneuver?.impactElement??element,
-        charge:maneuver?.level||0,finisher:!!blade?.finisher
+        charge:maneuver?.level||0,finisher:!!blade?.finisher,look
       });
     }
     const heavy=charged&&(maneuver?.level||0)>=3;

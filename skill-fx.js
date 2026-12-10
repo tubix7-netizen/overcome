@@ -117,6 +117,73 @@ function jagged(ax, ay, az, bx, by, bz, jitter, segments = 7) {
 }
 const carry = (st, rate, dt) => { st.carry = (st.carry || 0) + rate*budget*dt; const n = Math.floor(st.carry); st.carry -= n; return n; };
 
+
+// 속성 피격: what an engraved element looks like where it lands. A tool
+// with two awakenings shows both, and the fusions that have a look of their
+// own (steam, plasma, sun, blizzard, crystal, judgment) add it on top.
+function lookLayer(el, x, y, z, a, big) {
+  switch (el) {
+    case 'fire':
+      flames(x, z, 4*big, .45, {y:y*.45, rise:[2.6, 5.2], life:[.3, .55], size:[.45, .8]});
+      embers(x, y, z, 14*big, {speed:[2, 6.5], up:[3, 7.5]});
+      flare(x, y, z, 1.4*big, PAL.fire, {sprite:'spark6', life:.22, k:1.5, spin:2});
+      ringWave(x, z, .3, 1.7*big, PAL.fire[2], .3, 1.3, 'ring', y*.45);
+      spawn({x, y:.13, z, size:.9*big, end:1.3*big, sprite:'scorch', mode:'d', color:'#1c0c06', cover:.45, life:1.2, fadeIn:.02, fade:.8, rot:Math.random()*TAU});
+      break;
+    case 'frost':
+      for (let i = 0; i < 11*big*budget; i++) {
+        const d = a + rand(-1.6, 1.6), speed = rand(3, 8.5);
+        spawn({x, y, z, vx:Math.sin(d)*speed, vy:rand(1.5, 5.5), vz:Math.cos(d)*speed, life:rand(.4, .7), size:rand(.14, .26), end:.05,
+          sprite:'shard', color:'#ffffff', to:'#8fd8ff', k:1.5, gravity:-14, drag:1.3, floor:.14, spin:rand(-12, 12), fade:1});
+      }
+      motes(x, y*.7, z, 9*big, {color:'#f2fbff', to:'#8fd8ff', radius:[0, .6], rise:[.2, 1.1], size:[.12, .22], life:[.6, 1], sprite:'snow', spin:2});
+      flare(x, y, z, 1.4*big, PAL.frost, {sprite:'spark8', life:.22, k:1.4});
+      spawn({x, y:.14, z, size:1*big, end:1.5*big, sprite:'hex', mode:'d', color:'#9fe6ff', k:.8, life:.6, fadeIn:.02, fade:1.2, rot:Math.random()*TAU});
+      break;
+    case 'storm':
+      for (let i = 0; i < 4*big; i++) {
+        const d = Math.random()*TAU, len = rand(.6, 1.3);
+        spawn({x:x+Math.sin(d)*len*.5, y:y+rand(-.3, .4), z:z+Math.cos(d)*len*.5, size:len, end:len*.5, sprite:'bolt', mode:'s', stretch:.12,
+          vx:Math.sin(d)*5, vy:rand(-2, 3), vz:Math.cos(d)*5, color:'#ffffff', to:PAL.storm[2], k:1.9, life:.12, fadeIn:.01, fade:1.8, drag:8});
+      }
+      sparks(x, y, z, 16*big, {color:'#ffffff', to:PAL.storm[2], speed:[4, 12], up:[1, 4.5], size:[.08, .14], life:[.14, .3], gravity:-4});
+      flare(x, y, z, 1.5*big, PAL.storm, {sprite:'spark8', life:.16, k:1.7, spin:5});
+      ringWave(x, z, .3, 1.5*big, PAL.storm[2], .22, 1.4, 'ring', y*.45);
+      break;
+    case 'light':
+      flare(x, y, z, 1.7*big, PAL.gold, {sprite:'sun', life:.26, k:1.4, spin:1.5});
+      pillarOfLight(x, z, 2.6*big, .32*big, PAL.gold, 1.1, .28);
+      motes(x, y*.6, z, 10*big, {color:'#fffaf0', to:PAL.gold[2], radius:[0, .5], rise:[1.2, 3], size:[.14, .24], life:[.45, .8], sprite:'cross', spin:3});
+      ringWave(x, z, .3, 1.8*big, PAL.gold[3], .3, 1.2, 'halo', y*.45);
+      break;
+    case 'spirit':
+      flare(x, y, z, 1.3*big, PAL.spirit, {sprite:'spark6', life:.2, k:1.3});
+      motes(x, y*.7, z, 9*big, {color:PAL.spirit[4], to:PAL.spirit[2], radius:[.1, .5], rise:[1.4, 3], out:[.6, 1.6], size:[.2, .34], life:[.5, .85], sprite:'wisp',
+        swirl:{x, z, w:5}});
+      motes(x, y, z, 6*big, {color:PAL.spirit[3], to:PAL.spirit[1], radius:[0, .4], rise:[.8, 2], size:[.12, .22], life:[.4, .7], sprite:'petal', spin:4});
+      ringWave(x, z, .3, 1.6*big, PAL.spirit[2], .3, 1.1, 'ring', y*.45);
+      break;
+    case 'wind':
+      spawn({x, y, z, size:.6*big, end:2*big, sprite:'swirl', color:PAL.wind[4], to:PAL.wind[2], k:1, life:.32, fadeIn:.01, fade:1.4, spin:14});
+      for (let i = 0; i < 12*big*budget; i++) {
+        const d = i/12*TAU, speed = rand(4, 8);
+        spawn({x, y:y+rand(-.3, .3), z, vx:Math.sin(d+1.2)*speed, vy:rand(-.3, 1), vz:Math.cos(d+1.2)*speed, life:rand(.2, .35), size:rand(.3, .5), end:.1,
+          sprite:'streak', mode:'s', stretch:.06, color:'#ffffff', to:PAL.wind[2], k:1.2, drag:3, swirl:{x, z, w:-8}, fade:1.3});
+      }
+      motes(x, y, z, 6*big, {color:PAL.wind[3], to:PAL.wind[1], radius:[0, .5], rise:[.5, 2], out:[2, 4], size:[.14, .22], life:[.4, .7], sprite:'petal', spin:8});
+      break;
+  }
+}
+function steamCloud(x, y, z, big) {
+  for (let i = 0; i < 7*big*Math.max(.6, budget); i++) {
+    const d = Math.random()*TAU, out = rand(.8, 2.6);
+    spawn({x:x+Math.sin(d)*.25, y:y*.6+rand(0, .4), z:z+Math.cos(d)*.25, vx:Math.sin(d)*out, vy:rand(1.2, 3), vz:Math.cos(d)*out,
+      life:rand(.7, 1.15), size:rand(.5, .8)*big, end:rand(1.4, 2)*big, sprite:'smoke', color:'#c9d8dd', to:'#7f969e', k:.32, cover:.12,
+      drag:2.2, gravity:.6, spin:rand(-1.2, 1.2), fadeIn:.04, fade:1.1});
+  }
+  ringWave(x, z, .4, 2.4*big, '#cfe3ea', .45, .7, 'shock', y*.4);
+  flare(x, y, z, 1.3*big, PAL.white, {sprite:'spark8', life:.18, k:1});
+}
 // One-shot bursts: particles at birth ------------------------------------------
 function begin(f) {
   const pal = palette(f), {x, z} = f, r = f.radius || 1;
@@ -294,6 +361,32 @@ function begin(f) {
         motes(x, y, z, 10*big, {color:pal[4], to:pal[2], radius:[0, .4], rise:[1, 2.6], out:[.8, 2], size:[.14, .24], life:[.4, .7], sprite:'petal'});
         sparks(x, y, z, 6*big, {angle:a, spread:2, color:'#ffffff', to:pal[2], speed:[3, 7], up:[1, 3]});
       }
+      break;
+    }
+    // 속성 피격: the engraved element (or two-element fusion) on the tool that struck.
+    case 'hitLook': {
+      const y = f.height ?? 1, a = f.angle ?? 0, big = f.heavy ? 1.4 : 1;
+      const [e1, e2] = String(f.look || '').split('+');
+      const key = f.look;
+      if (key === 'fire+frost') { steamCloud(x, y, z, big); lookLayer('fire', x, y, z, a, big*.5); lookLayer('frost', x, y, z, a, big*.5); break; }
+      if (!e2) { lookLayer(e1, x, y, z, a, big); break; }
+      if (e1 === e2) {
+        lookLayer(e1, x, y, z, a, big*1.45);
+        ringWave(x, z, .5, 2.6*big, (PAL[e1] || PAL.gold)[3], .4, 1.3, 'shock', y*.4);
+        break;
+      }
+      lookLayer(e1, x, y, z, a, big*.8);
+      lookLayer(e2, x, y, z, a, big*.8);
+      if (key === 'fire+storm') flare(x, y, z, 2*big, ['#3a1030','#c23a8a','#ff7ad0','#ffd0f0','#ffffff'], {sprite:'spark8', life:.2, k:1.6, spin:4});
+      else if (key === 'fire+light') flare(x, y+.2, z, 2.4*big, PAL.fire, {sprite:'sun', life:.32, k:1.5, spin:1});
+      else if (key === 'frost+wind') motes(x, y, z, 18*big, {color:'#ffffff', to:'#9fe6ff', radius:[.3, 1.1], rise:[.2, 1.4], size:[.12, .22], life:[.6, 1], sprite:'snow', swirl:{x, z, w:9}, spin:4});
+      else if (key === 'frost+light') for (let i = 0; i < 6; i++) {
+        const d = i/6*TAU + Math.random()*.4;
+        pillarOfLight(x+Math.sin(d)*.55, z+Math.cos(d)*.55, 1.1*big, .2, PAL.frost, 1.2, .35);
+      }
+      else if (key === 'light+storm') { pillarOfLight(x, z, 6*big, .5, PAL.gold, 1.4, .3); flare(x, .4, z, 1.6, PAL.storm, {sprite:'spark8', life:.18}); }
+      else if (key === 'frost+storm') flare(x, y, z, 1.8*big, PAL.frost, {sprite:'spark8', life:.18, k:1.7, spin:6});
+      else ringWave(x, z, .4, 2.2*big, (PAL[e2] || PAL.gold)[3], .36, 1.2, 'shock', y*.4);
       break;
     }
     // 빙결: ice closes around a foe.

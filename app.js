@@ -2802,7 +2802,8 @@ function redraw(dt){
     ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns(width,height)
 }
 const hitWhite=[255,255,255];
-const flashTints={light:[255,250,236],fire:[255,140,60],frost:[160,225,255],ice:[200,238,255],shock:[225,195,255],spirit:[190,255,210]};
+const flashTints={light:[255,236,170],fire:[255,140,60],frost:[160,225,255],ice:[200,238,255],shock:[225,195,255],spirit:[190,255,210],
+  wind:[205,255,235],steam:[240,248,252],plasma:[255,150,225]};
 function updateDamageFeedback(dt){
   const active=mode==='world'&&!document.hidden&&hero?.hp>0;
   const critical=active&&hero.hp*10<=hero.maxHp;
