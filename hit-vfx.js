@@ -29,7 +29,10 @@ function drawHitSpark(sb,hit,age,tint,detail){
   const w=clamp(hit.weight??.4);
   const R=(.85+.5*w+(heavy?.4:0))*(detail?1:.75);
   const F=sb.forward||[0,0,1],Rt=sb.right||[1,0,0],Up=sb.up||[0,1,0];
-  const cx=hit.x-F[0]*.6,cy=(hit.height??1)-F[1]*.6,cz=hit.z-F[2]*.6;
+  // On the struck foe's body, nudged past its middle along the blow so the
+  // burst sits on the monster and not on the pilgrim who swung.
+  const ang=hit.angle||0,past=.18;
+  const cx=hit.x+Math.sin(ang)*past-F[0]*.3,cy=(hit.height??1)-.1-F[1]*.3,cz=hit.z+Math.cos(ang)*past-F[2]*.3;
   const snap=age<.16?1:Math.max(0,1-(age-.16)/.5);
   const fade=(1-age)**1.5;
   const seed=Math.sin(hit.x*12.9898+hit.z*78.233)*43758.5453,r=seed-Math.floor(seed);

@@ -911,31 +911,51 @@ function approachBridge(){
 }
 function villageBridgePath(){
   if(place!=='village'||!world.canal||r().map||r().clearedChurches.length||s.villageBridgeReached===true)return;
-  if(villageTrail?.world===world&&dist(villageTrail.start,hero)<1.1)return villageTrail.path;
+  // Re-route often and quietly so the trail always starts at the pilgrim's feet.
+  if(villageTrail?.world===world&&dist(villageTrail.start,hero)<.4&&clock-villageTrail.at<.6)return villageTrail.path;
   const start={x:hero.x,z:hero.z};
   const {west,east,bridgeZ}=world.canal;
   const path=[start,...world.findPath(start.x,start.z,(west+east)/2+.35,bridgeZ)];
-  villageTrail={world,start,path};
+  villageTrail={world,start,path,at:clock};
   return path;
 }
+// One unbroken trail to the bridge: a faint line from the pilgrim's feet with
+// chevrons gliding along it. The chevrons are placed by distance left to the
+// bridge, so walking or re-routing never makes them jump; they fade in and
+// out at the ends instead of popping.
 function drawVillageBridgePath(renderer){
   const path=villageBridgePath();
-  if(!path)return;
-  let next=1.2,remaining=6;
-  for(let i=1;i<path.length&&remaining;i++){
-    const a=path[i-1],b=path[i],length=dist(a,b);
-    if(length===0)continue;
-    const x=(b.x-a.x)/length,z=(b.z-a.z)/length;
-    for(;next<=length&&remaining;next+=1.6){
-      const px=a.x+x*next,pz=a.z+z*next;
-      if(dist(hero,{x:px,z:pz})<.60||!renderer.inView(px,pz,.5,.08))continue;
-      const tipX=px+x*.17,tipZ=pz+z*.17;
-      for(const side of [-1,1]){
-        renderer.beam(px-x*.13+side*z*.23,.085,pz-z*.13-side*x*.23,tipX,.085,tipZ,.055,'#f7d28a');
-      }
-      remaining--;
-    }
-    next-=length;
+  if(!path||path.length<2)return;
+  const points=[{x:hero.x,z:hero.z},...path.slice(1)];
+  const lengths=[0];
+  for(let i=1;i<points.length;i++)lengths.push(lengths[i-1]+dist(points[i-1],points[i]));
+  const total=lengths[lengths.length-1];
+  if(total<.3)return;
+  const reach=Math.min(total,11);
+  const at=d=>{
+    let i=1;while(i<lengths.length-1&&lengths[i]<d)i++;
+    const a=points[i-1],b=points[i],l=lengths[i]-lengths[i-1]||1,k=(d-lengths[i-1])/l;
+    return {x:a.x+(b.x-a.x)*k,z:a.z+(b.z-a.z)*k,dx:(b.x-a.x)/l,dz:(b.z-a.z)/l};
+  };
+  // The faint line, in short steps so it bends with the route.
+  for(let d=.45;d<reach-.05;d+=.5){
+    const p=at(d),q=at(Math.min(reach,d+.5));
+    if(!renderer.inView(p.x,p.z,.6,.08))continue;
+    const fade=Math.min(1,(d-.45)/.8,(reach-d)/1.2);
+    renderer.beam(p.x,.07,p.z,q.x,.07,q.z,.022*Math.max(.2,fade),'#c9a865');
+  }
+  const spacing=1.15,phase=(clock*1.3)%spacing;
+  let d=((total-phase)%spacing+spacing)%spacing;
+  for(;d<reach;d+=spacing){
+    if(d<.35)continue;
+    const p=at(d);
+    if(!renderer.inView(p.x,p.z,.5,.08))continue;
+    const fade=Math.max(0,Math.min(1,(d-.35)/.7,(reach-d)/1.1));
+    if(fade<.05)continue;
+    const x=p.dx,z=p.dz,s=.45+.55*fade;
+    const tipX=p.x+x*.17*s,tipZ=p.z+z*.17*s;
+    for(const side of [-1,1])
+      renderer.beam(p.x-x*.13*s+side*z*.23*s,.085,p.z-z*.13*s-side*x*.23*s,tipX,.085,tipZ,.055*s,'#f7d28a');
   }
 }
 function openTravel(){
