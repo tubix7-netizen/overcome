@@ -1228,7 +1228,8 @@ function speakToResident(person){
     training:{
       location:'수련장',tone:'default',words:'“첫 파수꾼의 탄환을 보고 대시해 보세요. 기본 고유기와 유틸기도 이 수련에서 써 볼 수 있어요.”',
       reply:'길을 떠나기 전에 여기서 손을 좀 풀고 싶어요.',
-      option:'수련 시작',open:trainingStart,detail:'현재 무기 · '+names[run.weapon],chapter:'deuteronomy28'
+      option:'수련 시작',open:trainingStart,detail:'현재 무기 · '+names[run.weapon],chapter:'deuteronomy28',
+      extra:{label:'실험실',open:labOpen,detail:'직업 · 기술 · 각성을 골라 시험'}
     },
     guide:{
       location:'광장',tone:'journal',words:greeting,
@@ -1247,6 +1248,7 @@ function speakToResident(person){
     });
     const button=heroSpeaking?action(scene.option,scene.open,'choice',scene.detail):action('다음 대화',()=>speak(true));
     if(heroSpeaking){
+      if(scene.extra)action(scene.extra.label,scene.extra.open,'choice',scene.extra.detail);
       action('말씀 함께 읽기',()=>readChapter(scene.chapter,()=>speak(true)),'secondary');
       action('인사하고 떠나기',returnWorld,'secondary');
     }
@@ -2277,6 +2279,7 @@ function pauseScreen(){
   action('기술도감',()=>skillReference(pauseScreen),'secondary');
   if(!practice&&!sim.locked&&!pendingPickup&&canWriteProphecy(s))action('예언서',()=>prophecyBook(pauseScreen),'secondary');
   if(place==='church'&&!practice)action('쉼터로 돌아가기',()=>confirmAbandon(pauseScreen),'secondary');
+  if(place==='village')action('실험실',labOpen,'secondary');
   if(world?.lab)action('실험실 설정으로',()=>{sim=null;fade(()=>{goVillage();labOpen()})},'secondary');
   if(practice)action('수련 마치기',goVillage,'secondary');
   action('타이틀로',()=>{if(!practice){recordBroken();if(!sim?.locked)rememberCombatResources();save()}startTitle()},'secondary');
