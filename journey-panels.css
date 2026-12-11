@@ -153,7 +153,7 @@
 .comparison-item[data-rarity="rare"]{--gear-glow:#9ae0ef}
 .comparison-item[data-rarity="epic"]{--gear-glow:#dbc0ff}
 .comparison-item[data-rarity="legend"]{--gear-glow:#f9ce7c}
-.comparison-item[data-rarity="set"]{--gear-glow:#b0efb8}
+.comparison-item[data-rarity="set"]{--gear-glow:#5fe37a}
 .comparison-icon{display:grid;place-items:center;width:clamp(24px,9cqh,57px);aspect-ratio:1;border:1px solid #c2a57855;border-radius:4px;background:radial-gradient(circle,color-mix(in srgb,var(--gear-glow) 24%,#2d293a),#161c28);color:var(--gear-glow)}
 .comparison-icon:has(>.gear-art){border-color:transparent;background:none}
 .comparison-icon .reward-icon{width:76%;height:76%}

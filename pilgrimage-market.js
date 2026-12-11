@@ -47,8 +47,8 @@ function offerIcon(offer,weapon){
   return relicIcon(offer.relic||supplyIcons[offer.id]);
 }
 
-export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,stockView='stock',selection,pageIndex=0,
-  recommendedFamily,buildLabel,onBuy,onSell,onBulkSell,onHunt}){
+export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,receipt,stockView='stock',selection,pageIndex=0,
+  recommendedFamily,buildLabel,onBuy,onSell,onSellSpoil,onBulkSell,onHunt}){
   const shop=element('section','bazaar');
   const totals=element('div','bazaar-totals');
   const shelves=element('div','bazaar-shelves');
@@ -66,7 +66,7 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
   const common=sorted.filter(item=>!item.equipped&&item.rar==='common');
   const views={
     stock:{label:'구매',title:'상인의 진열대',items:offers.filter(item=>item.kind!=='buyback'),empty:'진열대에 남은 물건이 없습니다.'},
-    sell:{label:'판매',title:'내 가방',items:sorted,empty:'가방에 장비가 없습니다.'},
+    sell:{label:'판매',title:'내 가방',items:[...spoils,...sorted],empty:'팔 물건이 없습니다.'},
     buyback:{label:'되사기',title:'판매한 물건',items:offers.filter(item=>item.kind==='buyback'),empty:'상인에게 판매한 물건이 없습니다.'}
   };
   const tabs=Object.entries(views).map(([view,{label}])=>{
@@ -102,7 +102,13 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
     displayItem(bulk,relicIcon('gold'),'미착용 일반 장비 '+common.length+'개','한꺼번에 판매',common.map(itemName).join(' · '),
       sum+' 골드에 판매',{fn:()=>onBulkSell(common.map(item=>item.id),activeShelf,pages[activeShelf])});
   });
-  footer.append(bulk);
+  const spoilWorth=spoils.reduce((total,entry)=>total+entry.total,0);
+  const spoilBulk=button('bazaar-soft bazaar-bulk','전리품 모두 판매',()=>{
+    displayItem(spoilBulk,relicIcon('gold'),'전리품 '+spoils.reduce((n,entry)=>n+entry.count,0)+'점','한꺼번에 판매',
+      spoils.map(entry=>entry.name+' ×'+entry.count).join(' · '),spoilWorth+' 골드에 판매',
+      {fn:()=>onSellSpoil?.(undefined,activeShelf,pages[activeShelf])});
+  });
+  footer.append(spoilBulk,bulk);
   pane.append(list,footer);
   const detail=element('section','bazaar-detail');
   detail.setAttribute('aria-label','선택한 물건');
@@ -175,7 +181,16 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
     row.append(art,copy);
     return row;
   }
+  function spoilRow(entry){
+    const icon=()=>{const art=relicIcon('gold');art.classList?.add('spoil-icon');return art;};
+    return goodsRow(icon(),entry.name,entry.rarity,entry.unit+' 골드',entry.rar,row=>{
+      displayItem(row,icon(),entry.name,entry.rarity+' · '+entry.count+'점',
+        '개당 '+entry.unit+' 골드 · '+entry.count+'점 보유. 전투에는 쓰이지 않으며 상인에게 팔아 장비와 강화에 쓸 골드로 바꿉니다.',
+        entry.total+' 골드에 모두 판매',{fn:()=>onSellSpoil?.(entry.spoil,activeShelf,pages[activeShelf])},null,null,entry.ref?'성경 본문 · '+entry.ref:'');
+    },{count:entry.count,id:entry.id});
+  }
   function sellRow(item){
+    if(item.kind==='spoil')return spoilRow(item);
     const title=(item.greater?'✦ ':'')+itemName(item);
     const price=item.equipped?'착용 중':item.saleValue+' 골드';
     return goodsRow(gearIcon(item.slot,weapon,item),title,item.slotName+' · '+item.rarity,price,item.rar,row=>{
@@ -217,7 +232,8 @@ export function showBazaar(root,{weapon,gold,inventory,offers,canEat,receipt,sto
     list.replaceChildren(...buttons);
     pager.hidden=pageCount===1;
     bulk.hidden=view!=='sell'||common.length<2;
-    footer.hidden=pager.hidden&&bulk.hidden;
+    spoilBulk.hidden=view!=='sell'||!spoils.length;
+    footer.hidden=pager.hidden&&bulk.hidden&&spoilBulk.hidden;
     previous.disabled=page===0;
     next.disabled=page===pageCount-1;
     pageNumber.textContent=`${page+1} / ${pageCount}`;

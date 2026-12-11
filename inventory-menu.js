@@ -1,4 +1,5 @@
-import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,upgradePreview} from './equipment.js';
+import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,setSummaries,upgradePreview} from './equipment.js';
+import {spoilEntries} from './spoils.js';
 import {gearFamilies,familyStatus,familyFullPieces,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {artEffect,artName,artNames,artReference,artUnlocked,nextArtUnlock,weaponAspects,weaponDeck} from './arts.js';
 import {buildChoices,buildFormConditions,buildTechniques,buildTraining,equippedBuildTechniques,learnedSteps,recommendedBuild} from './build-guide.js';
@@ -196,8 +197,9 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
     items=inventoryItems(state).sort((a,b)=>quality.indexOf(a.rar)-quality.indexOf(b.rar)||a.slot.localeCompare(b.slot));
     paintWorn();
     const stats=gearStats(state);
-    setCount.hidden=!items.some(i=>i.rar==='set');
-    if(!setCount.hidden)setCount.textContent='전신갑주 '+stats.setCount+' / 6 · 2부위 생명 +25 · 4부위 공격력 +2, 피해 감소 +10% · 6부위 피격 시 20% 확률로 방어';
+    const sets=setSummaries(stats);
+    setCount.hidden=!sets.length;
+    setCount.textContent=sets.map(set=>set.text).join('\n');
     families.replaceChildren();
     const active=Object.keys(gearFamilies).filter(id=>stats.familyCounts[id]);
     families.hidden=!active.length;
@@ -230,7 +232,10 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
     bagPage=Math.min(bagPage,pages-1);
     const start=bagPage*packPageSize,visiblePack=packed.slice(start,start+packPageSize);
     const run=state.run;
-    resource.textContent='골드 '+run.gold+'　·　정금 조각 '+(run.goldDust||0);
+    const loot=spoilEntries(run,gearStats(state).goldBonus);
+    const lootCount=loot.reduce((n,entry)=>n+entry.count,0),lootWorth=loot.reduce((n,entry)=>n+entry.total,0);
+    resource.textContent='골드 '+run.gold+'　·　정금 조각 '+(run.goldDust||0)+(lootCount?'　·　전리품 '+lootCount+'점 (시세 '+lootWorth+' 골드)':'');
+    resource.title=lootCount?'전리품 · '+loot.map(entry=>entry.name+' ×'+entry.count).join(' · ')+' — 교역소에서 팔 수 있습니다.':'';
     syncPotionSlot();
     sockets.replaceChildren(portrait);
     let target;

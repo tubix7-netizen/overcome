@@ -47,7 +47,7 @@ export function gearAppearance(slot,currentWeapon,item){
   const imprint=Object.hasOwn(legendAccent,item?.imprint)?item.imprint:null;
   const [grade,baseMetal,baseTrim]=rarityFinish[rar];
   const [metal,trim,accent]=design?.finish||trophyFinish[trophy]||[baseMetal,baseTrim,
-    rar==='set'?'#fff2bf':legendAccent[legend??imprint]||familyAccent[family]||baseTrim];
+    rar==='set'?'#7ff09a':legendAccent[legend??imprint]||familyAccent[family]||baseTrim];
   const offeredWeapon=gearWeaponShape(item,currentWeapon);
   const validWeapon=[offeredWeapon,currentWeapon].find(weapon=>equipmentWeapons.includes(weapon));
   const motifWeapon=slot==='weapon'?validWeapon||'sword':null;

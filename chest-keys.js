@@ -1,5 +1,6 @@
 import {CAMPAIGN} from './campaign.js';
 import {claimFieldGear,ensureGear,rollFieldGear} from './equipment.js';
+import {grantSpoil,rollSpoil} from './spoils.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {grantPotion} from './potions.js';
 import {claimRelicChest,drawRelic,hasRelicChest,relics,stockRelicChest} from './treasures.js';
@@ -21,8 +22,8 @@ const chestTiers={
   4:{name:'금상자',key:'shining',cost:1,gold:180,dust:6,potions:{heal:1,ward:1},
     package:['상급 전설 고유 장비 · 영웅 고유 장비','미보유 유물 또는 40골드','180골드 · 정금 6개','기름병·포도주 부대 각 1개']}
 };
-const supplyStock={gear:2,gold:45,dust:0,potions:{heal:1}};
-const treasurySupplies={gear:3,gold:70,dust:0,potions:{heal:1,ward:1}};
+const supplyStock={gear:1,gold:30,dust:0,spoils:2,potions:{heal:1}};
+const treasurySupplies={gear:2,gold:50,dust:0,spoils:3,potions:{heal:1,ward:1}};
 
 const record=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const count=(n,max=Number.MAX_SAFE_INTEGER)=>Number.isFinite(n)?Math.min(max,Math.max(0,Math.floor(n))):0;
@@ -146,8 +147,8 @@ const supplyReward=room=>room.kind==='treasure'?treasurySupplies:supplyStock;
 const treasuryGoldBonus=(run,room)=>room.kind==='treasure'&&run.items?.includes('pearl')?20:0;
 function supplyOffer(run,room){
   if(room.supplyChestOpened===true)return null;
-  const {gear,gold,potions}=supplyReward(room);
-  const items=[`일반 장비 ${gear}개`,`${gold}골드`,'기름병 1개'];
+  const {gear,gold,potions,spoils}=supplyReward(room);
+  const items=[`일반 장비 ${gear}개`,`전리품 ${spoils}점`,`${gold}골드`,'기름병 1개'];
   if(potions.ward)items.push('포도주 부대 1개');
   if(treasuryGoldBonus(run,room))items.push('값진 진주 · 20골드 추가');
   return {id:'supply',tier:0,name:'보급 상자',key:null,cost:0,affordable:true,payments:[],package:items};
@@ -219,6 +220,11 @@ export function openKeyChest(state,room,id='regular',key){
   const gold=reward.gold+pearlBonus;
   run.gold+=gold;
   if(reward.dust)run.goldDust=count(run.goldDust)+reward.dust;
+  const spoils=[];
+  for(let i=0;i<(reward.spoils||0);i++){
+    const id=rollSpoil(random,1);
+    if(grantSpoil(run,id))spoils.push(id);
+  }
   for(const [potion,quantity] of Object.entries(reward.potions)){
     for(let i=0;i<quantity;i++)grantPotion(run,potion);
   }
@@ -233,5 +239,5 @@ export function openKeyChest(state,room,id='regular',key){
     keys[payment.key]-=payment.cost;
     spent[payment.key]+=payment.cost;
   }
-  return {offer,payment:payment??null,item:gear[0],gear,gold:gold+(relic?.gold||0),relic:relic?.id??null,dust:reward.dust,potions:{...reward.potions}};
+  return {offer,payment:payment??null,item:gear[0],gear,gold:gold+(relic?.gold||0),relic:relic?.id??null,dust:reward.dust,spoils,potions:{...reward.potions}};
 }

@@ -25,7 +25,8 @@ import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.
 import {migrateLegacySlots} from './legacy.js';
 import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,prepareGraceLot,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,swordTrainingRefund,isOpeningGrace,OMENS,fruitBlooms} from './growth.js';
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
-import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName} from './equipment.js';
+import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName,marketSpoils,sellSpoils} from './equipment.js';
+import {spoils} from './spoils.js';
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artName,artEffect,artUnlocked,weaponAspects,chooseAspect,callingCards,callingPath} from './arts.js';
 import {heldInSlot,augments as allAugments,augmentSlots,augmentPath,elements as augmentElements} from './augments.js';
@@ -1013,7 +1014,7 @@ function collectBurst(o,style){
   collectBursts.push({x:o.x,z:o.z,age:0,style});
 }
 const fieldDrop=o=>typeof o?.type==='string'&&o.type.startsWith('field');
-const autoFieldDrop=o=>o.type==='fieldGold'||o.type==='fieldPotion'||o.type==='fieldScripture'||o.type==='fieldGear'&&o.rar==='common';
+const autoFieldDrop=o=>o.type==='fieldGold'||o.type==='fieldPotion'||o.type==='fieldSpoil'||o.type==='fieldScripture'||o.type==='fieldGear'&&o.rar==='common';
 const physicalDrop=o=>fieldDrop(o)||['wing','gear','promise'].includes(o.type);
 const isChest=o=>o?.type==='chest'||o?.type==='treasure';
 const chestId=o=>o.chestId||'regular';
@@ -1202,6 +1203,10 @@ function pickupField(object,automatic=false){
     sound('coin');toast('+'+reward.amount+' 골드',1.2);
   }else if(reward.type==='fieldPotion'){
     sound('pickup');toast(potions[reward.potion].name+' +1',1.5,relicIcon('potion-'+reward.potion));
+  }else if(reward.type==='fieldSpoil'){
+    const spoil=spoils[reward.spoil];
+    sound(spoil.grade==='legend'?'dropLegend':spoil.grade==='epic'?'dropEpic':spoil.grade==='rare'?'dropRare':'pickup');
+    toast('전리품 · '+spoil.name+' (시세 '+spoil.value+' 골드)',spoil.grade==='common'?1.4:2.4,relicIcon('gold'));
   }else if(reward.relic){
     Object.assign(hero,heroStats());dropCue({rar:'rare'});
     toast(relics[reward.relic][0]+' 획득 · '+sourceNote(relics[reward.relic][2]),3,relicIcon(reward.relic));
@@ -1780,7 +1785,7 @@ function openMarket(receipt='',stockView='stock',selection,pageIndex=0){
     Object.assign(hero,heroStats(),{hp:run.hp});save();sound(cue);openMarket(note,view,selected,page);
   }
   showBazaar($('panelBody'),{
-    weapon:run.weapon,gold:run.gold,inventory:inventoryItems(s),offers:goods,canEat:run.hp<run.maxHp,receipt,stockView,selection,pageIndex,
+    weapon:run.weapon,gold:run.gold,inventory:inventoryItems(s),spoils:marketSpoils(s),offers:goods,canEat:run.hp<run.maxHp,receipt,stockView,selection,pageIndex,
     recommendedFamily:build?.family,buildLabel:build?.name,
     onHunt:(view,page)=>openHunt(()=>openMarket('',view,undefined,page),build?.family),
     onBuy(id,kind,page){
@@ -1804,6 +1809,12 @@ function openMarket(receipt='',stockView='stock',selection,pageIndex=0){
       unlockSound();
       const item=inventoryItems(s).find(entry=>entry.id===id);
       if(item&&sellItem(s,id))receiptAfter('sell',item.name+' 판매 · +'+item.saleValue+' 골드',view,undefined,page);
+    },
+    onSellSpoil(id,view,page){
+      if(!atMarket())return;
+      unlockSound();
+      const sold=sellSpoils(s,id);
+      if(sold)receiptAfter('sell',(id?spoils[id].name+' ':'전리품 ')+sold.count+'점 판매 · +'+sold.gold+' 골드',view,undefined,page);
     },
     onBulkSell(ids,view,page){
       if(!atMarket())return;

@@ -315,14 +315,15 @@ for(const [kind,pearl] of [['normal',false],['treasure',false],['treasure',true]
   assert(!openKeyChest(supplies,room,'supply','david'));
   assert(!openKeyChest(supplies,room,'regular'));
   assert(!openKeyChest(supplies,room,'gold'));
-  const run=supplies.run,gold=(kind==='treasure'?70:45)+(pearl?20:0),ward=Number(kind==='treasure');
+  const run=supplies.run,gold=(kind==='treasure'?50:30)+(pearl?20:0),ward=Number(kind==='treasure');
   const before=writeProphecy(supplies,'보급품 획득 전');
   const balance=()=>({gold:supplies.run.gold,heal:supplies.run.potions,ward:supplies.run.wardPotions||0,
     dust:supplies.run.goldDust||0,inventory:(supplies.run.inventory||[]).length});
   const start=balance();
   const reward=openKeyChest(supplies,room,'supply');
   assert.equal(reward.payment,null);
-  assert.equal(reward.gear.length,kind==='treasure'?3:2);
+  assert.equal(reward.gear.length,kind==='treasure'?2:1);
+  assert.equal(reward.spoils.length,kind==='treasure'?3:2,'supply chests carry spoils to sell');
   assert(reward.gear.every(item=>item.rar==='common'&&!item.unique));
   assert.equal(reward.gold,gold);
   assert.equal(reward.relic,null);

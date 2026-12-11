@@ -57,7 +57,7 @@
 .bazaar-row[data-equipped]{border-color:#aaa58f65}
 .bazaar-row[data-rarity="rare"]{--wares-tone:#ace7f1}
 .bazaar-row[data-rarity="epic"]{--wares-tone:#e4cfff}
-.bazaar-row[data-rarity="set"]{--wares-tone:#acebc6}
+.bazaar-row[data-rarity="set"]{--wares-tone:#5fe37a}
 .bazaar-row[data-rarity="legend"]{--wares-tone:#ffdc96}
 .bazaar-row[data-rarity="supply"]{--wares-tone:#f1dbad}
 .bazaar-row[data-rarity="sealed"]{--wares-tone:#ffc2a6}
@@ -297,7 +297,7 @@
 }
 .workshop :is(.workshop-rack-item,.workshop-slot)[data-rarity="rare"]{--grade:#a3d9e6}
 .workshop :is(.workshop-rack-item,.workshop-slot)[data-rarity="epic"]{--grade:#ddbbff}
-.workshop :is(.workshop-rack-item,.workshop-slot)[data-rarity="set"]{--grade:#9ce5b7}
+.workshop :is(.workshop-rack-item,.workshop-slot)[data-rarity="set"]{--grade:#5fe37a}
 .workshop :is(.workshop-rack-item,.workshop-slot)[data-rarity="legend"]{--grade:#f6ca79}
 .workshop [data-greater]{box-shadow:inset 0 0 0 1px #f8c475}
 .workshop-rack-item .reward-icon,.workshop-slot .reward-icon{width:76%;height:76%}
@@ -402,3 +402,8 @@
 .workshop-imprint[aria-current="true"]{border-color:#ffd58c;box-shadow:0 0 0 1px #ffd58c,0 0 10px #f3bd7455}
 .workshop-imprint:disabled:not([aria-current]){opacity:.5}
 .workshop-imprint[aria-current="true"]{opacity:1;cursor:default;background:linear-gradient(150deg,#6b4a2c,#3a2a22)}
+/* Spoils: sellable plunder tinted by worth. */
+.bazaar-row[data-rarity="common"]:has(.spoil-icon){--wares-tone:#d8c3a0}
+.spoil-icon{filter:sepia(.35) saturate(.9)}
+.bazaar-row[data-rarity="rare"] .spoil-icon{filter:hue-rotate(160deg) saturate(.8)}
+.bazaar-row[data-rarity="epic"] .spoil-icon{filter:hue-rotate(230deg) saturate(.9)}

@@ -4,6 +4,7 @@ import {roomRandom} from './pilgrimage-economy.js';
 import {grantPotion,potions} from './potions.js';
 import {claimScriptureChapter,collectableScriptureIds,drawRelic,isScriptureChapter,relics,scriptureChapterIds,scriptureChapters} from './treasures.js';
 import {saddleLore} from './item-lore.js';
+import {grantSpoil,isSpoil,rollSpoil,spoils} from './spoils.js';
 
 export const celestialSaddleName=saddleLore.name;
 // Where each named trophy is won, for the collection page.
@@ -50,6 +51,7 @@ function validDrop(drop){
   if(drop.type==='fieldPotion')return Object.hasOwn(potions,drop.potion);
   if(drop.type==='fieldGold')return Number.isInteger(drop.amount)&&drop.amount>=1&&drop.amount<=100;
   if(drop.type==='fieldScripture')return isScriptureChapter(drop.scripture);
+  if(drop.type==='fieldSpoil')return isSpoil(drop.spoil);
   return drop.type==='fieldRelic'&&Object.hasOwn(relics,drop.relic);
 }
 export function sanitizeFieldLoot(room){
@@ -75,6 +77,16 @@ function queue(room,source,p,drop){
 const alreadyDropped=(room,id)=>room.fieldLootClaims?.includes(id)||room.fieldLoot?.some(drop=>drop.id===id);
 const waitingSaddle=run=>run.map?.rooms.some(r=>r.fieldLoot?.some(drop=>drop.type==='fieldSaddle'));
 const gearReward=(state,random,options)=>({type:'fieldGear',gear:rollFieldGear(state,random,options)});
+const spoilReward=(random,bias)=>({type:'fieldSpoil',spoil:rollSpoil(random,bias)});
+// Captains and bosses scatter several spoils around where they fall.
+function scatterSpoils(room,source,point,random,count,bias){
+  const drops=[];
+  for(let i=0;i<count;i++){
+    const a=i*2.4+random()*.8,at={x:point.x+Math.sin(a)*.85,z:point.z+Math.cos(a)*.85};
+    drops.push(...queue(room,source+':spoil'+i,physicalPoint(at)?at:point,spoilReward(random,bias)));
+  }
+  return drops;
+}
 const scriptureDropRates=new Map([['normal',.009],['event',.009],['ordeal',.016],['elite',.024],['mid',.052],['antipasTrial',.052],['boss',.11]]);
 export function queueScriptureDrop(state,room,point){
   if(!state?.run||room?.cleared!==true||room.scriptureDropRolled===true||!physicalPoint(point))return [];
@@ -130,6 +142,7 @@ export function spawnEnemyLoot(state,room,enemy,point){
       const a=i*Math.PI/2+random()*.6,at={x:point.x+Math.sin(a)*.7,z:point.z+Math.cos(a)*.7};
       drops.push(...queue(room,source+':gold'+i,physicalPoint(at)?at:point,{type:'fieldGold',amount:18+Math.floor(random()*18)}));
     }
+    drops.push(...scatterSpoils(room,source,point,random,2,1));
     const quality=gearQuality('mid',random(),run.tribulation);
     drops.push(...queue(room,source+':gear',point,gearReward(state,random,{quality,greater:greaterRoll(run,seed,source,quality)})));
     return drops;
@@ -154,29 +167,37 @@ export function spawnEnemyLoot(state,room,enemy,point){
       state.trophyPity[trophyId]=0;
       state.trophies=[...new Set([...(Array.isArray(state.trophies)?state.trophies:[]),trophyId])];
     }else state.trophyPity[trophyId]=pity+1;
-    return queue(room,source,point,gearReward(state,random,{quality,family,slot,legend,trophy:trophyId,
+    const prize=queue(room,source,point,gearReward(state,random,{quality,family,slot,legend,trophy:trophyId,
       greater:greaterRoll(run,seed,source,quality)}));
+    return [...prize,...scatterSpoils(room,source,point,roomRandom(seed,source+' spoils'),3,2)];
   }
 
   const elite=Boolean(enemy.title)||enemy.midBoss||enemy.boss&&room.kind==='mid';
+  const mid=enemy.midBoss||enemy.boss&&room.kind==='mid';
   const wisp=enemy.role==='wisp'||enemy.visualRole==='wisp';
   const marked=room.doorReward==='gear'&&!wisp&&!alreadyDropped(room,'door:gear');
   const source=marked?'door:gear':elite?'elite:captain':'enemy:'+enemy.rewardKey;
   if(alreadyDropped(room,source))return [];
   const random=roomRandom(seed,source),roll=random();
+  // Captains always leave spoils; the gear itself is no longer certain.
+  const extra=elite?scatterSpoils(room,source,point,roomRandom(seed,source+' spoils'),mid?2:1,1):[];
   // Unclaimed saddles on the map also suppress that rare roll while exploring.
-  if(!marked&&!run.celestialSaddle&&!waitingSaddle(run)&&roll<(elite?.012:.00045))return queue(room,source,point,{type:'fieldSaddle'});
-  if(marked||elite||roll<(wisp?.015:.060)){
-    const quality=gearQuality(enemy.midBoss||enemy.boss&&room.kind==='mid'?'mid':elite?'elite':marked?'marked':'field',random(),run.tribulation);
-    return queue(room,source,point,gearReward(state,random,{quality,family:marked?preferredFamily(run.weapon):undefined,uniqueChance:marked?0:.55,
-      greater:greaterRoll(run,seed,source,quality)}));
+  if(!marked&&!run.celestialSaddle&&!waitingSaddle(run)&&roll<(elite?.012:.00045))return [...queue(room,source,point,{type:'fieldSaddle'}),...extra];
+  // Equipment is a find, not a given: ordinary foes rarely carry any.
+  if(marked||mid||elite&&roll<.35||!elite&&roll<(wisp?.004:.012)){
+    const quality=gearQuality(mid?'mid':elite?'elite':marked?'marked':'field',random(),run.tribulation);
+    return [...queue(room,source,point,gearReward(state,random,{quality,family:marked?preferredFamily(run.weapon):undefined,uniqueChance:marked?0:.55,
+      greater:greaterRoll(run,seed,source,quality)})),...extra];
   }
-  if(roll<.092&&!wisp)return queue(room,source,point,{type:'fieldGold',amount:1+Math.floor(random()*4)});
-  if(roll<.101&&!wisp){
+  if(elite)return extra;
+  if(roll<.040&&!wisp)return queue(room,source,point,{type:'fieldGold',amount:1+Math.floor(random()*4)});
+  if(roll<.046&&!wisp){
     const reserved=run.map?.rooms.flatMap(r=>r.fieldLoot?.map(drop=>drop.relic).filter(Boolean)||[])||[];
     const relic=drawRelic([...(run.items||[]),...reserved],random);
     if(relic)return queue(room,source,point,{type:'fieldRelic',relic});
   }
+  // Most of what a foe leaves behind is something to sell.
+  if(roll<(wisp?.10:.25))return queue(room,source,point,spoilReward(random,0));
   return [];
 }
 
@@ -224,9 +245,10 @@ export function groundLootObjects(state,room){
     if(drop.type==='fieldGold')label='골드 '+drop.amount;
     if(drop.type==='fieldRelic')label=relics[drop.relic][0];
     if(drop.type==='fieldScripture')label='태초 말씀 · '+scriptureChapters[drop.scripture].name;
+    if(drop.type==='fieldSpoil')label=spoils[drop.spoil].name;
     const greater=drop.gear?.aff.some(affix=>affix.greater===true);
     if(greater)label='✦ '+label;
-    return {...drop,label:label+' 줍기',sourceLabel:label,greater,rar:drop.gear?.rar||({fieldSaddle:'legend',fieldRelic:'rare',fieldScripture:'epic'})[drop.type],
+    return {...drop,label:label+' 줍기',sourceLabel:label,greater,rar:drop.gear?.rar||(drop.type==='fieldSpoil'?spoils[drop.spoil].grade:({fieldSaddle:'legend',fieldRelic:'rare',fieldScripture:'epic'})[drop.type]),
       slot:drop.gear?.slot,weapon:state.run.weapon};
   });
 }
@@ -242,6 +264,7 @@ export function claimGroundLoot(state,room,id){
   if(drop.type==='fieldScripture')return {...drop,chapter:claimScriptureChapter(state,drop.scripture)};
   if(drop.type==='fieldSaddle')run.celestialSaddle=true;
   if(drop.type==='fieldPotion')grantPotion(run,drop.potion);
+  if(drop.type==='fieldSpoil')grantSpoil(run,drop.spoil);
   if(drop.type==='fieldRelic'){
     if(!Array.isArray(run.items))run.items=[];
     if(run.items.includes(drop.relic)){run.gold+=18;return {...drop,type:'fieldGold',amount:18}}

@@ -757,7 +757,7 @@ html,body{touch-action:manipulation}
 #panelActions .forge-step{color:#f9d698;letter-spacing:.04em}
 #panelActions .forge-total{padding-top:4px;margin-top:4px;border-top:1px solid #b2926c4a;color:#c3e4d2}
 .gain{color:#a8ddba}.loss{color:#f4a599}
-[data-rarity="rare"]{color:#abdcec}[data-rarity="epic"]{color:#d3b5ee}[data-rarity="legend"]{color:#f4c47a}[data-rarity="set"]{color:#bcdb99}
+[data-rarity="rare"]{color:#abdcec}[data-rarity="epic"]{color:#d3b5ee}[data-rarity="legend"]{color:#f4c47a}[data-rarity="set"]{color:#5fe37a;text-shadow:0 0 6px #2fbf5266}
 [data-rarity="primordial"]{color:#f2b2db}
 
 /* Brass sockets and a stitched pack share the existing landscape dialog. */
@@ -846,7 +846,7 @@ html,body{touch-action:manipulation}
 .kit-cell[data-rarity="empty"]{color:#b3a69a;border-color:#6d5b4b;background:#1c1b20}
 .kit-cell[data-rarity="empty"] .reward-icon{filter:grayscale(.9);opacity:.38}
 .kit-cell[data-rarity="rare"]{--metal:#a5d5eb}.kit-cell[data-rarity="epic"]{--metal:#cfabed}
-.kit-cell[data-rarity="legend"]{--metal:#f3bd74}.kit-cell[data-rarity="set"]{--metal:#aacd91}
+.kit-cell[data-rarity="legend"]{--metal:#f3bd74}.kit-cell[data-rarity="set"]{--metal:#4fd36c;box-shadow:0 0 0 1px #4fd36c99,0 0 12px #2fbf5255}
 .kit-cell[aria-pressed="true"],.kit-drop{outline:2px solid #ffdda1;outline-offset:-2px}
 .kit-cell[aria-pressed="true"]{background:linear-gradient(155deg,#584534,#302729)}
 .kit-cell:focus-visible,.kit-link:focus-visible,.kit-equip:focus-visible{outline:2px solid white;outline-offset:-2px}
@@ -861,7 +861,7 @@ html,body{touch-action:manipulation}
 .kit-sockets .kit-cell .reward-icon{width:min(84%,8.6cqh,50px)}
 .kit-sockets .kit-cell-label{position:absolute;bottom:1px;padding:0 3px;border-radius:3px;background:#16171de8;text-shadow:0 1px 2px #101014}
 .kit-level{position:absolute;top:2px;left:2px;padding:1px 2px;border-radius:2px;background:#16171de8;font:700 clamp(7px,2.15cqh,11px)/1 var(--sans);color:#fff0bf;text-shadow:0 1px 2px #100c12}
-.kit-set{color:#bcd49c;text-align:center;font-size:.9em;border-top:1px solid #786b5959;padding-top:6px}
+.kit-set{color:#6fe38a;white-space:pre-line;text-align:center;font-size:.9em;border-top:1px solid #786b5959;padding-top:6px}
 .kit-mix p{margin:4px 0;color:#c0ad9f}
 .kit-mix [data-active="true"]{color:#cfebb8}
 .kit .kit-unique-power{color:#ffdfa3;background:#41312c;border-left:2px solid #cba46e;padding:4px 7px;margin:5px 0}
@@ -1267,7 +1267,7 @@ html,body{touch-action:manipulation}
 .gear-art[data-gear-rarity="rare"]{--gear-halo:color-mix(in srgb,var(--gear-trim) 23%,transparent)}
 .gear-art[data-gear-rarity="epic"]{--gear-halo:color-mix(in srgb,#cba8ee 33%,transparent)}
 .gear-art[data-gear-rarity="legend"]{--gear-halo:color-mix(in srgb,var(--gear-accent) 43%,transparent)}
-.gear-art[data-gear-rarity="set"]{--gear-halo:color-mix(in srgb,#f1d495 52%,transparent)}
+.gear-art[data-gear-rarity="set"]{--gear-halo:color-mix(in srgb,#4fe06e 55%,transparent)}
 .gear-art[data-gear-greater]{--gear-halo:color-mix(in srgb,var(--gear-trim) 65%,transparent)}
 .gear-art[data-gear-level]:not([data-gear-level="0"])::after{
   content:"";position:absolute;left:7%;bottom:5%;height:2px;width:calc(var(--gear-forge) * .86);border-radius:2px;
@@ -1974,7 +1974,7 @@ html,body{touch-action:manipulation}
 .record-card header small{color:#cbbda9;font-size:clamp(9px,2.3cqh,11px)}
 #panelBody .record-card ul{margin:0;padding:0;list-style:none;display:grid;gap:2px;font-size:clamp(10px,2.5cqh,12px)}
 .record-card li{color:#e2d8c8}.record-card li[data-rarity="legend"]{color:#f4c47a}.record-card li[data-rarity="epic"]{color:#d3b5ee}
-.record-card li[data-rarity="rare"]{color:#abdcec}.record-card li[data-rarity="set"]{color:#bcdb99}
+.record-card li[data-rarity="rare"]{color:#abdcec}.record-card li[data-rarity="set"]{color:#5fe37a}
 #panelBody .record-card p{margin:0;color:#c9bca9;font-size:clamp(9px,2.3cqh,11px)}
 .record-card time{color:#9e9284;font-size:10px;text-align:right}
 

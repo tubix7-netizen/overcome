@@ -1,3 +1,4 @@
+import {spoils} from './spoils.js';
 import {createRenderer} from './renderer.js';
 import {drawChest} from './collection.js';
 import {relicIcon,gearIcon} from './reward-icons.js';
@@ -65,6 +66,9 @@ function showReceipt(contents,rewards,title,weapon,onGearSelected,selectedId){
   if(rewards.relic)rows.push({icon:()=>relicIcon(rewards.relic.id),label:rewards.relic.name,detail:'유물',rarity:'rare'});
   if(rewards.gold)rows.push({icon:()=>relicIcon('gold'),label:rewards.gold+' 골드'});
   if(rewards.dust)rows.push({icon:()=>relicIcon('dust'),label:'정금 '+rewards.dust+'개'});
+  for(const id of rewards.spoils||[]){
+    if(spoils[id])rows.push({icon:()=>relicIcon('gold'),label:spoils[id].name,detail:'전리품 · 시세 '+spoils[id].value+' 골드',rarity:spoils[id].grade});
+  }
   for(const [id,count] of Object.entries(rewards.potions||{})){
     if(count&&potions[id])rows.push({icon:()=>relicIcon('potion-'+id),label:potions[id].name+' '+count+'개'});
   }

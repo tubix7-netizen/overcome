@@ -67,7 +67,13 @@ const resumed=loadSlot(1),reloaded=combat(resumed,resumed.run.map.rooms.find(r=>
 assert.equal(resumed.run.celestialSaddle,true);
 assert.deepEqual(spawnEnemyLoot(resumed,reloaded,incarnation,point),[]);
 const objects=groundLootObjects(resumed,reloaded);
-assert.equal(objects.length,2);
+assert.equal(objects.filter(drop=>drop.type!=='fieldSpoil').length,2);
+assert.equal(objects.filter(drop=>drop.type==='fieldSpoil').length,3,'a boss scatters spoils to sell');
+for(const spoil of objects.filter(drop=>drop.type==='fieldSpoil')){
+  const before=resumed.run.spoils?.[spoil.spoil]||0;
+  assert.equal(claimGroundLoot(resumed,reloaded,spoil.id).type,'fieldSpoil');
+  assert.equal(resumed.run.spoils[spoil.spoil],before+1);
+}
 assert(objects.find(drop=>drop.type==='fieldSaddle').label.includes(celestialSaddleName));
 assert.equal(claimGroundLoot(resumed,reloaded,nicolasDrop.id).item.id,nicolasDrop.gear.id);
 assert.equal(claimGroundLoot(resumed,reloaded,nicolasDrop.id),null);
@@ -112,7 +118,7 @@ assert.equal(restoredTrophy.name,'제사장의 수놓은 띠');
 assert.equal(restoredTrophy.inscriptionSource,'성경 본문 · 민 16:46–48');
 
 const forager=game(),ordinary={role:'shade',rewardKey:'0/3'};
-let gearDrops=0,rareDrops=0,epicDrops=0,topDrops=0,goldDrops=0,potions=0;
+let gearDrops=0,rareDrops=0,epicDrops=0,topDrops=0,goldDrops=0,potions=0,spoilDrops=0,weaponDrops=0;
 for(let seed=1;seed<=40000;seed++){
   const q={id:2,kind:'normal',layoutSeed:seed};
   forager.run.phase='combat';
@@ -124,6 +130,8 @@ for(let seed=1;seed<=40000;seed++){
     if(['legend','set'].includes(drop.gear.rar))topDrops++;
   }
   if(drop?.type==='fieldGold')goldDrops++;
+  if(drop?.type==='fieldSpoil')spoilDrops++;
+  if(drop?.gear?.slot==='weapon')weaponDrops++;
   if(seed<=120){
     const props=[{x:2,z:-2,id:2,material:'wood'}];
     const [reward]=queueBrokenPropLoot(forager,q,props,[2]);
@@ -137,8 +145,10 @@ for(let seed=1;seed<=40000;seed++){
     assert.equal(claimGroundLoot(forager,q,reward.id),null);
   }
 }
-assert(gearDrops>2100&&gearDrops<2600,'regular enemies occasionally drop equipment');
-assert(rareDrops>40&&rareDrops<110&&epicDrops<15&&topDrops<4,'field equipment is overwhelmingly common');
+assert(gearDrops>380&&gearDrops<600,'regular enemies rarely drop equipment');
+assert(rareDrops>=3&&rareDrops<30&&epicDrops<5&&topDrops<2,'field equipment is overwhelmingly common');
+assert(weaponDrops<gearDrops*.1,'weapons are the rarest find');
+assert(spoilDrops>7000&&spoilDrops<9500,'most of what foes leave is spoils to sell');
 assert(goldDrops>100&&potions>0);
 const rareRoom={id:2,kind:'normal',layoutSeed:15839};
 const [loneSaddle]=spawnEnemyLoot(forager,rareRoom,ordinary,point);

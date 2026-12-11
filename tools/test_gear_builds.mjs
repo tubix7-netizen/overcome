@@ -56,11 +56,13 @@ for(const weapon of ['sword','greatsword','bow','wand','scales']){
   const rng=randomSeed(12345),found=new Set();
   for(let i=0;i<75;i++){
     const room={kind:'elite'},drop=earnLoot(s,room,{random:rng,deferItem:true}).item;
+    if(!drop)continue;
     const item=claimLoot(s,room);assert.equal(claimLoot(s,room),null);assert.equal(item.id,drop.id);
     if(item.rar!=='set'){
       found.add(item.family);
       assert(item.familyLine.includes(gearFamilies[item.family].effect));
-      assert.equal(new Set(item.aff.map(a=>a.k)).size,item.aff.length);
+      const rolled=item.aff.filter(a=>!a.implicit);
+      assert.equal(new Set(rolled.map(a=>a.k)).size,rolled.length);
     }
   }
   assert.deepEqual([...found].sort(),Object.keys(gearFamilies).sort());
@@ -106,8 +108,10 @@ assert(mix.some(c=>c.key==='watchman'&&!c.up));assert(mix.some(c=>c.key==='drawR
 assert(equipItem(s,swap.id));assert.equal(gearStats(s).familyCounts.watchman,1);
 assert.equal(s.run.maxHp,114);assert(equipItem(s,boot.id));
 
-s.run.gold=210;
-for(const cost of [18,30,42,54,66]){
+// Forging grows steeply with each rank and with the piece's grade (this one is rare).
+const forgeCosts=[45,113,225,383,585];
+s.run.gold=forgeCosts.reduce((a,b)=>a+b,0);
+for(const cost of forgeCosts){
   const oldGold=s.run.gold,oldHp=s.run.maxHp,oldReach=gearStats(s).bladeReach;
   const offer=workshopOffers(s).find(o=>o.id===boot.id);
   assert.equal(offer.cost,cost);assert(offer.description.includes('→'));
@@ -217,7 +221,7 @@ const deferred=earnLoot(s,room,{deferItem:true,random:randomSeed(6)}).item;
 assert.equal(deferred.family,preferredFamily(s.run.weapon));
 assert.equal(deferred.rar,'common');
 s.run.items=['mannaJar','echo'];room.relicDrop='pitcher';
-s.run.gold=70;
+s.run.gold=300;
 assert(buyOffer(s,'potion'));
 const unsold=inventoryItems(s).find(item=>!item.equipped);
 assert(sellItem(s,unsold.id));
@@ -242,7 +246,7 @@ assert(abandonChurch(restored));assert.deepEqual(gearStats(restored),gearStats(s
 // This old item bought two ranks under the all-affix multiplier. Keep both
 // credits when buying a new rank and when normalizing a second time.
 const legacyItem={uid:7,slot:'helm',name:'구 투구',rar:'legend',legend:'watch',level:2,aff:[{k:'hp',v:20},{k:'dr',v:.05}]};
-const source={meta:{},run:{cleared:[],build:{equip:{helm:legacyItem},bag:[legacyItem],gold:60,hp:119}}};
+const source={meta:{},run:{cleared:[],build:{equip:{helm:legacyItem},bag:[legacyItem],gold:600,hp:119}}};
 const old=convertLegacySlot(source);
 ensureGear(old);
 assert.equal(old.run.inventory.length,1);const oldId=old.run.equipment.helm;
@@ -263,7 +267,7 @@ assert(abandonChurch(activeLegacy));assert.equal(inventoryItems(activeLegacy).le
 assert.equal(inventoryItems(activeLegacy)[0].level,2);assert.equal(activeLegacy.run.maxHp,128);assert.equal(activeLegacy.run.hp,119);
 
 const past=newGame();past.run.inventory=[{...legacyItem,id:'gear-2'}];past.run.equipment={helm:'gear-2'};
-past.run.gearHealth=28;past.run.maxHp=128;past.run.gold=60;
+past.run.gearHealth=28;past.run.maxHp=128;past.run.gold=600;
 assert.equal(gearStats(past).maxHpBonus,28);assert.equal(past.run.maxHp,128);assert(upgradeItem(past,'gear-2'));
 assert.equal(past.run.maxHp,132);close(gearStats(past).defense,.07);
 const temple=newGame();temple.talents=5;

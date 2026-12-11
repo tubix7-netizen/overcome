@@ -57,7 +57,7 @@ function add(options){
   mixed.run.inventory.push(item);
   return item;
 }
-for(const slot of ['weapon','armor'])assert(equipItem(mixed,add({quality:'set',slot}).id));
+for(const slot of ['weapon','armor'])assert(equipItem(mixed,add({quality:'set',slot,set:'armorOfGod'}).id));
 for(const [slot,family] of [['helm','cantor'],['shield','warder']])assert(equipItem(mixed,add({quality:'common',slot,family}).id));
 const two=gearStats(mixed),belt=add({quality:'common',slot:'belt',family:'scout'});
 assert.equal(two.setCount,2);
@@ -72,7 +72,7 @@ const four=gearStats(mixed);
 assert.equal(four.mixCount,4);
 assert.equal(four.setCount,2);
 assert(Math.abs(four.attackSpeed-three.attackSpeed-.08)<1e-8);
-assert(Math.abs(four.speedBonus-three.speedBonus-boots.aff[0].v-.06)<1e-8);
+assert(Math.abs(four.speedBonus-three.speedBonus-boots.aff.filter(a=>a.k==='spd').reduce((n,a)=>n+a.v,0)-.06)<1e-8);
 assert(equipItem(mixed,belt.id));
 assert(equipItem(mixed,boots.id));
 assert.equal(gearStats(mixed).maxHpBonus,two.maxHpBonus);

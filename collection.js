@@ -1,3 +1,4 @@
+import {spoils} from './spoils.js';
 import {cedarChest,chestBrass,vaultedLid,lidBrass,carvedChestStand} from './visual-meshes.js';
 // Short world-space bursts and coin flight follow the hero independently of combat effects.
 import {drawRelicModel,gearRelicMotif,gearWeaponShape} from './biblical-loot.js';
@@ -122,8 +123,23 @@ function drawScriptureScroll(g){
   g.ball(.123,-.121,.080,.029,.029,.007,'#e0a7a2');
 }
 
+const spoilTint={common:'#b49a78',rare:'#a9dcef',epic:'#d4b2f2',legend:'#ffd27a'};
+// A tied sack of plunder, its knot set with a stone in the colour of its worth.
+function drawSpoil(g,drop,t){
+  const grade=spoils[drop.spoil]?.grade||'common',tint=spoilTint[grade];
+  g.taper(drop.x,.049,drop.z,.34,.30,.063,'#40373d',8);
+  g.push();g.translate(drop.x,.30+.05*Math.sin(t*2.4+drop.z),drop.z);
+  g.rotateY(t*.9+drop.x);
+  g.taper(0,-.02,0,.17,.12,.20,'#8d6b48',8);
+  g.taper(0,.11,0,.09,.05,.08,'#a5825c',8);
+  g.box(0,.155,0,.12,.025,.12,'#5f4630');
+  g.ball(0,.04,.165,.045,.045,.03,tint);
+  if(grade!=='common')g.ball(0,.21,0,.05,.05,.05,tint);
+  g.pop();
+}
 export function drawFieldLoot(g,drop,t){
   if(drop.type==='fieldGear'){drawGear(g,drop,t);return}
+  if(drop.type==='fieldSpoil'){drawSpoil(g,drop,t);return}
   const potion=drop.type==='fieldPotion',saddle=drop.type==='fieldSaddle',money=drop.type==='fieldGold',scripture=drop.type==='fieldScripture';
   const pale=potion?(drop.potion==='ward'?'#ace8e2':'#fcaaa1'):cream;
   const accent=potion?(drop.potion==='ward'?'#3c9da8':'#bc455b'):gold;
