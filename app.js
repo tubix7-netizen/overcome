@@ -692,7 +692,7 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   const ambush=activeEvent?encounterBattle(q.event):null;
   const activeOrdeal=q.kind==='ordeal'&&activeEvent;
   const target=huntTarget(m,q);
-  const w=makeWorld({kind:q.kind,id:q.id,church,wrath,corruption:{hard:1,truth:2}[s.difficulty]||0,neighbors:ns,cleared:q.cleared,omen:ambush?.omen||q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,shapeIndex:q.shapeIndex,decorVariant:q.decorVariant,event:q.event,hiddenPassage:m.antipas?.host===q.id&&!m.antipas.discovered?m.antipas:null});
+  const w=makeWorld({kind:q.kind,id:q.id,church,wrath,corruption:{hard:1,truth:2}[s.difficulty]||0,neighbors:ns,cleared:q.cleared,omen:ambush?.omen||q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,shapeIndex:q.shapeIndex,decorVariant:q.decorVariant,archetype:q.archetype,event:q.event,hiddenPassage:m.antipas?.host===q.id&&!m.antipas.discovered?m.antipas:null});
   restoreGroundPositions(q,w);
   w.sideMission=prepareHiddenMission(s,q,w);
   if(w.sideMission)w.objects.push(...w.sideMission.stations);

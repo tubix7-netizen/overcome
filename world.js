@@ -9,6 +9,7 @@ import {buildVillagePrep} from './village-prep.js';
 import {buildEntryCourt} from './entry-courts.js';
 import {bossCourtDesigns,buildBossCourt,paveBossCourt} from './boss-courts.js';
 import {placeSpecialInterior} from './special-room-layout.js';
+import {roomArchetypes,chooseArchetype,planArchetype} from './room-archetypes.js';
 
 const PALETTES = {
   village: {floor:'#647a58',tile:'#9b947d',edge:'#3b4c45',stone:'#c2ac88',shade:'#68755c',metal:'#aa8852',accent:'#367770',roof:'#85564a',glow:'#ffd5a0'},
@@ -1035,7 +1036,7 @@ function corruptPalette(p,level){
   out.accent=tone.accent;out.glow=tone.glow;
   return out;
 }
-export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,decorVariant,event,wrath=false,hiddenPassage=null,corruption=0}={}) {
+export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,decorVariant,archetype,event,wrath=false,hiddenPassage=null,corruption=0}={}) {
   const village=kind==='village',witness=kind==='antipasTrial';
   const corrupt=village?0:Math.max(0,Math.min(2,Math.floor(Number(corruption)||0)));
   const p=corruptPalette(witness?antipasPalette:PALETTES[village?'village':church]||PALETTES.ephesus,corrupt);
@@ -1091,6 +1092,133 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   const lightSpots=[];
   let districtMotion;
   let specialInterior;
+  let roomPlan=null;
+  // Each combat room lays its own floor plan over the district: a plan is kept
+  // only while the spawn, every doorway and the open floor stay connected.
+  function furnishArchetype(){
+    const planRandom=seedRandom('archetype-'+church+'-'+id+'-'+(layoutSeed??0));
+    let index=Number.isInteger(archetype)&&archetype>=0&&archetype<roomArchetypes.length?archetype:chooseArchetype(planRandom,[],kind);
+    if(index===0)return {name:roomArchetypes[0],index,placed:0};
+    const home=[[spawn.x,spawn.z],[0,5.15],[-1.75,3.95],[1.75,3.95],[0,2.35],[0,0]].find(([x,z])=>canWalk(x,z,.58))||[spawn.x,spawn.z];
+    // The pergamum witness tablet needs its wall clear, just like a doorway.
+    const passages=church==='pergamum'&&hiddenPassage?[...neighbors,hiddenPassage]:neighbors;
+    const portals=passages.filter(n=>Math.abs(n.dx)+Math.abs(n.dz)===1).map(n=>({
+      gate:[n.dx*(halfX-.67),n.dz*(halfZ-.67)],inner:[n.dx*(halfX-2.3),n.dz*(halfZ-2.3)]}));
+    const keys=[home];
+    for(const n of passages){
+      if(Math.abs(n.dx)+Math.abs(n.dz)!==1)continue;
+      const inward=[1.6,2.0,2.4,2.9,3.4,4.0].map(k=>[n.dx*(halfX-.67-k),n.dz*(halfZ-.67-k)]).find(([x,z])=>canWalk(x,z,.5));
+      if(inward)keys.push(inward);
+    }
+    const step=.65,cols=Math.floor(halfX*2/step),rows=Math.floor(halfZ*2/step);
+    function survey(){
+      const open=new Uint8Array(cols*rows),seen=new Uint8Array(cols*rows);
+      let walkable=0;
+      for(let i=0;i<open.length;i++){
+        const x=-halfX+(i%cols+.5)*step,z=-halfZ+(Math.floor(i/cols)+.5)*step;
+        if(canWalk(x,z,.7)){open[i]=1;walkable++;}
+      }
+      const cell=([x,z])=>{
+        const cx=between(Math.round((x+halfX)/step-.5),0,cols-1),cz=between(Math.round((z+halfZ)/step-.5),0,rows-1);
+        let best=-1,dist=Infinity;
+        for(let iz=Math.max(0,cz-1);iz<=Math.min(rows-1,cz+1);iz++)for(let ix=Math.max(0,cx-1);ix<=Math.min(cols-1,cx+1);ix++){
+          const i=iz*cols+ix;if(!open[i])continue;
+          const d=(ix-cx)**2+(iz-cz)**2;if(d<dist){dist=d;best=i;}
+        }
+        return best;
+      };
+      const start=cell(home);let reached=0;
+      if(start>=0){
+        const queue=[start];seen[start]=1;
+        for(let k=0;k<queue.length;k++){
+          const q=queue[k],x=q%cols;reached++;
+          for(const n of [x>0?q-1:-1,x<cols-1?q+1:-1,q-cols,q+cols])
+            if(n>=0&&n<open.length&&open[n]&&!seen[n]){seen[n]=1;queue.push(n);}
+        }
+      }
+      const linked=keys.every(k=>{const i=cell(k);return i>=0&&seen[i];});
+      return {stranded:walkable-reached,linked};
+    }
+    // Braziers and door jambs are placed later; reserve them so they cannot seal a gap.
+    const base=obstacles.length;
+    const reserve=(x,z,r)=>{if(canWalk(x,z,.4))obstacles.push({x,z,r});};
+    for(const side of [-1,1])reserve(side*halfX*.53,-halfZ+2.43,.34);
+    if(court)for(const e of court.edges)obstacles.push(solidSegment(e.x,e.z,e.u,e.v,.19));
+    for(const n of neighbors){
+      if(Math.abs(n.dx)+Math.abs(n.dz)!==1)continue;
+      const gx=n.dx*(halfX-.67),gz=n.dz*(halfZ-.67);
+      for(const side of [-1,1]){
+        obstacles.push({x:gx+n.dz*side*1.19,z:gz-n.dx*side*1.19,r:.24});
+        reserve(n.dx*(halfX-1.50)+n.dz*side*1.84,n.dz*(halfZ-1.50)-n.dx*side*1.84,.34);
+      }
+    }
+    const before=survey().stranded;
+    const reach=q=>q.t==='wall'||q.t==='pit'||q.t==='altar'?Math.hypot(q.w||1.4,q.d||1)/2:q.t==='fallen'?Math.hypot(q.u-q.x,q.v-q.z)/2+.35:q.t==='hazard'?q.r:.55;
+    const middle=q=>q.t==='fallen'?[(q.x+q.u)/2,(q.z+q.v)/2]:[q.x,q.z];
+    const footprintFree=q=>{
+      if(q.t==='fallen')return [0,.25,.5,.75,1].every(t=>canWalk(q.x+(q.u-q.x)*t,q.z+(q.v-q.z)*t,.38));
+      if(q.t==='pillar')return canWalk(q.x,q.z,.62);
+      if(q.t==='hazard')return canWalk(q.x,q.z,q.r*.8);
+      const w=(q.w||1.4)/2,d=(q.d||1)/2;
+      return [[0,0],[-w,-d],[w,-d],[-w,d],[w,d],[-w,0],[w,0],[0,-d],[0,d]].every(([a,b])=>canWalk(q.x+a,q.z+b,.14));
+    };
+    const block=q=>{
+      if(q.t==='wall'||q.t==='pit')obstacles.push({x:q.x,z:q.z,w:q.w,d:q.d});
+      else if(q.t==='altar')obstacles.push({x:q.x,z:q.z,w:1.4,d:1});
+      else if(q.t==='pillar')obstacles.push({x:q.x,z:q.z,r:.55});
+      else if(q.t==='fallen')obstacles.push(solidSegment(q.x,q.z,q.u,q.v,.34));
+      else return 0;
+      return 1;
+    };
+    const reserved=obstacles.length;
+    function attempt(plan){
+      const accepted=[];
+      for(const q of planArchetype(plan,{halfX,halfZ,random:planRandom,kind})){
+        const [mx,mz]=middle(q),r=reach(q);
+        if(Math.hypot(mx-home[0],mz-home[1])<2.1+r)continue;
+        if(portals.some(({gate,inner})=>Math.hypot(mx-gate[0],mz-gate[1])<2.7+r||Math.hypot(mx-inner[0],mz-inner[1])<1.2+r))continue;
+        if(!footprintFree(q))continue;
+        const pushed=block(q);
+        const check=pushed?survey():{linked:true,stranded:before};
+        if(!check.linked||check.stranded>before+3){if(pushed)obstacles.pop();continue;}
+        accepted.push(q);
+      }
+      obstacles.length=reserved;
+      return accepted;
+    }
+    // A plan the district swallows almost whole yields to another one.
+    let accepted=attempt(index);
+    for(const tried=[0,index];accepted.length<3&&tried.length<4;){
+      const next=chooseArchetype(planRandom,tried,kind);
+      tried.push(next);
+      const alternative=attempt(next);
+      if(alternative.length>accepted.length){accepted=alternative;index=next;}
+    }
+    // Commit: the helpers draw and record the same footprints again.
+    obstacles.length=base;
+    const embers=['pergamum','thyatira','babylon','laodicea'].includes(church);
+    for(const q of accepted){
+      if(q.t==='wall')wall(q.x,q.z,q.w,q.d,q.h);
+      else if(q.t==='pillar')pillar(q.x,q.z,q.h,q.broken);
+      else if(q.t==='pit')waterHole(q.x,q.z,q.w,q.d);
+      else if(q.t==='fallen'){
+        g.beam(q.x,.30,q.z,q.u,.30,q.v,.29,p.stone);
+        g.beam(q.x,.31,q.z,q.x+(q.u-q.x)*.08,.31,q.z+(q.v-q.z)*.08,.33,p.edge);
+        segment(q.x,q.z,q.u,q.v,.34);
+      }else if(q.t==='altar'){
+        g.box(q.x,.22,q.z,1.5,.44,1.1,p.edge);g.box(q.x,.62,q.z,1.2,.40,.82,p.stone);
+        g.box(q.x,.85,q.z,1.32,.08,.92,p.metal);g.taper(q.x,.89,q.z,.16,.05,.34,p.glow,6);
+        rect(q.x,q.z,1.5,1.1);
+      }else if(q.t==='hazard'){
+        const type=embers?'embers':'thorns';
+        hazards.push({x:q.x,z:q.z,r:q.r,type,period:q.period,offset:q.offset});
+        g.box(q.x,.055,q.z,q.r*2,.048,q.r*2,p.edge);
+        g.box(q.x,.084,q.z,q.r*1.7,.022,q.r*1.7,type==='embers'?'#7f4638':'#6b736c');
+        for(const dx of [-.42,0,.42])for(const dz of [-.42,0,.42])g.taper(q.x+dx,.098,q.z+dz,.093,.093,.023,'#332c38',6);
+      }
+    }
+    return {name:roomArchetypes[index],index,placed:accepted.length};
+  }
   // The floor's processional axes remain legible underneath the fight.
   function roomInlay(){
     const W=Math.min(halfX*.36,5.55),Z=Math.min(halfZ*.40,5.55);
@@ -1367,6 +1495,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         }
       }
     }
+    if(!witness&&['normal','elite','mid'].includes(kind))roomPlan=furnishArchetype();
     // Inset benches and fallen stones leave the main routes open.
     if(combat&&!court)for(const side of [-1,1]){
       const x=side*(halfX-1.45);
@@ -2053,7 +2182,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   }
   const waterBasins=pits.filter(pit=>pit.water);
   const dyeVats=(districtMotion||[]).filter(detail=>detail.form==='dye');
-  return {kind,church,id,cleared,omen,corruption:corrupt,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},get brokenPropCount(){return broken.size},canWalk,isPit,isReachable,findPath,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
+  return {kind,church,id,cleared,omen,roomPlan,corruption:corrupt,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},get brokenPropCount(){return broken.size},canWalk,isPit,isReachable,findPath,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
 }
 
 // Corrupted rooms: veined floors, thorned growths, watching eyes and pulsing pools.

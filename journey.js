@@ -7,6 +7,7 @@ import {sanitizeFieldLoot,trophyCatalog} from './loot.js';
 import {drawRelic,relics,claimScriptureChapter,preferredScriptures,scriptureBonuses,scriptureChapterIds,scriptureSelection,starterScriptureId} from './treasures.js';
 import {awardScriptureMilestones} from './scripture-milestones.js';
 import {roomRandom} from './pilgrimage-economy.js';
+import {chooseArchetype} from './room-archetypes.js';
 import {recordHuntClear,sanitizeHunt} from './hunt.js';
 import {antipasComplete} from './antipas-record.js';
 import {antipasEvacuationGoal} from './pergamum-trial.js';
@@ -337,6 +338,8 @@ function makeMap(rank,seed,church) {
     const forms=[0,1,2,3,4,5].filter(shape=>adjacent.every(q=>q.shapeIndex!==shape));
     room.decorVariant=room.layoutSeed%4;
     room.shapeIndex=forms[Math.floor(random()*forms.length)];
+    if(['normal','elite','mid'].includes(room.kind))
+      room.archetype=chooseArchetype(roomRandom(room.layoutSeed,'room archetype'),adjacent.map(q=>q.archetype).filter(Number.isInteger),room.kind);
     if(room.kind==='normal'){
       const siblings=adjacent.flatMap(q=>q.neighbors.map(id=>byId.get(id).doorReward));
       const rewards=shuffle(['shard','gold','potion','gear','oil','talent'],random);
