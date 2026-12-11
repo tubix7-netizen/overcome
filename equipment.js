@@ -20,11 +20,15 @@ Object.assign(attributes,{
   poisePower:['보스 경직 누적',.035,.085],evadeSkill:['정확한 회피·반격 후 고유기 피해',.035,.09]
 });
 // [label, option scale, extra options, sale value, old name word]
-const rarity={common:['일반',1,0,6,'청동'],rare:['희귀',1.15,1,20,'은'],epic:['영웅',1.3,2,55,'수정'],legend:['전설',1.55,3,150,'진주'],set:['세트',1.5,2,110,'']};
+// Legends are hard-won and hit hard; Transcendent (hard and above) and Primordial (truth) go further still.
+const rarity={common:['일반',1,0,6,'청동'],rare:['희귀',1.15,1,20,'은'],epic:['영웅',1.3,2,55,'수정'],legend:['전설',2.0,4,150,'진주'],set:['세트',1.5,2,110,''],
+  transcend:['초월',2.6,4,280,''],origin:['태초',3.3,5,450,'']};
+export const grandRarities=['legend','transcend','origin'];
+export const isGrand=rar=>grandRarities.includes(rar);
 const setPieces=gearSets.armorOfGod.pieces;
 // Merchants ask many times what they pay: gear is earned from spoils, not handed out.
-const shopPrices={common:140,rare:380,epic:950,set:2000,legend:2400};
-const upgradeGrade={common:1,rare:1.5,epic:2.2,set:3,legend:3};
+const shopPrices={common:140,rare:380,epic:950,set:2000,legend:2400,transcend:4800,origin:8000};
+const upgradeGrade={common:1,rare:1.5,epic:2.2,set:3,legend:3,transcend:4,origin:5};
 // Weapons are the rarest slot to find.
 const slotWeights={weapon:.25,helm:1,armor:1,belt:1,boots:1,shield:1};
 const uniqueWeaponTitles={lampblade:'꺼지지 않는 등불',splitEdge:'갈라진 빛'};
@@ -110,27 +114,44 @@ function makeItem(run,r,quality,familyId,availableSlots=Object.keys(slots),great
     item.name=family.name+' · '+baseName(item);
     const keys=[slot==='weapon'?family.primary:slots[slot][1]];
     if(slot==='armor')keys.push('hp');
-    for(let i=0;i<rarity[tier][2];i++)keys.push(choose(family.pool.filter(k=>!keys.includes(k)),r));
+    for(let i=0;i<rarity[tier][2];i++){
+      const pool=family.pool.filter(k=>!keys.includes(k));
+      // Grand pieces outgrow their family's list and reach for any option.
+      keys.push(choose(pool.length?pool:Object.keys(attributes).filter(k=>k!=='faith'&&!keys.includes(k)),r));
+    }
     const scale=rarity[tier][1]*mul;
     item.aff=keys.map(k=>rollAffix(k,scale,r));
     // The base's own option sits after the rolled ones so the forge keeps raising the primary.
     if(base)for(const [k,v] of Object.entries(base.implicit))item.aff.push({k,v:roundAffix(k,v*mul),implicit:true});
-    if(greater&&tier!=='common'){
-      const index=Math.floor(r()*item.aff.length);
+    // Transcendent pieces always carry one ✦ option, Primordial pieces two.
+    const marks=Math.max(greater&&tier!=='common'?1:0,tier==='transcend'?1:tier==='origin'?2:0);
+    const rolled=item.aff.map((a,index)=>index).filter(index=>!item.aff[index].implicit);
+    for(let n=0;n<marks&&rolled.length;n++){
+      const index=rolled.splice(Math.floor(r()*rolled.length),1)[0];
       const factor=attributes[item.aff[index].k][2]*scale*greaterBonus;
       const k=item.aff[index].k;
       item.aff[index]={k,v:['hp','manaCapacity'].includes(k)?Math.round(factor):Number(factor.toFixed(4)),greater:true};
     }
-    if(tier==='legend'){
+    if(isGrand(tier)){
       const extracted=(run.extracted||[]).filter(id=>Object.hasOwn(legends,id));
-      item.legend=choose([...family.legends,...extracted],r);
-      item.name=legends[item.legend][0]+' · '+slots[slot][0];
+      const powers=[...new Set([...family.legends,...extracted])];
+      item.legend=choose(powers,r);
+      item.name=grandName(item);
+      // A Primordial piece holds a second legend power.
+      if(tier==='origin'){
+        const second=powers.filter(id=>id!==item.legend);
+        if(second.length)item.imprint=choose(second,r);
+      }
     }
   }
   return item;
 }
 function gearMotif(item){
   return item.slot==='weapon'?(equipmentLore.weapon[item.motifWeapon]||equipmentLore.weapon.sword):equipmentLore[item.slot];
+}
+function grandName(item){
+  const base=legends[item.legend][0]+' · '+slots[item.slot][0];
+  return item.rar==='transcend'?'초월한 '+base:item.rar==='origin'?'태초의 '+base:base;
 }
 function roundAffix(k,value){return ['hp','manaCapacity','faith'].includes(k)?Math.round(value):Number(value.toFixed(4));}
 function baseName(item){return gearBase(item)?.name||gearMotif(item)[0];}
@@ -141,7 +162,7 @@ function setPieceName(item){
 const retiredGearName=/솔로몬|solomon|^(?:생명나무(?:의)? 과실|생명의 면류관|둘째 사망을 이기는 복|감추었던 만나|흰 돌|질그릇.*철장|철장|새벽\s*별|흰 옷|생명책 녹명|성전의 기둥|하나님의 인|보좌에 함께 앉음)(?=$|[\s·•・])/i;
 function replacementGearName(item){
   const legend=Object.hasOwn(legends,item.legend)?legends[item.legend]:null;
-  if(legend&&Object.hasOwn(gearSlotNames,item.slot))return legend[0]+' · '+gearSlotNames[item.slot];
+  if(legend&&Object.hasOwn(gearSlotNames,item.slot))return isGrand(item.rar)?grandName(item):legend[0]+' · '+gearSlotNames[item.slot];
   if(item.rar==='set'&&Object.hasOwn(setPieces,item.slot))return setPieceName(item);
   const motif=baseName(item)||'순례자의 장비',family=gearFamilies[item.family];
   return family?family.name+' · '+motif:motif;
@@ -163,12 +184,14 @@ function restoreGearLore(item,run){
   const trophy=Object.hasOwn(trophyLore,item.trophy)?item.trophy:
     item.slot==='weapon'&&item.name===trophyLore.sin[0]?'sin':trophyFromName(item.name);
   if(trophy){
-    item.trophy=trophy;item.name=namedGear(item,trophyLore[trophy][0],'요나단의 유산');return;
+    item.trophy=trophy;item.name=namedGear(item,trophyLore[trophy][0],'요나단의 유산');
+    if(item.rar==='transcend'||item.rar==='origin')item.name=(item.rar==='origin'?'태초의 ':'초월한 ')+item.name;
+    return;
   }
   delete item.trophy;
   const family=gearFamilies[item.family];
   const namedSetWeapon=item.slot==='weapon'&&item.rar==='set'&&item.name===setPieces.weapon[0];
-  if(namedSetWeapon||retiredGearName.test(item.name)||item.legend&&legends[item.legend]&&item.name.endsWith(' · '+gearSlotNames[item.slot]))item.name=replacementGearName(item);
+  if(namedSetWeapon||retiredGearName.test(item.name)||item.legend&&legends[item.legend]&&isGrand(item.rar)&&item.name.endsWith(' · '+gearSlotNames[item.slot]))item.name=replacementGearName(item);
   else if(family&&(item.name.startsWith(family.name+'의 '+rarity[item.rar][4]+' ')||item.name.startsWith(family.name+' · ')))item.name=family.name+' · '+baseName(item);
 }
 export function validGearItem(i){return i && typeof i.id==='string' && typeof i.name==='string' && Object.hasOwn(slots,i.slot) && Object.hasOwn(rarity,i.rar) && Array.isArray(i.aff) && i.aff.every(a=>a&&Object.hasOwn(attributes,a.k)&&Number.isFinite(a.v)&&a.v>=0);}
@@ -287,13 +310,13 @@ export function ensureGear(state){
       }
       state.legacyGearImported=true;
     }
-    for(const i of existing)if(i.rar==='legend'&&!uniqueGearDesign(i)&&!Object.hasOwn(legends,i.legend)){
+    for(const i of existing)if(isGrand(i.rar)&&!uniqueGearDesign(i)&&!Object.hasOwn(legends,i.legend)){
       const ids=Object.keys(legends),hash=[...i.id].reduce((h,c)=>(Math.imul(h,31)+c.charCodeAt(0))>>>0,0);
       i.legend=ids[hash%ids.length];
     }
     for(const item of existing){
       restoreGearLore(item,run);
-      if(item.imprint!==undefined&&(!Object.hasOwn(legends,item.imprint)||item.rar==='legend'||item.rar==='set'))delete item.imprint;
+      if(item.imprint!==undefined&&(!Object.hasOwn(legends,item.imprint)||['legend','transcend','set'].includes(item.rar)))delete item.imprint;
     }
     if(!Array.isArray(run.extracted))delete run.extracted;
     else run.extracted=run.extracted.filter(id=>Object.hasOwn(legends,id));
@@ -370,7 +393,7 @@ function present(run,i){
     familySource:sourceNote(familyLore[i.family],true),
     imprintLine:legends[i.imprint]?'각인 · '+legends[i.imprint][0]+' — '+legends[i.imprint][1]:'',
     familyLine:familyLine(i),description:[uniquePower,...lines,setText,familyLine(i),legends[i.legend]?.[1],legends[i.imprint]&&'각인 · '+legends[i.imprint][1]].filter(Boolean).join(' · '),
-    equipped:run.equipment[i.slot]===i.id,equippable,
+    equipped:run.equipment[i.slot]===i.id,equippable,engraved:!!i.covenant,
     equipRestriction:equippable?'':weaponLabels[weaponCategory(i,run)]+' 계열 전용',saleValue:saleValue(i)};
 }
 const compareLabels={frostStrike:'냉각 대상 피해 보너스',rushSpeed:'대시 직후 공격속도 보너스',finisher:'모아치기 피해 보너스',nova:'폭발 반경 보너스',attackBonus:'추가 공격력',maxHpBonus:'최대 생명',manaCapacity:'최대 마나',defense:'피해 감소',speedBonus:'이동 속도 보너스',critChance:'치명타 확률',critDamage:'치명타 배율',attackSpeed:'공격 속도 보너스',lifeSteal:'흡혈',goldBonus:'골드 보너스',skillDamage:'기술 피해 보너스',faithShield:'믿음의 방패',setCount:'전신갑주 부위'};
@@ -486,7 +509,7 @@ export function earnLoot(state,roomOrKind,options={}){
   let item=null;
   if(!options.skipItem&&(kind!=='normal'&&random()<.6||room?.doorReward==='gear'||kind==='normal'&&random()<.10)){
     const targeted=kind==='normal'&&room?.doorReward==='gear';
-    const quality=gearQuality(targeted?'marked':kind,random(),run.tribulation);
+    const quality=ascendQuality(state,gearQuality(targeted?'marked':kind,random(),run.tribulation),random);
     const made=makeItem(run,random,quality,targeted?preferredFamily(run.weapon):undefined);
     if(room&&options.deferItem)room.lootGear=made;
     else run.inventory.push(made);
@@ -536,19 +559,33 @@ function rollUniqueItem(run,random,quality,slot,greater){
   return item;
 }
 
+// On hard and truth pilgrimages a legend can rise further: Transcendent on hard
+// and above, Primordial only on truth.
+export function ascendQuality(state,quality,random){
+  const tier=state?.difficulty==='truth'?2:state?.difficulty==='hard'?1:0;
+  if(!tier)return quality;
+  const cycle=Math.min(10,Math.max(0,Math.floor(Number(state.cycle)||0)));
+  let next=quality;
+  if(next==='epic'&&random()<.012+.002*cycle)next='legend';
+  if(next==='legend'&&random()<.22+.02*cycle)next='transcend';
+  if(tier>=2&&next==='transcend'&&random()<.28+.02*cycle)next='origin';
+  return next;
+}
 export function rollFieldGear(state,random,{quality,family,slot,legend,name,trophy,set,greater=false,uniqueChance=0}={}){
   const run=ensureGear(state);
+  quality=ascendQuality(state,quality,random);
   if(uniqueChance>0&&!family&&!legend&&!name&&!trophy&&['epic','legend'].includes(quality)&&
     (!slot||Object.hasOwn(slots,slot))&&(uniqueChance>=1||random()<uniqueChance)){
     const item=rollUniqueItem(run,random,quality,slot,greater);
     if(item)return item;
   }
   const item=makeItem(run,random,quality,family,slot?[slot]:undefined,greater,set);
-  if(legend&&item.rar==='legend'&&Object.hasOwn(legends,legend)){
-    item.legend=legend;item.name=legends[legend][0]+' · '+gearSlotNames[item.slot];
+  if(legend&&isGrand(item.rar)&&Object.hasOwn(legends,legend)){
+    item.legend=legend;item.name=grandName(item);
   }
-  if(trophy&&Object.hasOwn(trophyLore,trophy)&&item.rar==='legend'){
+  if(trophy&&Object.hasOwn(trophyLore,trophy)&&isGrand(item.rar)){
     item.trophy=trophy;item.name=namedGear(item,trophyLore[trophy][0],'요나단의 유산');
+    if(item.rar!=='legend')item.name=(item.rar==='origin'?'태초의 ':'초월한 ')+item.name;
   }else if(name)item.name=name;
   return item;
 }
@@ -702,10 +739,10 @@ export function upgradeItem(state,id){
   item.level=offer.nextLevel;run.gold-=offer.cost;reconcileHealth(run);return true;
 }
 export function salvageGear(state,id){
-  const run=ensureGear(state),i=run.inventory.findIndex(o=>o.id===id&&run.equipment[o.slot]!==id);
+  const run=ensureGear(state),i=run.inventory.findIndex(o=>o.id===id&&run.equipment[o.slot]!==id&&!engravedKey(state,o));
   if(i<0||run.phase!=='map')return false;
   const [item]=run.inventory.splice(i,1);
-  const shards={common:1,rare:2,epic:4,set:5,legend:7}[item.rar];
+  const shards={common:1,rare:2,epic:4,set:5,legend:7,transcend:12,origin:18}[item.rar];
   run.goldDust=(run.goldDust||0)+shards;
   if(item.legend&&Object.hasOwn(legends,item.legend)){
     run.extracted??=[];
@@ -740,7 +777,7 @@ export function imprintGear(state,id,legend){
 }
 export function sellItem(state,id){
   const run=ensureGear(state),idx=run.inventory.findIndex(i=>i.id===id);if(idx<0)return false;
-  const i=run.inventory[idx];if(run.equipment[i.slot]===id)return false;
+  const i=run.inventory[idx];if(run.equipment[i.slot]===id||engravedKey(state,i))return false;
   const cost=saleValue(i),room=currentMerchant(run);
   if(room)room.merchantBuyback=[{item:i,cost},...(room.merchantBuyback||[])].slice(0,buybackLimit);
   run.gold+=cost;run.inventory.splice(idx,1);return true;
@@ -756,4 +793,69 @@ export function sellSpoils(state,id){
   if(!currentMerchant(run))return null;
   const result=sellSpoilStack(run,id,statSum(run).goldBonus);
   return result.count?result:null;
+}
+
+// Gear engraving (언약궤): a piece engraved with talents is kept in the ark and
+// returns with the pilgrim on every new journey, even after falling.
+export const engraveCosts={common:2,rare:4,epic:7,set:10,legend:12,transcend:16,origin:20};
+export const engraveBaseSlots=2;
+const covenantStore=state=>{
+  if(!Array.isArray(state.covenant))state.covenant=[];
+  state.covenant=state.covenant.filter(entry=>entry&&typeof entry.key==='string'&&validGearItem(entry.item));
+  return state.covenant;
+};
+function engravedKey(state,item){
+  return item?.covenant&&covenantStore(state).some(entry=>entry.key===item.covenant)?item.covenant:null;
+}
+export function engraveCapacity(state){
+  return engraveBaseSlots+Math.min(4,Math.max(0,Math.floor(Number(state.upgrades?.covenant)||0)));
+}
+const canEngraveNow=state=>['hub','complete','defeat'].includes(state.run.phase)&&!state.run.map;
+export function engraveOptions(state){
+  const run=ensureGear(state),store=covenantStore(state),open=canEngraveNow(state);
+  const full=store.length>=engraveCapacity(state);
+  return run.inventory.map(item=>{
+    const engraved=!!engravedKey(state,item),cost=engraveCosts[item.rar]||2;
+    return {id:item.id,name:item.name+(item.level?' +'+item.level:''),rar:item.rar,slot:item.slot,cost,engraved,
+      canEngrave:open&&!engraved&&!full&&state.talents>=cost,canRelease:open&&engraved};
+  }).sort((a,b)=>Number(b.engraved)-Number(a.engraved)||(engraveCosts[b.rar]||0)-(engraveCosts[a.rar]||0));
+}
+export function engraveItem(state,id){
+  const run=ensureGear(state),item=run.inventory.find(entry=>entry.id===id);
+  const option=item&&engraveOptions(state).find(entry=>entry.id===id);
+  if(!option?.canEngrave)return false;
+  state.talents-=option.cost;
+  state.covenantSerial=(Math.floor(Number(state.covenantSerial))||0)+1;
+  item.covenant='covenant-'+state.covenantSerial;
+  covenantStore(state).push({key:item.covenant,item:JSON.parse(JSON.stringify(item))});
+  return true;
+}
+export function releaseEngraving(state,id){
+  const run=ensureGear(state),item=run.inventory.find(entry=>entry.id===id);
+  const key=engravedKey(state,item);
+  if(!key||!canEngraveNow(state))return false;
+  state.covenant=covenantStore(state).filter(entry=>entry.key!==key);
+  delete item.covenant;
+  return true;
+}
+// The ark keeps the piece as it was last carried: forge ranks earned later go with it.
+export function refreshEngravings(state){
+  const run=state.run;
+  for(const entry of covenantStore(state)){
+    const carried=(run.inventory||[]).find(item=>item?.covenant===entry.key&&validGearItem(item));
+    if(carried)entry.item=JSON.parse(JSON.stringify(carried));
+  }
+}
+export function restoreEngravings(state){
+  const run=ensureGear(state);
+  for(const entry of covenantStore(state)){
+    if(run.inventory.some(item=>item.covenant===entry.key))continue;
+    const item={...JSON.parse(JSON.stringify(entry.item)),id:itemId(run),covenant:entry.key};
+    run.inventory.push(item);
+    if(!run.equipment[item.slot]&&canEquip(run,item))run.equipment[item.slot]=item.id;
+  }
+  reconcileHealth(run);
+}
+export function engravedGear(state){
+  return covenantStore(state).map(entry=>({key:entry.key,name:entry.item.name,rar:entry.item.rar,slot:entry.item.slot,level:entry.item.level||0}));
 }

@@ -16,8 +16,9 @@ function paint(hex, coverage) {
 }
 const dust = {ephesus:'#ffd9a0', smyrna:'#e9c9ff', pergamum:'#ffc4a2', thyatira:'#ffb6d4', sardis:'#c4ddff',
   philadelphia:'#ccffd9', laodicea:'#b9fff0', inner:'#d4ccff', babylon:'#ffd27a', spirit:'#e2f2ff'};
-export const rarityLight = {rare:'#8fe6ff', epic:'#d39cff', set:'#9df07d', legend:'#ffb54a'};
-const beamHeight = {rare:2.4, epic:3.6, set:4.4, legend:8};
+export const rarityLight = {rare:'#8fe6ff', epic:'#d39cff', set:'#9df07d', legend:'#ffb54a', transcend:'#ff5d5d', origin:'#a6f6ff'};
+const beamHeight = {rare:2.4, epic:3.6, set:4.4, legend:8, transcend:10, origin:12};
+const grand = rar => rar === 'legend' || rar === 'transcend' || rar === 'origin';
 const equipmentDrops=new Set(['gear','fieldGear','fieldSaddle']);
 const dropQuality=drop=>drop.type==='fieldSaddle'?'legend':drop.rar||drop.item?.rar;
 const dropLight=drop=>equipmentDrops.has(drop.type)?rarityLight[dropQuality(drop)]:null;
@@ -90,7 +91,7 @@ export function stepWorldFx(world, time, scene = {}) {
   }
   for (const drop of scene.drops || []) {
     const color=dropLight(drop);
-    if (color&&chance(dropQuality(drop)==='legend'?14:6))
+    if (color&&chance(grand(dropQuality(drop))?14:6))
       sparkle(drop.x + rand(-.35, .35), rand(.2, .9), drop.z + rand(-.35, .35), color, {rise:rand(.6, 1.6)});
   }
   for (const burst of scene.bursts || []) {
@@ -188,10 +189,10 @@ function drops(sb, list, t, inView) {
       sb.decal(drop.x, .15, drop.z, 2, 'glow', lit(color, .38), 0);
       // Rarity beams: taller and brighter for better finds, with a turning seal at the foot.
       const pulse = .85 + .15*Math.sin(t*3 + drop.x);
-      sb.axial(drop.x, h*.5, drop.z, 0, 1, 0, h*.5, rar === 'legend' ? .75 : .55, 'ray', lit(color, .55*pulse));
+      sb.axial(drop.x, h*.5, drop.z, 0, 1, 0, h*.5, grand(rar) ? .75 : .55, 'ray', lit(color, .55*pulse));
       sb.axial(drop.x, h*.42, drop.z, 0, 1, 0, h*.42, .16, 'ray', lit('#ffffff', .45*pulse));
       sb.decal(drop.x, .16, drop.z, 1.35, 'halo', lit(color, .55), t*.9);
-      if (rar === 'legend') {
+      if (grand(rar)) {
         // Legends: a double seal, orbiting sparks and a crown of rays; a fresh
         // drop first falls as a star and lands with a ring of light.
         sb.decal(drop.x, .17, drop.z, 2.2, 'seal', lit(color, .35), -t*.5);
@@ -226,7 +227,7 @@ function drops(sb, list, t, inView) {
 // A pilgrim wearing legendary pieces glows: a gold pool at the feet, motes
 // rising around the body and a gleam on a legendary weapon.
 function legendAura(sb, a, t) {
-  const pieces = Object.values(a.look || {}).filter(piece => piece?.rar === 'legend');
+  const pieces = Object.values(a.look || {}).filter(piece => grand(piece?.rar));
   if (!pieces.length) return;
   const n = pieces.length, pulse = .8 + .2*Math.sin(t*2.6);
   const color = pieces[0].accent || '#ffd27a';
@@ -236,7 +237,7 @@ function legendAura(sb, a, t) {
     const k = (t*.45 + i*.37) % 1, ang = i*2.39 + t*.3;
     sb.billboard(a.x + Math.sin(ang)*.42, .2 + k*2.1, a.z + Math.cos(ang)*.42, .16*(1 - k*.6), 'spark8', lit('#fff0c0', .7*(1 - k)), t + i);
   }
-  if (a.look?.weapon?.rar === 'legend') {
+  if (grand(a.look?.weapon?.rar)) {
     const hand = (a.angle || 0) + .7;
     sb.billboard(a.x + Math.sin(hand)*.38, 1.05 + .05*Math.sin(t*4), a.z + Math.cos(hand)*.38, .55*pulse, 'spark8', lit(color, .8), t*1.3);
   }

@@ -328,3 +328,5 @@
 @container(max-height:300px){
   #panel.creating .creation-preview{width:min(100%,52cqh);height:clamp(152px,69cqh,200px)}
 }
+.comparison-item[data-rarity="transcend"]{--gear-glow:#ff6d6d}
+.comparison-item[data-rarity="origin"]{--gear-glow:#b8f8ff}

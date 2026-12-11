@@ -271,8 +271,8 @@ past.run.gearHealth=28;past.run.maxHp=128;past.run.gold=600;
 assert.equal(gearStats(past).maxHpBonus,28);assert.equal(past.run.maxHp,128);assert(upgradeItem(past,'gear-2'));
 assert.equal(past.run.maxHp,132);close(gearStats(past).defense,.07);
 const temple=newGame();temple.talents=5;
-assert(upgradeOptions(temple).find(u=>u.id==='atk').description.includes('+0% → +5%'));
-assert(buyUpgrade(temple,'atk'));close(growthHero(temple).damageMultiplier,1.05);
+assert(upgradeOptions(temple).find(u=>u.id==='atk').description.includes('+0% → +8%'));
+assert(buyUpgrade(temple,'atk'));close(growthHero(temple).damageMultiplier,1.08);
 console.log('Gear builds passed: loot, merchants, swaps, five forge ranks, caps, physical hits, charge timing, skill refunds, cold rings, backup and legacy saves.');
 
 // Clear an entire ordinary room with starter health, two unupgraded pieces

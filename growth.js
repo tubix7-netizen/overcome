@@ -9,16 +9,20 @@ import {migratedTechniqueTrainingPath} from './technique-training.js';
 import {learnTechniqueForm} from './technique-forms.js';
 import {augmentOffers} from './augments.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
+// Talent ranks are the backbone of repeat journeys, so each rank is felt.
+export const talentSteps={hp:20,atk:.08,gold:150,wisdom:.20,guard:.03};
 export const UPGRADES = [
-  ['hp','강건한 몸','최대 생명 +10',[4,7,10,14,18]],
-  ['atk','연단된 손','무기와 고유기 위력 보너스',[5,8,12,16,20]],
-  ['potion','기름을 준비한 자','시작 물약 +1',[6,12]],
-  ['gold','착한 청지기','시작 골드 +40',[4,8,12]],
+  ['hp','강건한 몸','최대 생명 +20',[4,7,10,14,18,24,30]],
+  ['atk','연단된 손','무기와 고유기 위력 +8%',[5,8,12,16,20,26,32]],
+  ['guard','믿음의 갑주','받는 피해 3% 감소',[6,10,15,21,28]],
+  ['potion','기름을 준비한 자','시작 물약 +1',[6,12,18]],
+  ['gold','착한 청지기','시작 골드 +150',[4,8,12,16]],
   ['reroll','두루마리 지혜','여정마다 은혜 다시 뽑기 +1',[5,9,14]],
   ['luck','은혜 위에 은혜','열매 카드의 등급 판정 보너스',[8,14,20]],
-  ['wisdom','지혜를 얻으라','획득 경험치 +15%',[5,9,13]],
+  ['wisdom','지혜를 얻으라','획득 경험치 +20%',[5,9,13,18]],
+  ['covenant','언약궤','장비 각인 칸 +1 (기본 2칸)',[8,14,22,30]],
   ['dash','깊은 숨','대시 충전 +1 (기본 1회) · 독수리 날개와 중첩',[22]],
-  ['hope','부활의 소망','여정마다 한 번, 최대 생명 60%로 부활',[35]]
+  ['hope','부활의 소망','여정마다 한 번, 최대 생명 80%로 부활',[30]]
 ].map(([id,name,description,cost])=>({id,name,description,cost,max:cost.length}));
 
 const GRACES=[
@@ -87,10 +91,10 @@ export function applyStartingGrowth(state){
   run.potions=nonnegative(run.potions);
   run.wardPotions=potionCount(run,'ward');
   if(!run.growthStarted){
-    const hp=10*rank(state,'hp');
+    const hp=talentSteps.hp*rank(state,'hp');
     run.maxHp+=hp;
     if(run.hp>0)run.hp=Math.min(run.maxHp,run.hp+hp);
-    run.gold+=40*rank(state,'gold');
+    run.gold+=talentSteps.gold*rank(state,'gold');
     run.potions+=1+rank(state,'potion');
     grantPotion(run,'ward');
     run.rerolls=Math.max(1,run.rerolls+rank(state,'reroll'));
@@ -98,9 +102,11 @@ export function applyStartingGrowth(state){
   }
   return run;
 }
+export const talentRank=(state,id)=>rank(state,id);
 export function upgradeOptions(state){
   const canShop=['hub','complete','defeat'].includes(state.run.phase)&&!state.run.map;
-  const bonuses={hp:[10,''],atk:[5,'%'],potion:[1,'개'],gold:[40,''],reroll:[1,'회'],luck:[3.5,'%p'],wisdom:[15,'%'],dash:[1,'회']};
+  const bonuses={hp:[talentSteps.hp,''],atk:[100*talentSteps.atk,'%'],guard:[100*talentSteps.guard,'%'],potion:[1,'개'],gold:[talentSteps.gold,''],
+    reroll:[1,'회'],luck:[3.5,'%p'],wisdom:[100*talentSteps.wisdom,'%'],covenant:[1,'칸'],dash:[1,'회']};
   return UPGRADES.map(u=>{
     const level=rank(state,u.id),price=u.cost[level]??null;
     const value=n=>u.id==='hope'?(n?'여정당 1회':'없음'):'+'+(n*bonuses[u.id][0])+bonuses[u.id][1];
@@ -114,10 +120,10 @@ export function buyUpgrade(state,id){
   const run=applyStartingGrowth(state);
   state.talents-=choice.price;
   state.upgrades[id]=choice.level+1;
-  if(id==='hp'){run.maxHp+=10;if(run.hp>0)run.hp+=10;}
+  if(id==='hp'){run.maxHp+=talentSteps.hp;if(run.hp>0)run.hp+=talentSteps.hp;}
   // Starting supplies can be claimed immediately at the very beginning of a journey.
   const fresh=run.phase==='hub'&&!run.battleWins&&!run.clearedChurches?.length;
-  if(fresh&&id==='gold')run.gold+=40;
+  if(fresh&&id==='gold')run.gold+=talentSteps.gold;
   if(fresh&&id==='potion')run.potions++;
   if(fresh&&id==='reroll')run.rerolls++;
   return true;
@@ -126,7 +132,7 @@ export function roomExperience(state,room){
   if(!room||room.growthClaimed)return 0;
   const base={normal:9,elite:15,mid:19,boss:27,antipasTrial:27}[room.kind]||0;
   const bonus=room.doorReward==='shard'||room.doorReward==='card'?roomStudyBonus:0;
-  return Math.round((base+bonus)*(1+.15*rank(state,'wisdom')));
+  return Math.round((base+bonus)*(1+talentSteps.wisdom*rank(state,'wisdom')));
 }
 export function grantExperience(state,amount){
   const run=state.run;
@@ -148,7 +154,7 @@ export function grantShards(state,room,shards){
   }
   if(value){
     room.shardClaims=[...claimed];
-    const scaled=value*(1+.15*rank(state,'wisdom'))+(state.run.xpRemainder||0);
+    const scaled=value*(1+talentSteps.wisdom*rank(state,'wisdom'))+(state.run.xpRemainder||0);
     grantExperience(state,Math.floor(scaled));
     state.run.xpRemainder=scaled%1;
   }
@@ -440,14 +446,15 @@ export function growthHero(state){
     swordAttackOrigin:run.swordAttackOrigin,swordUtilityOrigin:run.swordUtilityOrigin,
     mountTier:Math.min(maxSaddleRank,trainingRank(run,'saddle')),
     maxMana:baseMana(run.level)+pilgrimBuild(state.pilgrim?.gender).mana,
-    damageMultiplier:1+.05*rank(state,'atk')+(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.attack||0),0),
+    damageMultiplier:1+talentSteps.atk*rank(state,'atk')+(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.attack||0),0),
     maxDashes:1+rank(state,'dash'),
-    reviveAvailable:rank(state,'hope')>0&&!run.reviveUsed
+    reviveAvailable:rank(state,'hope')>0&&!run.reviveUsed,
+    talentDefense:talentSteps.guard*rank(state,'guard')
   };
 }
 export function useRevive(state){
   if(!growthHero(state).reviveAvailable)return false;
-  const run=state.run;run.reviveUsed=true;run.hp=Math.max(1,Math.ceil(run.maxHp*.6));return true;
+  const run=state.run;run.reviveUsed=true;run.hp=Math.max(1,Math.ceil(run.maxHp*.8));return true;
 }
 export function consumePotion(state,currentHp=state.run.hp){
   const run=state.run;

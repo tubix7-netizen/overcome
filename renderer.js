@@ -21,6 +21,9 @@ const courtAir={
   babylon:{fill:[.54,.417,.442],haze:[.133,.067,.072]},
   spirit:{fill:[.468,.521,.615],haze:[.076,.104,.162]}
 };
+// Corrupted districts on hard and truth: a blood haze, then a violet one.
+const corruptAir=[null,{fill:[.53,.37,.37],haze:[.17,.035,.045],clear:[.07,.018,.022]},
+  {fill:[.42,.37,.56],haze:[.10,.045,.17],clear:[.035,.016,.06]}];
 const pavementRegions=['neutral','ephesus','smyrna','pergamum','thyatira','sardis','philadelphia','laodicea'];
 const chamberKey=[-.49,.79,.37],villageKey=[-.62,.706,.345];
 const norm=(x,y,z)=>{const l=Math.hypot(x,y,z)||1;return [x/l,y/l,z/l]};
@@ -918,7 +921,7 @@ void main(){
     const cw=Math.round(w*dpr),ch=Math.round(h*dpr);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}
     const region=cam.region??pavementRegions[cam.pavement];
     const district=Object.hasOwn(courtAir,region)?courtAir[region]:courtAir.neutral;
-    const atmosphere=cam.outdoors?villageAir:cam.setting>1.5?district:studioAir;
+    const atmosphere=cam.outdoors?villageAir:cam.setting>1.5?(corruptAir[cam.corruption]||district):studioAir;
     gl.viewport(0,0,cw,ch);const clear=cam.clear||atmosphere.clear||[.043,.058,.079];gl.clearColor(clear[0],clear[1],clear[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const eye=cam.direction||[.58,1.06,1],forward=norm(...eye),right=norm(...cross([0,1,0],forward)),up=cross(forward,right);
     const center=[cam.x||0,cam.y||0,cam.z||0],sy=2/(cam.size||13),sx=sy*h/w;

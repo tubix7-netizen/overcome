@@ -9,7 +9,8 @@ const familyAccent={
 };
 const rarityFinish={
   common:[0,'#8f6c48','#c49c6c'],rare:[1,'#a1b0c1','#e5f3fc'],epic:[2,'#7c8abf','#e2dcff'],
-  legend:[3,'#cb9b58','#ffe7aa'],set:[3,'#dbb364','#fff2cd']
+  legend:[3,'#cb9b58','#ffe7aa'],set:[3,'#dbb364','#fff2cd'],
+  transcend:[3,'#9c2f3a','#ffb0a0'],origin:[3,'#e8f6ff','#9ff3ff']
 };
 const legendAccent={
   mantle:'#d69bc9',jaw:'#f2e2b9',flint:'#d0dfe5',brazier:'#ff9f57',

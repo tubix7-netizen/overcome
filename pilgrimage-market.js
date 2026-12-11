@@ -411,7 +411,7 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
       raise.disabled=gold<upgrade.cost;choices.append(raise);
     }
     if(!item.equipped){
-      const amount={common:1,rare:2,epic:4,set:5,legend:7}[item.rar];
+      const amount={common:1,rare:2,epic:4,set:5,legend:7,transcend:12,origin:18}[item.rar];
       let confirmed=false;
       const salvage=button('workshop-salvage',`분해 · 정금 ${amount}개`,()=>{
         if(confirmed)onSalvage(item.id);

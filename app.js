@@ -25,7 +25,7 @@ import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.
 import {migrateLegacySlots} from './legacy.js';
 import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth,graceOptions,chooseGrace,prepareGraceLot,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,swordTrainingRefund,isOpeningGrace,OMENS,fruitBlooms} from './growth.js';
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
-import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName,marketSpoils,sellSpoils} from './equipment.js';
+import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName,marketSpoils,sellSpoils,isGrand,engraveOptions,engraveItem,releaseEngraving,engraveCapacity,engravedGear} from './equipment.js';
 import {spoils} from './spoils.js';
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artName,artEffect,artUnlocked,weaponAspects,chooseAspect,callingCards,callingPath} from './arts.js';
@@ -59,7 +59,7 @@ import {bindPointerControl,pressNearestControl,requestLandscape,scenePoint,stick
 import {paintPilgrimArtwork,paintSpeakerArtwork,setPilgrimPortraitImage,speakerPortrait,updateBossPortrait,
   warmInitialPortraits,warmPilgrimPortrait,warmRegionPortraits} from './portrait.js';
 import {dialogueLine} from './dialogue-stage.js';
-import {loadSlot,saveSlot,deleteSlot,newGame,setPilgrim,pilgrimName,cleanPilgrimName,PILGRIM_NAME_LIMIT,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,churchBlessings,selectDifficulty,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,clearedTravel,discoverAntipas,antipasExit,turnWaterworksRoom,claimWaterworksRoom} from './journey.js';
+import {loadSlot,saveSlot,deleteSlot,newGame,setPilgrim,pilgrimName,cleanPilgrimName,PILGRIM_NAME_LIMIT,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,churchBlessings,selectDifficulty,cycleInfo,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,clearedTravel,discoverAntipas,antipasExit,turnWaterworksRoom,claimWaterworksRoom} from './journey.js';
 
 const $=id=>document.getElementById(id);
 const screenShape=matchMedia('(orientation: portrait)');
@@ -228,7 +228,7 @@ function setAudio(){
 }
 function start(n,fresh=false,difficulty='normal'){
   setAudio();requestLandscape(true);if(!initRender())return;slot=n;write('wao-active',String(n));s=fresh?newGame():loadSlot(n);if(!s){startTitle();return}
-  if(fresh){if(trueUnlocked())s.unlockedDifficulty='truth';selectDifficulty(s,difficulty);s.villageArrivalPending=true;save()}
+  if(fresh){selectDifficulty(s,difficulty);s.villageArrivalPending=true;save()}
   applyStartingGrowth(s);ensureGear(s);village=makeWorld({kind:'village'});if(!s.prologueRead){film();return}resumeSlot()
 }
 function refreshTitle(){
@@ -239,24 +239,7 @@ function refreshTitle(){
 }
 function slotDescription(st){
   const destination=st.run.church?churchNames[st.run.church]:'순례자의 쉼터';
-  return (st.pilgrim?.name?st.pilgrim.name+' · ':'')+destination+' · 정화 '+st.run.clearedChurches.length+'/7 · '+(difficulties[st.difficulty]||'기본');
-}
-function trueUnlocked(){
-  return read('wao-true-unlocked')==='yes'||[1,2,3].some(n=>loadSlot(n)?.unlockedDifficulty==='truth');
-}
-function chooseStartDifficulty(n){
-  const unlocked=trueUnlocked();
-  panel('새로 하기','난이도 선택','기록 '+n+'에서 시작할 여정입니다.',()=>selectSlot(true),'difficulty');
-  const descriptions={
-    normal:'초보자용',
-    hard:'숙련자용',
-    truth:unlocked?'7교회 정화로 내면 개방 · 보스의 빈틈에 맞춘 회피와 반격':'하드 최종 클리어로 해금'
-  };
-  for(const id of ['normal','hard','truth']){
-    const button=action(difficulties[id],()=>start(n,true,id),'choice',descriptions[id]);
-    button.dataset.difficulty=id;
-    button.disabled=id==='truth'&&!unlocked;
-  }
+  return (st.pilgrim?.name?st.pilgrim.name+' · ':'')+destination+' · 정화 '+st.run.clearedChurches.length+'/7 · '+cycleLabel(st);
 }
 function selectSlot(fresh){
   panel('순례 기록',fresh?'새로 하기':'이어하기',fresh?'새 여정을 담을 빈 기록을 고르세요.':'이어서 걸을 여정을 고르세요.',startTitle,'journal');
@@ -264,7 +247,7 @@ function selectSlot(fresh){
     const st=loadSlot(n),selected=n===slot;
     if(!fresh&&!st)continue;
     const label='기록 '+n+(selected&&st?' · 마지막 기록':'');
-    const choice=action(label,()=>fresh?chooseStartDifficulty(n):start(n),'choice',st?slotDescription(st):'편지를 들은 성도가 마을에서 순례를 시작합니다.');
+    const choice=action(label,()=>start(n,fresh),'choice',st?slotDescription(st):'편지를 들은 성도가 마을에서 순례를 시작합니다.');
     if(fresh&&st)choice.disabled=true;
   }
   if([1,2,3].some(n=>loadSlot(n)))action('기록 삭제',()=>manageRecords(()=>selectSlot(fresh)),'secondary');
@@ -458,10 +441,25 @@ function epilogue(){
   elapsed=0;display('ending');$('caption').classList.remove('in-world');sound('vision');
 }
 const difficulties={normal:'기본',hard:'하드',truth:'트루모드'};
+// "3회차 · 하드" — the round number counts every finished pilgrimage.
+function cycleLabel(st){
+  const info=cycleInfo(st);
+  return info.round+'회차 · '+(difficulties[info.difficulty]||'기본');
+}
+function cycleProgress(st){
+  const info=cycleInfo(st);
+  if(!info.next)return '트루모드 · 클리어할 때마다 적이 더 강해집니다.';
+  return difficulties[info.next]+' 개방까지 '+difficulties[info.difficulty]+' 클리어 '+info.progress+' / '+info.needed;
+}
 function endEpilogue(){
-  r().endingSeen=true;save();panel('계시록 · 순례의 기록','새 하늘과 새 땅',
-    '순례를 마친 성도가 보고 들은 일을 마을에 전했습니다.　'+difficulties[s.difficulty||'normal']+' · 교회의 복 기록 '+churchBlessings(s).length+'개 · 레벨 '+r().level+' · 달란트 '+r().earnedTalents);
-  action('쉼터로 돌아가기',goVillage);
+  r().endingSeen=true;save();
+  const advance=r().cycleAdvance;
+  panel('계시록 · 순례의 기록','새 하늘과 새 땅',
+    '순례를 마친 성도가 보고 들은 일을 마을에 전했습니다.　'+difficulties[r().ending==='true'?'truth':s.difficulty||'normal']+' · 교회의 복 기록 '+churchBlessings(s).length+'개 · 레벨 '+r().level+' · 달란트 '+r().earnedTalents+
+    '\n\n다음 순례는 '+cycleLabel(s)+'입니다. 적이 더 많고 강해지며 보스는 더 이른 시점부터 모든 패턴을 꺼냅니다.'+
+    (advance?'\n\n✦ '+difficulties[advance]+' 순례가 열렸습니다. 맵이 뒤틀리고'+(advance==='truth'?' 태초 장비':' 초월 장비')+'가 나타납니다.':'')+'\n'+cycleProgress(s));
+  action(cycleInfo(s).round+'회차 순례 시작',restart);
+  action('쉼터로 돌아가기',goVillage,'secondary');
 }
 function thirdBell(){
   elapsed=0;lastShot=-1;display('third-bell');$('caption').classList.remove('in-world');
@@ -494,9 +492,9 @@ function heroStats(){
   return {...growth,...gear,fruit,blooms:fruitBlooms(r()),items:r().items||[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
     damageMultiplier:growth.damageMultiplier*(prayer?.damageMultiplier??1),incomingDamageMultiplier:prayer?.incomingDamageMultiplier??1,
     churchBlessingCount:churchBlessings(s).length,
-    aspect:r().aspects?.[r().weapon]||'origin',modifications:r().modifications||[],vows:r().vows||{},tribulation:r().tribulation||0,
+    aspect:r().aspects?.[r().weapon]||'origin',modifications:r().modifications||[],vows:r().vows||{},tribulation:r().tribulation||0,cycle:s.cycle||0,
     attackBonus:r().attackBonus+gear.attackBonus+build.attack+chapter.attackBonus,maxHp:r().maxHp,mountUnlocked:!!r().celestialSaddle,
-    defense:gear.defense+chapter.defense,skillDamage:gear.skillDamage+chapter.skillDamage,
+    defense:gear.defense+chapter.defense+growth.talentDefense,skillDamage:gear.skillDamage+chapter.skillDamage,
     manaCapacity:gear.manaCapacity+chapter.maxMana,
     speedBonus:gear.speedBonus+chapter.speedBonus+.06*(fruit.goodness||0),
     cooldownReduction:gear.cooldownReduction+chapter.cooldownReduction+.05*(fruit.love||0),
@@ -621,7 +619,7 @@ function scene(w,where,kind,pos,face=0,training=false){
       const dropped=campaignRoom?spawnEnemyLoot(s,here(),enemy,safePoint(world,point)):[];
       if(dropped.length){
         fieldChanged=true;registerSaddle();
-        for(const drop of dropped)if(drop.gear?.rar==='legend')announceLegendDrop(drop);
+        for(const drop of dropped)if(isGrand(drop.gear?.rar))announceLegendDrop(drop);
       }
       if(practice||!enemy.rewardKey||here()?.shardClaims?.includes(enemy.rewardKey))return;
       const q=here();const name=enemy.variantName||enemy.title||({shade:'그림자 사냥개',seer:'거짓 목자',warden:'파수꾼',wisp:'길 잃은 혼불'})[enemy.role]||CAMPAIGN[r().church]?.foe;
@@ -694,7 +692,7 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   const ambush=activeEvent?encounterBattle(q.event):null;
   const activeOrdeal=q.kind==='ordeal'&&activeEvent;
   const target=huntTarget(m,q);
-  const w=makeWorld({kind:q.kind,id:q.id,church,wrath,neighbors:ns,cleared:q.cleared,omen:ambush?.omen||q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,shapeIndex:q.shapeIndex,decorVariant:q.decorVariant,event:q.event,hiddenPassage:m.antipas?.host===q.id&&!m.antipas.discovered?m.antipas:null});
+  const w=makeWorld({kind:q.kind,id:q.id,church,wrath,corruption:{hard:1,truth:2}[s.difficulty]||0,neighbors:ns,cleared:q.cleared,omen:ambush?.omen||q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,shapeIndex:q.shapeIndex,decorVariant:q.decorVariant,event:q.event,hiddenPassage:m.antipas?.host===q.id&&!m.antipas.discovered?m.antipas:null});
   restoreGroundPositions(q,w);
   w.sideMission=prepareHiddenMission(s,q,w);
   if(w.sideMission)w.objects.push(...w.sideMission.stations);
@@ -1188,7 +1186,7 @@ function pickupField(object,automatic=false){
   if(!reward)return;
   goldFlights.delete(object.id);
   fieldChanged=true;
-  collectBurst(object,object.rar==='legend'||object.greater?'event':'pickup');
+  collectBurst(object,isGrand(object.rar)||object.greater?'event':'pickup');
   if(reward.type==='fieldSaddle'){
     registerSaddle();sound('dropLegend');toast(celestialSaddleName+' 획득 · '+sourceNote(saddleLore.reference),3,relicIcon('saddle'));
   }else if(reward.chapter){
@@ -1539,14 +1537,14 @@ function announceLegendDrop(drop){
   if(!reducedMotion.matches){lootSlow=Math.max(lootSlow,.45);shake=Math.max(shake,.2)}
   collectBurst(drop,'event');
   const banner=document.createElement('span');banner.className='legend-toast-mark';banner.textContent='✦';
-  toast('전설 장비 출현 · '+(drop.gear?.name||'전설'),3.4,banner);
+  toast(({transcend:'초월 장비 출현 · ',origin:'태초 장비 출현 · '}[drop.gear?.rar]||'전설 장비 출현 · ')+(drop.gear?.name||'전설'),3.4,banner);
   $('toast').classList.add('legend-toast');
   setTimeout(()=>$('toast').classList.remove('legend-toast'),3400);
 }
 function dropCue(item){
   const rar=item?.rar;
-  sound(item?.greater?'dropLegend':({common:'pickup',rare:'dropRare',epic:'dropEpic',legend:'dropLegend',set:'dropSet'})[rar]||'gift');
-  if((rar==='legend'||item?.greater)&&!reducedMotion.matches)lootSlow=.12;
+  sound(item?.greater?'dropLegend':({common:'pickup',rare:'dropRare',epic:'dropEpic',legend:'dropLegend',set:'dropSet',transcend:'dropLegend',origin:'dropLegend'})[rar]||'gift');
+  if((isGrand(rar)||item?.greater)&&!reducedMotion.matches)lootSlow=.12;
 }
 function lootBody(title,description,icon,source){
   const item=document.createElement('div'),art=document.createElement('div'),copy=document.createElement('div');
@@ -1931,11 +1929,28 @@ function skillReference(ret){
 }
 function forge(selected){
   panel('성전 · 대장간','영구 강화','',returnWorld,'altar');
+  action('장비 각인 · 언약궤 '+engravedGear(s).length+' / '+engraveCapacity(s),covenantPanel,'secondary');
   showUpgradeAltar($('panelBody'),{options:upgradeOptions(s),talents:s.talents,selected,onBuy(id){
     if(!buyUpgrade(s,id))return;
     save();Object.assign(hero,heroStats(),{hp:r().hp});sound('gift');forge(id);
     $('panelBody').querySelector('[aria-pressed="true"]')?.focus();
   }});
+}
+// 장비 각인: pieces engraved with talents return on every new journey, even after a fall.
+function covenantPanel(){
+  const open=['hub','complete','defeat'].includes(r().phase)&&!r().map;
+  panel('성전 · 언약궤','장비 각인','달란트로 장비를 각인하면 쓰러지거나 순례를 마쳐도 다음 여정에 그대로 돌아옵니다. 각인 중 '+engravedGear(s).length+' / '+engraveCapacity(s)+'칸 · 보유 달란트 '+s.talents+
+    (open?'':'\n(마을에서만 각인하거나 풀 수 있습니다.)'),()=>forge(),'altar');
+  for(const option of engraveOptions(s)){
+    const label=(option.engraved?'✦ 각인됨 · ':'')+option.name;
+    const hint=option.engraved?'각인 풀기 (달란트는 돌아오지 않습니다)':'각인하기 · '+option.cost+' 달란트';
+    const b=action(label,()=>{
+      if(option.engraved?releaseEngraving(s,option.id):engraveItem(s,option.id)){save();sound('gift');covenantPanel()}
+    },'choice',hint);
+    b.dataset.rarity=option.rar;
+    b.disabled=option.engraved?!option.canRelease:!option.canEngrave;
+  }
+  if(!engraveOptions(s).length)$('panelBody').append('가방에 각인할 장비가 없습니다.');
 }
 function restart(){newRun(s);applyStartingGrowth(s);ensureGear(s);save();goVillage()}
 // Trophy shelf: what each boss guards, and how close the next attempt is to winning it.
@@ -2018,14 +2033,9 @@ function journal(){
   },'secondary');
   if(r().phase==='hub')action('무기의 측면',aspectPanel,'choice',names[r().weapon]+' · 누적 복으로 해금');
   if(canSetVows(r()))action('서원의 돌판',vowPanel,'choice','선택한 서원마다 정산 달란트 +25%');
-  if(r().phase==='complete'||(r().phase==='hub'&&!r().battleWins&&!r().clearedChurches.length)){
-  const open=Object.keys(difficulties).indexOf(s.unlockedDifficulty);
-    Object.entries(difficulties).forEach(([id,label],i)=>{
-      const b=action(label+(r().phase==='complete'?' 난이도로 새 여정':' 난이도'),()=>{
-        if(!selectDifficulty(s,id))return;ensureGear(s);save();goVillage();toast(label+' 난이도의 순례를 시작합니다.')
-      },'choice');b.disabled=i>open||(r().phase!=='complete'&&s.difficulty===id)
-    })
-  }
+  action('순례 회차 · '+cycleLabel(s),()=>panel('순례자의 기록','순례 회차',
+    '지금 순례 · '+cycleLabel(s)+'\n'+cycleProgress(s)+'\n\n· 기본을 3번 클리어하면 하드, 하드를 5번 클리어하면 트루모드로 넘어갑니다.\n· 클리어할 때마다 적의 생명 +15%, 피해 +7%, 적 수와 종류가 늘고 보스 패턴이 빨라집니다.\n· 하드부터는 맵이 뒤틀리고 초월 장비가, 트루모드에서는 태초 장비가 나타납니다.\n· 회차가 오를수록 정산 달란트도 늘어납니다.',journal),'choice',cycleProgress(s));
+  if(r().phase==='complete')action(cycleInfo(s).round+'회차 순례 시작',()=>{restart();toast(cycleLabel(s)+' 순례를 시작합니다.')},'choice');
   action('기록 덮기',returnWorld,'secondary')
 }
 function showChurchLetter(id,onBack,archived=false){
@@ -2786,7 +2796,7 @@ function redraw(dt){
   stepFx(effects,fightTime,hero,actors,fxQuality);stepAfterimages(fightTime,hero,actors);
   const coverActors=place==='village'?[hero]:scene.locked&&!bossShot&&world.court&&world.church==='ephesus'
     ?[hero,...actors.filter(a=>a!==hero&&a.hp>0&&dist(a,hero)<7).slice(0,3)]:[];
-  gl.render({...cam,x:cam.x+j*Math.sin(shakeAngle+.38),z:cam.z+j*Math.cos(shakeAngle+.38),size:cam.size-kick*motion,pixelScale:renderScales[renderLevel],setting:place==='village'?1:world.wrath?3:2,outdoors:place==='village',region:world.church,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
+  gl.render({...cam,x:cam.x+j*Math.sin(shakeAngle+.38),z:cam.z+j*Math.cos(shakeAngle+.38),size:cam.size-kick*motion,pixelScale:renderScales[renderLevel],setting:place==='village'?1:world.wrath?3:2,outdoors:place==='village',region:world.church,corruption:place==='village'?0:world.corruption||0,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
     epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);drawScenery(g,world)},g=>{
     scene.inView=g.inView;
     world.drawDynamic?.(g,clock,sim.locked,sim.elapsed,!motion);

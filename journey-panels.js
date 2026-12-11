@@ -127,7 +127,7 @@ export function showGearComparison(root,{weapon,current,item,changes=[],removing
   return section;
 }
 
-const altarMotifs={hp:'heart',atk:'fire',potion:'chalice',gold:'light',reroll:'river',luck:'burst',wisdom:'branch',dash:'dash',hope:'shield'};
+const altarMotifs={hp:'heart',atk:'fire',guard:'shield',potion:'chalice',gold:'light',reroll:'river',luck:'burst',wisdom:'branch',covenant:'unlock',dash:'dash',hope:'heart'};
 export function showUpgradeAltar(root,{options,talents,selected,onBuy}){
   const altar=element('section','upgrade-altar');
   const stones=element('div','altar-stones'),details=element('div','altar-details');

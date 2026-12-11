@@ -407,3 +407,7 @@
 .spoil-icon{filter:sepia(.35) saturate(.9)}
 .bazaar-row[data-rarity="rare"] .spoil-icon{filter:hue-rotate(160deg) saturate(.8)}
 .bazaar-row[data-rarity="epic"] .spoil-icon{filter:hue-rotate(230deg) saturate(.9)}
+.bazaar-row[data-rarity="transcend"]{--wares-tone:#ff6d6d}
+.bazaar-row[data-rarity="origin"]{--wares-tone:#b8f8ff}
+.workshop :is(.workshop-rack-item,.workshop-slot)[data-rarity="transcend"]{--grade:#ff6d6d}
+.workshop :is(.workshop-rack-item,.workshop-slot)[data-rarity="origin"]{--grade:#b8f8ff}

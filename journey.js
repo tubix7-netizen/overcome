@@ -1,7 +1,7 @@
 import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION, PROMISES, weaponLabels, churchBlessings } from './campaign.js';
 import { applyStartingGrowth, grantRoomGrowth, migrateSkillRework, refundSwordTraining, rollOmen, skillReworkVersion } from './growth.js';
 import { grantPotion, roomPotion } from './potions.js';
-import {ensureGear,grantEventGear} from './equipment.js';
+import {ensureGear,grantEventGear,refreshEngravings,restoreEngravings} from './equipment.js';
 import {awardAntipasVictory} from './antipas-record.js';
 import {sanitizeFieldLoot,trophyCatalog} from './loot.js';
 import {drawRelic,relics,claimScriptureChapter,preferredScriptures,scriptureBonuses,scriptureChapterIds,scriptureSelection,starterScriptureId} from './treasures.js';
@@ -49,7 +49,38 @@ export function setTribulation(state,tier){
   if(!canSetVows(state.run)||!state.promises.includes('last_victory')||!Number.isInteger(tier)||tier<0||tier>10)return false;
   state.run.tribulation=tier;return true;
 }
+// Repeat journeys: the pilgrimage starts on normal. Three normal clears open hard
+// and five hard clears open truth; every clear (the cycle) makes the next one harder.
+export const cycleSteps={normal:3,hard:5};
+function normalizeClears(raw){
+  const clears=record(raw)?raw:{};
+  return Object.fromEntries(DIFFICULTIES.map(id=>[id,clampInt(clears[id],0,9999)]));
+}
+export function cycleTier(clears){
+  if(clears.hard>=cycleSteps.hard)return 'truth';
+  if(clears.normal>=cycleSteps.normal)return 'hard';
+  return 'normal';
+}
+export function cycleInfo(state){
+  const clears=normalizeClears(state.clears),difficulty=DIFFICULTIES.includes(state.difficulty)?state.difficulty:'normal';
+  const cycle=clampInt(state.cycle,0,9999);
+  const next=difficulty==='normal'?'hard':difficulty==='hard'?'truth':null;
+  const needed=next?cycleSteps[difficulty]:0;
+  return {difficulty,cycle,round:cycle+1,clears,next,needed,progress:next?Math.min(needed,clears[difficulty]):0};
+}
+// One finished pilgrimage: count it, and move to the next tier once enough are behind.
+export function recordCycleClear(state){
+  state.clears=normalizeClears(state.clears);
+  if(!DIFFICULTIES.includes(state.difficulty))state.difficulty='normal';
+  state.clears[state.difficulty]++;
+  state.cycle=clampInt(state.cycle,0,9998)+1;
+  const tier=cycleTier(state.clears),advanced=DIFFICULTIES.indexOf(tier)>DIFFICULTIES.indexOf(state.difficulty);
+  if(advanced)state.difficulty=tier;
+  state.unlockedDifficulty=DIFFICULTIES[Math.max(DIFFICULTIES.indexOf(state.difficulty),DIFFICULTIES.indexOf(state.unlockedDifficulty))];
+  return advanced?tier:null;
+}
 function bankJourney(state,base){
+  refreshEngravings(state);
   const run=state.run,count=Object.keys(vows).filter(id=>run.vows?.[id]).length;
   run.earnedTalents=Math.max(1,Math.ceil(base*(1+.25*count))+(run.talentCache||0));
   state.talents+=run.earnedTalents;
@@ -118,7 +149,8 @@ export function pilgrimName(state){
   return state?.pilgrim?.written&&state.pilgrim.name?state.pilgrim.name:'성도';
 }
 export function newGame() {
-  const state = {version: 2, difficulty:'normal', unlockedDifficulty:'hard', talents: 0, upgradeLevel: 0, promises: [], scriptureChapters: []};
+  const state = {version: 2, difficulty:'normal', unlockedDifficulty:'normal', talents: 0, upgradeLevel: 0, promises: [], scriptureChapters: [],
+    cycle:0, clears:normalizeClears(), covenant:[]};
   state.run = freshRun(state);
   applyStartingGrowth(state);
   normalizeChestKeys(state);
@@ -553,9 +585,9 @@ export function claimPromise(state, id) {
     run.phase = 'complete';
     run.ending = state.difficulty === 'truth' ? 'true' : 'standard';
     run.endingSeen = false;
-    bankJourney(state,run.battleWins+10);
-    const unlocked = Math.min(DIFFICULTIES.indexOf(state.difficulty)+1,2);
-    state.unlockedDifficulty = DIFFICULTIES[Math.max(unlocked,DIFFICULTIES.indexOf(state.unlockedDifficulty))];
+    // Later cycles pay more talents for the harder road.
+    bankJourney(state,Math.round((run.battleWins+10)*(1+.15*clampInt(state.cycle,0,20))));
+    run.cycleAdvance=recordCycleClear(state);
   } else {
     run.phase = isChurch && run.clearedChurches.length === 2 && run.weapon === 'sword' ? 'class' : 'hub';
   }
@@ -629,6 +661,7 @@ export function newRun(state) {
   if(state.run.phase==='complete')renewChestKeyMilestones(state);
   state.run = freshRun(state);
   applyStartingGrowth(state);
+  restoreEngravings(state);
   return true;
 }
 
@@ -696,7 +729,10 @@ export function normalizeState(raw) {
     .filter(([id])=>trophyIds.has(id)).map(([id,n])=>[id,clampInt(n,0,50)]));
   state.runRecords=Array.isArray(raw.runRecords)?raw.runRecords.filter(entry=>record(entry)&&typeof entry.weapon==='string').slice(0,6):[];
   state.difficulty=DIFFICULTIES.includes(raw.difficulty) ? raw.difficulty : 'normal';
-  state.unlockedDifficulty=DIFFICULTIES[Math.max(1,DIFFICULTIES.indexOf(state.difficulty),DIFFICULTIES.indexOf(raw.unlockedDifficulty))];
+  state.unlockedDifficulty=DIFFICULTIES[Math.max(0,DIFFICULTIES.indexOf(state.difficulty),DIFFICULTIES.indexOf(raw.unlockedDifficulty))];
+  state.clears=normalizeClears(raw.clears);
+  state.cycle=clampInt(raw.cycle,0,9999);
+  if(!Array.isArray(raw.covenant))state.covenant=[];
   const old=raw.run, run=state.run={...freshRun(state),...old};
   // Existing journeys already had access to both arts.
   if(!record(old.artUnlocks))delete run.artUnlocks;

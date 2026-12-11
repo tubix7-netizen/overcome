@@ -2083,3 +2083,15 @@ html,body{touch-action:manipulation}
 .lab-chip small{font-size:.64rem;color:var(--muted)}
 .lab-chip.on{border-color:var(--gold);background:linear-gradient(#4a3a22,#2d2416);color:#ffe7b5;box-shadow:0 0 0 1px #dabc8655 inset}
 .lab-chip.on small{color:#e9d3a6}
+
+/* Transcendent (hard+) and Primordial (truth) gear. */
+[data-rarity="transcend"]{color:#ff6d6d;text-shadow:0 0 7px #ff303066}
+[data-rarity="origin"]{color:#b8f8ff;text-shadow:0 0 8px #8fe9ffaa,0 0 2px #fff}
+.kit-cell[data-rarity="transcend"]{--metal:#e5484d;box-shadow:0 0 0 1px #ff6d6dbb,0 0 16px #ff303077;animation:legendCell 1.6s ease-in-out infinite alternate}
+.kit-cell[data-rarity="origin"]{--metal:#bff6ff;box-shadow:0 0 0 1px #c8fbffdd,0 0 18px #7fe8ff88,0 0 30px #ffffff33;animation:legendCell 1.3s ease-in-out infinite alternate}
+.gear-art[data-gear-rarity="transcend"]{--gear-halo:color-mix(in srgb,#ff4040 55%,transparent);filter:drop-shadow(0 0 6px #ff5050cc)}
+.gear-art[data-gear-rarity="origin"]{--gear-halo:color-mix(in srgb,#9ff3ff 60%,transparent);filter:drop-shadow(0 0 7px #a6f6ffdd)}
+.record-card li[data-rarity="transcend"]{color:#ff6d6d}.record-card li[data-rarity="origin"]{color:#b8f8ff}
+.kit-engraved{color:#ffd88a;font-size:.85em}
+@media (prefers-reduced-motion:reduce){.kit-cell:is([data-rarity="transcend"],[data-rarity="origin"]){animation:none}}
+.kit-cell .kit-engraved{position:absolute;top:2px;left:5px;text-shadow:0 0 4px #ffb54a}

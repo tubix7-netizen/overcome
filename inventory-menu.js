@@ -19,7 +19,7 @@ import {mixBonuses,uniqueGear} from './unique-gear.js';
 import {augmentSlots,elements,heldInSlot,fusionFor,fusionTriggers,resonances,slotCapacity} from './augments.js';
 
 const packPageSize=6;
-const quality=['legend','set','epic','rare','common'];
+const quality=['origin','transcend','legend','set','epic','rare','common'];
 function node(tag,className='',text=''){
   const el=document.createElement(tag);
   if(className)el.className=className;
@@ -61,6 +61,7 @@ function gearCell(slot,item,worn,active,onSelect,locked,weapon){
   }
   if(worn)el.append(node('span','kit-cell-label',label));
   if(item?.level>0)el.append(node('small','kit-level','+'+item.level));
+  if(item?.engraved){el.append(node('small','kit-engraved','✦'));el.title+=' · 장비 각인 (다음 여정에도 유지)';}
   return el;
 }
 

@@ -252,7 +252,7 @@ const leaderStyle=a=>seerCaptainStyles[a.fieldRole]||(a.role==='seer'&&seerChurc
 
 // Each region's armor preserves its family palette and the rarity of its metal.
 const rarityMetal={common:['#8f6c48','#c49c6c'],rare:['#9fb0bb','#e6eef2'],epic:['#8193e0','#d6deff'],
-  legend:['#e0ad52','#fff0bd'],set:['#efcd78','#fffbea']};
+  legend:['#e0ad52','#fff0bd'],set:['#efcd78','#fffbea'],transcend:['#a8343f','#ffc2b4'],origin:['#e8f6ff','#a6f6ff']};
 const ochreTravel={
   coat:'#f4dfac',sleeve:'#dec997',pants:'#334663',hide:'#603d36',belt:'#65414a',wrapping:'#e0ba78',
   gold:'#b7814c',goldLight:'#f7c676',metal:'#769f9f',dark:'#6786a7',mantle:'#254566',scarf:'#b95536',
@@ -275,7 +275,7 @@ const garb={
 const bootLeather={watchman:'#50403a',scout:'#6b4a30',cantor:'#5d4b7a',warder:'#303952',kindler:'#6f3d32',wayfarer:'#767458',set:'#e8dcc0'};
 const beltLeather={watchman:'#614832',scout:'#6b4a30',cantor:'#595080',warder:'#414c73',kindler:'#793f31',wayfarer:'#8f8367',set:'#d9a441'};
 const familySigils={watchman:'#d8a06c',scout:'#a8d78a',cantor:'#c7b4ed',warder:'#9ebeef',kindler:'#f9a95d',wayfarer:'#79ceb9',set:'#fff0b7'};
-const prestige={common:0,rare:1,epic:2,legend:3,set:3};
+const prestige={common:0,rare:1,epic:2,legend:3,set:3,transcend:3,origin:3};
 const gearKind=piece=>piece?(piece.rar==='set'?'set':Object.hasOwn(garb,piece.family)?piece.family:'watchman'):null;
 const distinctArmors={
   pilgrimCoat:{kind:'wayfarer',coat:'#217774',sleeve:'#28575f',pants:'#26394c',cloth:'#32887c',mantle:'#367a72',inner:'#7b7546',scarf:'#d0a450'},
@@ -872,7 +872,7 @@ const splitTip=loft([
 const finger=loft([[-.058,.014,.019],[-.032,.023,.026],[.020,.021,.021],[.048,.009,.010,.007]],8);
 
 const bladeTints={rare:['#b8c8d2','#eef6fa'],epic:['#8fa6f0','#e4eaff'],
-  legend:['#e3bc72','#fff2c8'],set:['#f0ece0','#ffffff']};
+  legend:['#e3bc72','#fff2c8'],set:['#f0ece0','#ffffff'],transcend:['#c0404a','#ffd0c4'],origin:['#f2fbff','#b8f8ff']};
 const weaponMakers={
   sword:brandSeals.flint,greatsword:brandSeals.kiln,bow:familySeals.scout,wand:brandSeals.hail,
   scales:gearRelief([[[-.77,.45],[.77,.45]],[[0,.67],[0,-.73]],

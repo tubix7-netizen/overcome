@@ -1016,9 +1016,29 @@ function buildOrdealBell(g,x,z,p){
   g.pop();
 }
 
-export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,decorVariant,event,wrath=false,hiddenPassage=null}={}) {
+// Hard and truth pilgrimages walk a corrupted version of each district:
+// blood-dark stone on hard, a twisted violet-and-bile world on truth.
+const corruptionTones=[null,
+  {mix:.38,floor:'#4a1219',stone:'#6e2a2a',accent:'#b3303c',metal:'#8a3b2c',glow:'#ff6a4a'},
+  {mix:.5,floor:'#1f1033',stone:'#3d2357',accent:'#7fe05a',metal:'#5c3a7a',glow:'#c88cff'}];
+function hexMix(a,b,t){
+  const pa=parseInt(a.slice(1),16),pb=parseInt(b.slice(1),16);
+  const ch=shift=>Math.round(((pa>>shift)&255)*(1-t)+((pb>>shift)&255)*t);
+  return '#'+[16,8,0].map(shift=>ch(shift).toString(16).padStart(2,'0')).join('');
+}
+function corruptPalette(p,level){
+  const tone=corruptionTones[level];
+  if(!tone)return p;
+  const out={...p};
+  for(const key of ['floor','tile','edge','shade','roof'])out[key]=hexMix(p[key],tone.floor,tone.mix);
+  out.stone=hexMix(p.stone,tone.stone,tone.mix);out.metal=hexMix(p.metal,tone.metal,tone.mix);
+  out.accent=tone.accent;out.glow=tone.glow;
+  return out;
+}
+export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,decorVariant,event,wrath=false,hiddenPassage=null,corruption=0}={}) {
   const village=kind==='village',witness=kind==='antipasTrial';
-  const p=witness?antipasPalette:PALETTES[village?'village':church]||PALETTES.ephesus;
+  const corrupt=village?0:Math.max(0,Math.min(2,Math.floor(Number(corruption)||0)));
+  const p=corruptPalette(witness?antipasPalette:PALETTES[village?'village':church]||PALETTES.ephesus,corrupt);
   const g=recorder(), random=seedRandom(church+'-'+id+'-'+kind+(layoutSeed===undefined?'':'-'+layoutSeed));
   const combat=witness||['normal','elite','mid','boss'].includes(kind);
   const rolledShape=village?0:Math.floor(random()*chambers.length);
@@ -1480,6 +1500,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         if(hazards.filter(h=>h.omen===omen).length===3)break;
       }
     }
+    if(corrupt&&combat)corruptedGrowths(g,{corrupt,church,id,layoutSeed,halfX,halfZ,canWalk,hazards,doors,spawn,p});
     specialInterior=placeSpecialInterior(kind,{canWalk,doors,spawn,halfX,halfZ,decorVariant,event});
     const {x:roomX=0,z:roomZ=0,side:roomSide=1,structure=[]}=specialInterior||{};
     const point=(x,z)=>({x:roomX+x,z:roomZ+z});
@@ -2032,5 +2053,50 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   }
   const waterBasins=pits.filter(pit=>pit.water);
   const dyeVats=(districtMotion||[]).filter(detail=>detail.form==='dye');
-  return {kind,church,id,cleared,omen,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},get brokenPropCount(){return broken.size},canWalk,isPit,isReachable,findPath,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
+  return {kind,church,id,cleared,omen,corruption:corrupt,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},get brokenPropCount(){return broken.size},canWalk,isPit,isReachable,findPath,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
+}
+
+// Corrupted rooms: veined floors, thorned growths, watching eyes and pulsing pools.
+function corruptedGrowths(g,{corrupt,church,id,layoutSeed,halfX,halfZ,canWalk,hazards,doors,spawn,p}){
+  const random=seedRandom('corrupt-'+church+'-'+id+'-'+(layoutSeed??0));
+  const truth=corrupt>=2;
+  const vein=truth?'#4c2a6e':'#5e1620',flesh=truth?'#6b3f8f':'#7d2830',bile=truth?'#9cf06a':'#ff6046';
+  const clear=(x,z,r)=>canWalk(x,z,r)&&Math.hypot(x-spawn.x,z-spawn.z)>2.4&&
+    !doors.some(d=>Math.hypot(x-d.x,z-d.z)<2.6)&&!hazards.some(h=>Math.hypot(h.x-x,h.z-z)<1.7);
+  // Veins crawl across the floor.
+  for(let i=0;i<10+corrupt*6;i++){
+    let x=(random()*2-1)*halfX*.9,z=(random()*2-1)*halfZ*.9;
+    for(let k=0;k<4;k++){
+      const a=random()*Math.PI*2,len=.5+random()*.9,nx=x+Math.sin(a)*len,nz=z+Math.cos(a)*len;
+      if(Math.abs(nx)>halfX-.4||Math.abs(nz)>halfZ-.4)break;
+      g.beam(x,.06,z,nx,.06,nz,.035+random()*.03,vein);x=nx;z=nz;
+    }
+  }
+  // Growths at the walls: thorned spires on hard, eyed stalks on truth.
+  for(let i=0;i<8+corrupt*4;i++){
+    const side=random()<.5,s=random()<.5?-1:1;
+    const x=side?s*(halfX-.55):(random()*2-1)*(halfX-1),z=side?(random()*2-1)*(halfZ-1):s*(halfZ-.55);
+    const h=.9+random()*(truth?2.2:1.5);
+    g.taper(x,h*.5,z,.05,.26+random()*.12,h,flesh,6);
+    for(let k=0;k<3;k++){
+      const a=random()*Math.PI*2,y=.25+random()*h*.7;
+      g.beam(x,y,z,x+Math.sin(a)*.38,y+.18,z+Math.cos(a)*.38,.03,vein);
+    }
+    if(truth){
+      g.ball(x,h+.08,z,.17,.17,.17,'#efe6d8');
+      g.ball(x+.0,h+.09,z+.13,.075,.075,.05,'#140a1c');
+      g.ball(x,h+.09,z+.15,.03,.03,.02,bile);
+    }else g.taper(x,h+.12,z,.001,.06,.24,'#d9c3a0',5);
+  }
+  // Pulsing pools that hurt: two on hard, three on truth.
+  let placed=0;
+  for(let attempt=0;attempt<40&&placed<1+corrupt;attempt++){
+    const x=(random()*2-1)*(halfX-2.2),z=(random()*2-1)*(halfZ-2.2);
+    if(!clear(x,z,1.0))continue;
+    hazards.push({x,z,r:.8,type:truth?'thorns':'embers',period:truth?2.6:3.0,offset:random()*2,corrupt:true});
+    pavementPatch(g,x,z,1.0,.78,.07,vein,9);
+    g.taper(x,.09,z,.62,.62,.02,flesh,10);
+    for(let k=0;k<5;k++){const a=k*1.26+random();g.ball(x+Math.sin(a)*.38,.11,z+Math.cos(a)*.38,.07,.04,.07,bile)}
+    placed++;
+  }
 }

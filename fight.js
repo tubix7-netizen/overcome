@@ -104,7 +104,7 @@ Object.assign(stats,{
   serpent:[1390,2.55,10,4,.77,1.36],sin:[1700,2.05,12,7.6,.92,1.55],
   false_sin:[220,1.50,4,5.6,1.12,1.9]
 });
-function wavesFor(kind, church, rank,difficulty) {
+function wavesFor(kind, church, rank,difficulty,cycle=0) {
   if(kind==='safe') return [];
   if(kind==='boss'){const plan=bossRooms[church]||bossRooms.ephesus; return church==='spirit'&&difficulty==='truth' ? [...plan,['sin']] : plan}
   if(kind==='mid'||kind==='elite')return [[midBossFor(church,kind)]];
@@ -113,6 +113,7 @@ function wavesFor(kind, church, rank,difficulty) {
   if(difficulty!=='normal')opening.push('shade');
   if(rank>=2||difficulty!=='normal')closing.push('shade');
   if(difficulty==='truth')closing.push('warden');
+  for(let i=0;i<Math.min(4,Math.floor(cycle/2));i++)(i%2?opening:closing).push(i%3===2?'warden':i%2?'seer':'shade');
   const flock=count=>Array(count).fill('wisp');
   return [[...opening,...flock(6)],['shade','seer',...flock(7)], [...closing,...flock(8)]];
 
@@ -124,11 +125,14 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const trial=kind==='antipasTrial';
   const ordeal=kind==='ordeal'?encounterBattle({id:ordealEncounterId,committed:room.ordeal}):null;
   const rescue=trial?createAntipasRescue(room):null;
-  const regional=trial?antipasTrialStages.map(stage=>stage.foes):kind==='ordeal'?ordeal?.waves??[]:fieldWaves(room,area,kind,rank,difficulty,wrath);
+  // Repeat journeys: every clear (cycle) brings sturdier, faster and more numerous foes.
+  const cycle=training||room.lab?0:clamp(Math.floor(Number(hero.cycle)||0),0,20);
+  const cycleHealth=1+.15*cycle,cycleDamage=1+.07*cycle,cyclePace=1-.022*Math.min(12,cycle);
+  const regional=trial?antipasTrialStages.map(stage=>stage.foes):kind==='ordeal'?ordeal?.waves??[]:fieldWaves(room,area,kind,rank,difficulty,wrath,cycle);
   // 실험실: an endless parade of sturdy foes to try skills on.
   const labWaves=room.lab?Array.from({length:40},(_,i)=>[['shade','seer','shade','wisp'],['warden','shade','shade'],['seer','seer','wisp','wisp','shade']][i%3]):null;
   const usualWaves=labWaves||training&&room.practiceDrill?labWaves||[['opening_archer'],['shade','shade'],['shade','seer']]:
-    regional||wavesFor(kind,area,rank,difficulty);
+    regional||wavesFor(kind,area,rank,difficulty,cycle);
   const fifthBoss=kind==='boss'&&!training&&!room.cleared&&isFifthChurch(area,clearedChurches);
   const waves=fifthBoss?[...usualWaves,['false_sin']]:usualWaves;
   let incarnationPoint,antipas=null;
@@ -139,7 +143,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const precisionFinal=difficulty==='truth'&&finalBattle;
   const blessingPower=difficulty==='hard'&&finalBattle?1+.04*clamp((hero.churchBlessingCount||0)-7,0,5):1;
   const frenzy=room.omen==='frenzy'?1.22:1;
-  const heavyWarnings=(difficulty==='truth'?4:difficulty==='hard'?3:2)+Number(wrath);
+  const heavyWarnings=(difficulty==='truth'?4:difficulty==='hard'?3:2)+Number(wrath)+Math.min(2,Math.floor(cycle/3));
   const allies=[], delayed=[],skillReady=[0,0],skillMarks=new Set();
   const bloom=id=>Array.isArray(hero.blooms)&&hero.blooms.includes(id);
   let loveReady=0,joyReady=0,lastDashAt=-9;
@@ -4028,10 +4032,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     // closing-wave captain's.
     const sardisLord=boss&&role==='warden'&&kind==='boss'&&['sardis','philadelphia','laodicea'].includes(area);
     const baseHp=boss&&role==='warden'?(sardisLord?1420:bossWardenHp):base;
-    const maxHp=Math.round(baseHp*(1+.115*rank)*challenge*endurance*lateEndurance*(hero.vows?.endurance?1.20:1)*(1+.25*(hero.tribulation||0)));
+    const maxHp=Math.round(baseHp*(1+.115*rank)*challenge*endurance*lateEndurance*(hero.vows?.endurance?1.20:1)*(1+.25*(hero.tribulation||0))*cycleHealth);
     const body={id:nextId++,role,x:p.x,z:p.z,bornAt:time,angle:facing(p,hero),move:0,phase:Math.random(),attack:0,
-      hit:0,dash:0,charge:0,windup:0,hp:maxHp,maxHp,speed:speed*frenzy*(1.24+.13*challenge),damage:damage*challenge*(1+.075*rank)*(boss&&role!=='false_sin'?bossRules.damage:1),reach:role==='old_self'&&['bow','scales'].includes(hero.weapon)?7:reach,weapon:role==='old_self'?hero.weapon:undefined,gender:role==='old_self'?hero.gender:undefined,
-      wind:wind/frenzy,recovery:recovery/(frenzy*(1.12+.14*challenge)),boss,enraged:false,actions:0,windLeft:0,windDuration:1,recover:.40+(nextId%5)*.13+Math.random()*.15,
+      hit:0,dash:0,charge:0,windup:0,hp:maxHp,maxHp,speed:speed*frenzy*(1.24+.13*challenge),damage:damage*challenge*(1+.075*rank)*cycleDamage*(boss&&role!=='false_sin'?bossRules.damage:1),reach:role==='old_self'&&['bow','scales'].includes(hero.weapon)?7:reach,weapon:role==='old_self'?hero.weapon:undefined,gender:role==='old_self'?hero.gender:undefined,
+      wind:wind/frenzy*(boss?cyclePace:1),recovery:recovery/(frenzy*(1.12+.14*challenge))*(boss?cyclePace:1),boss,enraged:false,actions:0,windLeft:0,windDuration:1,recover:.40+(nextId%5)*.13+Math.random()*.15,
       hitTime:0,swingTime:0,rushTime:0,aim:0,pattern:'',path:[],repath:0,turn:0};
     if(trial){
       body.maxHp=body.hp=Math.round(body.maxHp*(1.08+.045*wave));
@@ -4050,6 +4054,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       body.score=bossScore(role,area,hero.weapon);
       // Moves marked with a later stage join the rotation when that stage begins.
       body.rotation=Object.keys(body.score).filter(key=>key!=='finale'&&!(body.score[key].stage>1));
+      // From the third cycle bosses open with their second-stage moves, from the sixth with all of them.
+      const opened=1+Number(cycle>=2)+Number(cycle>=5);
+      for(const key of Object.keys(body.score))
+        if(key!=='finale'&&body.score[key].stage>1&&body.score[key].stage<=opened&&!body.rotation.includes(key))body.rotation.push(key);
       body.rotationOffset=enemies.filter(other=>other.role===role).length;
       body.formation=formation;
       if(body.formation)body.recover+=body.rotationOffset*.46;
@@ -4094,7 +4102,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const rescueGuard=rescue&&antipasTrialStages[wave].evacuees?{x:-1.35,z:antipasEvacuation.start.z+.18}:null;
     bossMax=0;bossName='';
     for(const role of waves[wave]){
-      if(enemies.length>=18)break;
+      if(enemies.length>=18+Math.min(6,cycle))break;
       const largeBody=kind==='boss'&&(leaders.has(role)||role==='warden')||trial&&wave===waves.length-1&&role==='warden'||!!midBosses[role];
       const clearance=largeBody ? .68 : .40;
       const options=points.filter(v=>walkable(v.x,v.z,clearance));
@@ -4127,6 +4135,15 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         e.escapeAt=time+(e.profile.escape||11);
         effect('text',e.x,e.z+.4,1.1,1.1,GOLD,{text:'금화 자루를 든 세리!',reaction:true});
         cue('event',.7,e);
+      }
+      // Later cycles harden ordinary foes with a random trait of their own.
+      if(cycle&&!e.boss&&role!=='wisp'&&role!=='publican'&&!e.traits?.length&&Math.random()<Math.min(.45,.06*cycle)){
+        const traits=Object.keys(traitNames).filter(id=>id!=='split'&&id!=='bond');
+        const picked=traits[Math.floor(Math.random()*traits.length)];
+        e.traits=[picked];e.variantName=traitNames[picked]+' '+(e.variantName||({shade:'그림자 사냥개',seer:'거짓 목자',warden:'파수꾼'})[role]||'적');
+        e.reflectReady=0;e.burnReady=time+2.1;e.affixReady=time+2.2;
+        if(picked==='swift')e.speed*=1.4;
+        if(picked==='ward')e.ward=true;
       }
       const champion=waves[wave].champion&&kind==='normal'&&selected.length===1;
       if(champion||kind==='elite'&&(regional?selected.length===1&&wave===waves.length-1:role==='warden')){

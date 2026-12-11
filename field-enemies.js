@@ -41,7 +41,7 @@ const squads={
   babylon:{captain:'gilded_guard',members:['warden','shade','wisp','seer'],base:[5,6,8],variance:2},
   spirit:{captain:'abyss_lantern',members:['seer','shade','wisp','wisp'],base:[5,7,8],variance:3}
 };
-export function fieldWaves(room,area,kind,rank,difficulty,wrath=false){
+export function fieldWaves(room,area,kind,rank,difficulty,wrath=false,cycle=0){
   if(!['normal','elite','mid'].includes(kind)||(!Number.isSafeInteger(room.layoutSeed)&&!Number.isSafeInteger(room.id)))return null;
   // Guardian rooms hold one strong mid-boss and nothing else.
   if(kind==='elite'||kind==='mid')return [[midBossFor(area,kind)]];
@@ -62,6 +62,19 @@ export function fieldWaves(room,area,kind,rank,difficulty,wrath=false){
     while(plan.length<Math.min(14,size))plan.push(profile.members[roll(profile.members.length)]);
     return plan;
   });
+  // Repeat journeys: more foes, drawn from other districts' squads as well, and later an extra wave.
+  if(cycle>0){
+    const captains=Object.values(squads).map(squad=>squad.captain).filter(id=>id!==profile.captain);
+    for(const plan of plans){
+      for(let i=0;i<Math.min(6,cycle);i++){
+        if(plan.length>=18)break;
+        plan.push(roll(100)<Math.min(55,10*cycle)?captains[roll(captains.length)]:profile.members[roll(profile.members.length)]);
+      }
+    }
+    if(cycle>=3&&standard&&roll(100)<Math.min(70,12*cycle)){
+      plans.push([captains[roll(captains.length)],captains[roll(captains.length)],...Array.from({length:4+Math.min(4,cycle)},()=>profile.members[roll(profile.members.length)])]);
+    }
+  }
   // Low-chance surprises drawn after the squads, so the usual rooms keep their exact make-up.
   if(standard){
     const opening=room.openingDrill===true&&difficulty==='normal'&&rank===0;
