@@ -134,7 +134,7 @@ function smyrna({g,p,halfX,halfZ,site,pool,wrath}){
   const w=halfX*.238,d=halfZ*.362;
   const water=wrath?{bed:'#292e41',surface:'#514454',foam:'#ad857e'}:{bed:'#1b3946',surface:'#355e6b',foam:'#7c9b99'};
   for(const side of sides){
-    const {x,z}=pool(side*.64,-.27,w,d,water);
+    const {x,z}=pool(side*.585,-.27,w,d,water);
     for(let i=0;i<11;i++){
       const end=z-d/2+(i+.5)*d/11;
       g.box(x-side*(w/2+.52),.068,end,1.02,.138,d/11-.038,i%4===1?'#856d57':'#5d514b');
@@ -163,7 +163,7 @@ function smyrna({g,p,halfX,halfZ,site,pool,wrath}){
       fabric(g,-1.28,2.52,-.16,2.44,1.35,'#a5987f','#6e8482');
     });
   }
-  site(.60,-.53,1.74,1.26,()=>{
+  site(.545,-.53,1.74,1.26,()=>{
     g.box(0,.27,0,1.60,.52,1.19,p.shade);
     g.box(0,.56,0,1.72,.13,1.27,p.stone);
     g.beam(.29,.56,0,.29,3.89,0,.15,'#795f48');
@@ -280,7 +280,7 @@ function laodicea({g,p,halfX,halfZ,site,pool,solid,wrath}){
     const warm=side===1;
     const water=warm?{bed:'#4a3946',surface:wrath?'#745055':'#675058',foam:'#b88e79',warm:true}
       :{bed:'#2b4658',surface:'#4d7180',foam:'#84a8ac'};
-    const {x,z}=pool(side*.61,-.49,w,d,water);
+    const {x,z}=pool(side*.54,-.49,w,d,water);
     solid.rect(x,z,w+.69,d+.70);
     for(const sign of sides){
       const u=x+sign*(w*.5+.15),v=z+sign*(d*.5+.15);
@@ -289,7 +289,7 @@ function laodicea({g,p,halfX,halfZ,site,pool,solid,wrath}){
       g.box(x,.145,v,w+.63,.28,.31,p.shade);
       g.box(x,.304,v,w+.69,.08,.44,p.stone);
     }
-    site(side*.58,-.76,1.93,1.32,()=>{
+    site(side*.51,-.76,1.93,1.32,()=>{
       g.box(0,.25,0,1.86,.48,1.19,p.shade);
       g.box(0,.53,0,1.92,.13,1.23,p.stone);
       for(const sign of sides)column(g,sign*.66,0,2.43,.235,p);

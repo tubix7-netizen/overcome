@@ -798,7 +798,8 @@ function skillDetails(state,hero,loadout,reference,gear,cooldowns){
 
 function combatEffects(run,hero,reference,gear){
   const pane=node('div','build-pane');
-  const charge=chargeDescription(run.weapon);
+  const vision=currentSecret(run);
+  const charge=vision?.id==='fourth-bell'?vision.description:chargeDescription(run.weapon);
   if(charge){
     const notes=node('details','kit-section');
     notes.append(node('summary','kit-heading','모아치기'),node('p','',charge));

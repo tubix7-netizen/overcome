@@ -30,7 +30,7 @@ export const DIFFICULTIES=['normal','hard','truth'];
 const gift=(id,label,description)=>({id,label,description});
 const blessing=(id,label,reference,description,effect)=>({...gift(id,label,description),reference,effect,rar:'legend'});
 export const PROMISES={
- ephesus:[blessing('fruit','생명나무 과실','계 2:7','하나님의 낙원에 있는 생명나무 열매를 주시겠다는 약속입니다.','전투 중 최대 모아치기를 놓으면 생명 10% 회복 (6초마다) · 최대 생명 +10')],
+ ephesus:[blessing('fruit','생명나무 과실','계 2:7','하나님의 낙원에 있는 생명나무 열매를 주시겠다는 약속입니다.','전투 중 최대 모아치기가 발동하면 생명 10% 회복 (6초마다) · 최대 생명 +10')],
  smyrna:[
   blessing('crown','생명의 면류관','계 2:10','죽도록 충성하라는 말씀과 함께 주신 약속입니다.','생명이 70% 이상이면 모든 공격 피해 +25% · 최대 생명 +15'),
   blessing('second_life','둘째 사망의 해를 면함','계 2:11','이기는 자가 둘째 사망의 해를 입지 않으리라는 약속입니다.','여정당 한 번 치명상에서 생명과 마나를 모두 되찾고 3초간 무적 · 최대 생명 +12')

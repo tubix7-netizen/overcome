@@ -1,12 +1,14 @@
+import {summonFor} from './summons.js';
+
 const FIRE='#ff9e60',FROST='#9fe6ff',STORM='#d9c2ff',WIND='#bdf5e6',LIGHT='#ffe08a',SPIRIT='#a5f4c8';
 
 export const arcaneSecrets={
   scales:[
     {id:'dawn-prism',name:'여명의 굴절',color:'#ffd698',
-      description:'주문마다 그 빛깔의 결정을 셋까지 띄웁니다. 평타로 한꺼번에 쏘면 광선이 적을 꿰뚫습니다.',
+      description:'주문마다 그 빛깔의 결정을 셋까지 띄웁니다. 평타나 1단계 모아치기로 한꺼번에 쏘면 광선이 적을 꿰뚫습니다.',
       nodes:[['fire','마지막 광선이 표적 주위를 불태웁니다.'],['light','광선이 내게 되돌아오며 한 번 더 꿰뚫습니다.']]},
     {id:'sky-clock',name:'멈춘 시계탑',color:'#abcbff',
-      description:'평타 명중으로 시곗바늘을 셋까지 모으세요. 대시하면 바늘이 차례로 적을 추적해 내리꽂힙니다.',
+      description:'평타나 1단계 모아치기를 맞혀 시곗바늘을 셋까지 모으세요. 대시하면 바늘이 차례로 적을 추적해 내리꽂힙니다.',
       nodes:[['frost','첫 바늘이 주변을 냉각하고 일반 적의 발을 묶습니다.'],['storm','세 바늘을 쓰면 표적을 따라 낙뢰가 두 번 더 떨어집니다.']]},
     {id:'living-whorl',name:'숨 쉬는 회오리',color:'#80efcf',
       description:'2단계 이상 모아치기로 적을 쫓는 회오리를 엽니다. 4초 안에 주문을 쓸 때마다 회오리에서 충격파가 퍼집니다.',
@@ -14,13 +16,13 @@ export const arcaneSecrets={
   ],
   wand:[
     {id:'ranks-of-dawn',name:'진군의 북소리',color:'#cfc1ff',
-      description:'적을 향해 평타로 세 번 지휘하면 소환수 최대 다섯이 표적을 향해 차례로 관통창을 던집니다.',
+      description:'적을 향해 평타나 1단계 모아치기로 세 번 지휘하면 전투 소환수 최대 다섯이 표적을 향해 차례로 관통창을 던집니다. 양은 지휘에 참여하지 않습니다.',
       nodes:[['storm','마지막 창에 맞은 적들에게 벼락이 떨어집니다.'],['wind','첫 창이 지나간 자리를 칼바람이 거슬러 옵니다.']]},
     {id:'flock-refuge',name:'푸른 초장',color:'#a1f5e2',
       description:'대시하면 가장 약한 소환수가 4초간 치유의 초장을 두릅니다. 그동안 지팡이를 휘두를 때마다 초장에서 적에게 빛살을 쏩니다.',
       nodes:[['frost','빛살이 닿은 곳에 냉각 파동을 일으킵니다.'],['light','초장에 직접 들어가면 잠시 무적이 되고 소환수들이 보호막을 얻습니다.']]},
     {id:'censer-relay',name:'향로의 불씨',color:'#ffab83',
-      description:'소환하거나 가득 찬 무리를 고무할 때마다 불씨를 셋까지 모읍니다. 2단계 이상 모아치기로 불씨를 쏟아 연쇄 폭발을 일으킵니다.',
+      description:'소환 버튼을 길게 눌러 소환수를 부르거나 고무할 때마다 불씨를 하나씩 모읍니다(최대 셋). 2단계 이상 모아치기로 불씨를 쏟아 연쇄 폭발을 일으킵니다.',
       nodes:[['fire','불씨마다 다음 소환수 공격이 적 주변에 화염을 터뜨립니다.'],['spirit','불씨마다 역량을 쓰지 않는 영혼이 잠시 합류합니다.']]}
   ]
 };
@@ -124,6 +126,7 @@ export function arcaneRuntime(ctx){
       },
       onHit(e,kind,move){
         if(kind!=='weapon'||move?.level>=2||move?.shot?.familiar||move?.familiarArt||hands?.count===3)return;
+        if(move?.gearEffect||move?.shot?.gearEffect)return;
         hands??=visual('orbit',{count:0,radius:1.2,color,spin:now()*2,progress:.5});
         notify('시곗바늘 '+(++hands.count)+'/3 · 대시로 투하');
       },
@@ -216,7 +219,7 @@ export function arcaneRuntime(ctx){
       onStrike({level,foe,amount}){
         if(level>=2)return;
         const aim=target(hero,foe,10);
-        const host=allies.filter(a=>crew(a)&&gap(a,hero)<=14).slice(0,5);
+        const host=allies.filter(a=>crew(a)&&!summonFor(a.summonId).support&&gap(a,hero)<=14).slice(0,5);
         if(!aim||!host.length)return;
         if(++beat<3){notify('진군의 북소리 '+beat+'/3 · 평타로 지휘');return}
         beat=0;

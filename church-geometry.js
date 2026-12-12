@@ -1,78 +1,24 @@
-// Bank sections are [depth, west bank, east bank], in fractions of court bounds.
-const roomPlans={
-  entry:{scale:[.87,1.01],banks:[[-1,-.58,.58],[-.64,-.58,.58],[-.64,-.88,.88],[-.39,-.88,.88],[-.24,-1,1],[.34,-1,1],[.57,-.51,.51],[1,-.51,.51]]},
-  elite:{scale:[1.10,.88]},
-  mid:{scale:[1.02,1.10]},
-  boss:{scale:[1.40,1.37]},
-  antipasTrial:{scale:[1.12,.99],banks:[[-1,-.46,.46],[-.76,-.46,.46],[-.52,-.78,.78],[-.28,-1,1],[.28,-1,1],[.56,-.79,.79],[.80,-.49,.49],[1,-.49,.49]]},
-  rest:{scale:[.87,.84],banks:[[-1,-.62,.51],[-.76,-.88,.78],[-.44,-1,.93],[.43,-1,.94],[.72,-.77,.82],[1,-.41,.58]]},
-  shop:{scale:[1.02,.87],banks:[[-1,-.74,.86],[-.68,-.74,.90],[-.68,-.96,.90],[-.39,-.96,1],[.42,-1,1],[.42,-.55,.79],[1,-.55,.68]]},
-  workshop:{scale:[.94,.86],banks:[[-1,-.93,.63],[-.75,-.98,.87],[-.45,-.98,.87],[-.45,-.98,1],[.47,-.99,1],[.72,-.67,.94],[1,-.67,.77]]},
-  treasure:{scale:[.88,.93],banks:[[-1,-.46,.46],[-.70,-.46,.46],[-.70,-.82,.82],[-.43,-.82,.82],[-.23,-1,1],[.37,-1,1],[.53,-.64,.64],[.53,-.51,.51],[1,-.51,.51]]},
-  event:{scale:[.94,.92],banks:[[-1,-.59,.71],[-.64,-.89,.91],[-.41,-.97,1],[.40,-1,.91],[.40,-1,.66],[.69,-.81,.66],[1,-.62,.45]]},
-  waterworks:{scale:[.88,.94],banks:[[-1,-.68,.68],[-.69,-.92,.92],[-.39,-1,1],[.42,-1,1],[.72,-.70,.84],[1,-.70,.63]]},
-  ordeal:{scale:[.99,.95],banks:[[-1,-.49,.49],[-.77,-.74,.74],[-.55,-.91,.91],[-.23,-1,1],[.50,-1,1],[.72,-.77,.77],[1,-.67,.67]]}
-};
+import {pilgrimagePlan} from './room-archetypes.js';
 
-const chamberBanks=[
-  // Three terraced steps and a broad south apron.
-  [[-1,-.38,.41],[-.83,-.38,.41],[-.83,-.63,.68],[-.66,-.63,.68],[-.66,-.94,.85],[-.39,-.94,.93],[-.25,-1,1],[.38,-1,1],[.73,-.83,.89],[1,-.66,.76]],
-  // A west gallery returns around an offset eastern wing.
-  [[-1,-.96,.41],[-.65,-.96,.50],[-.46,-.96,.75],[-.46,-.86,.95],[-.23,-.86,1],[.26,-1,1],[.36,-.67,1],[.70,-.67,.97],[.70,-.54,.97],[1,-.43,.91]],
-  // Long causeways open into the crossing court.
-  [[-1,-.34,.34],[-.74,-.34,.34],[-.55,-.73,.74],[-.55,-.85,.85],[-.30,-1,1],[.32,-1,1],[.50,-.83,.83],[.66,-.43,.43],[1,-.43,.43]],
-  // Wide northwest and southeast chamfers break the straight sightlines.
-  [[-1,-.44,.68],[-.77,-.71,.94],[-.42,-1,.94],[-.27,-1,1],[.27,-1,1],[.46,-.85,1],[.76,-.58,.81],[1,-.42,.52]],
-  // One long flank and stepped recesses on the opposite side.
-  [[-1,-.57,.96],[-.76,-.57,.96],[-.76,-.76,.96],[-.49,-.76,.96],[-.28,-1,1],[.25,-1,1],[.44,-.77,1],[.44,-.77,.89],[.79,-.72,.89],[1,-.58,.70]],
-  // Alternating balconies keep two distinct side courts beside the axis.
-  [[-1,-.64,.71],[-.77,-.85,.71],[-.77,-.98,.92],[-.48,-.98,.92],[-.48,-.80,.81],[-.22,-1,1],[.28,-1,1],[.47,-.78,.90],[.47,-.71,1],[.77,-.71,1],[.77,-.58,.76],[1,-.58,.76]]
-];
-const widthScale=[1,1.09,.95,1.05,.94,1.02], depthScale=[1,.94,1.07,1.02,1.1,.97];
-const portalHalfWidth=1.60, portalShoulder=2.34;
-const mix=(a,b,t)=>a+(b-a)*t;
+const portalHalfWidth=1.60,portalShoulder=2.34;
 
-function bankAt(banks,z){
-  for(let i=1;i<banks.length;i++){
-    const [a,left,right]=banks[i-1],[b,west,east]=banks[i];
-    if(b<=z)continue;
-    const t=(z-a)/(b-a);
-    return [mix(left,west,t),mix(right,east,t)];
-  }
-  return banks.at(-1).slice(1);
-}
-
-function courtBanks(design,profile,kind,shape,variant,halfX,halfZ){
-  const role=roomPlans[kind]?.banks,layout=chamberBanks[shape];
-  const fixed=kind==='boss'||kind==='antipasTrial';
-  const base=profile?.sections??role??(fixed?design.sections:layout);
-  const flip=Boolean(variant&1)&&!fixed;
-  const band=portalShoulder/halfZ,cap=portalShoulder/halfX;
+// Flat landings are only as long as an actual gate needs. The rest of
+// the bank, including square returns, is exactly the authored silhouette.
+function courtBanks(plan,halfX,halfZ){
   const stations=[];
-  for(const [z,west,east] of base){
-    // Keep the four door shoulders flat even on the tip of a diamond.
-    if(Math.abs(z)<=band)continue;
-    let [l,r]=flip?[-east,-west]:[west,east];
-    if(!profile&&!fixed){
-      const [a,b]=bankAt(design.sections,z);
-      const [s,t]=bankAt(layout,z);
-      l=mix(mix(l,a,.17),flip?-t:s,.16);
-      r=mix(mix(r,b,.17),flip?-s:t,.16);
-    }
-    stations.push([z,Math.min(-cap,l),Math.max(cap,r)]);
+  for(const [z,left,right] of plan.sections){
+    if(Math.abs(z)*halfZ<=portalShoulder)continue;
+    stations.push([z*halfZ,Math.min(-portalShoulder,left*halfX),Math.max(portalShoulder,right*halfX)]);
   }
-  stations.push([-band,-1,1],[band,-1,1]);
+  stations.push([-portalShoulder,-halfX,halfX],[portalShoulder,-halfX,halfX]);
   return stations.sort(([a],[b])=>a-b);
 }
 
-// The same contour cuts the paving, carries the curb and limits motion.
-export function churchCourt(design,kind,shape,variant) {
-  const profile=['normal','elite','mid','entry'].includes(kind)?design.battle:null;
-  const [width,depth]=profile?.size??design.size;
-  const [scaleX,scaleZ]=roomPlans[kind]?.scale??[1,1];
-  const halfX=width*scaleX*widthScale[shape],halfZ=depth*scaleZ*depthScale[shape];
-  const sections=courtBanks(design,profile,kind,shape,variant,halfX,halfZ)
-    .map(([z,left,right])=>[z*halfZ,left*halfX,right*halfX]);
+export function churchCourt(design,kind,shape=0,variant=0,id=shape+1) {
+  const plan=kind==='boss'?design:pilgrimagePlan(design.id,kind,id);
+  const [width,depth]=plan.size;
+  const halfX=kind==='boss'?width*1.4:width,halfZ=kind==='boss'?depth*1.37:depth;
+  const sections=courtBanks(plan,halfX,halfZ);
   const rim=[...sections.map(([z,l])=>[l,z]),...sections.map(([z,,r])=>[r,z]).reverse()];
   const edges=[];
   for(let i=0;i<rim.length;i++){
@@ -106,7 +52,7 @@ export function churchCourt(design,kind,shape,variant) {
     return true;
   }
   const portal=(dx,dz,inset=.67)=>({x:dx*(halfX-inset),z:dz*(halfZ-inset)});
-  return {halfX,halfZ,kind,shape,variant,edges,strips,contains,fits,portal,name:profile?.name};
+  return {halfX,halfZ,kind,shape,variant,edges,strips,contains,fits,portal,plan,name:plan.name};
 }
 
 // Clip one convex strip at a vertical line. Only pool edges introduce splits.

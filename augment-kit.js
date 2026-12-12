@@ -14,7 +14,7 @@ export function createAugmentEngine(ctx){
   const rank=id=>augmentRank(hero,id);
   const mageRank=id=>hero.weapon==='scales'?rank(id):0;
   const resonant=element=>resonances(hero).includes(element);
-  const state={surgeUntil:-1,manaWardUntil:-1,fusionHits:0,fusionReady:0,fusedCast:false,basicCount:0,graceHits:0,lastCast:[0,0],siphon:0,wardUntil:-1,hasteUntil:-1,hasteCrit:false,
+  const state={surgeUntil:-1,manaWardUntil:-1,fusionHits:0,fusionReady:0,firstFusionReady:false,basicCount:0,graceHits:0,lastCast:[0,0],siphon:0,wardUntil:-1,hasteUntil:-1,hasteCrit:false,
     frostAuraUntil:-1,frostAura:null,sanctum:null,procReady:0,souls:0,soulBoost:0,soulBoostUntil:-1,soulGuard:0,soulGuardUntil:-1,dawnHits:0,charges:0,chargedUntil:-1};
   let fusing=null;
   const spiritScale=()=>resonant('spirit')?1.3:1;
@@ -432,7 +432,8 @@ export function createAugmentEngine(ctx){
       if(brand>=3)api.recoverMana(4);
       api.cue('impact',.7,e);
     }
-    if(!state.fusedCast){state.fusedCast=true;fuse('first',e,A*.9)}
+    // A companion carried into this room can attack before a new cast.
+    if(state.firstFusionReady){state.firstFusionReady=false;fuse('first',e,A*.9)}
     const brand=rank('brand-art');
     if(brand)ctx.burn(e,A*.25*(brand>=3?1.6:1)*burnScale(),4,'brand');
     const frost=rank('frost-art');
@@ -467,7 +468,7 @@ export function createAugmentEngine(ctx){
     if(slot===0){
       const surge=mageRank('surge-art');
       if(surge){state.surgeUntil=now()+(surge>=2?6:4);burst('nova',hero.x,hero.z,1.2,.35,LIGHT)}
-      state.siphon=rank('siphon-art')>=2?18:12;state.fusedCast=false;
+      state.siphon=rank('siphon-art')>=2?18:12;state.firstFusionReady=true;
       if(state.souls>0){
         state.soulBoost=state.souls;state.soulBoostUntil=now()+1.6;
         if(rank('spirit-edge')>=3)api.recoverMana(state.souls*2);

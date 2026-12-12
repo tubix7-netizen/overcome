@@ -1,97 +1,139 @@
-// Room archetypes: every combat room in a church gets its own floor plan on top
-// of the district's landmarks. A plan is pure data (walls, pillars, abyss pits,
-// fallen columns and spike fields) so the world can test it for open routes
-// before anything is drawn.
-
-export const roomArchetypes=['open','colonnade','crossroads','abyss','serpent','islands','ruins','thornfield','sanctum','divide'];
-export const archetypeNames={
-  open:'열린 뜰',colonnade:'열주랑',crossroads:'십자로',abyss:'무저갱',serpent:'굽은 길',
-  islands:'갈라진 섬돌',ruins:'무너진 폐허',thornfield:'가시밭',sanctum:'안뜰 제단',divide:'갈라진 회랑'
+// Half-extents in actor units. A station is [north-to-south depth, half-width,
+// optional centre offset]. Two stations at one depth form a square return.
+// Both the art and the collision mesh use these measurements.
+function outline(x,z,...stations){
+  return {size:[x,z],sections:stations.map(([v,w,c=0])=>[v,c-w,c+w])};
+}
+function reflected(x,z,...north){
+  return outline(x,z,...north,...north.slice().reverse().map(([v,w,c=0])=>[-v,w,-c]));
+}
+const shapes={
+  grove:reflected(8.8,8.3,[-1,.57],[-.68,.89],[-.48,.89],[-.31,1]),
+  forge:outline(10.4,9.1,[-1,.75],[-.76,.75],[-.76,1],[.36,1],[.36,.72],[.78,.72],[1,.51]),
+  forumSteps:outline(9.8,9,[-1,.63],[-.60,1],[.45,1],[.45,.6],[1,.60]),
+  bazaar:reflected(11.6,7.6,[-1,.91],[-.82,1],[-.66,1],[-.66,.76],[-.42,.76],[-.42,1]),
+  strongbox:reflected(9.4,9.3,[-1,.70],[-.75,.70],[-.75,1],[-.45,1],[-.45,.85]),
+  sluice:reflected(9.5,10.7,[-1,.62],[-.86,.62],[-.86,1],[-.62,1],[-.62,.72],[-.35,.72]),
+  belfry:outline(10.3,10,[-1,.38],[-.61,.92],[-.34,1],[.38,1],[.58,.75],[.85,.75],[1,.49]),
+  refuge:reflected(12.1,9.5,[-1,.46],[-.76,.46],[-.52,.94],[-.28,1]),
+  diamond:reflected(12,11.8,[-1,.20]),
+  gallery:reflected(15.2,6.65,[-1,1]),
+  nave:reflected(6.65,15.1,[-1,1]),
+  crossing:reflected(12.7,12.6,[-1,.35],[-.28,.35],[-.28,1]),
+  forum:reflected(11.3,10.4,[-1,.39],[-.93,.64],[-.70,.85],[-.44,.97]),
+  bridge:reflected(9,14.5,[-1,.82],[-.68,1],[-.49,1],[-.49,.38],[-.205,.38],[-.205,1]),
+  steps:reflected(11.6,11.2,[-1,.29],[-.76,.29],[-.76,.54],[-.52,.54],[-.52,.78],[-.30,.78],[-.30,1]),
+  fortress:reflected(11.8,10.8,[-1,.98],[-.66,.98],[-.66,.47],[-.38,.47],[-.38,1]),
+  wharf:reflected(8.9,13.4,[-1,.67,-.33],[-.51,.67,-.33],[-.51,.65,.18],[-.26,.65,.18]),
+  spindle:reflected(14.5,8.5,[-1,.22],[-.53,.39],[-.36,.78]),
+  bow:reflected(13,8.6,[-1,.91],[-.58,.48],[-.35,.48],[-.35,1]),
+  stair:reflected(11.9,11.8,[-1,.62,-.38],[-.57,.62,-.38],[-.57,.46,-.14],[-.31,.46,-.14]),
+  star:reflected(13.2,12.6,[-1,.20],[-.51,.32],[-.51,.71],[-.30,.55]),
+  hexagon:reflected(12.6,9.8,[-1,.48],[-.36,1]),
+  wings:reflected(14.6,8.9,[-1,.34],[-.59,.34],[-.59,.87],[-.35,1]),
+  shield:outline(10.7,12.3,[-1,.90],[-.62,1],[.31,1],[.78,.50],[1,.23]),
+  theatre:outline(13.4,10.7,[-1,.37],[-.82,.75],[-.58,.95],[-.33,1],[.36,.86],[.55,.41],[1,.41]),
+  delta:outline(12.2,11.2,[-1,.22],[-.31,.71],[.36,1],[.80,1],[1,.87]),
+  hammer:outline(12.4,12.1,[-1,.97],[-.54,.97],[-.54,.49],[-.27,.49],[.26,1],[.26,.32],[1,.32]),
+  canal:reflected(8.2,14.1,[-1,.43],[-.81,.43],[-.81,.95],[-.55,.95],[-.55,.63],[-.25,.63]),
+  vault:reflected(10.5,11.2,[-1,.78],[-.66,.78],[-.66,.94],[-.42,.94]),
+  chalice:outline(11.7,12,[-1,1],[-.65,1],[-.34,.60],[.38,.36],[.70,.36],[.70,.76],[1,.76]),
+  cleft:reflected(13.3,9.3,[-1,.50],[-.53,.50],[-.53,.78,-.22],[-.32,.78,-.22]),
+  crown:reflected(11.4,12.6,[-1,.42],[-.72,.42],[-.72,.95],[-.40,.70],[-.27,.70])
 };
-const weights={open:.45,colonnade:1,crossroads:1,abyss:1,serpent:1,islands:1,ruins:1,thornfield:.8,sanctum:1,divide:1};
 
-// Picks a plan other than those of adjacent rooms. `avoid` holds names or indices.
-export function chooseArchetype(random,avoid=[],kind='normal'){
-  const banned=new Set(avoid.map(a=>typeof a==='number'?roomArchetypes[a]:a));
-  let pool=roomArchetypes.filter(name=>!banned.has(name));
-  // Strong foes need room to be read: keep their rooms open enough to dodge.
-  if(kind==='mid')pool=pool.filter(name=>!['serpent','thornfield','divide'].includes(name));
-  if(!pool.length)pool=['open'];
-  const total=pool.reduce((sum,name)=>sum+weights[name],0);
-  let roll=random()*total;
-  for(const name of pool){roll-=weights[name];if(roll<=0)return roomArchetypes.indexOf(name);}
-  return roomArchetypes.indexOf(pool.at(-1));
-}
+// One itinerary per district, indexed by the saved 4 × 4 map cell. Cells 1
+// and 4 are always the two exits from the entrance. No random decoration
+// choices, room rewards or visit order can change a previously seen outline.
+// Each record specifies the Korean place name, contour and landmark grouping.
+const districts={
+  ephesus:[
+    ['첫사랑의 문','diamond'],['동쪽 열주랑','gallery','quiet'],['찬양의 객석','theatre','choir'],['기름 저장고','vault','votive'],
+    ['일곱 불꽃의 길','nave','relic'],['메아리 원극장','forum','flank'],['편지의 갈림길','crossing','sentinel'],['등불의 층계','steps','relic'],
+    ['깨진 무대','cleft','turn'],['침묵의 정원','hexagon','quiet'],['두 증인의 뜰','wings','choir'],['옛 수로','canal','quiet'],
+    ['돌아보는 길','stair','turn'],['금빛 성배','chalice','relic'],['생명나무 광장','crown','votive']
+  ],
+  smyrna:[
+    ['면류관 부두','canal'],['소금 나루','bridge','choir'],['북방 정박지','wharf','turn'],['바닷바람 길','spindle','sentinel'],
+    ['난파선 만','wings','flank'],['작은 등대','nave','relic'],['바위 여울','cleft','turn'],['선박 수리소','hammer','choir'],
+    ['항구의 성벽','fortress','votive'],['닻 광장','forum','relic'],['두 물길','bow','quiet'],['비단 창고','gallery','votive'],
+    ['진주 뜰','diamond','quiet'],['선원의 계단','steps','choir'],['생명의 닻','shield','flank']
+  ],
+  pergamum:[
+    ['흰 돌의 성문','steps'],['증인의 방패','shield','flank'],['대리석 층계','stair','turn'],['산등성이','nave','votive'],
+    ['흰 돌 광장','diamond','relic'],['판결의 법정','theatre','choir'],['바위 투기장','hexagon','quiet'],['무너진 성문','cleft','turn'],
+    ['망루 사이','bridge','votive'],['쌍검의 전당','gallery','flank'],['증언의 단','delta','relic'],['서쪽 병영','fortress','choir'],
+    ['석공의 마당','hammer','quiet'],['칼날 능선','spindle','sentinel'],['새 이름의 길','crossing','relic']
+  ],
+  thyatira:[
+    ['자줏빛 직조장','wings'],['물레의 축','spindle','flank'],['북실 통로','cleft','turn'],['염료 수로','canal','choir'],
+    ['베틀 골목','gallery','choir'],['방직공의 뜰','vault','votive'],['홍색 물감터','chalice','relic'],['흰 실 다리','bridge','quiet'],
+    ['옷감 시장','bow','sentinel'],['청동 주조장','hammer','choir'],['꼬인 실길','stair','turn'],['자줏실 제단','diamond','relic'],
+    ['대장간 앞길','nave','quiet'],['철장의 마당','fortress','flank'],['새벽별 단','star','sentinel']
+  ],
+  sardis:[
+    ['파수의 성문','fortress'],['야경꾼의 길','stair','turn'],['경종 광장','hexagon','relic'],['무너진 성루','cleft','turn'],
+    ['북쪽 보루','hammer','choir'],['수비대 회랑','gallery','votive'],['빈 감시소','shield','quiet'],['동문 초소','crossing','sentinel'],
+    ['횃불 언덕','delta','choir'],['잊힌 성벽','bridge','votive'],['해자 건널목','canal','quiet'],['기록의 방','vault','relic'],
+    ['깨어난 병사들','theatre','flank'],['흰 옷의 길','nave','quiet'],['생명책의 단','steps','relic']
+  ],
+  philadelphia:[
+    ['열린 문','crossing'],['형제의 뜰','bow','sentinel'],['나란한 문','gallery','flank'],['계단식 문루','steps','votive'],
+    ['연결 회랑','bridge','quiet'],['다윗의 열쇠','hammer','relic'],['성전의 기둥','nave','choir'],['인내의 길','stair','turn'],
+    ['기록의 문','shield','votive'],['두 이름의 길','wings','flank'],['도성의 빛','star','sentinel'],['새 성전 앞길','crown','choir'],
+    ['돌아가는 문','wharf','turn'],['세 이름의 뜰','forum','relic'],['봉인 광장','diamond','quiet']
+  ],
+  laodicea:[
+    ['두 샘의 문','bridge'],['차가운 샘','diamond','sentinel'],['수문 관제소','fortress','choir'],['넘치는 잔','chalice','relic'],
+    ['온천 수로','canal','choir'],['교차 수문','crossing','votive'],['원형 목욕탕','forum','flank'],['상수도교','nave','quiet'],
+    ['정금 제련소','hammer','choir'],['갈라진 샘','cleft','turn'],['포도주 저장고','vault','relic'],['범람원','delta','quiet'],
+    ['동쪽 물시장','gallery','sentinel'],['두 물의 합류','wharf','turn'],['보좌의 뜰','theatre','flank']
+  ],
+  inner:[
+    ['고요한 거울','forum'],['고백의 길','nave','choir'],['잔상의 문','crossing','votive'],['빈 무대','theatre','quiet'],
+    ['마음의 눈','spindle','relic'],['두 얼굴','stair','turn'],['비친 하늘','diamond','sentinel'],['갈라진 마음','bow','flank'],
+    ['내려놓는 길','steps','quiet'],['옛 사람의 방','vault','relic'],['잊힌 조각','cleft','turn'],['지난 발자국','wharf','turn'],
+    ['새 마음','shield','choir'],['마지막 질문','bridge','votive'],['메아리','gallery','flank']
+  ],
+  babylon:[
+    ['황금 성벽','hexagon'],['탐욕의 잔','chalice','relic'],['왕의 대로','nave','flank'],['상인의 길','gallery','votive'],
+    ['무너진 탑','fortress','choir'],['황금 계단','steps','choir'],['붉은 광장','theatre','flank'],['검은 물길','canal','quiet'],
+    ['교역 부두','wharf','turn'],['왕관의 무게','crown','sentinel'],['나뉜 길','crossing','votive'],['폐허의 길','cleft','turn'],
+    ['저무는 성','delta','quiet'],['금고의 문','vault','relic'],['마지막 연회','forum','choir']
+  ],
+  spirit:[
+    ['별빛의 문','star'],['동쪽 나팔','wings','flank'],['강의 시작','canal','choir'],['침묵의 뜰','diamond','quiet'],
+    ['구름의 계단','steps','relic'],['빛의 다리','bridge','votive'],['깊은 물','wharf','turn'],['나팔의 길','gallery','choir'],
+    ['하늘 길','nave','quiet'],['네 바람','crossing','sentinel'],['새벽의 문','hexagon','flank'],['저녁 별','spindle','relic'],
+    ['승리의 관','crown','votive'],['심판의 단','theatre','choir'],['갈라진 땅','cleft','turn']
+  ]
+};
 
-// A straight wall split into short pieces so one blocked piece never voids the rest.
-function wallRun(items,x0,z0,x1,z1,h,thick=.62){
-  const length=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.round(length/1.55));
-  for(let i=0;i<n;i++){
-    const t=(i+.5)/n,x=x0+(x1-x0)*t,z=z0+(z1-z0)*t,piece=length/n+.02;
-    const alongX=Math.abs(x1-x0)>=Math.abs(z1-z0);
-    items.push({t:'wall',x,z,w:alongX?piece:thick,d:alongX?thick:piece,h,run:items.runs});
-  }
-  items.runs=(items.runs||0)+1;
-}
-
-export function planArchetype(index,{halfX,halfZ,random,kind='normal'}){
-  const name=roomArchetypes[index]||'open',items=[];
-  const X=f=>f*halfX,Z=f=>f*halfZ;
-  const flip=random()<.5?-1:1;
-  const tall=()=>1.5+random()*1.1;
-  if(name==='colonnade'){
-    for(const side of [-1,1])for(const f of [-.62,-.30,.02,.34])
-      items.push({t:'pillar',x:X(side*.40),z:Z(f),h:tall(),broken:random()<.25});
-    items.push({t:'pillar',x:0,z:Z(-.62),h:2.4,broken:false});
-  }else if(name==='crossroads'){
-    const w=Math.min(3.4,X(.34)),d=Math.min(3.0,Z(.30));
-    for(const sx of [-1,1])for(const sz of [-1,1]){
-      const x=sx*X(.56),z=sz*Z(.52);
-      wallRun(items,x-sx*w/2,z,x+sx*w/2,z,1.05,d*.55);
-      items.push({t:'pillar',x:x-sx*(w/2+.2),z:z-sz*(d*.3+.25),h:1.9,broken:sx*sz>0});
-    }
-  }else if(name==='abyss'){
-    const w=Math.min(4.6,X(.46)),d=Math.min(3.6,Z(.36)),z=Z(-.16);
-    items.push({t:'pit',x:0,z,w,d});
-    for(const sx of [-1,1])for(const sz of [-1,1])
-      items.push({t:'pillar',x:sx*(w/2+.95),z:z+sz*(d/2+.75),h:tall(),broken:random()<.4});
-  }else if(name==='serpent'){
-    wallRun(items,X(-.92*flip),Z(-.40),X(.20*flip),Z(-.40),1.15);
-    wallRun(items,X(.92*flip),Z(.02),X(-.20*flip),Z(.02),1.0);
-    items.push({t:'pillar',x:X(.24*flip),z:Z(-.40),h:2.1,broken:false},{t:'pillar',x:X(-.24*flip),z:Z(.02),h:1.8,broken:true});
-  }else if(name==='islands'){
-    const w=Math.min(2.6,X(.24)),d=Math.min(2.2,Z(.22));
-    for(const sx of [-1,1])for(const f of [-.46,.10])items.push({t:'pit',x:sx*X(.40),z:Z(f)+sx*flip*.35,w,d});
-    items.push({t:'pillar',x:0,z:Z(-.18),h:2.5,broken:false});
-  }else if(name==='ruins'){
-    for(let i=0;i<14&&items.length<9;i++){
-      const x=X((random()*2-1)*.72),z=Z(-.78+random()*1.2);
-      if(items.some(q=>Math.hypot(q.x-x,q.z-z)<2.3))continue;
-      if(random()<.45){
-        const a=random()*Math.PI,len=1.6+random()*1.2;
-        items.push({t:'fallen',x,z,u:x+Math.cos(a)*len,v:z+Math.sin(a)*len});
-      }else items.push({t:'pillar',x,z,h:.7+random()*1.3,broken:true});
-    }
-  }else if(name==='thornfield'){
-    let n=0;
-    for(const fz of [-.56,-.22,.12])for(const fx of [-.48,0,.48]){
-      items.push({t:'hazard',x:X(fx)+(random()-.5)*.6,z:Z(fz)+(random()-.5)*.5,r:.78,period:2.6+random()*1.2,offset:(n++)*.7});
-    }
-    items.push({t:'pillar',x:X(-.70),z:Z(-.39),h:1.6,broken:true},{t:'pillar',x:X(.70),z:Z(-.05),h:1.6,broken:true});
-  }else if(name==='sanctum'){
-    const w=Math.min(3.4,X(.32)),back=Z(-.60),front=Z(-.16);
-    wallRun(items,-w,back,w,back,1.25);
-    for(const sx of [-1,1]){
-      wallRun(items,sx*w,back+.6,sx*w,front,1.1);
-      items.push({t:'pillar',x:sx*(w-.1),z:front+.85,h:2.3,broken:false});
-    }
-    items.push({t:'altar',x:0,z:(back+front)/2-.2});
-  }else if(name==='divide'){
-    const z=Z(-.20),gap=1.75;
-    wallRun(items,X(-.86),z,-gap,z,1.2);
-    wallRun(items,gap,z,X(.86),z,1.2);
-    for(const sx of [-1,1])items.push({t:'pillar',x:sx*(gap+.35),z:z+.75,h:2.2,broken:sx===flip});
-  }
-  if(kind==='mid')return items.filter(q=>q.t!=='hazard');
-  return items;
+// District proportions also carry through to service rooms. Quays run deep,
+// the loom district spreads east to west and the ramparts are almost square.
+const proportions={
+  ephesus:[1.04,.98],smyrna:[.94,1.10],pergamum:[1,1.03],thyatira:[1.12,.93],
+  sardis:[.98,.98],philadelphia:[.97,1.08],laodicea:[1.06,1.06],
+  inner:[.94,1],babylon:[1.08,1],spirit:[1.03,1.10]
+};
+const services={
+  rest:['로뎀나무 뜰','grove'],
+  workshop:['모루의 안뜰','forge'],
+  event:['발견의 뜰','forumSteps'],
+  shop:['교역 회랑','bazaar'],
+  treasure:['보물 금고','strongbox'],
+  waterworks:['수문의 방','sluice'],
+  ordeal:['파수의 초소','belfry'],
+  antipasTrial:['증인의 피난처','refuge']
+};
+export function pilgrimagePlan(church,kind,id){
+  const rows=districts[church]||districts.ephesus;
+  const [fx,fz]=proportions[church]||[1,1];
+  const service=services[kind];
+  const cell=kind==='entry'?0:Number.isInteger(id)&&id>0?1+(id-1)%14:1;
+  const [name,shape,motif]=service||rows[cell];
+  const {size,sections}=shapes[shape];
+  const scale=kind==='mid'?1.11:kind==='elite'?1.06:1;
+  const width=size[0]*fx*scale,depth=size[1]*fz*scale;
+  return {name,shape,motif:service?undefined:motif,size:[width,depth],sections};
 }

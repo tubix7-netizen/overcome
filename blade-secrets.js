@@ -10,8 +10,8 @@ export const bladeSecrets={
       description:'평타 1·2타가 닿은 곳에 6초간 장미를 심습니다(최대 셋). 3타나 공격 고유기로 한꺼번에 터뜨립니다.',
       nodes:[['fire','마지막 장미가 터진 자리에 세 번 타오르는 불길을 남깁니다.'],['light','유틸기로 발밑에 장미를 하나 더 심고 적을 끌어당깁니다.']]},
     {id:'fourth-bell',name:'네 번째 종',color:FROST,
-      description:'평타 3타 후 1.4초 안에 다시 공격하면 적 둘레를 돌아가며 세 번 벱니다.',
-      nodes:[['frost','첫 두 번의 칼날이 적을 얼리고 마지막 칼날이 얼음을 깨뜨립니다.'],['storm','모아치기로도 종을 울리고 마지막 칼날에 벼락이 내립니다.']]}
+      description:'평타 3타 뒤 1.4초 안에 4타를 치면 최대 모아치기와 함께 적 둘레를 세 번 벱니다. 공격을 꾹 누르면 4타까지 이어집니다.',
+      nodes:[['frost','첫 두 번의 칼날이 적을 얼리고 마지막 칼날이 얼음을 깨뜨립니다.'],['storm','종이 울리면 마지막 칼날에 벼락이 내립니다.']]}
   ],
   greatsword:[
     {id:'rift-return',name:'갈라진 홍해',color:FIRE,
@@ -179,37 +179,30 @@ export function bladeRuntime(ctx){
   }
 
   if(id==='fourth-bell'){
-    let until=0;
     return {
       onStrike({foe,angle,level}){
-        if(now()<until){
-          until=0;
-          const lock=target(foe,5);
-          let at=lock?point(lock):step(hero,angle,1.9);
-          for(let i=0;i<3;i++)later(.06+i*.125,()=>{
-            if(lock?.hp>0&&visible(hero,lock)&&dist(hero,lock)<6)at=point(lock);
-            const facingAngle=angle+i*TAU/3;
-            const start=step(at,facingAngle,1.8);
-            sweep(at,2.15,facingAngle,i===2?GOLD:FROST,i===1?-1:1);
-            pulse('thrust',start,.58,FROST,{angle:facing(start,at),toX:at.x,toZ:at.z});
-            const freeze=i<2&&has('frost');
-            circle(at,2.15,edge()*.29,FROST,{stun:freeze?.5:0,each:e=>{if(freeze)api.chill(e,1.5)}});
-            if(i!==2)return;
-            if(has('frost')){
-              pulse('shatter',at,2.45,FROST);
-              circle(at,2.45,edge()*.26,FROST,{impact:'frost',element:'frost'});
-            }
-            if(has('storm')){
-              pulse('thunder',at,1.48,STORM);
-              circle(at,1.48,edge()*.37,STORM,{impact:'shock',element:'shock'});
-            }
-            api.cue('slash',.67,at,angle);
-          });
-        }else if(hero.combo===3&&(!level||has('storm'))){
-          until=now()+1.4;
-          pulse('ripple',hero,2.6,FROST);
-          notify('네 번째 종 · 한 번 더 공격',1.4);
-        }
+        if(hero.combo!==4||level!==3)return;
+        const lock=target(foe,5);
+        let at=lock?point(lock):step(hero,angle,1.9);
+        for(let i=0;i<3;i++)later(.06+i*.125,()=>{
+          if(lock?.hp>0&&visible(hero,lock)&&dist(hero,lock)<6)at=point(lock);
+          const facingAngle=angle+i*TAU/3;
+          const start=step(at,facingAngle,1.8);
+          sweep(at,2.15,facingAngle,i===2?GOLD:FROST,i===1?-1:1);
+          pulse('thrust',start,.58,FROST,{angle:facing(start,at),toX:at.x,toZ:at.z});
+          const freeze=i<2&&has('frost');
+          circle(at,2.15,edge()*.29,FROST,{stun:freeze?.5:0,each:e=>{if(freeze)api.chill(e,1.5)}});
+          if(i!==2)return;
+          if(has('frost')){
+            pulse('shatter',at,2.45,FROST);
+            circle(at,2.45,edge()*.26,FROST,{impact:'frost',element:'frost'});
+          }
+          if(has('storm')){
+            pulse('thunder',at,1.48,STORM);
+            circle(at,1.48,edge()*.37,STORM,{impact:'shock',element:'shock'});
+          }
+          api.cue('slash',.67,at,angle);
+        });
       }
     };
   }

@@ -181,11 +181,11 @@ const labels={
 const canEnter=state=>state==='open'||state==='active'||state==='revisit';
 
 // Use the actual court outline rather than a second set of map illustrations.
-function courtBadge(id){
-  const court=churchCourt(churchDesigns[id],'normal',0,0);
+export function courtBadge(id,roomId=0){
+  const court=churchCourt(churchDesigns[id],roomId?'normal':'entry',0,0,roomId);
   const badge=element('span','court-badge');
   const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=100;
+  canvas.width=canvas.height=100;canvas.setAttribute('aria-hidden','true');
   const c=canvas.getContext('2d'),scale=41/Math.max(court.halfX,court.halfZ);
   c.translate(50,50);
   c.beginPath();
@@ -269,7 +269,7 @@ export function travelMap(campaign,stops,enter,cleared,wrath){
     const {state}=stops[id];
     const pin=element('button','travel-pin');
     pin.type='button';pin.style.left=x+'%';pin.style.top=y+'%';pin.dataset.status=state;
-    pin.setAttribute('aria-label',campaign[id].name+' · '+labels[state]+' · '+churchDesigns[id].battle.name);
+    pin.setAttribute('aria-label',campaign[id].name+' · '+labels[state]+' · '+churchCourt(churchDesigns[id],'entry').name);
     pin.append(landmark(id),element('span','church-name',campaign[id].name));
     pin.onclick=()=>select(id);pins.set(id,pin);map.append(pin);
   }

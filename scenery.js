@@ -361,7 +361,9 @@ function districtPaving(g,w,r){
     }
     groundLine(g,x,z,u,v,width,col,y);
   };
-  if(w.church==='ephesus'){
+  if(w.roomPlan||w.kind==='entry'){
+    // These rooms already have continuous inlays following their own axes.
+  }else if(w.church==='ephesus'){
     for(const side of [-1,1])for(let i=-7;i<=7;i++){
       const z=i*.94,x=side*1.42;
       line(x,z,x,z+.82,.080);

@@ -331,3 +331,15 @@
 #hud #combatLink[data-tint]:not([data-tint=""])::before,#hud #combatLink[data-tint]:not([data-tint=""])::after{
   background:var(--tint);border-color:#fff9df;box-shadow:0 0 8px var(--tint)
 }
+
+/* The laboratory uses the same floor outlines as the journey. */
+.workbench .lab[data-page=arena] .lab-floors{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(9.4em,100%),1fr));gap:6px;padding:1px 0 6px
+}
+.workbench .lab[data-page=arena] .lab-floors .lab-chip{
+  min-width:0;min-height:42px;justify-content:center;align-items:stretch;
+  padding:.32em .5em;font-size:clamp(12px,2.7cqh,15px)
+}
+.lab-floors .court-badge{display:flex;align-items:center;gap:.52em;text-align:left}
+.lab-floors .court-badge canvas{height:2.3em;width:2.3em;flex:none}
+.lab-floors .on .court-badge{color:#abf3df}

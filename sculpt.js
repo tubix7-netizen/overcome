@@ -559,14 +559,15 @@ function chainGuard(a,m,cycle){
     if(a.strikeCharge||strike!==a.combo+1)return null;
     weight*=between(a.attackPhase,.15,.88);
   }
-  if((strike!==2&&strike!==3)||!weight)return null;
+  const high=strike===(a.weapon==='sword'&&a.secret==='fourth-bell'?4:3);
+  if((strike!==2&&!high)||!weight)return null;
   if(wand){
     if(strike!==2)return null;
     if(a.attackStage==='gather')weight*=1-between(a.attackPhase,.04,.92);
     return {weight,lead:1,rotation:.11,pitch:-.82,elbow:-.86,yaw:.21,spread:.21,
       offPitch:-.46,offElbow:-.99};
   }
-  const heavy=a.weapon==='greatsword', high=strike===3;
+  const heavy=a.weapon==='greatsword';
   const charge=high?chargePose(a):0;
   const walk=ease(m), swing=cycle*walk;
   return {

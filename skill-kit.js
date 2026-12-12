@@ -110,8 +110,8 @@ export function createSkillKit(api){
     // Charged weapon releases built here still count as the weapon's 모아치기.
     if(charged)api.damageEnemy(e,amount,angle,push,true,'weapon',true,
       {level:chargeLevel,kit:'charge',color:tint,element,impactStyle:impact,poiseBonus:poise,kitHeavy:heavy});
-    else api.damageEnemy(e,amount,angle,push,true,'skill',false,
-      {kit:id,kitSlot:slot,color:tint,element,impactStyle:impact,poiseBonus:poise+(e.boss?stun*10:0),kitTick:tick,kitHeavy:heavy,kitChargeLevel:chargeLevel});
+    else api.damageEnemy(e,amount,angle,push,id!=='aug','skill',false,
+      {kit:id,kitSlot:slot,aug:id==='aug',color:tint,element,impactStyle:impact,poiseBonus:poise+(e.boss?stun*10:0),kitTick:tick,kitHeavy:heavy,kitChargeLevel:chargeLevel});
     const landed=e.hp-(e.heldDamage||0)<before;
     if(landed&&stun>0&&e.hp>0&&low(e))e.kitStunUntil=Math.max(e.kitStunUntil||0,now()+stun);
     return landed;
@@ -219,7 +219,9 @@ export function createSkillKit(api){
   const edenAttackElement=()=>buff.eden&&hero.utility===buff.eden?'fire':null;
   // Follow-up blades use fixed origins. A dodge after release cannot pull a
   // delayed strike through a wall or move a crossing cut away from its arc.
-  function bladeWave(from,angle,damage,range,radius,element,id,slot=0){
+  // Practice cuts and stored blades share these helpers with active skills.
+  // Only an actual skill carries its slot and can trigger its awakenings.
+  function bladeWave(from,angle,damage,range,radius,element,id,slot){
     const tint=element?FIRE:GOLD;
     const s=shot(angle,19,damage,range,tint,'crescent',radius,{id,slot,from,element,pierce:12});
     s.art='sword';s.charged=false;s.charge=0;s.followUp=true;
@@ -228,7 +230,7 @@ export function createSkillKit(api){
   function quickCut(from,angle,radius,sweep,amount,{tint=GOLD,element,id,direction=-1,heavy=false,...extra}){
     api.effect('slash',from.x,from.z,radius,heavy?.31:.21,tint,{angle,sweep,direction,weapon:hero.weapon,
       skill:1,combo:direction<0?2:3,modelScale:1,weight:heavy?1:.65,side:'hero',imbueElement:element,contactInstant:true});
-    return area(from,radius,amount,{id,slot:0,tint,element,impact:'slash',heavy,push:heavy?.56:.13,
+    return area(from,radius,amount,{id,tint,element,impact:'slash',heavy,push:heavy?.56:.13,
       filter:e=>Math.abs(delta(facing(from,e),angle))<=sweep/2,...extra});
   }
   function swordPractice(angle,level,amount){
@@ -244,19 +246,19 @@ export function createSkillKit(api){
       if(r<3)return;
       const to=api.step(from,angle,4.6,.15,true);
       burst('thrust',from.x,from.z,1,.32,tint,{angle,toX:to.x,toZ:to.z});
-      line(from,to,.54,amount*.66,{id,slot:0,tint,element,impact:'slash',push:.22});
+      line(from,to,.54,amount*.66,{id,tint,element,impact:'slash',push:.22});
     }else if(!level&&hero.combo===2&&r>=2){
       spawn({at:now()+.15,step(){
         if(now()<this.at)return true;
         quickCut(from,angle,2.75,2.4,amount*.46,{tint,element,id,direction:1});
         return false;
       }});
-    }else if(hero.combo===3&&(!level||level===3&&r>=4)){
+    }else if((!level&&hero.combo===3)||(level===3&&r>=4)){
       const full=level===3;
       if(id==='flash-thrust'){
         const to=api.step(from,angle,full?7.5:5,.2,true);
         burst('thrust',from.x,from.z,1,.4,tint,{angle,toX:to.x,toZ:to.z});
-        line(from,to,full?1.3:.7,amount*.62,{id,slot:0,tint,element,impact:'slash',stun:full?.8:.2,push:.18});
+        line(from,to,full?1.3:.7,amount*.62,{id,tint,element,impact:'slash',stun:full?.8:.2,push:.18});
       }else if(id==='host-blades'){
         const goal=api.step(from,angle,2.4,.15,true);
         for(const side of [-1,1]){
@@ -492,7 +494,7 @@ export function createSkillKit(api){
     const r=rankOf(0),leap=id==='skyfall-leap',angle=aimAngle(8);
     hero.angle=angle;
     const from={x:hero.x,z:hero.z};
-    const opts={id,tint:FIRE,element:'fire'};
+    const opts={id,slot:0,tint:FIRE,element:'fire'};
     if(!final){
       // The rising cut draws enemies into the landing. The reverse cut
       // reaches ahead and sets up the lane of the finishing wave.
@@ -500,7 +502,7 @@ export function createSkillKit(api){
       const hits=quickCut(from,angle,radius,sweep,A*.46,{...opts,push:0,stun:leap?.45:.14,
         onHit:e=>{if(leap&&low(e)&&!e.anchor)api.impulse(e,facing(e,from),2.2)}});
       if(hits)bankEdge();
-      if(r>=1)bladeWave(from,angle,A*.28,7,.54,'fire',id);
+      if(r>=1)bladeWave(from,angle,A*.28,7,.54,'fire',id,0);
       if(r>=2)spawn({at:now()+.11,step(){
         if(now()<this.at)return true;
         quickCut(from,angle,radius,sweep,A*.32,{...opts,tint:WHITE,direction:1});
@@ -517,7 +519,7 @@ export function createSkillKit(api){
     }else{
       api.slashFx(3.6,.28,GOLD,{sweep:3.1,weight:1,charge:3,finisher:true,direction:1});
       for(const off of r>=4?[-.42,0,.42]:[0])
-        bladeWave(from,angle+off,A*(off?.4:.88),11,.86,'fire',id);
+        bladeWave(from,angle+off,A*(off?.4:.88),11,.86,'fire',id,0);
     }
     api.cue('slash',1,hero,angle,'finisher');
   }
@@ -540,18 +542,20 @@ export function createSkillKit(api){
             group:last?undefined:group,push:last?.75:.5,poise:last?14:4,impact:'fire'});
           if(last){
             api.cue('impact',.7,spot,angle);
-            if(r>=3&&!offset)lavaPool(spot,A*.14,3);
+            if(r>=3&&!offset)lavaPool(spot,A*.14,3,0);
           }
           return false;
         }});
       }
     }
   }
-  function lavaPool(at,dps,seconds){
+  // Only fissure's lava is part of an attack cast. Fire awakenings can
+  // leave the same pool after a charge, utility skill or elemental reaction.
+  function lavaPool(at,dps,seconds,slot){
     const view=api.effect('fire',at.x,at.z,1.4,seconds,FIRE,{persistent:true,side:'hero'});
     let tick=now()+.5;const until=now()+seconds;
     spawn({step(){
-      if(now()>=tick){tick+=.5;area(at,1.5,dps*.5,{id:'origin',slot:0,tint:FIRE,element:'fire',push:0,impact:'fire',tick:true})}
+      if(now()>=tick){tick+=.5;area(at,1.5,dps*.5,{id:slot===0?'origin':'aug',slot,tint:FIRE,element:'fire',push:0,impact:'fire',tick:true})}
       return now()<until&&view.life>0;
     }});
   }
@@ -579,7 +583,7 @@ export function createSkillKit(api){
         if(hits&&(swing-1)%4===0)bankEdge();
         if(r>=2&&swing%4===0){
           const foe=nearest(hero,8);
-          if(foe)bladeWave({x:hero.x,z:hero.z},facing(hero,foe),A*.25,8,.56,'fire','cyclone');
+          if(foe)bladeWave({x:hero.x,z:hero.z},facing(hero,foe),A*.25,8,.56,'fire','cyclone',0);
         }
       }
       if(now()<until)return true;
@@ -1109,7 +1113,7 @@ export function createSkillKit(api){
     const radius=3+(r>=1?.6:0)+(evolved?.6:0),duration=7+(r>=2?2:0);
     hero.utility={kind:'wand',technique:'kit:origin',x:hero.x,z:hero.z,radius,start:now(),until:now()+duration,
       defense:.35,projectileDefense:.35,haste:.5,lifeScale:.5,color:SPIRIT};
-    if(r>=3)api.summonCreatures(undefined,{single:true});
+    if(r>=3)api.summonCreatures(undefined,{single:true,kitSlot:1});
     buff.cloudHeal=r>=4?{until:now()+duration,tick:now()+1}:null;
     api.protect(.25);
   }
@@ -1118,7 +1122,7 @@ export function createSkillKit(api){
     const spirits=allies.filter(a=>a.role==='familiar'&&a.kind!=='sheep');
     const radius=1.8+(r>=2?.5:0),base=A*.95*(r>=1?1.25:1);
     if(!spirits.length){
-      api.summonCreatures(undefined,{single:true});
+      api.summonCreatures(undefined,{single:true,kitSlot:1});
       return;
     }
     for(const a of spirits){
@@ -1145,7 +1149,7 @@ export function createSkillKit(api){
         return false;
       }});
     }
-    if(r>=3)spawn({at:now()+.45,step(){if(now()<this.at)return true;api.summonCreatures(undefined,{single:true});return false}});
+    if(r>=3)spawn({at:now()+.45,step(){if(now()<this.at)return true;api.summonCreatures(undefined,{single:true,kitSlot:1});return false}});
     api.cue('skill',.8,hero);
   }
   function lantern(A,r){
@@ -1297,12 +1301,14 @@ export function createSkillKit(api){
       if(!run)return false;
       const r=rankOf(slot),from={x:hero.x,z:hero.z},motion=buff.motion;
       const scaled=amount*skillBalance(hero.weapon,slot,technique?.id||'origin');
+      // Instant hits and delayed follow-ups share one fusion and mana budget.
+      if(slot===0)augment.onCast(slot,amount,from);
       run(scaled,r,evolved);
       secret.onCast(slot,amount,from,technique);
       masteryMark(slot,r,scaled);
       if(trainingRank(hero,'surge'))buff.surgeUntil=now()+3;
-      augment.onCast(slot,amount,from);
       if(slot===1){
+        augment.onCast(slot,amount,from);
         // Moving utilities land later; awakenings that fire on arrival wait for it.
         const travel=buff.motion&&buff.motion!==motion?buff.motion:null;
         if(!travel||travel.length<=.01)onUtilityArrive?.();

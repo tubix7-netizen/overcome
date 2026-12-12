@@ -9,14 +9,14 @@ import {prepareHiddenMission,missionObjectVisible,beginSideMission,useMissionSta
 import {pathToService} from './service-route.js';
 import {relics,legends,availableScriptures,preferredScriptures,scriptureChapters,scriptureBonuses,starterScriptureId} from './treasures.js';
 import {relicIcon,gearIcon,abilityIcon,setSkillArt,skillArt} from './reward-icons.js';
-import {travelMap} from './travel.js';
+import {travelMap,courtBadge} from './travel.js';
 import {coinsAt,updateCoins,pullFieldGold,drawCoins,drawGear,drawChest,drawFieldLoot} from './collection.js';
 import {createRenderer,setFlashTint} from './renderer.js';
 import {drawEnemyStatus} from './hit-vfx.js';
 import {fieldFrame,fieldSize} from './field-camera.js';
 import {drawModel} from './models.js';
 import {makeWorld} from './world.js';
-import {archetypeNames} from './room-archetypes.js';
+import {pilgrimagePlan} from './room-archetypes.js';
 import {drawScenery} from './scenery.js';
 import {createFight} from './fight.js';
 import {fieldEnemies} from './field-enemies.js';
@@ -320,7 +320,7 @@ function guide(ret){
   notes.append(movement);
   for(const [heading,copy] of [
     ['이동과 대시','왼쪽 화면을 누르고 밀어 이동하세요. 이동기 버튼을 짧게 누르면 대시하고 길게 누르면 달립니다. 날아오는 탄환을 향해 대시하면 되받을 수 있습니다.'],
-    ['기본 공격과 모아치기','공격을 짧게 누르면 한 타가 나갑니다. 계속 누르면 검·큰 칼은 1·2타 뒤 3타를, 재앙(완드)은 1타 뒤 2타를 모읍니다. 활·저울은 첫 타부터 모을 수 있습니다. 모으면서 이동할 수 있고, 문을 넘어도 충전이 이어집니다. 버튼을 놓으면 모아치기가 나갑니다. 고유기에 쓴 마나는 명중과 되받아치기로 회복합니다.'],
+    ['기본 공격과 모아치기','공격을 짧게 누르면 한 타가 나갑니다. 계속 누르면 검·큰 칼은 3타를, 재앙(완드)은 1타 뒤 2타를 모읍니다. 활·저울은 첫 타부터 모을 수 있습니다. 모으면서 이동할 수 있고, 문을 넘어도 충전이 이어집니다. 버튼을 놓으면 모아치기가 나갑니다. 검사의 ‘네 번째 종’을 장착하면 3타까지 평타로 치고 4타에 자동으로 최대 모아치기가 나갑니다.'],
     ['비전과 속성 연계','첫 공격 고유기를 고른 뒤 직업 비전을 하나 선택합니다. 각성 카드로 비전에 표시된 속성을 얻으면 추가 동작이 열립니다. 어느 기술 칸에 새겨도 됩니다. 전투 밖에서는 기술도감의 비전 탭에서 자유롭게 교체하세요. 전직하면 새 직업의 비전을 다시 선택합니다.'],
     ['은사와 각성','레벨이 오르면 은사 카드 세 장 중 하나를 고릅니다. 카드의 중심은 각성입니다. 평타·모아치기·공격 고유기·유틸기에 각각 두 개까지 새겨지며, 같은 각성을 다시 고르면 최대 3단계까지 강해집니다. 한 도구에 각성 두 개가 모이면 두 속성이 섞인 융합 기술(예: 불+서리 → 증기 폭발)이 생깁니다. 같은 속성 각성을 서로 다른 두 도구에 새기면 공명 효과도 열립니다. 수호자를 쓰러뜨리면 대시·유틸기·최대 모아치기·정확한 회피에 동작을 더하는 수호자 은혜도 나옵니다.'],
 
@@ -752,14 +752,19 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   if(m.routeService===q.kind)delete m.routeService;
   const seal=bossSealStatus(s);
   fieldTip.hidden=true;
-  const ns=q.neighbors.map(id=>{const n=m.rooms.find(v=>v.id===id);return{id,...(antipasExit(m,q.id,id)||{dx:n.x-q.x,dz:q.y-n.y}),kind:n.kind,sealed:n.kind==='boss'&&seal.locked}});
+  const ns=q.neighbors.map(id=>{
+    const n=m.rooms.find(v=>v.id===id);
+    const label=n.kind==='normal'?pilgrimagePlan(church,n.kind,id).name:undefined;
+    const exit=antipasExit(m,q.id,id)||{dx:n.x-q.x,dz:q.y-n.y};
+    return {id,label,...exit,kind:n.kind,sealed:n.kind==='boss'&&seal.locked};
+  });
   if(q.kind==='entry')ns.push({id:'village',dx:0,dz:1,kind:'village'});
   const wrath=r().clearedChurches.length>=3;
   const activeEvent=q.event?.status==='active';
   const ambush=activeEvent?encounterBattle(q.event):null;
   const activeOrdeal=q.kind==='ordeal'&&activeEvent;
   const target=huntTarget(m,q);
-  const w=makeWorld({kind:q.kind,id:q.id,church,wrath,corruption:{hard:1,truth:2}[s.difficulty]||0,neighbors:ns,cleared:q.cleared,omen:ambush?.omen||q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,shapeIndex:q.shapeIndex,decorVariant:q.decorVariant,archetype:q.archetype,event:q.event,hiddenPassage:m.antipas?.host===q.id&&!m.antipas.discovered?m.antipas:null});
+  const w=makeWorld({kind:q.kind,id:q.id,church,wrath,corruption:{hard:1,truth:2}[s.difficulty]||0,neighbors:ns,cleared:q.cleared,omen:ambush?.omen||q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,shapeIndex:q.shapeIndex,decorVariant:q.decorVariant,event:q.event,hiddenPassage:m.antipas?.host===q.id&&!m.antipas.discovered?m.antipas:null});
   restoreGroundPositions(q,w);
   w.sideMission=prepareHiddenMission(s,q,w);
   if(w.sideMission)w.objects.push(...w.sideMission.stations);
@@ -1716,7 +1721,7 @@ const labHints={
 };
 function labDefaults(weapon){
   const selected=secretChoices(weapon)[0];
-  return {weapon,secret:selected.id,preset:true,tab:'secret',arena:labSetup?.arena||'ephesus',evolved:false,spells:weapon==='scales'?[{element:'fire',role:0},{element:'frost',role:1},{element:'storm',role:2}]:undefined,thirdRank:0,first:'origin',second:'origin',summons:weapon==='wand'?['origin']:[],firstRank:0,secondRank:0,calling:0,augments:labPreset(selected)};
+  return {weapon,secret:selected.id,preset:true,tab:'secret',arena:labSetup?.arena||'ephesus',roomId:labSetup?.roomId??1,evolved:false,spells:weapon==='scales'?[{element:'fire',role:0},{element:'frost',role:1},{element:'storm',role:2}]:undefined,thirdRank:0,first:'origin',second:'origin',summons:weapon==='wand'?['origin']:[],firstRank:0,secondRank:0,calling:0,augments:labPreset(selected)};
 }
 function labHero(){
   const L=labSetup;if(!L)return {};
@@ -1781,6 +1786,12 @@ function labOpen(){
       const art=make('span','court-preview');
       art.style.backgroundPosition='0 '+(100*i/(CHURCH_IDS.length-1))+'%';
       art.setAttribute('aria-hidden','true');entry.prepend(art);
+    }
+    const floors=section('순례길 선택');
+    floors.classList.add('lab-floors');
+    for(let id=1;id<=14;id++){
+      const floor=chip(floors,'',L.roomId===id,()=>{L.roomId=id});
+      floor.append(courtBadge(L.arena,id));
     }
   }
   if(active==='skill'){
@@ -1872,13 +1883,15 @@ function labOpen(){
     }
   }
   const info=make('div','lab-ready');
-  info.append(make('strong','',secretProgress(labHero())),make('small','',churchNames[L.arena]+' · '+(L.preset?'연계 각성 적용':'직접 구성')));
+  const summary=active==='arena'?pilgrimagePlan(L.arena,'normal',L.roomId).name:L.preset?'연계 각성 적용':'직접 구성';
+  info.append(make('strong','',secretProgress(labHero())),make('small','',churchNames[L.arena]+' · '+summary));
   $('panelActions').append(info);
   action('실험 시작',labStart);
   action('모두 초기화',()=>{labSetup=labDefaults(L.weapon);labOpen()},'secondary');
 }
 function labStart(){
-  const w=makeWorld({kind:'normal',id:4,church:labSetup.arena,neighbors:[]});
+  if(!initRender())return;
+  const w=makeWorld({kind:'normal',id:labSetup.roomId,church:labSetup.arena,neighbors:[]});
   if(guestLab)Object.assign(r(),labHero());
   w.practiceDrill=true;w.lab=true;
   fade(()=>{scene(w,'training','normal',w.spawn,Math.PI,true);fieldTip.hidden=true;visible('toast',false)},true);
@@ -2858,12 +2871,14 @@ function updateHUD(){
   $('controls').classList.toggle('in-combat',sim.locked);
   const chargeHint=$('attackChargeHint');
   const canCharge=!h.chargeStrike||h.nextStrike===h.chargeStrike;
-  const chargeCopy=h.charging?(h.charge?'놓으면 모아치기':'모으는 중'):h.autoChaining?'연계 중 · '+h.nextStrike+'타':
+  const chargeCopy=h.chargeStrike===4?
+    (h.nextStrike===4?'4타 · 종과 모아치기':h.autoChaining?h.nextStrike+'타 · 연계 중':'길게 · 4타까지'):
+    h.charging?(h.charge?'놓으면 모아치기':'모으는 중'):h.autoChaining?'연계 중 · '+h.nextStrike+'타':
     canCharge?'길게 · 모아치기':'길게 · 자동 연계';
   chargeHint.hidden=openingVolley||place==='village'||!!bossShot||!h.nextStrike;
   if(chargeHint.textContent!==chargeCopy)chargeHint.textContent=chargeCopy;
   $('attack').classList.toggle('charge-ready',!chargeHint.hidden&&canCharge);
-  $('area').textContent=place==='village'?'순례자의 마을':practice?(trial?'시련 '+trial.floor+'/10 · '+Math.ceil(trial.remaining)+'초':world?.lab?churchNames[world.church]+' · '+labCallingNames[hero.weapon]+(hero.evolved?'  ✦':''):'수련장'):churchNames[r().church]+' · '+rooms[q?.kind];
+  $('area').textContent=place==='village'?'순례자의 마을':practice?(trial?'시련 '+trial.floor+'/10 · '+Math.ceil(trial.remaining)+'초':world?.lab?churchNames[world.church]+' · '+labCallingNames[hero.weapon]+(hero.evolved?'  ✦':''):'수련장'):churchNames[r().church]+' · '+(q?.kind==='normal'?world.court?.name||rooms.normal:rooms[q?.kind]);
   const mana=Math.floor(h.mana),maxMana=h.maxMana;
   $('manaLine').hidden=!artUnlocked(equipped,0)&&!artUnlocked(equipped,1)&&!h.mountUnlocked;
   $('manaText').textContent=mana+' / '+maxMana;
@@ -3160,6 +3175,10 @@ function redraw(dt){
   const width=game.clientWidth,height=game.clientHeight;
   const aspect=width/Math.max(1,height);
   const field=fieldFrame(hero,sim.locked&&!bossShot?actors:[],world.kind,aspect);
+  // Give the entrance procession and adjacent doors more space. Keep the
+  // action framing and close-range enemy cues intact once fighting starts.
+  if(world.kind==='entry')field.size*=1.32;
+  else if(world.roomPlan&&!sim.locked)field.size*=1.18;
   const speaker=bossShot>2.6&&world.enemySpawns[0];
   const framing=mode==='arrival'?1-arrivalTime/arrivalLength:0;
   field.x+=.70*framing;field.z-=1.30*framing;field.size*=1-.10*framing;
@@ -3193,7 +3212,7 @@ function redraw(dt){
   const scene={hero,drops:ctxObj,bursts:collectBursts,actors,locked:sim.locked,marks,focus:loot||action,effects,quality:fxQuality};
   stepWorldFx(world,fightTime,scene);
   stepFx(effects,fightTime,hero,actors,fxQuality);stepAfterimages(fightTime,hero,actors);
-  const coverActors=place==='village'?[hero]:scene.locked&&!bossShot&&world.court&&world.church==='ephesus'
+  const coverActors=place==='village'?[hero]:!bossShot&&world.court
     ?[hero,...actors.filter(a=>a!==hero&&a.hp>0&&dist(a,hero)<7).slice(0,3)]:[];
   gl.render({...cam,x:cam.x+j*Math.sin(shakeAngle+.38),z:cam.z+j*Math.cos(shakeAngle+.38),size:cam.size-kick*motion,pixelScale:renderScales[renderLevel],setting:place==='village'?1:world.wrath?3:2,outdoors:place==='village',region:world.church,corruption:place==='village'?0:world.corruption||0,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
     epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);drawScenery(g,world)},g=>{
@@ -3406,7 +3425,7 @@ function loop(ts){
 }
 $('titleMusic').onclick=toggleMusic;
 $('quickLab').onclick=()=>{
-  setAudio();requestLandscape(true);if(!initRender())return;
+  setAudio();requestLandscape(true);
   guestLab=true;s=newGame();ensureGear(s);
   labSetup=null;labOpen();
 };
@@ -3455,7 +3474,7 @@ function potion(){
 function largeMap(){
   if(mode!=='world'||!sim||transitionAction)return;
   const inVillage=place==='village',route=inVillage?villageBridgePath():null;
-  const location=[world.court?.name,archetypeNames[world.roomPlan?.name]].filter(Boolean).join(' · ');
+  const location=world.court?.name;
   panel(location||'지도',inVillage?'마을의 길':churchNames[world.lab?world.church:r().church]||'수련장','',returnWorld,'atlas',inVillage?null:'atlas');
   const map=document.createElement('canvas');map.width=420;map.height=225;
   map.className=inVillage?'atlas-chart village-atlas-chart':'atlas-chart';

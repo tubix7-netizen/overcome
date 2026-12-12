@@ -3,11 +3,11 @@ import {elements,augments} from './augments.js';
 
 const weaponRows=['sword','greatsword','bow','scales','wand'];
 const prompts={
-  'jordan-crossing':'대시 → 공격','thorn-wreath':'평타 두 번 → 3타 또는 고유기','fourth-bell':'3타 → 추가 공격',
-  'rift-return':'모아치기 → 대시','twin-anvils':'고유기 → 평타 또는 모아치기','watch-gate':'유틸기 → 평타 → 모아치기',
-  'bow-sunwheel':'평타 → 대시 또는 유틸기','bow-polaris':'모아치기 → 평타 두 번','bow-twin-moons':'평타 → 이동 → 평타',
-  'dawn-prism':'주문 → 평타','sky-clock':'평타 → 대시','living-whorl':'모아치기 → 주문',
-  'ranks-of-dawn':'소환 → 평타 세 번','flock-refuge':'소환 → 대시 → 공격','censer-relay':'소환 → 모아치기'
+  'jordan-crossing':'대시 → 공격','thorn-wreath':'평타 두 번 → 3타 또는 고유기','fourth-bell':'길게 누르면 4타에 최대 모아치기',
+  'rift-return':'모아치기 → 대시','twin-anvils':'공격 고유기 → 평타 또는 모아치기','watch-gate':'유틸기 → 평타 → 모아치기',
+  'bow-sunwheel':'평타 명중 → 대시 또는 유틸기','bow-polaris':'모아치기 → 평타 두 번','bow-twin-moons':'평타 → 2m 이동 → 평타 2회',
+  'dawn-prism':'주문 → 평타','sky-clock':'평타 명중 → 대시','living-whorl':'2단계 이상 모아치기 → 주문',
+  'ranks-of-dawn':'전투 소환수 → 평타 3회','flock-refuge':'소환 → 대시 → 공격','censer-relay':'소환 → 2단계 이상 모아치기'
 };
 export const commandFor=run=>prompts[currentSecret(run)?.id]||'';
 function node(tag,cls,text){
