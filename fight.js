@@ -186,7 +186,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   let dawnReprisalUntil=-1;
   let swordDodgeForm=null,swordWardEdge=null;
   let manaHitReady=0,comboReadyUntil=-1,runeReadyUntil=-1,flowUtilityUntil=-1;
-  let techniqueNote=null;
+  let techniqueNote=null,secretNote=null;
   // A follow-up spends one of the two taps offered by the opener. It never
   // resets the slot cooldown or triggers another cast's mana or relic effects.
   let bladeChain=null;
@@ -272,8 +272,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const spring=hero.weapon==='scales'&&calling?1+.2*calling:1;
     hero.mana=Math.min(maxMana(hero),hero.mana+Math.max(0,amount)*spring);
   }
-  function noteTechnique(text,seconds){
-    techniqueNote={text,until:time+seconds};
+  function noteTechnique(text,seconds,secret){
+    if(secret)secretNote={text,until:time+seconds,id:secret.id,color:secret.color};
+    else techniqueNote={text,until:time+seconds};
   }
   function rewardEvade(feedback=false){
     if(locked&&hero.weapon==='sword'&&!hero.mounted){
@@ -5527,6 +5528,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       deflectUntil=time+.12;evadeUntil=time+.21;
       guard=Math.max(guard,.245);hero.angle=dashAngle;cinderAt=0;hero.recoil=0;
       hero.vx=hero.vz=0;cue('dash',.79,hero,dashAngle);
+      kit.onDash(dashAngle);
       for(const e of enemies)if(!e.boss&&e.hp>0&&dist(e,hero)<1.12&&Math.abs(delta(facing(hero,e),dashAngle))<1.17)
         impulse(e,dashAngle,3.8);
       return true;
@@ -5592,12 +5594,15 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const discipline=loadout.discipline;
       const comboUntil=discipline?.id==='script'?runeReadyUntil:comboReadyUntil;
       const field=locked&&!hero.mounted?activeUtility('scales'):null;
-      let linkHint='';
+      let linkHint='',secretTint='';
       const wandField=hero.weapon==='wand'&&!hero.mounted?activeUtility('wand'):null;
       if(field?.variant==='receiver-field')linkHint=receiverHint(field);
       else if(locked&&hero.weapon==='wand'&&spiritEcho?.target.hp>0&&spiritEcho.replyUntil>time)
         linkHint='응답 인장 · 완드로 직접 적중 '+Math.ceil(spiritEcho.replyUntil-time)+'초';
       else if(locked&&armedLink?.until>time)linkHint=armedLink.link.name+' · '+armedLink.link.next+' '+Math.ceil(armedLink.until-time)+'초';
+      else if(locked&&!hero.mounted&&secretNote?.until>time&&hero.secret===secretNote.id){
+        linkHint=secretNote.text;secretTint=secretNote.color;
+      }
       else if(locked&&!hero.mounted&&techniqueNote?.until>time)linkHint=techniqueNote.text;
       else if(locked&&wandField?.variant==='gate-lantern'&&wandField.gateCharges)
         linkHint='기착 등불 · '+(wandField.refinement&&wandField.gateInside?'밖으로 대시':'밖에서 안으로 대시')+' · '+wandField.gateCharges+'회';
@@ -5614,7 +5619,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(bladeStep)linkHint=bladeStep.number===3&&nextStrike()===3?
         '고유기로 '+bladeStep.name+' · 공격 꾹 눌러 모아치기':bladeStep.name+' · 고유기 한 번 더';
       else if(!linkHint&&bladeStock)linkHint='검기 '+bladeStock+'/3 · 2단계 이상 모아치기로 발사';
-      return {bladeStep,bladeStock,linkHint,bossTell:tell?bossTell(tell):'',stage:boss?.stage||1,poise:Math.floor(boss?.poise||0),lamp:!!sanctuary,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,
+      return {bladeStep,bladeStock,linkHint,secretTint:bladeStep?'':secretTint,bossTell:tell?bossTell(tell):'',stage:boss?.stage||1,poise:Math.floor(boss?.poise||0),lamp:!!sanctuary,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,
       antipasJoined:!!antipas,companionName:antipas?.name||'',rescuedGroups:rescue?.rescuedGroups||0,rescueBlocked:rescue?.blocked||false,
       waves:waves.length,skillCooldowns:skillReady.map((ready,i)=>Math.max(0,ready-time,(hero.skillPose===i+1&&attackMotion?.resolve)?.12:0)),dashCharges,charge:chargeLevel(),
       nextStrike:heldStrike??nextStrike(),chargeStrike:chargeStrike(),charging:chargeStart!==null,autoChaining:!!autoChain,

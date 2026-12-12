@@ -2,6 +2,7 @@ import {techniqueRank} from './technique-training.js';
 import {selectedTechnique} from './techniques.js';
 import {artUnlocked,trainingRank} from './arts.js';
 import {createSpellcasting} from './spellcasting.js';
+import {createSecretEngine} from './secrets.js';
 import {createAugmentEngine} from './augment-kit.js';
 import {skillBalance} from './skill-balance.js';
 
@@ -1241,6 +1242,7 @@ export function createSkillKit(api){
     }});
   }
 
+  const secret=createSecretEngine({api,hero,enemies,allies,now,burst,visual,drop,spawn,burn,slow,nearest,addSpeed});
   const augment=createAugmentEngine({api,hero,enemies,allies,now,burst,visual,drop,spawn,buff,
     burn,lavaPool,launchWisp,addSpeed,startMotion});
 
@@ -1272,6 +1274,7 @@ export function createSkillKit(api){
   return {
     fx,
     primeFeather,
+    onDash:secret.onDash,
     bladeLink,
     get bladeStock(){return stock},
     canCast(slot,technique){
@@ -1284,6 +1287,7 @@ export function createSkillKit(api){
       if(hero.weapon==='scales'&&technique?.element){
         if(slot<2)augment.onCast(slot,amount,{x:hero.x,z:hero.z});
         castSpell(slot,technique,amount,rankOf(slot));
+        secret.onCast(slot,amount,{x:hero.x,z:hero.z},technique);
         if(trainingRank(hero,'surge'))buff.surgeUntil=now()+3;
         if(slot===1){augment.onArrive(amount,{x:hero.x,z:hero.z});onUtilityArrive?.()}
         return true;
@@ -1294,6 +1298,7 @@ export function createSkillKit(api){
       const r=rankOf(slot),from={x:hero.x,z:hero.z},motion=buff.motion;
       const scaled=amount*skillBalance(hero.weapon,slot,technique?.id||'origin');
       run(scaled,r,evolved);
+      secret.onCast(slot,amount,from,technique);
       masteryMark(slot,r,scaled);
       if(trainingRank(hero,'surge'))buff.surgeUntil=now()+3;
       augment.onCast(slot,amount,from);
@@ -1320,6 +1325,7 @@ export function createSkillKit(api){
       buff.speed=buff.speed.filter(s=>s.until>t);
       stepWard(dt);
       augment.step();
+      secret.step(dt);
       if(buff.parry&&t>buff.parry.until){drop(buff.parry.view);buff.parry=null}
       if(buff.parry)Object.assign(buff.parry.view,{x:hero.x,z:hero.z,angle:hero.angle});
       if(buff.shield){
@@ -1414,6 +1420,7 @@ export function createSkillKit(api){
         lastSweep=maneuver.blade.sweepId;
         bankEdge();
       }
+      secret.onHit(e,kind,maneuver,points);
       if(!hero.mounted)augment.onHit(e,kind,maneuver,points);
       if(kind==='weapon'&&maneuver?.blade?.imbueElement==='fire'&&buff.eden)burn(e,buff.eden.kitAmount*.12,3,1);
       if(buff.mark?.target===e&&buff.mark.r>=3&&(kind==='weapon'||kind==='skill'))api.recoverMana(2);
@@ -1500,6 +1507,7 @@ export function createSkillKit(api){
         quickCut(hero,angle,3.4,TAU,amount*.66,{tint:FIRE,id:'war-cry',slot:1});
         if(buff.cryRank>=3)bankEdge();
       }
+      secret.onStrike({angle,amount,level,foe});
       if(!hero.mounted)augment.onStrike({angle,amount,level,foe});
       if(!hero.mounted)for(const entity of entities)if(entity.mirror)entity.strike(level);
       if(hero.weapon==='bow'&&!level&&buff.eagleUntil>now()){

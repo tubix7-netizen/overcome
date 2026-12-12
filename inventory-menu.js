@@ -1,3 +1,5 @@
+import {currentSecret,secretChoices} from './secrets.js';
+import {secretDeck,commandFor,secretPicture,secretProgress} from './secret-menu.js';
 import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,setSummaries,upgradePreview} from './equipment.js';
 import {spellKeys,spellRoles,hasSpells,makeSpell,spellAt,spellLabel,spellGuide} from './spellbook.js';
 import {spoilEntries} from './spoils.js';
@@ -171,7 +173,7 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
     pick.append(relicIcon('potion-'+id),qty);potionSlot.append(pick);
     return {id,potion,pick,qty};
   });
-  bar.append(resource,potionSlot,button('kit-link','기술도감 ›',openSkills));
+  bar.append(resource,potionSlot,button('kit-link','기술도감 ›',()=>openSkills()));
   layout.append(worn,bag);
   shell.append(bar,layout);
 
@@ -280,6 +282,25 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
       bag.append(pager);
     }
     const next=inspect(state,items,selected,slotFilter,locked(),move);
+    if(!selected&&!slotFilter){
+      const stats=gearStats(state),rollup=node('div','kit-rollup');
+      next.firstChild.textContent='착용 효과';
+      const pct=value=>Math.round(value*100)+'%';
+      for(const [name,value] of [['공격력',stats.attackBonus],['최대 생명',stats.maxHpBonus],
+        ['피해 감소',pct(stats.defense)],['기술 피해',pct(stats.skillDamage)]]){
+        const cell=node('span','',name);
+        cell.append(node('b','','+'+value));rollup.append(cell);
+      }
+      next.firstChild.after(rollup);
+      const selectedSecret=currentSecret(run);
+      if(selectedSecret){
+        const link=button('kit-vision','',()=>openSkills(true));
+        link.append(secretPicture(run.weapon,secretChoices(run.weapon).indexOf(selectedSecret)),
+          node('strong','',secretProgress(run)),node('small','',commandFor(run)));
+        link.title='비전 도감 열기';
+        next.querySelector('.kit-empty').replaceWith(link);
+      }else next.querySelector('.kit-empty').textContent='장비를 누르면 옵션과 착용 전후의 차이를 확인할 수 있습니다.';
+    }
     if(details)details.replaceWith(next);else layout.append(next);
     details=next;
     if(focus)target?.focus({preventScroll:true});
@@ -884,6 +905,10 @@ export function showSkillReference(root,state,hero,cooldowns=[],options={}){
   ]:[['장착 기술',()=>techniquePicker(state,hero,cooldowns,selection,options,openBuild)],
     ['각성·수련',()=>{const actor=groundHero();return skillDetails(state,actor,combatLoadout(actor),artReference(run),gear,cooldowns)}],
     ['추천 빌드',()=>buildReference(run,gear,selection,openTechnique)],['추가 효과',()=>combatEffects(run,groundHero(),artReference(run),gear)]];
+  views.push(['비전',()=>secretDeck(run,{locked:options.secretLock,select:item=>{
+    if(options.onSecret?.(item))view(views.length-1);
+  }})]);
+  tabs.classList.add('codex-tabs');
   const picks=views.map(([label],index)=>button('build-tab',label,()=>view(index)));
   function view(index){
     for(const [i,pick] of picks.entries())pick.setAttribute('aria-pressed',String(i===index));
@@ -900,5 +925,5 @@ export function showSkillReference(root,state,hero,cooldowns=[],options={}){
   }
   tabs.append(...picks);page.append(tabs,content);
   root.replaceChildren(page);
-  view(0);
+  view(options.openSecrets?views.length-1:0);
 }

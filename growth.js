@@ -7,6 +7,7 @@ import {discoverableTechniques,equipTechnique,learnOpeningTechnique,legacyTechni
   selectedTechnique,techniqueChoices,techniqueOwned,techniquePair,unlockTechnique} from './techniques.js';
 import {migratedTechniqueTrainingPath} from './technique-training.js';
 import {learnTechniqueForm} from './technique-forms.js';
+import {missingElements} from './secrets.js';
 import {augmentOffers} from './augments.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 // Talent ranks are the backbone of repeat journeys, so each rank is felt.
@@ -266,6 +267,8 @@ export function resetSwordTraining(run){
     run.maxHp=Math.max(1,run.maxHp-health);
     run.hp=Math.min(run.maxHp,run.hp);
   }
+  delete run.secret;
+  delete run.awaitingSecret;
   delete run.fruitPower;
   delete run.techniqueFormLoadout;
   delete run.learnedTechniques;
@@ -361,7 +364,7 @@ export function graceOptions(state){
   }
   // 각성 cards are the heart of every draft: they reshape the four tools.
   const awakenings=boss?Math.max(0,3-choices.length):unlock?1:2;
-  for(const art of augmentOffers(run,random,awakenings))choices.push({id:'art-'+art.path,art});
+  for(const art of augmentOffers(run,random,awakenings,new Set(),missingElements(run)))choices.push({id:'art-'+art.path,art});
   if(choices.length<3){
     const discoveries=[0,1].filter(slot=>artUnlocked(run,slot)).flatMap(slot=>
       discoverableTechniques(run,slot).filter(technique=>!techniqueOwned(run,slot,technique.id))
@@ -430,7 +433,7 @@ export function chooseGrace(state,id){
     run.fruitPower[id]=(run.fruitPower[id]||0)+fruitMultipliers[g.quality];
   }
   run.cardNames??=[];const name=g.art?.name||g.name;if(!run.cardNames.includes(name))run.cardNames.push(name);
-  if(g.openingTechnique)delete run.firstRoomGracePending;
+  if(g.openingTechnique){delete run.firstRoomGracePending;if(!run.secret)run.awaitingSecret=true}
   else{
     if(run.trainingRefundPending>0)run.trainingRefundPending--;
     else if(run.bossGracePending>0)run.bossGracePending--;
@@ -446,7 +449,7 @@ export function chooseGrace(state,id){
 export function growthHero(state){
   const run=state.run;
   return {
-    artTraining:run.artTraining||{},
+    secret:run.secret,artTraining:run.artTraining||{},
     artUnlocks:run.artUnlocks,spells:run.spells,
     techniqueFormLoadout:run.techniqueFormLoadout,
     techniques:run.techniques,learnedTechniques:run.learnedTechniques,

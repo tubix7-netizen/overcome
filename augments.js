@@ -2,8 +2,8 @@
 // Every effect starts where the tool itself lands (the struck foe, the
 // swing's arc, the cast spot) and the elements leave marks that another tool
 // can cash in, so a build reads as one chain of actions.
-// Each tool (평타, 모아치기, 공격 고유기, 유틸기) holds one awakening at a
-// time, upgradeable to rank 3 or replaced by a later card. Two awakenings of
+// Each tool (평타, 모아치기, 공격 고유기, 유틸기) holds up to two awakenings,
+// each upgradeable to rank 3. Two on one tool fuse. Two awakenings of
 // the same element resonate across tools.
 export const augmentSlots={
   basic:{label:'평타',target:'basic'},
@@ -198,7 +198,7 @@ export function augmentCard(run,entry){
 
 // Weighted pick of awakening cards for a draft. Upgrades are favoured, a
 // second awakening that would fuse comes often, and full tools only upgrade.
-export function augmentOffers(run,random,count,exclude=new Set()){
+export function augmentOffers(run,random,count,exclude=new Set(),preferred=[]){
   const pool=[];
   for(const entry of augments){
     if(!slotReady(run,entry.slot)||exclude.has(entry.id)||!forCalling(run,entry))continue;
@@ -212,7 +212,10 @@ export function augmentOffers(run,random,count,exclude=new Set()){
   const picks=[],usedSlots=new Set();
   for(let n=0;n<count&&pool.length;n++){
     const fresh=pool.filter(item=>!usedSlots.has(item.entry.slot));
-    const deck=fresh.length?fresh:pool;
+    // Reserve one eligible pick for a branch the player is building toward.
+    // Never skip a locked slot or replace a filled slot to make a match.
+    const match=n===0&&preferred.length?fresh.filter(item=>preferred.includes(item.entry.element)):[];
+    const deck=match.length?match:fresh.length?fresh:pool;
     let roll=random()*deck.reduce((total,item)=>total+item.weight,0),chosen=deck[deck.length-1];
     for(const item of deck){roll-=item.weight;if(roll<=0){chosen=item;break}}
     pool.splice(pool.indexOf(chosen),1);

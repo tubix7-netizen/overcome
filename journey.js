@@ -1,4 +1,6 @@
 import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION, PROMISES, weaponLabels, churchBlessings } from './campaign.js';
+import {artUnlocked} from './arts.js';
+import {currentSecret} from './secrets.js';
 import { applyStartingGrowth, grantRoomGrowth, migrateSkillRework, promotionTalents, resetSwordTraining, rollOmen, skillReworkVersion } from './growth.js';
 import { grantPotion, roomPotion } from './potions.js';
 import {ensureGear,grantEventGear,refreshEngravings,restoreEngravings} from './equipment.js';
@@ -634,6 +636,7 @@ export function chooseClass(state, weapon) {
   state.talents+=promotionTalents(run);
   resetSwordTraining(run);
   run.weapon = weapon;
+  run.awaitingSecret=true;
   ensureGear(state);
   run.artUnlocks={first:true,second:true};
   normalizeTechniques(run);
@@ -754,6 +757,12 @@ function validMap(map,church) {
   return seen.size===cells.size;
 }
 
+function normalizeSecret(run){
+  const unlocked=artUnlocked(run,0);
+  if(!unlocked||!currentSecret(run))delete run.secret;
+  if(!unlocked||run.secret||run.awaitingSecret!==true)delete run.awaitingSecret;
+}
+
 export function normalizeState(raw) {
   if (!record(raw) || ![1,2].includes(raw.version) || !record(raw.run) || !Array.isArray(raw.promises)
      || !Array.isArray(raw.run.clearedChurches) || !validPhases.has(raw.run.phase)
@@ -794,6 +803,7 @@ export function normalizeState(raw) {
   }
   run.weapon=Object.hasOwn(weaponLabels,old.weapon)?old.weapon:'sword';
   migrateSkillRework(run,old);
+  normalizeSecret(run);
   normalizeTechniqueTraining(run);
   normalizeTechniques(run);
   normalizeTechniqueForms(run);
@@ -855,6 +865,7 @@ export function normalizeState(raw) {
     run.entryLoadout.secondLifeUsed=run.secondLifeUsed;
     setScriptureLoadout(state,undefined,run.entryLoadout);
     migrateSkillRework(run.entryLoadout);
+    normalizeSecret(run.entryLoadout);
     normalizeTechniqueTraining(run.entryLoadout);
     normalizeTechniques(run.entryLoadout);
     normalizeTechniqueForms(run.entryLoadout);

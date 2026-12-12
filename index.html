@@ -9,18 +9,23 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="icon" href="./icons/icon-192.png">
-<link rel="stylesheet" href="style.css?v=twilight3">
-<link rel="stylesheet" href="pilgrimage-economy.css?v=twilight3">
-<link rel="stylesheet" href="journey-panels.css?v=twilight3">
-<link rel="stylesheet" href="dialogue-stage.css?v=twilight3">
-<link rel="stylesheet" href="village-services.css?v=twilight3">
-<link rel="stylesheet" href="twilight.css?v=twilight3">
-<link rel="stylesheet" href="codex-theme.css?v=twilight3">
-<link rel="stylesheet" href="slot-theme.css?v=twilight3">
-<link rel="stylesheet" href="battle-hud.css?v=twilight3">
+<link rel="stylesheet" href="style.css?v=vision1">
+<link rel="stylesheet" href="pilgrimage-economy.css?v=vision1">
+<link rel="stylesheet" href="journey-panels.css?v=vision1">
+<link rel="stylesheet" href="dialogue-stage.css?v=vision1">
+<link rel="stylesheet" href="village-services.css?v=vision1">
+<link rel="stylesheet" href="twilight.css?v=vision1">
+<link rel="stylesheet" href="codex-theme.css?v=vision1">
+<link rel="stylesheet" href="slot-theme.css?v=vision1">
+<link rel="stylesheet" href="battle-hud.css?v=vision1">
+<link rel="stylesheet" href="imperial.css?v=vision1">
+<link rel="stylesheet" href="atlas.css?v=vision1">
+<link rel="stylesheet" href="grace-theme.css?v=vision1">
 </head>
 <body>
 <svg class="definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="ico-duel" viewBox="0 0 24 24"><path d="M3 3l4 1 11 12-2 2L4 7ZM14 20l6-6m-3 3 4 4M10 13l-4 3 2 2 4-4m1-5 4-5 4-1-1 4-5 5M4 14l6 6m-3-3-4 4"/></symbol>
+  <symbol id="ico-music" viewBox="0 0 24 24"><path d="M9 18V6l11-3v12M9 10l11-3"/><ellipse cx="5.8" cy="18" rx="3.2" ry="2.7"/><ellipse cx="16.8" cy="15" rx="3.2" ry="2.7"/></symbol>
   <symbol id="ico-sword" viewBox="0 0 24 24"><path d="m4 20 4-4m-2-3 5 5m-2-5L18 4l3-1-1 4-9 9m-8 4 1 1"/></symbol>
   <symbol id="ico-book" viewBox="0 0 24 24"><path d="M12 6c-2-2-6-3-10-2v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-4-1-8 0-10 2Zm0 0v15"/></symbol>
   <symbol id="ico-slots" viewBox="0 0 24 24"><path d="M5 4h14v17l-7-4-7 4Zm3 4h8m-8 3h6"/></symbol>
@@ -137,13 +142,13 @@
       <button id="continueGame" class="play primary" hidden><span>이어하기</span></button>
       <button id="newGame" class="play primary"><span>새로 하기</span></button>
       <div class="title-tools">
-        <button id="quickLab"><svg class="icon" aria-hidden="true"><use href="#ico-sword"/></svg>전투 실험실</button>
-        <i aria-hidden="true"></i>
+        <button id="quickLab"><svg class="icon" aria-hidden="true"><use href="#ico-duel"/></svg>전투 실험실</button>
         <button id="guide"><svg class="icon" aria-hidden="true"><use href="#ico-book"/></svg>게임 방법</button>
       </div>
     </nav>
   </div>
   <div class="title-options">
+    <button id="titleMusic" class="screen-action" aria-label="배경음" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#ico-music"/><path class="muted" d="M2 2l20 20"/></svg></button>
     <button id="settings" class="screen-action" aria-label="설정" title="설정"><svg class="icon" aria-hidden="true"><use href="#ico-settings"/></svg></button>
     <button id="fullscreen" class="screen-action" aria-label="전체 화면" title="전체 화면"><svg class="icon" aria-hidden="true"><use href="#ico-full"/></svg></button>
   </div>
@@ -197,128 +202,133 @@ document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='En
 <script id="wao-deployment" type="importmap">
 {
   "imports": {
-    "./afterimage.js": "./afterimage.js?v=twilight3",
-    "./antipas-geometry.js": "./antipas-geometry.js?v=twilight3",
-    "./antipas-record.js": "./antipas-record.js?v=twilight3",
-    "./arts.js": "./arts.js?v=twilight3",
-    "./bazaar-art.js": "./bazaar-art.js?v=twilight3",
-    "./blade-model.js": "./blade-model.js?v=twilight3",
-    "./biblical-loot.js": "./biblical-loot.js?v=twilight3",
-    "./boss-courts.js": "./boss-courts.js?v=twilight3",
-    "./boss-moves.js": "./boss-moves.js?v=twilight3",
-    "./build-guide.js": "./build-guide.js?v=twilight3",
-    "./technique-forms.js": "./technique-forms.js?v=twilight3",
-    "./technique-training.js": "./technique-training.js?v=twilight3",
-    "./techniques.js": "./techniques.js?v=twilight3",
-    "./travel.js": "./travel.js?v=twilight3",
-    "./campaign.js": "./campaign.js?v=twilight3",
-    "./campaign.js?v=krv1961": "./campaign.js?v=twilight3",
-    "./chest-keys.js": "./chest-keys.js?v=twilight3",
-    "./church-environment.js": "./church-environment.js?v=twilight3",
-    "./church-geometry.js": "./church-geometry.js?v=twilight3",
-    "./collection.js": "./collection.js?v=twilight3",
-    "./combat-builds.js": "./combat-builds.js?v=twilight3",
-    "./dialogue-stage.js": "./dialogue-stage.js?v=twilight3",
-    "./direction.js": "./direction.js?v=twilight3",
-    "./entry-courts.js": "./entry-courts.js?v=twilight3",
-    "./effects.js": "./effects.js?v=twilight3",
-    "./encounters.js": "./encounters.js?v=twilight3",
-    "./enemy-lifecycle.js": "./enemy-lifecycle.js?v=twilight3",
-    "./equipment.js": "./equipment.js?v=twilight3",
-    "./field-enemies.js": "./field-enemies.js?v=twilight3",
-    "./fight.js": "./fight.js?v=twilight3",
-    "./first-guide.js": "./first-guide.js?v=twilight3",
-    "./fx-shape.js": "./fx-shape.js?v=twilight3",
-    "./gear-appearance.js": "./gear-appearance.js?v=twilight3",
-    "./gear-catalog.js": "./gear-catalog.js?v=twilight3",
-    "./gear-builds.js": "./gear-builds.js?v=twilight3",
-    "./growth.js": "./growth.js?v=twilight3",
-    "./hidden-missions.js": "./hidden-missions.js?v=twilight3",
-    "./hunt.js": "./hunt.js?v=twilight3",
-    "./inventory-menu.js": "./inventory-menu.js?v=twilight3",
-    "./hit-vfx.js": "./hit-vfx.js?v=twilight3",
-    "./icon-art.js": "./icon-art.js?v=twilight3",
-    "./icon-matte.js": "./icon-matte.js?v=twilight3",
-    "./item-art.js": "./item-art.js?v=twilight3",
-    "./item-lore.js": "./item-lore.js?v=twilight3",
-    "./journey-panels.js": "./journey-panels.js?v=twilight3",
-    "./journey.js": "./journey.js?v=twilight3",
-    "./landscape.js": "./landscape.js?v=twilight3",
-    "./loot.js": "./loot.js?v=twilight3",
-    "./major-graces.js": "./major-graces.js?v=twilight3",
-    "./models.js": "./models.js?v=twilight3",
-    "./particles.js": "./particles.js?v=twilight3",
-    "./pergamum-trial.js": "./pergamum-trial.js?v=twilight3",
-    "./pilgrimage-economy.js": "./pilgrimage-economy.js?v=twilight3",
-    "./pilgrimage-market.js": "./pilgrimage-market.js?v=twilight3",
-    "./portrait-gear-art.js": "./portrait-gear-art.js?v=twilight3",
-    "./portrait-image-cache.js": "./portrait-image-cache.js?v=twilight3",
-    "./portrait.js": "./portrait.js?v=twilight3",
-    "./potions.js": "./potions.js?v=twilight3",
-    "./prophecy.js": "./prophecy.js?v=twilight3",
-    "./renderer.js": "./renderer.js?v=twilight3",
-    "./reward-icons.js": "./reward-icons.js?v=twilight3",
-    "./scenery.js": "./scenery.js?v=twilight3",
-    "./scripture-milestones.js": "./scripture-milestones.js?v=twilight3",
-    "./starter-utility.js": "./starter-utility.js?v=twilight3",
-    "./scripture-selection.js": "./scripture-selection.js?v=twilight3",
-    "./scripture.js": "./scripture.js?v=twilight3",
-    "./sculpt.js": "./sculpt.js?v=twilight3",
-    "./sealed-chest.js": "./sealed-chest.js?v=twilight3",
-    "./service-route.js": "./service-route.js?v=twilight3",
-    "./skill-vfx.js": "./skill-vfx.js?v=twilight3",
-    "./skill-fx.js": "./skill-fx.js?v=twilight3",
-    "./skill-balance.js": "./skill-balance.js?v=twilight3",
-    "./skill-kit.js": "./skill-kit.js?v=twilight3",
-    "./augments.js": "./augments.js?v=twilight3",
-    "./augment-kit.js": "./augment-kit.js?v=twilight3",
-    "./special-room-layout.js": "./special-room-layout.js?v=twilight3",
-    "./room-archetypes.js": "./room-archetypes.js?v=twilight3",
-    "./sound.js": "./sound.js?v=twilight3",
-    "./spoils.js": "./spoils.js?v=twilight3",
-    "./summons.js": "./summons.js?v=twilight3",
-    "./telegraph.js": "./telegraph.js?v=twilight3",
-    "./treasures.js": "./treasures.js?v=twilight3",
-    "./unique-gear.js": "./unique-gear.js?v=twilight3",
-    "./utility-mechanics.js": "./utility-mechanics.js?v=twilight3",
-    "./utility-vfx.js": "./utility-vfx.js?v=twilight3",
-    "./vfx-atlas.js": "./vfx-atlas.js?v=twilight3",
-    "./village-care.js": "./village-care.js?v=twilight3",
-    "./village-prep.js": "./village-prep.js?v=twilight3",
-    "./village-services.js": "./village-services.js?v=twilight3",
-    "./world-vfx.js": "./world-vfx.js?v=twilight3",
-    "./visual-meshes.js": "./visual-meshes.js?v=twilight3",
-    "./vision-art.js": "./vision-art.js?v=twilight3",
-    "./wao-character-cast.js": "./wao-character-cast.js?v=twilight3",
-    "./wao-character-codec.js": "./wao-character-codec.js?v=twilight3",
-    "./wao-character-meshes.js": "./wao-character-meshes.js?v=twilight3",
-    "./wao-character-paint-1.js": "./wao-character-paint-1.js?v=twilight3",
-    "./wao-character-paint-2.js": "./wao-character-paint-2.js?v=twilight3",
-    "./wao-character-paint-3.js": "./wao-character-paint-3.js?v=twilight3",
-    "./wao-character-runtime.js": "./wao-character-runtime.js?v=twilight3",
-    "./waterworks.js": "./waterworks.js?v=twilight3",
-    "./world.js": "./world.js?v=twilight3",
-    "./ground-cues.js": "./ground-cues.js?v=twilight3",
-    "./reactions.js": "./reactions.js?v=twilight3",
-    "./cinema.js": "./cinema.js?v=twilight3",
-    "./ending.js": "./ending.js?v=twilight3",
-    "./cinema.js?v=living-courts1": "./cinema.js?v=twilight3",
-    "./ending.js?v=krv1961": "./ending.js?v=twilight3",
-    "./blessing-art.js": "./blessing-art.js?v=twilight3",
-    "./church-powers.js": "./church-powers.js?v=twilight3",
-    "./earth-model.js": "./earth-model.js?v=twilight3",
-    "./field-camera.js": "./field-camera.js?v=twilight3",
-    "./legacy.js": "./legacy.js?v=twilight3",
-    "./mid-bosses.js": "./mid-bosses.js?v=twilight3",
-    "./physics.js": "./physics.js?v=twilight3",
-    "./spell-model.js": "./spell-model.js?v=twilight3",
-    "./spellbook.js": "./spellbook.js?v=twilight3",
-    "./spellcasting.js": "./spellcasting.js?v=twilight3",
-    "./sprite-batch.js": "./sprite-batch.js?v=twilight3",
-    "./third-bell.js": "./third-bell.js?v=twilight3",
-    "./title-scene.js": "./title-scene.js?v=twilight3"
+    "./afterimage.js": "./afterimage.js?v=vision1",
+    "./antipas-geometry.js": "./antipas-geometry.js?v=vision1",
+    "./antipas-record.js": "./antipas-record.js?v=vision1",
+    "./arts.js": "./arts.js?v=vision1",
+    "./bazaar-art.js": "./bazaar-art.js?v=vision1",
+    "./blade-model.js": "./blade-model.js?v=vision1",
+    "./biblical-loot.js": "./biblical-loot.js?v=vision1",
+    "./boss-courts.js": "./boss-courts.js?v=vision1",
+    "./boss-moves.js": "./boss-moves.js?v=vision1",
+    "./build-guide.js": "./build-guide.js?v=vision1",
+    "./technique-forms.js": "./technique-forms.js?v=vision1",
+    "./technique-training.js": "./technique-training.js?v=vision1",
+    "./techniques.js": "./techniques.js?v=vision1",
+    "./travel.js": "./travel.js?v=vision1",
+    "./campaign.js": "./campaign.js?v=vision1",
+    "./campaign.js?v=krv1961": "./campaign.js?v=vision1",
+    "./chest-keys.js": "./chest-keys.js?v=vision1",
+    "./church-environment.js": "./church-environment.js?v=vision1",
+    "./church-geometry.js": "./church-geometry.js?v=vision1",
+    "./collection.js": "./collection.js?v=vision1",
+    "./combat-builds.js": "./combat-builds.js?v=vision1",
+    "./dialogue-stage.js": "./dialogue-stage.js?v=vision1",
+    "./direction.js": "./direction.js?v=vision1",
+    "./entry-courts.js": "./entry-courts.js?v=vision1",
+    "./effects.js": "./effects.js?v=vision1",
+    "./encounters.js": "./encounters.js?v=vision1",
+    "./enemy-lifecycle.js": "./enemy-lifecycle.js?v=vision1",
+    "./equipment.js": "./equipment.js?v=vision1",
+    "./field-enemies.js": "./field-enemies.js?v=vision1",
+    "./fight.js": "./fight.js?v=vision1",
+    "./first-guide.js": "./first-guide.js?v=vision1",
+    "./fx-shape.js": "./fx-shape.js?v=vision1",
+    "./gear-appearance.js": "./gear-appearance.js?v=vision1",
+    "./gear-catalog.js": "./gear-catalog.js?v=vision1",
+    "./gear-builds.js": "./gear-builds.js?v=vision1",
+    "./growth.js": "./growth.js?v=vision1",
+    "./hidden-missions.js": "./hidden-missions.js?v=vision1",
+    "./hunt.js": "./hunt.js?v=vision1",
+    "./inventory-menu.js": "./inventory-menu.js?v=vision1",
+    "./hit-vfx.js": "./hit-vfx.js?v=vision1",
+    "./icon-art.js": "./icon-art.js?v=vision1",
+    "./icon-matte.js": "./icon-matte.js?v=vision1",
+    "./item-art.js": "./item-art.js?v=vision1",
+    "./item-lore.js": "./item-lore.js?v=vision1",
+    "./journey-panels.js": "./journey-panels.js?v=vision1",
+    "./journey.js": "./journey.js?v=vision1",
+    "./landscape.js": "./landscape.js?v=vision1",
+    "./loot.js": "./loot.js?v=vision1",
+    "./major-graces.js": "./major-graces.js?v=vision1",
+    "./models.js": "./models.js?v=vision1",
+    "./particles.js": "./particles.js?v=vision1",
+    "./pergamum-trial.js": "./pergamum-trial.js?v=vision1",
+    "./pilgrimage-economy.js": "./pilgrimage-economy.js?v=vision1",
+    "./pilgrimage-market.js": "./pilgrimage-market.js?v=vision1",
+    "./portrait-gear-art.js": "./portrait-gear-art.js?v=vision1",
+    "./portrait-image-cache.js": "./portrait-image-cache.js?v=vision1",
+    "./portrait.js": "./portrait.js?v=vision1",
+    "./potions.js": "./potions.js?v=vision1",
+    "./prophecy.js": "./prophecy.js?v=vision1",
+    "./renderer.js": "./renderer.js?v=vision1",
+    "./reward-icons.js": "./reward-icons.js?v=vision1",
+    "./scenery.js": "./scenery.js?v=vision1",
+    "./scripture-milestones.js": "./scripture-milestones.js?v=vision1",
+    "./starter-utility.js": "./starter-utility.js?v=vision1",
+    "./scripture-selection.js": "./scripture-selection.js?v=vision1",
+    "./scripture.js": "./scripture.js?v=vision1",
+    "./sculpt.js": "./sculpt.js?v=vision1",
+    "./sealed-chest.js": "./sealed-chest.js?v=vision1",
+    "./service-route.js": "./service-route.js?v=vision1",
+    "./skill-vfx.js": "./skill-vfx.js?v=vision1",
+    "./skill-fx.js": "./skill-fx.js?v=vision1",
+    "./skill-balance.js": "./skill-balance.js?v=vision1",
+    "./skill-kit.js": "./skill-kit.js?v=vision1",
+    "./augments.js": "./augments.js?v=vision1",
+    "./augment-kit.js": "./augment-kit.js?v=vision1",
+    "./special-room-layout.js": "./special-room-layout.js?v=vision1",
+    "./room-archetypes.js": "./room-archetypes.js?v=vision1",
+    "./sound.js": "./sound.js?v=vision1",
+    "./spoils.js": "./spoils.js?v=vision1",
+    "./summons.js": "./summons.js?v=vision1",
+    "./telegraph.js": "./telegraph.js?v=vision1",
+    "./treasures.js": "./treasures.js?v=vision1",
+    "./unique-gear.js": "./unique-gear.js?v=vision1",
+    "./utility-mechanics.js": "./utility-mechanics.js?v=vision1",
+    "./utility-vfx.js": "./utility-vfx.js?v=vision1",
+    "./vfx-atlas.js": "./vfx-atlas.js?v=vision1",
+    "./village-care.js": "./village-care.js?v=vision1",
+    "./village-prep.js": "./village-prep.js?v=vision1",
+    "./village-services.js": "./village-services.js?v=vision1",
+    "./world-vfx.js": "./world-vfx.js?v=vision1",
+    "./visual-meshes.js": "./visual-meshes.js?v=vision1",
+    "./vision-art.js": "./vision-art.js?v=vision1",
+    "./wao-character-cast.js": "./wao-character-cast.js?v=vision1",
+    "./wao-character-codec.js": "./wao-character-codec.js?v=vision1",
+    "./wao-character-meshes.js": "./wao-character-meshes.js?v=vision1",
+    "./wao-character-paint-1.js": "./wao-character-paint-1.js?v=vision1",
+    "./wao-character-paint-2.js": "./wao-character-paint-2.js?v=vision1",
+    "./wao-character-paint-3.js": "./wao-character-paint-3.js?v=vision1",
+    "./wao-character-runtime.js": "./wao-character-runtime.js?v=vision1",
+    "./waterworks.js": "./waterworks.js?v=vision1",
+    "./world.js": "./world.js?v=vision1",
+    "./ground-cues.js": "./ground-cues.js?v=vision1",
+    "./reactions.js": "./reactions.js?v=vision1",
+    "./cinema.js": "./cinema.js?v=vision1",
+    "./ending.js": "./ending.js?v=vision1",
+    "./cinema.js?v=living-courts1": "./cinema.js?v=vision1",
+    "./ending.js?v=krv1961": "./ending.js?v=vision1",
+    "./blessing-art.js": "./blessing-art.js?v=vision1",
+    "./church-powers.js": "./church-powers.js?v=vision1",
+    "./earth-model.js": "./earth-model.js?v=vision1",
+    "./field-camera.js": "./field-camera.js?v=vision1",
+    "./legacy.js": "./legacy.js?v=vision1",
+    "./mid-bosses.js": "./mid-bosses.js?v=vision1",
+    "./physics.js": "./physics.js?v=vision1",
+    "./spell-model.js": "./spell-model.js?v=vision1",
+    "./spellbook.js": "./spellbook.js?v=vision1",
+    "./spellcasting.js": "./spellcasting.js?v=vision1",
+    "./sprite-batch.js": "./sprite-batch.js?v=vision1",
+    "./third-bell.js": "./third-bell.js?v=vision1",
+    "./title-scene.js": "./title-scene.js?v=vision1",
+    "./arcane-secrets.js": "./arcane-secrets.js?v=vision1",
+    "./blade-secrets.js": "./blade-secrets.js?v=vision1",
+    "./bow-secrets.js": "./bow-secrets.js?v=vision1",
+    "./secret-menu.js": "./secret-menu.js?v=vision1",
+    "./secrets.js": "./secrets.js?v=vision1"
   }
 }
 </script>
-<script type="module" src="./app.js?v=twilight3"></script>
+<script type="module" src="./app.js?v=vision1"></script>
 </body></html>

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-240 -240 480 480" fill="none" stroke="#d1b886" stroke-width=".8">
+ <defs>
+  <path id="ray" d="M0-180V-200M0-203l2-3-2-6-2 6zM0-218V-226"/>
+  <g id="quarter">
+   <use href="#ray"/><use href="#ray" transform="rotate(15)"/><use href="#ray" transform="rotate(30)"/>
+   <use href="#ray" transform="rotate(45)"/><use href="#ray" transform="rotate(60)"/><use href="#ray" transform="rotate(75)"/>
+   <path d="M0-232 6-192 0-134-6-192zM0-134l-13 95 13-12 13 12Z"/>
+   <path d="M0-182A182 182 0 0 1 182 0L0-182M-34-160L0-170 34-160"/>
+   <path d="M0-150Q46-48 150 0A150 150 0 0 1 0-150"/>
+  </g>
+  <path id="star" d="m0-7 1 6 4 1-4 1-1 6-1-6-4-1 4-1Z" fill="#d1b886"/>
+ </defs>
+ <circle r="194"/><circle r="189"/><circle r="208" stroke-dasharray="1 5.8" stroke-width="5"/>
+ <circle r="170"/><circle r="163" stroke-dasharray="3 3"/><circle r="120"/><circle r="64"/><circle r="43"/>
+ <use href="#quarter"/><use href="#quarter" transform="rotate(90)"/><use href="#quarter" transform="rotate(180)"/><use href="#quarter" transform="rotate(270)"/>
+ <rect x="-106" y="-106" width="212" height="212" transform="rotate(45)"/>
+ <path d="M-189 0H189M0-189V189M-106-106L106 106M106-106-106 106"/>
+ <use href="#star" transform="scale(4)"/><use href="#star" x="-106" y="-106"/><use href="#star" x="-106" y="106"/>
+ <use href="#star" x="106" y="106"/><use href="#star" x="106" y="-106"/>
+</svg>

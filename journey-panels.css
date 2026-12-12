@@ -109,7 +109,7 @@
 .calling-illustration{z-index:-1;overflow:hidden;border-radius:inherit}
 .calling-illustration::before{
   content:"";bottom:auto;aspect-ratio:2/3;
-  background-image:url("art/callings.jpg");background-position:var(--crop-x) var(--crop-y);background-size:200% 200%;
+  background-image:url("art/callings.webp");background-position:var(--crop-x) var(--crop-y);background-size:200% 200%;
 }
 .calling-illustration::after{content:"";background:linear-gradient(0deg,#111522 0%,#121926e6 27%,#1118212b 65%,transparent)}
 .calling-card[aria-pressed="true"]{
