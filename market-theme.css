@@ -1,0 +1,247 @@
+/* Market, village and roadside services. Use the game's own viewport,
+   including phones on which the page is rotated to landscape. */
+#panel {
+  --trade-gold:var(--way-gold,#f3d39b);
+  --trade-mint:var(--way-mint,#9ff5df);
+  --trade-metal:var(--way-metal,linear-gradient(112deg,#bd884a,#ffe6ae 46%,#c8904c));
+  --trade-rim:#dba96966;
+  --trade-tile:linear-gradient(157deg,#243451,#141f37 70%,#111b2e);
+  --trade-desk:radial-gradient(ellipse at 10% -10%,#3d566d59,transparent 70%),#0b1426;
+  --trade-on:linear-gradient(126deg,#225053,#17383f 50%,#122338);
+  --trade-edge:inset 0 1px #fff3cd1f,inset 0 -2px #050c1b6e,0 2px 5px #0408135e;
+  --trade-lit:inset 0 0 0 2px #091b29,inset 0 0 16px #7bffe325,0 0 8px #72e8d71c;
+}
+#panelBody :is(.bazaar,.workshop,.village-service,.upgrade-altar,.camp,.waterworks,
+    .scripture-selection,.chest-layout,.hunt-board) {
+  color:#e4e7f0;font-variant-numeric:tabular-nums;
+  scrollbar-color:#708797 #091225;scrollbar-width:thin;
+}
+#panelBody :is(.bazaar-pane,.bazaar-detail,.workshop-rack,.workshop-anvil,.village-service-side,
+    .altar-details,.camp-crossing,.camp-work,.chest-contents,.scripture-selection-preview) {
+  border-color:var(--trade-rim);border-radius:6px;background:var(--trade-desk);
+  box-shadow:inset 0 0 0 2px #070e1e99,inset 0 1px 14px #03071375;
+}
+#panelBody :is(.bazaar-soft,.bazaar-row,.workshop-imprint,.workshop-techniques button,.workshop-affix button,
+    .village-service-option,.altar-stone,.camp-undo,.waterworks-option,.scripture-selection-card,
+    .scripture-selection-preview-mode,.hunt-choice,.chest-reward-entry,.chest-pages button) {
+  border-radius:4px;border-color:#8197b361;color:#edf1f7;background:var(--trade-tile);
+  box-shadow:var(--trade-edge);
+}
+#panelBody :is(.bazaar-commit,.hunt-pay,.altar-confirm,.scripture-selection-enter),
+#panel[data-tone=sealed-chest] #panelActions button[data-chest-payment]:enabled:not(.secondary) {
+  color:#281c16;text-shadow:0 1px #ffe6b985;border:1px solid #ffe6aa;
+  border-radius:4px;background:var(--trade-metal);
+  box-shadow:inset 0 0 0 2px #70492a,inset 0 0 0 3px #fff1bd8f,0 3px 9px #01061687;
+  font-weight:800;
+}
+
+/* Sales counter. Retain rarity colors on both the stock and the gear. */
+#panelBody :is(.bazaar-totals,.workshop-resources) {
+  border:1px solid var(--trade-rim);border-radius:5px;
+  background:linear-gradient(105deg,#543e3266,transparent 34%),linear-gradient(#1e2b40,#101b30);
+  box-shadow:inset 0 1px #ffecd524,0 2px 7px #05061366;
+}
+#panelBody .bazaar-illustration {filter:drop-shadow(0 2px 3px #03071499)}
+#panelBody .bazaar-totals .bazaar-illustration {mask-image:linear-gradient(90deg,#000 72%,transparent)}
+#panelBody .bazaar-purse {background:#091122db;border-color:#e1b36e66;color:var(--trade-gold)}
+#panelBody .bazaar-purse strong {color:inherit}
+#panelBody .bazaar-hunt {color:var(--trade-mint);border-color:#7abfaa88}
+#panelBody .bazaar-row {
+  background:linear-gradient(110deg,color-mix(in srgb,var(--wares-tone) 9%,transparent),transparent 56%),var(--trade-tile);
+  border-left:2px solid var(--wares-tone);
+}
+#panelBody .bazaar-row-art {
+  background:radial-gradient(circle,color-mix(in srgb,var(--wares-tone) 18%,#121e32),#0b1021 78%);
+  border-color:color-mix(in srgb,var(--wares-tone) 30%,transparent);
+}
+#panelBody .bazaar-row-name {color:#fff4de}
+#panelBody .bazaar-row[data-sold] {filter:saturate(.4);opacity:.66}
+#panelBody .bazaar-detail-title {border-color:var(--trade-rim)}
+#panelBody :is(.bazaar-detail-mark,.chest-reward-icon,.village-option-icon) {
+  background:radial-gradient(ellipse,#f6d79b29,transparent 74%),#091428;
+  border:1px solid #d8af6d4d;border-radius:4px;
+}
+#panelBody :is(.bazaar-item-identity,.workshop-piece,.altar-details) h3 {
+  font-family:var(--serif);color:#ffe4ab;line-height:1.3;
+}
+#panelBody :is(.bazaar-tag,.bazaar-count,.bazaar-deltas li>span,.chest-reward-copy small,
+    .workshop-piece small,.workshop-imprint small,.workshop-imprint-hint,.village-service-stats dt,
+    .village-option-copy small,.scripture-selection-effect,.scripture-selection-preview-heading small) {color:#c3d0e4}
+#panelBody .bazaar-comparison summary {color:var(--trade-gold);padding-block:3px}
+#panelBody .bazaar-comparison[open]>summary {background:#0c182b}
+#panelBody .bazaar-deltas .gain {color:var(--trade-mint)}
+#panelBody .bazaar-deltas .loss {color:#ffada0}
+#panelBody .bazaar-result {padding:8px;margin-block:auto;border-left:2px solid #83ead4;background:#59d1c710}
+#panelBody .bazaar-receipt {margin:0;color:#cefff4;line-height:1.35}
+
+/* Forging and imprinting. Keep irreversible salvage visually distinct. */
+#panelBody .workshop-resources {padding:4px 6px}
+#panelBody .workshop-dust {color:#dfbdff;border-color:#bf9de266}
+#panelBody .workshop-tabs button {min-height:31px;padding-inline:10px}
+#panelBody .workshop-bench {gap:clamp(6px,1.5cqw,14px)}
+#panelBody :is(.workshop-rack-item,.workshop-slot) {
+  background:radial-gradient(ellipse at 50% 26%,color-mix(in srgb,var(--grade) 18%,#122038),#0a1224 81%);
+  border-color:color-mix(in srgb,var(--grade) 55%,#0a1224);
+}
+#panelBody .workshop-rack-item small {background:#0d3542;color:#cbffef;padding:1px 3px;border-radius:3px}
+#panelBody :is(.workshop-rack-item,.workshop-slot,.bazaar-row)[data-greater] {
+  box-shadow:inset 0 0 0 1px #ffcf7e,inset 0 0 15px #e9b35751;
+}
+#panelBody :is(.workshop-actions button,.workshop-techniques button,.workshop-affix,.workshop-affix button,
+    .workshop-imprint small,.workshop-imprint-hint,.workshop-piece small,.workshop-actions small,.workshop-techniques small) {
+  font-size:clamp(11px,2.7cqh,14px);line-height:1.32;
+}
+#panelBody .workshop-piece small+small {margin-inline-start:.6em}
+#panelBody .workshop-techniques button {padding:clamp(8px,3cqh,21px);gap:5px}
+#panelBody .workshop-techniques button strong {font-size:clamp(13px,3.3cqh,17px)}
+#panelBody :is(.workshop-techniques,.workshop-actions) small {color:#ccd8e6}
+#panelBody .workshop-actions button {border-radius:4px;min-height:36px;box-shadow:var(--trade-edge)}
+#panelBody .workshop-actions button:only-child {grid-column:1/-1}
+#panelBody .workshop-upgrade {background:var(--trade-on);border-color:#71d8bc8c}
+#panelBody .workshop-upgrade strong {color:#bcffea}
+#panelBody .workshop-salvage {color:#ffe0cb;background:linear-gradient(125deg,#713745,#3f2334);border-color:#e98d8280}
+#panelBody .workshop-affix {background:#142339;color:#e5e8f3;padding:3px 5px}
+#panelBody .workshop-affix[data-greater] {color:#ffda8e}
+#panelBody .workshop-affix button {min-height:28px;color:var(--trade-gold);border-color:var(--trade-rim)}
+#panelBody .workshop-imprint-current {color:var(--trade-gold);background:#e8b36f12}
+#panelBody .workshop-imprint[aria-current] {opacity:1}
+#panelBody .workshop-empty {color:#cfd8e8;line-height:1.5}
+
+/* Temple altar and village. The seals sit in an engraved brass ring. */
+#panelBody .altar-stone {
+  min-height:clamp(43px,13.4cqh,91px);aspect-ratio:auto;border-radius:12px 12px 4px 4px;
+  color:var(--trade-gold);font-size:clamp(11px,2.7cqh,15px);padding:5px 2px;
+}
+#panelBody .altar-stone .reward-icon {filter:drop-shadow(0 2px 3px #030516)}
+#panelBody .altar-ranks {gap:4px}
+#panelBody .altar-ranks i {background:#0c1427;outline:1px solid #97877480}
+#panelBody .altar-ranks .earned {background:#ffd27c;box-shadow:0 0 5px #ffcb72a1}
+#panelBody .altar-details {border-top:2px solid #ddb169;background:radial-gradient(ellipse at 100% 0,#b487441e,transparent 70%),var(--trade-desk)}
+#panelBody .altar-details h3 {font-size:clamp(17px,4.5cqh,25px)}
+#panelBody .altar-details p {color:#dbe3ef;line-height:1.46;margin:0}
+#panelBody .altar-talents {justify-self:start;padding:3px 7px;background:#f9ca780c;border:1px solid var(--trade-rim);color:var(--trade-gold)}
+#panelBody .village-service-side {
+  background:radial-gradient(ellipse at 50% 14%,color-mix(in srgb,var(--service-tone) 14%,transparent),transparent 68%),#10192d;
+}
+#panelBody .village-service-seal {position:relative;isolation:isolate}
+#panelBody .village-service:not([data-service=supplies]) .village-service-seal::before {
+  content:"";position:absolute;z-index:-1;height:106%;aspect-ratio:1;pointer-events:none;
+  border-radius:50%;border:1px solid #eaca8e66;
+  background:repeating-conic-gradient(#e7c37b9c 0deg 1deg,transparent 1deg 10deg);
+  mask-image:radial-gradient(closest-side,transparent 86%,#000 87%);
+}
+#panelBody .village-service-seal>.reward-icon {background-color:#131e34;box-shadow:0 0 20px #f5c17d24}
+#panelBody .village-service-health progress {box-shadow:0 0 0 1px #d28a794a}
+#panelBody .village-service-option {border-left:2px solid var(--service-tone)}
+#panelBody .village-option-copy small {line-height:1.36}
+#panelBody .village-option-price {color:var(--trade-gold)}
+#panelBody .village-service-option[data-option=evolve]:enabled {
+  border-color:#f5cf84;background:radial-gradient(ellipse at 0 0,#89553166,transparent 68%),#282539;
+  box-shadow:inset 0 0 0 2px #19172b,inset 0 0 18px #e8ad5f33;
+}
+#panelBody :is(.village-service-notice,.workshop-resources .forge-receipt) {background:#132b38;color:#c7ffef;border-left:2px solid var(--trade-mint);padding:3px 7px}
+
+/* Route puzzles. Path, next move, and current position have distinct cues. */
+#panelBody .camp-cell {background:linear-gradient(145deg,#233c45,#162738);color:#a6ccb7;border-color:#526d72}
+#panelBody .camp-cell[data-kind=stone] {background:linear-gradient(150deg,#394156,#182138);color:#9aa9bd;border-color:#536077}
+#panelBody .camp-cell[data-kind=kindling] {color:#ffd796;border-color:#ad9366}
+#panelBody .camp-cell:is([data-kind=ember],[data-kind=brazier]) {color:#ffce88;background:#50313b;border-color:#d9985a}
+#panelBody .camp-cell[data-next] {border:1px dashed var(--trade-mint);box-shadow:inset 0 0 11px #7affcf30}
+#panelBody .camp-cell[data-path] {color:#ffdd98;background:radial-gradient(ellipse,#98513b,#592f37);border-color:#ffc286}
+#panelBody .camp-cell[data-current] {background:radial-gradient(ellipse,#ffcb72,#a25734);color:#311a1d;border-color:#fff0be;box-shadow:0 0 10px #ffb26091}
+#panelBody .camp-heat-banner::before {box-shadow:0 0 6px #ff9b5f85}
+#panelBody .camp-hearth {border-color:#f0b37850;background:radial-gradient(ellipse at 50% 100%,#763939,#38273a 37%,#0c162a 76%)}
+#panelBody .camp-rest {background:linear-gradient(126deg,#57342c,#352637);border-color:#dba560}
+#panelBody .camp-provision {background:var(--trade-on);border-color:#84dbc3;color:#ddfff7}
+#panelBody .camp-undo {min-height:28px;color:#d4dfec;font-size:clamp(11px,2.7cqh,13px)}
+#panelBody .camp-instructions {color:#cbd8e8}
+#panelBody .waterworks-board {background:#0e1a2c;border-color:#af9569;box-shadow:inset 0 0 0 2px #060e1e,0 2px 12px #070d1c66}
+#panelBody .waterworks-gate {background:linear-gradient(146deg,#3c5166,#182a40);box-shadow:inset 0 0 0 1px #101b2c,inset 0 2px #7b95ab66}
+#panelBody .waterworks-cap {background:radial-gradient(ellipse at 31% 14%,#765d46,#3b3240 60%);border-color:#dbb779;color:#ffe6ab}
+#panelBody .waterworks-gate[data-wet=true] .waterworks-port {box-shadow:0 0 7px #79ffe759}
+#panelBody .waterworks-gate[data-connected=true] .waterworks-cap {
+  color:#c3ffed;background:var(--trade-on);border-color:var(--trade-mint);box-shadow:var(--trade-lit);
+}
+#panelBody .waterworks[data-complete=true] :is(.waterworks-status,.waterworks-option:enabled) {color:var(--trade-mint);border-color:#72c5b7}
+#panelBody .waterworks-option[data-reward=supply]:enabled {color:var(--trade-gold);border-color:#c7a76a}
+
+/* Scripture choices, commissions and recovered treasure. */
+#panelBody .scripture-selection-preview {border-left:2px solid #e2b66f;padding-inline:10px}
+#panelBody .scripture-selection-preview-mode {color:var(--trade-gold)}
+#panelBody .scripture-selection-preview .scripture-selection-reflection {color:#e2e8f5;line-height:1.4}
+#panelBody .scripture-selection-card[aria-pressed=true]::after {color:#0d2f32;background:var(--trade-mint)}
+#panelBody .scripture-selection-card[aria-pressed=true] .scripture-selection-effect {color:#bfffea}
+#panelBody .scripture-selection-slot[data-filled=true] {background:#183d48;border-color:#75ccb6}
+#panelBody .scripture-selection-slots {padding:0}
+#panelBody .hunt-board {gap:clamp(5px,1.8cqh,13px)}
+#panelBody .hunt-choice {min-height:36px;font-size:clamp(11px,2.8cqh,14px)}
+#panelBody .hunt-family-description {color:#aeefdf;background:#60cbb80c;padding:4px 7px;border-left:2px solid #70c6ba}
+#panelBody .hunt-pay {min-height:38px}
+#panelBody .chest-layout {--chest-rim:#dfac62;--chest-light:#ffd68e}
+#panelBody .chest-layout[data-chest-kind=supply] {--chest-rim:#6aafac;--chest-light:var(--trade-mint)}
+#panelBody .chest-layout :is(.chest-chamber,.chest-render-fallback,.chest-contents) {border-color:var(--chest-rim)}
+#panelBody .chest-chamber::after {
+  content:"";position:absolute;inset:0;pointer-events:none;
+  box-shadow:inset 0 0 0 3px #070e1ec9,inset 0 0 0 4px #ffe4a042,inset 0 0 18px #060c2073;
+}
+#panelBody .chest-turn {bottom:9px;left:9px;color:#ffe7b2;background:#081326ed}
+#panelBody .chest-contents-title {color:var(--chest-light)}
+#panelBody .chest-wallet {color:#dee5ed}
+#panelBody .chest-wallet-key {padding:2px 4px;background:#0a1323;border-radius:3px}
+#panelBody .chest-package {color:#dce2f0;line-height:1.35}
+#panelBody .chest-package li::before {color:var(--chest-light)}
+#panelBody .chest-reward-entry {padding-inline:5px}
+
+/* A consistent inlay for every active choice, plus keyboard and touch. */
+#panelBody :is(.bazaar-soft,.bazaar-row,.workshop-rack-item,.altar-stone,.scripture-selection-card,
+    .hunt-choice,.chest-reward-entry)[aria-pressed=true],#panelBody .workshop-imprint[aria-current=true] {
+  background:var(--trade-on);border-color:#86e2cd;color:#ccfff3;box-shadow:var(--trade-lit);
+}
+#panelBody :is(.bazaar-shelves,.workshop-tabs) button[aria-pressed=true] {box-shadow:inset 0 -2px var(--trade-mint)}
+#panelBody :is(.bazaar,.workshop,.upgrade-altar,.village-service,.waterworks,.scripture-selection,.chest-layout,.hunt-board,.camp) button:focus-visible {
+  outline:2px solid #fff2bd;outline-offset:-3px
+}
+@media (hover:hover) {
+  #panelBody :is(.bazaar,.workshop,.upgrade-altar,.village-service,.waterworks,.scripture-selection,.chest-layout,.hunt-board,.camp) button:enabled:hover {
+    border-color:#fff0b7;filter:brightness(1.15)
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #panelBody :is(.bazaar,.workshop,.upgrade-altar,.village-service,.scripture-selection,.chest-layout,.hunt-board) button {
+    transition:border-color .16s,box-shadow .16s,filter .16s,transform .12s
+  }
+  #panelBody :is(.bazaar,.workshop,.upgrade-altar,.village-service,.scripture-selection,.chest-layout,.hunt-board) button:enabled:active {
+    transform:translateY(1px);filter:brightness(1.19)
+  }
+}
+@container (max-height:440px) {
+  #panelBody .upgrade-altar {grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:7px}
+  #panelBody .altar-stones {gap:4px}
+  #panelBody .altar-stone {grid-template-columns:auto minmax(0,1fr);border-radius:4px;gap:2px 3px;padding:3px;line-height:1.15}
+  #panelBody .altar-stone .reward-icon {grid-row:1/3;width:clamp(16px,5.7cqh,24px);height:auto}
+  #panelBody .altar-ranks {gap:3px}
+  #panelBody .altar-ranks i {width:4px;height:4px}
+  #panelBody .village-option-copy small {line-height:1.24}
+  #panelBody .workshop-resources {padding:2px 4px}
+  #panelBody .workshop-rack-item {padding:1px}
+  #panelBody .workshop-affix {padding-block:1px}
+  #panelBody .workshop-detail {max-height:48cqh;overflow-y:auto}
+  #panelBody .workshop-extra {overflow:visible}
+  #panelBody .bazaar-comparison summary {padding-block:0}
+  #panelBody .bazaar-purse {padding-inline:5px}
+  #panelBody .scripture-selection-preview .scripture-selection-reflection {line-height:1.24}
+}
+@container (max-width:600px) {
+  #panelBody .bazaar-totals {gap:4px;padding-right:4px}
+  #panelBody .bazaar-shelves {gap:2px}
+  #panelBody .bazaar-shelves .bazaar-soft {min-width:39px;padding-inline:4px}
+  #panelBody .bazaar-totals .bazaar-illustration {width:10cqw;min-width:0}
+  #panelBody .bazaar-hunt {padding-inline:5px}
+  #panelBody .bazaar-row {gap:3px;padding-inline:3px}
+  #panelBody .bazaar-row-art {width:clamp(25px,5.5cqw,32px)}
+  #panelBody .workshop-bench {grid-template-columns:minmax(0,1fr) minmax(0,2.1fr)}
+  #panelBody .workshop-anvil {gap:5px;grid-template-columns:35px minmax(0,1fr)}
+  #panelBody .workshop-tabs button {padding-inline:6px}
+  #panelBody .village-service-options:has(>:nth-child(4)) {grid-template-columns:minmax(0,1fr)}
+  #panelBody .village-service-options:has(>:nth-child(4)) .village-option-price {grid-column:auto}
+}

@@ -1,0 +1,269 @@
+/* A paired folio. The thread through the seven seals follows the order of the churches. */
+#game #panel[data-tone=chronicle] .panel-frame,
+#game #panel:has(#panelBody :is(.trophy-shelf,.record-deck)) .panel-frame{width:min(850px,100%)}
+#game #panelBody .chronicle-book{
+  grid-template-columns:minmax(0,.8fr) minmax(0,1.26fr);gap:5px;
+  border-color:#ab8751;box-shadow:inset 0 0 0 2px #030916,0 4px 12px #02071770;
+  background:linear-gradient(90deg,#111d32 38%,#664833 38.6%,#030811 39%,#62402e 39.3%,#131a2b 40%);
+  text-align:left;white-space:normal;line-height:1.38;
+}
+#panelBody .chronicle-page{
+  min-width:0;gap:clamp(5px,1.15cqh,10px);padding:clamp(9px,2.2cqh,19px);
+  background:linear-gradient(270deg,#050917ab,transparent 7%),radial-gradient(ellipse at 15% 0,#244759,transparent 85%),#101c30;
+  border-color:#cba46770;border-radius:5px 1px 1px 5px;box-shadow:inset 0 0 0 2px #090e1b85;
+}
+#panelBody .chronicle-page:last-child{
+  background:linear-gradient(90deg,#05091799,transparent 6%),radial-gradient(ellipse at 94% 0,#3c3053,transparent 78%),#171e35;
+  border-radius:1px 5px 5px 1px;
+}
+#panelBody .chronicle-page h3{display:flex;align-items:center;gap:.6em;color:#ffe4af;line-height:1.26}
+#panelBody .chronicle-page h3::after,#panelBody .dialogue-quote strong::after{
+  content:"";flex:1;height:1px;background:linear-gradient(90deg,#e5c0858f,transparent)
+}
+#panelBody .chronicle-page ul{padding:0;margin:0}
+#panelBody .chronicle-summary{color:var(--patina);font-weight:700;letter-spacing:.05em}
+#panelBody .chronicle-itinerary li{
+  position:relative;padding:clamp(6px,1.5cqh,12px) 0 clamp(6px,1.5cqh,12px) 1.45em;
+  color:#edf0ec;border-color:#c4d4f01a;overflow-wrap:anywhere;
+}
+#panelBody .chronicle-itinerary li::before{
+  content:"";position:absolute;inset:0 auto 0 .51em;width:1px;background:#b9c4d17d
+}
+#panelBody .chronicle-itinerary li:first-child::before{top:50%}
+#panelBody .chronicle-itinerary li:last-child::before{bottom:50%}
+#panelBody .chronicle-itinerary li::after{
+  content:"";position:absolute;left:.51em;top:50%;transform:translate(-50%,-50%) rotate(45deg);
+  width:.52em;aspect-ratio:1;border:1px solid #b5c9d6;background:#162738;
+}
+#panelBody .chronicle-itinerary small{flex:none;color:#bcc9d5;font-size:max(.78em,10px)}
+#panelBody .chronicle-itinerary .cleared small{color:var(--patina);font-weight:700}
+#panelBody .chronicle-itinerary .cleared::after{
+  border-color:#fee2a4;background:#90ffe0;box-shadow:inset 0 0 0 1px #123c45,0 0 10px #65fbcfad
+}
+#panelBody .chronicle-page button.secondary{
+  min-height:36px;border:1px solid #e8c6938c;border-radius:3px;background:var(--enamel);
+  box-shadow:inset 0 0 0 2px #090e1b85;color:#fff0c7;font:700 clamp(12px,3cqh,15px)/1.3 var(--sans)
+}
+#panelBody .chronicle-entries li{
+  color:#dce7f8;background:#0e1729af;border-color:#819cca5e;font-size:clamp(11px,2.85cqh,15px);
+  overflow-wrap:anywhere;padding:.26em .52em;
+}
+#panelBody .chronicle-entries [data-rarity=legend]{background:#57374c60;color:#ffe2aa;border-color:#eeaf6770}
+#panelBody .chronicle-entries [data-rarity=primordial]{background:#09414455;color:#b4f4ec;border-color:#86eade54}
+#panelBody .chronicle-entries .empty{color:#b9c3d3;border:none;background:none;padding:0 0 .35em}
+#game #panel[data-tone=chronicle]:has(.chronicle-book) #panelActions{
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:6px
+}
+#game #panel[data-tone=chronicle]:has(.chronicle-book) #panelActions>button:last-child:nth-child(odd){grid-column:1/-1}
+
+/* Trophy cabinet and archived runs */
+#panelBody .trophy-card,#panelBody .record-deck .record-card{
+  text-align:left;background:linear-gradient(125deg,#19283c,#101729);border-color:#8eaaec4a;
+  border-radius:3px;box-shadow:inset 0 1px #ffffff12;
+}
+#panelBody .trophy-card[data-found=true],#panelBody .record-deck [data-outcome=complete]{
+  background:radial-gradient(ellipse at 0 50%,#a0723547,transparent 53%),linear-gradient(135deg,#372d47,#14243b);
+  border-color:#edbf77b5;box-shadow:inset 0 0 0 2px #0d111cac,inset 0 3px #ffe3984a;
+}
+#panelBody .trophy-card[data-found=false] strong{color:#b3c4da}
+#panelBody .trophy-card small,#panelBody .record-deck :is(header small,p,time){
+  color:#bdccdb;font-size:clamp(10px,2.5cqh,12px)
+}
+#panelBody .record-deck header{padding-bottom:.3em;border-bottom:1px solid #c29f6866}
+#panelBody .record-deck [data-outcome=complete] header small{color:var(--patina)}
+#panelBody .record-deck time{letter-spacing:.035em}
+#game #panel[data-tone=journal]:not(.record-manager,.record-confirm,.conversing) #panelBody:not(:empty,:has(*)),
+#game #panel[data-tone=letter-archive] #panelBody{
+  background:linear-gradient(105deg,#203b4a94,#23345347 65%,transparent);border-block:1px solid #c09a5d66;
+  border-inline-start:2px solid #cbb379;padding:.68em .9em;color:#f6eada;line-height:1.62;text-wrap:pretty
+}
+#game #panel[data-tone=journal]:not(.record-manager,.record-confirm) #panelBody:not(:has(*))::first-line{
+  color:#ffe2a8;font-family:var(--serif);font-weight:700
+}
+#game #panel[data-tone=letter-archive] #panelActions{grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr))}
+#game #panel[data-tone=letter-archive] #panelActions>button.secondary{
+  display:flex;align-items:center;justify-content:center;gap:.5em;min-height:clamp(42px,10cqh,64px);
+  font-family:var(--serif);
+}
+#game #panel[data-tone=letter-archive] #panelActions>button.secondary::before{
+  content:"";position:static;flex:none;width:1.4em;height:.93em;border:1px solid currentColor;border-radius:1px;transform:none;
+  background:radial-gradient(circle at 50% 58%,#ffe8a4 11%,#8b663d 12% 16%,transparent 17%),
+    linear-gradient(38deg,transparent 48%,currentColor 49% 52%,transparent 53%) left top/51% 70% no-repeat,
+    linear-gradient(-38deg,transparent 48%,currentColor 49% 52%,transparent 53%) right top/51% 70% no-repeat,#bf8d4429;
+}
+#game #panel[data-tone=letter-archive] #panelActions>button.secondary:is(:hover,:focus){
+  background:linear-gradient(125deg,#23515a,#172a41);color:var(--patina);border-color:#a4dbcf
+}
+
+/* The preview glows in the same colour as its selected entry. */
+#game #panel[data-tone=prophecy] .panel-frame{width:min(808px,100%)}
+#panelBody .prophecy-toolbar{
+  background:radial-gradient(ellipse at 0 30%,#1e4b55,transparent 63%),linear-gradient(117deg,#182a46,#2b2440);
+  border-color:#c7a76e94;box-shadow:inset 0 0 0 2px #090e1b85;
+}
+#panelBody :is(.prophecy-mark,.prophecy-entry-icon){
+  background:radial-gradient(circle,#3c4156,#0a1424 80%);border-color:#e4c69080;box-shadow:inset 0 0 0 2px #060f2080
+}
+#panelBody .prophecy-capacity{color:#a2f4e3;font-weight:750}
+#panelBody .prophecy-index{border-color:#8294bc4a;background:#08111eb3}
+#panelBody .prophecy-entry{background:var(--enamel);border-color:#c6cced42}
+#panelBody .prophecy-entry:enabled:is(:hover,:focus-visible){border-color:#e1c496}
+#panelBody .prophecy-entry[aria-pressed=true]{
+  background:linear-gradient(125deg,#245562,#172841);border-color:#8ee6d2;
+  box-shadow:inset 3px 0 #9cf5d6,inset 0 0 16px #8fffe41a;
+}
+#panelBody .prophecy-entry[aria-pressed=true] strong{color:#bfffea}
+#panelBody :is(.prophecy-current,.prophecy-entry-copy) small,#panelBody .prophecy-date{color:#c6d5e4}
+#panelBody .prophecy-preview{
+  background:radial-gradient(ellipse at 15% 0,#20444fba,transparent 65%),linear-gradient(135deg,#141f34,#17182f);
+  border-color:#77d3c18c;box-shadow:inset 0 0 0 2px #07102276
+}
+#panelBody .prophecy-preview-content{scrollbar-color:#c1a479 #0d1729}
+#panelBody .prophecy-resource-heading{color:var(--patina);font-weight:700}
+#panelBody .prophecy-resources>div{background:#060f21ad;box-shadow:inset 0 0 0 1px #849bd329}
+#panelBody :is(.prophecy-details,.prophecy-resources) dt{color:#bdcddb}
+#panelBody .prophecy-book button:not(.prophecy-entry){
+  background:var(--enamel);border-color:#e8bb768a;box-shadow:inset 0 0 0 2px #090e1b85
+}
+#panelBody .prophecy-book button:is(.prophecy-restore,.prophecy-record){
+  color:#291b10;border-color:#ffd894;background:var(--leaf);box-shadow:var(--way-inlay)
+}
+#panelBody .prophecy-preview[data-action] .prophecy-warning{
+  background:#562738b5;border-color:#ed997e;color:#ffe4ce
+}
+#panelBody .prophecy-preview[data-action=delete]{border-color:#eb9d84}
+#panelBody .prophecy-book button.prophecy-delete{border-color:#c37c728f;color:#ffc1ac;background:#3d2234}
+#panelBody .prophecy-book button.prophecy-confirm{
+  background:linear-gradient(130deg,#a55353,#702c43);border-color:#f2ad86;color:#fff4e6
+}
+#panelBody .prophecy-book button:enabled:is(:hover,:focus-visible){border-color:#ffdf9d}
+#panelBody .prophecy-notice{background:#173544;color:#aeffe4;border-color:#8fedd6}
+
+/* Encounters and trials */
+#game #panel .encounter-ledger{--seal:#a6f0d9;--wash:#204452}
+#game #panel[data-tone=rare-event] .encounter-ledger{--seal:#f3ceff;--wash:#473057}
+#game #panel[data-tone=ordeal] .encounter-ledger{--seal:#ffbf96;--wash:#552e3b}
+#game #panel .encounter-seal{
+  color:var(--seal);border-color:#f3d294;background:radial-gradient(circle,var(--wash) 20%,#0d1a2e 68%,#b58b59 70%);
+  box-shadow:0 0 0 2px #070e1d,0 0 0 3px #c9a56685,inset 0 0 0 3px #080e1c;
+}
+#panelBody .encounter-page{min-width:0;text-align:left}
+#panelBody .encounter-description{color:#fff1d5;line-height:1.55;text-wrap:pretty}
+#panelBody .encounter-dialogue{
+  background:linear-gradient(100deg,#07102088,transparent);border-color:var(--seal)
+}
+#panelBody .encounter-dialogue p:first-child strong{color:var(--seal)}
+#panelBody .encounter-dialogue p:last-child strong{color:#ffe2aa}
+#panelBody .encounter-dialogue p{color:#e3eafa;line-height:1.4;text-wrap:pretty}
+#game #panel .encounter-option{
+  background:linear-gradient(135deg,var(--wash),#142038 82%);border-color:#c7b8a380;
+  box-shadow:inset 0 0 0 2px #060b1a8c,inset 0 3px #c2d5fe25;
+  padding:clamp(7px,1.8cqh,13px);gap:.4em;overflow-wrap:anywhere
+}
+#panelBody .encounter-option strong{color:var(--seal);font:750 clamp(12px,3.25cqh,17px)/1.3 var(--serif)}
+#panelBody .encounter-option span{color:#e0e4ef;line-height:1.42}
+#game #panel[data-tone=ordeal] .encounter-option:last-child{--wash:#253449;--seal:#cbd9e6}
+#game #panel .encounter-option:enabled:is(:hover,:focus-visible){
+  border-color:var(--seal);box-shadow:inset 0 0 0 2px #070e1d,inset 0 -4px var(--seal);filter:brightness(1.13)
+}
+#game #panel .encounter-option:disabled{opacity:.66;filter:saturate(.4)}
+
+/* Speech, letters and testimony. Leave the original painted portraits uncropped. */
+#game #panel.conversing{--ink:#312948;--speaker-color:#ffdb98;--voice-edge:inset -3px 0 #d8af71}
+#game #panel.conversing[data-voice=hero]{--ink:#17434c;--speaker-color:#aaf3df;--voice-edge:inset 3px 0 #93dcca}
+#game #panel.conversing .panel-frame{
+  border-color:#dfbc81a6;border-radius:4px;
+  box-shadow:0 0 0 2px #030814ad,0 0 0 3px #9c804d75,0 14px 36px #010616b5
+}
+#game #panel.conversing .panel-card{
+  background:radial-gradient(ellipse at 18% -32%,var(--ink),transparent 86%),linear-gradient(114deg,#101d34f7,#0b1326f7);
+  box-shadow:var(--voice-edge),inset 0 0 0 2px #050c1b99;
+}
+#game #panel.conversing #panelKicker{color:#e6cd9f}
+#game #panel.conversing #panelBody{scrollbar-color:#ab9368 #0b162a}
+#game #panelBody .dialogue-quote{border-top-color:#caaf7a40}
+#game #panelBody .dialogue-quote strong{display:flex;gap:.55em;align-items:center;color:var(--speaker-color,#ffe0ac)}
+#game #panelBody .dialogue-quote p{color:#f8f5ed;overflow-wrap:anywhere}
+#game #panelBody :is(.mission-dialogue,.witness-dialogue){
+  padding-inline:.7em;border-left:2px solid var(--speaker-color,#efcc8b);
+  background:linear-gradient(105deg,#0a142877,transparent)
+}
+#game #panel.conversing #panelActions>button.primary{
+  color:#2b1e11;background:var(--leaf);box-shadow:var(--way-inlay);border-color:#f8dba1;font-weight:800
+}
+#game #panel.conversing #panelActions>button.secondary{
+  background:var(--enamel);border-color:#dbbb7f8c;color:#f5e4ca
+}
+#game #panel[data-tone=church-letter] #panelBody .dialogue-quote p{
+  font:600 clamp(14px,3.3cqh,21px)/1.7 var(--serif);color:#fff0d7;letter-spacing:.015em
+}
+#game #panel[data-tone=church-letter] #panelBody .dialogue-quote p::first-letter{
+  font-size:1.32em;color:#ffdb91;line-height:1
+}
+#game #panel[data-tone=church-letter] .church-letter-reference{
+  color:var(--patina);text-align:right;font-variant-numeric:tabular-nums
+}
+#game #panel[data-tone=church-letter] .comparison-traits{
+  margin-top:.65em;border-top:1px solid #c1945d75;padding-top:.4em;text-align:left;color:#e0e1ed
+}
+#game #panel[data-tone=church-letter] summary{
+  font-weight:700;color:#ffdb9b;padding:.5em .35em;font-size:clamp(12px,2.8cqh,15px)
+}
+#game #panel[data-tone=church-letter] .comparison-traits p{
+  padding:.7em;background:#060d2080;white-space:pre-line;font-size:clamp(12px,2.8cqh,15px);line-height:1.65;margin:0
+}
+
+/* Cinematic lines retain their own start, skip and advance controls. */
+#game #caption .dialogue-wrap{
+  border-color:#e5c287a1;background:linear-gradient(113deg,#192b43f5,#11172af5 67%,#221e36f2);
+  box-shadow:0 5px 20px #0008,inset 0 0 0 2px #050b18a0,inset 0 3px #ebc2824a;
+}
+#game #caption.in-world:is([data-presentation=field],[data-presentation=encounter]) .dialogue-wrap{
+  background:linear-gradient(115deg,#183848f7,#111a30f5);border-left:2px solid var(--patina)
+}
+#game #caption[data-presentation=battle] .dialogue-wrap{box-shadow:0 2px 6px #0008}
+#game #captionSpeaker{color:#ffdf9b}
+#game #captionReference{color:#abe8da}
+#game #captionAdvance{background:var(--enamel);border-color:#d5ae6a9e;color:#ffe2af}
+#game.cinematic #caption[data-presentation=prologue] .dialogue-wrap{
+  text-align:center;box-shadow:none;border:0;border-radius:0;
+  background:linear-gradient(90deg,transparent,#e7bb79 40%,#fff0ce 50%,#e7bb79 60%,transparent) center top/70% 1px no-repeat,
+    radial-gradient(ellipse at top,#0a1128c9,transparent 72%)
+}
+#game.cinematic #caption[data-presentation=prologue] #captionText{text-wrap:balance;text-shadow:0 2px 4px #030918,0 0 15px #05081c}
+#game #churchEntrance span::before{
+  content:"";position:absolute;inset:0 20% auto;height:1px;
+  background:linear-gradient(90deg,transparent,#c9e8d7 38%,#fff1ca 50%,#c9e8d7 62%,transparent)
+}
+#game #churchEntrance span{background:radial-gradient(ellipse,#0b1025e3,#1221397a 44%,transparent 74%)}
+#game #panel[data-tone=epilogue] #panelBody{
+  text-align:center;line-height:1.75;color:#f7efdf;text-wrap:pretty;font-family:var(--serif);
+  border-block:1px solid #eed6a25c;padding:1em .75em;background:radial-gradient(ellipse at 50% 0,#2856606e,transparent 74%)
+}
+#game #panel[data-tone=epilogue] #panelBody::first-line{font-size:1.15em;color:#ffe0a4;font-weight:750}
+@container(min-width:600px){
+  #panelBody .chronicle-page:first-child{grid-template-rows:auto auto 1fr}
+  #panelBody .chronicle-itinerary{align-self:start;position:sticky;top:8px}
+  #game #panel[data-tone=journal]:not(.conversing,.record-manager,.record-confirm):has(#panelActions>.choice:nth-child(5)) .panel-frame{width:min(810px,100%)}
+  #game #panel[data-tone=journal]:not(.conversing,.record-manager,.record-confirm) #panelActions:has(>.choice:nth-child(5)){
+    grid-template-columns:repeat(2,minmax(0,1fr))
+  }
+}
+@container(max-height:440px){
+  #game #panelBody .chronicle-book{gap:3px;padding:3px}
+  #panelBody .chronicle-page{padding:7px;gap:4px}
+  #panelBody .chronicle-itinerary li{padding-block:4px;font-size:12px}
+  #panelBody .chronicle-page button.secondary{min-height:30px}
+  #panelBody .chronicle-page h3{font-size:14px}
+  #panelBody .encounter-description{margin-bottom:5px;line-height:1.4}
+  #panelBody .encounter-dialogue{margin-block:4px 6px}
+  #game #panel[data-tone=church-letter] #panelBody .dialogue-quote p{line-height:1.55}
+  #game #panel[data-tone=epilogue] #panelBody{padding-block:.6em;line-height:1.55}
+}
+@container(max-width:530px){
+  #game #panelBody .chronicle-book{grid-template-columns:minmax(0,1fr);background:#0f192b}
+  #game #panel[data-tone=chronicle]:has(.chronicle-book) #panelActions{grid-template-columns:minmax(0,1fr)}
+  #game #panel .encounter-options{grid-template-columns:minmax(0,1fr)}
+  #game #panel .encounter-option{min-height:44px}
+  #game #panel[data-tone=letter-archive] #panelActions{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

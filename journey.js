@@ -1,7 +1,7 @@
 import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION, PROMISES, weaponLabels, churchBlessings } from './campaign.js';
-import {artUnlocked} from './arts.js';
+import {artUnlocked,deepenTraining} from './arts.js';
 import {currentSecret} from './secrets.js';
-import { applyStartingGrowth, grantRoomGrowth, migrateSkillRework, promotionTalents, resetSwordTraining, rollOmen, skillReworkVersion } from './growth.js';
+import { applyStartingGrowth, grantRoomGrowth, migrateSkillRework, promotionTalents, promoteSwordTraining, rollOmen, skillReworkVersion } from './growth.js';
 import { grantPotion, roomPotion } from './potions.js';
 import {ensureGear,grantEventGear,refreshEngravings,restoreEngravings} from './equipment.js';
 import {awardAntipasVictory} from './antipas-record.js';
@@ -535,11 +535,9 @@ export function clearRoom(state, remainingHp, outcome) {
   } else grantRoomGrowth(state,room);
   if(room.doorReward==='oil'){
     // Anointing oil deepens a card the pilgrim already trained.
-    const caps={focus:3,tempo:3,surge:3,wellspring:3,afterglow:2};
-    const cap=id=>id==='mastery:wand:0'?0:/^mastery:/.test(id)?4:caps[id]||0;
-    const paths=Object.keys(run.artTraining||{}).filter(id=>run.artTraining[id]>0&&run.artTraining[id]<cap(id));
-    const path=paths.length?paths[(room.layoutSeed||0)%paths.length]:null;
-    if(path){run.artTraining[path]++;room.oiledPath=path}else grantPotion(run,'ward');
+    const path=deepenTraining(run,room.layoutSeed||0);
+    if(path)room.oiledPath=path;
+    else grantPotion(run,'ward');
   }
   if(room.doorReward==='talent')run.talentCache=(run.talentCache||0)+2;
   if(room.doorReward==='potion')grantPotion(run,roomPotion(room));
@@ -631,7 +629,7 @@ export function chooseClass(state, weapon) {
   if (run.phase !== 'class' || !readyForClass(run) || !Object.hasOwn(EVOLUTION, weapon)) return false;
   ensureGear(state);
   state.talents+=promotionTalents(run);
-  resetSwordTraining(run);
+  promoteSwordTraining(run,weapon);
   run.weapon = weapon;
   run.awaitingSecret=true;
   ensureGear(state);

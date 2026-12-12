@@ -1,0 +1,212 @@
+/* Common metalwork and light, including small confirmations and system panels. */
+#game {
+  --parchment:#fff1d1;--patina:#95eedc;--gilt:#e0bb7c;--rose:#ffc2ac;
+  --leaf:linear-gradient(115deg,#805432,#eac888 27%,#fff5c3 45%,#bc884a 72%,#f3cf8d);
+  --enamel:linear-gradient(117deg,#203650,#101a2c 66%,#10172a);
+}
+#game #panel{--gleam:#7bb8d8;--glaze:#223450;--rimline:#ad8b57;
+  background:radial-gradient(ellipse at 50% 37%,#12213855,#030712db 95%);font-variant-numeric:tabular-nums}
+#game #panel:is([data-tone=altar],[data-tone=calling],[data-tone=loot],[data-tone=forge],[data-tone=trade],[data-tone=sealed-chest]){--glaze:#39293b;--gleam:#ffe6a4}
+#game #panel:is([data-tone=camp],[data-tone=secret],[data-tone=guide],[data-tone=settings],[data-tone=waterworks],[data-tone=rise]){--glaze:#133442;--gleam:#93edd5}
+#game #panel:is([data-tone=danger],[data-tone=ordeal],.record-manager){--glaze:#3f2132;--gleam:#ffb498;--rimline:#bb7b67}
+#game #panel:is([data-tone=prophecy],[data-tone=rare-event],[data-tone=grace],[data-tone=arts],[data-tone=chronicle]){--glaze:#30274d;--gleam:#c5b6ff}
+#panel:not(.conversing,.creating,[data-tone=slots]) .panel-frame{
+  border-color:var(--rimline);border-radius:4px;
+  box-shadow:0 0 0 2px #040811,0 0 0 3px #c9995c8c,0 0 0 6px #04071296,0 20px 80px #000b;
+}
+#panel:not(.conversing,.creating,[data-tone=slots]) .panel-card{
+  background:radial-gradient(ellipse at 4% -2%,var(--glaze),transparent 71%),
+    radial-gradient(ellipse at 108% 95%,#1b354770,transparent 53%),linear-gradient(144deg,#111a32,#070e1d 76%);
+  scrollbar-color:#bf9b65 #0c1729;scrollbar-width:thin;
+}
+#panel:not(.conversing,.creating) .panel-frame::after{
+  --filigree:linear-gradient(135deg,#fff1bf 0 7%,#bf955c 8% 16%,transparent 17% 27%,#e6c58b 28% 30%,transparent 31%);
+  --wire:linear-gradient(90deg,transparent,#e2bf76 37%,#fff1ce,#e2bf76 63%,transparent);
+  --size:clamp(12px,3.3cqh,21px);
+  background:var(--filigree) left top/var(--size) var(--size),
+    linear-gradient(-45deg,#fff1bf 0 7%,#bf955c 8% 16%,transparent 17% 27%,#e6c58b 28% 30%,transparent 31%) right bottom/var(--size) var(--size),
+    var(--wire) 50% 0/65% 1px,var(--wire) 50% 100%/48% 1px;
+  background-repeat:no-repeat;
+}
+#panel:not(.conversing,.creating,.record-manager,.record-confirm,[data-tone=slots]) .panel-frame::before{
+  content:"";position:absolute;pointer-events:none;z-index:1;width:clamp(174px,43cqh,360px);aspect-ratio:1;right:-8%;top:0;
+  transform:translateY(-55%) rotate(7deg);border-radius:50%;color:var(--gleam);opacity:.13;
+  background:repeating-radial-gradient(circle,transparent 0 40%,currentColor 40.2% 40.5%,transparent 40.6% 44%,currentColor 44.1% 44.5%,transparent 44.6% 46%),
+    repeating-conic-gradient(transparent 0 14.6deg,currentColor 14.65deg 15deg);
+  mask-image:radial-gradient(circle,#0000 30%,#000 44% 48%,#0000 50% 52%,#000 53% 59%,#0000 60%);
+}
+#game #panel:not(.conversing,.creating) #panelKicker{color:var(--gleam);letter-spacing:.062em;font-weight:700}
+#panelKicker svg.panel-insignia{width:1.32em;height:1.32em;flex:none;color:var(--gilt);filter:drop-shadow(0 0 3px #ffe59636)}
+#game #panel:not(.conversing,.creating) #panelBack{
+  color:var(--parchment);background:radial-gradient(circle,#26364b,#101b2c 46%,#dfbb76 48%,#221b21 51%,#a58a5a80 53%,transparent 54%);
+}
+#game #panel:not(.conversing,.creating) #panelTitle{letter-spacing:.03em;color:var(--parchment);text-shadow:0 2px 5px #010713,0 0 21px #ffeaaa16}
+#game #panel:not(.conversing,.creating) #panelActions>button.secondary:not([data-difficulty]){
+  background:linear-gradient(116deg,#203650,#101a2c 66%,#152238);border-color:#e1c29266;
+  box-shadow:inset 0 0 0 2px #071122ad,inset 0 3px 0 #ffe5a623,0 2px 4px #0003;color:#ffebb9;border-radius:3px;
+}
+#game #panel:not(.conversing,.creating) #panelActions>button.primary:not([data-difficulty]){
+  background:linear-gradient(180deg,#ffefc753,transparent 51%,#a8551730),var(--leaf);
+  text-shadow:0 1px #ffeabe70;color:#281a0f;font-weight:850;
+  box-shadow:inset 0 0 0 2px #744316,inset 0 0 0 3px #fff5c689,0 2px 14px #03040b8c;
+}
+#panel:not(.conversing,.creating,.record-manager) #panelActions>button.choice{
+  background:linear-gradient(115deg,color-mix(in srgb,var(--glaze) 70%,#435271),#121e37 55%,#0c182c);
+  border-color:#c9b28f61;border-radius:3px;box-shadow:inset 0 0 0 2px #040d1ba6,inset 0 3px 0 #f8d28a21;
+}
+#panel:not(.conversing) #panelActions>button.choice small{color:#c5d7e8;word-break:keep-all;overflow-wrap:anywhere}
+#game :is(button,summary,[role=button]):focus-visible{outline:2px solid var(--patina);outline-offset:-3px}
+#game #panel:not(.conversing) :is(button,summary):active:not(:disabled){filter:brightness(1.24)}
+@media (hover:hover){
+  #game #panel:not(.conversing) #panelActions>button:not(:disabled):hover{border-color:var(--parchment);filter:brightness(1.13)}
+}
+@media (prefers-reduced-motion:no-preference){
+  #panelActions>button:not(.art-card),#panelBody .field-switch{transition:filter .16s,border-color .16s,box-shadow .16s}
+  #game #panel .panel-frame{animation:folio-light .21s ease-out both}
+  @keyframes folio-light{from{opacity:.2;transform:translateY(5px) scale(.985)}to{opacity:1;transform:none}}
+}
+#game #panel.record-confirm #panelBody .record-summary{display:block;color:var(--parchment);margin:0 0 .7em;padding:.65em .8em;line-height:1.5;
+  border:1px solid #c3927294;border-inline-start:3px solid var(--rose);background:linear-gradient(100deg,#54283382,#141b2f)}
+#game #panel.record-manager #panelActions>.secondary{color:var(--patina)}
+/* Controls and help. The three switches stay full touch targets. */
+#panel[data-tone=settings] .panel-frame{width:min(100%,718px)}
+#game #panel[data-tone=settings] .field-switch,#game #panel .field-volume-row{
+  border:1px solid #778eae69;border-radius:4px;background:linear-gradient(150deg,#192c46ba,#0d192c);
+  box-shadow:inset 0 1px #aac4e11a,0 2px 6px #04071436;
+}
+#game #panel[data-tone=settings] .field-switch[aria-checked=true]{
+  border-color:#77d8c586;background:radial-gradient(ellipse at top left,#2d5764b8,transparent 80%),#0d2531;
+  box-shadow:inset 0 0 0 2px #061923,inset 0 3px #aeede62b;
+}
+#panel .field-switch[aria-checked=true] i{background:#226461;border-color:#93e6d9;box-shadow:0 0 9px #39cfb937}
+#panel .field-switch[aria-checked=true] i::before{background:#fff1bd;box-shadow:0 0 5px #ffdda8a3}
+#panel .field-switch-copy strong{display:flex;align-items:center;gap:8px;font-family:var(--serif);color:var(--parchment)}
+#panel .field-switch-copy small{color:#c0d2df}
+#panel .field-switch-copy .icon{width:1.12em;height:1.12em;color:var(--gilt)}
+#panel .field-volume-row output{color:var(--patina);font-size:1em}
+#panel .field-volume-row input::-webkit-slider-runnable-track{background:linear-gradient(90deg,#4d9e9f,var(--patina) var(--fill),#293749 var(--fill))}
+#panel .field-volume-row input::-moz-range-track{background:linear-gradient(90deg,#4d9e9f,var(--patina) var(--fill),#293749 var(--fill))}
+#game #panel[data-tone=settings] #panelActions>.secondary:last-child:nth-child(2){color:var(--rose);border-color:#ba786a9c;background:linear-gradient(120deg,#402330,#211a2b)}
+#game #panel[data-tone=guide] .guide-page{padding:clamp(9px,1.6cqh,18px);border:1px solid #c39b605e;
+  background:linear-gradient(126deg,#142a3ccb,#081425c7);box-shadow:inset 0 0 0 3px #07121e78}
+#game #panel .guide-page h3{color:var(--parchment);border-color:#d6b28157}
+#game #panel .guide-page details{border-block-end:1px solid #819dbc38}
+#game #panel .guide-page details[open]{background:linear-gradient(110deg,#1c484c82,transparent);box-shadow:inset 2px 0 var(--patina)}
+#panel .guide-page details summary{padding:.56em .65em;color:#f7e5bf;cursor:pointer}
+#panel .guide-page details[open] summary{color:var(--patina)}
+#game #panel .guide-page details p{color:#e0eaf0;padding:0 .7em .8em;line-height:1.6}
+#game #panel .guide-page kbd{color:#fff1cf;background:linear-gradient(#314758,#172337);border:1px solid #ad916d;border-bottom-width:2px}
+#panel[data-tone=rise] .rise-verse{border:1px solid #d1b07170;border-left:3px solid #94d4c8;background:linear-gradient(110deg,#143338,#11192b);color:#f3e3cc}
+#panel .rise-ledger{background:linear-gradient(110deg,#0c182693,#07121c);border-block:1px solid #dea96250}
+/* The draft shows all four paths. The two sets of cuts measure the two
+   awakenings independently so the last rank always has a visible payoff. */
+.draft-track{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(4px,1cqw,10px);
+  margin-bottom:.3em;white-space:normal;line-height:1.22;letter-spacing:0;
+}
+.growth-channel{
+  min-width:0;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:.36em .55em;
+  background:linear-gradient(105deg,#11263abe,#071521c7);border:1px solid #bbdfe430;border-radius:3px;
+  padding:.47em .68em;font-size:clamp(10px,min(1.55cqw,2.1cqh),14px);
+}
+.growth-kind{color:#cedaed;font-size:.94em}
+#panelBody .growth-current{font-weight:720;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:right;color:var(--parchment)}
+.growth-rail{display:flex;gap:6px;grid-column:1/-1}
+.growth-rank{display:flex;flex:1;gap:2px;transform:skew(-20deg)}
+.growth-rank i{flex:1;height:clamp(3px,.85cqh,6px);background:#50667c77}
+.growth-rank .lit{background:var(--stone);box-shadow:0 0 5px color-mix(in srgb,var(--stone) 42%,transparent)}
+#panelBody .growth-channel[data-state=empty] .growth-current{font-weight:500;color:#99abbd}
+.growth-channel[data-state=paired]{border-color:#66c8bc77;background:linear-gradient(105deg,#14373f,#0a1929)}
+#panelBody .growth-channel[data-state=paired] .growth-current{color:var(--patina)}
+.growth-channel[data-state=complete]{border-color:#f8ce83b9;background:linear-gradient(120deg,#412e2c,#192438)}
+#panelBody .growth-channel[data-state=complete] .growth-current{color:#ffe096}
+#panel[data-tone=arts]:has(.draft-track) #panelTitle{margin-bottom:clamp(5px,1.6cqh,14px)}
+#panel[data-tone=arts]:has(.draft-track) #panelActions{margin-top:0}
+#panel[data-tone=arts] #panelActions .art-card{background:
+  radial-gradient(ellipse at 50% 9%,var(--aura),transparent 55%) padding-box,
+  linear-gradient(144deg,#162740,#0d192b 72%,#0f2336) padding-box,
+  linear-gradient(143deg,var(--letter),#a8884c 23%,#5e574b 44%,var(--ink) 83%,#fff5d8) border-box}
+#panel[data-tone=arts] #panelActions .art-card[data-completes]{
+  box-shadow:inset 0 0 0 2px #071322,inset 0 0 0 3px #ffe297,0 0 18px #ffc85d46;
+}
+#panel[data-tone=arts] #panelActions .art-card .art-base{
+  color:#bbcada;font-size:clamp(10px,1.9cqh,13px);line-height:1.35;word-break:keep-all
+}
+#panel[data-tone=arts] #panelActions .art-card .art-synergy.final-move{
+  color:#ffe0a4;font-weight:700;padding:.48em;background:linear-gradient(90deg,transparent,#83542140,transparent);
+  border-block:1px solid #ebc17c63;
+}
+.art-card-name .art-pips .gained{border-radius:1px;transform:rotate(45deg);outline:1px solid #fff1c8;outline-offset:1px;margin:0 2px}
+@media (hover:hover){
+  #panel:has(.art-card[data-path=first]:hover) .growth-channel[data-slot=first],
+  #panel:has(.art-card[data-path=second]:hover) .growth-channel[data-slot=second],
+  #panel:has(.art-card[data-path=charge]:hover) .growth-channel[data-slot=charge],
+  #panel:has(.art-card[data-path=basic]:hover) .growth-channel[data-slot=basic]{border-color:#fff0ba;box-shadow:inset 0 0 10px #f7c57d38}
+}
+#panel .secret-detail,#panel .calling-detail{border-radius:4px;border:1px solid #c5ab7666;
+  box-shadow:inset 0 0 0 2px #080c18;background:linear-gradient(117deg,#202f43d6,#0d192be6)}
+#panel .calling-card,#panel .secret-card{box-shadow:inset 0 0 0 3px #01091470,0 4px 8px #0006}
+#panel .calling-card[aria-pressed=true],#panel .secret-card[aria-pressed=true]{
+  box-shadow:inset 0 0 0 2px #060f20,inset 0 0 0 3px var(--horse-tint,var(--accent)),0 0 13px #92c2d150}
+#panel .calling-refund{color:var(--patina)}
+#panel .calling-action .calling-refund:last-child{color:var(--parchment)}
+#panel .calling-confirm:enabled{background:var(--leaf);color:#25190e}
+@container (max-height:460px){
+  #panel[data-tone=arts]:has(.draft-track) .panel-card{--portrait:15cqh}
+  .growth-channel{font-size:10px;padding:4px 6px;gap:4px}
+  .draft-track{margin:0}
+  #panel[data-tone=arts]:has(.draft-track) #panelTitle{margin-block:0 3px}
+}
+@container (max-width:610px){
+  .growth-channel{grid-template-columns:1fr;gap:2px}
+  #panelBody .growth-current{text-align:left}
+}
+/* High-rarity pieces share the same silhouette as their base item. The
+   trim, ability and next forge tier are readable without inspecting a tooltip. */
+.comparison-item[data-rarity=transcend]{--gear-glow:#a6f9eb}
+.comparison-item[data-rarity=origin]{--gear-glow:#ffb7e0}
+#panel .comparison-item:has(.comparison-power){
+  border-color:color-mix(in srgb,var(--gear-glow) 65%,#191429);
+  background:radial-gradient(ellipse at 15% 0%,color-mix(in srgb,var(--gear-glow) 24%,transparent),transparent 68%),#0e172a;
+  box-shadow:inset 0 0 0 2px #071020,inset 0 0 0 3px color-mix(in srgb,var(--gear-glow) 30%,transparent)
+}
+.comparison-item:has(.comparison-power) .comparison-icon{filter:drop-shadow(0 0 6px color-mix(in srgb,var(--gear-glow) 36%,transparent))}
+.comparison-power{grid-column:1/-1;align-self:stretch;display:grid;gap:.25em;
+  background:#060d1d99;border-inline-start:2px solid var(--gear-glow);padding:.5em .8em;font-size:clamp(11px,2.4cqh,15px);
+  color:#eef2f6;line-height:1.38;overflow-wrap:anywhere}
+#panelBody .comparison-power strong{color:var(--gear-glow);font-weight:750;font-size:1.05em}
+#panelBody .comparison-power small{color:var(--patina);font-size:.91em}
+#panel .comparison-stats{border-color:#6989a064;background:#06152594}
+#panel .comparison-stats thead th{background:#1c3048;color:#ecd2a2}
+#panel .comparison-effects .gain,#panel .comparison-stats .gain{color:var(--patina)}
+#panel .comparison-effects .loss,#panel .comparison-stats .loss{color:var(--rose)}
+#game #toast:not(.legend-toast,.epic-toast){background:linear-gradient(110deg,#12253bf2,#071527f5);border:1px solid #d0b17a94;box-shadow:inset 0 0 0 2px #050c19,0 3px 16px #01061677;color:var(--parchment)}
+#game #toast.epic-toast{color:#f4dfff;border-color:#c895ff;background:linear-gradient(120deg,#311d4b,#170e2cf0);
+  box-shadow:inset 0 0 0 2px #080b18,0 0 16px #a16be67d}
+#game #toast.legend-toast{color:#fff0ca;border-color:#f8d18c;background:linear-gradient(110deg,#4d2d18,#171325f5 72%,#432819)}
+#game #toast .reward-icon,#game #toast .skill-art{width:clamp(25px,5.6cqh,40px);aspect-ratio:1;height:auto;flex:none}
+/* Keep the central combat area clear. The existing controls carry rank and fusion state. */
+#game :is(#hud,#controls){
+  --enamel:linear-gradient(135deg,#2a465c,#0b1a2df7 67%,#1b2038);
+  --rim:conic-gradient(from -19deg,#ffefb5,#b58752 14%,#674329 26%,#e9bd7b 38%,#fff4cc 43%,#ac7641 61%,#66442f 70%,#e3c38e 91%,#fff5be);
+}
+#hud .hero-medallion{box-shadow:0 0 0 2px #08111c,0 0 0 3px #cfaa6a,0 2px 13px #030812b5}
+#hud #hpFill{background:linear-gradient(#ffe7c3,#f7616c 14%,#c62c44 44%,#9f1234 50%,#d63953)}
+#hud #manaFill{background:linear-gradient(#e8fff8,#6bf1d3 12%,#13afa7 43%,#137577 54%,#25b8ae)}
+#hud #mapMini{outline:1px solid #e7c58c85;outline-offset:1px}
+#hud #objective:not(.boss-tell,:empty),#controls #actionHint:not(:empty){background:linear-gradient(100deg,#061326c7,#142e42e3,#05172aca);
+  border-color:#b3966570;color:#fff0d6;text-shadow:0 1px 3px #000}
+#hud #bossVital{box-shadow:inset 0 2px 4px #0008,0 0 8px #d349483f}
+#controls .aug-gems{gap:4px;pointer-events:none}
+#controls .aug-gems i{
+  box-shadow:0 0 0 1px #060b18,0 0 4px var(--gem);border:1px solid var(--gem);
+  background:linear-gradient(135deg,var(--gem) var(--amount),#10192c var(--amount));
+}
+#controls .aug-gems i[data-rank="1"]{--amount:38%}
+#controls .aug-gems i[data-rank="2"]{--amount:68%}
+#controls .aug-gems i[data-rank="3"]{--amount:100%;border-color:#fff9e3}
+#controls .aug-gems i.complete{box-shadow:0 0 0 1px #361e0c,0 0 0 2px #ffdd87,0 0 6px #ffd76f}
+@media(prefers-reduced-motion:no-preference){
+  #controls .aug-gems i{animation:gem-set .35s ease-out}
+  @keyframes gem-set{from{opacity:.5;scale:1.7}to{opacity:1;scale:1}}
+}

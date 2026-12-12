@@ -36,7 +36,7 @@ export function showClassSelection(root,options,onConfirm,{talents=0}={}){
   const confirm=button('primary calling-confirm','따를 말 선택',()=>{if(chosen)onConfirm(chosen.weapon)});
   confirm.disabled=true;
   affirm.append(confirm);
-  affirm.append(element('small','calling-refund','은사 '+talents+'장 → 달란트 +'+talents+' · 검의 수련과 각성 초기화'));
+  affirm.append(element('small','calling-refund','수련·각성·은혜 계승'+(talents?' · 검사 전용 기술 → 달란트 +'+talents:'')));
   affirm.append(element('small','calling-refund','전직의 힘 · 모든 공격 위력 +25% · 받는 피해 −10%'));
   const picks=[];
 
@@ -83,6 +83,12 @@ function gearPlate(weapon,item,caption,acquired){
   if(item)copy.append(element('small','comparison-quality',[item.rarity,item.slotName,item.saleValue&&!item.engraved?'판매가 '+item.saleValue+' 골드':''].filter(Boolean).join(' · ')));
   if(item?.source)copy.append(element('small','comparison-quality',item.source));
   plate.append(icon,copy);
+  if(item?.power){
+    const power=element('div','comparison-power');
+    power.append(element('strong','',item.power.name+' · '+item.power.cooldown+'초'),element('span','',item.power.effect));
+    if(item.power.next)power.append(element('small','',item.power.next));
+    plate.append(power);
+  }
   if(acquired&&item?.patternLine)plate.append(element('small','comparison-pattern',item.patternLine));
   return plate;
 }
@@ -110,7 +116,7 @@ export function showGearComparison(root,{weapon,current,item,changes=[],removing
     }
     table.append(head,body);section.append(table);
   }
-  const effects=changes.filter(change=>!numeric.includes(change)&&!(acquired&&change.key?.startsWith('pattern-')));
+  const effects=changes.filter(change=>!numeric.includes(change)&&!change.key?.startsWith('power-')&&!(acquired&&change.key?.startsWith('pattern-')));
   if(effects.length){
     const list=element('ul','comparison-effects');
     for(const change of effects)list.append(element('li',change.up?'gain':'loss',change.text));

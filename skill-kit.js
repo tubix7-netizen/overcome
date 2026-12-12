@@ -158,7 +158,15 @@ export function createSkillKit(api){
   }
   function burn(e,dps,seconds,source){
     if(!(e.hp>0))return;
-    e.kitBurn={dps:Math.max(e.kitBurn?.until>now()?e.kitBurn.dps:0,dps),until:now()+seconds,tick:e.kitBurn?.tick??now()+.5,source};
+    // Each learned flame keeps its own ticks and kill effect. Reapplying
+    // that same flame refreshes it without multiplying its damage.
+    const t=now(),burns=e.kitBurn??={until:t,sources:new Map()};
+    const current=burns.sources.get(source);
+    if(current?.until>t){
+      current.dps=Math.max(current.dps,dps);
+      current.until=Math.max(current.until,t+seconds);
+    }else burns.sources.set(source,{dps,until:t+seconds,tick:t+.5});
+    burns.until=Math.max(burns.until,t+seconds);
   }
   function slow(e,amount,seconds){
     e.kitSlow=Math.max(e.kitSlowUntil>now()?e.kitSlow||0:0,amount);
@@ -346,7 +354,7 @@ export function createSkillKit(api){
   function hostBlades(A,r){
     const element=edenAttackElement(),tint=element?FIRE:GOLD;
     const count=4+(r>=1?1:0),duration=6+(r>=2?2:0),radius=1.95*(r>=3?1.2:1),power=A*.3*(r>=3?1.2:1);
-    for(let i=entities.length-1;i>=0;i--)if(entities[i].hostBlades)entities[i].finish(false);
+    for(let i=entities.length-1;i>=0;i--)if(entities[i].hostBlades)entities[i].finish();
     const view=visual('orbit',{radius,color:tint,count,spin:0});
     const blades=Array.from({length:count},(_,i)=>({offset:i*TAU/count,ready:new Map()}));
     const until=now()+duration;
@@ -354,20 +362,20 @@ export function createSkillKit(api){
       this.spin+=dt*4.4;
       view.x=hero.x;view.z=hero.z;view.spin=this.spin;view.progress=1-(until-now())/duration;
       for(const blade of blades){
-        const a=this.spin+blade.offset,p=ahead(hero,a,radius);
+        // The larger mastered orbit still cuts through the old inner edge.
+        const a=this.spin+blade.offset,p=ahead(hero,a,radius),inner=r>=3?ahead(hero,a,1.95):p;
         for(const e of enemies){
-          if(!(e.hp>0)||dist(e,p)>.72+(e.hurtRadius??e.radius??.4)||!api.freeLine(hero,e))continue;
+          if(!(e.hp>0)||segmentGap(e,inner,p).gap>.72+(e.hurtRadius??e.radius??.4)||!api.freeLine(hero,e))continue;
           if((blade.ready.get(e.id)||0)>now())continue;
           blade.ready.set(e.id,now()+.42);
           if(hit(e,power,a+Math.PI/2,.18,{id:'host-blades',slot:0,tint,element,impact:'slash',tick:true})&&r>=4)api.recoverMana(1);
         }
       }
-      if(now()>=until){this.finish(true);return false}
+      if(now()>=until){this.finish();return false}
       return true;
-    },finish(launch){
+    },finish(){
       drop(view);
       const index=entities.indexOf(this);if(index>=0)entities.splice(index,1);
-      if(!launch)return;
       const used=new Set();
       blades.forEach((blade,i)=>{
         const a=this.spin+blade.offset,p=api.step(hero,a,radius,.12,true);
@@ -414,7 +422,7 @@ export function createSkillKit(api){
   // 빛의 분신: a light double fights beside the pilgrim and copies every basic
   // strike at its own position. It never moves the pilgrim (that is 섬광 돌파).
   function afterimage(A,r){
-    for(let i=entities.length-1;i>=0;i--)if(entities[i].mirror)entities[i].finish(false);
+    for(let i=entities.length-1;i>=0;i--)if(entities[i].mirror)entities[i].finish();
     const duration=6+(r>=1?2:0),power=A*.62*(r>=2?1.35:1);
     const offset=()=>hero.angle+Math.PI*.72;
     const start=api.step(hero,offset(),1.35,.3,true),pos={x:start.x,z:start.z};
@@ -428,7 +436,7 @@ export function createSkillKit(api){
       if(gap>.05){const k=Math.min(1,dt*7/gap);pos.x+=(want.x-pos.x)*k;pos.z+=(want.z-pos.z)*k}
       if(gap>6){pos.x=want.x;pos.z=want.z}
       view.x=pos.x;view.z=pos.z;view.progress=1-(until-now())/duration;
-      if(now()>=until){this.finish(r>=4);return false}
+      if(now()>=until){this.finish();return false}
       return true;
     },strike(level,opening=false){
       const foe=nearest(pos,4.2);
@@ -448,11 +456,11 @@ export function createSkillKit(api){
         dash:false,mounted:false,weapon:'sword',skill:2,side:'hero',sweep:spin?Math.PI*2:2.4});
       area(pos,radius,power*(spin?1.5:1),{id:'afterimage',slot:1,tint:WHITE,impact:'slash',push:spin?.7:.3,
         stun:spin&&r>=3?1.2:0,heavy:spin,filter:spin?null:e=>Math.abs(delta(facing(pos,e),angle))<=1.25});
-    },finish(charge){
+    },finish(){
       drop(view);
       const index=entities.indexOf(this);if(index>=0)entities.splice(index,1);
       burst('nova',pos.x,pos.z,1.4,.4,WHITE);
-      if(!charge)return;
+      if(r<4)return;
       const foe=nearest(pos,8);
       const to=foe?{x:foe.x,z:foe.z}:pos;
       burst('thrust',pos.x,pos.z,1,.4,WHITE,{toX:to.x,toZ:to.z,angle:facing(pos,to)});
@@ -530,16 +538,19 @@ export function createSkillKit(api){
     const lines=r>=4?[0,-.38,.38]:[0];
     api.cue('impact',.85,hero,base);
     for(const offset of lines){
-      const angle=base+offset,group=new Set(),scale=offset?.7:1;
+      const angle=base+offset,group=new Set(),finishers=new Set(),scale=offset?.7:1;
       for(let i=0;i<(offset?count-1:count);i++){
         const at=now()+.06+i*.075,spot=api.step(hero,angle,1.2+i*1.3,.2,true);
         const last=i===(offset?count-2:count-1);
+        // Extending the fissure keeps its old eruption. Both peaks share a
+        // hit list so a wall cannot stack the two finishers on one enemy.
+        const peak=last||(!offset&&r>=1&&i===count-3);
         spawn({at,step(){
           if(now()<this.at)return true;
-          if(!offset||last)api.effect('eruption',spot.x,spot.z,radius*(last?1.25:.9),.55,FIRE,{side:'hero'});
+          if(!offset||last)api.effect('eruption',spot.x,spot.z,radius*(peak?1.25:.9),.55,FIRE,{side:'hero'});
           burst('crack',spot.x,spot.z,radius*1.2,.9,FIRE,{angle,lesser:!!offset});
-          area(spot,radius*(last?1.25:1),power*scale*(last?1.6:1),{id:'origin',slot:0,tint:FIRE,element:'fire',
-            group:last?undefined:group,push:last?.75:.5,poise:last?14:4,impact:'fire'});
+          area(spot,radius*(peak?1.25:1),power*scale*(peak?1.6:1),{id:'origin',slot:0,tint:FIRE,element:'fire',
+            group:peak?finishers:group,push:peak?.75:.5,poise:peak?14:4,impact:'fire'});
           if(last){
             api.cue('impact',.7,spot,angle);
             if(r>=3&&!offset)lavaPool(spot,A*.14,3,0);
@@ -649,17 +660,17 @@ export function createSkillKit(api){
       },onEnd:arrive});
   }
   function pillar(A,r,evolved){
-    if(buff.pillar)buff.pillar.end(false);
+    if(buff.pillar)buff.pillar.end();
     const duration=6+(r>=1?2:0)+(evolved?2:0),radius=2.6+(r>=2?.6:0);
     const at={x:hero.x,z:hero.z},until=now()+duration;
     const view=visual('pillar',{x:at.x,z:at.z,radius,color:FIRE});
     let tick=now()+.25;
     const entity={x:at.x,z:at.z,radius,until,r,
       covers:p=>dist(p,at)<=radius,
-      end(explode){
+      end(){
         drop(view);if(buff.pillar===this)buff.pillar=null;
         const index=entities.indexOf(this);if(index>=0)entities.splice(index,1);
-        if(explode&&r>=4){
+        if(r>=4){
           burst('nova',at.x,at.z,radius*1.25,.55,FIRE);
           api.effect('eruption',at.x,at.z,radius,.6,FIRE,{side:'hero'});
           area(at,radius*1.25,A*1.5,{id:'origin',slot:1,tint:FIRE,element:'fire',push:.9,impact:'fire'});
@@ -670,7 +681,7 @@ export function createSkillKit(api){
         view.progress=1-(until-now())/duration;view.covered=this.covers(hero);
         if(now()>=tick){tick+=.5;area(at,radius,A*.2,{id:'origin',slot:1,tint:FIRE,element:'fire',push:.05,impact:'fire',tick:true})}
         if(now()<until)return true;
-        this.end(true);return false;
+        this.end();return false;
       }};
     buff.pillar=spawn(entity);
     api.effect('eruption',at.x,at.z,1.6,.5,FIRE,{side:'hero'});
@@ -1059,7 +1070,7 @@ export function createSkillKit(api){
   }
   function staticShield(A,r){
     const capacity=hero.maxHp*(.3+(r>=1?.1:0));
-    if(buff.shield)drop(buff.shield.view);
+    if(buff.shield)breakShield(false);
     buff.shield={left:capacity,capacity,until:now()+5,r,A,tick:now()+.2,view:visual('shield',{radius:1.15,color:STORM})};
     api.cue('shock',.7,hero);
   }
@@ -1363,13 +1374,17 @@ export function createSkillKit(api){
       if(buff.eden&&hero.utility!==buff.eden)buff.eden=null;
       if(buff.field&&t>=buff.field.until)buff.field=null;
       for(const e of enemies){
-        const b=e.kitBurn;
-        if(!b||!(e.hp>0))continue;
-        if(t>=b.until){e.kitBurn=null;continue}
-        if(t>=b.tick){
-          b.tick=t+.5;
-          api.damageEnemy(e,b.dps*.5,0,0,false,'fire',false,{kit:'burn',kitSlot:b.source,color:FIRE,impactStyle:'fire',kitTick:true});
+        const burns=e.kitBurn;
+        if(!burns||!(e.hp>0))continue;
+        for(const [source,b] of burns.sources){
+          if(t>=b.tick&&b.tick<=b.until+1e-6){
+            b.tick+=.5;
+            api.damageEnemy(e,b.dps*.5,0,0,false,'fire',false,{kit:'burn',kitSlot:source,color:FIRE,impactStyle:'fire',kitTick:true});
+            if(e.hp<=0)break;
+          }
+          if(t>=b.until)burns.sources.delete(source);
         }
+        if(!burns.sources.size)e.kitBurn=null;
       }
     },
     stepMotion,
@@ -1394,7 +1409,7 @@ export function createSkillKit(api){
       if(buff.pillar&&buff.pillar.r>=3&&buff.pillar.covers(hero))power*=1.2;
       return power;
     },
-    forceCrit:kind=>kind==='weapon'&&(buff.critUntil>now()||augment.forceCrit(kind)),
+    forceCrit:(kind,maneuver)=>kind==='weapon'&&(buff.critUntil>now()||augment.forceCrit(kind,maneuver)),
     surgeBolts:()=>augment.surgeBolts(),
     chargeScale:()=>augment.chargeScale(),
     dashScale:()=>augment.dashScale(),
@@ -1491,6 +1506,7 @@ export function createSkillKit(api){
       }
       if(buff.cyclone?.guard<1)points*=buff.cyclone.guard;
       if(buff.pillar&&buff.pillar.covers(hero))points*=.7;
+      if(points>0&&augment.blockWithWings())return {points:0,steady:true,absorbed:true};
       if(buff.shield&&points>0){
         const s=buff.shield,taken=Math.min(s.left,points);
         s.left-=taken;points-=taken;

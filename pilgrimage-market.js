@@ -132,6 +132,7 @@ export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,r
     const current=item&&inventory.find(gear=>gear.equipped&&gear.slot===item.slot);
     const restriction=item?.equippable===false?(item.equipRestriction||'현재 직업으로 착용 불가'):'';
     const comparable=item&&Array.isArray(changes)&&!restriction;
+    if(comparable&&item.power)copy.append(element('p','bazaar-description',item.power.line));
     copy.append(comparable?tradePreview(changes):element('p','bazaar-description',description));
     if(restriction)copy.append(element('small','bazaar-tag',restriction));
     let fit;
@@ -151,7 +152,7 @@ export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,r
       const equipment=showGearComparison(full,{weapon,item,current,changes});
       equipment.prepend(...equipment.querySelectorAll('.comparison-stats,.comparison-effects,.comparison-even'));
       if(fit)full.append(fit.cloneNode(true));
-      full.append(element('p','',description));
+      full.append(element('p','',item.details??description));
       if(source)full.append(element('small','bazaar-tag',source));
       comparison.append(full);
       detail.append(comparison);
@@ -421,6 +422,10 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
       choices.append(salvage);
     }
     const affixes=element('div','workshop-affixes');
+    if(item.power){
+      affixes.append(element('p','workshop-imprint-current',item.power.line));
+      if(item.power.next)affixes.append(element('small','workshop-imprint-hint',item.power.next));
+    }
     const cost=2+(item.reforges||0);
     for(const [index,line] of item.affixLines.entries()){
       const affix=item.aff[index];

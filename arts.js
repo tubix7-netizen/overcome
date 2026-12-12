@@ -3,7 +3,7 @@ import {hasSpells,spellKeys,spellEvolution,spellLabel} from './spellbook.js';
 import {churchBlessings} from './campaign.js';
 import {selectedTechnique} from './techniques.js';
 import {techniqueTrainingPreview} from './technique-training.js';
-import {learnAugment,isAugmentPath} from './augments.js';
+import {augmentCard,heldAugments,learnAugment,isAugmentPath} from './augments.js';
 import {summonHost,summonMight,summonMasteryCards} from './summons.js';
 
 // Each weapon shares attack ranks within its attack slot and utility ranks within its utility slot.
@@ -112,17 +112,22 @@ export function hasPair(){return false}
 export const awakeningFruits=[];
 
 export function applyTrainingCard(run,card){
-  if(card.augment){learnAugment(run,card.augmentId);return}
   if(card.unlock){
+    if(run.artUnlocks?.[card.target])return false;
     run.artUnlocks={...run.artUnlocks,[card.target]:true};
-    return;
+    return true;
   }
+  // A stale draft must never overwrite a higher rank or spend a pick twice.
+  if(card.rank!==trainingRank(run,card.path)+1||card.rank>card.maxRank)return false;
+  if(card.augment)return learnAugment(run,card.augmentId);
+  if(card.summonFocus&&summonHost(run)+summonMight(run)>=4)return false;
   run.artTraining={...run.artTraining,[card.path]:card.rank};
   if(card.summonFocus){
     // Both choices share the slot's four mastery steps.
     const spent=summonHost(run)+summonMight(run);
     run.artTraining['mastery:wand:0']=Math.min(4,spent);
   }
+  return true;
 }
 
 const targetLabels={basic:'기본 공격',first:'공격 고유기',second:'유틸기',shared:'공통'};
@@ -240,6 +245,21 @@ export function weaponDeck(run,includeMastered=false){
     &&(c.target!=='first'||artUnlocked(run,0))
     &&(c.target!=='second'||artUnlocked(run,1))
     &&(c.path!=='tempo'||artUnlocked(run,0)||artUnlocked(run,1)));
+}
+
+// Both the oil reward and the ordinary draft can deepen an existing choice.
+// Use the real next card so split summoning training shares its four-step cap.
+export function trainingUpgrades(run,deck=weaponDeck(run)){
+  const held=heldAugments(run).filter(a=>a.rank<3&&
+    (a.slot!=='first'||artUnlocked(run,0))&&(a.slot!=='second'||artUnlocked(run,1)));
+  return [...deck.filter(c=>c.rank>1),...held.map(a=>augmentCard(run,a))];
+}
+
+export function deepenTraining(run,seed=0){
+  const options=trainingUpgrades(run);
+  if(!options.length)return null;
+  const card=options[(seed>>>0)%options.length];
+  return applyTrainingCard(run,card)?card.path:null;
 }
 
 // The reference describes learned ranks; draft cards describe the next rank.

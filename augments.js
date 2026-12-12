@@ -166,6 +166,17 @@ export function fusionFor(actor,slot){
   const [a,b]=heldInSlot(actor,slot);
   return a&&b?fusions.get(fusionKey(a.element,b.element))||null:null;
 }
+// Both awakenings and the ordinary fusion keep working after completion.
+export const fusionBonuses=Object.freeze({
+  basic:{name:'쌍섬',effect:'맞힌 적을 두 번 더 벱니다. 쓰러진 적 대신 가까운 적을 추적합니다.'},
+  charge:{name:'진동파',effect:'넓은 충격파가 한 번 더 퍼져 일반 적을 1초 동안 기절시킵니다.'},
+  first:{name:'빛의 기둥',effect:'처음 맞힌 자리에 0.45초 뒤 빛의 기둥이 떨어져 범위 피해를 주고 마나 8을 회복합니다.'},
+  second:{name:'수호의 날개',effect:'대시 1회를 회복하고 4초 동안 다음 피해를 한 번 막습니다.'}
+});
+export function fusionBonusFor(actor,slot){
+  const [a,b]=heldInSlot(actor,slot);
+  return a?.rank===3&&b?.rank===3?fusionBonuses[slot]:null;
+}
 // Resonance needs the same element on two different tools.
 export function resonances(actor){
   const slots={};
@@ -225,17 +236,12 @@ export function augmentOffers(run,random,count,exclude=new Set(),preferred=[]){
   return picks;
 }
 
-// A full tool drops its weakest awakening before taking a new one.
+// A full slot can be deepened, never silently overwritten.
 export function learnAugment(run,id){
   const entry=byId.get(id);
-  if(!entry)return false;
-  const training={...run.artTraining};
-  const held=heldInSlot(run,entry.slot).filter(other=>other.id!==id);
-  if(!augmentRank(run,id)&&held.length>=slotCapacity){
-    const weakest=held.reduce((low,next)=>next.rank<low.rank?next:low);
-    delete training[augmentPath(weakest.id)];
-  }
-  training[augmentPath(id)]=Math.min(3,augmentRank(run,id)+1);
-  run.artTraining=training;
+  if(!entry||!forCalling(run,entry))return false;
+  const rank=augmentRank(run,id);
+  if(rank>=3||(!rank&&heldInSlot(run,entry.slot).length>=slotCapacity))return false;
+  run.artTraining={...run.artTraining,[augmentPath(id)]:rank+1};
   return true;
 }

@@ -1,0 +1,448 @@
+/* The illuminated compass on the cover recurs on the journey's menus.
+   Keep all measurements relative to the rotated game viewport. */
+#game{
+  --way-gold:#f3d39b;
+  --way-mint:#9ff5df;
+  --way-edge:#b99963;
+  --way-glow:inset 0 0 0 2px #091822,inset 0 0 18px #42d5b329,0 0 12px #53e8ce35;
+  --way-metal:linear-gradient(114deg,#b47d46,#edbc72 19%,#fff1c2 51%,#ecc283 79%,#bb8144);
+  --way-inlay:inset 0 0 0 2px #78512d,inset 0 0 0 3px #fff0bdac,0 3px 9px #01081680;
+  --way-page:radial-gradient(ellipse at 14% -16%,#284454a6,transparent 60%),
+    radial-gradient(ellipse at 94% 106%,#3032575c,transparent 60%),linear-gradient(148deg,#0e1b30,#090e20);
+}
+#title .title-vignette{
+  background:linear-gradient(90deg,#030c20a8,#07122748 33%,transparent 54%),
+    radial-gradient(ellipse at 65% 36%,transparent 48%,#060a1c77 93%),linear-gradient(0deg,#040816a6,transparent 23%)
+}
+#title .title-content{
+  width:min(38cqw,78cqh,720px);
+  left:max(24.5%,calc(var(--safe-left) + min(19cqw,39cqh,360px) + 8px));
+  top:calc(49% + (var(--safe-top) - var(--safe-bottom)) / 2);
+  isolation:isolate
+}
+#title .title-content::before{
+  content:"";position:absolute;z-index:-1;pointer-events:none;
+  left:50%;top:44%;transform:translate(-50%,-50%);width:134%;aspect-ratio:1;
+  opacity:.21;background:url("art/astrolabe.svg") center/contain no-repeat;
+  mask-image:radial-gradient(circle,transparent 10%,#000 60%,transparent 73%)
+}
+#title .title-logo .lettering{filter:drop-shadow(0 2px 0 #935b33) drop-shadow(0 5px 12px #030514bd)}
+#title .title-logo .crown{width:43%;filter:drop-shadow(0 1px 8px #fabc636b)}
+#title .title-logo span{
+  color:#ffdfaa;font-size:clamp(10px,min(1.42cqw,2.86cqh),26px);
+  font-weight:600;letter-spacing:.23em;text-shadow:0 1px 4px #06101c
+}
+#title .title-nav{
+  position:relative;gap:clamp(7px,1.8cqh,15px);width:max(86%,216px);
+  margin-top:clamp(19px,7.7cqh,84px);filter:drop-shadow(0 5px 9px #020716a3)
+}
+#title .title-nav:has(#continueGame:not([hidden])){margin-top:clamp(12px,4.9cqh,56px)}
+#title .play{width:100%;height:clamp(43px,min(5.9cqw,11.3cqh),90px);font-size:clamp(17px,min(2.22cqw,4.8cqh),34px)}
+#title .play.primary{background:var(--way-metal)}
+#title .play.primary::after{
+  background-image:linear-gradient(114deg,transparent 34%,#fffde88c 48%,transparent 62%),var(--way-metal)
+}
+#title .play.secondary{
+  height:clamp(39px,9.25cqh,72px);font-size:clamp(15px,min(1.94cqw,4cqh),26px);color:#fff1d1
+}
+#title .play.secondary::after{
+  background:radial-gradient(ellipse at 50% 0,#26556a,#12273d 74%,#0b172b);
+  box-shadow:inset 0 1px 0 #b9e4d758,inset 0 -2px 0 #050d1f
+}
+#title .play.secondary span::before,#title .play.secondary span::after{color:var(--way-mint)}
+#title .title-tools{
+  width:96%;margin-top:0;gap:clamp(6px,.9cqw,14px);
+  grid-template-columns:1.09fr 1fr
+}
+#title .title-tools button{
+  font-size:clamp(12px,min(1.48cqw,3.36cqh),22px);
+  min-height:clamp(38px,min(5cqw,9.4cqh),68px);
+  gap:.4em;letter-spacing:0;font-family:var(--sans)
+}
+#title .title-tools button::before{
+  background:linear-gradient(162deg,#1b3448f2,#0b172ce8 74%);box-shadow:inset 0 0 0 2px #061324,inset 0 0 0 3px #ddba793b
+}
+#title .title-tools button:focus-visible::before{background:#165052}
+#title .title-options{
+  display:flex;gap:clamp(6px,.88cqw,16px);
+  bottom:max(12px,var(--safe-bottom),3.4cqh);right:max(12px,var(--safe-right),2.5cqw)
+}
+#title .title-options button{
+  width:clamp(40px,min(5.4cqw,10.5cqh),62px);height:auto;
+  border:1px solid #deb574d4;background:linear-gradient(152deg,#24384bd9,#091426f7);
+  color:#ffe2a7;box-shadow:var(--way-inlay)
+}
+#title .title-options .icon{width:47%;height:47%}
+#title #titleMusic[aria-pressed=true]{
+  background:radial-gradient(circle at 50% 20%,#246361,#112838);
+  color:var(--way-mint);border-color:#93d8cb;box-shadow:var(--way-glow)
+}
+#title button:focus-visible{filter:brightness(1.25) drop-shadow(0 0 5px #83f0d7);text-decoration:none}
+@container(max-width:620px){
+  #title .title-content{left:max(26%,calc(var(--safe-left) + 114px));width:max(39cqw,216px)}
+  #title .title-tools .icon{width:1.15em;height:1.15em}
+  #title .title-logo span{letter-spacing:.155em}
+}
+@container(max-height:325px){
+  #title .title-logo .crown{width:32%}
+  #title .title-nav,#title .title-nav:has(#continueGame:not([hidden])){gap:5px;margin-top:12px}
+  #title .play.secondary,#title .title-tools button{height:35px;min-height:35px}
+}
+
+/* Inlaid frame with a glint confined to each corner. */
+#game #panel:is([data-tone=slots],[data-tone=pause],[data-tone=travel],[data-tone=atlas],.creating,.record-manager,.record-confirm){
+  padding:max(9px,var(--safe-top),2.2cqh) max(12px,var(--safe-right),2.3cqw)
+          max(9px,var(--safe-bottom),2.2cqh) max(12px,var(--safe-left),2.3cqw);
+  grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)
+}
+#game #panel:is([data-tone=slots],[data-tone=pause],[data-tone=travel],[data-tone=atlas],.creating,.record-manager,.record-confirm) .panel-frame{
+  max-width:100%;border:1px solid var(--way-edge);border-radius:5px;
+  box-shadow:0 0 0 3px #070e20,0 0 0 4px #d4b8815e,0 16px 52px #010515cc
+}
+#game #panel:is([data-tone=slots],[data-tone=pause],[data-tone=travel],[data-tone=atlas],.creating,.record-manager,.record-confirm) .panel-frame::after{
+  --way-corner:linear-gradient(var(--way-gold),var(--way-gold)) no-repeat;
+  content:"";position:absolute;inset:3px;z-index:4;pointer-events:none;
+  background:var(--way-corner) left top/14px 1px,var(--way-corner) left top/1px 14px,
+    var(--way-corner) right top/14px 1px,var(--way-corner) right top/1px 14px,
+    var(--way-corner) left bottom/14px 1px,var(--way-corner) left bottom/1px 14px,
+    var(--way-corner) right bottom/14px 1px,var(--way-corner) right bottom/1px 14px
+}
+#game #panel:is([data-tone=slots],[data-tone=pause],[data-tone=travel],[data-tone=atlas],.creating,.record-manager,.record-confirm) .panel-card{
+  background:var(--way-page);scrollbar-color:#8aa8a6 #0b1429
+}
+#game #panel:is([data-tone=slots],[data-tone=pause],[data-tone=travel],[data-tone=atlas],.record-manager,.record-confirm) #panelBack{
+  background:radial-gradient(circle,#152d40 49%,#bf9b65 51%,#070d20 55%,transparent 58%);
+  color:#ffe4b0
+}
+#game #panel:is([data-tone=slots],[data-tone=pause],[data-tone=atlas],.record-manager,.record-confirm) #panelTitle{
+  font-size:clamp(20px,min(4cqw,5.7cqh),32px);line-height:1.2;
+  padding-bottom:clamp(5px,1cqh,8px);
+  background:linear-gradient(90deg,#ddba80,#dcb06b36 58%,transparent) left bottom/100% 1px no-repeat
+}
+#game #panel:is([data-tone=slots],[data-tone=pause],[data-tone=travel],[data-tone=atlas],.record-manager,.record-confirm) #panelKicker{
+  color:var(--way-mint);font-size:clamp(11px,2.5cqh,14px);font-weight:650;letter-spacing:.085em
+}
+
+/* Records keep the continuous background spanning all three leaves. */
+#game #panel[data-tone=slots] .panel-frame{width:min(950px,100%)}
+#game #panel[data-tone=slots] .panel-card{padding:clamp(12px,3cqh,28px) clamp(14px,2.8cqw,36px)}
+#game #panel[data-tone=slots] #panelBody{color:#d0dde5;font-size:clamp(12px,3.2cqh,16px)}
+#game #panel[data-tone=slots] #panelActions{gap:clamp(8px,1.55cqw,18px);margin-top:clamp(10px,2.6cqh,22px)}
+#game #panel[data-tone=slots] .record-card{
+  border-radius:4px;border-color:#c8ac78;color:#ffe1a8;
+  gap:2px;font-size:clamp(11px,min(1.8cqw,2.8cqh),15px);
+  height:clamp(128px,49cqh,354px);padding-bottom:clamp(11px,3cqh,24px);
+  box-shadow:0 5px 12px #0105169c;transition:border-color .16s,box-shadow .16s,transform .16s
+}
+#game #panel[data-tone=slots] .record-card::before{
+  background:linear-gradient(#020b1bd9,transparent 29%,#07132229 45%,#070f20dc 73%,#070e1ffd);
+  box-shadow:inset 0 0 0 3px #01091388,inset 0 0 0 4px #ffdaa14f
+}
+#game #panel[data-tone=slots] .record-card:disabled{opacity:.75;filter:saturate(.42);border-color:#687783}
+#game #panel[data-tone=slots] .record-card:enabled:has(.record-latest){
+  border-color:var(--way-mint);box-shadow:var(--way-glow)
+}
+#game #panel[data-tone=slots] .record-index,#game #panel[data-tone=slots] .record-latest{
+  inset-block-start:9px;padding:3px 6px;
+  font:650 clamp(10px,min(1.68cqw,2.65cqh),14px)/1.3 var(--sans);
+  border:1px solid #dcbc8159;background:#0c1525d9;border-radius:2px
+}
+#game #panel[data-tone=slots] .record-latest{color:var(--way-mint);background:#0e3d40e6;border-color:#8ce4cd8f}
+#game #panel[data-tone=slots] .record-name{font-size:clamp(15px,min(2.65cqw,4.25cqh),24px)}
+#game #panel[data-tone=slots] .record-location{color:#f1f4f2}
+#game #panel[data-tone=slots] .record-plus{background:#0c2130df;transition:background .2s,box-shadow .2s}
+#game #panel[data-tone=slots] .record-card:enabled:is(:hover,:focus-visible){
+  transform:translateY(-2px);color:var(--way-mint);border-color:var(--way-mint);box-shadow:var(--way-glow)
+}
+#game #panel[data-tone=slots] .record-card:enabled:is(:hover,:focus-visible) .record-plus{
+  background:#18565a;box-shadow:0 0 0 4px #0a202f,0 0 0 5px #8bf3db,0 0 20px #5ce7cd85
+}
+#game #panel.creating .figure-choice{border-radius:3px;color:#e7edf3;background:#0b1527;border-color:#b4bed458}
+#game #panel.creating .figure-choice.selected{
+  color:var(--way-mint);background:linear-gradient(120deg,#163f4d,#113035);border-color:#7fdfc6;box-shadow:var(--way-glow)
+}
+#game #panel.creating .creation-name input{background:#090f20;color:#fcf0d5;caret-color:#9df7e6}
+#game #panel.creating .creation-name input:focus{outline:1px solid var(--way-mint);box-shadow:var(--way-glow)}
+
+/* Only the explicit record management dialogs use the garnet palette. */
+#game #panel[data-tone=slots] #panelActions>button.secondary:enabled{
+  min-height:40px;display:flex;gap:9px;align-items:center;justify-content:center;
+  background:linear-gradient(145deg,#402936,#221b2b);border-color:#b97d749c;color:#ffcabd;
+  font-size:clamp(13px,2.75cqh,15px);padding:5px 17px
+}
+#game #panel[data-tone=slots] #panelActions>button.secondary:enabled::before,
+#game #panel:is(.record-manager,.record-confirm) #panelTitle::before{
+  content:"";display:inline-block;width:.93em;height:1.04em;vertical-align:-.04em;
+  background:currentColor;clip-path:polygon(32% 0,68% 0,68% 11%,100% 11%,100% 22%,0 22%,0 11%,32% 11%,32% 0,0 0,0 31%,10% 31%,16% 100%,84% 100%,90% 31%,68% 31%,65% 82%,55% 82%,57% 31%,43% 31%,45% 82%,35% 82%,32% 31%,0 31%,0 0)
+}
+#game #panel.record-manager .panel-frame{width:min(710px,100%)}
+#game #panel.record-confirm .panel-frame{width:min(506px,100%)}
+#game #panel:is(.record-manager,.record-confirm) .panel-card{
+  padding:clamp(13px,4cqh,28px) clamp(16px,3.25cqw,36px);
+  background:radial-gradient(ellipse at 0 0,#5b273c57,transparent 58%),var(--way-page)
+}
+#game #panel:is(.record-manager,.record-confirm) #panelTitle::before{
+  color:#eea894;margin-right:.48em;font-size:.84em
+}
+#game #panel:is(.record-manager,.record-confirm) #panelTitle{margin:5px 0 10px}
+#game #panel:is(.record-manager,.record-confirm) #panelBody{color:#e4e6ef;font-size:clamp(13px,3.5cqh,17px)}
+#game #panel.record-manager #panelActions{display:grid;grid-template-columns:1fr;gap:8px}
+#game #panel.record-manager #panelActions>button.choice{
+  display:flex;align-items:center;gap:1em;width:100%;min-height:clamp(52px,12cqh,76px);text-align:left;
+  padding:.6em 1em .6em 2.2em;font:700 clamp(14px,3.6cqh,18px)/1.4 var(--serif);
+  border:1px solid #b2966bb0;border-radius:3px;color:#ffe3b1;white-space:nowrap;
+  background:linear-gradient(110deg,#2d3849,#111a2f 72%,#1c1a2e);
+  box-shadow:inset 0 0 0 2px #090f20,inset 0 0 0 3px #b69c7136
+}
+#game #panel.record-manager #panelActions>.choice::before{
+  content:"";position:absolute;display:block;border:none;left:.9em;top:50%;transform:translateY(-50%);
+  width:.75em;height:1.05em;clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%);
+  background:linear-gradient(120deg,#f5d195,#c28758);box-shadow:none
+}
+#game #panel.record-manager #panelActions>.choice::after{display:none}
+#game #panel.record-manager #panelActions>.choice small{
+  padding:0 0 0 1em;border-left:1px solid #d5b88875;white-space:normal;word-break:keep-all;
+  font:500 clamp(12px,3.1cqh,15px)/1.4 var(--sans);color:#e3e8ec;opacity:1
+}
+#game #panel.record-manager #panelActions>.choice:is(:hover,:focus-visible){
+  background:linear-gradient(108deg,#522d3b,#21182a);border-color:#f8ada0;color:#ffd7c6
+}
+#game #panel.record-confirm #panelActions{grid-template-columns:1fr 1fr;gap:12px;margin-top:clamp(14px,4cqh,28px)}
+#game #panel.record-confirm #panelActions>button{border-radius:3px;min-height:46px;font-size:clamp(14px,3.4cqh,17px)}
+#game #panel.record-confirm #panelActions>button.secondary:enabled{
+  color:var(--way-mint);border-color:#80d1c5;background:linear-gradient(160deg,#18474e,#142836);box-shadow:var(--way-glow)
+}
+#game #panel.record-confirm #panelActions>button.danger{
+  color:#ffe3dd;border-color:#d67a72;background:linear-gradient(158deg,#783b42,#4b2332);
+  box-shadow:inset 0 0 0 2px #281526,inset 0 0 0 3px #efc5ae38
+}
+#game #panel.record-confirm #panelBody .record-summary{
+  font:700 clamp(14px,3.7cqh,18px)/1.45 var(--serif);overflow-wrap:anywhere
+}
+#game #panel.record-manager #panelActions>button.secondary:only-child{
+  width:min(230px,100%);justify-self:center;min-height:44px
+}
+
+/* A miniature of the room and the equipped technique occupy one page of the pause spread. */
+#game #panel[data-tone=pause] .panel-frame{width:min(810px,100%)}
+#game #panel[data-tone=pause] .panel-card{
+  padding:clamp(12px,3.8cqh,30px) clamp(16px,3.5cqw,34px);
+  column-gap:clamp(12px,2.7cqw,28px);grid-template-columns:minmax(0,1fr) minmax(0,1.08fr)
+}
+#game #panel[data-tone=pause] #panelTitle{margin:3px 0 clamp(8px,2.3cqh,20px)}
+#game #panel[data-tone=pause] .pause-chart{
+  border:1px solid #cbaa74a6;border-radius:3px;padding:6px;
+  background:linear-gradient(120deg,#1d3444,#091728);
+  box-shadow:inset 0 0 0 2px #060c1b,0 4px 10px #02051180
+}
+#game #panel[data-tone=pause] .pause-chart canvas{
+  border:1px solid #779b9d66;height:clamp(73px,25cqh,158px);border-radius:2px
+}
+#game #panel[data-tone=pause] .pause-chart figcaption{
+  font-size:clamp(11px,2.9cqh,15px);line-height:1.35;color:var(--way-mint);font-variant-numeric:tabular-nums
+}
+#game #panel[data-tone=pause] .paused-secret{
+  min-height:clamp(49px,11cqh,78px);padding:5px 10px;gap:1px 8px;
+  margin-top:clamp(6px,1.6cqh,12px);border-color:#83d7c39c;border-radius:3px;
+  background:linear-gradient(115deg,#173f47,#0a1c30);box-shadow:inset 0 0 0 2px #091421,0 3px 9px #04091170;
+  font-size:clamp(12px,2.85cqh,16px);line-height:1.4
+}
+#game #panel[data-tone=pause] .paused-secret:has(.secret-picture){padding-left:6px}
+#game #panel[data-tone=pause] .paused-secret:not(:has(.secret-picture)){grid-template-columns:0 1fr 12px;padding-left:5px}
+#game #panel[data-tone=pause] .paused-secret strong{color:#fff1cc}
+#game #panel[data-tone=pause] .paused-secret small{color:var(--way-mint)}
+#game #panel[data-tone=pause] .paused-secret::after{border-color:var(--way-mint)}
+#game #panel[data-tone=pause] #panelActions{
+  gap:clamp(6px,1.7cqh,12px);align-self:stretch;grid-auto-rows:minmax(auto,1fr);
+  grid-template-rows:minmax(clamp(44px,10.5cqh,66px),1.22fr)
+}
+#game #panel:is([data-tone=pause],.creating) #panelActions>button.primary:not([data-difficulty]),
+#game #panel[data-tone=travel] .atlas-destination .atlas-enter:enabled{
+  background:var(--way-metal);box-shadow:var(--way-inlay);color:#2a1b12;
+  border-radius:3px;border:1px solid #ffe8a1;font:800 clamp(16px,4cqh,22px)/1.2 var(--serif)
+}
+#game #panel[data-tone=pause] #panelActions>button.primary{padding:5px 9px;letter-spacing:.08em}
+#game #panel[data-tone=pause] #panelActions>button.primary::before,
+#game #panel[data-tone=pause] #panelActions>button.primary::after{
+  content:"";display:inline-block;vertical-align:middle;transform:rotate(45deg);background:#895b31;
+  width:.28em;height:.28em;margin:-.19em 1.16em 0 1.08em;outline:1px solid #895b31;outline-offset:2px
+}
+#game #panel[data-tone=pause] #panelActions>button.secondary:enabled,
+#game #panel[data-tone=atlas] #panelActions>button.secondary:enabled,
+#game #panel[data-tone=atlas] .atlas-routes button{
+  min-height:clamp(38px,8.8cqh,48px);padding:5px 7px;
+  font:650 clamp(13px,min(2.3cqw,3.3cqh),17px)/1.3 var(--sans);
+  color:#f5edd8;background:linear-gradient(146deg,#263953,#121f35);
+  border:1px solid #aa9b7799;border-radius:3px;
+  box-shadow:inset 0 1px 0 #fff0c420,inset 0 0 0 2px #0813219c,0 2px 6px #0309167a
+}
+#game #panel[data-tone=pause] #panelActions>button.secondary:enabled:last-child{
+  color:#ebcaa1;border-color:#bb865f8c;background:linear-gradient(130deg,#342b39,#191b2e)
+}
+
+/* The selected stop has the same enamel rim as the route controls on the room map. */
+#game #panel[data-tone=travel] .travel-map{box-shadow:0 0 0 3px #070d1e,0 6px 22px #020613c2}
+#game #panel[data-tone=travel] .travel-map .travel-pin[aria-pressed=true] .atlas-city::before{
+  border:2px solid #ffdb92;background:radial-gradient(#7bd9c7,#10545b 73%);
+  box-shadow:0 0 0 1px #422615,0 0 0 4px #b2f9dca8,0 0 16px 6px #a4efc691
+}
+#game #panel[data-tone=travel] .travel-pin[aria-pressed=true] .church-name{
+  color:#fff3c9;background:linear-gradient(#165b5e,#0d293a);
+  box-shadow:0 0 0 1px #f6d886,0 0 0 2px #503414,0 4px 7px #331e1488
+}
+#game #panel[data-tone=travel] .travel-pin:active .atlas-city{transform:scale(.94)}
+#game #panel[data-tone=travel] .atlas-destination{
+  gap:clamp(5px,1.45cqh,12px);padding:1px 2px 4px;overflow:auto;
+  overscroll-behavior:contain;scrollbar-width:thin
+}
+#game #panel[data-tone=travel] .atlas-destination .atlas-court{
+  box-shadow:0 0 0 1px #c6a366,0 3px 8px #060c166e
+}
+#game #panel[data-tone=travel] .atlas-court .court-badge{
+  color:#ffedca;text-shadow:0 1px 4px #000,0 2px 8px #040912
+}
+#game #panel[data-tone=travel] .atlas-destination-status{
+  border:1px solid #75dfc287;border-radius:2px;padding:.23em .5em;
+  color:var(--way-mint);background:#15444b96;line-height:1.28;white-space:nowrap
+}
+#game #panel[data-tone=travel] .atlas-destination-status[data-status=sealed]{
+  border-color:#bb956588;color:#ffdbab;background:#4d383174;white-space:normal
+}
+#game #panel[data-tone=travel] .atlas-destination-summary{
+  color:#d6e5ef;font-size:clamp(11px,min(1.95cqw,2.84cqh),16px);line-height:1.45
+}
+#game #panel[data-tone=travel] .atlas-chance b{color:var(--way-mint);font-size:1.32em}
+#game #panel[data-tone=travel] .atlas-gifts{
+  min-height:1.52em;color:#ffe3ad;scrollbar-width:thin;scrollbar-color:#68aaa4 #091522
+}
+#game #panel[data-tone=travel] .atlas-gifts small{color:#dcc59e}
+#game #panel[data-tone=travel] .atlas-enter{flex-shrink:0}
+#game #panel[data-tone=travel] .atlas-enter:disabled{
+  opacity:.9;color:#acbacd;text-shadow:none;background:#1d2a3f;border-color:#566578;box-shadow:inset 0 0 0 2px #0a1422
+}
+#game #panel[data-tone=travel] .atlas-enter:disabled::before,
+#game #panel[data-tone=travel] .atlas-enter:disabled::after{background:#8094a1;outline-color:#8094a1}
+
+/* Keep the interactive canvas at a fixed size while route labels and hints change. */
+#game #panel[data-tone=atlas] .panel-frame{width:min(876px,100%)}
+#game #panel[data-tone=atlas] .panel-frame:has(.village-atlas-chart){height:min(100%,546px)}
+#game #panel[data-tone=atlas] .panel-card{padding:clamp(11px,2.6cqh,20px) clamp(14px,2.75cqw,26px)}
+#game #panel[data-tone=atlas] #panelTitle{padding-right:145px;margin:3px 0 clamp(7px,1.7cqh,14px)}
+#game #panel[data-tone=atlas] .panel-top{padding-right:145px}
+#game #panel[data-tone=atlas] #panelActions{
+  position:absolute;right:62px;top:clamp(9px,2.6cqh,20px);margin:0;
+  width:clamp(78px,14cqw,120px)
+}
+#game #panel[data-tone=atlas] #panelActions>button.secondary:enabled{min-height:38px;font-size:clamp(12px,2.95cqh,15px)}
+#game #panel[data-tone=atlas] .first-guide{align-items:center;font-size:clamp(11px,2.66cqh,14px)}
+#game #panel[data-tone=atlas] .atlas-route-toolbar{
+  display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(8px,1.9cqw,18px);margin-bottom:8px
+}
+#game #panel[data-tone=atlas] .atlas-routes button{
+  min-width:clamp(55px,9.3cqw,88px);min-height:clamp(36px,8cqh,44px);padding:4px 7px
+}
+#game #panel[data-tone=atlas] .atlas-routes button[aria-pressed=true]{
+  color:var(--way-mint);background:linear-gradient(155deg,#205752,#123142);border-color:#85dfca;box-shadow:var(--way-glow)
+}
+#game #panel[data-tone=atlas] .atlas-routes button:disabled{
+  color:#c4d0dc;background:#172239;border-color:#6c7e92;opacity:.56
+}
+#game #panel[data-tone=atlas] #panelBody .atlas-route-note{
+  color:#dfebef;font-size:clamp(11px,min(1.95cqw,2.8cqh),14px);line-height:1.45
+}
+#game #panel[data-tone=atlas] .atlas-routes:has([aria-pressed=true])+.atlas-route-note{color:var(--way-mint)}
+#game #panel[data-tone=atlas] .atlas-chart{
+  border:1px solid #b7a277;border-radius:2px;box-shadow:0 0 0 3px #060e1b
+}
+#game #panel[data-tone=atlas] .atlas-chart:not(.village-atlas-chart){
+  height:clamp(117px,min(54cqh,100cqh - 170px),392px)
+}
+#game #panel[data-tone=atlas] #panelBody:has(.map-legend+small) .atlas-chart{cursor:pointer}
+#game #panel[data-tone=atlas] #panelBody .map-legend,
+#game #panel[data-tone=atlas] #panelBody>small{
+  display:block;text-align:center;font:500 clamp(11px,2.75cqh,14px)/1.45 var(--sans);
+  color:#f5dcb2;margin:7px 0 0
+}
+#game #panel[data-tone=atlas] #panelBody>small{margin:2px 0 0;color:var(--way-mint)}
+#game #panel[data-tone=travel] #panelKicker:has(.panel-insignia)::before{display:none}
+#game #panel[data-tone=slots] .record-location{word-break:keep-all}
+#game #panel:is(.record-manager,.record-confirm) #panelKicker{color:#ffc4b3}
+#game #panel:is(.record-manager,.record-confirm) .panel-frame{border-color:#bc8270}
+#game #panel.record-manager #panelActions>.choice small{min-width:0;overflow-wrap:anywhere}
+@media(hover:hover){
+  #game #panel[data-tone=pause] #panelActions>button.secondary:enabled:hover,
+  #game #panel[data-tone=pause] .paused-secret:hover,
+  #game #panel[data-tone=atlas] .atlas-routes button:enabled:hover{
+    border-color:#98ddcd;color:#b6ffea;background:linear-gradient(145deg,#17484e,#132539)
+  }
+  #game #panel[data-tone=slots] #panelActions>button.secondary:enabled:hover,
+  #game #panel.record-confirm #panelActions>button.danger:hover{
+    border-color:#ffae96;color:#ffefda;box-shadow:inset 0 0 0 2px #2a1828,0 0 12px #ee775433
+  }
+}
+#game #panel:is([data-tone=pause],[data-tone=slots],[data-tone=atlas],.creating,.record-manager,.record-confirm)
+  :is(#panelActions,.atlas-routes,#panelBody)>button:enabled:is(.pressed,:active),
+#game #panel[data-tone=travel] .atlas-enter:enabled:is(.pressed,:active){
+  transform:translateY(1px) scale(.982);box-shadow:inset 0 2px 6px #04112599;transition:none
+}
+#game #panel[data-tone=travel] .atlas-enter:focus-visible{outline-color:#004949}
+#title .play.primary:focus-visible{outline:2px solid #126763;outline-offset:-7px}
+
+@container(max-height:460px){
+  #game #panel:is([data-tone=slots],[data-tone=pause],.record-manager,.record-confirm) .panel-top{min-height:0}
+  #game #panel:is([data-tone=slots],.record-manager,.record-confirm) #panelKicker{display:none}
+  #game #panel:is([data-tone=slots],[data-tone=pause],[data-tone=atlas],.record-manager,.record-confirm) #panelBack{
+    top:1px;right:5px
+  }
+  #game #panel:is([data-tone=slots],.record-manager,.record-confirm) #panelTitle{margin:1px 0 5px}
+  #game #panel.record-manager #panelActions{gap:6px;margin-top:8px}
+  #game #panel.record-manager #panelActions>button.choice{min-height:48px;padding-block:.44em}
+  #game #panel[data-tone=pause] .panel-card{padding-block:10px}
+  #game #panel[data-tone=pause] #panelTitle{margin:1px 0 7px}
+  #game #panel[data-tone=atlas] .panel-card{padding-block:8px}
+  #game #panel[data-tone=atlas] .panel-top{min-height:0}
+  #game #panel[data-tone=atlas] #panelTitle{margin:0 0 5px;font-size:19px;padding-bottom:4px}
+  #game #panel[data-tone=atlas] #panelActions{top:7px;right:54px}
+  #game #panel[data-tone=atlas] .atlas-route-toolbar{margin-bottom:4px}
+  #game #panel[data-tone=atlas] .first-guide{padding:3px 6px;margin-bottom:4px}
+  #game #panel[data-tone=atlas] .panel-card:has(.first-guide:not([hidden])) .atlas-chart:not(.village-atlas-chart){
+    height:clamp(105px,100cqh - 208px,227px)
+  }
+  #game #panel[data-tone=travel] .atlas-destination{gap:4px}
+  #game #panel[data-tone=travel] .atlas-destination .atlas-court{height:32%}
+  #game #panel[data-tone=travel] .atlas-chance{margin-top:.15em}
+  #game #panel[data-tone=travel] .atlas-destination-status{padding:2px 5px}
+}
+@container(max-height:360px){
+  #game #panel:is(.record-manager,.record-confirm,[data-tone=slots]) .panel-card{padding-block:9px}
+  #game #panel[data-tone=slots] #panelActions{gap:7px;margin-top:6px}
+  #game #panel[data-tone=slots] .record-card{height:clamp(114px,46cqh,166px);padding-bottom:7px}
+  #game #panel[data-tone=slots] #panelActions>button.secondary:enabled{min-height:35px}
+  #game #panel[data-tone=pause] #panelKicker{display:none}
+  #game #panel[data-tone=pause] .paused-secret{padding-block:3px}
+  #game #panel[data-tone=travel] .atlas-destination .atlas-court{height:25%}
+  #game #panel[data-tone=travel] .atlas-destination{gap:3px}
+  #game #panel[data-tone=travel] .atlas-destination-summary{line-height:1.25;row-gap:1px}
+  #game #panel[data-tone=travel] .atlas-gifts{gap:2px}
+  #game #panel[data-tone=atlas] .atlas-chart:not(.village-atlas-chart){height:clamp(104px,100cqh - 180px,175px)}
+}
+@container(max-width:675px){
+  #game #panel[data-tone=travel] .atlas-destination .atlas-enter:enabled{font-size:14px;letter-spacing:0}
+  #game #panel[data-tone=travel] .atlas-enter::before,
+  #game #panel[data-tone=travel] .atlas-enter::after{margin-inline:.82em}
+  #game #panel[data-tone=pause] #panelActions>button.secondary:enabled{font-size:12px;padding-inline:3px}
+  #game #panel[data-tone=pause] .paused-secret{column-gap:5px;padding-inline:6px}
+  #game #panel[data-tone=slots] .record-index,
+  #game #panel[data-tone=slots] .record-latest{inset-block-start:6px;padding:2px 4px;font-size:10px}
+  #game #panel[data-tone=slots] .record-index{left:6px}
+  #game #panel[data-tone=slots] .record-latest{right:6px}
+  #game #panel[data-tone=atlas] .atlas-routes{gap:4px}
+  #game #panel[data-tone=atlas] .atlas-routes button{font-size:12px;padding-inline:4px}
+}
+@container(max-width:475px){
+  #game #panel[data-tone=slots] .record-latest{inset-block-start:27px;left:6px;right:auto}
+  #game #panel[data-tone=slots] .record-name{font-size:13px}
+  #game #panel[data-tone=pause] .paused-secret .secret-picture{width:40px}
+  #game #panel[data-tone=atlas] .panel-top{padding-right:130px}
+  #game #panel[data-tone=atlas] #panelTitle{padding-right:130px}
+}

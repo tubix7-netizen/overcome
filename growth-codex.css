@@ -1,0 +1,233 @@
+/* The same marks show mastery, awakenings and forge levels in both menus. */
+#panel .kit{
+  --held:#88efdb;--goal:#edc880;--page:#0c1324;--rule:#8999c238;
+  --panel-ink:#dce5ef;--muted:#afbdd0;
+  color:var(--panel-ink);font-variant-numeric:tabular-nums
+}
+#panel:is([data-tone="inventory"],[data-tone="skill-reference"]) .panel-card{
+  background:radial-gradient(ellipse at 85% -30%,#25547055,transparent 72%),
+    linear-gradient(138deg,#192039,#0a1120 66%,#0a1b29)
+}
+#panel .kit :is(.kit-section,.technique-detail,.augment-board){
+  background:linear-gradient(140deg,#19263c,#101b30 55%,var(--page));
+  border:1px solid #66778d70;box-shadow:inset 0 1px #fbdd9a29;border-radius:4px
+}
+#panel .kit .kit-heading{border-color:var(--rule);color:#f6dfb1}
+#panel .kit :is(.technique-slot,.technique-option,.augment-slot,.build-choice){
+  background:linear-gradient(115deg,#1d2b46,#111d31);border-color:#435470
+}
+#panel .kit :is(.technique-slot,.technique-option,.augment-slot,.build-choice)[aria-pressed=true]{
+  background:linear-gradient(112deg,#1c454d,#132737);border-color:#67bfba;
+  box-shadow:inset 3px 0 var(--held),inset 0 1px #97fff42e
+}
+#panel .kit :is(.kit-vision,.kit-study,.augment-slot,.secret-card,.linked-augments):focus-visible{
+  outline:2px solid #ffe5a9;outline-offset:-2px
+}
+#panel .kit .codex-tabs .build-tab{
+  display:flex;align-items:center;justify-content:center;gap:.37em;line-height:1.3;
+  background:#0b1528;color:#c7d1df;letter-spacing:0;padding-inline:3px;min-height:38px
+}
+#panel .kit .codex-tabs .build-tab[aria-pressed=true]{
+  background:linear-gradient(0deg,#22686883,#11243b);color:#e4fffe;
+  box-shadow:inset 0 -2px var(--held)
+}
+#panel .kit .codex-tabs .build-tab small{color:var(--held);font:600 .85em/1 var(--sans)}
+.kit .codex-tabs .reward-icon{width:1.48em;aspect-ratio:1;flex:none}
+.kit .growth-pips{display:inline-flex;align-items:center;gap:.42em;padding:.2em;margin-left:auto;flex:none}
+.kit .growth-pips i{
+  display:block;transform:rotate(45deg);width:.55em;height:.55em;border:1px solid #687895;background:#0c1425
+}
+.kit .growth-pips [data-step=held]{background:var(--held);border-color:#cbfff7;box-shadow:0 0 6px #3cfad780}
+.kit .growth-pips [data-step=next]{border-color:var(--goal)}
+.growth-note,.kit .kit-identity,.kit .augment-label{
+  display:flex;align-items:center;justify-content:space-between;gap:.42em;flex-wrap:wrap;line-height:1.3
+}
+.growth-note{color:var(--held);font-weight:750;font-size:.91em}
+.growth-note span{color:var(--muted);font-weight:500}
+.kit .growth-track{display:grid;gap:2px;list-style:none;line-height:1.38;margin:0;padding:0;font-size:.93em}
+.kit .growth-track li{
+  --tone:#aab6c9;display:grid;grid-template-columns:max-content minmax(0,1fr);
+  align-items:baseline;gap:.75em;padding:.33em .55em;background:#070d1b54;
+  color:#adbdd2;border-left:2px solid #58667d;overflow-wrap:anywhere
+}
+.kit .growth-track [data-step=held]{
+  --tone:var(--held);border-color:#51b9aa;color:#e1f5f4;background:linear-gradient(100deg,#18454eaf,#1037444f)
+}
+.kit .growth-track [data-step=next]{
+  --tone:var(--goal);border-color:#dbad64;color:#ffebc8;background:linear-gradient(100deg,#523c255e,#b6752017)
+}
+#panelBody .kit .growth-track b{color:var(--tone);font-size:.91em}
+#panelBody .kit .technique-option[data-status=equipped] :is(small,strong),
+#panelBody .kit .technique-command strong,#panelBody .kit .technique-slot[aria-pressed=true] strong{color:var(--held)}
+#panelBody .kit .technique-option[data-status=locked] strong{color:var(--muted)}
+#panel .kit .technique-layout:not([data-forms]){grid-template-columns:minmax(0,.65fr) minmax(0,1.35fr)}
+#panel .kit .technique-list .technique-option{min-height:46px}
+#panel .kit .technique-style{background:#101929;border-color:var(--rule)}
+#panel .kit .technique-slot small{color:#bfcedc}
+#panel .kit .technique-detail .technique-command{border-color:var(--rule)}
+#panel .kit .spellbook .kit-section{align-self:stretch}
+#panel .kit .spellbook .kit-heading{margin-block:.3em}
+#panel .kit .spellbook .growth-track li{grid-template-columns:minmax(0,1fr);gap:.06em}
+
+/* Each column is a combat action. Both of its cards stay visible after fusion. */
+.kit .linked-augments{
+  grid-column:1/-1;width:100%;min-width:0;display:grid;gap:.3em;margin-top:.3em;
+  padding:.46em .6em;color:var(--held);text-align:left;font:inherit;line-height:1.28;
+  background:linear-gradient(115deg,#11313dbf,#101e32);border:1px solid #6ecdc054;border-radius:3px
+}
+#panelBody .kit .linked-augments>strong{color:var(--held);font-size:.92em}
+.kit .linked-augments small{color:var(--goal);font-size:.9em}
+.kit .linked-augments:hover{border-color:var(--held)}
+.kit .augment-board{margin:0}
+.kit .augment-head small{font-size:.9em;color:var(--muted)}
+.kit .augment-head small:first-of-type{color:var(--held)}
+.kit .augment-head small:last-child{margin-left:auto}
+.kit .augment-slot{align-content:start;gap:.25em}
+#panel .kit .augment-slot[data-empty=true]{border-style:dashed;opacity:1}
+#panel .kit .augment-label{font-size:.94em;color:#c4d1e0;border-bottom:1px solid var(--rule);padding-bottom:.22em}
+.kit .augment-label span{color:var(--held)}
+#panel .kit .augment-title{gap:.25em;min-width:0}
+#panelBody .kit .augment-title strong{font:650 .91em/1.24 var(--sans);color:var(--a-ink)}
+.kit .augment-title .growth-pips{font-size:.84em}
+.kit :is(.augment-board,.growth-links,.linked-augments) .ability-art{width:1.5em;aspect-ratio:1;flex:none}
+#panel .kit .augment-slot .augment-open{color:var(--muted);font:500 .87em/1.36 var(--sans)}
+#panel .kit .augment-slot .augment-fusion-tag{
+  color:var(--held);border:none;border-radius:0;padding:0;background:none;font:650 .88em/1.28 var(--sans)
+}
+#panel .kit .augment-slot[data-complete] .augment-fusion-tag{color:var(--goal)}
+.kit .augment-description{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.36em .55em;font-size:.96em}
+.kit .growth-augment:first-child:nth-last-child(2),
+.kit .growth-empty,.kit .growth-fusion{grid-column:1/-1}
+.kit .growth-augment>strong{display:flex;align-items:center;gap:.4em;margin-bottom:.25em;font-size:.97em}
+.kit .growth-fusion{
+  display:grid;grid-template-columns:minmax(9em,auto) minmax(0,1fr);gap:.68em;
+  background:#1a424b6b;padding:.46em .6em;border-left:2px solid var(--held);line-height:1.32
+}
+#panelBody .kit .growth-fusion strong{color:var(--held)}
+.kit .growth-fusion[data-step=next]{background:#432e2157;border-color:var(--goal);color:#deceb7}
+#panelBody .kit .growth-fusion[data-step=next] strong{color:var(--goal)}
+#panelBody .kit .growth-fusion[data-step=held]{background:linear-gradient(92deg,#23635e73,#162633);box-shadow:inset 0 0 0 1px #7ce3c243}
+.kit .augment-resonance small{color:var(--muted);font-size:.9em;line-height:1.4}
+.kit .augment-resonance span[data-element]{
+  display:inline-flex;align-items:center;gap:.45em;border-radius:3px;font-size:.87em;background:#0b172b;padding:.2em .55em
+}
+
+/* Tie the equipped vision to the actual awakenings, including while previewing another one. */
+.kit .growth-vision,.kit .growth-links,.kit .growth-links>span{
+  display:flex;flex-wrap:wrap;align-items:center;gap:.35em .85em;line-height:1.3
+}
+.kit .growth-vision{background:#121f36;font-size:var(--reading);padding:.44em .65em;border-left:2px solid var(--held)}
+.kit .growth-links>span{gap:.3em;color:var(--held)}
+.kit .growth-links>[data-step=next]{color:var(--goal)}
+#panelBody .kit .growth-links b{color:inherit}
+.kit .growth-links .ability-art{width:1.35em}
+#panel .kit .secret-card:has(.secret-user){border-color:var(--held)}
+#panel .kit .secret-user{color:var(--held);border-color:#58bcb6;background:#0c2530f2}
+#panel .kit .secret-card[aria-pressed=true]{box-shadow:inset 0 -2px var(--goal),0 0 12px #daa84d30}
+#panel .kit .secret-branch{overflow-wrap:anywhere}
+
+/* Character sheet and selected loot */
+#panel .kit .kit-pack{background:linear-gradient(140deg,#152439,#10172b);border-color:var(--rule)}
+#panel .kit .kit-cell .kit-engraved{left:auto;right:3px;background:#101522be;line-height:1.1}
+#panel .kit .kit-inspect{overflow-wrap:anywhere}
+#panel .kit .kit-identity{color:#d4c7ad}
+.kit .kit-study{
+  width:100%;margin-top:.5em;text-align:left;display:grid;gap:.22em;padding:.35em .5em;font-size:.98em;
+  border:1px solid #5a849d75;border-radius:3px;background:linear-gradient(115deg,#182d46,#0d1d30)
+}
+.kit .kit-study>span{display:flex;align-items:center;gap:.45em;min-width:0;line-height:1.22}
+.kit .kit-study .skill-art{position:relative;width:1.8em;flex:none}
+.kit .kit-study .skill-art svg{width:100%;height:100%}
+#panelBody .kit .kit-study strong{font-weight:650;color:#d7f7f9}
+#panelBody .kit .kit-study [data-locked] strong{color:var(--muted)}
+#panelBody .kit .kit-study [data-locked] .skill-art{filter:saturate(.24)}
+#panel .kit :is(.kit-study,.kit-vision):hover{border-color:var(--held)}
+#panel .kit .kit-vision{margin-top:.48em;border-radius:3px;line-height:1.25}
+.kit .kit-vision .growth-links{grid-column:1/-1;font-size:.89em;justify-content:space-evenly}
+#panel .kit .kit-swap-preview{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:.25em;
+  border:0;border-left:2px solid #6a98a7;background:#0a1425;padding:.45em .55em
+}
+#panel .kit .kit-swap-preview strong{display:flex;justify-content:space-between;align-items:center;gap:.35em}
+.kit .kit-swap-preview strong small{color:var(--muted);font-weight:500;font-size:.9em}
+.kit .kit-delta{
+  border-top:1px solid var(--rule);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.36fr) auto;
+  align-items:baseline;gap:.57em;padding-top:.25em
+}
+.kit .kit-delta>span:nth-child(2){text-align:right}
+.kit .kit-delta b{min-width:3em;text-align:right}
+#panelBody .kit :is(.gain,.kit-kept,.kit-set-line){color:var(--held)}
+#panelBody .kit .loss{color:#ffaaa0}
+#panelBody .kit :is(.kit-power,.kit-kept){line-height:1.4;margin:.46em 0}
+#panelBody .kit .kit-talent{
+  padding:.44em .58em;color:#fce7bf;border-left:2px solid var(--goal);
+  background:linear-gradient(125deg,#73532b55,#45305529)
+}
+#panelBody .kit .kit-lines{margin:.46em 0;padding:0;list-style:none}
+.kit .kit-lines li{border-bottom:1px solid var(--rule);line-height:1.36;padding:.2em 0}
+.kit .kit-swap-details .comparison-pair{gap:.33em}
+.kit .kit-swap-details .comparison-item{grid-template-columns:1fr;align-content:start;gap:.2em}
+.kit .kit-swap-details .comparison-icon{width:2.4em}
+.kit .kit-swap-details .comparison-item-copy strong{font-size:1em}
+.kit .kit-swap-details .comparison-stats :is(th,td){padding:.3em .12em}
+.kit .kit-swap-details .comparison-stats tr:nth-child(even){background:#657ba514}
+#panel .kit .kit-swap-toggle[aria-expanded=true]{border-color:var(--held);color:var(--held)}
+#panel .kit .kit-inspect:has(.kit-swap-toggle[aria-expanded=true]) .kit-swap-preview{display:none}
+@container (max-width:760px){
+  .kit .augment-title{flex-wrap:wrap}
+  .kit .growth-track li{gap:.38em;padding:.31em}
+  #panel .kit .codex-tabs .build-tab{gap:.24em}
+  #panel .kit .codex-tabs .reward-icon{width:1.25em}
+  #panel .kit .kit-swap-details .comparison-stats{font-size:10px}
+}
+@container (max-width:620px){
+  #panel .kit .codex-tabs .reward-icon{display:none}
+  .kit .augment-title .growth-pips{font-size:.75em}
+  .kit .growth-augment .growth-track li{grid-template-columns:minmax(0,1fr);gap:1px}
+  .kit .growth-fusion{grid-template-columns:minmax(0,1fr);gap:.21em}
+  #panel .kit .kit-delta{gap:.34em}
+}
+@container (max-height:440px){
+  #panel .kit .codex-tabs .build-tab{min-height:30px;padding-block:3px}
+  #panel .kit-reference,#panel .kit :is(.technique-codex,.technique-layout,.technique-detail,.technique-progression,.secrets){gap:4px}
+  .kit .linked-augments{margin-top:0;gap:1px;padding:.34em .55em}
+  #panel .kit .technique-detail{padding:5px 7px}
+  #panel .kit .technique-list .technique-option{min-height:36px}
+  #panel .kit .technique-slot{min-height:37px;padding-block:2px}
+  #panel .kit .technique-slot .skill-art{width:26px}
+  #panel .kit .technique-summary:has(.technique-style){grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:.45em}
+  #panel .kit .technique-summary .technique-costs{grid-column:1/-1}
+  #panel .kit .technique-detail-head .skill-art{width:30px}
+  #panel .kit .technique-command{padding-top:2px;min-height:26px}
+  #panel .kit .growth-track li{padding-block:.22em;line-height:1.28}
+  #panel .kit .growth-note{gap:.15em .6em}
+  #panel .kit .augment-board{padding:5px;gap:4px}
+  #panel .kit .augment-slot{padding:4px;gap:2px}
+  #panel .kit .augment-description{gap:3px 5px}
+  #panel .kit .growth-fusion{padding:.29em .45em;line-height:1.28}
+  #panel .kit .secret-card{height:clamp(80px,26cqh,115px)}
+  #panel .kit .secret-detail{padding:5px 6px;line-height:1.28}
+  #panel .kit .kit-study{padding:.25em .4em;gap:1px}
+  #panel .kit .kit-study .skill-art{width:1.55em}
+  #panel .kit .kit-swap-preview{padding:.28em .4em;gap:.12em}
+  #panel .kit .kit-delta{padding-top:.12em}
+  #panel .kit .kit-swap-details .comparison-icon{width:1.9em}
+}
+@container (max-width:640px) and (max-height:350px){
+  #panel .kit .technique-layout:not([data-forms]){grid-template-columns:minmax(0,1fr)}
+  #panel .kit .technique-layout:not([data-forms]) .technique-option{min-height:30px}
+  .kit .technique-list .linked-augments{display:flex;flex-wrap:wrap;align-items:center;gap:.3em .8em}
+}
+@container (min-width:670px) and (max-height:440px){
+  #panel .kit .technique-detail:has(.technique-command>:is(strong,.technique-equip)){
+    grid-template-columns:minmax(0,1fr) auto;align-items:center
+  }
+  #panel .kit .technique-command:has(>strong,>.technique-equip){
+    grid-area:1/2;border:0;padding:0
+  }
+  #panel .kit .technique-progression{grid-column:1/-1}
+}
+@container (max-width:460px){
+  #panel .kit .technique-layout:not([data-forms]),#panel .kit .spellbook,.kit .augment-description{grid-template-columns:minmax(0,1fr)}
+  #panel .kit .codex-tabs .build-tab{flex-wrap:wrap}
+}

@@ -1,11 +1,11 @@
 import {pilgrimBuild} from './campaign.js';
-import {weaponDeck,trainingRank,maxSaddleRank,artUnlocked,artUnlockCard,nextArtUnlock,applyTrainingCard,generalCards,artName,artEffect} from './arts.js';
+import {weaponDeck,trainingRank,trainingUpgrades,maxSaddleRank,artUnlocked,artUnlockCard,nextArtUnlock,applyTrainingCard,generalCards,artName,artEffect} from './arts.js';
 import {baseMana} from './combat-builds.js';
 import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
 import {canUseQuickPotion,grantPotion,potionCount,selectedPotion} from './potions.js';
 import {discoverableTechniques,equipTechnique,learnOpeningTechnique,legacyTechniqueReplacement,migrateLegacyTechniques,openingTechniques,
   selectedTechnique,techniqueChoices,techniqueOwned,techniquePair,unlockTechnique} from './techniques.js';
-import {migratedTechniqueTrainingPath} from './technique-training.js';
+import {maxTechniqueRank,migratedTechniqueTrainingPath,normalizeTechniqueTraining} from './technique-training.js';
 import {learnTechniqueForm} from './technique-forms.js';
 import {missingElements} from './secrets.js';
 import {augmentOffers} from './augments.js';
@@ -198,8 +198,31 @@ function grantCardRefund(run,count){
   delete run.graceLotIssued;
 }
 
+// Older saves kept only the highest of several per-skill mastery ranks.
+// The card history can restore the paid steps, but never count a rank twice.
+// Only purchases beyond the shared cap become picks, removed from the
+// history at the same time so loading the same save again cannot repeat it.
+function restoreMasteryCards(run){
+  if(!Array.isArray(run.graces))return;
+  const paid=new Map(),retained=[];
+  for(const id of run.graces){
+    const path=artCardPath(id);
+    const slot=path&&(path==='summon:host'||path==='summon:might'?'mastery:wand:0':migratedTechniqueTrainingPath(path,run.weapon));
+    if(!slot){retained.push(id);continue}
+    const count=paid.get(slot)||0;
+    if(count>=maxTechniqueRank)continue;
+    paid.set(slot,count+1);
+    retained.push(path.startsWith('summon:')?id:'art-'+slot);
+  }
+  for(const [slot,count] of paid)if(count>trainingRank(run,slot)){
+    run.artTraining={...run.artTraining,[slot]:count};
+  }
+  grantCardRefund(run,run.graces.length-retained.length);
+  run.graces=retained;
+}
+
 export function migrateSkillRework(run,old=run){
-  if(old.skillReworkVersion===skillReworkVersion)return;
+  if(old.skillReworkVersion===skillReworkVersion){restoreMasteryCards(run);return}
   run.skillReworkVersion=skillReworkVersion;
   const training={...run.artTraining},overflow={};
   for(const path of Object.keys(training)){
@@ -240,6 +263,7 @@ export function migrateSkillRework(run,old=run){
   run.graces=retained;
   migrateLegacyTechniques(run);
   grantCardRefund(run,refund);
+  restoreMasteryCards(run);
 }
 
 // Legacy mages retain their two mastery tracks. The retired alternatives
@@ -254,34 +278,44 @@ export function retireMageTechniques(run){
   run.artUnlocks={...run.artUnlocks,first:true,second:true};
 }
 
-// Both boss and legacy refund drafts are already included in gracePending.
+// Sword technique choices cannot be equipped after promotion. Only those
+// cards pay out. Unspent picks, fruit, gifts and the rest of the build stay.
+const swordCard=id=>typeof id==='string'&&/^(?:opening-|technique-[01]-|art-unlock-(?:first|second)$)/.test(id);
 export function promotionTalents(run){
   if(run.weapon!=='sword')return 0;
-  return (run.graces?.length||0)+nonnegative(run.gracePending)+Number(run.firstRoomGracePending===true);
+  return (run.graces||[]).filter(swordCard).length;
 }
 
-export function resetSwordTraining(run){
-  if(run.weapon!=='sword')return;
-  const health=(run.graces||[]).reduce((total,id)=>total+(gifts.get(id)?.health||0),0);
-  if(health){
-    run.maxHp=Math.max(1,run.maxHp-health);
-    run.hp=Math.min(run.maxHp,run.hp);
+export function promoteSwordTraining(run,weapon){
+  if(run.weapon!=='sword'||!['greatsword','bow','scales','wand'].includes(weapon))return false;
+  normalizeTechniqueTraining(run);
+  const training=run.artTraining;
+  const paths=new Map([['mastery:sword:0','mastery:'+weapon+':0'],['mastery:sword:1','mastery:'+weapon+':1'],
+    ['calling:sword','calling:'+weapon]]);
+  for(const [from,to] of paths){
+    const earned=trainingRank(run,from);
+    if(earned)training[to]=Math.min(from==='calling:sword'?3:maxTechniqueRank,trainingRank(run,to)+earned);
+    delete training[from];
   }
+  run.graces=(run.graces||[]).filter(id=>!swordCard(id)).map(id=>{
+    const path=artCardPath(id);
+    const to=path&&paths.get(migratedTechniqueTrainingPath(path,'sword')||path);
+    return to?'art-'+to:id;
+  });
+  const promoted={weapon,artTraining:training};
+  normalizeTechniqueTraining(promoted);
+  run.artTraining=promoted.artTraining;
+  if(run.firstRoomGracePending===true)run.gracePending=nonnegative(run.gracePending)+1;
   delete run.secret;
   delete run.awaitingSecret;
-  delete run.fruitPower;
   delete run.techniqueFormLoadout;
   delete run.learnedTechniques;
   delete run.techniques;
   delete run.swordAttackOrigin;
   delete run.swordUtilityOrigin;
-  delete run.graceLotIssued;
   delete run.firstRoomGracePending;
   delete run.firstAttackArtUsed;
-  run.artTraining={};
-  run.graces=[];
-  run.trainingRefundPending=0;
-  run.gracePending=run.bossGracePending=0;
+  return true;
 }
 function chooser(seed){
   let n=302889;
@@ -349,7 +383,8 @@ export function graceOptions(state){
   const offerArt=(candidates,deck=pool)=>{
     const art=candidates[Math.floor(random()*candidates.length)];
     if(!art)return;
-    deck.splice(deck.indexOf(art),1);
+    const index=deck.indexOf(art);
+    if(index>=0)deck.splice(index,1);
     choices.push({id:'art-'+art.path,art});
   };
   const link=boss&&graceLink(run);
@@ -362,9 +397,15 @@ export function graceOptions(state){
     const otherRank=major.filter(card=>card.rank!==choices.at(-1).art?.rank);
     if(choices.length<2&&major.length)offerArt(otherRank.length?otherRank:major,major);
   }
-  // 각성 cards are the heart of every draft: they reshape the four tools.
-  const awakenings=boss?Math.max(0,3-choices.length):unlock?1:2;
-  for(const art of augmentOffers(run,random,awakenings,new Set(),missingElements(run)))choices.push({id:'art-'+art.path,art});
+  // Keep a route to deepen an existing choice alongside the vision branch
+  // and a free choice. Opening and boss rewards keep their own priorities.
+  if(!boss&&!unlock){
+    const upgrades=trainingUpgrades(run,pool);
+    if(upgrades.length)offerArt(upgrades);
+  }
+  const awakenings=Math.max(0,(boss?3:2)-choices.length);
+  const excluded=new Set(choices.filter(c=>c.art.augment).map(c=>c.art.augmentId));
+  for(const art of augmentOffers(run,random,awakenings,excluded,missingElements(run)))choices.push({id:'art-'+art.path,art});
   if(choices.length<3){
     const discoveries=[0,1].filter(slot=>artUnlocked(run,slot)).flatMap(slot=>
       discoverableTechniques(run,slot).filter(technique=>!techniqueOwned(run,slot,technique.id))
@@ -427,7 +468,7 @@ export function chooseGrace(state,id){
     if(!unlockTechnique(run,g.art.techniqueSlot,g.art.technique.id))return false;
   }else if(g.art?.transformation){
     if(!learnTechniqueForm(run,g.art.techniqueSlot,g.art.id))return false;
-  }else if(g.art)applyTrainingCard(run,g.art);
+  }else if(g.art&&!applyTrainingCard(run,g.art))return false;
   if(g.fruit){
     run.fruitPower??={};
     run.fruitPower[id]=(run.fruitPower[id]||0)+fruitMultipliers[g.quality];

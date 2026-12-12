@@ -28,14 +28,29 @@ function rankAt(training,path){
 }
 
 export function normalizeTechniqueTraining(run){
-  const oldPaths=Object.keys(run.artTraining||{}).filter(path=>!shared.has(path)&&migratedTechniqueTrainingPath(path,run.weapon));
-  if(!oldPaths.length)return;
-  const training={...run.artTraining};
-  for(const path of oldPaths){
+  const training={...run.artTraining},legacy=new Map();
+  for(const path of Object.keys(training)){
     const target=migratedTechniqueTrainingPath(path,run.weapon);
-    const rank=Math.max(rankAt(training,target),rankAt(training,path));
-    if(rank)training[target]=rank;
+    if(!target||target===path)continue;
+    // Old skills could each earn ranks separately. The shared slot and
+    // first/second aliases may already reflect those same purchases.
+    if(legacyPattern.test(path))legacy.set(target,(legacy.get(target)||0)+rankAt(training,path));
+    else training[target]=Math.max(rankAt(training,target),rankAt(training,path));
     delete training[path];
+  }
+  for(const [target,total] of legacy)training[target]=Math.max(rankAt(training,target),Math.min(maxTechniqueRank,total));
+  // A legacy or transferred summoning rank is a single point, just like
+  // choosing either focus in the deck. Keep any existing allocation.
+  if(run.weapon==='wand'){
+    let host=rankAt(training,'summon:host'),might=rankAt(training,'summon:might');
+    const mastery=pathFor('wand',0),earned=rankAt(training,mastery);
+    while(host+might<earned){
+      if(host<=might)host++;
+      else might++;
+    }
+    if(host)training['summon:host']=host;
+    if(might)training['summon:might']=might;
+    if(host+might)training[mastery]=Math.min(maxTechniqueRank,host+might);
   }
   run.artTraining=training;
 }

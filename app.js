@@ -1,5 +1,5 @@
 import {secretChoices,currentSecret,selectSecret,missingElements} from './secrets.js';
-import {commandFor,labPreset,secretDeck,secretPicture,secretProgress} from './secret-menu.js';
+import {labWorkshop,commandFor,labPreset,secretDeck,secretPicture,secretProgress} from './secret-menu.js';
 import {titleScene} from './title-scene.js';
 import {hasSpells,spellKeys,spellRoles,elementIds,makeSpell,draftElements,chooseSpell,spellAt,spellLabel,spellGuide} from './spellbook.js';
 import {promotionTalents,retireMageTechniques} from './growth.js';
@@ -35,7 +35,9 @@ import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,
 import {spoils} from './spoils.js';
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artName,artEffect,artUnlocked,weaponAspects,chooseAspect,callingCards,callingPath} from './arts.js';
-import {fusionFor,fusionTriggers,heldInSlot,augments as allAugments,augmentSlots,augmentPath,elements as augmentElements} from './augments.js';
+import {draftTrack,describeUpgrade,milestone,showAwakenings} from './build-progress.js';
+import {gearPower} from './gear-powers.js';
+import {augmentPath,elements as augmentElements} from './augments.js';
 import {equipTechnique,selectedTechnique,techniqueChoices} from './techniques.js';
 import {summonFor,summonForm} from './summons.js';
 import {chooseStarterUtility,starterUtilityChoices} from './starter-utility.js';
@@ -125,6 +127,7 @@ function save(){
 function toast(t,sec=3,art){
   const node=$('toast');
   if(!node.hidden&&node.textContent===t)return;
+  node.classList.remove('legend-toast','epic-toast');
   if(art){
     const label=document.createElement('span');label.textContent=t;
     node.replaceChildren(art,label);
@@ -219,8 +222,21 @@ function action(txt,fn,cls='primary',desc=''){
   if(desc){const sub=document.createElement('small');sub.textContent=desc;b.append(sub)}
   b.onclick=()=>{unlockSound();sound('interact');fn()};$('panelActions').append(b);return b
 }
+const panelMarks={
+  settings:'settings',guide:'book',slots:'slots',inventory:'slots',journal:'book',chronicle:'book',danger:'slots',pause:'pause',lab:'duel',
+  'skill-reference':'book',arts:'sword',secret:'wing',loot:'wing',calling:'wing',travel:'route',atlas:'route',
+  hunt:'duel',ordeal:'duel','church-letter':'book','letter-archive':'book',prophecy:'book','scripture-selection':'book',
+  forge:'hammer',workshop:'hammer',altar:'wing',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
+};
+function insignia(id){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  const use=document.createElementNS(svg.namespaceURI,'use');
+  svg.setAttribute('aria-hidden','true');svg.setAttribute('class','icon panel-insignia');
+  use.setAttribute('href','#ico-'+id);svg.append(use);return svg;
+}
 function panel(kicker,title,text,goBack,tone='default',topic=tone){
-  stopChestView();display('panel');$('panel').classList.remove('conversing','creating','resident-dialogue');$('panel').dataset.tone=tone;delete $('panel').dataset.voice;back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
+  stopChestView();display('panel');$('panel').classList.remove('conversing','creating','resident-dialogue','record-manager','record-confirm');$('panel').dataset.tone=tone;delete $('panel').dataset.voice;back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
+  if(kicker)$('panelKicker').prepend(insignia(panelMarks[tone]||'star'));
   $('panelBody').textContent=text;$('panelActions').replaceChildren();document.querySelector('.panel-card').scrollTop=0;
   if(panelTip.dataset.topic!==topic){panelTip.hidden=true;delete panelTip.dataset.topic;firstGuide(topic,panelTip)}
 }
@@ -297,10 +313,19 @@ function selectSlot(fresh){
 }
 function manageRecords(ret){
   panel('순례 기록','기록 삭제','지울 기록을 고르세요.',ret,'journal');
+  $('panel').classList.add('record-manager');
   const records=[1,2,3].map(n=>[n,loadSlot(n)]).filter(([,st])=>st);
-  if(!records.length)$('panelBody').textContent='아직 저장된 기록이 없습니다.';
+  if(!records.length){
+    $('panelBody').textContent='아직 저장된 기록이 없습니다.';
+    action('돌아가기',ret,'secondary');
+    return;
+  }
   for(const [n,st] of records)action('기록 '+n,()=>{
     panel('순례 기록',n+'번 기록을 지울까요?','이 기록에 담긴 순례와 성전 강화를 영구 삭제합니다.',()=>manageRecords(ret),'danger');
+    $('panel').classList.add('record-confirm');
+    const summary=document.createElement('strong');
+    summary.className='record-summary';summary.textContent=slotDescription(st);
+    $('panelBody').prepend(summary);
     const cancel=action('취소',()=>manageRecords(ret),'secondary');
     action('기록 '+n+' 삭제',()=>{
       if(!deleteSlot(n)){toast('이 브라우저에서 기록을 지울 수 없습니다.');return}
@@ -322,9 +347,9 @@ function guide(ret){
     ['이동과 대시','왼쪽 화면을 누르고 밀어 이동하세요. 이동기 버튼을 짧게 누르면 대시하고 길게 누르면 달립니다. 날아오는 탄환을 향해 대시하면 되받을 수 있습니다.'],
     ['기본 공격과 모아치기','공격을 짧게 누르면 한 타가 나갑니다. 계속 누르면 검·큰 칼은 3타를, 재앙(완드)은 1타 뒤 2타를 모읍니다. 활·저울은 첫 타부터 모을 수 있습니다. 모으면서 이동할 수 있고, 문을 넘어도 충전이 이어집니다. 버튼을 놓으면 모아치기가 나갑니다. 검사의 ‘네 번째 종’을 장착하면 3타까지 평타로 치고 4타에 자동으로 최대 모아치기가 나갑니다.'],
     ['비전과 속성 연계','첫 공격 고유기를 고른 뒤 직업 비전을 하나 선택합니다. 각성 카드로 비전에 표시된 속성을 얻으면 추가 동작이 열립니다. 어느 기술 칸에 새겨도 됩니다. 전투 밖에서는 기술도감의 비전 탭에서 자유롭게 교체하세요. 전직하면 새 직업의 비전을 다시 선택합니다.'],
-    ['은사와 각성','레벨이 오르면 은사 카드 세 장 중 하나를 고릅니다. 카드의 중심은 각성입니다. 평타·모아치기·공격 고유기·유틸기에 각각 두 개까지 새겨지며, 같은 각성을 다시 고르면 최대 3단계까지 강해집니다. 한 도구에 각성 두 개가 모이면 두 속성이 섞인 융합 기술(예: 불+서리 → 증기 폭발)이 생깁니다. 같은 속성 각성을 서로 다른 두 도구에 새기면 공명 효과도 열립니다. 수호자를 쓰러뜨리면 대시·유틸기·최대 모아치기·정확한 회피에 동작을 더하는 수호자 은혜도 나옵니다.'],
+    ['은사와 각성','레벨이 오르면 은사 카드 세 장 중 하나를 고릅니다. 카드의 중심은 각성입니다. 평타·모아치기·공격 고유기·유틸기에 각각 두 개까지 새겨지며, 같은 각성을 다시 고르면 최대 3단계까지 강해집니다. 한 도구에 각성 두 개가 모이면 두 속성이 섞인 융합 기술(예: 불+서리 → 증기 폭발)이 생깁니다. 두 각성을 모두 3단계로 키우면 융합할 때마다 추가 효과가 발동합니다. 같은 속성 각성을 서로 다른 두 도구에 새기면 공명 효과도 열립니다. 수호자를 쓰러뜨리면 대시·유틸기·최대 모아치기·정확한 회피에 동작을 더하는 수호자 은혜도 나옵니다.'],
 
-    ['전직 · 세 번째 등불','서로 다른 교회 세 곳을 정화하면 전직합니다. 검의 수련과 각성은 초기화되고, 고르지 않은 은사까지 한 장당 달란트 1개로 바뀝니다. 이후 얻는 카드로 새 직업을 키우세요.'],
+    ['전직 · 세 번째 등불','서로 다른 교회 세 곳을 정화하면 전직합니다. 각성, 수련 단계, 열매, 은혜와 남은 선택권이 새 직업에 이어집니다. 검사 전용 기술 카드는 한 장당 달란트 1개가 됩니다. 새 비전을 골라 연계를 이어가세요.'],
     ['큰 칼 · 연계','평타와 모아치기 사이에 공격 고유기를 섞어 보세요. 연속 입력 기술은 다음 타격을 이어 가고, 참격을 모으는 기술은 쌓아 둔 검기를 한꺼번에 날립니다.'],
     ['마법사 · 세 주문','세 칸을 서로 다른 속성으로 채우고 공격·방어·제어 역할을 조합하세요. 전투가 끝난 뒤에는 기술도감에서 수련 단계를 유지한 채 역할을 바꿀 수 있습니다.'],
     ['활 · 깃 파열','한 적에게 3초 안에 깃 셋을 새기면 마지막 화살이 강해지고 속사가 빨라집니다. 기본 사격은 깃 하나, 대시 직후 사격은 둘을 새깁니다. 포위되면 제자리에서 3단계 모아치기로 적을 밀어내고 깃 둘을 새긴 뒤 한 발로 터뜨리세요.'],
@@ -332,6 +357,7 @@ function guide(ret){
     ['원소 반응','서리에 언 적을 번개로 치면 깨뜨림(피해 60% 증가), 불로 녹이면 녹아내림(잠시 약점 노출)이 일어납니다. 불에 그을린 적이 쓰러지면 불길이 이웃에게 번집니다.'],
     ['정예와 장비 문양','일반 적이 장비를 떨어뜨릴 확률은 0.1%, 혼불은 0.03%입니다. 정예는 희귀 이상 장비를 꼭 남깁니다. 장비 표식이 있는 방의 마지막 정예는 현재 무기 계열을 줍니다. 희귀·영웅 장비에는 전투 중 발동하는 문양이나 고유 효과가 있습니다. 가방의 상세 비교에서 확인하세요.'],
     ['빌드와 파밍','브살렐의 공방에서 전설 장비를 분해하면 그 능력이 추출됩니다. 추출한 능력은 정금 6개로 일반·희귀·영웅 장비에 새길 수 있고, 옵션 하나는 정금으로 다시 재련할 수 있습니다. 보스마다 이름 붙은 전리품이 있으며 얻지 못할수록 다음 확률이 오릅니다. 환난 단계가 높을수록 희귀한 장비가 잘 나옵니다.'],
+    ['영웅과 전설 장비','영웅 장비부터 부위별 능력이 발동합니다. 무기는 2단계 이상 모아치기, 투구는 첫 기술, 허리띠는 두 번째 기술, 신발은 대시에 반응합니다. 갑옷과 방패는 피격 시 몸을 지킵니다. 전설 이상은 효과가 하나 더 붙습니다. 브살렐의 공방에서 +3과 +5에 도달할 때마다 재발동 시간이 1초씩 줄어듭니다.'],
     ['전설의 복과 진화','교회 보스에게서 미보유 복 하나가 45% 확률로 떨어집니다. 놓치면 그 교회의 확률이 15%p씩 올라갑니다(최대 90%). 복이 없을 때는 청록빛 제단에서 정화를 마치세요. 전직 후에는 복이 남은 교회에 다시 갈 수 있습니다. 전직에 맞는 복을 얻었다면 마을 기도 제단에서 진화하세요.'],
     ['순례와 전리품','동쪽 다리를 건너 교회를 고르세요. 열린 문은 걸어서 지나갑니다. 일반 장비·골드·물약·빛 조각은 가까이 가면 줍습니다. 희귀 이상은 줍기 버튼을 누르고, 봉인 상자는 가까이서 살펴보세요. 가방에서 물약 퀵슬롯을 고를 수 있습니다.']
   ]){
@@ -391,7 +417,7 @@ function settings(ret=startTitle){
     row.type='button';row.className='field-switch';row.disabled=!available;
     row.setAttribute('role','switch');row.setAttribute('aria-label',label);
     summary.id='field-setting-'+id;summary.textContent=description;row.setAttribute('aria-describedby',summary.id);
-    copy.className='field-switch-copy';name.textContent=label;copy.append(name,summary);
+    copy.className='field-switch-copy';name.textContent=label;name.prepend(insignia(id));copy.append(name,summary);
     state.className='field-switch-state';state.setAttribute('aria-hidden','true');
     track.setAttribute('aria-hidden','true');
     const refresh=()=>{
@@ -510,7 +536,7 @@ function endEpilogue(){
   panel('계시록 · 순례의 기록','새 하늘과 새 땅',
     '순례를 마친 성도가 보고 들은 일을 마을에 전했습니다.　'+difficulties[r().ending==='true'?'truth':s.difficulty||'normal']+' · 교회의 복 기록 '+churchBlessings(s).length+'개 · 레벨 '+r().level+' · 달란트 '+r().earnedTalents+
     '\n\n다음 순례는 '+cycleLabel(s)+'입니다. 적이 더 많고 강해지며 보스는 더 이른 시점부터 모든 패턴을 꺼냅니다.'+
-    (advance?'\n\n✦ '+difficulties[advance]+' 순례가 열렸습니다. 맵이 뒤틀리고'+(advance==='truth'?' 태초 장비':' 초월 장비')+'가 나타납니다.':'')+'\n'+cycleProgress(s));
+    (advance?'\n\n✦ '+difficulties[advance]+' 순례가 열렸습니다. 맵이 뒤틀리고'+(advance==='truth'?' 태초 장비':' 초월 장비')+'가 나타납니다.':'')+'\n'+cycleProgress(s),null,'epilogue');
   action(cycleInfo(s).round+'회차 순례 시작',restart);
   action('쉼터로 돌아가기',goVillage,'secondary');
 }
@@ -1630,12 +1656,14 @@ function finishSanctuary(id){
 // for a breath and a banner names the piece.
 const legendArrivals=new Map();
 function announceGearDrop(drop){
-  const piece=drop.gear;
+  const piece=drop.gear,power=gearPower(piece);
+  const effect=power?' · '+power.name:'';
   if(!isGrand(piece.rar)){
     const grade={epic:'영웅',rare:'희귀',set:'세트'}[piece.rar]||'일반';
     collectBurst(drop,piece.rar==='rare'?'pickup':'event');
     dropCue(piece);
-    toast(grade+' 장비 발견 · '+piece.name,2.4,gearIcon(piece.slot,r().weapon,piece));
+    toast(grade+' 장비 발견 · '+piece.name+effect,2.4,gearIcon(piece.slot,r().weapon,piece));
+    if(power)$('toast').classList.add('epic-toast');
     return;
   }
   legendArrivals.set(drop.id,clock);
@@ -1643,9 +1671,9 @@ function announceGearDrop(drop){
   if(!reducedMotion.matches){lootSlow=Math.max(lootSlow,.45);shake=Math.max(shake,.2)}
   collectBurst(drop,'event');
   const banner=document.createElement('span');banner.className='legend-toast-mark';banner.textContent='✦';
-  toast(({transcend:'초월 장비 출현 · ',origin:'태초 장비 출현 · '}[drop.gear?.rar]||'전설 장비 출현 · ')+(drop.gear?.name||'전설'),3.4,banner);
+  toast(({transcend:'초월 장비 출현 · ',origin:'태초 장비 출현 · '}[drop.gear?.rar]||'전설 장비 출현 · ')+(drop.gear?.name||'전설')+effect,3.4,banner);
   $('toast').classList.add('legend-toast');
-  setTimeout(()=>$('toast').classList.remove('legend-toast'),3400);
+
 }
 function dropCue(item){
   const rar=item?.rar;
@@ -1856,38 +1884,13 @@ function labOpen(){
     const card=callingCards[L.weapon];
     if(card){const row=section('직업 단련 · '+card.name,card.description);for(let k=0;k<=3;k++)chip(row,k?k+'단계':'없음',L.calling===k,()=>{L.calling=k})}
   }
-  if(active==='augment')for(const [slot,info] of Object.entries(augmentSlots)){
-    const pool=allAugments.filter(a=>a.slot===slot&&(!a.weapon||a.weapon===L.weapon));
-    const held=pool.filter(a=>(L.augments[a.id]||0)>0).length;
-    const fusion=fusionFor(labHero(),slot);
-    const note=fusion?fusion.name+' · '+fusionTriggers[slot]+' '+fusion.effect:'두 각성을 고르면 융합됩니다. 다시 누르면 단계가 오르고 3단계 다음에 해제됩니다.';
-    const row=section('각성 · '+(hasSpells(L)?spellLabel(info.label):info.label),hasSpells(L)?spellLabel(note):note);
-    if(fusion)row.previousElementSibling.classList.add('lab-fusion');
-    for(const a of pool){
-      const rank=L.augments[a.id]||0;
-      const pick=chip(row,a.name+(rank?' '+rank:''),rank>0,()=>{
-        if(!rank&&held>=2)return;
-        L.preset=false;L.augments={...L.augments,[a.id]:(rank+1)%4};
-      },(augmentElements[a.element]?.name||'')+(a.weapon?' · '+labCallingNames[a.weapon]+' 전용':''));
-      pick.title=a.description;
-      pick.disabled=!rank&&held>=2;pick.style.setProperty('--element',augmentElements[a.element].color);
-      if(currentSecret(L).nodes.some(([e])=>e===a.element))pick.classList.add('attuned');
-    }
-    for(const a of pool)if(L.augments[a.id]){
-      const effect=make('p','lab-effect');
-      effect.style.setProperty('--element',augmentElements[a.element].color);
-      const upgrade=a.ranks[L.augments[a.id]-2];
-      const description=upgrade?a.description+' '+upgrade:a.description;
-      effect.append(make('b','',a.name),hasSpells(L)?spellLabel(description):description);
-      row.after(effect);
-    }
-  }
   const info=make('div','lab-ready');
   const summary=active==='arena'?pilgrimagePlan(L.arena,'normal',L.roomId).name:L.preset?'연계 각성 적용':'직접 구성';
   info.append(make('strong','',secretProgress(labHero())),make('small','',churchNames[L.arena]+' · '+summary));
   $('panelActions').append(info);
   action('실험 시작',labStart);
   action('모두 초기화',()=>{labSetup=labDefaults(L.weapon);labOpen()},'secondary');
+  labWorkshop({root,tabs,tools,rail,info,setup:L,hero:labHero(),refresh:labOpen});
 }
 function labStart(){
   if(!initRender())return;
@@ -1988,7 +1991,7 @@ function classes(){
   const options=Object.keys(horseNames).map(classDetails),talents=promotionTalents(r());
   showClassSelection($('panelBody'),options,weapon=>{
     if(!chooseClass(s,weapon))return;
-    const payout='은사 '+talents+'장 → 달란트 +'+talents;
+    const payout='수련·각성 계승'+(talents?' · 검사 전용 기술 '+talents+'개 → 달란트 +'+talents:'');
     save();
     chooseSecretScreen(()=>{
       if(weapon==='scales'&&spellDraft())return;
@@ -2154,7 +2157,9 @@ function trade(type,receipt='',selected,job='gear'){
     onUpgrade(id){
       if(!atForge()||!upgradeItem(s,id))return;
       const item=run.inventory.find(entry=>entry.id===id);
-      updateWorkshop(item.name+' +'+item.level+' 강화 완료',id);
+      const power=gearPower(item);
+      const milestone=power&&[3,5].includes(item.level)?' · '+power.name+' 재발동 '+power.cooldown+'초':'';
+      updateWorkshop(item.name+' +'+item.level+' 강화 완료'+milestone,id);
     },
     onSalvage(id){
       const item=run.inventory.find(entry=>entry.id===id),before=run.goldDust||0;
@@ -2403,8 +2408,8 @@ function graceTier(choice,opening){
   if(opening)return '장착';
   if(!card)return choice.tier+' · '+(choice.fruit?'성령의 열매':'은혜');
   if(card.technique)return '기술 획득';
-  if(card.augment)return card.replaces?'각성 교체':card.rank>1?'각성 강화':'새 각성';
-  if(card.mastery)return '스킬 수련 '+card.rank+'단계';
+  if(card.augment)return card.fusion?'융합 개방':card.rank>1?'각성 '+(card.rank-1)+' → '+card.rank:'새 각성';
+  if(card.mastery)return card.rank===card.maxRank?'최종 수련':'수련 '+(card.rank-1)+' → '+card.rank;
   if(card.general||card.path==='saddle')return '전투 수련 '+card.rank+'단계';
   if(card.linked)return '결합 은혜';
   if(card.major)return '수호자 은혜';
@@ -2474,12 +2479,12 @@ function abilityCard(choice,tier,build,select){
   if(card.augment){
     const pips=document.createElement('span');
     pips.className='art-pips';pips.setAttribute('aria-label',card.rank+' / 3단계');
-    for(let n=1;n<=3;n++){const pip=document.createElement('i');if(n<=card.rank)pip.dataset.on='true';pips.append(pip)}
+    for(let n=1;n<=3;n++){const pip=document.createElement('i');if(n<=card.rank)pip.dataset.on='true';if(n===card.rank)pip.className='gained';pips.append(pip)}
     title.append(pips);
     if(card.rank>1){
       const first=document.createElement('small');
-      first.className='art-base';first.textContent=card.firstLine;
-      summary.before(first);
+      first.className='art-base';first.textContent='유지 · '+card.firstLine;
+      summary.after(first);
     }
   }
   if(!card.unlock&&!card.augment&&card.before!==undefined&&card.after!==undefined){
@@ -2506,6 +2511,7 @@ function abilityCard(choice,tier,build,select){
     fuse.textContent='융합 · '+card.fusion.partner+' + '+card.name+' → '+card.fusion.name;
     fuse.title=card.fusion.effect;b.append(fuse);
   }
+  describeUpgrade(b,card,r());
   if(card.resonance){
     const echo=document.createElement('small');
     echo.className='art-synergy ready';echo.textContent=card.resonance;b.append(echo);
@@ -2522,7 +2528,7 @@ function abilityCard(choice,tier,build,select){
     note.textContent='연계 조건 · 기술도감';b.append(note);
   }else{
     const hint=buildCardHint(r(),card,build);
-    if(hint){
+    if(hint&&!card.fusion&&!card.resonance&&!milestone(r(),card)){
       const note=document.createElement('small');note.className='art-synergy';note.textContent=hint;b.append(note);
     }
   }
@@ -2550,10 +2556,12 @@ function graces(){
   const secret=currentSecret(run),missing=missingElements(run);
   const kicker=opening?'첫 전투방 정화':refund?'돌려받은 은사 · '+refund+'장 남음':
     run.bossGracePending?'수호자 격파 · 남은 선택 '+run.gracePending:'순례 레벨 '+run.level;
-  panel(kicker,opening?'첫 공격 고유기':refund?'돌려받은 은사':'능력 선택',
+  panel(kicker,opening?'첫 공격 고유기':refund?'돌려받은 은사':'은사 선택',
     opening?'하나를 골라 장착하세요. 다른 기술은 순례 중에 얻을 수 있습니다.':'',null,'arts',opening?'opening-grace':refund?'training-refund':'arts');
+  if(!opening)$('panelBody').append(draftTrack(run));
   for(const u of choices){
     const card=u.art||u;
+    const goal=milestone(run,card);
     if(hasSpells(run))for(const key of ['targetLabel','description','behavior','firstLine'])if(card[key])card[key]=spellLabel(card[key]);
     const tier=graceTier(u,opening);
     abilityCard(u,tier,build,()=>{
@@ -2572,7 +2580,9 @@ function graces(){
       if(!hadFirst&&artUnlocked(r(),0))firstGuide('firstArt');
       else if(!hadUtility&&artUnlocked(r(),1))firstGuide('utility');
       const branch=card.augment&&missing.includes(card.element);
-      toast(branch?secret.name+' · '+augmentElements[card.element].name+' 연계 개방':card.name+' · '+tier,branch?2.7:1.6);
+      const unlock=goal?.remaining===0?'융합 완성 · '+goal.name:card.fusion?'융합 · '+card.fusion.name:
+        branch?secret.name+' · '+augmentElements[card.element].name+' 연계 개방':card.resonance;
+      toast(unlock||card.name+' · '+tier,unlock?2.9:1.8,abilityIcon(u,run.weapon).image);
     });
     if(card.augment&&missing.includes(card.element)){
       const button=$('panelActions').lastElementChild;
@@ -2929,7 +2939,7 @@ function updateHUD(){
     attackArt.style.backgroundSize=painted?'400% 400%':'';
     attackArt.style.backgroundPosition=painted?`${index%4*100/3}% ${Math.floor(index/4)*100/3}%`:'';
   }
-  showAwakenings(world.practiceDrill?hero:r());
+  showAwakenings(world.practiceDrill?hero:r(),$);
   const opening=hero.weapon==='sword'&&!r().clearedChurches.length;
   const tryArt=openingArtPractice();
   const mage=hasSpells(hero)&&!mounted;
@@ -3437,20 +3447,6 @@ function mountToggle(){
   if(!practice){rememberCombatResources();save()}
   updateHUD();
   return true;
-}
-// Small element gems on the combat buttons show the awakenings in play.
-function showAwakenings(actor){
-  const marks={attack:['basic','charge'],skill1:['first'],skill2:['second']};
-  for(const [id,slots] of Object.entries(marks)){
-    const button=$(id);
-    let gems=button.querySelector('.aug-gems');
-    const elements=slots.flatMap(slot=>heldInSlot(actor,slot).map(entry=>entry.element));
-    const key=elements.join(',');
-    if((gems?.dataset.key??'')===key)continue;
-    if(!gems){gems=document.createElement('span');gems.className='aug-gems';gems.setAttribute('aria-hidden','true');button.append(gems)}
-    gems.dataset.key=key;
-    gems.replaceChildren(...elements.map(element=>{const gem=document.createElement('i');gem.dataset.element=element;return gem}));
-  }
 }
 function cueButton(button,state){
   button.classList.remove(state);void button.offsetWidth;button.classList.add(state);
