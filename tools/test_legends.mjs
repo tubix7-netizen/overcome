@@ -21,10 +21,11 @@ test('every legend names its power and passage', ()=>{
   }
 });
 
-test('legendary odds are half the old rate', ()=>{
-  assert.equal(gearQuality('boss',.004,0),'epic');
-  assert.equal(gearQuality('boss',.0028,0),'legend');
-  assert.equal(gearQuality('boss',.002,0),'set');
+test('boss floor, legendary and set breakpoints', ()=>{
+  assert.equal(gearQuality('boss',.999,0),'rare');
+  assert.equal(gearQuality('boss',.075,0),'epic');
+  assert.equal(gearQuality('boss',.04,0),'legend');
+  assert.equal(gearQuality('boss',.039,0),'set');
 });
 
 test('the flint knife finishes a weakened common foe', ()=>{

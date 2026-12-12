@@ -3,7 +3,7 @@
 // press calls it. Weak kinds take little of the summoner's capacity (역량),
 // strong kinds take much, and the slot's mastery is spent either on a bigger
 // capacity or on
-// mightier creatures (harder hits, longer stay). The plagues of Egypt
+// mightier creatures (harder hits, more health). The plagues of Egypt
 // (출 7–9) give the creatures their shapes. Powers are tuned so a full host
 // of any kind deals about the same steady damage to a single foe.
 export const summonKinds=Object.freeze({
@@ -53,6 +53,32 @@ export function summonCapacity(run){
   return Math.min(SUMMON_CAPACITY_MAX,SUMMON_CAPACITY_BASE+bonus);
 }
 export const summonLoad=creatures=>creatures.reduce((sum,a)=>sum+(a?.summonId?summonCost(a.summonId):0),0);
+// Calling a new creature only sends home as much of the old host as needed.
+// Among equally close fits, keep the most allies, then prefer to recall the
+// wounded. Stable ties send the oldest away. Temporary spirits cost nothing.
+export function summonPlan(run,creatures,id){
+  const missing=summonLoad(creatures)+summonCost(id)-summonCapacity(run);
+  if(missing<=0)return {recall:[]};
+  const best=[{members:[],health:0}];
+  let mend=null;
+  for(const a of creatures){
+    if(!a.summonId)continue;
+    const health=a.hp/a.maxHp;
+    if(a.summonId===id){
+      if(!mend||health<mend.hp/mend.maxHp)mend=a;
+      continue;
+    }
+    const cost=summonCost(a.summonId);
+    for(let i=best.length-1;i>=0;i--){
+      const prev=best[i];if(!prev||i>=missing)continue;
+      const other=best[i+cost],count=prev.members.length+1;
+      if(other&&(count>other.members.length||count===other.members.length&&prev.health+health>=other.health))continue;
+      best[i+cost]={members:[...prev.members,a],health:prev.health+health};
+    }
+  }
+  const choice=best.slice(missing).find(Boolean);
+  return choice?{recall:choice.members}:{recall:[],mend};
+}
 // How many of one kind would fit in an empty host.
 export function summonCap(run,id){
   return Math.max(1,Math.floor(summonCapacity(run)/summonCost(id)));
@@ -70,8 +96,8 @@ export function summonLife(run,id){
   return summonFor(id).life*(1+.1*summonMight(run));
 }
 export const summonMasteryCards=Object.freeze({
-  host:{name:'소환 수련 · 무리',icon:'echo',behavior:'최대 소환 수',
-    description:'소환 역량이 2 늘어납니다(기본 10 · 최대 20). 역량은 파리·개구리 2, 우박 구름·양 3, 천군 5, 천사장 10씩 차지합니다.'},
+  host:{name:'소환 수련 · 무리',icon:'echo',behavior:'소환 역량',
+    description:'소환 역량 +2 (최대 20).'},
   might:{name:'소환 수련 · 위력',icon:'burst',behavior:'소환수 위력',
     description:'모든 소환수의 위력이 22% 오르고 생명이 15% 늘어납니다.'}
 });

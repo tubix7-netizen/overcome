@@ -1,3 +1,4 @@
+import {shrine} from './consecration.js';
 import {clayJar} from './visual-meshes.js';
 
 const limestone='#bdab8d',cutStone='#898571';
@@ -189,6 +190,23 @@ function prophecyLectern(g){
 }
 
 export function buildVillagePrep(g,{objects,folk,rect}){
+  // A carved octagonal altar between the two lecterns at the chapel.
+  const altarZ=shrine.z-1.18;
+  place(g,shrine.x,altarZ,()=>{
+    for(const [y,low,high,h,tint] of [[.11,.84,.77,.17,cutStone],[.23,.74,.68,.08,limestone],
+        [.32,.61,.46,.12,gold],[.57,.44,.48,.42,'#45636b'],[.82,.53,.72,.12,gold],
+        [.94,.73,.71,.13,limestone],[1.015,.62,.62,.026,'#26505a'],[1.05,.38,.30,.05,gold]]){
+      g.taper(0,y,0,low,high,h,tint,8);
+    }
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      g.beam(.44*Math.sin(a),.36,.44*Math.cos(a),.49*Math.sin(a),.8,.49*Math.cos(a),.053,gold);
+    }
+    g.taper(0,1.26,0,.015,.24,.36,'#64bcbf',6);
+    g.taper(0,1.56,0,.24,.015,.24,'#bae6d6',6);
+  });
+  rect(shrine.x,altarZ,1.32,1.28);
+  objects.push({...shrine});
   const stations=[
     {type:'villageRest',label:'쉼터',x:-4.9,z:6.9,signHeight:1.76,px:-4.9,pz:5.70,w:2.35,d:1.24,draw:restBench},
     {type:'villageSupply',label:'물약 보급소',x:4.55,z:5.4,signHeight:2.28,px:4.55,pz:4.13,w:2.45,d:1.31,draw:supplyBench},

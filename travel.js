@@ -93,21 +93,18 @@ export function travelMap(campaign,stops,enter,cleared,wrath){
 
   const pins=new Map();
   function select(id){
-    const {state,gifts}=stops[id],area=campaign[id];
+    const {state,gifts:origins}=stops[id],area=campaign[id];
     const index=cities.findIndex(([key])=>key===id);
     pins.forEach((pin,key)=>pin.setAttribute('aria-pressed',String(key===id)));
     preview.style.backgroundPosition=(wrath?'100%':'0%')+' '+(100*index/(cities.length-1))+'%';
     title.textContent=area.name;
     status.textContent=labels[state];status.dataset.status=state;
     summary.textContent=area.reference+' · '+area.foe;
-    giftsList.replaceChildren(...gifts.map(gift=>{
-      const line=element('li','');
-      const icon=element('span','atlas-gift-icon',gift.owned?'✓':'◇');
-      icon.setAttribute('aria-hidden','true');line.dataset.owned=String(gift.owned);line.dataset.rarity=gift.rar;
-      const reward=[gift.label,gift.reference,gift.owned?'기록 완료':''].filter(Boolean).join(' · ');
-      line.append(icon,element('span','',reward));
-      return line;
-    }));
+    const reward=element('li','');
+    reward.dataset.rarity='legend';
+    reward.append(element('span','atlas-gift-icon','✦'),element('span','',
+      gifts===giftTotal?'열두 복 완성 · 정화 시 달란트 +8':'모든 교회 공통 · 남은 복 '+(giftTotal-gifts)+'종 중 무작위 1개'));
+    giftsList.replaceChildren(reward,element('li','','편지 속 약속 · '+origins.map(g=>g.label).join(' · ')));
     giftsList.scrollTop=0;
     button.disabled=!canEnter(state);
     button.textContent=state==='active'?'순례 계속하기':state==='revisit'?'다시 입장하기':

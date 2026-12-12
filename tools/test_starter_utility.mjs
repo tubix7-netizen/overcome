@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {artUnlocked} from '../arts.js';
 import {createFight} from '../fight.js';
 import {growthHero} from '../growth.js';
-import {abandonChurch,claimPromise,newGame,normalizeState,startChurch} from '../journey.js';
+import {abandonChurch,claimPromise,newGame,normalizeState,rewardOptions,startChurch} from '../journey.js';
 import {chooseStarterUtility,starterUtilityChoices} from '../starter-utility.js';
 import {equipTechnique,selectedTechnique,techniqueOwned,unlockTechnique} from '../techniques.js';
 
@@ -16,7 +16,7 @@ function afterFirstChurch(){
   assert(startChurch(state,'smyrna',()=>.21));
   assert.deepEqual(choices(state),[]);
   state.run.phase='reward';
-  assert(claimPromise(state,'crown'));
+  assert(claimPromise(state,rewardOptions(state)[0].id));
   assert(!artUnlocked(state.run,1));
   return state;
 }

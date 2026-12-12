@@ -387,7 +387,7 @@ function marker(c,kind,x,y,r,col,back='#1f333a'){
   }else if(kind==='villageSupply'){
     pointPath(c,[[-.29,-.96],[.29,-.96],[.29,-.39],[.68,-.05],[.68,.64],[.38,.86],[-.38,.86],[-.68,.64],[-.68,-.05],[-.29,-.39]],col,dark,.14);
     line(c,[[-.58,.29],[.58,.29]],dark,.17);
-  }else if(kind==='villageProvision'){
+  }else if(kind==='villageProvision'||kind==='consecration'){
     line(c,[[-.82,.65],[.82,.65]],col,.25);
     line(c,[[0,-.91],[0,.65]],col,.26);line(c,[[-.48,-.38],[.48,-.38]],col,.25);
   }else if(kind==='training'){
@@ -486,7 +486,7 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
   // The large map has room for words: name the services and where each door leads.
   if(w>=230){
     const names={guide:'길잡이',forge:'대장간',training:'수련장',journal:'기록',shop:'교역소',workshop:'공방',rest:'쉼터',
-      villageRest:'쉼터',villageSupply:'물약 보급',villageProvision:'기도 제단',prophecyBook:'예언서',
+      villageRest:'쉼터',villageSupply:'물약 보급',villageProvision:'기도 제단',prophecyBook:'예언서',consecration:'진화 제단',
       waterworks:'물길 제어대',ordeal:'시험의 종'};
     const tags=[];
     for(const o of world.objects||[]){

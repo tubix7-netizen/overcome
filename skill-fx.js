@@ -34,6 +34,7 @@ const PAL = {
   wind:['#173632','#4fa894','#bdf5e6','#ebfff8','#ffffff']
 };
 const named = {'#ffdc8f':PAL.gold,'#fff3d2':PAL.white,'#ff9e60':PAL.fire,'#9ce8e5':PAL.teal,
+  '#ffcf8a':['#35261a','#85512e','#c89048','#ffce87','#fff4cd'],
   '#d9c2ff':PAL.storm,'#bc9cff':PAL.violet,'#a5f4c8':PAL.spirit,'#9fe07a':PAL.plague,'#ff6a4a':PAL.roar,
   '#ffe9a8':PAL.lantern,'#ffe08a':PAL.gold,'#9fe6ff':PAL.frost,'#bdf5e6':PAL.wind};
 // Unknown tints fall into the nearest family so every color still glows richly.
@@ -415,6 +416,15 @@ function begin(f) {
       motes(x, .6, z, 12*big, {color:'#f2fbff', to:'#9fe6ff', radius:[0, .8], rise:[.4, 1.6], out:[1, 3], size:[.18, .32], life:[.6, 1], sprite:'mote'});
       break;
     }
+    // The book opens in a shaft of gold, edged with the host's green light.
+    case 'booklight': {
+      pillarOfLight(x,z,6.5,.56,PAL.gold,.86,.65);
+      ringWave(x,z,.8,r*2.2,PAL.spirit[3],.58,.6,'ring');
+      flare(x,.68,z,1.2,PAL.gold,{sprite:'spark8',life:.24,rot:0,k:.75});
+      motes(x,.25,z,13,{sprite:'feather',color:PAL.gold[4],to:PAL.spirit[2],radius:[.7,2],
+        size:[.16,.28],rise:[1.7,3.7],life:[.55,1.1],swirl:{x,z,w:3.8},spin:2.7,k:.68});
+      break;
+    }
     // Skill and charge mastery: every training rank adds a visible layer.
     // 1 a rune ring, 2 a rising spiral, 3 a turning sigil and halo,
     // 4 a crowned pillar of light with white feathers.
@@ -542,7 +552,7 @@ function stepKit(f, dt, time) {
       if (Math.random() < dt*18*budget) motes(x, .15, z, 1, {color:pal[3], to:pal[1], radius:[r*.9, r], rise:[.4, 1.2], size:[.14, .22], life:[.3, .5]});
       break;
     case 'pillar': {
-      flames(x, z, carry(st, 40, dt)/Math.max(budget, .01), .7, {size:[.5, .9], rise:[4, 7.5], life:[.5, .85], spread:.6});
+      flames(x, z, carry(st, f.near?12:35, dt)/Math.max(budget, .01), .7, {size:f.near?[.24,.48]:[.5,.85], rise:[4, 7.5], life:[.5, .85], spread:.6});
       if (Math.random() < dt*14) embers(x, 1.4, z, 2, {speed:[.5, 2], up:[3, 6]});
       if (Math.random() < dt*8) {
         const a = Math.random()*TAU;
@@ -668,6 +678,26 @@ function drawOrbit(sb, f, t) {
     sb.billboard(...tip, .32, 'spark4', lit(pal[4], 1*fade), t*3);
   }
 }
+// Banked greatsword cuts. Thin copper crescents circle below the hilt and
+// turn ivory when full. Leave the floor and enemy warning shapes readable.
+function drawBladeStock(sb,f,t) {
+  if (f.hidden) return;
+  const pal=palette(f), k=f.full?.89+.11*Math.sin(9*t):.64;
+  for(let i=0;i<f.count;i++){
+    const a=f.spin+i*TAU/f.count, y=.72+.13*Math.sin(3.4*t+i);
+    const pts=[], core=[], glow=[];
+    for(let j=0;j<=8;j++){
+      const u=j/8, theta=a+(u-.5)*.89, edge=Math.sin(Math.PI*u);
+      const r=f.radius+.18*edge;
+      pts.push([f.x+Math.sin(theta)*r,y+.55*(u-.5),f.z+Math.cos(theta)*r]);
+      glow.push(lit(pal[2],edge*k*.7));
+      core.push(lit(pal[f.full?4:3],edge*k*1.6));
+    }
+    sb.ribbon(pts,.27,glow,'trail');
+    sb.ribbon(pts,.085,core,'trail');
+    if(f.full)sb.billboard(...pts[5],.24,'spark4',lit(pal[4],k),a);
+  }
+}
 // 보호의 영: small winged lights circling the pilgrim; a spent one dims.
 function drawWard(sb, f, t) {
   const pal = palette(f), {x, z} = f, r = f.radius;
@@ -731,8 +761,9 @@ function drawTarget(sb, f, t) {
 }
 function drawPillar(sb, f, t) {
   const pal = palette(f), {x, z} = f, r = f.radius, p = clamp(f.progress), fade = clamp(Math.min(p*20, (1-p)*14));
-  const flick = .85 + .15*Math.sin(t*23) + .08*Math.sin(t*41);
-  sb.decal(x, .13, z, r*2.1, 'glow', lit(pal[2], (f.covered ? .55 : .34)*fade));
+  // Keep the blade and incoming attack cues legible inside the flame.
+  const flick = (.85 + .15*Math.sin(t*23) + .08*Math.sin(t*41))*(f.near?.29:1);
+  sb.decal(x, .13, z, r*2.1, 'glow', lit(pal[2], (f.covered ? .29 : .2)*fade));
   sb.decal(x, .135, z, r*1.7, 'seal', lit(pal[3], .32*fade), t*.4);
   sb.decal(x, .12, z, r*2.05, 'ring', lit(pal[3], .5*fade), -t*.8);
   sb.decal(x, .11, z, 2.2, 'scorch', dark('#140a0a', .5*fade));
@@ -789,6 +820,18 @@ function drawMark(sb, f, t) {
   sb.billboard(f.x, y, f.z, .9*pulse, 'cross', lit(pal[3], 1.1), t*.8);
   sb.billboard(f.x, y, f.z, 1.3, 'ring', lit(pal[2], .7*pulse));
   sb.decal(f.x, .13, f.z, 1.6, 'ring', lit(pal[2], .45*pulse), -t);
+}
+// Two notches at the enemy's feet leave the gold hunter's sight above its
+// head unobstructed. They close inward as a third hit becomes available.
+function drawNock(sb, f, t) {
+  const {x,z,count,radius:r}=f, pal=palette(f);
+  const fade=clamp((1-f.progress)*7), pulse=.86+.14*Math.sin(t*12);
+  sb.decal(x,.15,z,2*r,'ring',lit(pal[2],fade*(count===2?.75:.4)));
+  for(let i=0;i<count;i++){
+    const a=i*Math.PI+t*2.6, dx=Math.sin(a)*r, dz=Math.cos(a)*r;
+    sb.decal(x+dx,.16,z+dz,.65,'chev',lit(pal[3],fade*1.3),a+Math.PI);
+    sb.billboard(x+dx,.22,z+dz,.52*pulse,'spark4',lit(pal[4],fade),a);
+  }
 }
 function drawOrb(sb, f, t) {
   const pal = palette(f), {x, z} = f, p = clamp(f.progress), fade = clamp(Math.min(p*20, (1-p)*12));
@@ -865,6 +908,55 @@ function drawBrand(sb, f, t) {
 function drawBurst(sb, f, t) {
   const pal = palette(f), p = clamp(f.progress), {x, z} = f, r = f.radius || 1;
   switch (f.kit) {
+    case 'spellSeal': {
+      // One orbit per rank. The finishing seal knots all three school
+      // colours together at the target, leaving the centre readable.
+      const fade=clamp((1-p)*2),radius=r*(.54+.46*ease(p));
+      sb.decal(x,.14,z,radius*2.08,'rune',lit(pal[2],.41*fade),-p*2.8);
+      const count=f.rank||1;
+      for(let k=0;k<count;k++){
+        const color=f.tints?.[k]||pal[2],points=[],colors=[];
+        for(let i=0;i<=12;i++){
+          const u=i/12,a=TAU*(k/count+p*.62+u*.28),d=radius*(.7+.22*u);
+          const height=.17+(f.tints?1.2:.44)*Math.sin(Math.PI*p)*u;
+          points.push([x+Math.sin(a)*d,height,z+Math.cos(a)*d]);
+          colors.push(lit(color,fade*u*.96));
+        }
+        sb.ribbon(points,f.tints?.18:.09,colors,'trail');
+        sb.billboard(...points.at(-1),f.tints?.62:.33,'spark4',lit(color,fade),t*3);
+      }
+      break;
+    }
+    case 'stringLight': {
+      // The string snaps forward a tenth of a second into the animation.
+      const a=f.angle, fx=Math.sin(a), fz=Math.cos(a), fade=clamp((1-p)*2);
+      const sides=[-1,1].map(s=>[x+s*fz*.86,.98,z-s*fx*.86]);
+      const pull=.58*(1-ease(clamp((p-.18)*7)));
+      sb.ribbon([sides[0],[x-fx*pull,.98,z-fz*pull],sides[1]],.055,lit(pal[4],fade),'trail');
+      const curve=[];
+      for(let i=-6;i<=6;i++){
+        const u=i/6, d=.42*(1-u*u);
+        curve.push([x+u*fz*.86+fx*d,.98,z-u*fx*.86+fz*d]);
+      }
+      sb.ribbon(curve,.17,lit(PAL.teal[2],fade),'trail');
+      sb.ribbon(curve,.06,lit(pal[4],1.3*fade),'trail');
+      sb.billboard(x,.98,z,1.3*fade,'spark6',lit(pal[3],fade),t*2);
+      break;
+    }
+    case 'wingbeat': {
+      const fade=(1-p)**1.35, radius=r*(.2+.8*ease(p));
+      sb.decal(x,.16,z,radius*2,'shock',lit(pal[3],fade*1.2));
+      for(const side of [-1,1]){
+        const points=[],colors=[];
+        for(let i=0;i<=15;i++){
+          const u=i/15, a=f.angle+side*Math.PI*(u+p*.3), d=radius*(.5+.5*u);
+          points.push([x+Math.sin(a)*d,.3+Math.sin(Math.PI*u)*.75,z+Math.cos(a)*d]);
+          colors.push(lit(pal[u>.7?4:2],fade*u*1.7));
+        }
+        sb.ribbon(points,.36,colors,'trail');
+      }
+      break;
+    }
     case 'thrust': {
       const tx = f.toX, tz = f.toZ, fade = (1-p)**1.4;
       sb.ribbon([[x, 1, z], [tx, 1, tz]], .9*(1-p*.5), [lit(pal[1], 0), lit(pal[3], 1.2*fade)], 'trail');
@@ -885,6 +977,16 @@ function drawBurst(sb, f, t) {
       if (!f.pts || Math.random() < .5) f.pts = jagged(x, 1, z, tx, 1, tz, .45, 9);
       sb.ribbon(f.pts, .32*fade + .05, lit(pal[2], 1*fade), 'bolt');
       sb.ribbon(f.pts, .1, lit('#ffffff', 1.4*fade), 'bolt');
+      break;
+    }
+    case 'booklight': {
+      const fade=(1-p)**1.2,opening=ease(clamp(4*p));
+      sb.decal(x,.15,z,r*2*opening,'seal',lit(PAL.gold[2],.48*fade),p*1.6);
+      sb.decal(x,.17,z,r*1.5*opening,'rune',lit(PAL.spirit[3],.52*fade),-p*2.4);
+      for(const side of [-1,1])for(let i=0;i<4;i++){
+        const spread=(.56+i*.38)*opening, h=1.15+(3-i)*.22+p;
+        sb.billboard(x+side*spread,h,z,.35+.12*opening,'feather',lit(i%2?PAL.gold[3]:PAL.spirit[3],.74*fade),side*(.45+i*.28),1.7);
+      }
       break;
     }
     case 'thunder': {
@@ -961,6 +1063,7 @@ export function drawSkillFx(sb, f, t) {
   if (f.type === 'kit') { drawBurst(sb, f, t); return; }
   switch (f.kit) {
     case 'orbit': drawOrbit(sb, f, t); break;
+    case 'bladeStock': drawBladeStock(sb, f, t); break;
     case 'ward': drawWard(sb, f, t); break;
     case 'decoy': drawDecoy(sb, f, t); break;
     case 'mirror': drawMirror(sb, f, t); break;
@@ -975,12 +1078,22 @@ export function drawSkillFx(sb, f, t) {
     case 'zone': drawZone(sb, f, t); break;
     case 'trap': drawTrap(sb, f, t); break;
     case 'mark': drawMark(sb, f, t); break;
+    case 'nock': drawNock(sb, f, t); break;
     case 'orb': drawOrb(sb, f, t); break;
     case 'thunderMark': drawThunderMark(sb, f, t); break;
     case 'plague': drawPlague(sb, f, t); break;
     case 'wisp': drawWisp(sb, f, t); break;
     case 'lantern': drawLantern(sb, f, t); break;
     case 'shield': drawShield(sb, f, t, memory.get(f)); break;
+    case 'spellWard': {
+      const a=t*2.4,r=f.radius,fade=clamp((1-f.progress)*4);
+      for(let k=0;k<6;k++){
+        const angle=a+k*TAU/6,x=f.x+Math.sin(angle)*r,z=f.z+Math.cos(angle)*r;
+        sb.billboard(x,.8+.26*Math.sin(2*angle),z,.42,'hex',lit(f.color,.72*fade),-angle);
+        sb.billboard(x,.8+.26*Math.sin(2*angle),z,.76,'glow',lit(f.color,.19*fade));
+      }
+      break;
+    }
     case 'wound': drawWound(sb, f, t); break;
     case 'trace': drawTrace(sb, f, t); break;
     case 'frostAura': drawFrostAura(sb, f, t); break;

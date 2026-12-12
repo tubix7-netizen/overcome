@@ -504,11 +504,11 @@ function spiritCourt({g,p,feature,halfX,halfZ}){
   }
 }
 
-export function buildChurch(design,g,p,court,wrath,tools){
+export function buildChurch(design,g,p,court,wrath,tools,sites){
   const kind=court.kind;
   const district=Object.keys(churchDesigns).find(key=>churchDesigns[key]===design);
   const plan=['normal','elite','mid'].includes(kind)?combatPlans[district]?.[court.shape]:null;
-  const local=siteTools(g,p,court,wrath,tools,plan);
+  const local=siteTools(g,p,court,wrath,tools,sites||plan);
   if(['normal','elite','mid','boss'].includes(court.kind))design.build(local);
   else local.pair(.61,-.29,solid=>{
     solid.box(0,0,1.16,.84);

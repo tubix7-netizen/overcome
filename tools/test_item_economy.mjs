@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {newGame,startChurch,visitRoom,clearRoom,saveSlot,loadSlot} from '../journey.js';
 import {buyOffer,equipItem,gearStats,inventoryItems,marketSpoils,rollFieldGear,sellSpoils,setSummaries,shopOffers,compareGear} from '../equipment.js';
-import {gearSets,weaponBases,armorBases} from '../gear-catalog.js';
+import {gearSets,gearBase,weaponBases,armorBases} from '../gear-catalog.js';
 import {grantSpoil,rollSpoil,spoils} from '../spoils.js';
 import {pathToService} from '../service-route.js';
 
@@ -23,7 +23,7 @@ for(const [weapon,bases] of Object.entries(weaponBases))assert(bases.length>=4,w
     const a=rollFieldGear(fresh,random,{quality:'common',slot:'armor'});
     const b=rollFieldGear(deep,random,{quality:'common',slot:'armor'});
     assert(a.base&&a.aff.some(affix=>affix.implicit),'every piece has a base option');
-    names.add(a.name.split(' · ')[1]);deepNames.add(b.name.split(' · ')[1]);
+    names.add(gearBase(a).name);deepNames.add(gearBase(b).name);
   }
   assert(!names.has('철 흉갑'),'tier-three bases wait for the third church');
   assert(deepNames.has('철 흉갑'));

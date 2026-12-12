@@ -38,7 +38,8 @@ const trophies={
   serpent:['belt','scout','star'],
   sin:['weapon','wayfarer','spirit']
 };
-const sourceLimit=128,dropLimit=56;
+// Keep headroom for guaranteed prizes even after a long wave of ordinary drops.
+const sourceLimit=160,dropLimit=72,reservedPrizes=16;
 const rewardKey=/^\d{1,2}\/\d{1,2}$/;
 const physicalPoint=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&Math.abs(p.x)<=96&&Math.abs(p.z)<=96;
 const roomSeed=(state,room)=>room.layoutSeed??state.run.map?.seed??0;
@@ -68,7 +69,8 @@ export function sanitizeFieldLoot(room){
 function queue(room,source,p,drop){
   const claims=Array.isArray(room.fieldLootClaims)?room.fieldLootClaims:(room.fieldLootClaims=[]);
   const pending=Array.isArray(room.fieldLoot)?room.fieldLoot:(room.fieldLoot=[]);
-  if(claims.includes(source)||pending.some(item=>item?.id===source)||claims.length>=sourceLimit||pending.length>=dropLimit)return [];
+  const reserve=['fieldGear','fieldSaddle','fieldScripture'].includes(drop.type)?0:reservedPrizes;
+  if(claims.includes(source)||pending.some(item=>item?.id===source)||claims.length>=sourceLimit-reserve||pending.length>=dropLimit-reserve)return [];
   claims.push(source);
   const field={...drop,id:source,x:p.x,z:p.z};
   pending.push(field);
@@ -113,6 +115,17 @@ function greaterRoll(run,seed,source,quality){
   const base={rare:.012,epic:.045,legend:.12}[quality]||0;
   const rate=Math.min(.27,base*(1+.09*(run.clearedChurches?.length||0)+.06*(run.tribulation||0)));
   return rate>0&&roomRandom(seed,source+' greater affix')()<rate;
+}
+
+// A marked door pays when its room is cleared. It never consumes a captain's
+// own drop or overwrites a commission's separate room.lootGear.
+export function queueDoorGear(state,room,point){
+  const source='door:gear';
+  if(!room?.cleared||room.doorReward!=='gear'||!physicalPoint(point)||alreadyDropped(room,source))return [];
+  const run=ensureGear(state),seed=roomSeed(state,room),random=roomRandom(seed,source);
+  const quality=gearQuality('marked',random(),run.tribulation);
+  return queue(room,source,point,gearReward(state,random,{quality,family:preferredFamily(run.weapon),
+    greater:greaterRoll(run,seed,source,quality)}));
 }
 
 export function spawnEnemyLoot(state,room,enemy,point){
@@ -167,29 +180,32 @@ export function spawnEnemyLoot(state,room,enemy,point){
       state.trophyPity[trophyId]=0;
       state.trophies=[...new Set([...(Array.isArray(state.trophies)?state.trophies:[]),trophyId])];
     }else state.trophyPity[trophyId]=pity+1;
-    const prize=queue(room,source,point,gearReward(state,random,{quality,family,slot,legend,trophy:trophyId,
+    const prize=queue(room,source,point,gearReward(state,random,{quality,family,slot,...(named?{legend,trophy:trophyId}:{}),
       greater:greaterRoll(run,seed,source,quality)}));
     return [...prize,...scatterSpoils(room,source,point,roomRandom(seed,source+' spoils'),3,2)];
   }
 
-  const elite=Boolean(enemy.title)||enemy.midBoss||enemy.boss&&room.kind==='mid';
-  const mid=enemy.midBoss||enemy.boss&&room.kind==='mid';
+  const mid=room.kind==='mid'&&(enemy.midBoss||enemy.boss);
+  const elite=enemy.elite||enemy.title||enemy.midBoss||mid||(room.kind==='elite'&&enemy.boss);
   const wisp=enemy.role==='wisp'||enemy.visualRole==='wisp';
-  const marked=room.doorReward==='gear'&&!wisp&&!alreadyDropped(room,'door:gear');
-  const source=marked?'door:gear':elite?'elite:captain':'enemy:'+enemy.rewardKey;
+  const source=(elite?'elite:':'enemy:')+enemy.rewardKey;
   if(alreadyDropped(room,source))return [];
-  const random=roomRandom(seed,source),roll=random();
-  // Captains always leave spoils; the gear itself is no longer certain.
-  const extra=elite?scatterSpoils(room,source,point,roomRandom(seed,source+' spoils'),mid?2:1,1):[];
-  // Unclaimed saddles on the map also suppress that rare roll while exploring.
-  if(!marked&&!run.celestialSaddle&&!waitingSaddle(run)&&roll<(elite?.012:.00045))return [...queue(room,source,point,{type:'fieldSaddle'}),...extra];
-  // Equipment is a find, not a given: ordinary foes rarely carry any.
-  if(marked||mid||elite&&roll<.35||!elite&&roll<(wisp?.004:.012)){
-    const quality=gearQuality(mid?'mid':elite?'elite':marked?'marked':'field',random(),run.tribulation);
-    return [...queue(room,source,point,gearReward(state,random,{quality,family:marked?preferredFamily(run.weapon):undefined,uniqueChance:marked?0:.55,
-      greater:greaterRoll(run,seed,source,quality)})),...extra];
+  // Old saves recorded one captain per room with this unnumbered key.
+  if(elite&&alreadyDropped(room,'elite:captain')){
+    room.legacyCaptainKey??=enemy.rewardKey;
+    if(room.legacyCaptainKey===enemy.rewardKey)return [];
   }
-  if(elite)return extra;
+  const random=roomRandom(seed,source),roll=random();
+  const saddle=roll<(elite?.012:.00045)&&!run.celestialSaddle&&!waitingSaddle(run);
+  if(elite){
+    const quality=gearQuality(mid?'mid':'elite',random(),run.tribulation);
+    const prize=queue(room,source,point,gearReward(state,random,{quality,uniqueChance:.55,
+      greater:greaterRoll(run,seed,source,quality)}));
+    if(saddle)prize.push(...queue(room,source+':saddle',point,{type:'fieldSaddle'}));
+    return [...prize,...scatterSpoils(room,source,point,roomRandom(seed,source+' spoils'),mid?2:1,1)];
+  }
+  // Ordinary enemies can still carry coins, relics, spoils or a rare saddle.
+  if(saddle)return queue(room,source,point,{type:'fieldSaddle'});
   if(roll<.040&&!wisp)return queue(room,source,point,{type:'fieldGold',amount:1+Math.floor(random()*4)});
   if(roll<.046&&!wisp){
     const reserved=run.map?.rooms.flatMap(r=>r.fieldLoot?.map(drop=>drop.relic).filter(Boolean)||[])||[];

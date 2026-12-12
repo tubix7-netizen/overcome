@@ -80,11 +80,11 @@ function courtBanks(design,kind,shape,variant,halfX,halfZ){
 }
 
 // The same contour cuts the paving, carries the curb and limits motion.
-export function churchCourt(design,kind,shape,variant) {
+export function churchCourt(design,kind,shape,variant,passage) {
   const [width,depth]=design.size;
   const [scaleX,scaleZ]=roomPlans[kind]?.scale??[1,1];
-  const halfX=width*scaleX*widthScale[shape],halfZ=depth*scaleZ*depthScale[shape];
-  const sections=courtBanks(design,kind,shape,variant,halfX,halfZ)
+  const halfX=passage?.width??width*scaleX*widthScale[shape],halfZ=passage?.depth??depth*scaleZ*depthScale[shape];
+  const sections=passage?passage.banks.map(([z,l,r])=>variant&1?[z,-r,-l]:[z,l,r]):courtBanks(design,kind,shape,variant,halfX,halfZ)
     .map(([z,left,right])=>[z*halfZ,left*halfX,right*halfX]);
   const rim=[...sections.map(([z,l])=>[l,z]),...sections.map(([z,,r])=>[r,z]).reverse()];
   const edges=[];

@@ -1,5 +1,7 @@
 import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,setSummaries,upgradePreview} from './equipment.js';
 import {spoilEntries} from './spoils.js';
+import {isMage} from './elemental-spells.js';
+import {spellBook,spellRecipes} from './spell-ui.js';
 import {gearFamilies,familyStatus,familyFullPieces,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {artEffect,artName,artNames,artReference,artUnlocked,nextArtUnlock,weaponAspects,weaponDeck} from './arts.js';
 import {buildChoices,buildFormConditions,buildTechniques,buildTraining,equippedBuildTechniques,learnedSteps,recommendedBuild} from './build-guide.js';
@@ -16,6 +18,7 @@ import {availableTechniqueChoices,selectedTechnique,techniqueOwned} from './tech
 import {techniqueTrainingPreview} from './technique-training.js';
 import {utilityMechanicInfo,utilityMechanicRank} from './utility-mechanics.js';
 import {mixBonuses,uniqueGear} from './unique-gear.js';
+import {gearSigils} from './gear-sigils.js';
 import {augmentSlots,elements,heldInSlot,fusionFor,fusionTriggers,resonances,slotCapacity} from './augments.js';
 
 const packPageSize=6;
@@ -80,7 +83,7 @@ function inspect(state,items,item,filter,locked,move){
   const toggle=button('kit-equip',restricted?'착용 불가':item.equipped?'장착 해제':'장착하기',()=>move(item,!item.equipped));
   toggle.disabled=!canMoveItem(item,locked);
   const overview=node('div','kit-swap-overview');
-  overview.append(header,node('small','kit-meta',item.rarity+' · '+item.slotName+' · '+(item.equipped?'착용 중':'배낭')));
+  overview.append(header,node('small','kit-meta',[item.rarity,item.slotName,item.baseName,item.equipped?'착용 중':'배낭',!item.engraved&&'판매가 '+item.saleValue+' 골드'].filter(Boolean).join(' · ')));
   const actions=node('div','kit-swap-actions');actions.append(toggle);
   el.append(overview,actions);
   if(restricted){
@@ -116,6 +119,7 @@ function inspect(state,items,item,filter,locked,move){
     el.append(summary,comparison);
   }
   if(item.uniquePower)el.append(node('p','kit-power kit-unique-power',item.uniquePower));
+  if(item.sigilLine)el.append(node('p','kit-power kit-unique-power',item.sigilLine+' 같은 문양은 한 번만 적용됩니다.'));
   if(item.source)el.append(node('small','kit-meta',item.source));
   if(locked&&!restricted)el.append(node('p','kit-muted','전투가 끝나면 장비를 바꿀 수 있습니다.'));
   const affixes=node('ul','kit-lines');
@@ -649,7 +653,7 @@ function augmentBoard(run){
   const grid=node('div','augment-grid');
   grid.setAttribute('role','group');grid.setAttribute('aria-label','각성을 확인할 도구');
   const description=node('div','augment-description');description.setAttribute('aria-live','polite');
-  const entries=Object.entries(augmentSlots).map(([slot,{label}],index)=>{
+  const entries=Object.entries(augmentSlots).filter(([slot])=>!isMage(run)||['basic','charge'].includes(slot)).map(([slot,{label}],index)=>{
     const held=heldInSlot(run,slot),fused=fusionFor(run,slot),cell=button('augment-slot','',()=>inspect(index));
     cell.dataset.slot=slot;
     cell.append(node('small','augment-label',label));
@@ -803,9 +807,13 @@ function combatEffects(run,hero,reference,gear){
   }
   const powers=[...new Set(gear.legendPowers)].map(id=>legends[id]).filter(Boolean);
   const carried=(run.items||[]).filter(id=>Object.hasOwn(relics,id));
-  if(gear.uniquePowers.length||powers.length||carried.length){
+  if(gear.gearSigils.length||gear.uniquePowers.length||powers.length||carried.length){
     const effects=node('details','kit-section');
-    effects.append(node('summary','kit-heading','착용 고유 장비·전설과 소지 유물'));
+    effects.append(node('summary','kit-heading','착용 문양·고유 장비·전설과 소지 유물'));
+    for(const id of gear.gearSigils){
+      const [name,effect]=gearSigils[id];
+      effects.append(node('h4','','문양 · '+name),node('p','kit-unique-power',effect));
+    }
     for(const id of gear.uniquePowers){
       const {name,effect,slot,rar}=uniqueGear[id],heading=node('h4','kit-relic-heading',name);
       heading.prepend(gearIcon(slot,run.weapon,{slot,rar,unique:id}));
@@ -828,7 +836,11 @@ export function showSkillReference(root,state,hero,cooldowns=[],options={}){
   const selection={slot:0,ids:[],route:null};
   const page=node('div','kit kit-reference'),tabs=node('div','build-tabs'),content=node('div','build-content');
   tabs.setAttribute('role','group');tabs.setAttribute('aria-label','기술과 빌드 메뉴');
-  const views=[['장착 기술',()=>techniquePicker(state,hero,cooldowns,selection,options,openBuild)],
+  const views=isMage(run)?[
+    ['장착 주문',()=>spellBook(run,i=>Number(skillCooldownSeconds(groundHero(),i).toFixed(2)),i=>skillCost(groundHero(),i))],
+    ['속성 연계',()=>spellRecipes(run)],['각성',()=>augmentBoard(run)],
+    ['추가 효과',()=>combatEffects(run,groundHero(),artReference(run),gear)]
+  ]:[['장착 기술',()=>techniquePicker(state,hero,cooldowns,selection,options,openBuild)],
     ['각성·수련',()=>{const actor=groundHero();return skillDetails(state,actor,combatLoadout(actor),artReference(run),gear,cooldowns)}],
     ['추천 빌드',()=>buildReference(run,gear,selection,openTechnique)],['추가 효과',()=>combatEffects(run,groundHero(),artReference(run),gear)]];
   const picks=views.map(([label],index)=>button('build-tab',label,()=>view(index)));

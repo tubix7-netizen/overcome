@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {beginSideMission,hiddenMissionFor,prepareHiddenMission,useMissionStation} from '../hidden-missions.js';
-import {abandonChurch,chooseClass,claimPromise,clearRoom,discoverAntipas,newGame,normalizeState,setPilgrim,startChurch,visitRoom} from '../journey.js';
+import {abandonChurch,chooseClass,claimPromise,clearRoom,discoverAntipas,newGame,normalizeState,rewardOptions,setPilgrim,startChurch,visitRoom} from '../journey.js';
 import {antipasEvacuationGoal} from '../pergamum-trial.js';
 import {scriptureMilestoneList} from '../scripture-milestones.js';
 import {availableScriptures,claimScriptureChapter,collectableScriptureIds,preferredScriptures,scriptureBonuses} from '../treasures.js';
@@ -48,21 +48,21 @@ test('recording the Ephesus blessing and a third distinct church unlocks their c
   assert(startChurch(state,'ephesus',()=>.21));
   reachAltar(state);
   assert(!owns(state,'ephesians6'));
-  assert(claimPromise(state,'fruit'));
+  assert(claimPromise(state,rewardOptions(state)[0].id));
   assert(owns(state,'ephesians6'));
   assert.deepEqual(preferredScriptures(state),['matthew24']);
 
   assert(startChurch(state,'smyrna',()=>.21,['ephesians6']));
   assert.equal(scriptureBonuses(state).projectileDefense,.20);
   reachAltar(state);
-  assert(claimPromise(state,'crown'));
+  assert(claimPromise(state,rewardOptions(state)[0].id));
   assert(!owns(state,'samuel17'));
   assert(chooseClass(state,'bow'));
 
   assert(startChurch(state,'pergamum',()=>.21));
   reachAltar(state);
   assert(!owns(state,'samuel17'));
-  assert(claimPromise(state,'manna'));
+  assert(claimPromise(state,rewardOptions(state)[0].id));
   assert(owns(state,'samuel17'));
   assert.deepEqual(preferredScriptures(state),['ephesians6']);
   assert(startChurch(state,'thyatira',()=>.21,['samuel17']));

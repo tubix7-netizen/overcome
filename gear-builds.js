@@ -1,6 +1,7 @@
 // Each family supports one play style. Gear survives choosing a different weapon.
 import {trainingRank} from './arts.js';
 import {selectedTechnique} from './techniques.js';
+import {castingMage,spellForms} from './elemental-spells.js';
 
 export const maxGearLevel=5;
 export const wardSeconds=.4, wardRecovery=3, cadenceRadius=2.4;
@@ -21,9 +22,9 @@ export const gearFamilies={
     legends:['reed','star','flint','balm']
   },
   cantor:{
-    name:'성가대', stat:'skillRefund', label:'시전 시 반대 고유기 대기 단축', unit:'초', base:.36, step:.07, cap:1.4,
-    technique:'겨울 성가', effect:'둘째 고유기를 쓰면 자신의 '+cadenceRadius+'m 안에 냉각 고리',
-    fullEffect:'모든 고유기 시전 시 1.4배 넓은 냉각 고리',
+    name:'성가대', stat:'skillRefund', label:'시전 시 다른 기술 대기 단축', unit:'초', base:.36, step:.07, cap:1.4,
+    technique:'겨울 성가', effect:'유틸기 또는 둘째·셋째 주문을 쓰면 주변 '+cadenceRadius+'m에 냉각 고리',
+    fullEffect:'모든 고유기와 주문 시전 시 1.4배 넓은 냉각 고리',
     primary:'cdr', pool:['cdr','nova','skill','frostStrike','hp','spd'],
     legends:['hail','psalm','spirit','mantle']
   },
@@ -82,7 +83,7 @@ export function familyStatus(id,stats){
 export function fullChargeSeconds(hero){return 1.12*(1-(hero.drawReduction||0));}
 export function bladeReach(weapon,stats){return (weapon==='greatsword'?3.1:2.5)+(stats.bladeReach||0);}
 export function skillCooldownSeconds(hero,index,technique=selectedTechnique(hero,index)){
-  const base=hero.mounted?(index===0?2.4:4.2):technique?.cooldown??(index===0?4.5:9);
+  const base=hero.mounted?(index===0?2.4:4.2):castingMage(hero)?spellForms[hero.spells[index]?.form]?.cooldown??1:technique?.cooldown??(index===0?4.5:9);
   const aspect=index===0&&hero.aspect==='split'&&!hero.mounted?1.2:1;
   const reduction=Math.min(.6,Math.max(0,hero.cooldownReduction||0));
   const tempo=1-.10*Math.min(3,trainingRank(hero,'tempo'));

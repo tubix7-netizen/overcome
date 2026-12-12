@@ -1,5 +1,6 @@
 import {majorGraceCards,graceLink} from './major-graces.js';
 import {churchBlessings} from './campaign.js';
+import {isMage,spellEvolution,spellInfo} from './elemental-spells.js';
 import {selectedTechnique} from './techniques.js';
 import {techniqueTrainingPreview} from './technique-training.js';
 import {learnAugment,isAugmentPath} from './augments.js';
@@ -16,30 +17,30 @@ export const arts={
   greatsword:{
     names:['열화 단층','광야의 불기둥'], evolved:['철장의 균열','밤을 밝히는 불기둥'],
     icons:['M3 20h6l3-6-2-2 5-9-1 7 4 1-5 9h8','M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5z M9 14l3-7 3 7-3 3z'],
-    effects:['큰 칼로 땅을 내리쳐 앞으로 뻗어 가는 균열을 엽니다. 균열은 차례로 터지며 적을 띄우고 경직시킵니다.',
-      '자리에 불기둥을 세웁니다. 6초 동안 주변 적을 계속 태우고, 불기둥 곁에서는 받는 피해가 30% 줄어듭니다.'],
-    evolution:'균열 폭발이 더 넓어지고 불기둥이 2초 더 타오릅니다.',
+    effects:['같은 버튼을 세 번 누르세요. 균열 → 파고들며 교차 베기 → 홍월참 순으로 이어집니다. 기본 2·3타, 대시 공격, 모아치기로 모은 검기를 마지막에 모두 쏩니다. 마나는 첫 타에만 듭니다.',
+      '이동 방향으로 최대 4.4m 돌진하며 베고 착지점에 불기둥을 세웁니다. 방향을 놓으면 가까운 적 앞에 멈춥니다. 6초간 적을 태우고 기둥 안에서 받는 피해를 30% 줄입니다.'],
+    evolution:'홍월참과 최대 모아치기에 교차하는 불꽃 검기 두 줄기가 더해집니다. 균열이 커지고 1m 넘게 돌진하면 출발점에도 불기둥이 섭니다. 기둥은 2초 더 타오릅니다.',
   },
   bow:{
     names:['소나기 화살','독수리의 날개'], evolved:['백석의 부채살','솟아오르는 날개'],
     icons:['M4 20 20 4m-5 0h5v5M4 17l6-13M6 4h4l1 4M7 20l13-6m-4-1 4 1v4','M3 8h11c4 0 4-5 1-5M2 12h17c4 0 4 5 1 5M4 16h8c4 0 4 5 1 5'],
     effects:['부채꼴로 화살 일곱 발을 한꺼번에 쏘고 반동으로 뒤로 물러납니다. 가까운 적일수록 여러 발이 함께 꽂힙니다.',
       '이동 방향으로 높이 도약해 그동안 피해를 받지 않고 대시를 1회 충전합니다. 착지 뒤 3초 동안 기본 공격이 화살 두 발을 더 쏩니다.'],
-    evolution:'부채살이 두 발 늘고 날개의 강화 사격이 1초 더 이어집니다.',
+    evolution:'약점을 꿰뚫으면 좌우에 빛의 시위가 열려 관통 화살 두 발을 교차 사격합니다. 부채살이 두 발 늘고 날개의 강화 사격이 1초 더 이어집니다.',
   },
   scales:{
     names:['심판의 사슬','선지자의 다림줄'], evolved:['새벽별의 사슬','두 겹의 다림줄'],
     icons:['M9 12l-2 2a3 3 0 0 0 4 4l3-3a3 3 0 0 0 0-4M15 12l2-2a3 3 0 0 0-4-4l-3 3a3 3 0 0 0 0 4M4 4l3 3m10 10 3 3','M12 3v18m-5 0h10M4 7h16M6 7l-4 7h8L6 7m12 0-4 7h8l-4-7'],
     effects:['가까운 적에게 번개를 쏘아 최대 다섯 명까지 건너뛰며 감전시킵니다.',
       '8초 동안 큰 인장을 펼칩니다. 인장 안의 적은 40% 느려지고 번개 피해를 20% 더 받습니다.'],
-    evolution:'사슬이 두 명 더 건너가고 인장이 0.6m 더 넓게 펼쳐집니다.',
+    evolution:spellEvolution,
   },
   wand:{
     names:['천군의 부름','광야의 구름기둥'], evolved:['불말의 천군','머무르는 구름기둥'],
     icons:['M4 19c0-4 1-8 5-10-1 4 2 4 2 7 0 3-4 4-7 3z M13 14c0-4 1-9 5-12-1 4 3 5 3 8 0 3-4 5-8 4z','M12 2l8 4v6c0 5-5 8-8 10-3-2-8-5-8-10V6z M12 7v9m-4-4h8'],
-    effects:['천군을 부릅니다(역량 5). 천군은 곁을 따르며 창과 방패로 가까이에서 싸우고, 수련하면 불말을 탄 기마병이 됩니다(왕하 6:17). 버튼을 짧게 누르면 배운 소환수 종류가 바뀌고, 꾹 누르면 소환합니다.',
-      '발밑에 7초 동안 구름 장막을 펼칩니다. 장막 안에서는 받는 피해가 35% 줄고, 소환수가 50% 빠르게 공격하며 천천히 사라집니다.'],
-    evolution:'소환 역량이 2 늘고 장막이 0.6m 더 넓게 펼쳐집니다.',
+    effects:['창과 방패를 든 천군을 부릅니다(역량 5 · 왕하 6:17). 짧게 누르면 종류 전환, 꾹 누르면 소환합니다. 자리가 모자라면 자동으로 교대합니다. 위로 쓸거나 R을 누르면 선택한 종류 하나가 돌아갑니다.',
+      '발밑에 7초 동안 구름 장막을 펼칩니다. 장막 안에서는 받는 피해가 35% 줄고 소환수가 50% 빠르게 공격합니다.'],
+    evolution:'생명책의 행렬 · 총공격을 명령하면 빛의 기둥이 표적 주위를 치고 모든 소환수가 생명 15%를 회복합니다(6초마다). 역량 +2 · 장막 반경 +0.6m.',
   }
 };
 export const utilityMotifs={
@@ -54,14 +55,17 @@ export function artNames(weapon,evolved){
   return evolved&&art.evolved?art.evolved:art.names;
 }
 export function artName(run,slot,technique=selectedTechnique(run,slot)){
+  if(isMage(run))return run.spells[slot]?spellInfo(run.spells[slot]).name:'빈 주문 칸';
   return technique?.name||artNames(run.weapon,run.evolved)[slot];
 }
 export function artEffect(run,slot,technique=selectedTechnique(run,slot)){
+  if(isMage(run))return run.spells[slot]?spellInfo(run.spells[slot]).description:'은사 카드로 속성과 용도를 고르세요.';
   return technique?.description||(arts[run.weapon]||arts.sword).effects[slot];
 }
 export const artPaths=['first','second','tempo'];
 export const maxSaddleRank=3;
 export function artUnlocked(run,index){
+  if(isMage(run))return !!run.spells[index];
   return run.artUnlocks==null||run.artUnlocks[artPaths[index]]===true;
 }
 const aspects={
@@ -75,7 +79,7 @@ export function weaponAspects(state){
   const names=aspects[state.run.weapon]||aspects.sword,blessings=churchBlessings(state).length;
   return [
     {id:'origin',name:names[0],need:0,description:'무기 고유의 위력과 재사용 시간'},
-    {id:'split',name:names[1],need:2,description:state.run.weapon==='wand'?'떼로 부르는 소환수가 한 번에 하나 더 나옵니다 · 소환 재사용 시간 +20%':'첫 고유기에 부채꼴 투사체 2발 추가 · 해당 기술의 재사용 시간 +20%'},
+    {id:'split',name:names[1],need:2,description:state.run.weapon==='wand'?'파리·개구리를 부를 때 역량이 남으면 하나 더 나옵니다 · 소환 재사용 시간 +20%':'첫 고유기에 부채꼴 투사체 2발 추가 · 해당 기술의 재사용 시간 +20%'},
     {id:'bastion',name:names[2],need:4,description:'보조 고유기를 쓰면 0.8초 보호막을 펼칩니다.'}
   ].map(a=>({...a,unlocked:blessings>=a.need}));
 }
@@ -119,7 +123,7 @@ export function applyTrainingCard(run,card){
   if(card.summonFocus){
     // Both choices share the slot's four mastery steps.
     const spent=summonHost(run)+summonMight(run);
-    run.artTraining['mastery:wand:0']=Math.min(4,spent);
+    run.artTraining['mastery:wand:0']=Math.min(4,Math.max(spent,trainingRank(run,'mastery:wand:0'),card.summonStep||0));
   }
 }
 
@@ -160,7 +164,7 @@ export const callingCards={
     description:'단계마다 받는 피해가 7% 줄고, 2단계부터 맞아도 밀려나지 않으며, 3단계에서는 모든 공격의 위력이 10% 오릅니다.',
     value:rank=>rank?'−'+rank*7+'% 피해':'없음',behavior:'받는 피해 · 버팀'},
   bow:{name:'독수리의 눈',reference:'사 40:31',icon:'dash',
-    description:'단계마다 치명타 확률이 6%, 이동 속도가 5% 오르고, 3단계에서는 대시 충전이 20% 빨라집니다.',
+    description:'단계마다 치명타 확률이 6%, 이동 속도가 5% 오릅니다. 1단계에 대시 사격이 관통하고 2단계에는 약점 두 칸을 새깁니다. 3단계는 대시 충전이 20% 빨라지고 약점 관통 시 대시 한 칸을 회복합니다.',
     value:rank=>rank?'+'+rank*6+'% 치명':'없음',behavior:'치명타 · 이동'},
   scales:{name:'지혜의 샘',reference:'약 1:5',icon:'river',
     description:'단계마다 고유기 위력이 8%, 마나 회복이 20% 오르고, 3단계에서는 최대 마나가 20 늘어납니다.',
@@ -173,6 +177,7 @@ export const callingPath=weapon=>'calling:'+weapon;
 export const isWeaponTraining=path=>Object.hasOwn(generalCards,path)||path==='saddle'||/^(?:mastery|summon|calling):/.test(path)||isAugmentPath(path);
 
 export function nextArtUnlock(run){
+  if(isMage(run))return null;
   const utilityReady=run.weapon!=='sword'&&(run.level>=3||run.clearedChurches?.length>0);
   const index=!artUnlocked(run,0)?0:utilityReady&&!artUnlocked(run,1)?1:-1;
   return index<0?null:artUnlockCard(run,index);
@@ -193,16 +198,21 @@ function generalCard(run,path,includeMastered){
 export function weaponDeck(run,includeMastered=false){
   const cards=[];
   for(const [slot,target] of artPaths.slice(0,2).entries()){
+    if(isMage(run))continue;
     const technique=selectedTechnique(run,slot);
     if(run.weapon==='wand'&&slot===0){
       // The summoner's call trains either a bigger host or mightier creatures.
-      const host=summonHost(run),might=summonMight(run),spent=host+might;
+      const host=summonHost(run),might=summonMight(run);
+      const spent=Math.min(4,Math.max(host+might,trainingRank(run,'mastery:wand:0')));
       if(spent<4||includeMastered)for(const [focus,current] of [['host',host],['might',might]]){
         const spec=summonMasteryCards[focus],rank=includeMastered?current:current+1;
         if(includeMastered&&!current)continue;
-        cards.push({path:'summon:'+focus,name:spec.name,rank,maxRank:4,description:spec.description,
+        const summonStep=includeMastered?spent:spent+1;
+        const move=technique.ranks[summonStep-1];
+        cards.push({path:'summon:'+focus,name:spec.name,rank,maxRank:4,summonStep,
+          description:spec.description+' 소환수 공통 '+summonStep+'단계 · '+artName(run,0)+' — '+move,
           mastery:true,summonFocus:focus,artTechnique:technique?.id||'origin',techniqueSlot:0,evolved:run.evolved,
-          ...forecast(target,spec.behavior,spec.icon,current+'단계',rank+'단계',artName(run,0))});
+          ...forecast(target,spec.behavior,spec.icon,spent+'단계',summonStep+'단계',artName(run,0))});
       }
       continue;
     }
@@ -235,7 +245,12 @@ export function weaponDeck(run,includeMastered=false){
 // The reference describes learned ranks; draft cards describe the next rank.
 export function artReference(run){
   const weapon=run.weapon||'sword',art=arts[weapon]||arts.sword;
-  const skills=[0,1].map(index=>{
+  const skills=(isMage(run)?[0,1,2]:[0,1]).map(index=>{
+    if(isMage(run)){
+      const spell=run.spells[index];
+      return {name:artName(run,index),description:artEffect(run,index),unlocked:!!spell,
+        style:spell?spellInfo(spell).role:null,rank:spell?.rank||0,inscriptionPower:1,inscriptions:[]};
+    }
     const training=techniqueTrainingPreview(run,index,undefined,true);
     const technique=selectedTechnique(run,index);
     return {name:artName(run,index),motif:index===1&&technique?.id==='origin'?utilityMotifs[weapon]:null,

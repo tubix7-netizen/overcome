@@ -1,6 +1,7 @@
 import {abilityIcon,gearIcon,skillArt} from './reward-icons.js';
 import {legends} from './treasures.js';
 import {horseNames,weaponLabels} from './campaign.js';
+import {spellIcon} from './spell-ui.js';
 
 function element(tag,className,text){
   const node=document.createElement(tag);
@@ -15,10 +16,10 @@ function button(className,text,activate){
 }
 
 const routes={
-  bow:{range:'원거리 · 기동 사격',style:'부채꼴로 화살을 쏘고 대시로 사격 위치를 바꿉니다.'},
-  greatsword:{range:'근접 · 넓은 베기',style:'가까운 적을 넓게 베고 불기둥 방패로 공격을 막습니다.'},
-  scales:{label:'마법사',range:'중거리 · 번개 주문',style:'직접 번개 탄을 쏘고 추를 떨어뜨리며, 고유기로 번개를 잇고 낙뢰를 내립니다.'},
-  wand:{label:'소환술사',range:'근접 지휘 · 소환수 군대',style:'직접 싸우기보다 천군과 짐승들을 부르고, 지팡이로 적을 가리켜 소환수에게 지휘하고 총공격을 명령합니다.'}
+  bow:{range:'원거리 · 기동 사격',style:'같은 적에게 세 발을 이어 맞혀 속사합니다. 적이 붙으면 제자리에서 모아차기로 밀어냅니다.'},
+  greatsword:{range:'근접 · 넓은 베기',style:'연타로 검기를 모으고 고유기를 연속으로 눌러 쏟아냅니다. 돌진한 자리에 불기둥을 세웁니다.'},
+  scales:{label:'마법사',range:'중거리 · 세 속성',style:'무작위 카드로 서로 다른 속성 셋을 뽑고, 각 주문에 공격·방어·제어 중 원하는 용도를 붙입니다.'},
+  wand:{label:'소환술사',range:'근접 지휘 · 소환수 군대',style:'천군과 짐승을 불러 목표를 지시합니다. 모아치기로 총공격을 명령하고 소환수를 교대합니다.'}
 };
 
 export function showClassSelection(root,options,onConfirm,{refundCount=0}={}){
@@ -46,12 +47,13 @@ export function showClassSelection(root,options,onConfirm,{refundCount=0}={}){
     story.textContent=routes[option.weapon].style;
     const skillNodes=(option.skills||[]).map((name,index)=>{
       const skill=element('span','calling-power');
-      skill.append(skillArt(option.weapon,index,option),element('span','',name));
+      const icon=option.weapon==='scales'?spellIcon(['fire','ice','wind'][index]):skillArt(option.weapon,index,option);
+      skill.append(icon,element('span','',name));
       return skill;
     });
     powers.replaceChildren(...skillNodes);
     evolution.hidden=!option.description;
-    evolution.replaceChildren(element('strong','',option.evolved?'선택 즉시 진화':(option.training||'순례')+' 보상으로 진화'),
+    evolution.replaceChildren(element('strong','',option.ready?option.training+' 보유 · 마을 제단에서 진화':option.training+' 획득 후 마을 제단에서 진화'),
       element('span','',option.description));
     confirm.textContent=horseNames[option.weapon]+' 선택';
     confirm.disabled=false;
@@ -80,7 +82,7 @@ function gearPlate(weapon,item,caption){
   if(item)icon.append(gearIcon(item.slot,weapon,item));
   const copy=element('span','comparison-item-copy');
   copy.append(element('small','comparison-tag',caption),element('strong','',item?item.name+(item.level>0?' +'+item.level:''):'빈 슬롯'));
-  if(item)copy.append(element('small','comparison-quality',[item.rarity,item.slotName].filter(Boolean).join(' · ')));
+  if(item)copy.append(element('small','comparison-quality',[item.rarity,item.slotName,item.baseName].filter(Boolean).join(' · ')));
   if(item?.source)copy.append(element('small','comparison-quality',item.source));
   plate.append(icon,copy);
   return plate;
@@ -92,6 +94,16 @@ export function showGearComparison(root,{weapon,current,item,changes=[],removing
   const pair=element('div','comparison-pair');
   pair.append(gearPlate(weapon,current,'현재 착용'),gearPlate(weapon,removing?null:item,removing?'해제 후':acquired?'획득 장비':'선택 장비'));
   section.append(pair);
+  if(acquired){
+    pair.lastElementChild.classList.add('comparison-find');
+    const trait=item.sigilLine||item.uniquePower||legends[item.legend]?.[1]||item.setName;
+    if(trait){
+      const banner=element('p','comparison-find-power',trait);
+      const duplicate=item.sigilLine&&!changes.some(change=>change.key==='sigil-'+item.sigil&&change.up);
+      if(duplicate)banner.append(element('small','',' · 이미 활성 중인 문양입니다.'));
+      section.append(banner);
+    }
+  }
 
   const numeric=changes.filter(change=>!change.effect&&change.label&&change.beforeText!=null&&change.afterText!=null);
   if(numeric.length){
@@ -108,7 +120,7 @@ export function showGearComparison(root,{weapon,current,item,changes=[],removing
     }
     table.append(head,body);section.append(table);
   }
-  const effects=changes.filter(change=>!numeric.includes(change));
+  const effects=changes.filter(change=>!numeric.includes(change)&&!(acquired&&change.up&&change.key==='sigil-'+item.sigil));
   if(effects.length){
     const list=element('ul','comparison-effects');
     for(const change of effects)list.append(element('li',change.up?'gain':'loss',change.text));
@@ -178,7 +190,7 @@ export function showChronicle(root,{churches,difficulty,blessings,chapters,activ
     if(!items.length)list.append(element('li','empty','아직 없음'));
     collection.append(list);
   }
-  section('교회의 복 '+blessings.length+' / 12',blessings,gift=>gift.label+' · '+gift.reference,'epic');
+  section('전설의 복 '+blessings.length+' / 12',blessings,gift=>gift.label+' · '+gift.reference+'\n'+gift.effect,'legend');
   if(active.length)section('마음에 새긴 말씀 · '+active.length+' / 3',active,chapter=>chapter.name+' · '+chapter.description,'primordial');
   section('발견한 태초 말씀 · '+chapters.length+'편',chapters,chapter=>[chapter.name,chapter.theme].join(' · '),'primordial');
   section('현재 유물',relics,name=>name);

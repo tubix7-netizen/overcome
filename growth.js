@@ -8,6 +8,7 @@ import {discoverableTechniques,equipTechnique,learnOpeningTechnique,legacyTechni
 import {migratedTechniqueTrainingPath} from './technique-training.js';
 import {learnTechniqueForm} from './technique-forms.js';
 import {augmentOffers} from './augments.js';
+import {isMage,spellDraft,spellForms,spellInfo} from './elemental-spells.js';
 // Slot upgrades persist; experience, grace and consumables belong to a single run.
 // Talent ranks are the backbone of repeat journeys, so each rank is felt.
 export const talentSteps={hp:20,atk:.08,gold:150,wisdom:.20,guard:.03};
@@ -329,6 +330,8 @@ export function graceOptions(state){
   if(!run.gracePending)return [];
   const random=chooser([run.graceSeed||'journey',run.graceRoll||0,run.graces?.length||0].join('/'));
   const luck=rank(state,'luck');
+  const mage=isMage(run);
+  if(mage&&run.spells.length<3)return spellDraft(run,random);
   const pool=weaponDeck(run),choices=[];
   const unlock=nextArtUnlock(run);
   const wounded=run.hp<run.maxHp*.46;
@@ -353,10 +356,18 @@ export function graceOptions(state){
     if(choices.length<2&&major.length)offerArt(otherRank.length?otherRank:major,major);
   }
   // 각성 cards are the heart of every draft: they reshape the four tools.
-  const awakenings=boss?Math.max(0,3-choices.length):unlock?1:2;
+  if(mage&&choices.length<3)choices.push(...spellDraft(run,random));
+  // The sword has only two churches to show its new moves. Let players
+  // try the next stroke early, then mix it in with the random offers.
+  const blade=!boss&&!unlock&&(run.weapon==='sword'||run.weapon==='greatsword')&&
+    pool.find(card=>card.mastery&&card.techniqueSlot===0);
+  const firstBlade=blade&&blade.rank===1&&run.graces?.length===1&&isOpeningGrace(run.graces[0]);
+  const bladeOffer=blade&&(firstBlade||random()<(run.weapon==='sword'?.55:.35));
+  if(bladeOffer)offerArt([blade]);
+  const awakenings=boss?Math.max(0,3-choices.length):unlock||mage||bladeOffer?1:2;
   for(const art of augmentOffers(run,random,awakenings))choices.push({id:'art-'+art.path,art});
   if(choices.length<3){
-    const discoveries=[0,1].filter(slot=>artUnlocked(run,slot)).flatMap(slot=>
+    const discoveries=(mage?[]:[0,1]).filter(slot=>artUnlocked(run,slot)).flatMap(slot=>
       discoverableTechniques(run,slot).filter(technique=>!techniqueOwned(run,slot,technique.id))
         .map(technique=>techniqueCard(run,slot,technique)));
     const mastery=pool.filter(card=>card.mastery);
@@ -403,11 +414,17 @@ export function rerollGrace(state){
   if(run.firstRoomGracePending===true||!run.gracePending||!run.rerolls)return false;
   run.rerolls--;run.graceRoll=(run.graceRoll||0)+1;return true;
 }
-export function chooseGrace(state,id){
+export function chooseGrace(state,id,spellForm){
   const g=graceOptions(state).find(o=>o.id===id);
   if(!g)return false;
   const run=applyStartingGrowth(state);
-  if(g.openingTechnique){
+  if(g.art?.spell){
+    const {spell,slot,pick}=g.art;
+    if(spellForm!==undefined&&(!pick||!Object.hasOwn(spellForms,spellForm)))return false;
+    run.spells=[...run.spells];
+    run.spells[slot]={...spell,form:spellForm??spell.form};
+    g.art.name=spellInfo(run.spells[slot]).name;
+  }else if(g.openingTechnique){
     const selected=g.art.technique.id;
     if(artUnlocked(run,0)){
       if(!techniqueOwned(run,0,selected)&&!unlockTechnique(run,0,selected))return false;
@@ -439,7 +456,9 @@ export function chooseGrace(state,id){
 export function growthHero(state){
   const run=state.run;
   return {
+    blessings:state.promises||[],secondLifeUsed:run.map?.secondLifeUsed===true,
     artTraining:run.artTraining||{},
+    spells:run.spells,
     artUnlocks:run.artUnlocks,
     techniqueFormLoadout:run.techniqueFormLoadout,
     techniques:run.techniques,learnedTechniques:run.learnedTechniques,

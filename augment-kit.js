@@ -263,7 +263,8 @@ export function createAugmentEngine(ctx){
       if(stat>=3&&state.basicCount%3===0&&foe?.hp>0)chain(foe,amount*.6,3);
       return;
     }
-    const target=foe?.hp>0&&dist(hero,foe)<8?{x:foe.x,z:foe.z}:ahead(angle,2.6);
+    const target=hero.weapon==='bow'?{x:hero.x,z:hero.z}:
+      foe?.hp>0&&dist(hero,foe)<8?{x:foe.x,z:foe.z}:ahead(angle,2.6);
     fuse('charge',target,amount*(.5+.15*level));
     const blastRank=rank('blast-charge');
     if(blastRank&&level>=2){
@@ -285,7 +286,22 @@ export function createAugmentEngine(ctx){
       }
     }
     const dash=rank('dash-charge');
-    if(dash&&!ctx.buff.motion){
+    if(dash&&hero.weapon==='bow'){
+      api.invulnerable(.45);
+      burst('wingbeat',target.x,target.z,2.8,.34,WIND,{angle});
+      for(const e of enemies){
+        if(!(e.hp>0)||dist(e,target)>2.8+(e.hurtRadius??.4)||!api.freeLine(target,e))continue;
+        const away=facing(target,e);
+        if(low(e)&&!e.anchor)api.impulse(e,away,6);
+        if(dash>=2)strike(e,amount*.5,away,.15,{tint:WIND});
+      }
+      if(dash>=3)spawn({at:now()+.2,step(){
+        if(now()<this.at)return true;
+        burst('wingbeat',target.x,target.z,3.2,.4,WIND,{angle:angle+Math.PI/2});
+        blast(target,3.2,amount*.6,{tint:WIND,push:.8});
+        return false;
+      }});
+    }else if(dash&&!ctx.buff.motion){
       const length=3+(dash>=3?1.5:0),from={x:hero.x,z:hero.z},hit=new Set();
       ctx.startMotion({angle,length,duration:.15,ease:true,recover:.03,grace:.1,dash:true,
         onStep(a,b){

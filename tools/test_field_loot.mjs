@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {celestialSaddleName,claimGroundLoot,groundLootObjects,queueBrokenPropLoot,queueScriptureDrop,restoreGroundPositions,sanitizeFieldLoot,spawnEnemyLoot} from '../loot.js';
+import {celestialSaddleName,claimGroundLoot,groundLootObjects,queueBrokenPropLoot,queueDoorGear,queueScriptureDrop,restoreGroundPositions,sanitizeFieldLoot,spawnEnemyLoot} from '../loot.js';
 import {claimTreasureRoom,compareGear,equipItem,gearQuality,gearStats,inventoryItems,reforgeGear,rollFieldGear} from '../equipment.js';
 import {gearFamilies} from '../gear-builds.js';
 import {abandonChurch,loadSlot,newGame,normalizeState,saveSlot,startChurch} from '../journey.js';
@@ -108,6 +108,17 @@ assert.equal(signature.gear.rar,'legend');
 assert.equal(signature.gear.legend,'brazier');
 assert.equal(signature.gear.name,'제사장의 수놓은 띠');
 assert.equal(claimGroundLoot(trophy,trophyRoom,signature.id).item.source,'성경 본문 · 출 28:39');
+{
+  const miss=game(),target=combat(miss,miss.run.map.rooms.find(q=>q.kind==='boss'));
+  for(let i=1;i<10000;i++){
+    const r=roomRandom(i,'boss:nicolas');
+    if(r()>=.22&&gearQuality('boss',r())==='legend'){target.layoutSeed=i;break}
+  }
+  const [prize]=spawnEnemyLoot(miss,target,nicolas,point);
+  assert.equal(prize.gear.rar,'legend');
+  assert.equal(prize.gear.trophy,undefined,'an ordinary legendary roll is not a trophy');
+  assert.equal(miss.trophyPity.nicolas,1);
+}
 
 const ancient=newGame();
 ancient.run.inventory=[{...signature.gear,trophy:undefined,name:'니골라의 식어가는 등잔'}];
@@ -118,20 +129,14 @@ assert.equal(restoredTrophy.name,'제사장의 수놓은 띠');
 assert.equal(restoredTrophy.inscriptionSource,'성경 본문 · 민 16:46–48');
 
 const forager=game(),ordinary={role:'shade',rewardKey:'0/3'};
-let gearDrops=0,rareDrops=0,epicDrops=0,topDrops=0,goldDrops=0,potions=0,spoilDrops=0,weaponDrops=0;
+let gearDrops=0,goldDrops=0,potions=0,spoilDrops=0;
 for(let seed=1;seed<=40000;seed++){
   const q={id:2,kind:'normal',layoutSeed:seed};
   forager.run.phase='combat';
   const [drop]=spawnEnemyLoot(forager,q,ordinary,point);
-  if(drop?.type==='fieldGear'){
-    gearDrops++;
-    if(drop.gear.rar==='rare')rareDrops++;
-    if(drop.gear.rar==='epic')epicDrops++;
-    if(['legend','set'].includes(drop.gear.rar))topDrops++;
-  }
+  if(drop?.type==='fieldGear')gearDrops++;
   if(drop?.type==='fieldGold')goldDrops++;
   if(drop?.type==='fieldSpoil')spoilDrops++;
-  if(drop?.gear?.slot==='weapon')weaponDrops++;
   if(seed<=120){
     const props=[{x:2,z:-2,id:2,material:'wood'}];
     const [reward]=queueBrokenPropLoot(forager,q,props,[2]);
@@ -145,9 +150,37 @@ for(let seed=1;seed<=40000;seed++){
     assert.equal(claimGroundLoot(forager,q,reward.id),null);
   }
 }
-assert(gearDrops>380&&gearDrops<600,'regular enemies rarely drop equipment');
-assert(rareDrops>=3&&rareDrops<30&&epicDrops<5&&topDrops<2,'field equipment is overwhelmingly common');
-assert(weaponDrops<gearDrops*.1,'weapons are the rarest find');
+assert.equal(gearDrops,0,'ordinary enemies do not drop gear');
+{
+  const drops={rare:0,epic:0,legend:0,set:0},count=5000;
+  let weapons=0,saddles=0;
+  for(let seed=1;seed<=count;seed++){
+    const q={id:2,kind:'normal',layoutSeed:seed,doorReward:'gear'};
+    const champion={role:'warden',title:'정예',rewardKey:'1/1'};
+    assert(!spawnEnemyLoot(forager,q,ordinary,point).some(d=>d.gear),'a marked door does not alter normal kills');
+    const prizes=spawnEnemyLoot(forager,q,champion,point);
+    assert.equal(prizes.filter(drop=>drop.gear).length,1);
+    assert.deepEqual(spawnEnemyLoot(forager,q,champion,point),[]);
+    const item=prizes[0].gear;
+    assert(Object.hasOwn(drops,item.rar));
+    drops[item.rar]++;
+    if(item.slot==='weapon')weapons++;
+    if(prizes.some(drop=>drop.type==='fieldSaddle'))saddles++;
+    if(seed>10)continue;
+    const second=spawnEnemyLoot(forager,q,{...champion,rewardKey:'2/1'},point);
+    assert(second[0].gear,'a second champion has a separate claim');
+    assert.deepEqual(queueDoorGear(forager,q,point),[]);
+    q.cleared=true;
+    const [reward]=queueDoorGear(forager,q,point);
+    assert.equal(reward.gear.family,'watchman');
+    assert.equal(claimGroundLoot(forager,q,reward.id).item.id,reward.gear.id);
+    assert.deepEqual(queueDoorGear(forager,q,point),[]);
+    assert.deepEqual(spawnEnemyLoot(forager,structuredClone(q),champion,point),[]);
+  }
+  assert(weapons>0&&weapons<count*.12,'weapons remain hard to find');
+  assert(saddles>0,'saddles are extra, never a replacement for gear');
+  assert(drops.rare>drops.epic&&drops.epic>drops.legend&&drops.legend&&drops.set);
+}
 assert(spoilDrops>7000&&spoilDrops<9500,'most of what foes leave is spoils to sell');
 assert(goldDrops>100&&potions>0);
 const rareRoom={id:2,kind:'normal',layoutSeed:15839};

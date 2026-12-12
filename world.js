@@ -1,3 +1,4 @@
+import {passagePlans} from './passage-plans.js';
 import {chapelIvy,cypressCanopy,roofCourse,vaultStone,templeColumnCapital,templeColumnShaft,brazierPlinth,castOilBowl,brazierHandle,oliveCrown,waterAmphora,dyersVat,saltUrn,clayJar} from './visual-meshes.js';
 // The walkable floor and its model are built from the same room description.
 // Y is vertical. Doors, actors, routes and interaction points use X/Z.
@@ -1036,7 +1037,7 @@ function corruptPalette(p,level){
   out.accent=tone.accent;out.glow=tone.glow;
   return out;
 }
-export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,decorVariant,archetype,event,wrath=false,hiddenPassage=null,corruption=0}={}) {
+export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,decorVariant,archetype,passage,event,wrath=false,hiddenPassage=null,corruption=0}={}) {
   const village=kind==='village',witness=kind==='antipasTrial';
   const corrupt=village?0:Math.max(0,Math.min(2,Math.floor(Number(corruption)||0)));
   const p=corruptPalette(witness?antipasPalette:PALETTES[village?'village':church]||PALETTES.ephesus,corrupt);
@@ -1046,9 +1047,11 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   const shape=village?0:Number.isInteger(shapeIndex)&&shapeIndex>=0&&shapeIndex<chambers.length?shapeIndex:rolledShape;
   const design=!village&&Object.hasOwn(churchDesigns,church)?churchDesigns[church]:null;
   const bossDesign=kind==='boss'&&design&&bossCourtDesigns[church];
-  const court=design?churchCourt(bossDesign||design,kind,shape,decorVariant??Math.floor(random()*4)):null;
+  const contour=design&&['normal','elite','mid'].includes(kind)&&Object.hasOwn(passagePlans,passage)?passagePlans[passage]:null;
+  const court=design?churchCourt(bossDesign||design,kind,shape,decorVariant??Math.floor(random()*4),contour):null;
   const [halfX,halfZ]=court?[court.halfX,court.halfZ]:village?[23.7,18.4]:kind==='boss'?[15.5,12.5]:combat?chambers[shape]:kind==='entry'?[7.4,8.6]:[7.6,6.6];
   const spawn={x:0,z:village?6.6:3.85};
+  if(contour?.spawn)[spawn.x,spawn.z]=contour.spawn;
   const approach=village?{x:-5.6,z:14.1}:null;
   const canal=village?{west:14.8,east:17.6,bridgeZ:-4.15,bridgeHalf:1.7,footbridgeZ:11.25,footbridgeHalf:1.30}:null;
   const obstacles=[], pits=[], doors=[], objects=[], hazards=[], surfaces=[], folk=[], wrathMarks=[];
@@ -1182,6 +1185,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         const check=pushed?survey():{linked:true,stranded:before};
         if(!check.linked||check.stranded>before+3){if(pushed)obstacles.pop();continue;}
         accepted.push(q);
+        if(contour&&accepted.length>=contour.limit)break;
       }
       obstacles.length=reserved;
       return accepted;
@@ -1459,6 +1463,16 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   } else {
     if(court){
       if(witness)buildWitnessRefuge(g,court,{disk,rect,canWalk});
+      else if(contour){
+        // Place the district landmarks only on wide bays, leaving passage
+        // necks clear. The open water below the causeways cuts the mesh.
+        for(const [x,z,w,d] of contour.voids||[])waterHole(court.variant&1?-x:x,z,w,d,
+          {bed:p.edge,surface:'#2b5664',foam:'#89c7cc'});
+        if(contour.sites){
+          const sites=contour.sites.map(([x,z])=>[x*(court.variant&1?-1:1)/halfX,z/halfZ]);
+          districtMotion=buildChurch(design,g,p,court,wrath,{rect,disk,segment,waterHole,canWalk},[[sites[0]],[sites[1]]]);
+        }
+      }
       else if(bossDesign)buildBossCourt(church,g,p,court,wrath,{rect,disk,segment,waterHole});
       else if(kind==='entry')buildEntryCourt(g,p,court,church,{canWalk,rect});
       else if(kind!=='waterworks'&&kind!=='ordeal'){
@@ -1526,7 +1540,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     }
     if(bossDesign){
       paveBossCourt(church,g,p,court);
-    }else if(combat&&!witness){
+    }else if(combat&&!witness&&!insidePit(0,0,1)){
       roomInlay();
     }else if(kind==='entry'&&!court){
       for(let i=0;i<7;i++){
@@ -1919,7 +1933,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   const step=.65,cols=Math.floor(halfX*2/step),rows=Math.floor(halfZ*2/step);
   const grid=new Uint8Array(cols*rows);
   const pos=i=>({x:-halfX+(i%cols+.5)*step,z:-halfZ+(Math.floor(i/cols)+.5)*step});
-  for(let i=0;i<grid.length;i++){const v=pos(i);grid[i]=canWalk(v.x,v.z,kind==='boss'||witness ? .68 : .45)?1:0;}
+  for(let i=0;i<grid.length;i++){const v=pos(i);grid[i]=canWalk(v.x,v.z,kind==='boss'||witness||contour&&kind!=='normal' ? .68 : .45)?1:0;}
   function nearest(x,z) {
     const cx=between(Math.round((x+halfX)/step-.5),0,cols-1);
     const cz=between(Math.round((z+halfZ)/step-.5),0,rows-1);
@@ -1975,6 +1989,15 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   const enemySpawns=[];
   for(const [x,z] of [[-3.45,-4.6],[3.45,-4.6],[-6.6,.5],[6.6,-.5],[0,-5.6],[-3.1,5.3],[3.1,5.3],[-7,-5.2],[7,5.2],[-3.8,.45],[3.8,-.45],[0,5.7],[0,-9.1]]){
     if(canWalk(x,z,kind==='boss'?.68:.59)&&isReachable(x,z)&&!hazards.some(h=>Math.hypot(h.x-x,h.z-z)<h.r+.50))enemySpawns.push({x,z});
+  }
+
+  if(contour){
+    // Cover both ends and every bend. Fight selection still favours a
+    // legible engagement distance from the door the player entered.
+    for(let z=-halfZ+2.65;z<halfZ-1.5;z+=2.6)for(let x=-halfX+2.3;x<halfX-1.45;x+=2.6){
+      if(!canWalk(x,z,.79)||!isReachable(x,z)||hazards.some(h=>Math.hypot(h.x-x,h.z-z)<h.r+.7))continue;
+      if(enemySpawns.every(p=>Math.hypot(x-p.x,z-p.z)>1.9))enemySpawns.push({x,z});
+    }
   }
 
   // These shoulder-high props are placed just off the routes and break only once.
@@ -2182,7 +2205,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   }
   const waterBasins=pits.filter(pit=>pit.water);
   const dyeVats=(districtMotion||[]).filter(detail=>detail.form==='dye');
-  return {kind,church,id,cleared,omen,roomPlan,corruption:corrupt,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},get brokenPropCount(){return broken.size},canWalk,isPit,isReachable,findPath,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
+  return {kind,church,id,cleared,omen,roomPlan,passage:contour?passage:undefined,corruption:corrupt,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},get brokenPropCount(){return broken.size},canWalk,isPit,isReachable,findPath,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
 }
 
 // Corrupted rooms: veined floors, thorned growths, watching eyes and pulsing pools.

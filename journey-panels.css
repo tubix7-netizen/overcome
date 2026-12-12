@@ -154,6 +154,12 @@
 .comparison-item[data-rarity="epic"]{--gear-glow:#dbc0ff}
 .comparison-item[data-rarity="legend"]{--gear-glow:#f9ce7c}
 .comparison-item[data-rarity="set"]{--gear-glow:#5fe37a}
+.comparison-find{border-color:var(--gear-glow);box-shadow:inset 2px 0 var(--gear-glow)}
+.comparison-find-power{margin:1px 0;padding:5px 9px;border-inline-start:2px solid #f0ce87;background:linear-gradient(105deg,#ad8a4e38,#a381380a);color:#ffdfa3;font-size:clamp(11px,2.85cqh,14px);line-height:1.35;word-break:keep-all}
+@media(prefers-reduced-motion:no-preference){
+  .comparison-find{animation:gear-reveal .72s ease-out}
+  @keyframes gear-reveal{0%{transform:translateY(5px);opacity:.4}38%{box-shadow:inset 0 0 26px color-mix(in srgb,var(--gear-glow) 42%,transparent),0 0 9px var(--gear-glow)}}
+}
 .comparison-icon{display:grid;place-items:center;width:clamp(24px,9cqh,57px);aspect-ratio:1;border:1px solid #c2a57855;border-radius:4px;background:radial-gradient(circle,color-mix(in srgb,var(--gear-glow) 24%,#2d293a),#161c28);color:var(--gear-glow)}
 .comparison-icon:has(>.gear-art){border-color:transparent;background:none}
 .comparison-icon .reward-icon{width:76%;height:76%}
@@ -330,3 +336,38 @@
 }
 .comparison-item[data-rarity="transcend"]{--gear-glow:#ff6d6d}
 .comparison-item[data-rarity="origin"]{--gear-glow:#b8f8ff}
+
+/* The seals of the seven letters and the village altar share one inlay. */
+#panel[data-tone="promise"] .panel-frame {width:min(720px,100%);border-color:#b28e57}
+#panel[data-tone="promise"] .panel-card {
+  background:radial-gradient(ellipse at 0% 50%,#29404766,transparent 70%),linear-gradient(118deg,#14232b,#1d212b 65%,#27242a);
+  padding:clamp(10px,3.8cqh,26px) clamp(22px,4cqw,36px);
+}
+#panel[data-tone="promise"] #panelKicker {color:#efcc91;letter-spacing:.1em}
+#panel[data-tone="promise"] #panelTitle {font:700 clamp(19px,6cqh,32px)/1.2 var(--serif);margin:4px 0 6px}
+.promise-sheet {display:grid;grid-template-columns:29% 1fr;align-items:center;gap:4%;padding:1cqh 0;border-block:1px solid #cfae7e3d}
+.promise-seal {display:grid;place-items:center;position:relative;color:var(--sigil);isolation:isolate}
+.promise-seal svg {width:100%;max-height:39cqh;filter:drop-shadow(0 0 3px color-mix(in srgb,var(--sigil) 52%,transparent))}
+.promise-seal::before {content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(closest-side,var(--sigil),transparent);opacity:.18}
+.promise-copy {display:grid;gap:clamp(4px,1.75cqh,11px)}
+.promise-copy small {color:var(--sigil);font-size:clamp(11px,3.4cqh,15px);font-weight:700}
+#panelBody .promise-copy strong {font-size:clamp(13px,3.85cqh,19px);color:#fff3dc;line-height:1.5}
+#panelBody .promise-copy p,#panelBody .promise-note {font-size:clamp(11px,3.2cqh,14px);line-height:1.5;color:#c4c7cc;margin:0}
+.promise-paths {display:flex;gap:2%;justify-content:space-around;text-align:center;margin-bottom:2cqh}
+.promise-path {width:22%;display:grid;justify-items:center}
+.promise-path .promise-seal svg {max-height:27cqh}
+.promise-path small {color:var(--sigil)}
+.chronicle-entries li[data-rarity="legend"] {width:100%;border-color:#cb9a4955;line-height:1.5}
+.chronicle-entries li[data-rarity="legend"]::first-line {color:#ffd890;font-weight:700}
+@media(prefers-reduced-motion:no-preference){
+  .promise-stars {animation:promise-turn 45s linear infinite}
+  .bestowed .promise-seal {animation:promise-flare .85s ease-out both}
+  .bestowed .promise-seal::before {animation:promise-dawn 1.2s ease-out}
+  @keyframes promise-turn {to {transform:rotate(360deg)}}
+  @keyframes promise-flare {0%{transform:scale(.6) rotate(-22deg);opacity:.15}50%{filter:brightness(1.75);transform:scale(1.045)}100%{transform:none}}
+  @keyframes promise-dawn {0%{opacity:0}35%{opacity:.62;transform:scale(1.5)}}
+}
+.passage-icon {width:30px;height:30px;stroke:currentColor;stroke-width:.94;fill:currentColor;fill-opacity:.3;stroke-linejoin:round}
+.lab-passages .lab-chip {flex-direction:row;align-items:center;gap:6px}
+.landmark-label .door-shape {display:flex;align-items:center;justify-content:center;gap:4px;color:#ffe2a8;line-height:1.2}
+.landmark-label .door-shape .passage-icon {width:22px;height:22px}

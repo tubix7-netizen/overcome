@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createFight} from '../fight.js';
-import {summonCapacity,summonCost,summonKinds} from '../summons.js';
+import {summonCapacity,summonCost,summonKinds,summonPlan} from '../summons.js';
 import {weaponDeck,applyTrainingCard} from '../arts.js';
 import {techniqueChoices,migrateLegacyTechniques} from '../techniques.js';
 
@@ -54,17 +54,87 @@ test('creatures share the summoner capacity: weak ones take little, strong ones 
   assert.deepEqual(fight.summonCapacity,{used:10,max:10});
   assert(fight.summonPress());tick(fight,4);fight.summonRelease();
   hero.mana=999;assert(fight.summonPress());tick(fight,24);fight.summonRelease();tick(fight,40);
-  assert.equal(fight.actors.filter(a=>a.ally&&a.summonId).length,2,'a different kind finds no room in a full host');
-  assert.deepEqual(fight.summonCapacity,{used:10,max:10});
+  assert.deepEqual(fight.summonHost().map(a=>a.id),['origin','soul-swarm'],'one soldier steps aside when the swarm arrives');
+  assert.deepEqual(fight.summonCapacity,{used:7,max:10});
   // Training, the evolved wand and relics raise capacity, never past 20.
   assert.equal(summonCapacity({artTraining:{'summon:host':2}}),14);
   assert.equal(summonCapacity({artTraining:{'summon:host':4},evolved:true,items:['almond','staff'],fruit:{patience:3}}),20);
+});
+
+test('replacement chooses the closest fit, then fewer and more wounded allies, never temporary spirits',()=>{
+  const mob=(summonId,hp=100)=>({summonId,hp,maxHp:100});
+  const old=mob('origin'),fly=mob('soul-swarm'),sheep=mob('flock-sheep'),temporary=mob(null);
+  const list=[temporary,old,fly,sheep];
+  assert.deepEqual(summonPlan({},list,'plague-field').recall,[fly]);
+  assert.deepEqual(summonPlan({},list,'origin').recall,[fly,sheep]);
+  assert.deepEqual(summonPlan({},list,'archangel').recall,[old,fly,sheep]);
+  const hurt=mob('origin',30);
+  assert.deepEqual(summonPlan({},[old,hurt],'plague-field').recall,[hurt]);
+  assert.equal(summonPlan({},[old,hurt],'origin').mend,hurt);
+  assert.deepEqual(summonPlan({artTraining:{'summon:host':1}},list,'plague-field').recall,[]);
+});
+
+test('manual recall and input cancellation cost nothing and skip expiry effects',()=>{
+  const {hero,fight}=room({summonHost:[{id:'origin',hp:45},{id:'origin',hp:5}],artTraining:{'mastery:wand:0':4}});
+  const mana=hero.mana;
+  assert.equal(fight.summonAction,'보호');
+  fight.summonPress();fight.summonRelease('cancel');
+  assert.equal(fight.summonHost().length,2);
+  fight.summonPress();fight.summonRelease('recall');
+  assert.equal(fight.summonAction,'소환');
+  assert.equal(fight.summonHost().length,1);
+  assert(fight.summonHost()[0].hp>=45);
+  assert(fight.fx.some(f=>f.technique==='recall'));
+  assert(fight.recallSummon());
+  assert(!fight.recallSummon());
+  assert.equal(hero.mana,mana);
+  fight.summonPress();fight.cancelInput();tick(fight,55);
+  assert.deepEqual(fight.summonHost(),[]);
+});
+
+test('a utility mend or rejected cast cannot evict an ally, a deliberate call can',()=>{
+  const {hero,fight}=room({techniques:{first:'archangel'},summonHost:[{id:'origin',hp:8},{id:'origin',hp:22}],artTraining:{'mastery:wand:1':3}});
+  assert.equal(fight.summonAction,'교대');
+  hero.mana=0;
+  assert(!fight.useSkill(0));
+  assert.equal(fight.summonHost().length,2);
+  hero.mana=999;
+  assert(fight.useSkill(1));tick(fight,40);
+  assert.deepEqual(fight.summonHost().map(a=>a.id),['origin','origin']);
+  assert(fight.summonHost()[0].hp>60);
+  hold(fight,hero);
+  assert.deepEqual(fight.summonHost().map(a=>a.id),['archangel']);
+  assert.deepEqual(fight.summonCapacity,{used:10,max:10});
+});
+
+test('split aspect calls a pair only when there is room, return preserves the active squad',()=>{
+  const {hero,fight}=room({aspect:'split',techniques:{first:'plague-field'}});
+  hold(fight,hero);
+  assert.equal(creatures(fight,'frog').length,2);
+  assert(fight.recallSummon());
+  const next=room({summonHost:fight.summonHost()});
+  assert.equal(creatures(next.fight,'frog').length,1);
+});
+
+test('evolution adds a timed pillar to an order and heals the host',()=>{
+  for(const evolved of [false,true]){
+    const {fight}=room({evolved,summonHost:[{id:'origin',hp:1}]});
+    const host=creatures(fight,'host')[0];
+    assert(fight.restoreAttackCharge({weapon:'wand',strike:fight.hud().chargeStrike,progress:0}));
+    tick(fight,72);fight.attackUp();tick(fight,42);
+    assert.equal(fight.fx.some(f=>f.kit==='booklight'),evolved);
+    assert.equal(host.hp/host.maxHp>.33,evolved);
+    assert(fight.restoreAttackCharge({weapon:'wand',strike:fight.hud().chargeStrike,progress:0}));
+    tick(fight,72);fight.attackUp();tick(fight,42);
+    assert(!fight.fx.some(f=>f.kit==='booklight'),'the seal cannot repeat for six seconds');
+  }
 });
 
 test('summon mastery is a choice between host and might', ()=>{
   const run={weapon:'wand',artUnlocks:{first:true,second:true},artTraining:{}};
   const cards=weaponDeck(run).filter(card=>card.summonFocus);
   assert.deepEqual(cards.map(card=>card.summonFocus),['host','might']);
+  assert(cards.every(card=>card.description.includes('경직')),'each choice shows the next action');
   applyTrainingCard(run,cards[1]);
   assert.equal(run.artTraining['summon:might'],1);
   assert.equal(run.artTraining['mastery:wand:0'],1);

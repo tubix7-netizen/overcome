@@ -64,7 +64,7 @@ export function convertLegacySlot(source) {
   run.clearedFinals = FINAL_IDS.filter(id=>cleared.has(id));
   run.weapon = weapons[b.cls] || 'sword';
   run.wings = Boolean(b.dash);
-  run.evolved = state.promises.includes(EVOLUTION[run.weapon]);
+  run.evolved = (b.evolved===true || old.evolved===true) && state.promises.includes(EVOLUTION[run.weapon]);
   run.gold=count(b.gold); run.potions=count(b.potions);
   run.level=Math.max(1,count(b.level)); run.xp=count(b.xp); run.rerolls=count(b.rerolls); run.reviveUsed=count(b.reviveUsed);
   run.battleWins=count(old.stats?.bosses)+count(old.lat?.done?.length);

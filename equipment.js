@@ -8,6 +8,8 @@ import {baseMana} from './combat-builds.js';
 import {gearAppearance} from './gear-appearance.js';
 import {mixBonuses,uniqueGear,uniqueGearDesign} from './unique-gear.js';
 import {chooseBase,chooseSet,gearBase,gearSetOf,gearSets} from './gear-catalog.js';
+import {gearSigils,nameGear,sigilOf} from './gear-sigils.js';
+import {castingMage,spellKeys} from './elemental-spells.js';
 import {ensureSpoils,sellSpoilStack,spoilEntries} from './spoils.js';
 // Equipment belongs to the current journey. The permanent temple progression lives in growth.js.
 const slots={weapon:['무기','atk'],helm:['투구','hp'],armor:['갑옷','dr'],belt:['허리띠','crit'],boots:['신발','spd'],shield:['방패','dr']};
@@ -21,8 +23,8 @@ Object.assign(attributes,{
 });
 // [label, option scale, extra options, sale value, old name word]
 // Legends are hard-won and hit hard; Transcendent (hard and above) and Primordial (truth) go further still.
-const rarity={common:['일반',1,0,6,'청동'],rare:['희귀',1.15,1,20,'은'],epic:['영웅',1.3,2,55,'수정'],legend:['전설',2.0,4,150,'진주'],set:['세트',1.5,2,110,''],
-  transcend:['초월',2.6,4,280,''],origin:['태초',3.3,5,450,'']};
+const rarity={common:['일반',1,0,32,'청동'],rare:['희귀',1.15,1,96,'은'],epic:['영웅',1.3,2,218,'수정'],legend:['전설',2.0,4,540,'진주'],set:['세트',1.5,2,380,''],
+  transcend:['초월',2.6,4,980,''],origin:['태초',3.3,5,1480,'']};
 export const grandRarities=['legend','transcend','origin'];
 export const isGrand=rar=>grandRarities.includes(rar);
 const setPieces=gearSets.armorOfGod.pieces;
@@ -65,14 +67,13 @@ function namedGear(item,name,variant){
   return item.slot==='weapon'&&weapon!=='sword'&&Object.hasOwn(weaponLabels,weapon)?variant+' · '+weaponLabels[weapon]:name;
 }
 // Cumulative odds are expressed from the rarest result upward.
-// Legends are rare on purpose: half the old odds, so every one is an event.
-// Sets now come in several names, so they share the top of the table with legends.
+// Captains, guardians and named bosses always drop at least rare gear.
 const gearOdds={
   field:[.00004,.00006,.0015,.025],
-  marked:[.0003,.0004,.007,.07],
-  elite:[.0005,.0006,.011,.10],
-  mid:[.0010,.0012,.020,.14],
-  boss:[.0025,.0030,.036,.19],
+  marked:[0,.006,.04,.46],
+  elite:[.02,.035,.20,1],
+  mid:[.03,.055,.28,1],
+  boss:[.04,.075,.35,1],
   treasure:[.0006,.0008,.012,.10],
   vendor:[.0002,.00025,.005,.06],
   hunt:[0,.0025,.028,.18]
@@ -81,7 +82,7 @@ export function gearQuality(source,roll,tribulation=0){
   const odds=gearOdds[source]||gearOdds.field;
   // Each tribulation tier makes rare results noticeably likelier (up to 2.2x), so harder vows pay in loot.
   const rollAtDifficulty=roll/(1+Math.min(1.2,.15*(tribulation||0)));
-  return ['set','legend','epic','rare'].find((quality,index)=>rollAtDifficulty<odds[index])||'common';
+  return ['set','legend','epic','rare'].find((quality,index)=>rollAtDifficulty<odds[index]||odds[index]===1)||'common';
 }
 function itemId(run){return 'gear-'+(++run.gearSerial);}
 function rollAffix(k,scale,random){
@@ -111,7 +112,6 @@ function makeItem(run,r,quality,familyId,availableSlots=Object.keys(slots),great
     const family=gearFamilies[item.family];
     const base=chooseBase(slot,item.motifWeapon,depth,r);
     if(base)item.base=base.id;
-    item.name=family.name+' · '+baseName(item);
     const keys=[slot==='weapon'?family.primary:slots[slot][1]];
     if(slot==='armor')keys.push('hp');
     for(let i=0;i<rarity[tier][2];i++){
@@ -142,7 +142,7 @@ function makeItem(run,r,quality,familyId,availableSlots=Object.keys(slots),great
         const second=powers.filter(id=>id!==item.legend);
         if(second.length)item.imprint=choose(second,r);
       }
-    }
+    }else nameGear(run,item,roomRandom(run.gearSerial,slot+' '+item.family+' '+item.aff[0].v));
   }
   return item;
 }
@@ -228,6 +228,7 @@ function statSum(run,worn=wornItems(run)){
   const mixedVitality=mixCount>=vitality.families, mixedMobility=mixCount>=mobility.families;
   const health=Math.round(((sum.hp||0)+(set>=2?25:0)+(mixedVitality?vitality.hp:0))*(set>=6?1.15:1));
   return {...families,mixCount,uniquePowers:worn.filter(uniqueGearDesign).map(i=>i.unique),
+    gearSigils:[...new Set(worn.map(sigilOf).filter(Boolean))],
     manaCapacity:Math.round((sum.manaCapacity||0)+(mixedVitality?vitality.mana:0)),
     manaRegen:Math.min(6,families.manaRegen+(sum.manaRegen||0)),
     poisePower:Math.min(.9,families.poisePower+(sum.poisePower||0)),evadeSkill:Math.min(.75,families.evadeSkill+(sum.evadeSkill||0)),
@@ -316,6 +317,7 @@ export function ensureGear(state){
     }
     for(const item of existing){
       restoreGearLore(item,run);
+      if(!sigilOf(item))delete item.sigil;
       if(item.imprint!==undefined&&(!Object.hasOwn(legends,item.imprint)||['legend','transcend','set'].includes(item.rar)))delete item.imprint;
     }
     if(!Array.isArray(run.extracted))delete run.extracted;
@@ -378,21 +380,29 @@ function familyLine(item){
   return f&&f.name+' · '+f.label+' '+familyAmount(f,familyValue(f,gearLevel(item)))+
     ' (합산 한도 '+familyAmount(f,f.cap)+') · 2부위 '+f.technique+' — '+f.effect;
 }
-function saleValue(i){return Math.max(1,Math.round(rarity[i.rar][3]*(1+.25*gearLevel(i))));}
+const forgePrice=(rar,level)=>Math.round((30+30*level+15*level*level)*(upgradeGrade[rar]||1));
+function saleValue(i){
+  const bonus=(i.unique||i.trophy ? .15 : 0)+(i.aff.some(a=>a.greater) ? .2 : 0);
+  let invested=0;
+  for(let level=0;level<gearLevel(i);level++)invested+=forgePrice(i.rar,level);
+  return Math.round(rarity[i.rar][3]*(1+bonus)+invested*.5);
+}
 function shopPrice(run,i){return Math.round(shopPrices[i.rar]*(1+.15*dropDepth(run))/5)*5;}
 function present(run,i){
   const lines=affixLines(i),uniquePower=uniqueGearDesign(i)?.effect;
+  const sigil=gearSigils[sigilOf(i)];
+  const sigilLine=sigil?'문양 · '+sigil[0]+' — '+sigil[1]:'';
   const equippable=canEquip(run,i);
   const setId=gearSetOf(i);
   const reference=uniquePower?null:trophyLore[i.trophy]?.[1]||(setId?gearSets[setId].pieces[i.slot]?.[2]||setLore[i.slot]:legends[i.legend]?.[2]||gearBase(i)?.ref||gearMotif(i)[1]);
   const setText=setLine(run,i);
   return {...i,slotName:gearSlotNames[i.slot],rarity:setId?gearSets[setId].name+' 세트':rarity[i.rar][0],affixLines:lines,greater:i.aff.some(affix=>affix.greater===true),
     setName:setId?gearSets[setId].name:'',setLine:setText,baseName:gearBase(i)?.name||'',
-    source:uniquePower?'고유 장비':sourceNote(reference),uniquePower,
+    source:uniquePower?'고유 장비':sourceNote(reference,!!i.base&&!i.legend),uniquePower,sigilLine,
     inscriptionSource:i.trophy?sourceNote(legends[i.legend]?.[2]):'',
     familySource:sourceNote(familyLore[i.family],true),
     imprintLine:legends[i.imprint]?'각인 · '+legends[i.imprint][0]+' — '+legends[i.imprint][1]:'',
-    familyLine:familyLine(i),description:[uniquePower,...lines,setText,familyLine(i),legends[i.legend]?.[1],legends[i.imprint]&&'각인 · '+legends[i.imprint][1]].filter(Boolean).join(' · '),
+    familyLine:familyLine(i),description:[uniquePower,sigilLine,...lines,setText,familyLine(i),legends[i.legend]?.[1],legends[i.imprint]&&'각인 · '+legends[i.imprint][1]].filter(Boolean).join(' · '),
     equipped:run.equipment[i.slot]===i.id,equippable,engraved:!!i.covenant,
     equipRestriction:equippable?'':weaponLabels[weaponCategory(i,run)]+' 계열 전용',saleValue:saleValue(i)};
 }
@@ -456,9 +466,10 @@ function gearChanges(state,before,after){
   if(before.cooldownReduction!==after.cooldownReduction){
     const cd=(stats,index)=>skillCooldownSeconds({...run,aspect:run.aspects?.[run.weapon],
       cooldownReduction:total(stats,'cooldownReduction')+.05*(fruit.love||0)},index);
-    for(const index of [0,1]){
+    const mage=castingMage(run);
+    for(const index of mage?run.spells.keys():[0,1]){
       const from=cd(before,index),to=cd(after,index);
-      row('cooldown'+index,'고유기 '+(index+1)+' 재사용',from,to,n=>number(n)+'초',to<from);
+      row('cooldown'+index,(mage?spellKeys[index]+' 주문':'고유기 '+(index+1))+' 재사용',from,to,n=>number(n)+'초',to<from);
     }
   }
   for(const [id,[name,effect]] of Object.entries(legends)){
@@ -467,6 +478,9 @@ function gearChanges(state,before,after){
   }
   for(const [id,{name,effect}] of Object.entries(uniqueGear)){
     effectRow(id,name,effect,before.uniquePowers.includes(id),after.uniquePowers.includes(id));
+  }
+  for(const [id,[name,effect]] of Object.entries(gearSigils)){
+    effectRow('sigil-'+id,'문양 · '+name,effect,before.gearSigils.includes(id),after.gearSigils.includes(id));
   }
   for(const {families,label,effect} of mixBonuses){
     effectRow('mix'+families,label,effect,before.mixCount>=families,after.mixCount>=families);
@@ -507,7 +521,7 @@ export function earnLoot(state,roomOrKind,options={}){
   if(room&&options.deferGold)room.goldDrop=(room.goldDrop||0)+gold;
   else run.gold+=gold;
   let item=null;
-  if(!options.skipItem&&(kind!=='normal'&&random()<.6||room?.doorReward==='gear'||kind==='normal'&&random()<.10)){
+  if(!options.skipItem&&(kind!=='normal'||room?.doorReward==='gear')){
     const targeted=kind==='normal'&&room?.doorReward==='gear';
     const quality=ascendQuality(state,gearQuality(targeted?'marked':kind,random(),run.tribulation),random);
     const made=makeItem(run,random,quality,targeted?preferredFamily(run.weapon):undefined);
@@ -722,7 +736,7 @@ export function upgradePreview(state,item){
   const equipped=run.equipment[item.slot]===item.id;
   const wear=wornItems(run).filter(i=>i.slot!==item.slot);
   const changes=gearChanges(state,statSum(run,[...wear,item]),statSum(run,[...wear,next]));
-  const cost=Math.round((30+30*level+15*level*level)*(upgradeGrade[item.rar]||1));
+  const cost=forgePrice(item.rar,level);
   return {id:item.id,name:item.name,cost,level,nextLevel:next.level,lines,changes,
     description:(equipped?'착용 중':'배낭')+' · +'+level+' → +'+next.level+' / '+maxGearLevel+' · '+lines.join(' / ')+
       '　착용 합계 · '+(changes.map(c=>c.text).join(' / ')||'변화 없음 (상한 또는 반올림)')};

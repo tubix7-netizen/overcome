@@ -1,4 +1,3 @@
-import {CHURCH_IDS,churchBlessings} from './campaign.js';
 import {antipasComplete} from './antipas-record.js';
 import {claimScriptureChapter,scriptureChapterIds} from './treasures.js';
 
@@ -19,7 +18,7 @@ export function scriptureMilestoneList(state){
 }
 
 export function awardScriptureMilestones(state){
-  const churches=Array.isArray(state.promises)?CHURCH_IDS.filter(id=>churchBlessings(state,id).length):[];
+  const churches=state.blessingChurches||[];
   const awarded=[];
   for(const {id,reached} of milestones){
     if(reached(state,churches)&&claimScriptureChapter(state,id))awarded.push(id);

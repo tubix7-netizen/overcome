@@ -643,6 +643,20 @@ function bladeFootwork(a,pose,move,dash){
 function stroke(a) {
   const attack = clamp(a.attack);
   const segment=clamp(a.attackPhase??a.attackProgress);
+  if(attack&&a.attackStage&&a.bladeFollow&&a.skillPose===1&&a.weapon==='greatsword'&&
+    a.role==='hero'&&!a.mounted&&!a.peaceful&&!a.unarmed){
+    // The second button beat has two contacts, the first right-to-left
+    // and the return stroke left-to-right. The last is a planted high cut.
+    const p=clamp(a.attackProgress),finish=a.bladeFollow===3;
+    const side=finish||p>=.58?1:-1;
+    const local=finish?p:side===1?(p-.58)/.42:p/.58;
+    const start=finish?.19:side===1?.46:.53,end=finish?.52:.89;
+    const phase=local<start?local/start:local<end?(local-start)/(end-start):(local-end)/(1-end);
+    const pose={...a,combo:finish?3:side===1?1:2,bladeDirection:side,bladeSweep:finish?3.8:2.85,
+      bladeAngle:a.angle+(finish?0:side*.26),bladeProgress:.18+.82*between(local,start,end),
+      attackStage:local<start?'gather':local<end?'strike':'recover'};
+    return finish?bladeFinisher(pose,phase):swordStroke(pose,phase);
+  }
   if(attack&&a.attackStage&&a.bladeSweep>0&&a.role==='hero'&&!a.mounted&&!a.skillPose&&!a.peaceful&&!a.unarmed){
     if(a.attackFinisher)return bladeFinisher(a,segment);
     if(a.weapon==='sword'||a.weapon==='greatsword')return swordStroke(a,segment);

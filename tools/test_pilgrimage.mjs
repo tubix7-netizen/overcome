@@ -419,7 +419,7 @@ const qualityState=newGame(),bag=qualityState.run;
 let serial=0;
 for(const kind of ['elite','boss']){
   if(kind==='boss')bag.clearedChurches=['sardis'];
-  const q={kind},loot=earnLoot(qualityState,q,{deferItem:true,random:()=>kind==='elite'?.00055:.0027});
+  const q={kind},loot=earnLoot(qualityState,q,{deferItem:true,random:()=>kind==='elite'?.025:.042});
   assert.equal(loot.item.rar,'legend');assert(legends[loot.item.legend]);
   const item=claimLoot(qualityState,q);assert.equal(claimLoot(qualityState,q),null);
   assert(compareGear(qualityState,item).length);assert(equipItem(qualityState,item.id));serial++;
@@ -538,9 +538,9 @@ for(const difficulty of ['normal','hard','truth']){
   assert(!startChurch(state,'inner'));
   clear(churches[6]);
   assert.equal(churchBlessings(state).length,7);
-  assert(churchBlessings(state).every(gift=>gift.rar==='epic'));
+  assert(churchBlessings(state).every(gift=>gift.rar==='legend'));
   const remaining=availableAreas(state).filter(area=>area!=='inner');
-  assert.equal(remaining.length,5);
+  assert.deepEqual(remaining,churches);
   assert(startChurch(state,'inner'));
   assert(abandonChurch(state));
   assert(startChurch(state,'inner'));
@@ -548,7 +548,7 @@ for(const difficulty of ['normal','hard','truth']){
   assert.equal(rewardOptions(state)[0].rar,undefined);
   assert(claimPromise(state,rewardOptions(state)[0].id));
   assert(availableAreas(state).includes('babylon'));
-  remaining.forEach(clear);
+  for(let n=0;n<5;n++)clear(remaining[0]);
   assert.equal(churchBlessings(state).length,12);
   assert.equal(state.letters,7);
   assert.equal(state.run.clearedChurches.length,7);

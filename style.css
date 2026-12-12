@@ -630,6 +630,10 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
 .skill-button[data-skill-hint]:not([data-skill-hint=""])::before{content:attr(data-skill-hint);position:absolute;bottom:calc(100% + 3px);z-index:2;padding:2px 4px;border-radius:3px;background:#14232ef5;color:#eedbb3;font:700 clamp(9px,2.4cqh,11px)/1.2 var(--sans);white-space:nowrap;pointer-events:none}
 .skill-button[data-first-use="true"]{border-color:#ffe0a1;box-shadow:0 0 10px #ffcb777e,inset 0 0 0 2px #fff3ba85}
 .skill-button[data-first-use="true"]::before{background:#ecc991;color:#24201d;text-shadow:none}
+#skill1:is([data-blade-beat="2"],[data-blade-beat="3"]){--control-rim:#ffca77;border-color:#ffd287;box-shadow:0 0 12px #ff8e42a3,inset 0 0 9px #ffb75780}
+#skill1:is([data-blade-beat="2"],[data-blade-beat="3"]) .skill-meter{color:#ffd996}
+#skill1:is([data-blade-beat="2"],[data-blade-beat="3"])::before{background:#ffd999;color:#431f15;text-shadow:none}
+#skill1[data-blade-beat="3"]::before{background:#ffad7a}
 .art-card[data-unlock="true"] .art-card-target{color:#fff1ab}
 .utility-button{background:linear-gradient(157deg,#374968ed,#221f36f2);color:#dddcfa}
 .utility-button[data-active]:not([data-active=""]){border-color:#9be2cd;box-shadow:0 0 8px #9be2cd57,inset 0 0 0 3px #101c2980}
@@ -2059,7 +2063,13 @@ html,body{touch-action:manipulation}
 #panelBody .augment-description .augment-open,.augment-slot .augment-open{color:#968b7f;font:500 10px/1.3 var(--sans)}
 
 /* Summoner: the first skill shows the creature it will call and fills while held. */
-.skill-button[data-summon-kind]:not([data-summon-kind=""])::after{content:attr(data-summon-kind);position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);z-index:2;padding:1px 4px;border-radius:3px;background:#173326f0;color:#d9ffe9;font:700 clamp(8px,2.2cqh,10px)/1.2 var(--sans);white-space:nowrap;pointer-events:none;box-shadow:0 0 calc(var(--summon-hold,0) * 14px) #9effcf}
+#skill1[data-summon-kind]:not([data-summon-kind=""])::before{
+  content:attr(data-summon-kind) "\A" attr(data-skill-hint);
+  right:0;bottom:calc(100% + 5px);padding:3px 6px;text-align:right;white-space:pre;
+  font:700 clamp(10px,2.6cqh,12px)/1.4 var(--sans);font-variant-numeric:tabular-nums;
+  background:linear-gradient(110deg,#142a29ec,#193c32f5);color:#c0e4d5;
+  border-right:2px solid #9effcf;box-shadow:0 0 calc(var(--summon-hold,0) * 14px) #9effcf;
+}
 .skill-button[data-summon-kind]:not([data-summon-kind=""]){box-shadow:inset 0 0 0 3px #101c2980,inset 0 0 0 4px #cfb78355,0 0 0 calc(var(--summon-hold,0) * 5px) #9effcfaa}
 
 /* A legendary drop's banner glows gold. */
@@ -2095,3 +2105,26 @@ html,body{touch-action:manipulation}
 .kit-engraved{color:#ffd88a;font-size:.85em}
 @media (prefers-reduced-motion:reduce){.kit-cell:is([data-rarity="transcend"],[data-rarity="origin"]){animation:none}}
 .kit-cell .kit-engraved{position:absolute;top:2px;left:5px;text-shadow:0 0 4px #ffb54a}
+
+/* The three seals remain distinguishable by shape on a small display. */
+.spell-icon{
+  display:grid;place-items:center;aspect-ratio:1;width:100%;border-radius:50%;color:var(--tint);
+  background:radial-gradient(circle,color-mix(in srgb,var(--tint) 30%,#11202d),#101823 74%);
+  box-shadow:inset 0 0 0 1px var(--tint),inset 0 0 9px color-mix(in srgb,var(--tint) 55%,transparent);
+}
+.spell-icon>svg{width:68%;height:68%;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 3px currentColor)}
+.skill-button:not([data-element=""])[data-element] .skill-art{background:none}
+.skill-button:not([data-element=""])[data-element]::before{color:var(--tint);left:50%;transform:translateX(-50%)}
+.skill-button:not([data-element=""])[data-element][data-dial="ready"] .skill-meter{color:var(--tint)}
+.spell-book .spell-icon{width:clamp(22px,7cqh,34px);flex:none}
+.spell-book .kit-heading{display:flex;align-items:center;gap:.45em;color:var(--tint,#ffe4a5)}
+.spell-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.spell-grid.spell-pairs{grid-template-columns:repeat(2,minmax(0,1fr))}
+.spell-grid p.spell-next{opacity:.62}
+.art-card[data-spell]{--enamel:color-mix(in srgb,var(--ink) 27%,#121d32)}
+@container (max-width:650px){
+  .spell-grid{grid-template-columns:1fr}
+  .skill-pad:has(#skill3:not([hidden])){flex-wrap:nowrap}
+}
+
+.calling-power .spell-icon{width:clamp(20px,6cqh,32px)}

@@ -117,12 +117,18 @@ export const augmentPath=id=>'aug:'+id;
 export const isAugmentPath=path=>typeof path==='string'&&path.startsWith('aug:')&&byId.has(path.slice(4));
 export const findAugment=id=>byId.get(id)||null;
 
+// Keep the saved awakening id. A bow channels this wind outwards while
+// holding its ground, even in builds acquired before the charge rework.
+const bowWind=aug('dash-charge','charge','wind','깃바람 모아치기','모아치기를 놓으면 제자리에서 바람으로 주위 적을 밀어내며 잠시 피해를 막습니다.',
+  ['밀려난 적에게 바람이 한 번 더 타격을 줍니다.','0.2초 뒤 발밑에서 더 큰 충격파가 퍼집니다.']);
+const adaptCharge=(actor,entry)=>actor?.weapon==='bow'&&entry.id==='dash-charge'?bowWind:entry;
+
 export function augmentRank(actor,id){
   const value=actor?.artTraining?.[augmentPath(id)];
   return Number.isSafeInteger(value)?Math.max(0,Math.min(3,value)):0;
 }
 export function heldAugments(actor){
-  return augments.filter(entry=>forCalling(actor,entry)&&augmentRank(actor,entry.id)>0).map(entry=>({...entry,rank:augmentRank(actor,entry.id)}));
+  return augments.filter(entry=>forCalling(actor,entry)&&augmentRank(actor,entry.id)>0).map(entry=>({...adaptCharge(actor,entry),rank:augmentRank(actor,entry.id)}));
 }
 // Each tool carries up to two awakenings; two together fuse into a new form.
 export const slotCapacity=2;
@@ -177,6 +183,7 @@ const slotReady=(run,slot)=>slot==='basic'||slot==='charge'||
 
 // Text for the next rank a card would grant.
 export function augmentCard(run,entry){
+  entry=adaptCharge(run,entry);
   const prior=augmentRank(run,entry.id),rank=prior+1;
   const partner=!prior?heldInSlot(run,entry.slot).find(other=>other.id!==entry.id):null;
   const fused=partner?fusions.get(fusionKey(partner.element,entry.element)):null;
@@ -201,6 +208,7 @@ export function augmentCard(run,entry){
 export function augmentOffers(run,random,count,exclude=new Set()){
   const pool=[];
   for(const entry of augments){
+    if(run.weapon==='scales'&&run.spells&&['first','second'].includes(entry.slot))continue;
     if(!slotReady(run,entry.slot)||exclude.has(entry.id)||!forCalling(run,entry))continue;
     const rank=augmentRank(run,entry.id);
     if(rank>=3)continue;

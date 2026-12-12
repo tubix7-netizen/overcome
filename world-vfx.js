@@ -21,7 +21,7 @@ const beamHeight = {rare:2.4, epic:3.6, set:4.4, legend:8, transcend:10, origin:
 const grand = rar => rar === 'legend' || rar === 'transcend' || rar === 'origin';
 const equipmentDrops=new Set(['gear','fieldGear','fieldSaddle']);
 const dropQuality=drop=>drop.type==='fieldSaddle'?'legend':drop.rar||drop.item?.rar;
-const dropLight=drop=>equipmentDrops.has(drop.type)?rarityLight[dropQuality(drop)]:null;
+const dropLight=drop=>drop.type==='promise'&&drop.rar==='legend'?'#ffdb79':equipmentDrops.has(drop.type)?rarityLight[dropQuality(drop)]:null;
 const seen = new WeakSet();
 const gatePaths = new WeakMap();
 let last = null, budget = 1;
@@ -97,7 +97,7 @@ export function stepWorldFx(world, time, scene = {}) {
   for (const burst of scene.bursts || []) {
     if (seen.has(burst)) continue;
     seen.add(burst);
-    const event = burst.style === 'event', color = event ? '#8ff0c4' : '#ffd683';
+    const event = burst.style === 'event', color = rarityLight[burst.gearRarity] || (event ? '#8ff0c4' : '#ffd683');
     spawn({x:burst.x, y:.16, z:burst.z, size:.4, end:event ? 5 : 2.6, sprite:'shock', mode:'d', color:'#ffffff', to:color, k:.7, life:event ? .7 : .45, fadeIn:.02, fade:1.4});
     for (let i = 0; i < (event ? 26 : 14)*budget; i++) {
       const a = Math.random()*TAU, speed = rand(1, event ? 4.5 : 3);
@@ -192,6 +192,18 @@ function drops(sb, list, t, inView) {
       sb.axial(drop.x, h*.5, drop.z, 0, 1, 0, h*.5, grand(rar) ? .75 : .55, 'ray', lit(color, .55*pulse));
       sb.axial(drop.x, h*.42, drop.z, 0, 1, 0, h*.42, .16, 'ray', lit('#ffffff', .45*pulse));
       sb.decal(drop.x, .16, drop.z, 1.35, 'halo', lit(color, .55), t*.9);
+      // A ring unfolds in the piece's colour before the permanent beam settles.
+      if(!grand(rar)&&Number.isFinite(drop.arrivedAt)){
+        const age=t-drop.arrivedAt;
+        if(age>=0&&age<1.05){
+          const k=age/1.05, fade=1-k;
+          sb.decal(drop.x,.18,drop.z,1.3+3.2*k,'seal',lit(color,.7*fade),k*1.9);
+          for(let i=0;i<5;i++){
+            const a=i*TAU/5+k*2.2, r=.28+.85*Math.sin(Math.PI*k);
+            sb.billboard(drop.x+r*Math.sin(a),.4+1.55*k,drop.z+r*Math.cos(a),.44,'spark8',lit(color,fade),a);
+          }
+        }
+      }
       if (grand(rar)) {
         // Legends: a double seal, orbiting sparks and a crown of rays; a fresh
         // drop first falls as a star and lands with a ring of light.
@@ -313,6 +325,38 @@ function liquids(sb,world,fx,t,inView){
   }
 }
 
+// The altar sends twelve motes into the new weapon. The lower seal
+// follows the player so walking away never leaves the effect behind.
+function altarLight(sb,t,{hero,shrine,ritual,inView}){
+  const {x,z,ready,color,still}=shrine;
+  const phase=still?0:t;
+  if(!inView||inView(x,z,2.5,1.4)){
+    const tint=ready?color:'#ffda9b',pulse=.82+.15*Math.sin(phase*3);
+    sb.billboard(x,1.44,z-1.18,ready?2.2:1.2,'glow',lit(tint,.36*pulse));
+    sb.billboard(x,1.44,z-1.18,ready?1.03:.48,'spark8',lit('#ffffdf',.8*pulse),phase*.6);
+    if(ready){
+      sb.axial(x,2.5,z-1.18,0,1,0,1.8,.38,'ray',lit(color,.36));
+      sb.decal(x,.14,z,2.18,'rune',lit(tint,.66),phase*.35);
+    }
+  }
+  if(!ritual||still)return;
+  const p=clamp(ritual.age/2.4),wave=Math.sin(Math.PI*p),rise=1-(1-p)**3;
+  const u=hero.x,v=hero.z;
+  sb.decal(u,.15,v,2+4*rise,'rune',lit(color,.68*wave),-p*2);
+  sb.decal(u,.17,v,3.8,'seal',lit('#ffdf97',wave*.67),p*3);
+  const flash=Math.exp(-(((p-.54)*9)**2));
+  sb.axial(u,2.7,v,0,1,0,3,.6+flash,'ray',lit(color,.44*wave+.38*flash));
+  sb.billboard(u,1.2,v,.9+flash*4,'spark8',lit('#fff5d5',wave*.2+flash),.3);
+  for(let i=0;i<12;i++){
+    const a=i*TAU/12+rise*3.5,orbit=1.95*Math.sin(Math.PI*clamp(p/.54))+2.5*Math.max(0,p-.54);
+    const join=clamp(p*2),b=i%2?color:'#ffde96';
+    const px=x+(u-x)*join+Math.sin(a)*orbit,pz=z-1.18+(v-z+1.18)*join+Math.cos(a)*orbit;
+    const y=1.45+.6*Math.sin(i*2.25)*wave+Math.max(0,p-.54)*6;
+    sb.billboard(px,y,pz,.18+.41*wave,'spark4',lit(b,wave),a);
+    sb.axial(px,y-.26,pz,0,1,0,.62,.09,'ray',lit(b,wave*.54));
+  }
+}
+
 export function drawWorldSprites(sb, world, t, scene = {}) {
   if (!world) return;
   const inView=scene.inView;
@@ -323,6 +367,7 @@ export function drawWorldSprites(sb, world, t, scene = {}) {
     sb.decal(x,.09,z,1.74,'scorch',paint('#150e24',.27+.14*phase),angle,2.9);
     sb.decal(x,.095,z,.78,'glow',lit('#8c4d70',.09+.13*phase),angle,2.09);
   }
+  if(scene.shrine)altarLight(sb,t,scene);
   lamps(sb, world, t, inView);
   doors(sb, world, t, scene.locked, inView);
   drops(sb, scene.drops, t, inView);
