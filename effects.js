@@ -427,13 +427,16 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
   const pt=(x,z)=>{const [a,b]=project(x,z);return[left+w*.5+a*scale,top+h*.5+b*scale];};
   const edges=world.court?.edges;
   const outline=edges?.map(({x,z})=>pt(x,z))??[pt(-hx,-hz),pt(hx,-hz),pt(hx,hz),pt(-hx,hz)];
-  pointPath(c,outline,world.wrath?'#291e30':'#1b2c34',world.wrath?'#896477':'#78837b',.8);
+  pointPath(c,outline,world.wrath?'#291e30':'#1b2c34');
+  c.save();c.clip();
   const floor=c.createLinearGradient(0,top,0,top+h);
   const tones=world.wrath?['#66515e','#3a2c47']:['#596866','#2e464c'];
   floor.addColorStop(0,tones[0]);floor.addColorStop(1,tones[1]);
   c.fillStyle=floor;c.beginPath();
   for(const [x,z,xx,zz] of runs){c.moveTo(...pt(x,z));c.lineTo(...pt(xx,z));c.lineTo(...pt(xx,zz));c.lineTo(...pt(x,zz));c.closePath();}
-  c.fill();const village=world.kind==='village';
+  c.fill();c.restore();
+  pointPath(c,outline,null,world.wrath?'#d38d96':'#afbdac',compact?.95:1.25);
+  const village=world.kind==='village';
   if(village){
     line(c,[pt(0,-6.8),pt(0,10.2)],'#746c58',1);line(c,[pt(-12.7,-4.15),pt(12.7,-4.15)],'#746c58',1);
     if(world.canal?.footbridgeZ!==undefined){
@@ -461,7 +464,10 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
     if(o.type==='antipasClue')continue;
     const [x,y]=pt(o.x,o.z),kind=o.mapKind||o.type;
     const special=Object.hasOwn(specialRoomMark,kind)?specialRoomMark[kind]:null;
-    marker(c,kind,x,y,r*(compact?(special?.78:.65):.93),special||(compact?'#a6aca1':'#d1bd92'));
+    if(village&&kind===destination){
+      dot(c,x,y,r*1.65,'#232d33',routeColor);
+      marker(c,kind,x,y,r*1.14,routeColor);
+    }else marker(c,kind,x,y,r*(compact?(special?.78:.65):.93),special||(compact?'#a6aca1':'#d1bd92'));
   }
   for(const d of world.doors||[]){
     const [x,y]=pt(d.x,d.z),isSeal=run?.map?.sealRoomId===d.target;
@@ -491,7 +497,8 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
     const tags=[];
     for(const o of world.objects||[]){
       const name=names[o.service]||names[o.mapKind||o.type];
-      if(name)tags.push([pt(o.x,o.z),name,'#f0e2bf']);
+      if(village&&o.type===destination)tags.unshift([pt(o.x,o.z),name+' · 진화',routeColor]);
+      else if(name)tags.push([pt(o.x,o.z),name,'#f0e2bf']);
     }
     for(const d of world.doors||[]){
       const name=d.target==='journey'?'동쪽 다리':d.target==='finale'?'마지막 문':d.label;
@@ -575,7 +582,7 @@ function graphMap(c,map,left,top,w,h,route,routeColor){
   }
 }
 const mapBackdrops=new WeakMap();
-export function paintMap(canvas,run,world,hero,cameraDirection,{compact=false,destination,villagePath}={}){
+export function paintMap(canvas,run,world,hero,cameraDirection,{compact=false,destination,villagePath,actors}={}){
   if(!canvas||!world)return;
   const width=canvas.clientWidth||canvas.width||144,height=canvas.clientHeight||canvas.height||96;
   if(width<2||height<2)return;const dpr=Math.min(2,globalThis.devicePixelRatio||1);
@@ -614,13 +621,25 @@ export function paintMap(canvas,run,world,hero,cameraDirection,{compact=false,de
     mapBackdrops.set(canvas,backdrop);
   }
   const hx=hero?.x,hz=hero?.z,angle=hero?.angle||0;
-  if(!resized&&!changed&&hx===backdrop.x&&hz===backdrop.z&&angle===backdrop.angle)return;
+  if(!resized&&!changed&&!actors&&!backdrop.hasActors&&hx===backdrop.x&&hz===backdrop.z&&angle===backdrop.angle)return;
+  backdrop.hasActors=!!actors;
   backdrop.x=hx;backdrop.z=hz;backdrop.angle=angle;
   c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,w,h);c.drawImage(backdrop.layer,0,0);
   if(Number.isFinite(hx)&&Number.isFinite(hz)){
     c.setTransform(dpr,0,0,dpr,0,0);
     const {pt,r}=backdrop;
     const village=world.kind==='village'&&!compact;
+    // Keep distant enemies legible when the camera only shows one arm of
+    // a crossing. They move independently of the cached chart and player.
+    if(actors)for(const enemy of actors){
+      if(enemy===hero||enemy.role==='hero'||enemy.ally||enemy.hp<=0||enemy.fall)continue;
+      const [x,y]=pt(enemy.x,enemy.z);
+      if(enemy.boss){
+        const d=compact?4.1:5.7;
+        dot(c,x,y,d+.5,'#9f3430','#ffe4a7');
+        marker(c,'boss',x,y,d,'#ffdf86','#6b2822');
+      }else dot(c,x,y,compact?1.9:2.7,'#ff8f79','#391e25');
+    }
     heroArrow(c,pt(hx,hz),pt(hx+Math.sin(angle),hz+Math.cos(angle)),village?r*1.35:r,compact||village);
   }
 }

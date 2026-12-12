@@ -93,9 +93,10 @@ for(const church of CHURCH_IDS){
   assert.equal(reveals,1);
   assert.equal(run.phase,'reward');
   assert.equal(run.battleWins,1);
-  assert.deepEqual(rewardOptions(state),PROMISES[church]);
-  assert(claimPromise(state,PROMISES[church][0].id));
-  assert(!claimPromise(state,PROMISES[church][0].id));
+  const drops=rewardOptions(state);
+  assert(drops.length<=1&&drops.every(gift=>PROMISES[church].includes(gift)));
+  assert(claimPromise(state,drops[0]?.id??null));
+  assert(!claimPromise(state,drops[0]?.id??null));
   assert.equal(new Set(run.clearedChurches).size,5);
   assert.equal(run.ending,null);
   weak=incarnation;

@@ -1,5 +1,7 @@
 import {techniqueRank} from './technique-training.js';
-import {trainingRank} from './arts.js';
+import {selectedTechnique} from './techniques.js';
+import {artUnlocked,trainingRank} from './arts.js';
+import {createSpellcasting} from './spellcasting.js';
 import {createAugmentEngine} from './augment-kit.js';
 import {skillBalance} from './skill-balance.js';
 
@@ -214,6 +216,59 @@ export function createSkillKit(api){
   // ---------------------------------------------------------------------
   // Sword
   const edenAttackElement=()=>buff.eden&&hero.utility===buff.eden?'fire':null;
+  // Follow-up blades use fixed origins. A dodge after release cannot pull a
+  // delayed strike through a wall or move a crossing cut away from its arc.
+  function bladeWave(from,angle,damage,range,radius,element,id,slot=0){
+    const tint=element?FIRE:GOLD;
+    const s=shot(angle,19,damage,range,tint,'crescent',radius,{id,slot,from,element,pierce:12});
+    s.art='sword';s.charged=false;s.charge=0;s.followUp=true;
+    return s;
+  }
+  function quickCut(from,angle,radius,sweep,amount,{tint=GOLD,element,id,direction=-1,heavy=false,...extra}){
+    api.effect('slash',from.x,from.z,radius,heavy?.31:.21,tint,{angle,sweep,direction,weapon:hero.weapon,
+      skill:1,combo:direction<0?2:3,modelScale:1,weight:heavy?1:.65,side:'hero',imbueElement:element,contactInstant:true});
+    return area(from,radius,amount,{id,slot:0,tint,element,impact:'slash',heavy,push:heavy?.56:.13,
+      filter:e=>Math.abs(delta(facing(from,e),angle))<=sweep/2,...extra});
+  }
+  function swordPractice(angle,level,amount){
+    const r=artUnlocked(hero,0)?rankOf(0):0;
+    const element=edenAttackElement(),tint=element?FIRE:GOLD;
+    if(hero.strikeDash&&element&&buff.eden.kitRank>=1){
+      burst('flameRing',hero.x,hero.z,2.2,.35,FIRE);
+      area(hero,2.2,buff.eden.kitAmount*.35,{id:'origin',slot:1,tint:FIRE,element,push:.1});
+    }
+    if(!r)return;
+    const from={x:hero.x,z:hero.z},id=selectedTechnique(hero,0).id;
+    if(hero.strikeDash){
+      if(r<3)return;
+      const to=api.step(from,angle,4.6,.15,true);
+      burst('thrust',from.x,from.z,1,.32,tint,{angle,toX:to.x,toZ:to.z});
+      line(from,to,.54,amount*.66,{id,slot:0,tint,element,impact:'slash',push:.22});
+    }else if(!level&&hero.combo===2&&r>=2){
+      spawn({at:now()+.15,step(){
+        if(now()<this.at)return true;
+        quickCut(from,angle,2.75,2.4,amount*.46,{tint,element,id,direction:1});
+        return false;
+      }});
+    }else if(hero.combo===3&&(!level||level===3&&r>=4)){
+      const full=level===3;
+      if(id==='flash-thrust'){
+        const to=api.step(from,angle,full?7.5:5,.2,true);
+        burst('thrust',from.x,from.z,1,.4,tint,{angle,toX:to.x,toZ:to.z});
+        line(from,to,full?1.3:.7,amount*.62,{id,slot:0,tint,element,impact:'slash',stun:full?.8:.2,push:.18});
+      }else if(id==='host-blades'){
+        const goal=api.step(from,angle,2.4,.15,true);
+        for(const side of [-1,1]){
+          const flank=api.step(from,angle+side*TAU/4,full?2.3:1.5,.18,true);
+          bladeWave(flank,facing(flank,goal),amount*.31,full?8:5,.42,element,id);
+        }
+        if(full)quickCut(from,angle,3.6,TAU,amount*.31,{tint,element,id,heavy:true});
+      }else{
+        for(const off of full?[-.38,0,.38]:[0])
+          bladeWave(from,angle+off,amount*(full?.33:.55),full?9:6,.5,element,id);
+      }
+    }
+  }
   function lightCrescent(A,r,evolved,angle=hero.angle,delay=0){
     const element=edenAttackElement();
     const range=7+(r>=1?2:0),radius=.8*(r>=2?1.22:1)*(evolved?1.12:1),power=A*1.5*(r>=2?1.15:1);
@@ -346,6 +401,8 @@ export function createSkillKit(api){
     burst('parryFlash',hero.x,hero.z,2.9,.5,GOLD,{angle});
     api.slashFx(2.9,.3,GOLD,{sweep:TAU,weight:1,charge:3});
     area(hero,3,power,{id:'parry',slot:1,tint:GOLD,impact:'counter',push:.75,stun:p.r>=3?1:0,heavy:true});
+    if(p.r>=1)api.dash.add();
+    if(p.r>=2)bladeWave({x:hero.x,z:hero.z},angle,power*.45,8,.66,edenAttackElement(),'parry',1);
     if(p.r>=4)hero.hp=Math.min(hero.maxHp,hero.hp+Math.ceil(hero.maxHp*.04));
     api.cue('parry',1,hero,angle);
     api.effect('text',hero.x,hero.z,1,.7,GOLD,{text:'반격!'});
@@ -370,8 +427,15 @@ export function createSkillKit(api){
       view.x=pos.x;view.z=pos.z;view.progress=1-(until-now())/duration;
       if(now()>=until){this.finish(r>=4);return false}
       return true;
-    },strike(level){
+    },strike(level,opening=false){
       const foe=nearest(pos,4.2);
+      if(!opening&&r>=2&&hero.combo===2&&foe){
+        const flank=api.step(foe,facing(hero,foe),1.25,.3,true);
+        if(api.freeLine(pos,flank)&&api.freeLine(hero,flank)){
+          burst('thrust',pos.x,pos.z,.75,.25,WHITE,{angle:facing(pos,flank),toX:flank.x,toZ:flank.z});
+          pos.x=flank.x;pos.z=flank.z;
+        }
+      }
       const angle=foe?facing(pos,foe):hero.angle;
       const ghost=visual('mirror',{x:pos.x,z:pos.z,color:WHITE,ghostLife:.38,
         ghost:{...hero,x:pos.x,z:pos.z,angle,attackStage:'strike',attackPhase:.55,attack:.75,skillPose:0,strikeCharge:level,utility:null}});
@@ -393,11 +457,69 @@ export function createSkillKit(api){
       area(to,2.6,A*1.2,{id:'afterimage',slot:1,tint:WHITE,impact:'force',push:.7,heavy:true});
       api.cue('impact',.8,to);
     }});
+    if(r>=1)entity.strike(0,true);
     return entity;
   }
 
   // ---------------------------------------------------------------------
   // Greatsword
+  let stock=0,stockView=null,lastSweep;
+  function bankEdge(count=1){
+    if(stock>=3||hero.mounted)return;
+    stock=Math.min(3,stock+count);
+    stockView??=visual('edgeStock',{color:FIRE,angle:hero.angle});
+    stockView.count=stock;
+    if(stock===3)burst('snap',hero.x,hero.z,1.3,.3,GOLD);
+  }
+  function releaseEdges(angle,level,amount){
+    if(!stock)return;
+    const count=stock;
+    stock=0;drop(stockView);stockView=null;
+    const from={x:hero.x,z:hero.z},range=level===3?12:8;
+    const focus=api.step(from,angle,4,.15,true);
+    for(let i=0;i<count;i++){
+      const side=i-(count-1)/2;
+      const point=api.step(from,angle+Math.sign(side)*TAU/4,Math.abs(side)*1.2,.18,true);
+      const aim=dist(from,focus)>1?facing(point,focus):angle;
+      const s=bladeWave(point,aim,amount*.27,range,.52,'fire','edge-release');
+      s.evolved=count===3;s.maneuver.kitChargeLevel=level;
+    }
+    burst('fan',from.x,from.z,2.4,.28,GOLD,{angle,spread:1});
+    api.noteTechnique('검기 방출 · '+count+'연참',.75);
+  }
+  function bladeLink(id,A,final){
+    const r=rankOf(0),leap=id==='skyfall-leap',angle=aimAngle(8);
+    hero.angle=angle;
+    const from={x:hero.x,z:hero.z};
+    const opts={id,tint:FIRE,element:'fire'};
+    if(!final){
+      // The rising cut draws enemies into the landing. The reverse cut
+      // reaches ahead and sets up the lane of the finishing wave.
+      const radius=leap?3.5:4,sweep=leap?TAU:3.4;
+      const hits=quickCut(from,angle,radius,sweep,A*.46,{...opts,push:0,stun:leap?.45:.14,
+        onHit:e=>{if(leap&&low(e)&&!e.anchor)api.impulse(e,facing(e,from),2.2)}});
+      if(hits)bankEdge();
+      if(r>=1)bladeWave(from,angle,A*.28,7,.54,'fire',id);
+      if(r>=2)spawn({at:now()+.11,step(){
+        if(now()<this.at)return true;
+        quickCut(from,angle,radius,sweep,A*.32,{...opts,tint:WHITE,direction:1});
+        return false;
+      }});
+      api.cue('slash',.67,hero,angle);
+      return;
+    }
+    if(leap){
+      const at=api.step(from,angle,1,.2,true);
+      burst('slam',at.x,at.z,3.4,.46,FIRE);
+      quickCut(at,angle,3.4,TAU,A*.85,{...opts,heavy:true,direction:1,poise:r>=4?18:9});
+      if(r>=4)bankEdge();
+    }else{
+      api.slashFx(3.6,.28,GOLD,{sweep:3.1,weight:1,charge:3,finisher:true,direction:1});
+      for(const off of r>=4?[-.42,0,.42]:[0])
+        bladeWave(from,angle+off,A*(off?.4:.88),11,.86,'fire',id);
+    }
+    api.cue('slash',1,hero,angle,'finisher');
+  }
   function fissure(A,r,evolved){
     const count=4+(r>=1?2:0)+(evolved?1:0),radius=1.25+(evolved?.25:0),power=A*.62*(r>=2?1.2:1);
     const base=aimAngle(10);
@@ -452,10 +574,17 @@ export function createSkillKit(api){
       if(now()>=tick){
         tick+=.2;
         api.slashFx(radius,.2,FIRE,{sweep:3.4,weight:.7,direction:(swing++%2)?-1:1});
-        area(hero,radius,power,{id:'cyclone',slot:0,tint:FIRE,push:.12,impact:'slash',tick:true});
+        const hits=area(hero,radius,power,{id:'cyclone',slot:0,tint:FIRE,push:.12,impact:'slash',tick:true});
+        if(hits&&(swing-1)%4===0)bankEdge();
+        if(r>=2&&swing%4===0){
+          const foe=nearest(hero,8);
+          if(foe)bladeWave({x:hero.x,z:hero.z},facing(hero,foe),A*.25,8,.56,'fire','cyclone');
+        }
       }
       if(now()<until)return true;
       drop(view);buff.cyclone=null;
+      if(r>=1)api.dash.add();
+      if(r>=4)api.readyFinisher();
       if(r>=3){
         burst('nova',hero.x,hero.z,3.3,.5,FIRE);
         api.effect('eruption',hero.x,hero.z,2.2,.5,FIRE,{side:'hero'});
@@ -494,10 +623,30 @@ export function createSkillKit(api){
         }
       }});
   }
+  function pillarRush(A,r,evolved){
+    const heading=api.heading(),foe=heading===null?nearest(hero,6):null;
+    const angle=foe?facing(hero,foe):heading??hero.angle;
+    const length=heading!==null?4.8:foe?clamp(dist(hero,foe)-1,0,4.8):0;
+    const to=api.step(hero,angle,length,.35,true),travel=dist(hero,to);
+    const arrive=()=>{
+      pillar(A,r,evolved);
+      bankEdge();
+      if(r>=2)quickCut(hero,angle,3.2,TAU,A*.58,{tint:FIRE,element:'fire',slot:1,id:'origin'});
+      if(r>=3)api.dash.add();
+    };
+    if(travel<.1){arrive();return}
+    const group=new Set();
+    burst('thrust',hero.x,hero.z,1,.35,FIRE,{toX:to.x,toZ:to.z,angle});
+    api.cue('dash',.85,hero,angle);
+    startMotion({angle,length:travel,duration:.21,ease:true,dash:true,grace:.13,
+      onStep(a,b){
+        if(r>=1)line(a,b,.86,A*.55,{id:'origin',slot:1,tint:FIRE,element:'fire',group,impact:'fire',push:.22});
+      },onEnd:arrive});
+  }
   function pillar(A,r,evolved){
     if(buff.pillar)buff.pillar.end(false);
     const duration=6+(r>=1?2:0)+(evolved?2:0),radius=2.6+(r>=2?.6:0);
-    const at=api.step(hero,hero.angle,.9,.3,true),until=now()+duration;
+    const at={x:hero.x,z:hero.z},until=now()+duration;
     const view=visual('pillar',{x:at.x,z:at.z,radius,color:FIRE});
     let tick=now()+.25;
     const entity={x:at.x,z:at.z,radius,until,r,
@@ -526,25 +675,35 @@ export function createSkillKit(api){
     const duration=1.2+(r>=1?.3:0);
     const view=visual('stance',{radius:1.3,color:FIRE});
     buff.stance={until:now()+duration,absorbed:0,r,A,view};
-    startMotion({angle:hero.angle,face:hero.angle,length:0,duration,recover:.05,grace:-duration+.12});
+    const angle=moveAngle(hero.angle+Math.PI);
+    const retreat=api.step(hero,angle,2.2,.35,true);
+    startMotion({angle,face:hero.angle,length:dist(hero,retreat),duration:.21,dash:true,grace:-.09});
+    api.lockActions(duration+.05);
     spawn({step(){
       view.x=hero.x;view.z=hero.z;view.progress=1-(buff.stance?.until-now())/duration;
       if(buff.stance&&now()<buff.stance.until)return true;
       const stance=buff.stance;buff.stance=null;drop(view);
       if(!stance)return false;
-      const angle=aimAngle(4);hero.angle=angle;
+      const angle=aimAngle(5);hero.angle=angle;
+      // A retreat needs enough reach to hit the attacker we stepped away from.
+      const reach=stance.absorbed?4.9:4.2;
       const power=Math.min(A*2.4,A*(r>=2?1.3:1)+stance.absorbed*1.6);
-      api.slashFx(3.3,.32,FIRE,{sweep:3.3,weight:1,charge:3,finisher:true});
+      api.slashFx(reach,.32,FIRE,{sweep:3.3,weight:1,charge:3,finisher:true});
       let landed=0;
       for(const e of enemies){
-        if(!(e.hp>0)||dist(e,hero)>3.3+(e.hurtRadius??e.radius??.4))continue;
+        if(!(e.hp>0)||dist(e,hero)>reach+(e.hurtRadius??e.radius??.4))continue;
         if(Math.abs(delta(facing(hero,e),angle))>1.65||!api.freeLine(hero,e))continue;
         if(hit(e,power,angle,e.boss?.2:.85,{id:'iron-stance',slot:1,tint:FIRE,impact:'slash',poise:18,heavy:true}))landed++;
       }
       if(r>=3){const s=shot(angle,16,power*.6,9,FIRE,'crescent',.7,{id:'iron-stance',slot:1,pierce:20});s.art='sword';s.imbueElement='fire'}
       burst('slam',hero.x,hero.z,2.2,.4,FIRE);
       api.cue('impact',landed?1:.7,hero,angle,'heavy');
-      if(stance.absorbed>0)api.effect('text',hero.x,hero.z,1,.7,FIRE,{text:'철벽 반격!'});
+      if(stance.absorbed>0){
+        bankEdge(r>=4?3:1);
+        if(r>=1)api.dash.add();
+        if(r>=2)api.readyFinisher();
+        api.effect('text',hero.x,hero.z,1,.7,FIRE,{text:'철벽 반격!'});
+      }
       return false;
     }});
   }
@@ -558,41 +717,94 @@ export function createSkillKit(api){
     }
     buff.cryUntil=now()+duration;buff.cryRank=r;
     addSpeed(.25,duration);
+    api.dash.add(r>=1?2:1);
     if(!buff.rage)buff.rage=visual('rage',{radius:1,color:'#ff6a4a'});
     api.cue('impact',.9,hero,hero.angle);api.cue('horn',.6,hero);
   }
 
   // ---------------------------------------------------------------------
   // Bow
+  // Marks are attached to foes, not the current aim. A dash or a
+  // close-range discharge sets up a follow-up even after repositioning.
+  const feathers=e=>e.featherUntil>now()?e.feathers:0;
+  function primeFeather(e,count){
+    if(e.hp<=0)return;
+    e.feathers=Math.max(count,feathers(e));
+    e.featherUntil=now()+3;
+    if(e.featherView)return;
+    const view=e.featherView=visual('pinions',{x:e.x,z:e.z,count:e.feathers,color:TEAL});
+    spawn({step(){
+      if(e.hp<=0||!feathers(e)){drop(view);e.featherView=null;return false}
+      Object.assign(view,{x:e.x,z:e.z,count:e.feathers,fade:Math.min(1,(e.featherUntil-now())*3)});
+      return true;
+    }});
+  }
+  function featherHit(e,maneuver){
+    const arrow=maneuver?.shot,counts=arrow?.featherCount;
+    if(!counts&&!(maneuver?.kit==='sky-piercer'&&feathers(e)))return;
+    const stacks=feathers(e)+(counts||3);
+    if(stacks<3){primeFeather(e,stacks);return}
+    e.featherUntil=0;
+    if(counts)api.resonate(e,arrow.damage);
+    burst('snap',e.x,e.z,1.1,.33,WHITE);
+    api.recoverMana(2);
+    buff.galeUntil=now()+1.3;
+    api.noteTechnique('깃 파열 · 속사 가속',.8);
+    if(buff.mark?.target===e&&buff.mark.r>=2&&hero.utility?.target===e)
+      buff.mark.until=hero.utility.until=Math.min(now()+11,buff.mark.until+.5);
+    if((counts&&trainingRank(hero,'calling:bow')>=2)||arrow?.relay){
+      const next=nearest(e,6,{exclude:new Set([e])});
+      if(!next)return;
+      const from={x:e.x,z:e.z},power=arrow.damage*.7;
+      spawn({at:now()+.05,step(){
+        if(now()<this.at)return true;
+        if(next.hp>0&&api.freeLine(from,next)){
+          const s=api.shoot(from,facing(from,next),'hero',22,power,7,TEAL,'arrow',.29);
+          Object.assign(s,{hitIds:new Set([e.id]),evolved:true,followUp:true});
+        }
+        return false;
+      }});
+    }
+  }
   function scatter(A,r,evolved){
     const angle=aimAngle(10);hero.angle=angle;
     const count=7+(r>=1?2:0)+(evolved?2:0),spread=.95,power=A*.42*(r>=2?1.2:1);
     const volleyHits=new Map(),falloff=[1,.8,.62,.48,.38,.3,.24,.2,.16,.14,.12];
     for(let i=0;i<count;i++){
       const off=(i/(count-1)-.5)*spread;
-      const s=shot(angle+off,22+Math.random()*2,power,12.5,i===(count-1)/2?WHITE:TEAL,'arrow',.3,{id:'origin',slot:0,pierce:r>=4?1:0});
-      Object.assign(s,{art:'bow',volleyHits,volleyFalloff:falloff});
+      // Center arrows lead the fan. Random speeds made the third feather land
+      // on a different damage tier even when firing at a stationary target.
+      const speed=24-4*Math.abs(off)/spread;
+      const s=shot(angle+off,speed,power,12.5,i===(count-1)/2?WHITE:TEAL,'arrow',.3,{id:'origin',slot:0,pierce:r>=4?1:0});
+      // Only the central pair and spine can stack, never all eleven pellets.
+      Object.assign(s,{art:'bow',volleyHits,volleyFalloff:falloff,featherCount:Math.abs(off)<.16?1:0,relay:r>=2});
     }
     burst('fan',hero.x,hero.z,2.4,.3,TEAL,{angle,spread});
     startMotion({angle:angle+Math.PI,face:angle,length:2.1,duration:.16,ease:true,recover:.04,grace:.04});
-    if(r>=3)addSpeed(.4,1.2);
+    if(r>=3){addSpeed(.4,1.2);buff.galeUntil=now()+1.5}
     api.cue('skill',.85,hero,angle);
   }
   function skyPiercer(A,r){
-    const angle=aimAngle(18);hero.angle=angle;
+    const target=buff.mark?.target;
+    const angle=target?.hp>0&&dist(hero,target)<=18&&api.freeLine(hero,target)?facing(hero,target):aimAngle(18);
+    hero.angle=angle;
     const draw=visual('draw',{radius:1,color:WHITE,angle});
-    api.lockActions(.5);
-    spawn({at:now()+.32,step(){
-      draw.x=hero.x;draw.z=hero.z;draw.progress=clamp(1-(this.at-now())/.32,0,1);
+    const drawTime=r>=1&&buff.galeUntil>now()?.1:.32;
+    api.lockActions(drawTime+.18);
+    spawn({at:now()+drawTime,step(){
+      draw.x=hero.x;draw.z=hero.z;draw.progress=clamp(1-(this.at-now())/drawTime,0,1);
       if(now()<this.at)return true;
       drop(draw);
       const from={x:hero.x,z:hero.z},end=api.step(hero,angle,18,.12,false);
       const width=(r>=4?.95:.72),power=A*1.6*(r>=1?1.15:1);
       burst('beam',from.x,from.z,width,.5,WHITE,{toX:end.x,toZ:end.z,angle});
-      let kills=0;
+      let kills=0,farthest=null;
       line(from,end,width,power,{id:'sky-piercer',slot:0,tint:WHITE,impact:'pierce',push:.4,
         scale:along=>1+.8*clamp(along/14,0,1),
-        onHit(e){if(e.hp<=0)kills++}});
+        onHit(e){
+          if(e.hp<=0)kills++;
+          if(!farthest||dist(from,e)>dist(from,farthest))farthest=e;
+        }});
       if(r>=3&&kills)api.skillReady[0]=Math.max(now(),api.skillReady[0]-kills);
       if(r>=2){
         const trail=visual('lane',{x:from.x,z:from.z,toX:end.x,toZ:end.z,radius:width,color:WHITE});
@@ -604,14 +816,20 @@ export function createSkillKit(api){
           drop(trail);return false;
         }});
       }
-      if(r>=4){burst('nova',end.x,end.z,2.2,.4,WHITE);area(end,2.2,A*.7,{id:'sky-piercer',slot:0,tint:WHITE,push:.6})}
+      if(r>=4){
+        const impact=farthest||end;
+        burst('nova',impact.x,impact.z,2.2,.4,WHITE);
+        area(impact,2.2,A*.7,{id:'sky-burst',slot:0,tint:WHITE,push:.6});
+      }
       startMotion({angle:angle+Math.PI,face:angle,length:.7,duration:.12,ease:true,recover:.05,grace:0});
       api.cue('impact',.95,hero,angle,'heavy');
       return false;
     }});
   }
   function arrowRain(A,r,evolved){
-    const target=groundTarget(12,5),at={x:target.x,z:target.z};
+    const prey=buff.mark?.target;
+    const target=prey?.hp>0&&dist(hero,prey)<=12&&api.freeLine(hero,prey)?prey:groundTarget(12,5);
+    const at={x:target.x,z:target.z};
     const radius=2.6+(r>=1?.6:0),duration=2+(r>=2?1:0),power=A*.13;
     const until=now()+duration;let tick=now()+.2;
     api.effect('arrowfall',at.x,at.z,radius,duration,TEAL,{side:'hero',evolved:true});
@@ -621,7 +839,8 @@ export function createSkillKit(api){
     spawn({step(){
       view.progress=1-(until-now())/duration;
       for(const e of enemies)if(e.hp>0&&dist(e,at)<=radius)slow(e,.35,.3);
-      if(now()>=tick){tick+=.25;area(at,radius,power,{id:'arrow-rain',slot:0,tint:TEAL,impact:'pierce',push:0,tick:true})}
+      if(now()>=tick){tick+=.25;area(at,radius,power,{id:'arrow-rain',slot:0,tint:TEAL,impact:'pierce',push:0,tick:true,
+        onHit(e){primeFeather(e,r>=2?2:1)}})}
       if(now()<until)return true;
       drop(view);if(buff.rain===field)buff.rain=null;
       if(r>=3){
@@ -645,6 +864,12 @@ export function createSkillKit(api){
     startMotion({angle,length:dist(from,to),duration:.42,arc:1.7,ease:true,recover:.04,
       onEnd(){
         buff.eagleUntil=now()+duration;buff.eagleAmount=A;
+        const enemy=r>=1&&nearest(hero,12);
+        if(enemy){
+          hero.angle=facing(hero,enemy);
+          const s=shot(hero.angle,24,A*.65,13,WHITE,'arrow',.32,{id:'wing-shot',slot:1,pierce:1});
+          Object.assign(s,{art:'bow',featherCount:r>=2?2:1,evolved:true});
+        }
         hero.utility={kind:'bow',technique:'kit:origin',start:now(),until:now()+duration,color:WHITE,speed:r>=4?.3:0};
         burst('feathers',hero.x,hero.z,1.4,.45,WHITE,{soft:true});
       }});
@@ -666,15 +891,18 @@ export function createSkillKit(api){
       drop(view);
       burst('snap',at.x,at.z,radius,.5,TEAL);
       area(at,radius,A*.9,{id:'snare',slot:1,tint:TEAL,push:0,impact:'pierce',onHit(e){
-        if(low(e)){e.kitRootUntil=Math.max(e.kitRootUntil||0,now()+hold);if(r>=4)e.kitExposeUntil=now()+hold}
+        primeFeather(e,r>=2?2:1);
+        if(low(e))e.kitRootUntil=Math.max(e.kitRootUntil||0,now()+hold);
+        if(r>=4)e.kitExposeUntil=Math.max(e.kitExposeUntil||0,now()+hold);
       }});
-      for(const e of enemies)if(e.hp>0&&low(e)&&dist(e,at)<=radius)e.kitRootUntil=Math.max(e.kitRootUntil||0,now()+hold);
+      if(r>=1)api.dash.add(1);
       api.cue('impact',.7,at);
       return false;
     }});
     api.cue('skill',.5,hero);
   }
   function markTarget(e,seconds,r){
+    primeFeather(e,r>=1?2:1);
     if(buff.mark)drop(buff.mark.view);
     buff.mark={target:e,until:now()+seconds,r,view:visual('mark',{x:e.x,z:e.z,color:'#ffe08a',radius:1})};
     hero.utility={kind:'bow',technique:'hunter-mark',start:now(),until:now()+seconds,target:e,mark:.3+(r>=1?.1:0),color:'#ffe08a'};
@@ -1016,6 +1244,7 @@ export function createSkillKit(api){
   const augment=createAugmentEngine({api,hero,enemies,allies,now,burst,visual,drop,spawn,buff,
     burn,lavaPool,launchWisp,addSpeed,startMotion});
 
+  const castSpell=createSpellcasting({api,now,spawn,burst,visual,drop,area,line,hit,nearest,burn,slow,groundTarget});
   const casts={
     sword:{
       first:{origin:(A,r,ev)=>lightCrescent(A,r,ev),'flash-thrust':flashThrust,'host-blades':hostBlades},
@@ -1023,7 +1252,7 @@ export function createSkillKit(api){
     },
     greatsword:{
       first:{origin:fissure,cyclone,'skyfall-leap':leap},
-      second:{origin:pillar,'iron-stance':ironStance,'war-cry':warCry}
+      second:{origin:pillarRush,'iron-stance':ironStance,'war-cry':warCry}
     },
     bow:{
       first:{origin:scatter,'sky-piercer':skyPiercer,'arrow-rain':arrowRain},
@@ -1042,6 +1271,9 @@ export function createSkillKit(api){
 
   return {
     fx,
+    primeFeather,
+    bladeLink,
+    get bladeStock(){return stock},
     canCast(slot,technique){
       if(hero.weapon==='bow'&&slot===1&&technique?.id==='hunter-mark'&&!strongest(14)){
         api.noteTechnique('표식 · 조준할 적 없음',1.3);return false;
@@ -1049,6 +1281,13 @@ export function createSkillKit(api){
       return true;
     },
     cast(slot,technique,{amount,evolved,onUtilityArrive}){
+      if(hero.weapon==='scales'&&technique?.element){
+        if(slot<2)augment.onCast(slot,amount,{x:hero.x,z:hero.z});
+        castSpell(slot,technique,amount,rankOf(slot));
+        if(trainingRank(hero,'surge'))buff.surgeUntil=now()+3;
+        if(slot===1){augment.onArrive(amount,{x:hero.x,z:hero.z});onUtilityArrive?.()}
+        return true;
+      }
       const group=casts[hero.weapon]?.[slot?'second':'first'];
       const run=group?.[technique?.id||'origin']||group?.origin;
       if(!run)return false;
@@ -1073,6 +1312,7 @@ export function createSkillKit(api){
     // Called every fixed step after the hero moves.
     step(dt){
       const t=now();
+      if(stockView)Object.assign(stockView,{x:hero.x,z:hero.z,angle:hero.angle,count:hero.mounted?0:stock});
       for(let i=entities.length-1;i>=0;i--){
         const entity=entities[i];
         if(entity.step(dt)===false){const index=entities.indexOf(entity);if(index>=0)entities.splice(index,1)}
@@ -1126,6 +1366,7 @@ export function createSkillKit(api){
     spinning:()=>!!buff.cyclone,
     attackHaste(){
       let haste=0;
+      if(hero.weapon==='bow'&&!hero.mounted&&buff.galeUntil>now())haste+=.33;
       if(buff.surgeUntil>now())haste+=.12*Math.min(3,trainingRank(hero,'surge'));
       if(buff.cryUntil>now())haste+=.25;
       return haste+augment.attackHaste();
@@ -1152,6 +1393,12 @@ export function createSkillKit(api){
     // Hooks the fight calls on contact.
     damageScale(e,kind,maneuver){
       let scale=1;
+      if(hero.weapon==='bow'&&!hero.mounted){
+        const arrow=maneuver?.shot,stacks=feathers(e);
+        if(arrow?.featherCount&&stacks+arrow.featherCount>=3)
+          scale*=1.7+Math.min(.55,arrow.travel*.05);
+        if(maneuver?.kit==='sky-piercer')scale*=1+.3*stacks;
+      }
       const shock=maneuver?.element==='shock'||kind==='shock';
       if(shock&&e.kitShockUntil>now())scale*=1.2;
       if(shock&&buff.field&&now()<buff.field.until&&dist(e,buff.field)<=buff.field.radius)scale*=1.2;
@@ -1162,6 +1409,11 @@ export function createSkillKit(api){
     },
     onHit(e,kind,maneuver,landed,points){
       if(!landed)return;
+      if(hero.weapon==='bow'&&!hero.mounted)featherHit(e,maneuver);
+      if(hero.weapon==='greatsword'&&kind==='weapon'&&maneuver?.blade&&!maneuver.level&&maneuver.blade.sweepId!==lastSweep){
+        lastSweep=maneuver.blade.sweepId;
+        bankEdge();
+      }
       if(!hero.mounted)augment.onHit(e,kind,maneuver,points);
       if(kind==='weapon'&&maneuver?.blade?.imbueElement==='fire'&&buff.eden)burn(e,buff.eden.kitAmount*.12,3,1);
       if(buff.mark?.target===e&&buff.mark.r>=3&&(kind==='weapon'||kind==='skill'))api.recoverMana(2);
@@ -1174,10 +1426,19 @@ export function createSkillKit(api){
       }
     },
     onKill(e,kind,maneuver){
+      if(buff.eden?.kitRank>=2&&e.kitBurn?.until>now()){
+        const at={x:e.x,z:e.z},power=buff.eden.kitAmount*.32;
+        spawn({at:now()+.09,step(){
+          if(now()<this.at)return true;
+          burst('flameRing',at.x,at.z,1.7,.33,FIRE);
+          area(at,1.7,power,{id:'origin',slot:1,tint:FIRE,element:'fire',push:.1});
+          return false;
+        }});
+      }
       augment.onKill(e,kind,maneuver);
       const slot=maneuver?.kitSlot;
       const glow=Math.min(2,trainingRank(hero,'afterglow'));
-      if(glow&&(slot===0||slot===1))api.skillReady[1-slot]=Math.max(now(),api.skillReady[1-slot]-glow);
+      if(glow&&Number.isInteger(slot))for(let i=0;i<api.skillReady.length;i++)if(i!==slot)api.skillReady[i]=Math.max(now(),api.skillReady[i]-glow);
       if(buff.cryUntil>now()&&buff.cryRank>=4)hero.hp=Math.min(hero.maxHp,hero.hp+2);
       if(buff.mark?.target===e){
         const m=buff.mark;
@@ -1234,9 +1495,14 @@ export function createSkillKit(api){
       if(Math.abs(turn)<.9)shot.angle+=clamp(turn,-4.5*dt,4.5*dt);
     },
     basicStrike({angle,amount,level=0,foe}){
+      if(!hero.mounted&&hero.weapon==='sword')swordPractice(angle,level,amount);
+      if(!hero.mounted&&hero.weapon==='greatsword'&&hero.strikeDash&&buff.cryUntil>now()){
+        quickCut(hero,angle,3.4,TAU,amount*.66,{tint:FIRE,id:'war-cry',slot:1});
+        if(buff.cryRank>=3)bankEdge();
+      }
       if(!hero.mounted)augment.onStrike({angle,amount,level,foe});
       if(!hero.mounted)for(const entity of entities)if(entity.mirror)entity.strike(level);
-      if(hero.weapon==='bow'&&buff.eagleUntil>now()){
+      if(hero.weapon==='bow'&&!level&&buff.eagleUntil>now()){
         for(const off of [-.16,.16]){
           const s=api.shoot(hero,angle+off,'hero',17,amount*.55,14,WHITE,'arrow',.26);
           s.art='bow';
@@ -1254,6 +1520,7 @@ export function createSkillKit(api){
     // Charged finishers that give every calling its own release.
     chargeFinisher(weapon,level,angle,amount,foe){
       if(weapon==='greatsword'&&level>=2){
+        releaseEdges(angle,level,amount);
         const reach=level>=3?3.2:2.4,radius=level>=3?2.1:1.5;
         const spot=api.step(hero,angle,reach,.2,true);
         spawn({at:now()+.06,step(){
@@ -1264,13 +1531,6 @@ export function createSkillKit(api){
           api.cue('impact',level>=3?1:.7,spot,angle,'heavy');
           return false;
         }});
-      }
-      if(weapon==='bow'&&level>=3){
-        for(const off of [-.13,.13]){
-          const s=api.shoot(hero,angle+off,'hero',21,amount*.55,16,WHITE,'arrow',.3,1);
-          s.art='bow';s.evolved=true;
-        }
-        burst('fan',hero.x,hero.z,2,.25,WHITE,{angle,spread:.5});
       }
       if(weapon==='scales'&&level>=2)balanceWeight(level,angle,amount,foe);
     },

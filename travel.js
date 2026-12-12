@@ -1,3 +1,6 @@
+import {churchDesigns} from './church-environment.js';
+import {churchCourt} from './church-geometry.js';
+
 const cities=[
   ['ephesus',28,77],['smyrna',26,48],['pergamum',31,16],['thyatira',59,28],
   ['sardis',51,55],['philadelphia',71,66],['laodicea',64,88]
@@ -59,6 +62,24 @@ const labels={
 };
 const canEnter=state=>state==='open'||state==='active'||state==='revisit';
 
+// Use the actual court outline rather than a second set of map illustrations.
+function courtBadge(id){
+  const court=churchCourt(churchDesigns[id],'normal',0,0);
+  const badge=element('span','court-badge');
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=100;
+  const c=canvas.getContext('2d'),scale=41/Math.max(court.halfX,court.halfZ);
+  c.translate(50,50);
+  c.beginPath();
+  for(const {x,z} of court.edges)c.lineTo(x*scale,z*scale);
+  c.closePath();
+  c.fillStyle='#52736d';c.fill();
+  c.strokeStyle='#ffe3a5';c.lineWidth=4;c.stroke();
+  c.fillStyle='#fbecc5';c.fillRect(-5,-5,10,10);
+  badge.append(canvas,element('span','',court.name));
+  return badge;
+}
+
 export function travelMap(campaign,stops,enter,cleared,wrath){
   const sheet=element('div','travel-sheet'),map=element('div','travel-map');
   map.setAttribute('role','group');map.setAttribute('aria-label','교회 선택');
@@ -93,18 +114,22 @@ export function travelMap(campaign,stops,enter,cleared,wrath){
 
   const pins=new Map();
   function select(id){
-    const {state,gifts}=stops[id],area=campaign[id];
+    const {state,gifts,chance}=stops[id],area=campaign[id];
     const index=cities.findIndex(([key])=>key===id);
     pins.forEach((pin,key)=>pin.setAttribute('aria-pressed',String(key===id)));
     preview.style.backgroundPosition=(wrath?'100%':'0%')+' '+(100*index/(cities.length-1))+'%';
+    preview.replaceChildren(courtBadge(id));
     title.textContent=area.name;
     status.textContent=labels[state];status.dataset.status=state;
     summary.textContent=area.reference+' · '+area.foe;
-    giftsList.replaceChildren(...gifts.map(gift=>{
+    const missing=gifts.filter(gift=>!gift.owned);
+    summary.append(element('span','atlas-chance',missing.length?'미획득 복 1개 · '+chance+'%':'복 수집 완료'));
+
+    giftsList.replaceChildren(...missing.map(gift=>{
       const line=element('li','');
-      const icon=element('span','atlas-gift-icon',gift.owned?'✓':'◇');
-      icon.setAttribute('aria-hidden','true');line.dataset.owned=String(gift.owned);line.dataset.rarity=gift.rar;
-      const reward=[gift.label,gift.reference,gift.owned?'기록 완료':''].filter(Boolean).join(' · ');
+      const icon=element('span','atlas-gift-icon','◇');
+      icon.setAttribute('aria-hidden','true');line.dataset.rarity=gift.rar;
+      const reward=gift.label+' · '+gift.reference;
       line.append(icon,element('span','',reward));
       return line;
     }));
@@ -118,11 +143,11 @@ export function travelMap(campaign,stops,enter,cleared,wrath){
     const {state}=stops[id];
     const pin=element('button','travel-pin');
     pin.type='button';pin.style.left=x+'%';pin.style.top=y+'%';pin.dataset.status=state;
-    pin.setAttribute('aria-label',campaign[id].name+' · '+labels[state]);
+    pin.setAttribute('aria-label',campaign[id].name+' · '+labels[state]+' · '+churchDesigns[id].battle.name);
     pin.append(element('span','church-name',campaign[id].name));
     pin.onclick=()=>select(id);pins.set(id,pin);map.append(pin);
   }
-  const preferred=cities.find(([id])=>stops[id].state==='active')??cities.find(([id])=>canEnter(stops[id].state));
+  const preferred=cities.find(([id])=>stops[id].state==='active')??cities.find(([id])=>stops[id].state==='open')??cities.find(([id])=>canEnter(stops[id].state));
   select(preferred?.[0]??cities[0][0]);
   return sheet;
 }

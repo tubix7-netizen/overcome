@@ -16,6 +16,37 @@ export const churchDesigns={
   spirit:{size:[11.25,10.6],sections:[[-1,-.37,.37],[-.67,-.77,.77],[-.42,-.77,.77],[-.42,-1,1],[.42,-1,1],[.42,-.77,.77],[.67,-.77,.77],[1,-.37,.37]],build:spiritCourt}
 };
 
+// The first room previews the outline used in its combat rooms. Retreats,
+// workshops and story encounters keep the smaller footprints above.
+const battleCourts={
+  ephesus:{name:'일곱 등잔의 극장',size:[12.6,9.3],sections:[
+    [-1,-.30,.30],[-.73,-.30,.30],[-.73,-.59,.59],[-.49,-.59,.59],[-.49,-.84,.84],
+    [-.26,-1,1],[.27,-1,1],[.62,-.94,.94],[.88,-.78,.78],[1,-.51,.51]]},
+  smyrna:{name:'긴 부두',size:[7.8,14.7],sections:[
+    [-1,-.91,.51],[-.72,-.91,.51],[-.72,-.91,.93],[-.34,-.91,.93],[-.34,-.52,.93],
+    [-.19,-.52,.93],[.19,-.93,.52],[.34,-.93,.52],[.34,-.93,.91],[.72,-.93,.91],[.72,-.51,.91],[1,-.51,.91]]},
+  pergamum:{name:'마름모 성채',size:[11.8,11.8],sections:[[-1,0,0],[1,0,0]]},
+  thyatira:{name:'베틀 거리',size:[15.5,7.6],sections:[
+    [-1,-.78,.34],[-.67,-.78,.34],[-.67,-.78,.83],[-.35,-1,.83],
+    [.35,-.83,1],[.67,-.83,.78],[.67,-.34,.78],[1,-.34,.78]]},
+  sardis:{name:'톱니 성벽',size:[11.8,10.5],sections:[
+    [-1,-.85,.85],[-.67,-.85,.85],[-.67,-.44,.44],[-.38,-.44,.44],[-.38,-1,1],
+    [.38,-1,1],[.38,-.44,.44],[.67,-.44,.44],[.67,-.85,.85],[1,-.85,.85]]},
+  philadelphia:{name:'십자 회랑',size:[12.7,13.4],sections:[
+    [-1,-.38,.38],[-.29,-.38,.38],[-.29,-1,1],[.29,-1,1],[.29,-.38,.38],[1,-.38,.38]]},
+  laodicea:{name:'쌍둥이 수조',size:[11.3,12.2],sections:[
+    [-1,-.56,.56],[-.80,-.92,.92],[-.55,-.92,.92],[-.31,-.37,.37],[-.21,-.37,.37],
+    [.21,-.37,.37],[.31,-.37,.37],[.55,-.92,.92],[.80,-.92,.92],[1,-.56,.56]]},
+  inner:{name:'엇갈린 거울길',size:[11.7,11.9],sections:[
+    [-1,-.98,.30],[-.62,-.98,.30],[-.29,-.32,.89],[.29,-.89,.32],[.62,-.30,.98],[1,-.30,.98]]},
+  babylon:{name:'일곱 층의 단',size:[13.7,10.8],sections:[
+    [-1,-.24,.24],[-.74,-.24,.24],[-.74,-.48,.48],[-.48,-.48,.48],[-.48,-.76,.76],
+    [-.25,-.76,.76],[.25,-.76,.76],[.48,-.76,.76],[.48,-.48,.48],[.74,-.48,.48],[.74,-.24,.24],[1,-.24,.24]]},
+  spirit:{name:'별의 문',size:[13.6,13.6],sections:[
+    [-1,-.17,.17],[-.43,-.39,.39],[-.22,-.79,.79],[.22,-.79,.79],[.43,-.39,.39],[1,-.17,.17]]}
+};
+for(const [id,battle] of Object.entries(battleCourts))churchDesigns[id].battle=battle;
+
 // Each room uses two district landmarks. The lists place the main work and
 // the smaller structures independently as [fraction X, fraction Z, quarter-turn].
 // Z is south at the bottom of the plan. Axial, offset and cross lanes stay
@@ -170,9 +201,40 @@ function crest(g,x,z,h,p,hot){
   g.taper(x,h+.27,z,.29,.015,.62,hot?'#ff875a':p.glow,6);
   g.taper(x-.07,h+.17,z+.11,.14,.01,.35,hot?'#ffe0a0':'#faf0c8',5);
 }
-function siteTools(g,p,court,wrath,{rect,disk,segment,waterHole},plan){
+// Dimensions of the two landmark types in local coordinates. Pools use
+// their actual water dimensions, including the planked edges at Smyrna.
+const footprints={
+  ephesus:[[5.8,5.8],[2,2]],pergamum:[[3.68,2.66],[4.6,2.2]],
+  thyatira:[[3.84,1.18],[1.86,5.86]],sardis:[[2.84,2.84],[3.54,2.48]],
+  philadelphia:[[3.1,.95],[2.72,.95]],inner:[[2.54,.85],[2.54,.85]],
+  babylon:[[3.27,2.63],[2.66,1.43]]
+};
+
+// Start at the authored site and look for the closest clear shelf on the
+// same side first. Keep the crossing and the approach to each door free until
+// the room plan can check all detours. A small shelf may remain empty.
+function placeFeature(court,placed,x,z,w,d){
+  const {halfX,halfZ}=court;
+  let best,score=Infinity;
+  const trySite=(u,v)=>{
+    const delta=(u-x)**2+(v-z)**2;
+    if(delta>=score||Math.abs(u)<w/2+1.02||Math.abs(v)<d/2+1.02)return;
+    if(!court.fits(u,v,w+.56,d+.56))return;
+    if(placed.some(q=>Math.abs(q.x-u)<(q.w+w)/2+.18&&Math.abs(q.z-v)<(q.d+d)/2+.18))return;
+    best={x:u,z:v,w,d};score=delta;
+  };
+  trySite(x,z);
+  if(!best)for(let u=w/2+1.03;u<halfX-w/2;u+=.35)
+    for(let v=d/2+1.03;v<halfZ-d/2;v+=.35){
+      trySite(u,v);trySite(-u,v);trySite(u,-v);trySite(-u,-v);
+    }
+  if(best)placed.push(best);
+  return best;
+}
+
+function siteTools(g,p,court,wrath,{rect,disk,segment,waterHole},plan,district){
   const {halfX,halfZ,shape,variant}=court;
-  const details=[];
+  const details=[],placed=[];
   // Offsets alter the distances between landmarks, including the bypass lanes.
   const stagger=((shape%3)-1)*.026+((variant&2)?.012:-.012);
   function site(fx,fz,make,turn=0){
@@ -195,12 +257,16 @@ function siteTools(g,p,court,wrath,{rect,disk,segment,waterHole},plan){
   }
   function feature(slot,fx,fz,make,water){
     const places=plan?plan[slot]:[[-fx,fz],[fx,fz]];
-    for(const [x,z,turn=0] of places){
+    for(const [fx,fz,turn=0] of places){
+      const [width,depth]=water?[water[0]+(district==='smyrna'?1.14:0),water[1]]:footprints[district][slot];
+      const point=placeFeature(court,placed,fx*halfX,fz*halfZ,turn%2?depth:width,turn%2?width:depth);
+      if(!point)continue;
+      const {x,z}=point;
       if(water){
         const [w,d,bed,surface,foam,warm=false]=water;
-        waterHole(x*halfX,z*halfZ,turn%2?d:w,turn%2?w:d,{bed,surface,foam,warm});
+        waterHole(x,z,turn%2?d:w,turn%2?w:d,{bed,surface,foam,warm});
       }
-      site(x,z,make,turn);
+      site(x/halfX,z/halfZ,make,turn);
     }
   }
   return {details,g,p,wrath,shape,stagger,site,pair,feature,halfX,halfZ};
@@ -508,7 +574,7 @@ export function buildChurch(design,g,p,court,wrath,tools){
   const kind=court.kind;
   const district=Object.keys(churchDesigns).find(key=>churchDesigns[key]===design);
   const plan=['normal','elite','mid'].includes(kind)?combatPlans[district]?.[court.shape]:null;
-  const local=siteTools(g,p,court,wrath,tools,plan);
+  const local=siteTools(g,p,court,wrath,tools,plan,district);
   if(['normal','elite','mid','boss'].includes(court.kind))design.build(local);
   else local.pair(.61,-.29,solid=>{
     solid.box(0,0,1.16,.84);

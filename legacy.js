@@ -48,7 +48,7 @@ export function convertLegacySlot(source) {
   const collected = [...(Array.isArray(b.promises)?b.promises:[]), ...Object.keys(meta.promiseGot || {}).filter(id=>meta.promiseGot[id]), ...Object.keys(meta.codex?.promises || {}).filter(id=>meta.codex.promises[id])];
   const known = new Set(Object.values(PROMISES).flat().map(p=>p.id));
   state.promises=[...new Set(collected.map(id=>gifts[id]||id).filter(id=>known.has(id)))];
-  const lifeBonus={fruit:10,crown:15,white_robe:12,pillar:18,new_person:15};
+  const lifeBonus={fruit:10,crown:15,second_life:12,white_robe:12,pillar:18,new_person:15};
   run.maxHp += (old ? up.hp*10 : 0) + state.promises.reduce((sum,id)=>sum+(lifeBonus[id]||0),0);
   run.hp = old ? Math.max(1,Math.min(run.maxHp,count(b.hp ?? run.maxHp))) : run.maxHp;
   run.attackBonus += (state.promises.includes('throne')?5:0) + (state.promises.includes('seal')?3:0);
@@ -64,14 +64,14 @@ export function convertLegacySlot(source) {
   run.clearedFinals = FINAL_IDS.filter(id=>cleared.has(id));
   run.weapon = weapons[b.cls] || 'sword';
   run.wings = Boolean(b.dash);
-  run.evolved = state.promises.includes(EVOLUTION[run.weapon]);
+  run.evolved = b.evolved===true&&state.promises.includes(EVOLUTION[run.weapon]);
   run.gold=count(b.gold); run.potions=count(b.potions);
   run.level=Math.max(1,count(b.level)); run.xp=count(b.xp); run.rerolls=count(b.rerolls); run.reviveUsed=count(b.reviveUsed);
   run.battleWins=count(old.stats?.bosses)+count(old.lat?.done?.length);
   const map=readOldMap(old), stage=stageId(old.at?.stage);
   if (map && stages.has(stage) && !run.clearedChurches.includes(stage)) {
     run.map=map; run.church=stage; run.phase=map.rooms.find(q=>q.id===15)?.cleared?'reward':'map';
-  } else if (run.weapon==='sword' && !old.classPicked && run.clearedChurches.length>=2) run.phase='class';
+  }
   const normalized=normalizeState(state);
   if(!normalized)throw invalid();
   return normalized;

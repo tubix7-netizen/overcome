@@ -13,7 +13,7 @@ const restore=state=>normalizeState(JSON.parse(JSON.stringify(state)));
 
 function afterFirstChurch(){
   const state=newGame();
-  assert(startChurch(state,'smyrna',()=>.21));
+  assert(startChurch(state,'smyrna',()=>.01));
   assert.deepEqual(choices(state),[]);
   state.run.phase='reward';
   assert(claimPromise(state,'crown'));

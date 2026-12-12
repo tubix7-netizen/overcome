@@ -145,8 +145,9 @@ for(let seed=1;seed<=40000;seed++){
     assert.equal(claimGroundLoot(forager,q,reward.id),null);
   }
 }
-assert(gearDrops>380&&gearDrops<600,'regular enemies rarely drop equipment');
-assert(rareDrops>=3&&rareDrops<30&&epicDrops<5&&topDrops<2,'field equipment is overwhelmingly common');
+assert(gearDrops>18&&gearDrops<65,'regular enemies drop equipment about once per thousand');
+assert.equal(gearDrops,rareDrops+epicDrops+topDrops,'all enemy drops are worth at least rare quality');
+assert(rareDrops>epicDrops&&epicDrops>0&&topDrops<6,'field equipment has a real shot at higher rarities');
 assert(weaponDrops<gearDrops*.1,'weapons are the rarest find');
 assert(spoilDrops>7000&&spoilDrops<9500,'most of what foes leave is spoils to sell');
 assert(goldDrops>100&&potions>0);

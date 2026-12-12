@@ -43,6 +43,58 @@ export function uniqueGearDesign(item){
   return design&&design.slot===item.slot&&design.rar===item.rar?design:null;
 }
 
+// Two possible motifs for each slot. Their names come from the same imagery
+// as the combat trigger, while the base and family rolls stay independent.
+export const gearPatterns={
+  chime:{slot:'weapon',name:'뇌성',effect:'무기 공격이 네 번 적중할 때마다 2m 안에 벼락이 떨어집니다. 재발동 1초.',
+    titles:['벼락이 쓴 글씨','네 번째 우레','구름 위의 종','요동치는 시내산','천둥의 지휘자']},
+  breach:{slot:'weapon',name:'파성',effect:'적마다 첫 무기 공격이 1.6초간 약점을 노출합니다.',
+    titles:['여리고의 균열','성벽이 무너진 날','새벽의 파성추','첫 나팔의 메아리','갑옷의 틈새']},
+  glean:{slot:'helm',name:'이삭 줍기',effect:'적 셋을 처치할 때마다 최대 생명의 5%를 회복합니다.',
+    titles:['보아스의 밭','이삭 줍는 손길','보리 추수의 노래','들판의 세 이삭','곡식 단의 축복']},
+  spring:{slot:'helm',name:'샘물',effect:'마나 35% 이하에서 무기 공격 적중 시 마나 14를 회복합니다. 재발동 5초.',
+    titles:['호렙의 물줄기','바위를 가른 샘','광야의 물소리','야곱의 우물','실로암의 물결']},
+  rime:{slot:'armor',name:'서릿발',effect:'피격 시 3m 안의 적을 냉각합니다. 재발동 4초.',
+    titles:['헤르몬의 눈','겨울밤의 입김','서리 맺힌 가지','한밤의 고드름','은빛 눈보라']},
+  shelter:{slot:'armor',name:'피난처',effect:'생명 35% 이하에서 처음 맞는 피해를 막고 1.2초간 무적이 됩니다. 방마다 한 번.',
+    titles:['엔게디의 동굴','날개 아래의 쉼','산 위의 도피성','밤을 지킨 장막','절벽 아래의 그늘']},
+  draw:{slot:'belt',name:'탄력',effect:'3단계 모아치기 적중 시 대시 1회를 돌려받습니다. 재발동 3초.',
+    titles:['풀려난 매듭','끊어진 결박','가젤의 도약','솟구치는 갈대','힘을 모은 세 가닥']},
+  weave:{slot:'belt',name:'교차',effect:'기술 적중 후 3초 안에 다음 무기 공격이 45% 더 강해집니다.',
+    titles:['홍색과 청색 실','두 줄로 짠 약속','늘 엇갈리는 길','두 강의 합류','휘장의 날실']},
+  embers:{slot:'boots',name:'불길',effect:'대시를 시작한 곳에 0.4초 뒤 불꽃이 솟습니다. 재발동 2초.',
+    titles:['풀무불 속의 발자국','불기둥의 행진','꺼지지 않는 떨기','광야의 열기','가마의 잔불']},
+  dawn:{slot:'boots',name:'기습',effect:'대시 후 1초 안에 첫 무기 공격이 적중하면 1.5초간 약점을 노출합니다.',
+    titles:['해 뜨기 전의 걸음','동틀 녘의 틈','파수꾼의 기척','첫빛을 앞질러','아침 별의 궤적']},
+  recoil:{slot:'shield',name:'반향',effect:'근접 공격에 맞으면 주변 2.5m에 충격파를 일으킵니다. 재발동 3초.',
+    titles:['성문을 두드린 손','거인의 발구름','산울림','돌아오는 함성','바위의 대답']},
+  dew:{slot:'shield',name:'흡수',effect:'투사체에 맞으면 피해를 절반으로 줄이고 마나 10을 회복합니다. 재발동 3초.',
+    titles:['기드온의 양털','이슬을 머금은 잎','화살비를 담은 잔','골짜기의 물안개','조용히 내린 단비']}
+};
+export function gearPattern(item){
+  if(!['rare','epic'].includes(item?.rar)||item.unique||!Object.hasOwn(gearPatterns,item.pattern))return null;
+  const pattern=gearPatterns[item.pattern];
+  return pattern.slot===item.slot?pattern:null;
+}
+const commonTitles=[
+  '엠마오의 저녁','감람산의 새벽','가나의 혼인잔치','배를 떠난 어부','에덴의 강가','석양의 종려길',
+  '들판의 백합','가나안의 포도송이','숯불 곁의 아침','벧엘의 돌베개','사막의 길잡이','레바논의 백향목',
+  '갈릴리의 물안개','좁은 길의 동행','문지방의 등잔','요단의 열두 돌','무화과 그늘','산비탈의 노래',
+  '눈물로 뿌린 씨앗','아침에 핀 살구꽃','돌아온 탕자','별을 세던 밤','찬송의 골짜기','먼 땅의 편지'
+];
+export function rollGearTitle(item,base,inventory,random){
+  if(['rare','epic'].includes(item.rar)){
+    const ids=Object.keys(gearPatterns).filter(id=>gearPatterns[id].slot===item.slot);
+    item.pattern=ids[Math.floor(random()*ids.length)];
+  }
+  const titles=gearPattern(item)?.titles||commonTitles;
+  const names=titles.map(title=>title+' · '+base);
+  const owned=new Set(inventory.map(gear=>gear.name));
+  const fresh=names.filter(name=>!owned.has(name));
+  const pool=fresh.length?fresh:names;
+  return pool[Math.floor(random()*pool.length)];
+}
+
 export const mixBonuses=[
   {families:3,label:'혼합 착용 3계열',effect:'최대 생명 +18 · 최대 마나 +6',hp:18,mana:6},
   {families:4,label:'혼합 착용 4계열',effect:'이동 속도 +6% · 공격 속도 +8%',speed:.06,attackSpeed:.08}

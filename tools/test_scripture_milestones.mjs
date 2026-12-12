@@ -45,24 +45,25 @@ const owns=(state,id)=>availableScriptures(state).includes(id);
 
 test('recording the Ephesus blessing and a third distinct church unlocks their chapters',()=>{
   const state=pilgrim();
-  assert(startChurch(state,'ephesus',()=>.21));
+  assert(startChurch(state,'ephesus',()=>.01));
   reachAltar(state);
   assert(!owns(state,'ephesians6'));
   assert(claimPromise(state,'fruit'));
   assert(owns(state,'ephesians6'));
   assert.deepEqual(preferredScriptures(state),['matthew24']);
 
-  assert(startChurch(state,'smyrna',()=>.21,['ephesians6']));
+  assert(startChurch(state,'smyrna',()=>.01,['ephesians6']));
   assert.equal(scriptureBonuses(state).projectileDefense,.20);
   reachAltar(state);
   assert(claimPromise(state,'crown'));
   assert(!owns(state,'samuel17'));
-  assert(chooseClass(state,'bow'));
+  assert(!chooseClass(state,'bow'));
 
-  assert(startChurch(state,'pergamum',()=>.21));
+  assert(startChurch(state,'pergamum',()=>.01));
   reachAltar(state);
   assert(!owns(state,'samuel17'));
   assert(claimPromise(state,'manna'));
+  assert(chooseClass(state,'bow'));
   assert(owns(state,'samuel17'));
   assert.deepEqual(preferredScriptures(state),['ephesians6']);
   assert(startChurch(state,'thyatira',()=>.21,['samuel17']));

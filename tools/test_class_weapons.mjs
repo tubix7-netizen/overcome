@@ -25,7 +25,7 @@ function shop(state){
 for(const weapon of weapons){
   const state=newGame(),run=state.run;
   run.phase='class';
-  run.clearedChurches=['ephesus','smyrna'];
+  run.clearedChurches=['ephesus','smyrna','sardis'];
   run.inventory=[structuredClone(originalSword),structuredClone(armor)];
   run.equipment={weapon:swordId,armor:armor.id};
   const baseHp=run.maxHp;

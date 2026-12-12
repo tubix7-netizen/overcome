@@ -54,11 +54,70 @@ test('creatures share the summoner capacity: weak ones take little, strong ones 
   assert.deepEqual(fight.summonCapacity,{used:10,max:10});
   assert(fight.summonPress());tick(fight,4);fight.summonRelease();
   hero.mana=999;assert(fight.summonPress());tick(fight,24);fight.summonRelease();tick(fight,40);
-  assert.equal(fight.actors.filter(a=>a.ally&&a.summonId).length,2,'a different kind finds no room in a full host');
-  assert.deepEqual(fight.summonCapacity,{used:10,max:10});
+  assert.equal(creatures(fight,'host').length,1,'a different kind calls back one soldier to make room');
+  assert.equal(creatures(fight,'fly').length,1);
+  assert.deepEqual(fight.summonCapacity,{used:7,max:10});
   // Training, the evolved wand and relics raise capacity, never past 20.
   assert.equal(summonCapacity({artTraining:{'summon:host':2}}),14);
   assert.equal(summonCapacity({artTraining:{'summon:host':4},evolved:true,items:['almond','staff'],fruit:{patience:3}}),20);
+});
+
+test('automatic exchanges minimize lost capacity, then favor the wounded', ()=>{
+  const summonHost=[{id:'origin'},{id:'flock-sheep'},{id:'soul-swarm',hp:2}];
+  const {hero,fight}=room({summonHost,techniques:{first:'plague-field'}});
+  assert.equal(fight.summonAction('plague-field'),'교대');
+  hold(fight,hero);
+  assert.deepEqual(fight.summonHost().map(a=>a.id),['origin','flock-sheep','plague-field']);
+  assert(!fight.recallSummon('origin'),'deliberate recall only outside battle');
+  const next=room({summonHost,techniques:{first:'archangel'}});
+  hold(next.fight,next.hero);
+  assert.deepEqual(next.fight.summonHost().map(a=>a.id),['archangel']);
+});
+
+test('no death effects on a voluntary return, and canceled holds never summon', ()=>{
+  const hero={x:0,z:0,weapon:'wand',summonHost:[{id:'origin',hp:7},{id:'origin',hp:44}],
+    artTraining:{'mastery:wand:0':4}};
+  const fight=createFight({hero,room:arena,kind:'safe'});
+  assert(fight.recallSummon('origin'));
+  assert.equal(fight.summonHost()[0].hp,44);
+  assert(!fight.recallSummon('archangel'));
+  assert(!fight.fx.some(f=>f.shot));
+  fight.summonPress();fight.cancelInput();tick(fight,45);
+  assert.equal(fight.summonHost().length,1);
+  const [a]=creatures(fight,'host');
+  a.x=24;tick(fight,1);
+  assert(Math.hypot(a.x,a.z)<2,'a stranded creature rejoins its owner');
+});
+
+test('a bonus summon preserves the host while an explicit call can exchange it',()=>{
+  const {hero,fight}=room({summonHost:[{id:'archangel'}],artTraining:{'mastery:wand:1':3}});
+  assert(fight.useSkill(1));tick(fight,40);
+  assert.equal(creatures(fight,'archangel').length,1);
+  assert.equal(fight.summonAction('origin'),'교대');
+  hold(fight,hero);
+  assert.equal(creatures(fight,'archangel').length,0);
+  assert.equal(creatures(fight,'host').length,1);
+});
+
+test('a full party of one kind rallies the most wounded creature',()=>{
+  const {hero,fight}=room({summonHost:[{id:'origin',hp:87},{id:'origin',hp:10}]});
+  const [older,wounded]=creatures(fight,'host');
+  assert.equal(fight.summonAction('origin'),'고무');
+  hold(fight,hero);
+  assert(wounded.hp>10+wounded.maxHp*.48);
+  assert(wounded.whipUntil>fight.elapsed);
+  assert.equal(older.whipUntil,undefined);
+});
+
+test('lab rotation contains only the selected kinds and switches on cooldown',()=>{
+  const {hero,fight}=room({labSummons:['archangel','flock-sheep'],techniques:{first:'archangel'}});
+  hold(fight,hero);
+  assert(fight.summonPress());
+  assert.equal(fight.summonRelease(),'flock-sheep');
+  assert.equal(fight.hud().skillCooldowns[0],0);
+  assert(fight.summonPress());
+  assert.equal(fight.summonRelease(),'archangel');
+  assert(fight.hud().skillCooldowns[0]>0);
 });
 
 test('summon mastery is a choice between host and might', ()=>{

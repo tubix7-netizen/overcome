@@ -1,0 +1,201 @@
+/* Combat interface. All lengths refer to the rotated game viewport. */
+#hud, #controls {
+  --night: #08131e;
+  --metal: #e8c68c;
+  --aqua: #86edda;
+  --brass: #a58554;
+  --enamel: linear-gradient(145deg,#193243ee,#08131ef2 65%,#10212df5);
+  --edge-glow: inset 0 0 0 2px #050d16, inset 0 0 0 3px #d2b1753d,
+    inset 0 5px 10px #b7fff007,0 2px 8px #0008;
+  --rim: conic-gradient(from -30deg,#fff3c7,#a77c4c 15%,#654327 26%,#e7c993 42%,#a8814f 61%,#5a3f24 70%,#e7c993 90%,#fff3c7);
+}
+#hud {
+  background:linear-gradient(180deg,#040e1be6,#06101a5c 10%,transparent min(28%,130px));
+  color:#ffedcc;
+  text-shadow:0 1px 3px #030811;
+}
+#hud :is(.hero-status,#bossPlate,#mapMini) {
+  border:1px solid #af9166;
+  border-radius:3px;
+  background:var(--enamel);
+  box-shadow:var(--edge-glow);
+}
+#hud .hero-status {
+  width:clamp(156px,23cqw,278px);
+  padding:clamp(6px,1.1cqh,10px) clamp(10px,1.5cqh,14px);
+  font-variant-numeric:tabular-nums;
+}
+.hero-status::before,#bossPlate::before {
+  content:"";position:absolute;height:2px;inset:-1px 4% auto;
+  background:linear-gradient(90deg,#ecce91,transparent 22%,#fbe6b6 50%,transparent 78%,#ecce91);
+}
+.hero-status::after,#bossPlate::after {
+  content:"";position:absolute;left:50%;bottom:-4px;
+  width:6px;height:6px;border:1px solid var(--metal);background:var(--night);
+  transform:translateX(-50%) rotate(45deg);
+  box-shadow:inset 0 0 0 1px var(--night),inset 0 0 0 4px #358079;
+}
+#hud .location-line {gap:9px;margin-bottom:4px}
+#hud .location-gem {
+  transform:rotate(45deg);
+  display:grid;place-content:center;color:transparent;
+  width:9px;height:9px;margin:0 2px;flex:none;
+  border:1px solid #edd196;outline:1px solid #ddaf6680;outline-offset:2px;
+  background:linear-gradient(135deg,#bde7d1,#3a8f89 49%,#135050 50%,#6abcd0);
+  box-shadow:0 0 6px #76f4e161;
+}
+#hud #area {font:700 clamp(12px,2.6cqh,18px)/1.26 var(--serif);color:#f7deae}
+#hud #status {
+  display:block;max-width:100%;margin-top:4px;
+  font:600 clamp(10px,1.75cqh,13px)/1.2 var(--sans);color:#aec3c9;
+}
+#hud #status:empty {display:none}
+#hud :is(.hp-line,.mana-line){gap:7px;min-height:12px}
+#hud :is(.mana-meter,.health-meter) {
+  flex:auto;width:auto;
+  height:clamp(7px,1.72cqh,11px);border:1px solid #967859;
+  border-radius:3px 0;background:#030914;box-shadow:0 0 0 1px #020c14;
+}
+#hud .mana-meter {height:clamp(6px,1.3cqh,9px);border-color:#558a90}
+#hud #hpFill {background:linear-gradient(0deg,#922f3e,#df5455 63%,#ffb28d 100%)}
+#hud #manaFill {background:linear-gradient(0deg,#1a6d75,#4fcac1 65%,#b8ffff)}
+#hud :is(#hpText,#manaText) {
+  width:6.3em;text-align:right;letter-spacing:0;
+  font:600 clamp(10px,1.6cqh,13px)/1.15 var(--sans);
+  font-variant-numeric:tabular-nums;
+}
+#hud #manaText {color:#96eddd}
+#hud #criticalHp {position:absolute;left:6px;bottom:-1.2em}
+#hud #guidance {gap:4px;max-width:38cqw}
+#hud #bossPlate {position:relative;margin-bottom:3px;padding:7px 12px 9px;width:min(37cqw,398px)}
+#hud #bossVital {background:#230f1d;border:1px solid #9b7856;height:clamp(7px,1.45cqh,11px);border-radius:2px}
+#hud #bossPlate:not(.exposed) #bossVital i {background:linear-gradient(0deg,#882138,#d45a5e 63%,#ffc99d)}
+#hud #objective {
+  border:1px solid #94784e9e;border-inline:0;
+  padding:5px 16px;background:linear-gradient(90deg,#0b172579,#07131ff0 15% 85%,#0b172579);
+  color:#ffebc6;font:600 clamp(11px,2.05cqh,15px)/1.35 var(--sans);
+}
+#hud #objective.boss-tell {border-color:#f5a96e;color:#fff2da;background:#401b23e8}
+#hud #combatLink {
+  color:#b4f4dc;box-shadow:inset 0 0 7px #67f7bf24;
+  border:1px solid #65b19b9c;border-radius:2px;background:#082427e3;
+}
+#hud .navigation {gap:clamp(6px,1.05cqw,14px)}
+#hud #mapMini {padding:3px;aspect-ratio:1.45}
+#hud .screen-action {
+  width:clamp(38px,7.35cqh,53px);height:auto;aspect-ratio:1;
+  color:var(--metal);border:1px solid #b6945c;
+  background:var(--enamel);box-shadow:var(--edge-glow);
+}
+#hud .screen-action .icon {width:45%;height:45%}
+#hud #pause {color:#f4ddad}
+#controls .right-controls {
+  --skill:clamp(46px,12.7cqh,72px);
+  --attack:clamp(69px,20.6cqh,111px);
+  --dash:clamp(54px,15.6cqh,86px);
+  --spacing:clamp(9px,2.4cqh,16px);
+  --gap:clamp(8px,1.3cqw,15px);
+  --label:clamp(16px,3.4cqh,20px);
+  gap:var(--spacing);
+  right:max(calc(var(--safe-right) + 11px),3cqw);
+  bottom:max(calc(var(--safe-bottom) + 5px),3cqh);
+}
+/* The first two skills never trade places. The mount gets a reserved
+   position one row above skill 2. The potion stays within the three columns. */
+#controls .skill-pad {
+  display:grid;grid-template-columns:repeat(3,var(--skill));
+  grid-template-rows:var(--skill);gap:var(--gap);
+  place-items:center;justify-content:end;
+  margin-right:calc((var(--attack) - var(--skill)) / 2);
+}
+#controls .skill-pad button {
+  width:var(--skill);height:var(--skill);min-height:0;min-width:0;grid-row:1;
+}
+#controls #skill1 {grid-column:2}
+#controls #skill2 {grid-column:3}
+#controls #potion {
+  grid-column:1;width:calc(var(--skill) - 2px);height:calc(var(--skill) - 2px);
+  border-radius:25%;box-shadow:var(--edge-glow);border-color:#ad8758;
+}
+#controls #mount,#controls .skill-pad:has(#skill3:not([hidden])) #potion {
+  position:absolute;right:0;bottom:calc(100% + var(--gap) + var(--label));
+  grid-column:auto;grid-row:auto;
+}
+#controls .skill-pad:has(#skill3:not([hidden])) #skill1 {grid-column:1}
+#controls .skill-pad:has(#skill3:not([hidden])) #skill2 {grid-column:2}
+#controls #skill3 {grid-column:3}
+#controls .skill-pad:has(#skill3:not([hidden])) #mount {right:calc(var(--skill) + var(--gap))}
+#controls .skill-pad:not(:has(.skill-button[data-skill-hint]:not([data-skill-hint=""]))) #mount {
+  bottom:calc(100% + var(--gap) + 4px);
+}
+#controls .skill-pad:has(#skill1[data-summon-kind]:not([data-summon-kind=""])) {margin-bottom:var(--label)}
+#controls #potion .reward-icon {border-radius:22%}
+#controls #potion:disabled {opacity:.68}
+#controls #potion[data-count]::after {
+  right:-3px;bottom:-3px;padding:1px 4px;color:#ffebbd;
+  border:1px solid #ad8656;background:#091926;border-radius:4px;
+}
+#controls .skill-pad:has(#skill3[hidden]) #potion[data-count]::after {right:auto;left:-3px}
+#controls .action-pad {gap:var(--gap);flex-wrap:nowrap}
+#controls #attack {width:var(--attack);margin-bottom:calc(var(--label) + 4px)}
+#controls #mobility {width:var(--dash);margin-bottom:5px}
+#controls :is(.control-button,.skill-button,#mount) {
+  border:2px solid transparent;
+  background:var(--enamel) padding-box,var(--rim) border-box;
+  box-shadow:0 0 0 1px #060c13,inset 0 0 0 1px #0a111b,0 3px 8px #0009;
+  color:#ffebbd;
+}
+#controls :is(.skill-button,#mount) :is(.skill-art,.command-art) {inset:2px}
+#controls :is(.control-button,#mount) .command-art {box-shadow:inset 0 -15px 14px #08131ecc}
+#controls #attack {border-width:3px}
+#controls #attack::before{
+  content:"";position:absolute;inset:-5px;border-radius:50%;pointer-events:none;
+  border:1px solid #efcf9580;box-shadow:0 0 8px #daae5650;
+}
+#controls #attack[data-interaction] {background:linear-gradient(135deg,#417379,#0e313d) padding-box,var(--rim) border-box}
+#controls :is(#attackLabel,#mobilityLabel,#mountLabel) {color:#fff1d3;text-shadow:0 1px 3px #030711,0 1px 5px #030711}
+#controls #mobility {--rim:conic-gradient(#a3efdc,#296070,#8ccfc2,#376977,#a3efdc)}
+#controls .skill-button[data-dial="active"],#controls #mount:is([data-state="ready"],[data-state="active"]) {
+  box-shadow:0 0 0 1px #fff0b2,0 0 12px #edb358a8;
+}
+#controls #mount[data-state="locked"] {opacity:.77;filter:saturate(.7)}
+#controls #mount .command-art {filter:brightness(1.32) saturate(1.08) var(--skill-shadow)}
+#controls .skill-button[data-summon-kind]:not([data-summon-kind=""]) {
+  box-shadow:0 0 0 calc(var(--summon-hold,0)*5px) #9effcfc4,0 2px 8px #0009;
+}
+#controls .skill-button[data-skill-hint]:not([data-skill-hint=""])::before,
+#controls #attackChargeHint {
+  border:1px solid #a88b5b8a;border-radius:3px;
+  padding:2px 4px;color:#f5dfb4;background:#08131ee8;line-height:1.12;
+  font-size:clamp(9px,1.9cqh,12px);
+}
+#controls #attackChargeHint {right:-4px;top:calc(100% + 7px)}
+#controls .skill-button:has([data-spell])[data-skill-hint]::before{
+  font-size:clamp(8px,1.92cqh,11px);padding:2px;
+}
+#controls #actionHint {
+  position:absolute;right:calc(var(--attack) + var(--dash) + 2 * var(--gap));
+  bottom:10px;margin:0;
+  max-width:min(28cqw,260px);white-space:normal;line-height:1.26;
+  color:#f8dea8;background:#07141ff2;border:1px solid #bd9867b3;
+}
+#controls #actionHint[data-pickup] {
+  right:calc(3 * (var(--skill) + var(--gap)) + 16px);
+  bottom:56px;
+}
+#controls #pickup {margin-bottom:6px;background:var(--enamel);border-color:#6ecfbe;color:#bdeee1}
+#controls #joystick {border-color:#deb877aa;box-shadow:inset 0 0 0 3px #06121b88,0 2px 8px #060c13a1}
+#controls #stick {border-color:#edd39d;background:linear-gradient(135deg,#53838e,#142837)}
+@container (max-width:680px){
+  #hud .hero-status {left:max(8px,var(--safe-left));max-width:29cqw;padding-inline:7px}
+  #hud .navigation {right:max(8px,var(--safe-right));gap:5px}
+  #hud #mapMini {width:clamp(73px,13.8cqw,92px)}
+  #hud #guidance {max-width:36cqw}
+  #hud #objective {padding:3px 6px}
+  #controls .right-controls {--gap:8px}
+}
+@container (max-width:520px){
+  #hud .navigation {display:grid;grid-template-columns:repeat(2,38px)}
+  #hud #mapMini {grid-column:1/-1;width:100%}
+  #hud #guidance {max-width:33cqw}
+}

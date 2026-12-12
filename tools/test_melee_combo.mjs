@@ -203,7 +203,7 @@ for(const [weapon,combo] of [['bow',[1,1,1,1,1]],['wand',[1,2,1,2,1]],['scales',
   assert.deepEqual(beats.map(beat=>beat.combo),combo);
   assert(beats.slice(1).every((beat,i)=>{
     const gap=beat.time-beats[i].time;
-    return gap>=.29&&gap<=.36;
+    return weapon==='bow'?gap>=.23&&gap<=.26:gap>=.29&&gap<=.36;
   }),weapon+' measured ranged cadence while buffering continuous taps');
 }
 

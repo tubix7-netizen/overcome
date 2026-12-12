@@ -97,7 +97,14 @@ export function stepWorldFx(world, time, scene = {}) {
   for (const burst of scene.bursts || []) {
     if (seen.has(burst)) continue;
     seen.add(burst);
-    const event = burst.style === 'event', color = event ? '#8ff0c4' : '#ffd683';
+    const event = burst.style === 'event', color = rarityLight[burst.rar]||(event ? '#8ff0c4' : '#ffd683');
+    if(burst.rar){
+      for(let i=0;i<8*budget;i++){
+        const angle=i*Math.PI/4;
+        spawn({x:burst.x,y:.55,z:burst.z,vx:Math.sin(angle)*3.2,vy:3.4,vz:Math.cos(angle)*3.2,
+          drag:3,gravity:-4,life:.75,size:.14,end:.02,sprite:'streak',mode:'s',stretch:.09,color:'#fffce0',to:color,k:1.15});
+      }
+    }
     spawn({x:burst.x, y:.16, z:burst.z, size:.4, end:event ? 5 : 2.6, sprite:'shock', mode:'d', color:'#ffffff', to:color, k:.7, life:event ? .7 : .45, fadeIn:.02, fade:1.4});
     for (let i = 0; i < (event ? 26 : 14)*budget; i++) {
       const a = Math.random()*TAU, speed = rand(1, event ? 4.5 : 3);
@@ -313,8 +320,36 @@ function liquids(sb,world,fx,t,inView){
   }
 }
 
+// Twelve lights spiral into the pilgrim, open a pillar, then spread out as wings.
+function altarRite(sb,hero,t){
+  const age=t-hero.evolutionAt;
+  if(!(age>=0&&age<3))return;
+  const {x,z,reducedMotion:still}=hero;
+  const tint={greatsword:'#ff8058',bow:'#b4eeff',scales:'#dcafff',wand:'#91ffbb'}[hero.weapon]||'#ffdc8f';
+  const a=still?1.55:age,open=clamp((a-.82)/.7),gather=clamp(a/.92);
+  const glow=clamp(age*4)*clamp((3-age)*1.35)*(still?.42:.71);
+  const gleam=Math.exp(-((a-1.05)**2)*9)*glow;
+  sb.decal(x,.13,z,2.1+gather*1.6,'seal',lit(tint,.72*glow),-a*.48);
+  sb.decal(x,.14,z,3.9+open*2.3,'rune',lit('#ffd183',.54*glow),a*.43);
+  sb.decal(x,.15,z,1.2+open*8,'halo',lit('#fff3cb',.81*gleam));
+  sb.axial(x,3.4,z,0,1,0,3.4,1.3*gleam+.23,'ray',lit(tint,.53*gleam+.17*glow));
+  sb.billboard(x,2.05+open*.22,z,1.2+gleam,'spark8',lit('#fff1ab',glow),a*.81);
+  for(let i=0;i<12;i++){
+    const angle=i*TAU/12+a*2.8,side=i%2===0?-1:1;
+    const n=(1+Math.floor(i/2))/6,spread=1-(1-open)**3;
+    const radius=(2.7-2.4*gather)*(1-spread);
+    const px=x+Math.sin(angle)*radius+side*(.24+1.76*n)*spread;
+    const pz=z+Math.cos(angle)*radius-.22*spread;
+    const y=.24+gather*(1.2+.4*Math.sin(angle*2))+spread*(.82*n-.24);
+    const color=i%3===0?'#ffeaad':tint;
+    sb.billboard(px,y,pz,.27+gleam*.21,'spark8',lit(color,.95*glow),angle);
+    sb.axial(px,y-.27,pz,side*.29,.94,0,.33+.43*open,.19,'ray',lit(color,glow*.72));
+  }
+}
+
 export function drawWorldSprites(sb, world, t, scene = {}) {
   if (!world) return;
+  if(world.kind==='village'&&scene.hero?.evolutionAt!=null)altarRite(sb,scene.hero,t);
   const inView=scene.inView;
   liquids(sb, world, scene.effects, t, inView);
   for(const {x,z,angle} of world.wrathMarks||[]){

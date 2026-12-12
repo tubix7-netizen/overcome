@@ -1,3 +1,4 @@
+import {spellAt} from './spellbook.js';
 import {selectedTechnique,techniqueChoices} from './techniques.js';
 
 // Skill mastery is one shared rank per weapon slot. Swapping skills inside a
@@ -7,6 +8,7 @@ const weapons=['sword','greatsword','bow','scales','wand'];
 const pathFor=(weapon,slot)=>`mastery:${weapon}:${slot}`;
 const legacyPathFor=(weapon,slot,id)=>`${pathFor(weapon,slot)}:${id}`;
 const shared=new Set(weapons.flatMap(weapon=>[0,1].map(slot=>pathFor(weapon,slot))));
+shared.add('mastery:scales:2');
 const legacyPattern=/^mastery:(sword|greatsword|bow|scales|wand):([01]):[a-z-]+$/;
 const legacyShared=path=>{
   const match=legacyPattern.exec(path);
@@ -44,7 +46,7 @@ export function techniqueRank(run,slot){
 
 export function techniqueTraining(run,slot,id=selectedTechnique(run,slot)?.id||'origin'){
   const weapon=run.weapon||'sword',path=pathFor(weapon,slot);
-  const technique=techniqueChoices(weapon,slot).find(entry=>entry.id===id);
+  const technique=spellAt(run,slot)||techniqueChoices(weapon,slot).find(entry=>entry.id===id);
   if(!technique)return null;
   return {path,rank:rankAt(run.artTraining,path),ranks:technique.ranks};
 }

@@ -28,8 +28,9 @@
 .village-service-seal>.reward-icon{
   width:clamp(41px,14cqh,86px);height:clamp(41px,14cqh,86px);padding:clamp(8px,2.6cqh,18px);border-radius:50%;
   color:var(--service-tone);border:1px solid color-mix(in srgb,var(--service-tone) 55%,#33313a);
-  background:radial-gradient(var(--service-shade),#27262c 78%);box-shadow:0 0 19px color-mix(in srgb,var(--service-tone) 12%,transparent),inset 0 0 0 2px #17191c70;
+  background-color:#27262c;box-shadow:0 0 19px color-mix(in srgb,var(--service-tone) 12%,transparent),inset 0 0 0 2px #17191c70;
 }
+.village-service-seal>.blessing-seal{width:clamp(52px,22cqh,104px);height:auto}
 .village-service-seal .bazaar-illustration{display:block;width:100%;height:auto;max-width:260px;border-radius:5px}
 .village-service-health{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px;align-items:center;color:#f5cfad;font-size:clamp(11px,3cqh,15px);font-weight:700}
 .village-service-health .reward-icon{width:16px;height:16px;color:#f2a282}
@@ -53,6 +54,11 @@
 }
 .village-service-option:enabled:is(:hover,:focus-visible){border-color:var(--service-tone);background:linear-gradient(125deg,color-mix(in srgb,var(--service-tone) 24%,#3b3734),#2e3037)}
 .village-service-option:disabled{opacity:.61}
+.village-service-option[data-option=evolve]:enabled{
+  --service-tone:#ffdb8a;border-color:#efc572;
+  background:linear-gradient(115deg,#6e4526,#3e2a33 69%,#604424);
+  box-shadow:inset 0 0 1.25rem #ffc45825,0 0 .8rem #ffc45827
+}
 .village-option-icon{display:grid;place-items:center;width:clamp(28px,8.7cqh,43px);aspect-ratio:1;color:var(--service-tone);background:#1d222b;border:1px solid #d2b58e56;border-radius:5px}
 .village-option-icon .reward-icon{width:72%;height:72%}
 .village-option-copy{display:grid;min-width:0;gap:1px}

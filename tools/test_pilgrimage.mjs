@@ -5,7 +5,7 @@ import {createFight} from '../fight.js';
 import {fieldWaves} from '../field-enemies.js';
 import {makeWorld} from '../world.js';
 import {restoreProphecy,writeProphecy} from '../prophecy.js';
-import {grantBossGrace,grantShards,graceOptions,chooseGrace,prepareGraceLot,rerollGrace,consumePotion,growthHero,swordTrainingRefund} from '../growth.js';
+import {buyUpgrade,grantBossGrace,grantShards,graceOptions,chooseGrace,prepareGraceLot,promotionTalents,rerollGrace,consumePotion,growthHero} from '../growth.js';
 import {artReference,weaponDeck,weaponAspects,chooseAspect,artUnlocked} from '../arts.js';
 import {availableTechniqueChoices,discoverableTechniques,equipTechnique,openingTechniques,selectedTechnique,techniqueChoices,
   techniqueOwned} from '../techniques.js';
@@ -150,8 +150,9 @@ for(const technique of openingTechniques()){
 
 const acquired=newGame();
 acquired.run.rerolls=0;
-Object.assign(acquired.run,{phase:'class',gracePending:9,firstRoomGracePending:true,artUnlocks:{first:true,second:true}});
+Object.assign(acquired.run,{phase:'class',clearedChurches:['sardis','smyrna','ephesus'],firstRoomGracePending:true,artUnlocks:{first:true,second:true}});
 assert(chooseClass(acquired,'bow'));
+acquired.run.gracePending=9;
 assert(!acquired.run.firstRoomGracePending);
 assert.equal(techniqueChoices('bow',0).length,3);
 assert.equal(techniqueChoices('bow',1).length,3);
@@ -318,7 +319,17 @@ assert(artUnlocked(legacyAtSeal.run,0)&&!artUnlocked(legacyAtSeal.run,1));
   verify(resumed);
 }
 
-// Rank purchases and other grace effects rewind once on promotion. Supplies stay.
+// Older saves paused after the second church keep their sword build until the third.
+{
+  const old=newGame();
+  Object.assign(old.run,{phase:'class',clearedChurches:['ephesus','smyrna'],artTraining:{focus:1},graces:['art-focus']});
+  const migrated=normalizeState(old);
+  assert.equal(migrated.run.phase,'hub');
+  assert(!chooseClass(migrated,'bow'));
+  assert.deepEqual(migrated.run.artTraining,{focus:1});
+}
+
+// Promotion converts every card once without issuing any replacement drafts.
 let horseChoice=newGame();
 horseChoice.run.artUnlocks={first:true,second:true};
 for(const [slot,rank] of [[0,1],[1,1],[0,2]]){
@@ -335,7 +346,7 @@ for(const [slot,rank] of [[0,1],[1,1],[0,2]]){
 assert.deepEqual([0,1].map(slot=>techniqueTraining(horseChoice.run,slot).rank),[2,1]);
 assert.deepEqual(artReference(horseChoice.run).skills.map(skill=>skill.training.rank),[2,1]);
 horseChoice.run.phase='class';
-horseChoice.run.clearedChurches=['ephesus','smyrna'];
+horseChoice.run.clearedChurches=['ephesus','smyrna','sardis'];
 horseChoice.run.graces.push('vigor','strength','love');
 horseChoice.run.maxHp+=8;
 horseChoice.run.fruitPower={love:1};
@@ -343,30 +354,33 @@ horseChoice.run.artTraining.focus=1;
 const originalHealth=horseChoice.run.maxHp-8,originalGold=horseChoice.run.gold;
 const originalPotions=horseChoice.run.potions;
 grantBossGrace(horseChoice.run);
-assert.equal(swordTrainingRefund(horseChoice.run),6);
+horseChoice.talents=2;
+assert.equal(promotionTalents(horseChoice.run),7);
 assert(!chooseClass(horseChoice,'sword'));
+assert.equal(horseChoice.talents,2);
 assert(chooseClass(horseChoice,'wand'));
 assert(!chooseClass(horseChoice,'bow'));
-assert.deepEqual(horseChoice.run.artTraining,{focus:1});
+assert.equal(horseChoice.talents,9);
+assert.deepEqual(horseChoice.run.artTraining,{});
 assert.deepEqual(horseChoice.run.graces,[]);
 assert.equal(horseChoice.run.fruitPower,undefined);
 assert.equal(horseChoice.run.maxHp,originalHealth);
 assert.equal(horseChoice.run.gold,originalGold);
 assert.equal(horseChoice.run.potions,originalPotions);
 assert(artUnlocked(horseChoice.run,0)&&artUnlocked(horseChoice.run,1));
-assert.equal(horseChoice.run.gracePending,7);
-assert.equal(horseChoice.run.trainingRefundPending,6);
-for(let remaining=6;remaining>0;remaining--){
-  const options=graceOptions(horseChoice);
-  assert.equal(new Set(options.map(choice=>choice.id)).size,3);
-  assert(options.every(choice=>!choice.art?.major));
-  assert(chooseGrace(horseChoice,options[0].id));
-  saveSlot(3,horseChoice);
-  horseChoice=loadSlot(3);
-  assert.equal(horseChoice.run.trainingRefundPending,remaining-1);
-  assert.equal(horseChoice.run.bossGracePending,1);
-  assert.equal(horseChoice.run.gracePending,remaining);
-}
+assert.equal(horseChoice.run.gracePending,0);
+assert.equal(horseChoice.run.trainingRefundPending,0);
+saveSlot(3,horseChoice);
+horseChoice=loadSlot(3);
+assert.equal(horseChoice.talents,9);
+assert.equal(horseChoice.run.bossGracePending,0);
+assert.equal(horseChoice.run.gracePending,0);
+assert(buyUpgrade(horseChoice,'hp'));
+assert.equal(horseChoice.talents,5);
+grantBossGrace(horseChoice.run);
+const firstClassCard=graceOptions(horseChoice).find(choice=>choice.art?.major);
+assert(firstClassCard&&chooseGrace(horseChoice,firstClassCard.id));
+assert.equal(horseChoice.run.gracePending,0);
 
 let levels=[];
 const specialCounts=[0,0,0,0],specialKinds=new Map();
@@ -519,18 +533,19 @@ const itinerary=newGame();
 for(const [index,area] of ['thyatira','laodicea','smyrna','pergamum'].entries()){
   assert(startChurch(itinerary,area));
   itinerary.run.phase='reward';
-  assert(claimPromise(itinerary,rewardOptions(itinerary)[0].id));
-  if(itinerary.run.phase==='class')assert(chooseClass(itinerary,'wand'));
+  assert(claimPromise(itinerary,rewardOptions(itinerary)[0]?.id??null));
+  assert.equal(itinerary.run.phase,index===2?'class':'hub');
   const resumed=normalizeState(JSON.parse(JSON.stringify(itinerary)));
   assert.equal(!!resumed.run.thirdBellPending,index===2);
   delete itinerary.run.thirdBellPending;
+  assert.equal(chooseClass(itinerary,'wand'),index===2);
 }
 
 for(const difficulty of ['normal','hard','truth']){
   const state=newGame();state.difficulty=difficulty;
   const churches=availableAreas(state);
   const clear=id=>{
-    assert(startChurch(state,id));state.run.phase='reward';
+    assert(startChurch(state,id,()=>.01));state.run.phase='reward';
     assert(claimPromise(state,rewardOptions(state)[0].id));
     if(state.run.phase==='class')assert(chooseClass(state,'wand'));
   };
@@ -538,7 +553,7 @@ for(const difficulty of ['normal','hard','truth']){
   assert(!startChurch(state,'inner'));
   clear(churches[6]);
   assert.equal(churchBlessings(state).length,7);
-  assert(churchBlessings(state).every(gift=>gift.rar==='epic'));
+  assert(churchBlessings(state).every(gift=>gift.rar==='legend'));
   const remaining=availableAreas(state).filter(area=>area!=='inner');
   assert.equal(remaining.length,5);
   assert(startChurch(state,'inner'));

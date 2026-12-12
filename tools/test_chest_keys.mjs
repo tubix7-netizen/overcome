@@ -138,7 +138,7 @@ assert.equal(third.dust,3);
 assert(['epic','legend'].includes(third.item.rar)&&third.item.unique);
 assert(chestOffer(state,at(state),'gold'),'The regular chest consumes only its own offer');
 const beforeBlessing=keyWallet(state).shining;
-assert(claimPromise(state,rewardOptions(state)[0].id));
+assert(claimPromise(state,rewardOptions(state)[0]?.id??null));
 assert.equal(keyWallet(state).shining,beforeBlessing,'Blessings no longer grant a shining key');
 
 assert(startChurch(state,'smyrna',()=>.17));

@@ -1047,6 +1047,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   const design=!village&&Object.hasOwn(churchDesigns,church)?churchDesigns[church]:null;
   const bossDesign=kind==='boss'&&design&&bossCourtDesigns[church];
   const court=design?churchCourt(bossDesign||design,kind,shape,decorVariant??Math.floor(random()*4)):null;
+  if(bossDesign)court.name=design.battle.name+' · 성소';
   const [halfX,halfZ]=court?[court.halfX,court.halfZ]:village?[23.7,18.4]:kind==='boss'?[15.5,12.5]:combat?chambers[shape]:kind==='entry'?[7.4,8.6]:[7.6,6.6];
   const spawn={x:0,z:village?6.6:3.85};
   const approach=village?{x:-5.6,z:14.1}:null;
@@ -1176,7 +1177,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       for(const q of planArchetype(plan,{halfX,halfZ,random:planRandom,kind})){
         const [mx,mz]=middle(q),r=reach(q);
         if(Math.hypot(mx-home[0],mz-home[1])<2.1+r)continue;
-        if(portals.some(({gate,inner})=>Math.hypot(mx-gate[0],mz-gate[1])<2.7+r||Math.hypot(mx-inner[0],mz-inner[1])<1.2+r))continue;
+        if(portals.some(({gate,inner})=>Math.hypot(mx-gate[0],mz-gate[1])<3.3+r||Math.hypot(mx-inner[0],mz-inner[1])<1.2+r))continue;
         if(!footprintFree(q))continue;
         const pushed=block(q);
         const check=pushed?survey():{linked:true,stranded:before};
@@ -1188,12 +1189,14 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     }
     // A plan the district swallows almost whole yields to another one.
     let accepted=attempt(index);
-    for(const tried=[0,index];accepted.length<3&&tried.length<4;){
+    for(const tried=[0,index];accepted.length<3&&(tried.length<4||!accepted.length);){
       const next=chooseArchetype(planRandom,tried,kind);
+      if(next===0)break;
       tried.push(next);
       const alternative=attempt(next);
       if(alternative.length>accepted.length){accepted=alternative;index=next;}
     }
+    if(!accepted.length)index=0;
     // Commit: the helpers draw and record the same footprints again.
     obstacles.length=base;
     const embers=['pergamum','thyatira','babylon','laodicea'].includes(church);
@@ -1973,8 +1976,25 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     return field[start]!==-1;
   }
   const enemySpawns=[];
-  for(const [x,z] of [[-3.45,-4.6],[3.45,-4.6],[-6.6,.5],[6.6,-.5],[0,-5.6],[-3.1,5.3],[3.1,5.3],[-7,-5.2],[7,5.2],[-3.8,.45],[3.8,-.45],[0,5.7],[0,-9.1]]){
-    if(canWalk(x,z,kind==='boss'?.68:.59)&&isReachable(x,z)&&!hazards.some(h=>Math.hypot(h.x-x,h.z-z)<h.r+.50))enemySpawns.push({x,z});
+  function offerSpawn(x,z) {
+    if(!canWalk(x,z,kind==='boss'?.68:.59)||!isReachable(x,z))return;
+    if(hazards.some(h=>Math.hypot(h.x-x,h.z-z)<h.r+.50))return;
+    if(enemySpawns.some(e=>Math.hypot(e.x-x,e.z-z)<1.55))return;
+    enemySpawns.push({x,z});
+  }
+  for(const [x,z] of [[-3.45,-4.6],[3.45,-4.6],[-6.6,.5],[6.6,-.5],[0,-5.6],[-3.1,5.3],[3.1,5.3],[-7,-5.2],[7,5.2],[-3.8,.45],[3.8,-.45],[0,5.7],[0,-9.1]])offerSpawn(x,z);
+  // On the long pier, cross arms and diamond tips, old world-space spawn
+  // markers can land in the void. Add points along the actual floor axes.
+  if(roomPlan){
+    for(const f of [.72,.49,.31])for(const side of [-1,1]){
+      offerSpawn(side*f*halfX,0);
+      offerSpawn(0,side*f*halfZ);
+    }
+    if(enemySpawns.length<6)for(let i=0;i<grid.length&&enemySpawns.length<6;i++){
+      if(!grid[i])continue;
+      const {x,z}=pos(i);
+      if(Math.hypot(x-spawn.x,z-spawn.z)>3)offerSpawn(x,z);
+    }
   }
 
   // These shoulder-high props are placed just off the routes and break only once.

@@ -219,7 +219,7 @@ visitMerchant(s);
 const room=s.run.map.rooms.find(q=>q.kind==='normal');room.doorReward='gear';
 const deferred=earnLoot(s,room,{deferItem:true,random:randomSeed(6)}).item;
 assert.equal(deferred.family,preferredFamily(s.run.weapon));
-assert.equal(deferred.rar,'common');
+assert.equal(deferred.rar,'rare');
 s.run.items=['mannaJar','echo'];room.relicDrop='pitcher';
 s.run.gold=300;
 assert(buyOffer(s,'potion'));

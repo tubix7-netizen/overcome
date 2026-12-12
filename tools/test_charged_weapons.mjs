@@ -317,15 +317,21 @@ for(const level of [0]){
   }
 }
 
-// The bow's charged strike is a kick: front kick, roundhouse, flying kick.
+// The charged wave pushes the mob away without carrying the archer forward.
 for(const level of [1,2,3]){
-  const {fight,foes,hero}=setup('bow',level===3?[[29,30],[28,31],[0,4.4]]:[[0,1.7],[0,-1.7],[0,4.4]]);
+  const {fight,foes,hero}=setup('bow',[[0,1.7],[0,-1.7],[0,4.4]]);
   release(fight,level);tick(fight,30);
   const struck=foes.map(foe=>foe.hp<hp);
-  if(level===1)assert.deepEqual(struck,[true,false,false],'the front kick hits only ahead');
-  if(level===2)assert.deepEqual(struck.slice(0,2),[true,true],'the roundhouse hits all around');
-  if(level===3){assert(struck[2]&&hero.z>2,'the flying kick closes the distance');assert(foes[2].kitStunUntil>0)}
-  assert(!fight.fx.some(fx=>fx.shot),'a kick fires no arrows');
+  assert.deepEqual(struck,[true,level>=2,false]);
+  assert.deepEqual([hero.x,hero.z],[0,0],'the bow never auto-approaches');
+  if(level===3){assert(foes[0].kitStunUntil>0);assert.equal(foes[0].feathers,2)}
+  assert(!fight.fx.some(fx=>fx.shot),'the wave fires no distant arrows');
+}
+for(const points of [[],[[0,4.4]]]){
+  const {fight,foes,hero}=setup('bow',points);
+  release(fight,3);tick(fight,24);
+  assert.deepEqual([hero.x,hero.z],[0,0]);
+  assert(foes.every(e=>e.hp===hp));
 }
 
 // The scales' charged release is a falling weight that draws enemies in.
@@ -348,7 +354,7 @@ for(const weapon of ['sword','greatsword']){
 const chargeScripture={scriptureChargeDamage:.12},bossScripture={scriptureBossDamage:.15};
 const matchesScale=(actual,base,factor)=>assert(Math.abs(actual-base*factor)<=1.1,`${actual} differs from ${base} × ${factor}`);
 function weaponHit(weapon,level,power={},kind='normal',mounted=false){
-  const reach=weapon==='wand'&&level<2?1.40:['sword','greatsword'].includes(weapon)?1.85:4.3;
+  const reach=weapon==='wand'&&level<2?1.40:['sword','greatsword'].includes(weapon)||weapon==='bow'&&level&&!mounted?1.85:4.3;
   const hero={attackBonus:125,mountUnlocked:mounted,mountCharge:100,...power};
   const {fight,hits,foes}=setup(weapon,[[0,reach]],{kind,hero});
   if(mounted)assert(fight.activateMount());
@@ -401,4 +407,4 @@ const ordinaryEcho=relicEcho({}),scriptureEcho=relicEcho(bossScripture);
 assert.deepEqual(scriptureEcho.neighbor,ordinaryEcho.neighbor,'boss damage never propagates to a regular foe by echo');
 for(let i=0;i<2;i++)matchesScale(scriptureEcho.first[i],ordinaryEcho.first[i],1.15);
 
-console.log('Weapon charge shapes, bow kicks, the parted sea, the scales weight, mounts and reactions passed.');
+console.log('Weapon charge shapes, bow waves, the parted sea, the scales weight, mounts and reactions passed.');

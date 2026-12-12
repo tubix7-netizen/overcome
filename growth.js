@@ -241,16 +241,27 @@ export function migrateSkillRework(run,old=run){
   grantCardRefund(run,refund);
 }
 
-// Promotion returns every card picked as a sword pilgrim so the new calling
-// can be built from scratch. Permanent effects are undone; supplies already
-// handed out (potions, gold, healing) stay with the pilgrim.
-export function swordTrainingRefund(run){
-  return run.weapon==='sword'&&Array.isArray(run.graces)?run.graces.length:0;
+// Legacy mages retain their two mastery tracks. The retired alternatives
+// become free draft picks once, separate from the three new spell choices.
+export function retireMageTechniques(run){
+  if(run.weapon!=='scales'||run.spells)return;
+  const retained=run.graces.filter(id=>!/^technique-[01]-/.test(id));
+  grantCardRefund(run,run.graces.length-retained.length);
+  run.graces=retained;
+  delete run.techniques;
+  delete run.learnedTechniques;
+  run.artUnlocks={...run.artUnlocks,first:true,second:true};
 }
-export function refundSwordTraining(run){
-  const count=swordTrainingRefund(run);
-  if(!count)return;
-  const health=run.graces.reduce((total,id)=>total+(gifts.get(id)?.health||0),0);
+
+// Both boss and legacy refund drafts are already included in gracePending.
+export function promotionTalents(run){
+  if(run.weapon!=='sword')return 0;
+  return (run.graces?.length||0)+nonnegative(run.gracePending)+Number(run.firstRoomGracePending===true);
+}
+
+export function resetSwordTraining(run){
+  if(run.weapon!=='sword')return;
+  const health=(run.graces||[]).reduce((total,id)=>total+(gifts.get(id)?.health||0),0);
   if(health){
     run.maxHp=Math.max(1,run.maxHp-health);
     run.hp=Math.min(run.maxHp,run.hp);
@@ -261,17 +272,13 @@ export function refundSwordTraining(run){
   delete run.techniques;
   delete run.swordAttackOrigin;
   delete run.swordUtilityOrigin;
-  const retainedTraining={...run.artTraining};
-  for(const id of run.graces){
-    const path=artCardPath(id);
-    if(!path)continue;
-    const key=migratedTechniqueTrainingPath(path,run.weapon)||path;
-    if(trainingRank({artTraining:retainedTraining},key)>1)retainedTraining[key]--;
-    else delete retainedTraining[key];
-  }
-  run.artTraining=retainedTraining;
+  delete run.graceLotIssued;
+  delete run.firstRoomGracePending;
+  delete run.firstAttackArtUsed;
+  run.artTraining={};
   run.graces=[];
-  grantCardRefund(run,count);
+  run.trainingRefundPending=0;
+  run.gracePending=run.bossGracePending=0;
 }
 function chooser(seed){
   let n=302889;
@@ -440,7 +447,7 @@ export function growthHero(state){
   const run=state.run;
   return {
     artTraining:run.artTraining||{},
-    artUnlocks:run.artUnlocks,
+    artUnlocks:run.artUnlocks,spells:run.spells,
     techniqueFormLoadout:run.techniqueFormLoadout,
     techniques:run.techniques,learnedTechniques:run.learnedTechniques,
     swordAttackOrigin:run.swordAttackOrigin,swordUtilityOrigin:run.swordUtilityOrigin,

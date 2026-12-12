@@ -64,6 +64,18 @@ export function relicIcon(id){
   return paintedRelic(id)||paintedRelic(relicMotif(id))||paintedRelic('light');
 }
 export function setSkillArt(image,weapon,slot,actor={},technique=selectedTechnique(actor,slot)){
+  if(!actor.mounted&&weapon==='scales'&&technique?.element){
+    if(image.dataset.spell!==technique.id){
+      image.dataset.spell=technique.id;
+      image.style.setProperty('--spell-color',technique.color);
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      const path=document.createElementNS(svg.namespaceURI,'path');
+      svg.setAttribute('viewBox','0 0 24 24');
+      path.setAttribute('d',technique.icon);svg.append(path);image.replaceChildren(svg);
+    }
+    return;
+  }
+  if(image.dataset.spell){delete image.dataset.spell;image.replaceChildren()}
   const type=Object.hasOwn(arts,weapon)?weapon:'sword';
   const frame=actor.mounted?null:techniqueFrames.get(technique?.art||technique?.id);
   let variant=frame?'technique':'';
@@ -133,6 +145,7 @@ export function gearIcon(slot,weapon,item){
 }
 export function abilityIcon(choice,weapon){
   const card=choice.art||choice, path=card.path;
+  if(card.spell)return {image:skillArt(weapon,card.techniqueSlot,{weapon},card.spell),tone:card.spell.element};
   if(card.mastery||card.transformation||card.formRefinement)return {image:skillArt(weapon,card.techniqueSlot,{weapon,evolved:card.evolved},{id:card.artTechnique}),tone:weaponTone[weapon]||'light'};
   if(card.technique)return {image:skillArt(weapon,card.techniqueSlot,{weapon},card.technique),tone:weaponTone[weapon]||'light'};
   const motif=card.behaviorIcon||choice.behaviorIcon;

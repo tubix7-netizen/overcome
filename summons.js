@@ -53,6 +53,25 @@ export function summonCapacity(run){
   return Math.min(SUMMON_CAPACITY_MAX,SUMMON_CAPACITY_BASE+bonus);
 }
 export const summonLoad=creatures=>creatures.reduce((sum,a)=>sum+(a?.summonId?summonCost(a.summonId):0),0);
+// Reserve the chosen kind. Of the other creatures, recall just enough
+// capacity, then prefer wounded creatures and finally the oldest ties.
+// Only 20 capacity points can be in use, so cover every attainable cost.
+export function summonExchange(creatures,id,capacity){
+  const need=summonLoad(creatures)+summonCost(id)-capacity;
+  if(need<=0)return [];
+  const plans=[{health:0,members:[]}];
+  for(const a of creatures){
+    if(!a.summonId||a.summonId===id)continue;
+    const cost=summonCost(a.summonId);
+    for(let i=plans.length-1;i>=0;i--){
+      if(!plans[i])continue;
+      const health=plans[i].health+cost*a.hp/a.maxHp;
+      if(!plans[i+cost]||plans[i+cost].health>health)
+        plans[i+cost]={health,members:[...plans[i].members,a]};
+    }
+  }
+  return plans.slice(need).find(Boolean)?.members||[];
+}
 // How many of one kind would fit in an empty host.
 export function summonCap(run,id){
   return Math.max(1,Math.floor(summonCapacity(run)/summonCost(id)));

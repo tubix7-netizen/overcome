@@ -33,7 +33,11 @@ const PAL = {
   frost:['#16304a','#3f86b5','#9fe6ff','#dcf7ff','#ffffff'],
   wind:['#173632','#4fa894','#bdf5e6','#ebfff8','#ffffff']
 };
-const named = {'#ffdc8f':PAL.gold,'#fff3d2':PAL.white,'#ff9e60':PAL.fire,'#9ce8e5':PAL.teal,
+const named = {
+  '#ff9154':PAL.fire,'#56c6ff':['#092345','#165b9e','#56c6ff','#9fe5ff','#f0fbff'],'#ceadff':PAL.storm,
+  '#70efcc':PAL.wind,'#e7af7e':['#412318','#925734','#e7af7e','#ffd7b4','#fffaf4'],'#b4ee66':PAL.plague,
+  '#ffe691':PAL.gold,'#a4edff':PAL.frost,'#f3abd7':['#4e1c46','#a74c87','#f3abd7','#ffddf4','#fff6ff'],
+  '#ffdc8f':PAL.gold,'#fff3d2':PAL.white,'#ff9e60':PAL.fire,'#9ce8e5':PAL.teal,
   '#d9c2ff':PAL.storm,'#bc9cff':PAL.violet,'#a5f4c8':PAL.spirit,'#9fe07a':PAL.plague,'#ff6a4a':PAL.roar,
   '#ffe9a8':PAL.lantern,'#ffe08a':PAL.gold,'#9fe6ff':PAL.frost,'#bdf5e6':PAL.wind};
 // Unknown tints fall into the nearest family so every color still glows richly.
@@ -668,6 +672,22 @@ function drawOrbit(sb, f, t) {
     sb.billboard(...tip, .32, 'spark4', lit(pal[4], 1*fade), t*3);
   }
 }
+// Banked cuts sit behind the shoulders. The hilts stay close to the body
+// so the bright tips remain readable over ground telegraphs.
+function drawEdgeStock(sb, f, t) {
+  const {x,z,count,angle}=f;
+  const strength=count===3?1.08+.14*Math.cos(t*7):.72;
+  for(let i=0;i<count;i++){
+    const a=angle+Math.PI+(i-(count-1)*.5)*.94;
+    const dx=Math.sin(a),dz=Math.cos(a),px=x+dx*.87,pz=z+dz*.87;
+    const y=1.43+.065*Math.sin(t*4+i);
+    sb.axial(px,y,pz,dx,.96,dz,1.06,.34,'ray',lit('#ff7334',strength),lit('#f64b29',.22));
+    sb.axial(px,y,pz,dx,.96,dz,.91,.085,'ray',lit('#fff6c3',strength*1.3));
+    sb.axial(px-dx*.21,y-.2,pz-dz*.21,dz,0,-dx,.32,.07,'streak',lit('#ffdc8f',strength));
+    sb.billboard(px,y,pz,.84,'glow',lit('#ff9e60',.38*strength));
+    sb.billboard(px+dx*.28,y+.27,pz+dz*.28,.23,'spark4',lit('#fff7ce',strength),t*2+i);
+  }
+}
 // 보호의 영: small winged lights circling the pilgrim; a spent one dims.
 function drawWard(sb, f, t) {
   const pal = palette(f), {x, z} = f, r = f.radius;
@@ -784,6 +804,19 @@ function drawTrap(sb, f, t) {
   }
   sb.billboard(x, .3, z, .5, 'spark4', lit(pal[4], .7*pulse), t);
 }
+function drawPinions(sb, f, t) {
+  const fade = f.fade ?? 1, pulse = .85+.15*Math.sin(t*10);
+  const hue = f.count === 2 ? '#fff3d2' : '#8bffef';
+  sb.decal(f.x, .13, f.z, 1.42, 'ring', lit(hue, .45*fade*pulse), t);
+  for(let i=0;i<3;i++){
+    const a=t*1.25+i*TAU/3;
+    const x=f.x+Math.sin(a)*.63, z=f.z+Math.cos(a)*.63;
+    sb.billboard(x,.38,z,.2,'ring',lit(hue,.6*fade));
+    if(i>=f.count)continue;
+    sb.billboard(x,.38,z,.55,'glow',lit(hue,.8*fade*pulse));
+    sb.billboard(x,.38,z,.43,'feather',lit(hue,1.5*fade),a);
+  }
+}
 function drawMark(sb, f, t) {
   const pal = palette(f), y = f.height || 2.4, pulse = .8 + .2*Math.sin(t*9);
   sb.billboard(f.x, y, f.z, .9*pulse, 'cross', lit(pal[3], 1.1), t*.8);
@@ -865,6 +898,34 @@ function drawBrand(sb, f, t) {
 function drawBurst(sb, f, t) {
   const pal = palette(f), p = clamp(f.progress), {x, z} = f, r = f.radius || 1;
   switch (f.kit) {
+    case 'trine': {
+      // Open contours leave the boss and its wind-up visible through all three hits.
+      const fade=clamp(Math.min(p*8,(1-p)*3)), radius=r*(.65+.35*ease(Math.min(1,p*3)));
+      const points=f.colors.map((_,i)=>{
+        const a=i*TAU/3+p*2.2;
+        return [x+radius*Math.sin(a),.22,z+radius*Math.cos(a)];
+      });
+      points.forEach(([px,y,pz],i)=>{
+        const tint=f.colors[i];
+        sb.ribbon([points[i],points[(i+1)%3]],.14,lit(tint,.82*fade),'trail','flat');
+        sb.decal(px,y,pz,1.15,'rune',lit(tint,.78*fade),-p*3);
+        sb.billboard(px,.5,pz,.72,'spark6',lit(tint,.85*fade),p*5);
+        sb.axial(px,1,pz,0,1,0,1.9,.16,'streak',lit(tint,.58*fade));
+      });
+      sb.decal(x,.16,z,radius*2.1,'ring',lit(f.colors[2],.56*fade),p);
+      break;
+    }
+    case 'emberFall': {
+      const v=clamp(1-p/.7), fade=clamp((1-p)*4);
+      sb.decal(x,.14,z,r*2,'seal',lit(pal[2],.4*fade),p);
+      sb.billboard(x-v*1.5,.45+6*v,z+v,1.15,'orb',lit(pal[2],.9*fade));
+      sb.axial(x-v*1.5-.23,1.3+6*v,z+v+.15,-1.5,6,1,2.5,.52,'comet',lit(pal[3],.8*fade),lit(pal[1],.1));
+      break;
+    }
+    case 'ripple': {
+      sb.decal(x,.165,z,r*2*ease(p),'ring',lit(pal[2],.68*(1-p)),p*2);
+      break;
+    }
     case 'thrust': {
       const tx = f.toX, tz = f.toZ, fade = (1-p)**1.4;
       sb.ribbon([[x, 1, z], [tx, 1, tz]], .9*(1-p*.5), [lit(pal[1], 0), lit(pal[3], 1.2*fade)], 'trail');
@@ -961,6 +1022,7 @@ export function drawSkillFx(sb, f, t) {
   if (f.type === 'kit') { drawBurst(sb, f, t); return; }
   switch (f.kit) {
     case 'orbit': drawOrbit(sb, f, t); break;
+    case 'edgeStock': drawEdgeStock(sb, f, t); break;
     case 'ward': drawWard(sb, f, t); break;
     case 'decoy': drawDecoy(sb, f, t); break;
     case 'mirror': drawMirror(sb, f, t); break;
@@ -975,6 +1037,7 @@ export function drawSkillFx(sb, f, t) {
     case 'zone': drawZone(sb, f, t); break;
     case 'trap': drawTrap(sb, f, t); break;
     case 'mark': drawMark(sb, f, t); break;
+    case 'pinions': drawPinions(sb, f, t); break;
     case 'orb': drawOrb(sb, f, t); break;
     case 'thunderMark': drawThunderMark(sb, f, t); break;
     case 'plague': drawPlague(sb, f, t); break;

@@ -80,7 +80,9 @@ export function fieldWaves(room,area,kind,rank,difficulty,wrath=false,cycle=0){
     const opening=room.openingDrill===true&&difficulty==='normal'&&rank===0;
     if(opening)plans[0]=['opening_archer','shade','shade'];
     if(roll(100)<5)plans[Math.max(roll(span),opening?1:0)].push('publican');
-    if(roll(100)<7)plans[span-1].champion=true;
+    // A marked door promises the captain's gear. Defeat the last wave's
+    // champion to earn it, even when extra waves are added on repeat journeys.
+    if(room.doorReward==='gear'||roll(100)<7)plans.at(-1).champion=true;
   }
   return plans;
 }

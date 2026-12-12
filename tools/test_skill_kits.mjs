@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {castSkill,run} from './skill-harness.js';
 import {techniqueChoices,openingTechniques} from '../techniques.js';
-import {refundSwordTraining} from '../growth.js';
+import {promotionTalents,resetSwordTraining} from '../growth.js';
 import {mountCooldown,mountDuration} from '../combat-builds.js';
 
 test('every weapon carries three attack and three utility skills with four mastery steps', ()=>{
@@ -40,14 +40,19 @@ test('flash thrust carries the pilgrim forward', ()=>{
   assert.ok(hero.z>3,`moved to ${hero.z}`);
 });
 
-test('promotion refunds every card and undoes lasting effects', ()=>{
+test('promotion counts learned and pending cards once, excluding paid training', ()=>{
   const run={weapon:'sword',maxHp:118,hp:118,graces:['vigor','strength','love','art-focus','technique-0-flash-thrust','opening-origin'],
-    artTraining:{focus:1,'mastery:sword:0':2},fruitPower:{love:1},learnedTechniques:['flash-thrust'],gracePending:0};
-  refundSwordTraining(run);
-  assert.equal(run.gracePending,6);
-  assert.equal(run.trainingRefundPending,6);
+    artTraining:{focus:1,'mastery:sword:0':2},fruitPower:{love:1},learnedTechniques:['flash-thrust'],
+    gracePending:5,bossGracePending:2,trainingRefundPending:1,graceLotIssued:true};
+  assert.equal(promotionTalents(run),11);
+  resetSwordTraining(run);
+  assert.equal(promotionTalents(run),0);
+  assert.equal(run.graceLotIssued,undefined);
+  assert.equal(run.bossGracePending,0);
+  assert.equal(run.gracePending,0);
+  assert.equal(run.trainingRefundPending,0);
   assert.deepEqual(run.graces,[]);
-  assert.deepEqual(run.artTraining,{'mastery:sword:0':2},'independent training is retained');
+  assert.deepEqual(run.artTraining,{});
   assert.equal(run.maxHp,110);
   assert.equal(run.fruitPower,undefined);
 });

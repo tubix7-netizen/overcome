@@ -1,5 +1,5 @@
 import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION, PROMISES, weaponLabels, churchBlessings } from './campaign.js';
-import { applyStartingGrowth, grantRoomGrowth, migrateSkillRework, refundSwordTraining, rollOmen, skillReworkVersion } from './growth.js';
+import { applyStartingGrowth, grantRoomGrowth, migrateSkillRework, promotionTalents, resetSwordTraining, rollOmen, skillReworkVersion } from './growth.js';
 import { grantPotion, roomPotion } from './potions.js';
 import {ensureGear,grantEventGear,refreshEngravings,restoreEngravings} from './equipment.js';
 import {awardAntipasVictory} from './antipas-record.js';
@@ -352,13 +352,19 @@ function makeMap(rank,seed,church) {
 
 export {churchBlessings};
 
+const promotionChurches=3;
+const readyForClass=run=>run.weapon==='sword'&&run.clearedChurches.length>=promotionChurches;
+export const awaitingPromotion=run=>run.phase==='reward'&&run.weapon==='sword'&&
+  run.clearedChurches.length===promotionChurches-1&&CHURCH_IDS.includes(run.church)&&!run.clearedChurches.includes(run.church);
+
 export function availableAreas(state) {
   const run = state.run;
   if (run.phase !== 'hub') return [];
   const churches = CHURCH_IDS.filter(id => !run.clearedChurches.includes(id));
-  if (churches.length) return churches;
+  const revisits = run.clearedChurches.filter(id => remainingBlessings(state,id).length);
+  // Let a promoted pilgrim pursue a missing blessing without advancing the story.
+  if (churches.length) return run.weapon==='sword' ? churches : [...churches,...revisits];
   const next = FINAL_IDS.find(id => !run.clearedFinals.includes(id));
-  const revisits = CHURCH_IDS.filter(id => churchBlessings(state,id).length < PROMISES[id].length);
   return next ? [next,...revisits] : revisits;
 }
 
@@ -512,7 +518,7 @@ export function clearRoom(state, remainingHp, outcome) {
   if (run.phase !== 'combat' || !Number.isFinite(remainingHp) || remainingHp <= 0) return false;
   const room = currentRoom(run);
   if (room.kind==='antipasTrial'&&outcome?.rescuedGroups!==antipasEvacuationGoal) return false;
-  const heal = (state.promises.includes('manna') ? 3 : 0) + scriptureBonuses(state).roomHeal;
+  const heal = (state.promises.includes('manna') ? Math.ceil(run.maxHp*.20) : 0) + scriptureBonuses(state).roomHeal;
   run.hp = Math.min(run.maxHp, Math.ceil(remainingHp) + heal);
   room.cleared = true;
   run.map.checkpoint = room.id;
@@ -550,23 +556,47 @@ export function clearRoom(state, remainingHp, outcome) {
   return true;
 }
 
-export function rewardOptions(state) {
-  if (state.run.phase !== 'reward') return [];
-  const options = PROMISES[state.run.church];
-  const unclaimed = options.filter(option => !state.promises.includes(option.id));
-  return unclaimed.length ? unclaimed : options;
+const misses=(state,id)=>clampInt(state.blessingMisses?.[id],0,3);
+
+// Only the seven churches have collectible blessings. A collected id is
+// permanent within its save slot, even across new pilgrimages.
+export function remainingBlessings(state,id){
+  if(!CHURCH_IDS.includes(id))return [];
+  return PROMISES[id].filter(gift=>!state.promises.includes(gift.id));
 }
 
+export function blessingChance(state,id){
+  if(!remainingBlessings(state,id).length)return 0;
+  return 45+15*misses(state,id);
+}
+
+export function rewardOptions(state) {
+  const {phase,church,map}=state.run;
+  if(phase!=='reward'||!map)return [];
+  if(FINAL_IDS.includes(church))return PROMISES[church];
+  // The same boss always yields the same result, including after a reload.
+  const random=roomRandom(map.seed,'church blessing');
+  if(random()*100>=blessingChance(state,church))return [];
+  const pool=remainingBlessings(state,church);
+  return [pool[Math.floor(random()*pool.length)]];
+}
+
+// A null id seals the sanctuary only when no blessing dropped.
 export function claimPromise(state, id) {
-  if (!rewardOptions(state).some(option => option.id === id)) return false;
-  const run = state.run;
-  if (!state.promises.includes(id)) {
+  const run=state.run;
+  if(run.phase!=='reward'||!run.map||!Object.hasOwn(CAMPAIGN,run.church))return false;
+  const [drop]=rewardOptions(state);
+  if(id!==(drop?.id??null))return false;
+  if(CHURCH_IDS.includes(run.church)){
+    state.blessingMisses??={};
+    state.blessingMisses[run.church]=drop||!blessingChance(state,run.church)?0:Math.min(3,misses(state,run.church)+1);
+  }
+  if (drop&&!state.promises.includes(id)) {
     state.promises.push(id);
     const hp = hpGifts[id] || 0;
     run.hp += hp;
     run.maxHp += hp;
     run.attackBonus += powerGifts[id] || 0;
-    run.evolved = state.promises.includes(EVOLUTION[run.weapon]);
   }
   state.extracted=[...new Set([...(state.extracted||[]),...(run.extracted||[])])];
   delete run.entryLoadout;
@@ -578,7 +608,7 @@ export function claimPromise(state, id) {
   if(area==='inner'&&state.pilgrim&&!state.pilgrim.written){state.pilgrim.written=true;run.nameRevealPending=true;}
   if(firstClear)run.clearedChurches.push(area);
   if(!isChurch)run.clearedFinals.push(area);
-  if(firstClear && run.clearedChurches.length===3)run.thirdBellPending=true;
+  if(firstClear && run.clearedChurches.length===promotionChurches)run.thirdBellPending=true;
   setScriptureLoadout(state);
   run.church = null;
   run.map = null;
@@ -592,25 +622,38 @@ export function claimPromise(state, id) {
     bankJourney(state,Math.round((run.battleWins+10)*(1+.15*clampInt(state.cycle,0,20))));
     run.cycleAdvance=recordCycleClear(state);
   } else {
-    run.phase = isChurch && run.clearedChurches.length === 2 && run.weapon === 'sword' ? 'class' : 'hub';
+    run.phase = isChurch && readyForClass(run) ? 'class' : 'hub';
   }
   return true;
 }
 
 export function chooseClass(state, weapon) {
   const run = state.run;
-  if (run.phase !== 'class' || !Object.hasOwn(EVOLUTION, weapon)) return false;
+  if (run.phase !== 'class' || !readyForClass(run) || !Object.hasOwn(EVOLUTION, weapon)) return false;
   ensureGear(state);
-  refundSwordTraining(run);
+  state.talents+=promotionTalents(run);
+  resetSwordTraining(run);
   run.weapon = weapon;
   ensureGear(state);
-  run.artUnlocks={...run.artUnlocks,first:true,second:true};
-  delete run.firstRoomGracePending;
-  delete run.techniques;
+  run.artUnlocks={first:true,second:true};
   normalizeTechniques(run);
   normalizeTechniqueForms(run);
-  run.evolved = state.promises.includes(EVOLUTION[weapon]);
+  run.evolved = false;
   run.phase = 'hub';
+  return true;
+}
+
+export function canEvolve({run,promises}){
+  const village=run.phase==='hub'&&!run.map||run.phase==='map'&&run.visitingVillage===true;
+  return village&&run.hp>0&&!run.evolved&&Object.hasOwn(EVOLUTION,run.weapon)&&promises.includes(EVOLUTION[run.weapon]);
+}
+
+export function evolveAtAltar(state){
+  if(!canEvolve(state))return false;
+  const {run}=state;
+  run.evolved=true;
+  // Returning to the village mid-church must survive a later retreat.
+  if(run.entryLoadout?.weapon===run.weapon)run.entryLoadout.evolved=true;
   return true;
 }
 
@@ -721,6 +764,7 @@ export function normalizeState(raw) {
   state.talents=clampInt(state.talents,0,1e8);
   state.upgradeLevel=clampInt(state.upgradeLevel,0,1000);
   state.promises=[...new Set(raw.promises.filter(id=>allGifts.has(id)))];
+  state.blessingMisses=Object.fromEntries(CHURCH_IDS.filter(id=>misses(raw,id)).map(id=>[id,misses(raw,id)]));
   state.scriptureChapters=scriptureChapterIds(raw.scriptureChapters);
   state.scripturePreference=preferredScriptures(state);
   const grantedStarter=grantStarterScripture(state);
@@ -753,18 +797,22 @@ export function normalizeState(raw) {
   normalizeTechniqueTraining(run);
   normalizeTechniques(run);
   normalizeTechniqueForms(run);
-  run.evolved=state.promises.includes(EVOLUTION[run.weapon]);
+  // Keep already transformed heroes, including saves from before the altar.
+  run.evolved=old.evolved===true&&state.promises.includes(EVOLUTION[run.weapon]);
+  run.secondLifeUsed=old.secondLifeUsed===true;
   run.mounted=false;
   run.celestialSaddle=ownsSaddle(old);
   run.maxHp=clampInt(old.maxHp,1,1e6);
   run.hp=clampInt(old.hp,run.phase==='defeat'?0:1,run.maxHp);
   run.attackBonus=clampInt(run.attackBonus,0,1e6);
   run.battleWins=clampInt(run.battleWins,0,1e7);
-  // The two-church preview ended after class selection. Carry that hero into the full campaign.
+  // Older saves may be waiting at the former two-church choice. Keep the
+  // original sword build until the third church, and honour completed choices.
   if (run.phase==='complete' && !run.clearedFinals.includes('spirit')) {
-    run.phase=run.clearedChurches.length>=2 && run.weapon==='sword'?'class':'hub';
+    run.phase='hub';
     run.ending=null;run.endingSeen=false;
   }
+  if(run.phase==='class'||run.phase==='hub')run.phase=readyForClass(run)?'class':'hub';
   if (['map','reward','combat'].includes(run.phase)) {
     if (!Object.hasOwn(CAMPAIGN,run.church) || !validMap(run.map,run.church)) return null;
     const savedLoadout=scriptureSelection(state,Array.isArray(old.scriptureLoadout)?old.scriptureLoadout:raw.scriptureChapters);
@@ -803,6 +851,8 @@ export function normalizeState(raw) {
   run.pilgrimBuild=old.pilgrimBuild;
   applyBuildHealth(run,state.pilgrim?.gender);
   if(run.entryLoadout){
+    run.entryLoadout.evolved=run.evolved&&run.entryLoadout.weapon===run.weapon;
+    run.entryLoadout.secondLifeUsed=run.secondLifeUsed;
     setScriptureLoadout(state,undefined,run.entryLoadout);
     migrateSkillRework(run.entryLoadout);
     normalizeTechniqueTraining(run.entryLoadout);

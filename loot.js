@@ -38,7 +38,9 @@ const trophies={
   serpent:['belt','scout','star'],
   sin:['weapon','wayfarer','spirit']
 };
-const sourceLimit=128,dropLimit=56;
+// Preserve space for equipment even when a full room of loose spoils has
+// already reached the ordinary save limits.
+const sourceLimit=128,dropLimit=56,gearReserve=12;
 const rewardKey=/^\d{1,2}\/\d{1,2}$/;
 const physicalPoint=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&Math.abs(p.x)<=96&&Math.abs(p.z)<=96;
 const roomSeed=(state,room)=>room.layoutSeed??state.run.map?.seed??0;
@@ -56,19 +58,20 @@ function validDrop(drop){
 }
 export function sanitizeFieldLoot(room){
   if(room.scriptureDropRolled!==true)delete room.scriptureDropRolled;
-  if(Array.isArray(room.fieldLootClaims))room.fieldLootClaims=[...new Set(room.fieldLootClaims.filter(validId))].slice(0,sourceLimit);
+  if(Array.isArray(room.fieldLootClaims))room.fieldLootClaims=[...new Set(room.fieldLootClaims.filter(validId))].slice(0,sourceLimit+gearReserve);
   else delete room.fieldLootClaims;
   if(!Array.isArray(room.fieldLoot)){delete room.fieldLoot;return}
   const seen=new Set();
   room.fieldLoot=room.fieldLoot.filter(drop=>{
     if(!validDrop(drop)||seen.has(drop.id))return false;
     seen.add(drop.id);return true;
-  }).slice(0,dropLimit);
+  }).slice(0,dropLimit+gearReserve);
 }
 function queue(room,source,p,drop){
   const claims=Array.isArray(room.fieldLootClaims)?room.fieldLootClaims:(room.fieldLootClaims=[]);
   const pending=Array.isArray(room.fieldLoot)?room.fieldLoot:(room.fieldLoot=[]);
-  if(claims.includes(source)||pending.some(item=>item?.id===source)||claims.length>=sourceLimit||pending.length>=dropLimit)return [];
+  const reserve=drop.type==='fieldGear'?gearReserve:0;
+  if(claims.includes(source)||pending.some(item=>item?.id===source)||claims.length>=sourceLimit+reserve||pending.length>=dropLimit+reserve)return [];
   claims.push(source);
   const field={...drop,id:source,x:p.x,z:p.z};
   pending.push(field);
@@ -172,24 +175,27 @@ export function spawnEnemyLoot(state,room,enemy,point){
     return [...prize,...scatterSpoils(room,source,point,roomRandom(seed,source+' spoils'),3,2)];
   }
 
-  const elite=Boolean(enemy.title)||enemy.midBoss||enemy.boss&&room.kind==='mid';
   const mid=enemy.midBoss||enemy.boss&&room.kind==='mid';
+  const elite=mid||Boolean(enemy.title||enemy.elite);
   const wisp=enemy.role==='wisp'||enemy.visualRole==='wisp';
-  const marked=room.doorReward==='gear'&&!wisp&&!alreadyDropped(room,'door:gear');
-  const source=marked?'door:gear':elite?'elite:captain':'enemy:'+enemy.rewardKey;
+  const marked=elite&&room.doorReward==='gear';
+  const source=elite?'elite:'+enemy.rewardKey:'enemy:'+enemy.rewardKey;
+  // Older checkpoints stored one claim per captain room or marked door.
+  if(elite&&(alreadyDropped(room,'elite:captain')||marked&&alreadyDropped(room,'door:gear')))return [];
   if(alreadyDropped(room,source))return [];
   const random=roomRandom(seed,source),roll=random();
-  // Captains always leave spoils; the gear itself is no longer certain.
-  const extra=elite?scatterSpoils(room,source,point,roomRandom(seed,source+' spoils'),mid?2:1,1):[];
-  // Unclaimed saddles on the map also suppress that rare roll while exploring.
-  if(!marked&&!run.celestialSaddle&&!waitingSaddle(run)&&roll<(elite?.012:.00045))return [...queue(room,source,point,{type:'fieldSaddle'}),...extra];
-  // Equipment is a find, not a given: ordinary foes rarely carry any.
-  if(marked||mid||elite&&roll<.35||!elite&&roll<(wisp?.004:.012)){
-    const quality=gearQuality(mid?'mid':elite?'elite':marked?'marked':'field',random(),run.tribulation);
-    return [...queue(room,source,point,gearReward(state,random,{quality,family:marked?preferredFamily(run.weapon):undefined,uniqueChance:marked?0:.55,
-      greater:greaterRoll(run,seed,source,quality)})),...extra];
+  const saddle=roll<(elite?.012:.00045)&&!run.celestialSaddle&&!waitingSaddle(run);
+  if(!elite&&saddle)return queue(room,source,point,{type:'fieldSaddle'});
+  // Keep the tiny gear roll independent of carrying a saddle and of ordinary
+  // spoils. A captain's saddle and spoils are extras, never replacements.
+  if(elite||roomRandom(seed,source+' equipment')()<(wisp?.0003:.001)){
+    const quality=gearQuality(marked?'marked':mid?'mid':elite?'elite':'field',random(),run.tribulation);
+    const drops=queue(room,source,point,gearReward(state,random,{quality,family:marked?preferredFamily(run.weapon):undefined,uniqueChance:marked?0:.55,
+      greater:greaterRoll(run,seed,source,quality)}));
+    if(saddle)drops.push(...queue(room,source+':saddle',point,{type:'fieldSaddle'}));
+    if(elite)drops.push(...scatterSpoils(room,source,point,roomRandom(seed,source+' spoils'),mid?2:1,1));
+    return drops;
   }
-  if(elite)return extra;
   if(roll<.040&&!wisp)return queue(room,source,point,{type:'fieldGold',amount:1+Math.floor(random()*4)});
   if(roll<.046&&!wisp){
     const reserved=run.map?.rooms.flatMap(r=>r.fieldLoot?.map(drop=>drop.relic).filter(Boolean)||[])||[];
@@ -259,7 +265,7 @@ export function claimGroundLoot(state,room,id){
   if(index<0)return null;
   const run=ensureGear(state),[drop]=room.fieldLoot.splice(index,1);
   const claims=room.fieldLootClaims??=[];
-  if(!claims.includes(drop.id)&&claims.length<sourceLimit)claims.push(drop.id);
+  if(!claims.includes(drop.id)&&claims.length<sourceLimit+gearReserve)claims.push(drop.id);
   if(drop.type==='fieldGear')return {...drop,item:claimFieldGear(state,drop.gear)};
   if(drop.type==='fieldScripture')return {...drop,chapter:claimScriptureChapter(state,drop.scripture)};
   if(drop.type==='fieldSaddle')run.celestialSaddle=true;

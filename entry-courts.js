@@ -58,7 +58,7 @@ export function buildEntryCourt(g,p,court,church,{canWalk,rect}){
     const z=fz*halfZ;
     for(const scale of [1,.84,.69]){
       const x=fx*halfX*hand*scale;
-      if(Math.abs(x)<2.66||!canWalk(x,z,1.18))continue;
+      if(Math.abs(x)<2.66||!court.fits(x,z,2.2,1.72)||!canWalk(x,z,1.18))continue;
       g.push();g.translate(x,0,z);buildLandmark(g,p,type,ink);g.pop();
       rect(x,z,1.86,1.25);
       break;

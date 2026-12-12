@@ -1,6 +1,7 @@
 import {weaponLabels} from './campaign.js';
 import {gearIcon,relicIcon} from './reward-icons.js';
 import {bazaarArt} from './bazaar-art.js';
+import {blessingIcon} from './blessing-art.js';
 
 function element(tag,cls,content){
   const node=document.createElement(tag);
@@ -20,7 +21,8 @@ export function showVillageService(root,{kind,hp,maxHp,stats=[],options=[],recei
   service.dataset.service=kind;
   const sidebar=element('div','village-service-side');
   const seal=element('div','village-service-seal');
-  seal.append(kind==='supplies'?bazaarArt():relicIcon(serviceMotifs[kind]));
+  const ritual=options.find(o=>o.id==='evolve');
+  seal.append(ritual?blessingIcon(ritual.blessing):kind==='supplies'?bazaarArt():relicIcon(serviceMotifs[kind]));
   sidebar.append(seal);
   if(kind==='rest'&&Number.isFinite(hp)&&Number.isFinite(maxHp)&&maxHp>0){
     const life=Math.max(0,Math.min(maxHp,hp));

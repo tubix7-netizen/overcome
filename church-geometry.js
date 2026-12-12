@@ -42,38 +42,24 @@ function bankAt(banks,z){
   return banks.at(-1).slice(1);
 }
 
-function courtBanks(design,kind,shape,variant,halfX,halfZ){
-  const role=roomPlans[kind]?.banks, authored=design.sections;
-  const combat=kind==='normal'||kind==='elite'||kind==='mid';
-  const layout=chamberBanks[shape];
+function courtBanks(design,profile,kind,shape,variant,halfX,halfZ){
+  const role=roomPlans[kind]?.banks,layout=chamberBanks[shape];
   const fixed=kind==='boss'||kind==='antipasTrial';
-  const base=role??(fixed?authored:layout);
-  const flip=Boolean(variant&1);
-  const band=portalShoulder/halfZ,cap=portalShoulder/halfX,districtMix=role ? .17 : .32;
+  const base=profile?.sections??role??(fixed?design.sections:layout);
+  const flip=Boolean(variant&1)&&!fixed;
+  const band=portalShoulder/halfZ,cap=portalShoulder/halfX;
   const stations=[];
   for(const [z,west,east] of base){
-    // The fixed-width flat shoulders carry the two side entrances.
+    // Keep the four door shoulders flat even on the tip of a diamond.
     if(Math.abs(z)<=band)continue;
-    const [left,right]=flip&&!fixed?[-east,-west]:[west,east];
-    let [l,r]=[left,right];
-    if(!fixed){
-      const [districtLeft,districtRight]=bankAt(authored,z);
-      l=mix(left,districtLeft,districtMix);
-      r=mix(right,districtRight,districtMix);
-      if(role){
-        const [s,t]=bankAt(layout,z),[a,b]=flip?[-t,-s]:[s,t];
-        l=mix(l,a,.16);r=mix(r,b,.16);
-      }
+    let [l,r]=flip?[-east,-west]:[west,east];
+    if(!profile&&!fixed){
+      const [a,b]=bankAt(design.sections,z);
+      const [s,t]=bankAt(layout,z);
+      l=mix(mix(l,a,.17),flip?-t:s,.16);
+      r=mix(mix(r,b,.17),flip?-s:t,.16);
     }
-    const min=combat&&Math.abs(z)<=.71?.73:cap;
-    stations.push([z,-Math.max(min,-l),Math.max(min,r)]);
-  }
-  // Keep landmark shoulders intact where a tapered tail first enters the play area.
-  if(combat)for(const z of [-.68,.68]){
-    if(z>=-band&&z<=band||stations.some(([d])=>d===z))continue;
-    stations.sort(([a],[b])=>a-b);
-    const [l,r]=bankAt(stations,z);
-    stations.push([z,Math.min(-.73,l),Math.max(.73,r)]);
+    stations.push([z,Math.min(-cap,l),Math.max(cap,r)]);
   }
   stations.push([-band,-1,1],[band,-1,1]);
   return stations.sort(([a],[b])=>a-b);
@@ -81,10 +67,11 @@ function courtBanks(design,kind,shape,variant,halfX,halfZ){
 
 // The same contour cuts the paving, carries the curb and limits motion.
 export function churchCourt(design,kind,shape,variant) {
-  const [width,depth]=design.size;
+  const profile=['normal','elite','mid','entry'].includes(kind)?design.battle:null;
+  const [width,depth]=profile?.size??design.size;
   const [scaleX,scaleZ]=roomPlans[kind]?.scale??[1,1];
   const halfX=width*scaleX*widthScale[shape],halfZ=depth*scaleZ*depthScale[shape];
-  const sections=courtBanks(design,kind,shape,variant,halfX,halfZ)
+  const sections=courtBanks(design,profile,kind,shape,variant,halfX,halfZ)
     .map(([z,left,right])=>[z*halfZ,left*halfX,right*halfX]);
   const rim=[...sections.map(([z,l])=>[l,z]),...sections.map(([z,,r])=>[r,z]).reverse()];
   const edges=[];
@@ -106,8 +93,20 @@ export function churchCourt(design,kind,shape,variant) {
     }
     return false;
   }
+  // Check both ends of every strip under a landmark. Checking four corners
+  // alone can miss a stepped recess halfway along a quay.
+  function fits(x,z,w,d){
+    const lo=z-d/2,hi=z+d/2;
+    if(lo < -halfZ || hi > halfZ)return false;
+    for(const {az,bz,al,ar,dl,dr} of strips){
+      const a=Math.max(lo,az)-az,b=Math.min(hi,bz)-az;
+      if(a>=b)continue;
+      if(x-w/2<al+Math.max(dl*a,dl*b)||x+w/2>ar+Math.min(dr*a,dr*b))return false;
+    }
+    return true;
+  }
   const portal=(dx,dz,inset=.67)=>({x:dx*(halfX-inset),z:dz*(halfZ-inset)});
-  return {halfX,halfZ,kind,shape,variant,edges,strips,contains,portal};
+  return {halfX,halfZ,kind,shape,variant,edges,strips,contains,fits,portal,name:profile?.name};
 }
 
 // Clip one convex strip at a vertical line. Only pool edges introduce splits.

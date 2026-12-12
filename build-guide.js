@@ -8,19 +8,19 @@ const route=(id,name,focus,family,skills,paths,steps,why)=>({id,name,focus,famil
 const routes={
   sword:[
     route('light-poke','빛살 견제','거리를 두고 일직선 정리','scout',['origin','afterimage'],['first','tempo','afterglow'],
-      [0,'적을 한 줄로 유도',1],'빛살 참격으로 멀리서 꿰뚫고, 적이 붙으면 빛의 분신을 세워 한 번 벨 때 두 번 베어 내세요.'),
+      [0,'적을 한 줄로 유도',1],'빛살 참격을 수련하면 평타 3타에도 검기가 실립니다. 분신과 나란히 베어 근접한 적 너머까지 노리세요.'),
     route('blade-dancer','섬광 암살','돌진과 처치로 이어 달리기','wayfarer',['flash-thrust','parry'],['first','surge','afterglow'],
       [0,'약한 적부터 처치',1],'섬광 돌파는 적을 쓰러뜨리면 바로 다시 쓸 수 있습니다. 위험할 땐 되받는 방패로 막아 공격 고유기를 초기화하세요.'),
     route('flame-host','불꽃 천군','붙어서 몰아치기','kindler',['host-blades','origin'],['second','focus','surge'],
       [1,0,'3단계 화염베기'],'화염검으로 리치를 늘리고 천군의 검을 두른 채 적 사이에서 싸우세요. 마무리는 3단계 화염베기입니다.')
   ],
   greatsword:[
-    route('pillar-hold','불기둥 거점','자리를 잡고 버티기','watchman',['origin','origin'],['first','second','tempo'],
-      [1,0,'불기둥 곁에서 모아치기'],'불기둥 곁에서는 받는 피해가 줄어듭니다. 다가오는 적을 열화 단층으로 한 줄에 터뜨리세요.'),
+    route('pillar-hold','열화 연참','돌진 후 검기를 모아 일격','watchman',['origin','origin'],['first','second','tempo'],
+      [1,'평타 두 번','모아치기',0,'고유기 두 번 더'],'불기둥 돌진과 평타로 검기 세 개를 모으세요. 2단계 이상 모아치기로 날린 뒤 열화 단층을 세 번 눌러 적을 꿰뚫으세요.'),
     route('crimson-berserk','회오리 광전사','적 무리 한가운데로','kindler',['cyclone','war-cry'],['first','surge','wellspring'],
-      [1,0,'적 사이로 이동'],'전쟁의 함성으로 적을 묶고, 빨라진 몸으로 진홍 회오리를 돌리며 무리 사이를 누비세요.'),
+      [1,'대시 공격',0,'모아치기'],'함성 직후 대시 공격으로 적진을 휘저으세요. 진홍 회오리로 끌어모은 적에게 모아 둔 검기를 쏟아냅니다.'),
     route('fall-counter','낙하 반격','뛰어들고 받아치기','warder',['skyfall-leap','iron-stance'],['first','second','focus'],
-      [0,1,'반격 베기'],'천벌 낙하로 뛰어들어 기절시키고, 반격이 오면 철벽 반격으로 받아 더 큰 베기로 돌려주세요.')
+      [0,'고유기 두 번 더',1,'반격 베기'],'도약 후 고유기를 더 눌러 적을 끌어모아 베세요. 방향을 놓고 철벽 반격으로 물러나 적의 반격을 받아내세요.')
   ],
   bow:[
     route('scatter-wing','산탄 기동','쏘고 빠지기','wayfarer',['origin','origin'],['first','second','surge'],
@@ -93,6 +93,7 @@ export function recommendedBuild(run,familyCounts={}){
 }
 
 export function buildCardHint(run,card,recommended){
+  if(run.weapon==='scales'&&run.spells)return '';
   if(card.technique){
     const matching=buildChoices(run).find(build=>build.skills?.[card.techniqueSlot]===card.technique.id);
     return matching?matching.name+' · 추천 조합':'';
