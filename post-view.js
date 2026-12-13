@@ -40,7 +40,7 @@ export function displayPost(b,root,{focus,select,route,adopt,cat,exit,action}){
     el('strong','',note.done?note.gift:note.hint));
   if(!note.done)next.append(el('small','',note.gift+' · 달란트 +'+note.prize));
   if(note.id==='flask'&&b.sites.length)next.append(el('small','post-stops',b.sites.map(k=>excursions[k]).join(' · ')));
-  if(note.id==='loaf')next.append(el('small','post-stops',note.done?b.name+' · '+(b.follow?'함께 걷는 중':'집에서 쉬는 중'):'고양이를 가족으로 맞이할 수 있어요.'));
+  if(note.id==='loaf')next.append(el('small','post-stops',note.done?b.name+' · '+(b.follow?'마을 산책 중':'집에서 쉬는 중'):'고양이를 가족으로 맞이할 수 있어요.'));
   const count=b.claimed.length;
   next.append(el('div','post-progress',count===7?'일곱 등불이 모두 켜졌습니다.':'다음 장식 · '+fairStages[count]));
   page.append(letter,next);root.append(nav,page);
@@ -71,7 +71,7 @@ export function displayPet(root,b,{family,submit,action,pat}){
   const coats=el('div','post-coats'),buttons=[];
   let coat=b.coat;
   const portrait=emblem(coat);
-  paper.append(portrait,el('p','',family?'동행을 쉬는 동안에도 이곳에서 만날 수 있어요.':'담요 위에서 작은 발이 쏙 나옵니다. 살며시 손을 대자 가르랑 소리가 들려요.'));
+  paper.append(portrait,el('p','',family?'모험을 떠나면 집에서 기다려요.':'담요 위에서 작은 발이 쏙 나옵니다. 살며시 손을 대자 가르랑 소리가 들려요.'));
   function recolor(id){
     coat=id;portrait.innerHTML=postalArt(id);
     for(const btn of buttons)btn.setAttribute('aria-pressed',String(btn.dataset.coat===id));
@@ -83,7 +83,7 @@ export function displayPet(root,b,{family,submit,action,pat}){
   recolor(coat);
   const choice=el('label','post-follow'),follow=el('input');
   follow.type='checkbox';follow.checked=b.follow;
-  choice.append(follow,'마을과 안전한 방에서 함께 걷기');
+  choice.append(follow,'마을에서만 함께 걷기');
   details.append(label,coats,choice);form.append(paper,details);
   root.append(form);
   const commit=()=>submit({coat,name:input.value,follow:follow.checked});

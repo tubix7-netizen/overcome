@@ -4,7 +4,7 @@ import {showRarePanel} from './rare-panel.js';
 import {showLegends} from './legend-gallery.js';
 import {favor,localFavor,deliver,changeCat,findShell} from './village-post.js';
 import {displayPost,displayPet,displayReward,displayQuill} from './post-view.js';
-import {makeCat,stepCat,drawCat,greetCat} from './lantern-cat.js';
+import {makeCat,stepCat,drawCat,greetCat,villageCatMode} from './lantern-cat.js';
 import {drawFair,animateFair,setFairLights} from './lantern-fair.js';
 import {playFairSong} from './fair-song.js';
 import {shellSite,drawShell} from './tidal-shell.js';
@@ -78,6 +78,7 @@ import {saddleLore,sourceNote,trophyLore} from './item-lore.js';
 import {encounterBattle} from './encounters.js';
 import {CAMPAIGN,CHURCH_IDS,pilgrimBuild,weaponLabels,horseNames,EVOLUTION} from './campaign.js?v=krv1961';
 import {scripture,scriptureAttribution} from './scripture.js';
+import {createClash} from './clash.js';
 import {createImpactResponse,drawFocus,readFeel} from './battle-feel.js';
 import {openCombatSettings} from './combat-options.js';
 import {screenMovement,bindPointerControl,pressNearestControl,requestLandscape,scenePoint,stickMotion,followStick,fitStage,guardStageSelection} from './landscape.js';
@@ -115,7 +116,7 @@ let enabled=read('wao-sound')!=='off',musicEnabled=read('wao-music')!=='off',hap
 const storedVolume=(key,fallback)=>{const v=Number(read(key));return read(key)!==null&&Number.isFinite(v)?Math.max(0,Math.min(1,v)):fallback};
 let effectVolume=storedVolume('wao-sfx-volume',1),musicVolume=storedVolume('wao-music-volume',1);
 const feel=readFeel(read('wao-combat-feel'));
-const impact=createImpactResponse(feel);
+const impact=createImpactResponse(feel),clash=createClash();
 let timeToast=0,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=[];
 let transition=0,transitionAction=null,captionEnd=0,captionNext=null;
 const churchEntrance=$('churchEntrance');
@@ -407,7 +408,7 @@ function guide(ret){
     ['영웅과 전설 장비','영웅 장비부터 부위별 능력이 발동합니다. 무기는 2단계 이상 모아치기, 투구는 첫 기술, 허리띠는 두 번째 기술, 신발은 대시에 반응합니다. 갑옷과 방패는 피격 시 몸을 지킵니다. 전설 이상은 효과가 하나 더 붙습니다. 브살렐의 공방에서 +3과 +5에 도달할 때마다 재발동 시간이 1초씩 줄어듭니다.'],
     ['전설의 복과 진화','교회 보스에게서 미보유 복 하나가 45% 확률로 떨어집니다. 놓치면 그 교회의 확률이 15%p씩 올라갑니다(최대 90%). 복이 없을 때는 청록빛 제단에서 정화를 마치세요. 전직 후에는 복이 남은 교회에 다시 갈 수 있습니다. 전직에 맞는 복을 얻었다면 마을 기도 제단에서 진화하세요.'],
     ['숨은 방','특수방이 없는 순례길도 있습니다. 별을 읽는 첨성대와 숨은 석류원, 메아리 회랑, 유리 보물전은 직접 문을 열었을 때 지도에 나타납니다. 한 번 받은 보상은 다시 얻을 수 없습니다.'],
-    ['이웃의 편지','마을 우편함이나 일시정지 메뉴에서 일곱 이웃의 편지를 여세요. 편지를 읽기 전에도 부탁이 진행됩니다. 빵집의 담요를 집에 가져가면 고양이를 만납니다. 집 안 지도를 열면 이름과 털색을 바꾸거나 쓰다듬을 수 있어요.'],
+    ['이웃의 편지','마을 우편함이나 일시정지 메뉴에서 일곱 이웃의 편지를 여세요. 편지를 읽기 전에도 부탁이 진행됩니다. 빵집의 담요를 집에 가져가면 마을에서만 함께 걷는 고양이를 만납니다. 집 안 지도를 열면 이름과 털색을 바꾸거나 쓰다듬을 수 있어요.'],
     ['순례와 전리품','동쪽 다리를 건너 교회를 고르세요. 열린 문은 걸어서 지나갑니다. 일반 장비·골드·물약·빛 조각은 가까이 가면 줍습니다. 희귀 이상은 줍기 버튼을 누르고, 봉인 상자는 가까이서 살펴보세요. 가방에서 물약 퀵슬롯을 고를 수 있습니다.']
   ]){
     const entry=document.createElement('details'),title=document.createElement('summary'),paragraph=document.createElement('p');
@@ -673,7 +674,7 @@ function scene(w,where,kind,pos,face=0,training=false){
   townRoute=null;villageTrail=null;game.dataset.interior=w.interior||'';
   game.dataset.place=where;game.dataset.church=w.church||'';
   world=w;place=where;practice=training;bossShot=0;epoch++;resetFx();resetCombatLights();resetAfterimages();doorGrace=.36;pendingPickup=null;pickupQueue=[];collectBursts=[];coins=[];shards=[];lootSlow=0;fieldChanged=false;hero=makeHero(pos||world.spawn);hero.angle=face;
-  impact.reset();
+  impact.reset();clash.reset();companion.world=null;
   if(training){hero.hp=trial?.hp??hero.maxHp;hero.mana=undefined;hero.mountCharge=hero.mountUnlocked?100:0}
   if(w.practiceDrill)hero.artUnlocks={first:true,second:true};
   const campaignRoom=where==='church'&&!training;
@@ -717,7 +718,7 @@ function scene(w,where,kind,pos,face=0,training=false){
       const pan=cue.self?0:(.865*x-.502*z)/5.4;
       combatFeedback({...cue,pan,weapon:cue.weapon||(cue.self||cue.kind==='impact'?hero.weapon:undefined)});
       if(cue.kind==='parry'&&world.openingDrill&&sim?.hud().wave===1)world.openingParryUntil=clock+1.2;
-      if(!reducedMotion.matches)impact.cue(cue,clock);
+      if(!reducedMotion.matches){impact.cue(cue,clock);clash.cue(cue,clock)}
       if(cue.self&&['charge','skill','dash'].includes(cue.kind))lastHud=0;
       if(cue.kind==='skill'){
         if(cue.self&&cue.attack==='attack'&&openingArtPractice()){
@@ -734,7 +735,7 @@ function scene(w,where,kind,pos,face=0,training=false){
       }
       if(hit.who!=='enemy')return;
       if(!practice){const q=here();if(q)q.maxHit=Math.max(q.maxHit||0,hit.damage)}
-      if(!reducedMotion.matches)impact.hit(hit,clock);
+      if(!reducedMotion.matches){impact.hit(hit,clock);clash.hit(hit,clock,hero.weapon)}
     },
     onKill(enemy,point){
       if(enemy.falseIncarnation){sound('vision');announce('부서진 형상','껍질만 남았다. 진짜 심장은 이곳에 없다.',3.5,{hero:'resolved',other:'anger'})}
@@ -1635,7 +1636,7 @@ function showPet(exit=returnWorld){
     companion.world=null;
     save();returnWorld();
     if(greet&&(world.interior||b.follow))petHello();
-    else toast(b.name+' · '+(b.follow?'함께 산책합니다.':'내 집에서 기다립니다.'));
+    else toast(b.name+' · '+(b.follow?'마을에서 함께 산책합니다.':'내 집에서 기다립니다.'));
   };
   panel('작은 발자국',family?b.name+' 돌보기':'담요 위의 고양이','',exit,'post-pet');
   displayPet($('panelBody'),b,{family,action,submit:savePet,pat:world.interior?selection=>savePet(selection,true):null});
@@ -3611,18 +3612,15 @@ function redraw(dt){
   stepFx(effects,fightTime,hero,actors,fxQuality);stepAfterimages(fightTime,hero,actors);
   const coverActors=place==='village'?[hero]:!bossShot&&world.court
     ?[hero,...actors.filter(a=>a!==hero&&a.hp>0&&dist(a,hero)<7).slice(0,3)]:[];
-  const bag=s?.postbag,count=bag?.claimed.length||0,family=bag?.claimed.includes('loaf');
-  const travelling=family&&!practice&&!sim.locked&&!bossShot&&(world.interior||bag.follow);
+  const bag=s?.postbag,count=bag?.claimed.length||0;
+  const catMode=place==='village'&&!practice&&!sim.locked&&!bossShot?villageCatMode(world,bag):null;
   const shell=world.tideShell&&!bag?.shell?world.tideShell:null;
-  if(travelling&&world.interior&&!bag.follow){
+  if(catMode==='rest'){
     if(companion.world!==world)stepCat(companion,world,hero,0);
     Object.assign(companion,{x:-1.71,z:.91,angle:Math.atan2(hero.x+1.71,hero.z-.91),sit:1,move:0,run:0,
       greet:Math.max(0,companion.greet-dt),speed:0});
-  }else if(travelling){
-    // In a cleared room the little scout waits near the glint. Nothing
-    // beyond this floor or behind an unopened door is considered.
-    const lead=shell&&dist(hero,shell)<4.4&&dist(hero,shell)>1.25?shell:hero;
-    stepCat(companion,world,lead,dt,{reduced:!motion,rest:!bag.follow||lead===shell});
+  }else if(catMode==='walk'){
+    stepCat(companion,world,hero,dt,{reduced:!motion});
   }
   gl.render({...cam,reducedMotion:!motion,x:cam.x+reaction.x,z:cam.z+reaction.z,size:cam.size-reaction.zoom,pixelScale:renderScales[renderLevel],setting:world.interior?2:place==='village'?1:world.wrath?3:2,outdoors:place==='village'&&!world.interior,region:world.church,corruption:place==='village'?0:world.corruption||0,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
     epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);if(!world.interior)drawScenery(g,world);
@@ -3631,10 +3629,10 @@ function redraw(dt){
     scene.inView=g.inView;
     world.drawDynamic?.(g,clock,sim.locked,sim.elapsed,!motion);
     if(shell&&!sim.locked)drawShell(g,shell,clock*motion);
-    if(travelling)drawCat(g,companion,clock,!motion,bag.coat);
+    if(catMode==='walk'||catMode==='rest')drawCat(g,companion,clock,!motion,bag.coat);
     if(world===village){
       animateFair(g,world,count,clock,!motion);
-      if(!family){
+      if(catMode==='porch'){
         const home=townGoal(world,'home');
         drawCat(g,{...makeCat(),x:home.x-.87,z:home.z+.23,angle:1.21,sit:1},clock,!motion);
       }
@@ -3743,6 +3741,7 @@ function redraw(dt){
       if(!bossShot&&scene.locked&&feel.marker)drawFocus(b,sim.aimTarget,hero,scene.inView);
       drawFxSprites(b,effects,clock,hero,actors,scene.inView);
       drawEnemyLifecycleSprites(b,actors,fightTime,scene.inView,fxQuality,hero.reducedMotion);
+      if(motion&&!bossShot)clash.draw(b,clock,scene.inView,fxQuality);
       drawEnemyStatus(b,actors,fightTime,clock,scene.inView,hero.reducedMotion);
       drawHazardCues(b,world,fightTime,scene.locked,scene.inView,'fill');
       hostileOutlines=drawTelegraphs(b,effects,clock,scene.inView,true);

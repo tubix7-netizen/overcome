@@ -1,6 +1,6 @@
 // node tests/lantern-cat.mjs
 import assert from 'node:assert/strict';
-import {drawCat,greetCat,makeCat,stepCat} from '../lantern-cat.js';
+import {drawCat,greetCat,makeCat,stepCat,villageCatMode} from '../lantern-cat.js';
 import {makeWorld} from '../world.js';
 import {makeHome} from '../hearth.js';
 import {townGoal} from '../village-streets.js';
@@ -87,3 +87,18 @@ for(const coat of coats){
 assert.notDeepEqual(pose('ginger',1),pose('snow',1));
 assert.deepEqual(pose('ginger',1),pose('missing',1));
 console.log(`Companion passed ${visits} routes, rest, greeting, fast travel, three coats and reduced motion.`);
+const bag={claimed:[],follow:true};
+assert.equal(villageCatMode(town,bag),'porch');
+assert.equal(villageCatMode(house,bag),null);
+bag.claimed.push('loaf');
+assert.equal(villageCatMode(town,bag),'walk');
+assert.equal(villageCatMode(house,bag),'walk');
+for(const kind of ['normal','hidden','boss','training']){
+  assert.equal(villageCatMode({kind,cleared:true,tideShell:{}},bag),null);
+}
+bag.follow=false;
+assert.equal(villageCatMode(town,bag),null);
+assert.equal(villageCatMode(house,bag),'rest');
+const frame=pose('ginger',0),scale=frame.indexOf('scale');
+assert.deepEqual(frame.slice(scale+1,scale+4),[.74,.74,.74]);
+assert.equal(frame[frame.indexOf('contactShadow')+3],.337*.74);

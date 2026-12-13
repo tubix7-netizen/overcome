@@ -71,7 +71,7 @@ export function createImpactResponse(options){
       const hold=kill&&h.boss?.092:kill&&big?.079:big?.064:h.critical?.048:kill?.044:
         h.kind==='deflect'?.042:h.charged?.030:h.kind==='skill'?.020:.014;
       const amount=.029+f*.044+(big?.076:0)+(h.critical?.028:0)+(kill?.037:0);
-      pulse(now,h.sweepAngle??h.angle,Math.min(.213,amount),Math.min(.32,amount*1.52),hold,strong,h.direction||0);
+      pulse(now,h.sweepAngle??h.angle,Math.min(.213,amount),Math.min(.45,amount*1.52+(big?.115:0)),hold,strong,h.direction||0);
     },
     offset(now,reduced=false){
       const age=now-last;

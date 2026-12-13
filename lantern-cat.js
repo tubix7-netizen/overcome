@@ -1,5 +1,11 @@
 // A purely visual companion. Follow the pilgrim's footsteps around corners
 // without reserving a combat actor, touching loot, or looking beyond a door.
+const kittenSize=.74;
+export function villageCatMode(world,bag){
+  if(world?.kind!=='village'||!bag)return null;
+  if(!bag.claimed.includes('loaf'))return world.interior?null:'porch';
+  return bag.follow?'walk':world.interior?'rest':null;
+}
 const tau=Math.PI*2,clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const point=({x,z})=>({x,z});
@@ -72,7 +78,7 @@ export function stepCat(c,w,h,dt,{reduced=false,rest=false}={}){
   const pace=dt?moved/dt:0;
   c.move+=(clamp(pace/1.48)-c.move)*(1-Math.exp(-dt*18));
   c.run+=(clamp((pace-2)/4)-c.run)*(1-Math.exp(-dt*10));
-  c.phase=(c.phase+Math.min(dt*4.5,moved/(.88+c.run*.59)))%1;
+  c.phase=(c.phase+Math.min(dt*5.8,moved/(kittenSize*(.88+c.run*.59))))%1;
   c.idle=pace>.12?0:c.idle+dt;
   const settle=c.idle>(rest?.08:3.1);
   c.sit+=(Number(settle)-c.sit)*(1-Math.exp(-dt*(settle?5:15)));
@@ -244,14 +250,17 @@ function kitten(g,c,t,p,reduced){
     });
   });
   part(g,0,collar+.157,front+.043-.044*sit,-.15-.16*sit-.09*hello+.062*move*Math.sin(phase),
-    .093*Math.sin(t*1.25)*(1-move),.03*Math.sin(phase)*move+.22*hello,()=>head(g,p,t,hello,move));
+    .093*Math.sin(t*1.25)*(1-move),.03*Math.sin(phase)*move+.22*hello,()=>{g.scale(1.08,1.08,1.08);head(g,p,t,hello,move)});
 }
 export function drawCat(g,cat,time=0,reduced=false,coat='ginger'){
   const {x=0,z=0,angle=0}=cat;
   if(g.inView&&!g.inView(x,z,1.32))return;
-  g.contactShadow?.(x,z,.337,.493,angle,.53);
+  g.contactShadow?.(x,z,.337*kittenSize,.493*kittenSize,angle,.53);
   const p=Object.hasOwn(coats,coat)?coats[coat]:coats.ginger;
-  const draw=()=>part(g,x,.031,z,0,angle,0,()=>kitten(g,cat,reduced?0:time,p,reduced));
+  const draw=()=>part(g,x,.031,z,0,angle,0,()=>{
+    g.scale(kittenSize,kittenSize,kittenSize);
+    kitten(g,cat,reduced?0:time,p,reduced);
+  });
   if(g.illustrated)g.illustrated(draw);
   else draw();
 }
