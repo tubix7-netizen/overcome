@@ -79,7 +79,7 @@ export function familyStatus(id,stats){
     ' · '+f.technique+' ('+Math.min(2,count)+'/2) · '+f.effect+
     ' · 4부위 ('+Math.min(familyFullPieces,count)+'/'+familyFullPieces+') · '+f.fullEffect;
 }
-export function fullChargeSeconds(hero){return 1.12*(1-(hero.drawReduction||0));}
+export function fullChargeSeconds(hero){return .98*(1-(hero.drawReduction||0));}
 export function bladeReach(weapon,stats){return (weapon==='greatsword'?3.1:2.5)+(stats.bladeReach||0);}
 export function skillCooldownSeconds(hero,index,technique=selectedTechnique(hero,index)){
   const base=hero.mounted?(index===0?2.4:4.2):technique?.cooldown??(index===0?4.5:9);

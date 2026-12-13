@@ -26,7 +26,7 @@ function fruitArt(fruit){
   jewel.innerHTML='<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M51 32Q49 8 82 10Q81 35 51 32" fill="#6fbb82" stroke="#ffe39d" stroke-width="2"/><path d="M52 31 74 16" stroke="#ffe39d" stroke-width="2"/><path fill="#592834" stroke="#ffd684" stroke-width="2" d="M38 30 32 12 44 18 51 7 55 29Q98 33 82 73Q72 98 32 88Q8 79 13 53Q13 37 38 30Z"/><ellipse fill="var(--fruit)" cx="47" cy="56" rx="32" ry="27"/><path d="M38 39Q21 42 22 56Q27 45 38 39" fill="#fff8c8"/><path d="m47 50 7 8-7 8-7-8z" stroke="#fff3cc" fill="#fff5c362"/><path d="M18 67Q46 85 78 65" fill="none" stroke="#ffdd99" stroke-width="2"/></svg>';
   return jewel;
 }
-export function showRarePanel(root,room,run,{turn,claim,select,action,exit}){
+export function showRarePanel(root,room,run,{turn,claim,select,action}){
   const {kind}=room,site=rareSites[kind];
   const panel=make('section','rp-main');panel.style.setProperty('--tone',site.color);panel.dataset.kind=kind;
   const row=make('div','rp-stage'),intro=make('p','rp-intro'),status=make('div','rp-receipt');
@@ -93,5 +93,4 @@ export function showRarePanel(root,room,run,{turn,claim,select,action,exit}){
     }
     paint(initial);
   }
-  action('나중에 돌아오기',exit,'secondary');
 }

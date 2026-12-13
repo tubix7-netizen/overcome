@@ -118,4 +118,25 @@ assert(impactPose(blow).weight>impactPose({...blow,reducedMotion:true}).weight);
 assert(impactPose(blow).weight>impactPose({...blow,boss:true}).weight);
 assert(impactPose(blow).weight>impactPose({...blow,hitWeight:.25}).weight);
 assert.equal(impactPose({...blow,fall:1}).weight,0);
+// The first frozen frame must show the hit at the correct bearing, even
+// before the next simulation tick. Light damage does not reverse the flinch.
+const full={...dummy,role:'shade',hitTime:.17,hitAngle:Math.PI/2,hitWeight:1,squash:1};
+const first=impactPose(full),tick=impactPose({...full,squash:.45});
+assert(first.side>.6&&tick.side>0&&tick.side<.25);
+assert(first.compression>1);
+assert(impactPose({...full,hitTime:.145,squash:.92}).side>first.side);
+assert(impactPose({...full,hitTime:0,squash:.33}).side<0);
+for(const hz of [30,60,120]){
+  const dt=1/hz,foe={...dummy,role:'warden',move:1};
+  stepEnemyPose(foe,dt);
+  for(let i=0;i<hz/10;i++){foe.z+=dt*2;stepEnemyPose(foe,dt)}
+  assert(posedEnemy(foe).opponent.lean>.8);
+  for(let i=0;i<hz/10;i++){foe.z-=dt*2;stepEnemyPose(foe,dt)}
+  assert(posedEnemy(foe).opponent.lean<-.7);
+  Object.assign(foe,{windup:.99,windLeft:.01});stepEnemyPose(foe,dt);
+  assert(posedEnemy(foe).opponent.strike>.9);
+  Object.assign(foe,{windup:0,windLeft:0,stunned:true});stepEnemyPose(foe,dt);
+  assert.equal(posedEnemy(foe).opponent.strike,0);
+  assert(posedEnemy(foe).opponent.gather<.1);
+}
 console.log('Enemy animation passed',roles.length,'roles,',beatCount,'attack variants, 30 / 60 / 120 Hz.');

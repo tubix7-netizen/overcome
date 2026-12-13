@@ -375,3 +375,47 @@
 #game #panel[data-tone=combat-options] .cf-mix input:focus-visible {
   outline:2px solid #ffe693;outline-offset:2px;
 }
+
+/* Pin the chain to the gauges, outside the actors and the warning lane. */
+#game #hud .hit-chain {
+  --accent:#9ef9eb;
+  position:absolute;top:calc(100% + 6px);left:6px;display:flex;isolation:isolate;
+  align-items:baseline;gap:.45em;pointer-events:none;white-space:nowrap;
+  color:var(--accent);font:850 clamp(11px,2.7cqh,17px)/1 var(--sans);
+  padding:1px 21px 6px 10px;transform-origin:15% 75%;
+  text-shadow:0 2px 1px #110d22,0 0 5px #060812;
+}
+#game #hud .hit-chain::before {
+  content:"";position:absolute;inset:12% -6px 0 0;z-index:-1;
+  background:linear-gradient(100deg,#081529ee,#0a1e32c7 68%,transparent);
+  clip-path:polygon(6% 8%,100% 0,87% 100%,0 100%);
+}
+#game #hud .hit-chain b {
+  color:#fff9de;font:italic 950 clamp(24px,6.4cqh,42px)/1 var(--sans);
+  letter-spacing:-.05em;-webkit-text-stroke:.04em #130f23;paint-order:stroke fill;
+}
+#game #hud .hit-chain i {
+  position:absolute;left:2px;right:16px;height:2px;bottom:0;
+  transform-origin:left;background:linear-gradient(90deg,var(--accent),#fff);
+  box-shadow:0 0 5px var(--accent)
+}
+#game #hud .hit-chain[data-hot=true]{--accent:#ffbd5c}
+#game #hud .hit-chain[data-hot=true] b{color:#ffdf85}
+#game #controls #attack[data-primed=true]:not([data-interaction]) #attackChargeHint {
+  background:linear-gradient(#103a44,#092131);color:#baffea;border-color:#5ee9d2;
+}
+#game #controls #attack[data-primed=true]:not([data-interaction]) .charge-rim {
+  --strike:#8affeb;
+}
+#game #controls #attack:not([data-charge-level="0"]):not([data-interaction]) #attackChargeHint{
+  font-weight:850;background:#332230;color:#fff5cc;border-color:#ffcc80;
+}
+#game #controls #attack[data-charge-level="3"]:not([data-interaction]) #attackChargeHint {
+  background:#ffdf90;color:#211924;text-shadow:none;
+}
+@media(prefers-reduced-motion:no-preference){
+  #game #hud .hit-chain[data-beat="0"] b{animation:rhythm-left .21s ease-out}
+  #game #hud .hit-chain[data-beat="1"] b{animation:rhythm-right .21s ease-out}
+  @keyframes rhythm-left {from{transform:translateX(-3px) scale(1.36)}55%{transform:scale(.92)}}
+  @keyframes rhythm-right {from{transform:translateX(3px) scale(1.36)}55%{transform:scale(.92)}}
+}

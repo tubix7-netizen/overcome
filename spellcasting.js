@@ -5,7 +5,7 @@ const heading=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
 const range=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z);
 const impact={storm:'shock',earth:'force',wind:'slash',poison:'spirit',frost:'frost',fire:'fire',light:'pierce',spirit:'spirit',water:'force'};
 const flash={fire:'flameRing',water:'nova',storm:'thunder',wind:'roar',earth:'slam',poison:'echo',light:'nova',spirit:'echo',frost:'frostWave'};
-export function createSpellcasting({api,now,spawn,burst,visual,drop,area,line,hit,nearest,burn,slow,groundTarget}){
+export function createSpellcasting({api,now,spawn,burst,visual,drop,area,line,hit,nearest,burn,slow,groundTarget,primeWeight}){
   const {hero}=api;
   let sequence=[];
   function delay(seconds,action){
@@ -44,6 +44,9 @@ export function createSpellcasting({api,now,spawn,burst,visual,drop,area,line,hi
           break;
       }
     }
+    // Transfer the trait only. The weight never counts as another spell,
+    // consumes no slot and shares the cast's healing and mana limits.
+    primeWeight?.({color,until:now()+4,apply:(e,center)=>trait(el,e,center)});
     const fx=(kind,p,radius,extra={})=>burst(kind,p.x,p.z,radius,.4,color,extra);
     function pulse(p,radius,factor,kind=flash[el],extra){
       fx(kind,p,radius);

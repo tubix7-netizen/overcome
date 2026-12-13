@@ -1231,9 +1231,13 @@ export function createSkillKit(api){
   // (단 5:27) and take more damage for three seconds.
   function balanceWeight(level,angle,amount,foe){
     const full=level>=3,radius=full?2.1:1.65;
-    const at=foe?.hp>0&&dist(hero,foe)<9?{x:foe.x,z:foe.z}:api.step(hero,angle,4.6,.2,true);
+    const at=foe?.hp>0&&dist(hero,foe)<=13&&api.freeLine(hero,foe)?{x:foe.x,z:foe.z}:api.step(hero,angle,4.6,.2,true);
+    // Snapshot on release. Casting again before impact primes the next drop.
+    const echo=buff.weightEcho?.until>now()?buff.weightEcho:null;
+    buff.weightEcho=null;
+    const tint=echo?.color||VIOLET;
     const pull=full?3.6:2.8,land=now()+(full?.5:.38);
-    const view=visual('target',{x:at.x,z:at.z,radius,color:VIOLET});
+    const view=visual('target',{x:at.x,z:at.z,radius,color:tint});
     burst('nova',hero.x,hero.z,1,.3,VIOLET);
     api.cue('skill',.7,hero,angle);
     spawn({step(dt){
@@ -1241,16 +1245,23 @@ export function createSkillKit(api){
       for(const e of enemies){
         if(!(e.hp>0)||e.anchor)continue;
         const d=dist(e,at);
-        if(d>pull||d<.45)continue;
+        if(d>pull||d<.45||!api.freeLine(at,e))continue;
         const k=Math.min(d-.4,dt*(e.boss?.8:4.2));
         api.shift(e,(at.x-e.x)/d*k,(at.z-e.z)/d*k,e.radius??.4);
       }
       if(now()<land)return true;
       drop(view);
       burst('slam',at.x,at.z,radius,.5,VIOLET);
-      burst('nova',at.x,at.z,radius*1.3,.45,VIOLET);
-      area(at,radius,amount*(full?1.55:1.15),{id:'charge',tint:VIOLET,impact:'force',push:.3,heavy:full,chargeLevel:level,charged:true,poise:full?16:8,
-        onHit:e=>{if(full)e.kitExposeUntil=Math.max(e.kitExposeUntil||0,now()+3)}});
+      burst('nova',at.x,at.z,radius*1.3,.45,tint);
+      let contact=null;
+      area(at,radius,amount*(full?1.55:1.15),{id:'charge',tint,impact:'force',push:.3,heavy:full,chargeLevel:level,charged:true,poise:full?16:8,
+        onHit:e=>{
+          if(e.hp<=0)return;
+          if(!contact||e===foe)contact=e;
+          echo?.apply(e,at);
+          if(full)e.kitExposeUntil=Math.max(e.kitExposeUntil||0,now()+3);
+        }});
+      if(contact)api.weightContact(contact,level,amount);
       if(full)api.effect('text',at.x,at.z,1,.6,VIOLET,{text:'달아 보니 부족하다'});
       api.cue('impact',full?1:.75,at,angle,'heavy');
       return false;
@@ -1261,7 +1272,8 @@ export function createSkillKit(api){
   const augment=createAugmentEngine({api,hero,enemies,allies,now,burst,visual,drop,spawn,buff,
     burn,lavaPool,launchWisp,addSpeed,startMotion});
 
-  const castSpell=createSpellcasting({api,now,spawn,burst,visual,drop,area,line,hit,nearest,burn,slow,groundTarget});
+  const castSpell=createSpellcasting({api,now,spawn,burst,visual,drop,area,line,hit,nearest,burn,slow,groundTarget,
+    primeWeight:echo=>{buff.weightEcho=echo}});
   const casts={
     sword:{
       first:{origin:(A,r,ev)=>lightCrescent(A,r,ev),'flash-thrust':flashThrust,'host-blades':hostBlades},
@@ -1575,7 +1587,7 @@ export function createSkillKit(api){
       }
     },
     reset(){
-      entities.length=0;fx.length=0;buff.motion=null;buff.stance=null;buff.parry=null;buff.shield=null;hero.y=0;
+      buff.weightEcho=null;entities.length=0;fx.length=0;buff.motion=null;buff.stance=null;buff.parry=null;buff.shield=null;hero.y=0;
     }
   };
 }

@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {drawFx} from '../effects.js';
+
+const view={x:0,y:.74,halfWidth:8,halfHeight:4,pixel:8/320};
+const label=(text,options={})=>({type:'text',text,progress:.06,x:0,z:0,target:1,...options});
+function sample(labels,reduced=false){
+  const runs=[];
+  let active;
+  const damageLabels={
+    viewport:view,
+    push(){active={colors:new Set(),triangles:0};runs.push(active)},
+    pop(){active=null},
+    scale(x,y){active.width=x;active.height=y},
+    translate(x,y,z){active.anchor??=[x,y,z]},
+    rotateX(){},rotateY(){},
+    tri(points,color){
+      assert(points.flat().every(Number.isFinite));
+      active.colors.add(color);active.triangles++;
+    }
+  };
+  drawFx({damageLabels},labels,0,false,reduced);
+  return runs;
+}
+const [normal,critical,heavy,reflect]=sample([label('56'),label('84',{critical:true}),label('459',{heavy:true}),label('17',{reflected:true})]);
+assert(normal.height>.5&&critical.height>heavy.height&&heavy.height>normal.height);
+assert([normal,critical,heavy,reflect].every(run=>run.colors.has('#100d21')));
+assert(critical.colors.has('#ffc033')&&heavy.colors.has('#ffac50')&&reflect.colors.has('#a1fff0'));
+assert.equal(new Set([normal,critical,heavy,reflect].map(run=>run.anchor.join())).size,4);
+assert.deepEqual(sample([label('52')],true),sample([label('52',{progress:.97})],true));
+assert(sample([label('52',{progress:.5})])[0].height<normal.height);
+const spray=Array.from({length:100},()=>({type:'spark',x:0,z:0}));
+assert.equal(sample([label('86'),...spray]).length,1);
+const far=sample([label('302',{x:-24,z:12})]);
+assert.equal(far.length,0);
+const [atTop]=sample([label('88',{x:-1.85,z:-3.2,critical:true})]);
+const [x,y,z]=atTop.anchor;
+assert(.737*y-.676*(.502*x+.865*z)+atTop.height<view.y+view.halfHeight);
+const crowd=sample(Array.from({length:12},(_,i)=>label('888',{target:i,x:(i%4-2)*1.3,z:Math.floor(i/4)-1})));
+assert.equal(crowd.length,12);
+assert(crowd.reduce((sum,run)=>sum+run.triangles,0)<2200);
+console.log('Damage label contrast, emphasis, viewport bounds, stacking and reduced motion passed.');

@@ -20,19 +20,19 @@ export function screenMovement(x,y){
 export function stickMotion(anchor, point, radius) {
   const dx=point.x-anchor.x, dy=point.y-anchor.y;
   const distance=Math.hypot(dx,dy);
-  const deadZone=Math.min(4.4,Math.max(2,radius*.085));
+  const deadZone=Math.min(4.4,Math.max(2,radius*.078));
   if (distance<=deadZone) return [0,0];
   // Full speed arrives a little before the ring edge, and a gentle ease keeps
   // small nudges precise without making the walk feel sluggish.
-  const t=Math.min(1,(distance-deadZone)/Math.max(1,radius*.76-deadZone));
-  const strength=Math.min(1,.08+.92*Math.pow(t,.87));
+  const t=Math.min(1,(distance-deadZone)/Math.max(1,radius*.70-deadZone));
+  const strength=Math.min(1,.08+.92*Math.pow(t,.84));
   return [dx/distance*strength,dy/distance*strength];
 }
 
 // Drags the anchor behind the thumb once it passes the ring. Returns true when moved.
 export function followStick(anchor, point, radius) {
   const dx=point.x-anchor.x, dy=point.y-anchor.y, distance=Math.hypot(dx,dy);
-  const leash=radius*.86;
+  const leash=radius*.74;
   if (distance<=leash) return false;
   const pull=(distance-leash)/distance;
   anchor.x+=dx*pull; anchor.y+=dy*pull;

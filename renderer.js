@@ -1230,6 +1230,8 @@ void main(){
   }
   const lightData=new Float32Array(32),lightPower=new Float32Array(8);
   const b=new Builder(),shadowBuild=new Builder(),ghostBuild=new Builder();ghostBuild.noInk=true;
+  const totals=new Builder();
+  b.damageLabels=totals;
   const staticBuf=gl.createBuffer(),liveBuf=gl.createBuffer(),lightBuf=gl.createBuffer(),shadowBuf=gl.createBuffer();
   // Large encounters can exceed 65,535 vertices. Keep the existing stream
   // on older WebGL contexts that cannot address the full indexed batch.
@@ -1380,6 +1382,8 @@ void main(){
       b.reset();staticScene(b);blocks=staticBlocks(b);
       bakedCount=buffer(staticBuf,b,gl.STATIC_DRAW);bakedId=key;
     }
+    totals.reset();
+    totals.viewport={x:dot(right,center),y:dot(up,center),halfWidth:1/sx,halfHeight:1/sy,pixel:2/(sy*h)};
     b.reset(!!liveIndices);actors(b);
     const count=b.drawCount;
     if(count){
@@ -1447,6 +1451,14 @@ void main(){
     }
     // Keep impact boundaries legible even when the light buffer blooms over the floor.
     if(extra.prioritySprites)fx.sprites(mat,right,up,forward,extra.prioritySprites);
+    // The small damage batch uses the unlit material without additive blending.
+    // Drawing it after bloom keeps the dark keyline intact even in a bright spell.
+    if(totals.n){
+      gl.useProgram(program);fx.attributes(4);gl.uniform1f(material,2);
+      gl.disable(gl.DEPTH_TEST);
+      draw(lightBuf,buffer(lightBuf,totals,gl.DYNAMIC_DRAW));
+      gl.enable(gl.DEPTH_TEST);
+    }
   }
   return {render,frameSize(){return [canvas.width,canvas.height]},project(x,y,z){return {x:(1+mat[0]*x+mat[4]*y+mat[8]*z+mat[12])*viewWidth/2,y:(1-mat[1]*x-mat[5]*y-mat[9]*z-mat[13])*viewHeight/2}}}
 }

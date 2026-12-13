@@ -1,7 +1,7 @@
 :root{
   color-scheme:dark;--deep:#101826;--ink:#172334;--pale:#f6eddb;--muted:#c3cccb;--gold:#dabc86;--line:#c7ad7759;
   --brass-rim:#af946f;--dark-plate:#151e2b;
-  --serif:Georgia,"Palatino Linotype","AppleMyungjo","Batang",serif;--sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --serif:Georgia,"Palatino Linotype","AppleMyungjo","Batang",serif;--sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR","Noto Sans KR",sans-serif;
 }
 *{box-sizing:border-box}
 html{background:#101826}

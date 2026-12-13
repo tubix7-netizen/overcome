@@ -702,8 +702,10 @@ function footDrive(a,m,dash,power){
   const land=(1-between(1-catching,.18,1))*between(1-catching,0,.30);
   const easeIn=clamp((a.move||0)-m,-1,1)*(1-dash)*(1-power)*(.89-.42*amount);
   const action=(a.reducedMotion?.33:1)*(1-.62*power);
+  // Keep the push off separate from the last frames of dash recovery.
+  const push=easeIn*action*(1-clamp(catching*3))*(1-between(dash,0,.15));
   return {side,forward,bank:side*m*(1-dash)*action,
-    launch:easeIn*action,land:land*action,settle:Math.sin(Math.PI*catching)*action};
+    push,launch:easeIn*action,land:land*action,settle:Math.sin(Math.PI*catching)*action};
 }
 
 // Carry the impact into the spine along the actual incoming bearing.
@@ -875,19 +877,23 @@ function actionTransfer(a,pose){
   // A short loading arc at contact rolls up the torso and arrives at the
   // wrist a few frames later. Continue the arc as the heel releases.
   const active=a.attackStage==='strike';
-  const spring=active?Math.sin(Math.PI*p):0;
+  // Weight starts moving before the damaging edge reaches the target.
+  // Stay extended on the hit frame and unwind through the elbow and scarf.
+  const spring=pose.sword&&!pose.sword.spin?
+    (active?1-between(p,.38,1):recover?0:between(p,.62,1)):
+    active?Math.sin(Math.PI*p):0;
   const impact=impulse*(spring-.45*rebound);
   const accent=impulse*(active?between(p,.21,1):recover?1-between(p,0,.56):0);
   if(pose.sword){
     // Most of the turn already comes from the pelvis. Let the chest and
     // shoulder trail it instead of multiplying the same arc three times.
     return {
-      pitch:-load*.088+release*.052-rebound*.073+.056*impact,
+      pitch:-load*.088+release*.052-rebound*.073+.083*impact,
       roll:side*(load*.082-strike*.021-release*.071+rebound*.045-.037*impact),
       yaw:side*(release*.071-load*.073+.045*impact),dip:load*.02+release*.015-rebound*.019+.024*accent,
-      reach:.025*strike+.015*release-.023*load+.044*impact,
+      reach:.025*strike+.015*release-.023*load+.066*impact,
       shoulder:.021*strike-.012*load,rise:.014*load-.009*release,
-      trail:side*(release*.102-strike*.058+rebound*.073+.13*accent)
+      trail:side*(release*.102-strike*.058+rebound*.073+.22*accent)
     };
   }
   const brace=bow||a.skillPose===2,step=brace?-.56:casting?.62:1;
@@ -2662,7 +2668,10 @@ export function drawAdventurer(g,a,t){
   const shift=gait?Math.sin(t*.83+.48)*rest:0;
   const stepLoad=attackStep?attackStep.step*attackStep.weight:0;
   const stanceWeight=bladeFeet?.weight||0, legTravel=1-stanceWeight;
-  const bend=(.114*charge+.062*pose.power)*legTravel+(bladeFeet?.crouch??(finisher?.crouch||0));
+  // Compress into the final third of the hold. Keep both hands and the
+  // weapon in a single moving frame, including the transition to release.
+  const coil=isFootHero&&!a.reducedMotion?between(charge,.62,1)*(1-pose.power):0;
+  const bend=.046*coil+(.114*charge+.062*pose.power)*legTravel+(bladeFeet?.crouch??(finisher?.crouch||0));
   const crouch=bend+.145*wind+.115*dash+.1*fall+(mounted?.10:.33)*pickup+.048*stepLoad+.045*guardWeight+
     (action?.dip||0)*(mounted?.25:1)+(gait?.land||0)*.101+Math.abs(gait?.launch||0)*.054+
     (a.role==='hero'?flinch.weight*.066:0);
@@ -2680,11 +2689,12 @@ export function drawAdventurer(g,a,t){
   const lungeX=bladeFeet?bladeFeet.lateral*Math.cos(stanceHeading)+bladeFeet.advance*Math.sin(stanceHeading):0;
   const lungeZ=bladeFeet?bladeFeet.advance*Math.cos(stanceHeading)-bladeFeet.lateral*Math.sin(stanceHeading):0;
   const travelPitch=gait?stride*mix(.105,.29,gait.run)*mix(.35,1,gait.forward)+gait.dashDrive*.55+
-    gait.launch*.23+gait.land*.16-gait.settle*.051:(m*.24+dash*.62)*.78;
+    gait.launch*.23+gait.push*.11+gait.land*.16-gait.settle*.051:
+    (m*.24+dash*.62)*.78+(enemy?.lean||0)*.115;
   const impactPitch=a.role==='hero'?flinch.depth*.34+flinch.weight*.045:flinch.depth*.44+flinch.weight*.06+
     (enemy?.sag||0)*.32-(enemy?.gather||0)*.28;
   const impactRoll=-flinch.side*(a.role==='hero'?.33:.39);
-  const root=travelPitch*(1-.60*pose.power)+impactPitch+wind*.18+(finisher?.torsoPitch??pose.follow*(pose.sword?.119:.19))+pickup*.61+brace*.075+
+  const root=-.085*coil+travelPitch*(1-.60*pose.power)+impactPitch+wind*.18+(finisher?.torsoPitch??pose.follow*(pose.sword?.119:.19))+pickup*.61+brace*.075+
     (action?.pitch||0);
   const offset=(.080*pose.follow*(1-(finisher?.weight||0))-.064*charge)*legTravel+lungeZ;
   const transfer=gait?-stride*Math.cos((phase-.5*gait.contact)*tau)*mix(.043,.025,gait.drive)+shift*.022:m*cycles*.025;
@@ -2697,7 +2707,7 @@ export function drawAdventurer(g,a,t){
   const carryWeight=(pose.carry?.weight||0)*(1-guardWeight)*(1-pose.power);
   const carryTwist=(pose.carry?.rotation||0)*carryWeight;
   const shoulderTurn=(gait?-step*stride*mix(.13,.22,gait.run)*(1-.72*brace)*(1-.42*carryWeight)+shift*.023+guardYaw+carryTwist:0)+(action?.yaw||0);
-  const shoulderRoll=(gait?stride*cycles*mix(.065,.095,gait.run)*(1-.28*carryWeight)-shift*.029
+  const shoulderRoll=.065*coil+(gait?stride*cycles*mix(.065,.095,gait.run)*(1-.28*carryWeight)-shift*.029
     -.18*gait.bank+.063*gait.land-.093*dash:.10*cycles*m)+(action?.roll||0);
   if(gait){
     // Head counter-rotates with the hips and shoulders to keep the eyes forward.
@@ -2943,8 +2953,8 @@ export function drawSpectralHound(g,a,t){
   const landing=action?.trail||0;
   const crouch=.12*wind+.083*landing+.079*(action?.sag||0);
   const altitude=Math.cos(phase*tau*2)*m*.025+leap*.147-crouch;
-  const pitch=-.095*m-.19*leap+.17*landing+flinch.depth*.11;
-  const thrust=.15*leap-.055*wind;
+  const pitch=-.095*m-.065*(action?.lean||0)-.19*leap+.17*landing+flinch.depth*.11;
+  const thrust=.215*leap-.082*wind;
   const [coat,back,chest,hollow,eye]=houndCoats[a.church]||houndCoats.ephesus;
   const hide=a.wrath&&a.tint?a.tint:coat;
   const field=a.detail==='field';
@@ -3139,7 +3149,7 @@ export function drawStoneGuard(g,a,t){
   const [width,height,helmHeight,fist]=p.body;
   const field=a.detail==='field';
   const gait=phase*tau,lean=m*.127+pose.follow*.23+.34*flinch.depth-.115*wind+
-    (motion?.sag||0)*.31+.16*clamp(a.dash);
+    (motion?.sag||0)*.31+.16*clamp(a.dash)+.11*(motion?.lean||0);
   const drive=motion?.reach??.12*pose.follow;
   node(g,[0,0,0],()=>{
     for(const s of [-1,1]){

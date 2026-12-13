@@ -1,0 +1,80 @@
+"""Test the source panels in a touch browser, including the rotated phone viewport."""
+import os
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def check(page, tone):
+    button = page.locator("#panelBack")
+    page.locator(f'#panel[data-tone="{tone}"]:visible').wait_for()
+    assert page.get_by_role("button", name="닫기", exact=True).count() == 1, tone
+    assert not page.locator("#panelActions button").filter(has_text="돌아가기").count(), tone
+    assert button.evaluate("""e => {
+      const r=e.getBoundingClientRect();
+      if (Math.min(r.width,r.height)<44 || Math.max(r.width,r.height)<72) return false;
+      for (const u of [.11,.5,.89]) for(const v of [.18,.5,.82]){
+        const x=r.left+u*r.width,y=r.top+v*r.height;
+        if (!e.contains(document.elementFromPoint(x,y))) return false;
+      }
+      return true
+    }"""), tone
+    overlap = page.locator("#panelActions button, #panelBody button, .first-guide button").evaluate_all("""nodes=>{
+          const r=document.getElementById('panelBack').getBoundingClientRect();
+          return nodes.filter(el=>{
+            const t=el.getBoundingClientRect();
+            return t.width>0 && t.height>0 && Math.min(t.right,r.right)-Math.max(t.left,r.left)>4 &&
+              Math.min(t.bottom,r.bottom)-Math.max(t.top,r.top)>4;
+          }).map(el=>el.outerHTML.slice(0,100))
+        }""")
+    assert not overlap, (tone,overlap)
+    before = button.bounding_box()
+    page.locator(".panel-card").evaluate("e=>e.scrollTop=e.scrollHeight")
+    assert button.bounding_box() == before, tone
+    page.touchscreen.tap(before["x"] + before["width"]*.85, before["y"] + before["height"]*.79)
+
+
+def main():
+    root = Path(__file__).resolve().parents[1]
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(root)))
+    Thread(target=server.serve_forever, daemon=True).start()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN"), args=[
+            "--disable-gpu-compositing", "--disable-accelerated-2d-canvas", "--mute-audio",
+            "--disable-dev-shm-usage", "--enable-unsafe-swiftshader", "--use-angle=swiftshader",
+        ])
+        page = browser.new_page(device_scale_factor=.55, has_touch=True, is_mobile=True, reduced_motion="reduce")
+        page.set_default_timeout(30000)
+        page.add_init_script("window.requestAnimationFrame=()=>0;localStorage.setItem('wao-sound','off');localStorage.setItem('wao-music','off')")
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(f"http://127.0.0.1:{server.server_port}/index.source.html",timeout=60000)
+        for w,h in [(640,320),(812,375),(375,812),(1024,720)]:
+            page.set_viewport_size({"width":w,"height":h})
+            page.evaluate("() => dispatchEvent(new Event('resize'))")
+            page.locator("#newGame").evaluate("e=>e.click()")
+            check(page,"slots")
+            page.locator("#settings").evaluate("e=>e.click()")
+            for label, tone in [("게임 방법","guide"),("전투 조작","combat-options"),("기록 삭제","slots")]:
+                page.locator("#panelActions button").filter(has_text=label).evaluate("e=>e.click()")
+                check(page,tone)
+            check(page,"settings")
+            page.locator("#quickLab").evaluate("e=>e.click()")
+            check(page,"lab")
+            page.locator("#title:visible").wait_for()
+            print(f"Panel close passed at {w}×{h}", flush=True)
+        assert not errors,errors
+        browser.close()
+    server.shutdown()
+
+
+if __name__ == "__main__":
+    main()

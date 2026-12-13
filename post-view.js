@@ -18,7 +18,7 @@ function emblem(key){
 function button(label,choose){
   const b=el('button','',label);b.type='button';b.onclick=choose;return b;
 }
-export function displayPost(b,root,{focus,select,route,adopt,cat,exit,action}){
+export function displayPost(b,root,{focus,select,route,adopt,cat,action}){
   const notes=letters.map(item=>favor(b,item.id));
   const note=notes.find(n=>n.id===focus)||(!b.blanket&&notes[0])||notes.find(n=>n.dest&&!n.prep)||notes.find(n=>!n.done)||notes.at(-1);
   const nav=el('nav','post-stamps');
@@ -48,7 +48,6 @@ export function displayPost(b,root,{focus,select,route,adopt,cat,exit,action}){
   else if(note.dest==='home'&&adopt)action('새 식구 맞이하기',adopt);
   else if(!note.done&&!note.dest&&route&&note.id!=='star')action('동쪽 다리까지 안내',()=>route('journey'));
   if(cat)action(b.name+' 돌보기',cat,'secondary');
-  action('덮기',exit,'secondary');
 }
 export function displayReward(root,note,b){
   const page=el('div','post-reward'),copy=el('div');

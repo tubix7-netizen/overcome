@@ -1719,8 +1719,30 @@ function drawWindup(sb,hero,charge){
   }
 }
 
-function drawChargeGlyph(sb,hero,charge){
+// Three arcs coil into orbit, one per charge tier. Leave the ground
+// and the middle of the silhouette open so a wind-up stays readable.
+function drawChargeArcs(sb,hero,t,charge,tier,pal){
+  if(!tier||hero.reducedMotion||sb.limit-sb.n<90)return;
+  const count=budget<.75?3:6;
+  const height=hero.mounted?1.68:.8;
+  const glow=lit(pal[3],.46+.34*charge),tip=lit(pal[4],.84);
+  for(let i=0;i<tier;i++){
+    const points=[],widths=[];
+    const start=t*4.6+i*TAU/3;
+    for(let j=0;j<=count;j++){
+      const f=j/count,a=start+(f-1)*1.55;
+      const r=1.01+.26*(1-f)-.15*charge;
+      points.push([hero.x+Math.sin(a)*r,height+.36*Math.sin(a*2)+.24*(f-.5),hero.z+Math.cos(a)*r]);
+      widths.push(.008+.078*f*f);
+    }
+    sb.ribbon(points,widths,glow,'trail');
+    sb.billboard(...points[count],tier===3?.26:.18,'spark4',tip,start);
+  }
+}
+
+function drawChargeGlyph(sb,hero,charge,t){
   const tier=heldTier(charge),palette=weaponLight[hero.weapon]||GOLD;
+  drawChargeArcs(sb,hero,t,charge,tier,palette);
   const {x,z}=hero,size=hero.mounted?2.78:2.40;
   const [dx,,dz]=sb.forward,angle=Math.atan2(dx,dz);
   const strength=.48+.16*tier+.08*charge;
@@ -1765,7 +1787,7 @@ function drawHero(sb, hero, t, actors) {
   if(hero.hp>0){
     drawWake(sb,hero);
     drawCalling(sb,hero);
-    if(c>.025)drawChargeGlyph(sb,hero,c);
+    if(c>.025)drawChargeGlyph(sb,hero,c,t);
     drawWindup(sb,hero,c);
   }
   if(c>=1)sb.billboard(hero.x,hero.mounted?1.8:1.15,hero.z,1.05,'spark4',lit((weaponLight[hero.weapon]||GOLD)[4],.72),0);
