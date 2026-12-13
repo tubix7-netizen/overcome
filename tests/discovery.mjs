@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {rareId,rareSites} from '../rare-sites.js';
 import {makeWorld} from '../world.js';
 import {newGame,startChurch,visitRoom,clearRoom,saveSlot,loadSlot,normalizeState,clearedTravel,discoverAntipas,antipasExit,bossSealStatus} from '../journey.js';
 import {CHURCH_IDS,FINAL_IDS} from '../campaign.js';
@@ -9,7 +10,7 @@ import {doorKind,chartedRooms,pathToObjective,pathToService,explored} from '../s
 import {paintMap,mapDestination} from '../effects.js';
 
 const byId=(map,id)=>map.rooms.find(room=>room.id===id);
-const special=['shop','workshop','rest','treasure','waterworks','event','ordeal'];
+const special=['observatory','orchard','echoHall','vault','shop','workshop','rest','treasure','waterworks','event','ordeal'];
 const facilities=['shop','workshop','rest'];
 const begin=(church,n)=>{
   const state=newGame();
@@ -18,7 +19,7 @@ const begin=(church,n)=>{
     state.run.clearedFinals=FINAL_IDS.slice(0,FINAL_IDS.indexOf(church));
     state.run.weapon='bow';
   }else if(n%2)state.run.clearedChurches=[CHURCH_IDS.find(id=>id!==church)];
-  assert(startChurch(state,church,()=>n/97));
+  assert(startChurch(state,church,()=>((Math.imul(n+1,2654435761)>>>0)/4294967296)));
   return state;
 };
 const enter=(state,id)=>{
@@ -27,7 +28,7 @@ const enter=(state,id)=>{
 };
 
 const seen=new Set();
-for(const church of [...CHURCH_IDS,...FINAL_IDS])for(let seed=0;seed<16;seed++){
+for(const church of [...CHURCH_IDS,...FINAL_IDS])for(let seed=0;seed<384;seed++){
   const state=begin(church,seed),map=state.run.map;
   assert.deepEqual(chartedRooms(map),new Set([map.current,...byId(map,map.current).neighbors]));
   for(const room of map.rooms){
@@ -55,7 +56,7 @@ assert.deepEqual(seen,new Set(special));
 // Find and revisit every kind of optional room. Discovery is independent of
 // looting or using a service, and survives the original checkpoint format.
 seen.clear();
-for(let n=0;n<60&&seen.size<special.length;n++){
+for(let n=0;n<640&&seen.size<special.length;n++){
   const state=begin('ephesus',n),map=state.run.map;
   for(let steps=0;steps<map.rooms.length;steps++){
     const at=map.rooms.find(room=>room.cleared&&room.neighbors.some(id=>id!==15&&!byId(map,id).cleared));
@@ -127,7 +128,7 @@ assert.deepEqual(seen,new Set(special));
   const state=begin('ephesus',2),map=state.run.map,entry=byId(map,0);
   const exit=byId(map,entry.neighbors[0]);
   let world;
-  const handlers={s:state,r:()=>state.run,here:()=>entry,doorKind,pathToService,antipasExit,bossSealStatus,makeWorld,
+  const handlers={rareSites,rareId,s:state,r:()=>state.run,here:()=>entry,doorKind,pathToService,antipasExit,bossSealStatus,makeWorld,
     warmRegionPortraits(){},fieldTip:{},huntTarget:()=>null,legendArrivals:new Set(),restoreGroundPositions(){},
     prepareHiddenMission:()=>null,scene:w=>{world=w},showStarterUtility:()=>true};
   runInNewContext(fn('loadRoom','bossIntroduction')+fn('doorPreview','specialRoomObjective'),handlers);
@@ -174,4 +175,4 @@ for(const compact of [true,false]){
     assert.notDeepEqual(render(kind,compact,true),ordinary);
   }
 }
-console.log('Exploration passed across 160 maps, seven optional room types, saved checkpoints, clues and both map sizes.');
+console.log('Exploration passed across 3,840 maps, eleven optional room types, saved checkpoints, clues and both map sizes.');

@@ -251,7 +251,7 @@ function inspect(state,items,item,filter,locked,move){
   return el;
 }
 
-export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
+export function showInventory(root,state,{locked,change,openSkills,openLegends,swapPotion}){
   let items,selectedId,slotFilter=null,dragged=null;
   let details,bagPage=0;
   const shell=node('div','kit'),bar=node('div','kit-bar'),layout=node('div','kit-layout');
@@ -283,7 +283,9 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
     pick.append(relicIcon('potion-'+id),qty);potionSlot.append(pick);
     return {id,potion,pick,qty};
   });
-  bar.append(resource,potionSlot,button('kit-link','기술도감 ›',()=>openSkills()));
+  bar.append(resource,potionSlot);
+  if(openLegends)bar.append(button('kit-link kit-legends','전설 도감 ›',openLegends));
+  bar.append(button('kit-link','기술도감 ›',()=>openSkills()));
   layout.append(worn,bag);
   shell.append(bar,layout);
 

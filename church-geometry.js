@@ -14,8 +14,8 @@ function courtBanks(plan,halfX,halfZ){
   return stations.sort(([a],[b])=>a-b);
 }
 
-export function churchCourt(design,kind,shape=0,variant=0,id=shape+1) {
-  const plan=kind==='boss'?design:pilgrimagePlan(design.id,kind,id);
+export function churchCourt(design,kind,shape=0,variant=0,id=shape+1,layoutEdition=0) {
+  const plan=kind==='boss'?design:pilgrimagePlan(design.id,kind,id,layoutEdition);
   const [width,depth]=plan.size;
   const halfX=kind==='boss'?width*1.4:width,halfZ=kind==='boss'?depth*1.37:depth;
   const sections=courtBanks(plan,halfX,halfZ);

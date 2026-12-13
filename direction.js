@@ -1,3 +1,4 @@
+import {rareSites} from './rare-sites.js';
 // Boss blocking and spoken lines, staged before the first combat wave.
 import {scripture} from './scripture.js';
 
@@ -17,7 +18,7 @@ export const confrontations={
   spirit:confrontation('유브라데의 네 천사','여섯째 나팔이 울렸다. 유브라데의 결박이 풀렸다.',scripture.spiritReply,['fallen_angel','fallen_angel'],'startled','anger')
 };
 const marked=new Set(['boss','elite','mid','rest','treasure','shop','workshop','forge','seal','event','potion','gold','shard','card','gear','oil','talent']);
-export const specialRoomMark={waterworks:'#9ed4d7',ordeal:'#e8bf7f'};
+export const specialRoomMark={...Object.fromEntries(Object.entries(rareSites).map(([kind,v])=>[kind,v.color])),waterworks:'#9ed4d7',ordeal:'#e8bf7f'};
 // The sign's own color, or null for doors that carry no sign.
 export function gateMarkColor(kind){
   if(Object.hasOwn(specialRoomMark,kind))return specialRoomMark[kind];
@@ -30,7 +31,22 @@ export function drawGateMark(g,d,kind,t){
   const danger=['boss','elite','mid'].includes(kind),rest=kind==='rest',shop=kind==='shop'||kind==='workshop'||kind==='forge';
   g.push();g.translate(d.x-d.dx*.50,2.32+.04*Math.sin(t*2.0),d.z-d.dz*.50);
   g.rotateY(.52);g.scale(.9,.9,.9);
-  if(kind==='waterworks'){
+  if(kind==='observatory'){
+    for(let j=0;j<4;j++){
+      const a=j*Math.PI/4,x=Math.sin(a)*.34,y=Math.cos(a)*.34;
+      g.beam(-x,-y,0,x,y,0,.038,paint);
+    }
+    g.ball(0,0,0,.12,.12,.12,'#fffbd3');
+  }else if(kind==='orchard'){
+    g.ball(0,-.08,0,.226,.22,.17,paint);
+    g.beam(.01,.12,0,.22,.29,0,.08,'#bae59a');
+  }else if(kind==='echoHall'){
+    for(let j=-1;j<=1;j++){
+      const y=.32-.13*Math.abs(j);g.beam(j*.175,-y,0,j*.175,y,0,.054,paint);
+    }
+  }else if(kind==='vault'){
+    g.taper(0,-.077,0,.02,.32,.34,paint,6);g.taper(0,.17,0,.32,.135,.15,'#fff6c6',6);
+  }else if(kind==='waterworks'){
     g.taper(0,-.13,0,.084,.29,.13,paint,9);
     g.taper(0,.034,0,.29,.017,.20,paint,9);
     g.beam(-.23,-.235,0,.23,-.235,0,.033,'#77aeb4');

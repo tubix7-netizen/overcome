@@ -1,0 +1,66 @@
+#game #panel[data-tone=rare-chamber]{
+  --glaze:#29475b;--gleam:#ffe4aa;--rimline:#d5ac65;--panel-accent:#edc98e;
+  --rp-gap:clamp(5px,1.8cqh,16px);
+}
+#game #panel[data-tone=rare-chamber] .panel-frame{width:min(100%,840px);border-color:var(--rimline)}
+#game #panel[data-tone=rare-chamber] .panel-card{padding:clamp(9px,2.6cqh,24px) clamp(12px,3cqw,32px)}
+#game #panel[data-tone=rare-chamber] #panelTitle{
+  margin:0 32px var(--rp-gap) 0;color:#fff0cb;
+  font:760 clamp(19px,5.7cqh,32px)/1.22 var(--serif);
+}
+#game #panelBody .rp-main{
+  --pale:color-mix(in srgb,var(--tone) 22%,transparent);
+  --art-size:clamp(42px,min(15cqh,13cqw),100px);
+  display:grid;gap:var(--rp-gap);word-break:keep-all;white-space:normal;
+  text-align:center;font-size:clamp(12px,3.3cqh,16px);line-height:1.47;
+}
+#game #panelBody .rp-intro{margin:0;text-align:left;color:#d7e7ec}
+.rp-stage{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:clamp(5px,1.25cqw,13px)}
+#game .rp-stage :is(.rp-note,.rp-offer){
+  display:flex;position:relative;flex-flow:column;min-width:0;align-items:center;justify-content:center;
+  text-align:center;gap:clamp(3px,1.3cqh,10px);min-height:44px;white-space:normal;
+  padding:clamp(7px,2.7cqh,21px) clamp(4px,1.6cqw,16px);
+  font:inherit;color:#ffe7b9;border:1px solid #ad925d99;border-radius:28px 8px;
+  background:radial-gradient(ellipse at 50% 0,var(--pale),transparent 80%),var(--indigo);
+  box-shadow:var(--carving);transition:border-color .2s,background-color .2s;
+}
+#game .rp-stage :is([data-match=true],[aria-pressed=true]){
+  border-color:var(--tone);background:radial-gradient(ellipse,var(--pale),transparent 85%),var(--lagoon);
+  box-shadow:var(--carving),inset 0 0 20px var(--pale),0 0 6px var(--pale);opacity:1;filter:none;
+}
+#game .rp-stage [aria-pressed=true]::after{
+  content:"✓";position:absolute;inset:5px 5px auto auto;background:var(--tone);color:#142639;
+  box-shadow:0 0 0 1px #1c2135;border-radius:50%;width:1.5em;line-height:1.5;font-weight:900;
+}
+#game .rp-stage button:focus-visible{outline:2px solid #fff0bb;outline-offset:1px}
+@media(hover:hover){#game .rp-stage button:enabled:hover{border-color:var(--tone);filter:brightness(1.16)}}
+#game .rp-stage small{font-size:.94em;margin:0;color:var(--tone);line-height:1.3}
+#game .rp-stage strong{font:750 clamp(13px,3.8cqh,19px)/1.25 var(--serif);color:#fff1cd}
+#game .rp-stage [data-match=true] strong{color:#a9f7d4}
+#game .rp-stage :is(.rp-fruit,.rp-sky,.gear-art){
+  display:block;position:relative;inset:auto;width:var(--art-size);height:var(--art-size);
+  color:var(--tone);flex:none;margin:0;filter:drop-shadow(0 2px 5px #020d22);
+}
+.rp-sky svg,.rp-fruit svg{display:block;width:100%;height:100%}
+@media(prefers-reduced-motion:no-preference){.rp-sky{transition:transform .22s ease-out}}
+.rp-strings{width:var(--art-size);height:var(--art-size);display:flex;flex-flow:column-reverse;
+  justify-content:space-around;align-items:center;border-inline:3px double #cca567}
+.rp-strings i{width:100%;height:10%;background:#6b6a87;box-shadow:0 1px 0 #0006}
+.rp-strings i.lit{background:linear-gradient(90deg,#af7cc6,#fff6d7,#af7cc6);box-shadow:0 0 8px var(--tone)}
+.rp-effect{color:#f0e7d8;line-height:1.45;overflow-wrap:anywhere}
+.rp-receipt{padding:clamp(5px,1.4cqh,12px) 4px;border-block:1px solid var(--pale);
+  background:linear-gradient(90deg,transparent,var(--pale),transparent);color:#fff2d3}
+#game #panel[data-tone=rare-chamber] #panelActions{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--rp-gap);margin-top:var(--rp-gap);
+}
+#game #panel[data-tone=rare-chamber] #panelActions button{
+  min-height:40px;width:100%;padding:clamp(5px,1.9cqh,13px);font-size:clamp(13px,3.6cqh,17px);
+}
+#game #panel[data-tone=rare-chamber] #panelActions button:disabled{opacity:.5;filter:grayscale(.55)}
+#game .kit-bar .kit-legends{color:#ffde9e;border-color:#ccac62}
+@container (max-height:390px){
+  #game #panelBody .rp-main{--art-size:clamp(36px,12cqh,46px);line-height:1.28}
+  #game .rp-stage :is(.rp-note,.rp-offer){gap:3px;padding:6px;border-radius:14px 5px}
+  #game .rp-stage .rp-effect{line-height:1.3}
+  #game .kit-bar .kit-legends{padding:4px 7px}
+}

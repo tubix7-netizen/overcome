@@ -57,7 +57,8 @@ export function hiddenMissionFor(church,map,room){
   const id=missionByChurch[church];
   if(!id||!map||room.kind!=='normal')return null;
   const draw=roomRandom(map.seed,'side chamber '+id);
-  if(draw()>=.46)return null;
+  // Preserve the original draw sequence for pre-update saves.
+  if(map.grid?!map.sideStory:draw()>=.46)return null;
   const eligible=map.rooms.filter(q=>q.kind==='normal'&&!q.hiddenCache).sort((a,b)=>a.id-b.id);
   return eligible[Math.floor(draw()*eligible.length)]?.id===room.id?id:null;
 }

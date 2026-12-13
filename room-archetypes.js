@@ -1,3 +1,4 @@
+import {rareSites} from './rare-sites.js';
 // Half-extents in actor units. A station is [north-to-south depth, half-width,
 // optional centre offset]. Two stations at one depth form a square return.
 // Both the art and the collision mesh use these measurements.
@@ -8,6 +9,10 @@ function reflected(x,z,...north){
   return outline(x,z,...north,...north.slice().reverse().map(([v,w,c=0])=>[-v,w,-c]));
 }
 const shapes={
+  orrery:reflected(10.9,10.9,[-1,.29],[-.90,.53],[-.69,.78],[-.43,.94],[-.25,1]),
+  arbour:reflected(11.8,10.4,[-1,.5],[-.75,.5],[-.75,.86],[-.58,1],[-.42,1],[-.42,.76],[-.32,.76],[-.32,1]),
+  lyre:outline(10.7,12.6,[-1,.91],[-.69,.91],[-.50,.59],[-.27,.84],[.31,.87],[.52,.74],[.78,.56],[1,.29]),
+  jewel:reflected(12,10.4,[-1,.31],[-.70,.54],[-.70,.74],[-.30,1]),
   grove:reflected(8.8,8.3,[-1,.57],[-.68,.89],[-.48,.89],[-.31,1]),
   forge:outline(10.4,9.1,[-1,.75],[-.76,.75],[-.76,1],[.36,1],[.36,.72],[.78,.72],[1,.51]),
   forumSteps:outline(9.8,9,[-1,.63],[-.60,1],[.45,1],[.45,.6],[1,.60]),
@@ -117,6 +122,7 @@ const proportions={
   inner:[.94,1],babylon:[1.08,1],spirit:[1.03,1.10]
 };
 const services={
+  ...Object.fromEntries(Object.entries(rareSites).map(([id,v])=>[id,[v.title,v.shape]])),
   rest:['로뎀나무 뜰','grove'],
   workshop:['모루의 안뜰','forge'],
   event:['발견의 뜰','forumSteps'],
@@ -186,15 +192,109 @@ function battleBanks(sections,church,kind){
   ],.55);
   return sections;
 }
-export function pilgrimagePlan(church,kind,id){
+// Each cell has two authored alternatives, with contrasting silhouettes
+// and different approaches. Pairing the plan by map cell keeps entrances,
+// landmarks and flank paths consistent on revisits and saved runs.
+const districtsByEdition={
+  ephesus:[
+    'lobes bastion courtyard lantern relay ribbon lock causeway fins canted terraces fan span fish'.split(' '),
+    'lantern fins terraces lobes courtyard canted fish bastion lock ribbon fan span causeway relay'.split(' '),
+  ],
+  smyrna:[
+    'lantern terraces ribbon lobes span causeway fish relay lock fan bastion fins courtyard canted'.split(' '),
+    'courtyard canted lobes fan lantern bastion causeway fins span ribbon terraces lock relay fish'.split(' '),
+  ],
+  pergamum:[
+    'canted lock lantern span courtyard relay lobes terraces bastion fins fish ribbon fan causeway'.split(' '),
+    'courtyard terraces bastion fish lock lobes fan canted lantern causeway relay fins ribbon span'.split(' '),
+  ],
+  thyatira:[
+    'bastion causeway courtyard relay ribbon span lantern lobes terraces canted lock fan fins fish'.split(' '),
+    'fan bastion terraces lobes fish ribbon span canted lock courtyard fins lantern causeway relay'.split(' '),
+  ],
+  sardis:[
+    'fish relay lobes bastion causeway fins canted lock ribbon lantern span courtyard terraces fan'.split(' '),
+    'relay lobes fan span lantern canted fish fins terraces bastion causeway ribbon courtyard lock'.split(' '),
+  ],
+  philadelphia:[
+    'relay fan fins lantern courtyard terraces lock bastion causeway fish canted ribbon lobes span'.split(' '),
+    'fan lantern causeway canted relay ribbon span courtyard bastion lock fish terraces fins lobes'.split(' '),
+  ],
+  laodicea:[
+    'span fins canted terraces lock causeway lantern courtyard lobes ribbon fan bastion fish relay'.split(' '),
+    'courtyard causeway fish fan span fins bastion relay ribbon terraces lock lantern canted lobes'.split(' '),
+  ],
+  inner:[
+    'terraces relay lobes bastion fins fish ribbon lock causeway span lantern courtyard canted fan'.split(' '),
+    'courtyard fish span lock causeway relay fan bastion fins lobes ribbon canted terraces lantern'.split(' '),
+  ],
+  babylon:[
+    'lock lantern causeway courtyard relay lobes bastion fins terraces canted ribbon fan span fish'.split(' '),
+    'fish bastion terraces relay lobes ribbon span lantern canted courtyard fan fins causeway lock'.split(' '),
+  ],
+  spirit:[
+    'lobes courtyard ribbon bastion span lantern fish terraces lock causeway fan fins canted relay'.split(' '),
+    'canted terraces fish ribbon lantern fins lobes courtyard span bastion lock causeway relay fan'.split(' '),
+  ],
+};
+const extensions={
+  lock:[reflected(9.2,16,[-1,.44],[-.85,.75],[-.85,1],[-.61,1],[-.61,.32],[-.29,.32],[-.29,.71]),'votive'],
+  terraces:[outline(14.6,11.7,[-1,.28],[-.75,.28],[-.75,.57],[-.50,.57],[-.50,1],[.35,1],[.35,.72],[.58,.72],[.58,.32],[1,.32]),'relic'],
+  fins:[reflected(15.7,9,[-1,.30],[-.71,.30],[-.71,.94],[-.45,.57],[-.34,.57],[-.34,1]),'votive'],
+  causeway:[reflected(8.8,15.5,[-1,.77],[-.67,.77],[-.67,.54],[-.26,.54],[-.26,1]),'relic'],
+  lobes:[reflected(11.8,14.8,[-1,.22],[-.88,.65],[-.68,.89],[-.50,.78],[-.36,.32],[-.30,.32]),'relic'],
+  canted:[reflected(14.1,11.4,[-1,.54,-.46],[-.59,.54,-.46],[-.59,.77,-.23],[-.39,.77,-.23],[-.39,.39,.02]),'turn'],
+  fish:[outline(15.7,10.1,[-1,.21],[-.69,.57],[-.28,1],[.32,1],[.53,.25],[.67,.25],[1,.67]),'flank'],
+  span:[reflected(17.3,7.6,[-1,.36],[-.79,.36],[-.79,.82],[-.54,1],[-.4,1]),'sentinel'],
+  fan:[outline(13.2,14.1,[-1,.41],[-.79,.84],[-.52,1],[-.4,.81],[.24,.89],[.24,.51],[.45,.43],[1,.23]),'choir'],
+  relay:[reflected(9.3,16.6,[-1,.28],[-.79,.94],[-.63,.94],[-.63,.42],[-.46,.42],[-.46,.8],[-.31,.8],[-.31,.43]),'relic'],
+  courtyard:[reflected(16.2,8.7,[-1,.82],[-.65,.82],[-.65,.41],[-.41,.41],[-.41,1]),'votive'],
+  lantern:[reflected(14,11.6,[-1,.21],[-.77,.21],[-.77,.55],[-.55,.76],[-.26,1]),'relic'],
+  bastion:[outline(11.4,13.5,[-1,.29],[-.70,.29],[-.70,.91],[-.47,.91],[-.47,.46],[-.34,.46],[.29,1],[.29,.58],[.7,.58],[.7,.94],[1,.94]),'flank'],
+  ribbon:[reflected(10.8,15.6,[-1,.64,.36],[-.65,.64,.36],[-.65,.32,.03],[-.54,.32,.03],[-.39,.64,-.36],[-.28,.64,-.36]),'turn']
+};
+// Carry a set between the combat rooms of a single journey. The original
+// itinerary has a unique profile for every cell and shares none with the
+// extensions, so even the last room is guaranteed at least one choice.
+export function chooseCourtEdition(church,id,random,usedShapes){
+  const rows=districts[church]||districts.ephesus;
+  const itineraries=districtsByEdition[church]||districtsByEdition.ephesus;
+  const profiles=[rows[id][1],...itineraries.map(row=>row[id-1])];
+  const available=[0,1,2].filter(i=>!usedShapes.has(profiles[i]));
+  const edition=available[Math.floor(random()*available.length)];
+  usedShapes.add(profiles[edition]);
+  return edition;
+}
+
+function extendCourt(originalShape,church,cell,kind,edition){
+  const original=shapes[originalShape];
+  const itineraries=districtsByEdition[church]||districtsByEdition.ephesus;
+  const shape=itineraries[edition-1][cell-1];
+  const [pattern,motif]=extensions[shape];
+  // Carry the silhouette of the original site through to each cut. A
+  // small share of the old masonry preserves e.g. Smyrna's quays while
+  // keeping the new necks, wings and square returns easy to read.
+  const banks=combineBanks(pattern.sections,battleBanks(original.sections,church,kind),.32);
+  const breadth=kind==='mid'?.94:kind==='elite'?1.08:1;
+  const size=pattern.size.map((side,k)=>(side*.82+original.size[k]*.18)*(k?1/breadth:breadth));
+  // The tall looms would close the outside of each fin at Thyatira.
+  // A single axial loom leaves both flanking approaches open.
+  const grouping=shape==='fins'&&church==='thyatira'?'relic':motif;
+  return {shape,size,sections:banks,motif:grouping,edition,originalShape};
+}
+
+export function pilgrimagePlan(church,kind,id,layoutEdition=0){
   const rows=districts[church]||districts.ephesus;
   const [fx,fz]=proportions[church]||[1,1];
   const service=services[kind];
   const cell=kind==='entry'?0:Number.isInteger(id)&&id>0?1+(id-1)%14:1;
   const [name,shape,motif]=service||rows[cell];
-  const {size,sections:base}=shapes[shape];
-  const sections=service||kind==='entry'?base:battleBanks(base,church,kind);
   const scale=kind==='mid'?1.11:kind==='elite'?1.06:1;
-  const width=size[0]*fx*scale,depth=size[1]*fz*scale;
-  return {name,shape,church,motif:service?undefined:motif,size:[width,depth],sections};
+  const original=shapes[shape];
+  const extra=(layoutEdition===1||layoutEdition===2)&&['normal','elite','mid'].includes(kind);
+  const plan=extra?extendCourt(shape,church,cell,kind,layoutEdition):{
+    shape,motif:service?undefined:motif,size:original.size,
+    sections:service||kind==='entry'?original.sections:battleBanks(original.sections,church,kind)
+  };
+  return {...plan,name,church,size:[plan.size[0]*fx*scale,plan.size[1]*fz*scale]};
 }

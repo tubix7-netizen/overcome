@@ -385,6 +385,18 @@ function marker(c,kind,x,y,r,col,back='#1f333a'){
     pointPath(c,[[0,-1.03],[.92,0],[0,1.03],[-.92,0]],col,dark,.16);
     pointPath(c,[[0,-.56],[.53,0],[0,.57],[-.53,0]],dark,null);
     dot(c,0,0,.20,col);
+  }else if(kind==='observatory'){
+    pointPath(c,[[0,-1.14],[.23,-.32],[1,0],[.23,.29],[0,1.14],[-.23,.29],[-1,0],[-.23,-.32]],col,dark,.11);
+    dot(c,0,0,.17,dark);
+  }else if(kind==='orchard'){
+    dot(c,0,.24,.75,col,dark);
+    pointPath(c,[[0,-.35],[.14,-.97],[.85,-1],[.65,-.49]],col,dark,.12);
+    dot(c,-.27,.10,.15,dark);
+  }else if(kind==='echoHall'){
+    for(let j=-1;j<=1;j++)line(c,[[j*.59,-.91+Math.abs(j)*.36],[j*.59,.91-Math.abs(j)*.36]],col,.35);
+  }else if(kind==='vault'){
+    pointPath(c,[[-1,-.22],[-.52,-.83],[.52,-.83],[1,-.22],[0,1.04]],col,dark,.14);
+    line(c,[[-.97,-.21],[.97,-.21]],dark,.14);line(c,[[-.42,-.21],[0,.95],[.42,-.21]],dark,.13);
   }else if(kind==='waterworks'){
     pointPath(c,[[0,-1.03],[-.30,-.51],[-.75,.09],[-.61,.63],[-.28,.91],[.28,.91],[.61,.63],[.75,.09],[.30,-.51]],col,dark,.13);
     line(c,[[-.35,.39],[-.12,.61],[.12,.57]],dark,.14);
@@ -521,7 +533,7 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
     const names={mailbox:'우편함',guide:'길잡이',forge:'대장간',training:'수련장',journal:'기록',shop:'교역소',workshop:'공방',rest:'쉼터',
       home:'내 집',bakery:'새벽 빵집',vineyard:'포도원',spices:'향료 시장',homeRest:'침대',homeDecor:'직물대',homeExit:'마을로',homeLights:'등잔',
       villageRest:'쉼터',villageSupply:'물약 보급',villageProvision:'기도 제단',prophecyBook:'예언서',
-      waterworks:'물길 제어대',ordeal:'시험의 종'};
+      observatory:'천체 관측기',orchard:'석류나무',echoHall:'황금 수금',vault:'유리 성물함',waterworks:'물길 제어대',ordeal:'시험의 종'};
     const tags=[];
     for(const o of world.objects||[]){
       const name=names[o.service]||names[o.mapKind||o.type];
@@ -563,10 +575,12 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
   }
   return {pt,r:compact?5.6:r*1.06};
 }
-function graphPoint(room,left,top,w,h){
-  // Rooms sit on the same square 4 x 4 grid the doors use: east is right, deeper rooms are higher.
-  const cell=Math.min(w,h)/4.35;
-  return [left+w*.5+(room.x-1.5)*cell,top+h*.5+(1.5-room.y)*cell];
+function graphPoint(room,left,top,w,h,grid){
+  // Use the district grid even when most of it is unknown. Discovering
+  // another fork will never shift the nodes under a finger.
+  const cols=grid?.width||4,rows=grid?.height||4;
+  const cell=Math.min(w/(cols+.35),h/(rows+.35));
+  return [left+w*.5+(room.x-(cols-1)/2)*cell,top+h*.5+((rows-1)/2-room.y)*cell];
 }
 export function mapDestination(canvas,map,x,y){
   const w=canvas.clientWidth,h=canvas.clientHeight,graph=Math.round(w*.39);
@@ -577,14 +591,14 @@ export function mapDestination(canvas,map,x,y){
   let nearest=null,best=Math.min(14,graph*.12);
   for(const room of map.rooms){
     if(!pins.has(room.id))continue;
-    const [nx,ny]=graphPoint(room,w-graph+1,1,graph-2,h-2);
+    const [nx,ny]=graphPoint(room,w-graph+1,1,graph-2,h-2,map.grid);
     const d=Math.hypot(x-nx,y-ny);
     if(d<best){best=d;nearest=room}
   }
   return nearest?.cleared?nearest:null;
 }
 function graphMap(c,map,left,top,w,h,route,routeColor){
-  const node=room=>graphPoint(room,left,top,w,h);
+  const node=room=>graphPoint(room,left,top,w,h,map.grid);
   const pins=chartedRooms(map);
   const byId=new Map(map.rooms.map(r=>[r.id,r])), current=byId.get(map.current);
   const seal=byId.get(map.sealRoomId),sealed=seal&&!seal.cleared;
@@ -618,7 +632,7 @@ function graphMap(c,map,left,top,w,h,route,routeColor){
     else {
       const kind=room===seal?'seal':room.kind;
       const special=Object.hasOwn(specialRoomMark,kind)?specialRoomMark[kind]:null;
-      const col=active?'#fff1c8':room.cleared?'#a9cbbb':special||(kind==='antipasTrial'?'#d5bbfa':kind==='seal'?'#ffd580':
+      const col=active?'#fff1c8':special&&room.offeringAvailable?special:room.cleared?'#a9cbbb':special||(kind==='antipasTrial'?'#d5bbfa':kind==='seal'?'#ffd580':
         kind==='event'?'#d9a3e8':kind==='boss'?(sealed?'#96565f':'#eaa08a'):'#d6c18f');
       marker(c,kind,x,y,dotR,col);
     }

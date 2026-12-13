@@ -1,3 +1,6 @@
+import {chooseCourtEdition} from './room-archetypes.js';
+import {makeLayout,gridPoint,validGrid} from './dungeon-layout.js';
+import {detourAt,rareSites,rareId} from './rare-sites.js';
 import {normalizePost,recordVisit,recordVictory} from './village-post.js';
 import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION, PROMISES, weaponLabels, churchBlessings } from './campaign.js';
 import {artUnlocked,deepenTraining} from './arts.js';
@@ -28,7 +31,7 @@ const powerGifts = {seal:3,throne:5};
 const allGifts = new Set(Object.values(PROMISES).flat().map(g => g.id));
 const sumGifts = (promises, values) => promises.reduce((n,id) => n+(values[id] || 0),0);
 const validPhases = new Set(['hub','map','combat','reward','class','complete','defeat']);
-const validKinds = new Set(['entry','normal','elite','mid','rest','treasure','shop','workshop','event','waterworks','ordeal','boss','antipasTrial']);
+const validKinds = new Set([...Object.keys(rareSites),'entry','normal','elite','mid','rest','treasure','shop','workshop','event','waterworks','ordeal','boss','antipasTrial']);
 const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const clampInt = (n, min, max, fallback=min) => Number.isFinite(n) ? Math.max(min,Math.min(max,Math.floor(n))) : fallback;
 
@@ -170,31 +173,26 @@ function shuffle(items, random) {
   return items;
 }
 
-function adjacent(id) {
-  const x = id % 4;
-  const y = Math.floor(id / 4);
-  const result = [];
-  if (x > 0) result.push(id - 1);
-  if (x < 3) result.push(id + 1);
-  if (y > 0) result.push(id - 4);
-  if (y < 3) result.push(id + 4);
-  return result;
-}
-
 function seeded(seed) {
   let value=seed;
   return () => ((value=(Math.imul(value,1664525)+1013904223)>>>0)/4294967296);
 }
 
-function unusedExit(room,dx,dz){
+function unusedExit(map,room,dx,dz){
   if(room.id===0&&dz===1)return false;
-  const x=room.id%4+dx,y=Math.floor(room.id/4)-dz;
-  return x<0||x>3||y<0||y>3||!room.neighbors.includes(x+y*4);
+  const at=gridPoint(map,room);
+  return !room.neighbors.some(id=>{
+    if(id===antipasId)return false;
+    const other=map.rooms.find(q=>q.id===id);
+    if(!other)return false;
+    const p=gridPoint(map,other);
+    return p.x===at.x+dx&&p.y===at.y-dz;
+  });
 }
 
 function validAntipasPassage(map,passage){
   const host=map.rooms.find(room=>room.id===passage?.host&&room.id!==antipasId&&room.kind!=='boss');
-  return !!host&&cardinalExits.some(([dx,dz])=>passage.dx===dx&&passage.dz===dz&&unusedExit(host,dx,dz));
+  return !!host&&cardinalExits.some(([dx,dz])=>passage.dx===dx&&passage.dz===dz&&unusedExit(map,host,dx,dz));
 }
 
 function initializeAntipas(map){
@@ -204,7 +202,7 @@ function initializeAntipas(map){
     return;
   }
   const options=map.rooms.filter(room=>room.kind!=='boss').flatMap(room=>
-    cardinalExits.filter(([dx,dz])=>unusedExit(room,dx,dz)).map(([dx,dz])=>({host:room.id,dx,dz,kind:room.kind})));
+    cardinalExits.filter(([dx,dz])=>unusedExit(map,room,dx,dz)).map(([dx,dz])=>({host:room.id,dx,dz,kind:room.kind})));
   const normal=options.filter(option=>option.kind==='normal');
   const choices=normal.length?normal:options;
   const seed=roomRandom(map.seed,'antipas memorial passage');
@@ -222,9 +220,10 @@ function retireAntipas(state){
   delete map.antipas;
 }
 
-function antipasPosition(passage){
+function antipasPosition(map){
+  const passage=map.antipas,host=gridPoint(map,map.rooms.find(q=>q.id===passage.host));
   // The side passage uses a short dotted spur rather than taking a campaign room's grid square.
-  return {x:passage.host%4+passage.dx*.46,y:Math.floor(passage.host/4)-passage.dz*.46};
+  return {x:host.x+passage.dx*.46,y:host.y-passage.dz*.46};
 }
 
 export function antipasExit(map,from,to){
@@ -242,83 +241,35 @@ export function discoverAntipas(state){
   const host=currentRoom(run);
   if(!host?.cleared)return null;
   const random=roomRandom(map.seed,'antipas memorial court');
-  const room={id:antipasId,...antipasPosition(passage),kind:'antipasTrial',cleared:false,neighbors:[host.id],
+  const room={id:antipasId,...antipasPosition(map),kind:'antipasTrial',cleared:false,neighbors:[host.id],
     layoutSeed:Math.floor(random()*0x100000000),shapeIndex:2,decorVariant:0};
   passage.discovered=true;
   host.neighbors.push(room.id);map.rooms.push(room);
   return room;
 }
 
-// The harbor bends around long docks, the rampart follows its edge, and the
-// open doors of Philadelphia lead through a staggered series of thresholds.
-const districtRoutes={
-  smyrna:['ENNEEN','NEENNE','ENNNEE','NEEENN'],
-  pergamum:['NNENEE','EENENN','NENEEN','NNEENE'],
-  thyatira:['EENNEN','NNEENE','ENEENN','EENENN'],
-  sardis:['EEENNN','NNNEEE','NEEENN','ENNNEE'],
-  philadelphia:['ENENEN','NENENE','NEENEN','ENENNE'],
-  laodicea:['ENNNEE','NENNEE','NEEENN','ENNEEN'],
-  inner:['NENENE','ENEENN','NNEEEN','ENNENE'],
-  babylon:['EEENNN','EENNNE','NEEENN','ENEENN'],
-  spirit:['NNEENE','NNENEE','NEENEN','NENENE']
-};
-
-// Two opening routes rejoin before the seal. The remaining branches hold optional rooms.
+// The route, the exceptional detour and the floor editions use independent
+// random streams. Discoveries never alter the unopened part of a journey.
 function makeMap(rank,seed,church) {
-  const random=seeded(seed),spine=[0];
-  const shuffled=shuffle([1,1,1,4,4,4],random),routes=districtRoutes[church];
-  const route=routes?.[Math.floor(roomRandom(seed,church+' route')()*routes.length)];
-  const steps=route?[...route].map(step=>step==='E'?1:4):shuffled;
-  for(const step of steps)spine.push(spine[spine.length-1]+step);
-  const graph=new Map(spine.map(id=>[id,new Set()]));
-  const connect=(a,b)=>{graph.get(a).add(b);graph.get(b).add(a);};
-  for (let i=1; i<spine.length; i++) connect(spine[i-1],spine[i]);
-  const firstStep=spine[1],otherStep=firstStep===1?4:1;
-  const join=spine.findIndex((id,i)=>i>1&&id-spine[i-1]===otherStep);
-  let previous=0;
-  for(let i=0;i<join;i++){
-    const next=otherStep+i*firstStep;
-    if(!graph.has(next))graph.set(next,new Set());
-    connect(previous,next);
-    previous=next;
-  }
-  const size=12+Math.floor(random()*5);
-  while (graph.size<size) {
-    const edges=[];
-    for (const source of graph.keys()) {
-      if (source===15) continue;
-      for (const target of adjacent(source)) if (!graph.has(target)) edges.push([source,target]);
-    }
-    const [source,target]=edges[Math.floor(random()*edges.length)];
-    graph.set(target,new Set());
-    connect(source,target);
-  }
-  // Add an occasional later loop while preserving the single boss entrance.
-  const alternate=shuffle([...graph.keys()].flatMap(a=>adjacent(a).filter(b=>a<b&&b!==15&&graph.has(b)&&!graph.get(a).has(b)).map(b=>[a,b])),random)[0];
-  if (alternate && random()<.62) connect(...alternate);
-  const kinds = new Map([[0,'entry'],[15,'boss'],[firstStep,'normal'],[otherStep,'normal']]);
-  const sealRoomId=spine[Math.max(join,2+Math.floor(random()*2))];
+  const random=seeded(seed);
+  const {grid,graph,positions,spine,distance}=makeLayout(church,seed);
+  const kinds=new Map([[0,'entry'],[15,'boss']]);
+  for(const id of graph.get(0))kinds.set(id,'normal');
+  const sealRoomId=spine[2+Math.floor(random()*2)];
   kinds.set(sealRoomId,'elite');
-  if(rank>0)kinds.set(spine[5],'mid');
+  if(rank>0)kinds.set(spine.at(-2),'mid');
   const pool=shuffle([...graph.keys()].filter(id=>!kinds.has(id)&&!spine.includes(id)),random);
-  function place(kind, condition) {
-    if (!pool.length) return;
-    const index = pool.findIndex(condition);
-    const id = pool.splice(index < 0 ? 0 : index, 1)[0];
-    kinds.set(id, kind);
-    return id;
+  function place(kind,depth){
+    const i=pool.findIndex(id=>distance.get(id)>=depth);
+    kinds.set(pool.splice(i<0?0:i,1)[0],kind);
   }
-  const depth = id => id % 4 + Math.floor(id / 4);
-  place('shop', id => depth(id) >= 2);
-  place('workshop', id => depth(id) >= 2);
-  // Every map offers a detour, with no fixed room type. Extra detours share the map's spare branches.
-  const detour=roomRandom(seed,'special room count');
-  const extra=detour();
-  const specialCount=extra<.10?3:extra<.42?2:1;
-  const specialKinds=shuffle(['event','rest','treasure','waterworks','ordeal'],detour);
-  for(const kind of specialKinds.slice(0,specialCount)){
-    place(kind,id=>depth(id)>=(kind==='rest'||kind==='ordeal'?3:2));
-  }
+  const roll=roomRandom(seed,'district detour')();
+  const extra=detourAt(roll);
+  if(extra)place(extra==='rareEvent'?'event':extra,3);
+  // Trading and forging are ordinary services. Neither consumes a lucky draw.
+  place('shop',2);place('workshop',2);
+  const sideStory=!extra&&['ephesus','smyrna','thyatira'].includes(church)&&roll<.36;
+  const layouts=roomRandom(seed,'floor editions'),usedShapes=new Set();
   const eventDeck=encounterIds.filter(id=>!encounterDetails(id).rare);
   const rareDeck=encounterIds.filter(id=>encounterDetails(id).rare);
   const eventRandom=roomRandom(seed,'special events');
@@ -326,11 +277,13 @@ function makeMap(rank,seed,church) {
     const kind=kinds.get(id)||'normal';
     let event;
     if(kind==='event'){
-      const deck=eventRandom()<.52?rareDeck:eventDeck;
+      const deck=extra==='rareEvent'?rareDeck:eventDeck;
       event={id:deck[Math.floor(eventRandom()*deck.length)],status:'ready'};
     }else if(kind==='ordeal')event={id:ordealEncounterId,status:'ready'};
     return {
-      id,x:id%4,y:Math.floor(id/4),kind,omen:rollOmen(kind,random),
+      id,...positions.get(id),kind,
+      layoutEdition:['normal','elite','mid'].includes(kind)?chooseCourtEdition(church,id,layouts,usedShapes):0,
+      omen:rollOmen(kind,random),
       layoutSeed:Math.floor(random()*0x100000000),
       ...(event?{event}:{}),
       cleared:id===0,neighbors:[...graph.get(id)]
@@ -349,7 +302,7 @@ function makeMap(rank,seed,church) {
       if(!spine.includes(room.id)&&room.doorReward!=='gear'&&roomRandom(room.layoutSeed,'sealed cache')()<.07)room.hiddenCache=true;
     }
   }
-  return {seed,rooms,sealRoomId,current:0,checkpoint:0,chestSpawnVersion};
+  return {seed,grid,sideStory,rooms,sealRoomId,current:0,checkpoint:0,chestSpawnVersion};
 }
 
 export {churchBlessings};
@@ -511,7 +464,7 @@ export function visitRoom(state, id) {
     return true;
   }
   if (!next.cleared) {
-    if (['rest','treasure','shop','workshop','waterworks'].includes(next.kind)) next.offeringAvailable = true;
+    if (rareId(next.kind)||['rest','treasure','shop','workshop','waterworks'].includes(next.kind)) next.offeringAvailable = true;
     next.cleared = true;
   }
   run.map.checkpoint = id;
@@ -734,7 +687,7 @@ export function upgrade(state) {
 
 // Saved games can contain an interrupted fight from an older client. Restore the last safe room.
 function validMap(map,church) {
-  if (!record(map) || !Array.isArray(map.rooms) || map.rooms.length < 2 || map.rooms.length > antipasId+1) return false;
+  if (!record(map) || !Array.isArray(map.rooms) || map.rooms.length < 2 || map.rooms.length > antipasId+1 || !validGrid(map)) return false;
   const cells = new Set();
   for (const room of map.rooms) {
     if (!record(room) || !Number.isInteger(room.id) || room.id < 0 || room.id > antipasId || cells.has(room.id)
@@ -753,7 +706,9 @@ function validMap(map,church) {
   const seen = new Set([0]), queue = [0];
   for (const id of queue) {
     for (const n of byId.get(id).neighbors) {
-      if (!cells.has(n) || (!antipasExit(map,id,n)&&!adjacent(id).includes(n)) || !byId.get(n).neighbors.includes(id)) return false;
+      if (!cells.has(n)||!byId.get(n).neighbors.includes(id))return false;
+      const a=gridPoint(map,byId.get(id)),b=gridPoint(map,byId.get(n));
+      if(!antipasExit(map,id,n)&&Math.abs(a.x-b.x)+Math.abs(a.y-b.y)!==1)return false;
       if (!seen.has(n)) {seen.add(n); queue.push(n);}
     }
   }
@@ -831,8 +786,15 @@ export function normalizeState(raw) {
     const savedLoadout=scriptureSelection(state,Array.isArray(old.scriptureLoadout)?old.scriptureLoadout:raw.scriptureChapters);
     setScriptureLoadout(state,grantedStarter&&!savedLoadout.length?[grantedStarter]:savedLoadout);
     run.map={...run.map,checkpoint:run.map.checkpoint??0,rooms:run.map.rooms.map(q=>{
-      const at=q.id===antipasId?antipasPosition(run.map.antipas):{x:q.id%4,y:Math.floor(q.id/4)};
+      const at=q.id===antipasId?antipasPosition(run.map):gridPoint(run.map,q);
       const room={...q,...at};
+      if(![0,1,2].includes(room.layoutEdition))delete room.layoutEdition;
+      if(rareId(room.kind)){
+        room.offeringAvailable=room.cleared===true&&room.offeringAvailable===true;
+        const n=room.kind==='observatory'?3:room.kind==='echoHall'?4:0;
+        if(!n||!room.offeringAvailable||!Array.isArray(room.tones)||room.tones.length!==n||
+          !room.tones.every(v=>Number.isInteger(v)&&v>=0&&v<7-n))delete room.tones;
+      }
       if(q.visited!==true)delete room.visited;
       if (!Number.isSafeInteger(room.layoutSeed) || room.layoutSeed<0 || room.layoutSeed>0xffffffff) delete room.layoutSeed;
       sanitizeFieldLoot(room);

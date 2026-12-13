@@ -144,3 +144,119 @@ export function createGearPowers({hero,now,active,skillReady,gracePower,recoverM
     }
   };
 }
+
+// The ten festival designs add a personal effect on top of the normal slot
+// power. Count player actions, never emitted projectiles or individual victims.
+// The clocks belong to this encounter so swapping equipment cannot reset them.
+export function createLanternPowers({hero,now,active,skillReady,gracePower,recoverMana,
+  nearestFoe,ring,flourish,zone,shoot,frost,later,techniqueStep}){
+  const ready={};
+  let dawnCount=0;
+  const wears=id=>hero.uniquePowers?.includes(id);
+  function trigger(id,seconds,at,color,kit){
+    if(!wears(id)||!active()||now()<(ready[id]||0))return false;
+    ready[id]=now()+seconds;
+    flourish('kit',at,1.18,color,.46,{kit,small:true,gearUnique:id});
+    return true;
+  }
+  const angleTo=(p,q)=>Math.atan2(q.x-p.x,q.z-p.z);
+  const offset=(angle,radius)=>techniqueStep(hero,angle,radius,.14,true);
+  const passive=slot=>({gearEffect:true,slotPower:slot});
+  function dart(from,target,amount,tint,type,pierce=0){
+    const shot=shoot(from,angleTo(from,target),'hero',18,amount,11,tint,type,.31,pierce);
+    return Object.assign(shot,{skill:true,gearEffect:true,maneuver:passive('weapon')});
+  }
+  function heal(fraction,tint){
+    if(hero.hp<=0||hero.hp>=hero.maxHp)return;
+    hero.hp=Math.min(hero.maxHp,hero.hp+Math.ceil(hero.maxHp*fraction));
+    ring(hero,1.16,tint,.46,'hero');
+  }
+  return {
+    strike(level,angle){
+      if(!active())return;
+      if(wears('twinDawn')&&++dawnCount===3){
+        dawnCount=0;
+        const aim=nearestFoe(angle,9)||offset(angle,3.5);
+        for(const side of [-1,1]){
+          const from=offset(angle+Math.PI*.5*side,1.08);
+          dart(from,aim,gracePower()*.39,side===1?'#ffafab':'#ffedb0','crescent',3);
+        }
+        flourish('kit',hero,1.15,'#ffc79e',.4,{kit:'fusion',small:true,gearUnique:'twinDawn'});
+      }
+      if(level<2||!trigger('quakingSun',0,hero,'#ffb44d','slam'))return;
+      // All three rings share a hit list, even up against a wall.
+      const victims=new Set(),power=gracePower()*.94;
+      for(const i of [0,1,2]){
+        const point=offset(angle,1.4+1.8*i),delay=.13+i*.14;
+        flourish('starfall',point,1.15,'#ffb44d',delay+.12,{strikeAt:delay});
+        zone(point,1.42,power,delay,'#ffa64c',null,false,victims,{
+          ...passive('weapon'),onContact:e=>{e.exposedUntil=Math.max(e.exposedUntil||0,now()+2)}
+        });
+      }
+    },
+    skill(index){
+      if(!active())return;
+      if(index===0){
+        if(trigger('wellCrown',4,hero,'#66f2ed','nova')){
+          for(let n=1;n<=4;n++)later(n*.5,()=>{
+            if(!active()||!wears('wellCrown'))return;
+            recoverMana(4);ring(hero,.6+n*.094,'#8ef3ff',.29,'hero');
+          });
+        }
+        if(!wears('almondBough'))return;
+        const aim=nearestFoe(null,10);
+        if(!aim||!trigger('almondBough',5,aim,'#bdffad','fusion'))return;
+        let bloomed=false;
+        flourish('summonSeal',aim,2.24,'#c0ffae',.5);
+        zone(aim,2.24,gracePower()*.74,.36,'#b2e995',null,false,undefined,{
+          ...passive('weapon'),onContact:()=>{
+            if(!bloomed)heal(.04,'#c0ffae');
+            bloomed=true;
+          }
+        });
+      }else if(index===1&&trigger('violetOrbit',4,hero,'#d9b0ff','nova')){
+        const power=gracePower()*.42;
+        for(const i of [0,1,2])later(.1+i*.27,()=>{
+          if(!active()||!wears('violetOrbit'))return;
+          const foe=nearestFoe(null,9);
+          if(!foe)return;
+          const from=offset(angleTo(hero,foe)+(i+1)*Math.PI*.5,.85);
+          ring(from,.45,'#d4a2ff',.27,'hero');
+          dart(from,foe,power,'#d4a2ff','bolt');
+        });
+      }
+    },
+    chargedHit(){
+      if(!trigger('ribbonOath',3,hero,'#ff8990','fusion'))return;
+      skillReady[1]=Math.max(now(),skillReady[1]-1.5);
+      recoverMana(6);
+    },
+    dashStart(){
+      if(!trigger('mistSteps',3,hero,'#8ae1ff','nova'))return;
+      frost(hero,2.45,1,{trail:'frostDash'});
+      zone(hero,2.45,gracePower()*.64,.5,'#8ae1ff',null,false,undefined,passive('boots'));
+    },
+    dashEnd(){
+      if(!wears('seaWing')||!active())return;
+      const foe=nearestFoe(null,9);
+      if(!foe||!trigger('seaWing',2,hero,'#72e9dc','fusion'))return;
+      const wing=dart({x:hero.x,z:hero.z},foe,gracePower()*.82,'#72e9dc','crescent',2);
+      wing.chillOnHit=1;
+    },
+    brace(){
+      if(hero.hp<hero.maxHp*.50||!trigger('cedarMail',5,hero,'#ffc374','slam'))return false;
+      ring(hero,1.48,'#ffc374',.4,'hero');
+      return true;
+    },
+    wounded(){
+      if(hero.hp<=0||!trigger('pearlWall',9,hero,'#e7dfff','nova'))return;
+      const amount=gracePower()*.76;
+      flourish('summonSeal',hero,1.24,'#e7dfff',1);
+      later(.90,()=>{
+        if(!active()||!wears('pearlWall'))return;
+        zone(hero,2.85,amount,.1,'#e7dfff',null,false,undefined,passive('shield'));
+      });
+      later(1,()=>{if(active()&&wears('pearlWall'))heal(.06,'#e7dfff')});
+    }
+  };
+}

@@ -34,7 +34,7 @@ const upgradeGrade={common:1,rare:1.5,epic:2.2,set:3,legend:3,transcend:4,origin
 // Weapons are the rarest slot to find.
 const slotWeights={weapon:.25,helm:1,armor:1,belt:1,boots:1,shield:1};
 const uniqueWeaponTitles={lampblade:'꺼지지 않는 등불',splitEdge:'갈라진 빛'};
-const checkedRuns = new WeakSet();
+const checkedRuns = new WeakMap();
 const integer=n=>Number.isFinite(Number(n))?Math.max(0,Math.floor(Number(n))):0;
 const gearLevel=i=>Math.min(maxGearLevel,integer(i.level));
 const choose=(a,r)=>a[Math.min(a.length-1,Math.floor(r()*a.length))];
@@ -43,6 +43,12 @@ const greaterBonus=1.5;
 const buybackLimit=8;
 const sealedSlots=['weapon','armor','helm'],sealedCost=320;
 const runWeapon=run=>Object.hasOwn(weaponLabels,run.weapon)?run.weapon:'sword';
+function tuneWeapon(item,run,design=uniqueGearDesign(item)){
+  if(item.slot!=='weapon'||!design?.shape)return false;
+  item.motifWeapon=runWeapon(run);
+  item.name=design.name+' · '+weaponLabels[item.motifWeapon];
+  return true;
+}
 function weaponCategory(item,run){
   if(Object.hasOwn(weaponLabels,item.motifWeapon))return item.motifWeapon;
   if(item.rar==='set'||item.trophy==='sin'||item.name===trophyLore.sin[0]||trophyFromName(item.name)==='sin'||uniqueGearDesign(item))return 'sword';
@@ -178,7 +184,8 @@ function restoreGearLore(item,run){
   if(item.slot==='weapon')item.motifWeapon=weaponCategory(item,run);
   const unique=uniqueGearDesign(item);
   if(unique){
-    item.name=namedGear(item,unique.name,uniqueWeaponTitles[item.unique]);item.family=unique.family;
+    if(!tuneWeapon(item,run,unique))item.name=namedGear(item,unique.name,uniqueWeaponTitles[item.unique]);
+    item.family=unique.family;
     delete item.trophy;delete item.legend;
     return;
   }
@@ -326,7 +333,12 @@ export function ensureGear(state){
     if(!Array.isArray(run.extracted))delete run.extracted;
     else run.extracted=run.extracted.filter(id=>Object.hasOwn(legends,id));
     run.gearReady=true;
-    checkedRuns.add(run);
+    checkedRuns.set(run,runWeapon(run));
+  }else if(checkedRuns.get(run)!==runWeapon(run)){
+    // Only the lantern collection changes form. Keep the original class
+    // restriction on older gear and preserve forge ranks on promotion.
+    for(const item of run.inventory)tuneWeapon(item,run);
+    checkedRuns.set(run,runWeapon(run));
   }
   const wornWeapon=run.equipment.weapon&&run.inventory.find(item=>item.slot==='weapon'&&item.id===run.equipment.weapon);
   if(run.equipment.weapon&&(!wornWeapon||!canEquip(run,wornWeapon))){
@@ -570,7 +582,18 @@ function rollUniqueItem(run,random,quality,slot,greater){
     if(Array.isArray(room.merchantBuyback))for(const sale of room.merchantBuyback)remember(sale?.item);
   }
   const missing=choices.filter(([key])=>!owned.has(key));
-  const [unique,design]=choose(missing.length?missing:choices,random);
+  // Roll by slot before design. A slot with six named designs must not
+  // crowd five slots with two each out of a chest's loot table.
+  const pool=missing.length?missing:choices;
+  const slotsLeft=[...new Set(pool.map(([,design])=>design.slot))];
+  const selected=slot||choose(slotsLeft,random);
+  const options=pool.filter(([,design])=>design.slot===selected);
+  const [unique]=options.length===1?options[0]:choose(options,random);
+  return craftUnique(run,random,unique,quality,slot,greater);
+}
+function craftUnique(run,random,unique,quality,slot,greater){
+  const design=typeof unique==='string'&&Object.hasOwn(uniqueGear,unique)&&uniqueGear[unique];
+  if(!design||quality!==design.rar||slot&&slot!==design.slot)return null;
   const entries=Object.entries(design.aff),multiplier=1+dropDepth(run)*.08;
   const standout=greater?Math.floor(random()*entries.length):-1;
   const aff=entries.map(([k,amount],index)=>{
@@ -579,7 +602,7 @@ function rollUniqueItem(run,random,quality,slot,greater){
     return exceptional?{k,v,greater:true}:{k,v};
   });
   const item={id:itemId(run),name:design.name,slot:design.slot,rar:design.rar,family:design.family,unique,level:0,aff};
-  if(item.slot==='weapon'){
+  if(item.slot==='weapon'&&!tuneWeapon(item,run,design)){
     item.motifWeapon=runWeapon(run);
     item.name=namedGear(item,design.name,uniqueWeaponTitles[unique]);
   }
@@ -598,8 +621,10 @@ export function ascendQuality(state,quality,random){
   if(tier>=2&&next==='transcend'&&random()<.28+.02*cycle)next='origin';
   return next;
 }
-export function rollFieldGear(state,random,{quality,family,slot,legend,name,trophy,set,greater=false,uniqueChance=0}={}){
+export function rollFieldGear(state,random,{quality,family,slot,legend,name,trophy,set,greater=false,uniqueChance=0,unique}={}){
   const run=ensureGear(state);
+  // A named choice in the vault stays the promised piece on every difficulty.
+  if(unique!==undefined)return craftUnique(run,random,unique,quality,slot,greater);
   quality=ascendQuality(state,quality,random);
   if(uniqueChance>0&&!family&&!legend&&!name&&!trophy&&['epic','legend'].includes(quality)&&
     (!slot||Object.hasOwn(slots,slot))&&(uniqueChance>=1||random()<uniqueChance)){
@@ -631,11 +656,13 @@ export function claimTreasureRoom(state,room){
 }
 
 // Event gear reaches the same inventory/drop pipeline as combat gear.
-export function grantEventGear(state,room,quality,{defer=false,slot,greater=false,name}={}){
+export function grantEventGear(state,room,quality,{defer=false,slot,greater=false,name,unique}={}){
   const run=ensureGear(state);
-  const random=roomRandom(room.layoutSeed,'event gear '+room.event.id);
-  const item=makeItem(run,random,quality,preferredFamily(run.weapon),slot?[slot]:undefined,greater);
-  if(name)item.name=name;
+  const random=roomRandom(room.layoutSeed,'event gear '+(room.event?.id||room.kind));
+  const item=unique!==undefined?craftUnique(run,random,unique,quality,slot,greater):
+    makeItem(run,random,quality,preferredFamily(run.weapon),slot?[slot]:undefined,greater);
+  if(!item)return null;
+  if(name&&!unique)item.name=name;
   if(defer)room.lootGear=item;
   else run.inventory.push(item);
   return present(run,item);
@@ -880,6 +907,7 @@ export function restoreEngravings(state){
   for(const entry of covenantStore(state)){
     if(run.inventory.some(item=>item.covenant===entry.key))continue;
     const item={...JSON.parse(JSON.stringify(entry.item)),id:itemId(run),covenant:entry.key};
+    tuneWeapon(item,run);
     run.inventory.push(item);
     if(!run.equipment[item.slot]&&canEquip(run,item))run.equipment[item.slot]=item.id;
   }

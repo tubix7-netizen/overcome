@@ -1,7 +1,9 @@
+import {rareSites} from './rare-sites.js';
 import {CHURCH_IDS as churchKeys} from './campaign.js';
 // Neighbour notes belong to a save, like the lamps in the house. Scout marks
 // survive a retreat. Nothing here spends a church letter or changes a build.
 export const excursions={
+  ...Object.fromEntries(Object.entries(rareSites).map(([k,v])=>[k,v.title])),
   rest:'로뎀나무',shop:'교역소',workshop:'공방',treasure:'보물 창고',waterworks:'물길의 방',event:'길 위의 사건',ordeal:'파수의 시험'
 };
 export const catCoats={ginger:'치즈',snow:'눈송이',night:'밤하늘'};

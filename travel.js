@@ -181,8 +181,8 @@ const labels={
 const canEnter=state=>state==='open'||state==='active'||state==='revisit';
 
 // Use the actual court outline rather than a second set of map illustrations.
-export function courtBadge(id,roomId=0){
-  const court=churchCourt(churchDesigns[id],roomId?'normal':'entry',0,0,roomId);
+export function courtBadge(id,roomId=0,layoutEdition=0){
+  const court=churchCourt(churchDesigns[id],roomId?'normal':'entry',0,0,roomId,layoutEdition);
   const badge=element('span','court-badge');
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=100;canvas.setAttribute('aria-hidden','true');

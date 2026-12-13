@@ -1,3 +1,5 @@
+import {buildRareRoom,animateRareRoom} from './rare-interiors.js';
+import {rareSites,rareId} from './rare-sites.js';
 import {mailPoint} from './lantern-fair.js';
 import {chapelIvy,cypressCanopy,roofCourse,vaultStone,templeColumnCapital,templeColumnShaft,brazierPlinth,castOilBowl,brazierHandle,oliveCrown,waterAmphora,dyersVat,saltUrn,clayJar} from './visual-meshes.js';
 // The walkable floor and its model are built from the same room description.
@@ -34,7 +36,7 @@ for(const [city,v] of Object.entries(themes)){
   PALETTES[city]={floor,tile,edge,stone,shade,metal,accent,roof,glow};
 }
 const PI = Math.PI;
-const ROOMS = {entry:'입구',normal:'순례길',elite:'강한 적',mid:'중간 보스',rest:'로뎀나무',treasure:'보물 창고',boss:'보스전',shop:'상인',workshop:'브살렐의 공방',event:'발견할 일',village:'쉼터',antipasTrial:'증인의 피난처',waterworks:'물길의 방',ordeal:'파수의 시험'};
+const ROOMS = {...Object.fromEntries(Object.entries(rareSites).map(([k,v])=>[k,v.title])),entry:'입구',normal:'순례길',elite:'강한 적',mid:'중간 보스',rest:'로뎀나무',treasure:'보물 창고',boss:'보스전',shop:'상인',workshop:'브살렐의 공방',event:'발견할 일',village:'쉼터',antipasTrial:'증인의 피난처',waterworks:'물길의 방',ordeal:'파수의 시험'};
 const between = (n,a,b) => Math.max(a,Math.min(b,n));
 const districtProps={
   ephesus:{jar:'#9f9373',rim:'#d1bc90',wood:'#754f3b',strap:'#c0a276'},
@@ -1042,7 +1044,7 @@ function corruptPalette(p,level){
   out.accent=tone.accent;out.glow=tone.glow;
   return out;
 }
-export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,decorVariant,event,wrath=false,hiddenPassage=null,corruption=0}={}) {
+export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,decorVariant,layoutEdition=0,event,wrath=false,hiddenPassage=null,corruption=0}={}) {
   const village=kind==='village',witness=kind==='antipasTrial';
   const corrupt=village?0:Math.max(0,Math.min(2,Math.floor(Number(corruption)||0)));
   const p=corruptPalette(witness?antipasPalette:PALETTES[village?'village':church]||PALETTES.ephesus,corrupt);
@@ -1052,7 +1054,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   const shape=village?0:Number.isInteger(shapeIndex)&&shapeIndex>=0&&shapeIndex<chambers.length?shapeIndex:rolledShape;
   const design=!village&&Object.hasOwn(churchDesigns,church)?churchDesigns[church]:null;
   const bossDesign=kind==='boss'&&design&&bossCourtDesigns[church];
-  const court=design?churchCourt(bossDesign||design,kind,shape,decorVariant??Math.floor(random()*4),id):null;
+  const court=design?churchCourt(bossDesign||design,kind,shape,decorVariant??Math.floor(random()*4),id,layoutEdition):null;
   if(bossDesign)court.name=design.sanctuary+' · 성소';
   const [halfX,halfZ]=court?[court.halfX,court.halfZ]:village?[23.7,18.4]:kind==='boss'?[15.5,12.5]:combat?chambers[shape]:kind==='entry'?[7.4,8.6]:[7.6,6.6];
   const spawn={x:0,z:village?6.6:3.85};
@@ -1098,6 +1100,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   };
   const lightSpots=[];
   let districtMotion;
+  const rare=rareId(kind);
   let specialInterior;
   const roomPlan=court?.plan?.motif?court.plan:null;
   function lamp(x,z,reach=6.2){
@@ -1295,7 +1298,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       if(witness)buildWitnessRefuge(g,court,{disk,rect,canWalk});
       else if(bossDesign)buildBossCourt(church,g,p,court,wrath,{rect,disk,segment,waterHole});
       else if(kind==='entry')buildEntryCourt(g,p,court,church,{canWalk,rect});
-      else if(kind!=='waterworks'&&kind!=='ordeal'){
+      else if(!rare&&kind!=='waterworks'&&kind!=='ordeal'){
         districtMotion=buildChurch(design,g,p,court,wrath,{rect,disk,segment,waterHole,canWalk});
       }
     }else if(combat){
@@ -1433,7 +1436,8 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       }
       g.pop();
     }
-    if(kind==='elite'||kind==='mid'||(kind==='normal'&&['fortress','hammer','steps','cleft'].includes(roomPlan?.shape))){
+    const hazardProfile=roomPlan?.originalShape??roomPlan?.shape;
+    if(kind==='elite'||kind==='mid'||(kind==='normal'&&['fortress','hammer','steps','cleft'].includes(hazardProfile))){
       const type=['pergamum','thyatira','babylon','laodicea'].includes(church)?'embers':'thorns';
       const pair=[[-2.45,0],[2.45,0]];
       if(pair.every(([x,z])=>canWalk(x,z,1.12)))for(const [x,z] of pair){
@@ -1472,7 +1476,9 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     const roomRect=(x,z,w,d)=>rect(roomX+x,roomZ+z,w,d);
     const clearOfApproaches=(x,z)=>!doors.some(d=>Math.hypot(x-d.x+d.dx*2.05,z-d.z+d.dz*2.05)<1.05);
     for(const [x,z,w,d] of structure)roomRect(x,z,w,d);
-    if(kind==='waterworks'){
+    if(rare){
+      buildRareRoom(g,kind,{objects,rect,disk,lightSpots,canWalk,doors,halfX,halfZ,spawn});
+    }else if(kind==='waterworks'){
       g.push();g.translate(roomX,0,roomZ);
       buildSluices(g,p,halfX,halfZ,roomZ);
       splitSluiceWalk(g,structure,p);
@@ -1809,6 +1815,8 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   const enemySpawns=[];
   function offerSpawn(x,z) {
     if(!canWalk(x,z,kind==='boss'?.68:.59)||!isReachable(x,z))return;
+    // New channels have square contact zones beyond their rounded corners.
+    if(roomPlan?.edition&&isPit(x,z,.59))return;
     if(hazards.some(h=>Math.hypot(h.x-x,h.z-z)<h.r+.50))return;
     if(enemySpawns.some(e=>Math.hypot(e.x-x,e.z-z)<1.55))return;
     enemySpawns.push({x,z});
@@ -1833,7 +1841,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   const broken=new Set(Array.isArray(brokenProps)?brokenProps:[]), rubble=[];
   const dress=districtProps[church]||districtProps.ephesus;
   const props=[];
-  if(!village&&kind!=='entry'){
+  if(!rare&&!village&&kind!=='entry'){
     // Pack breakables in mirrored stores, away from the processional lanes.
     // Save keys are fixed by bay and shelf, even when another bay is closed.
     const bays=[[.67,.57],[.62,-.60],[.40,.62],[.38,-.64]];
@@ -1947,6 +1955,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   }
   function drawDynamic(renderer,t=0,locked=false,simulationTime=0,reducedMotion=false) {
     drawProps(renderer);
+    if(rare)animateRareRoom(renderer,kind,t,reducedMotion,!!objects.find(o=>o.type===kind)?.spent);
     if(districtMotion)animateChurch(renderer,districtMotion,t,wrath,reducedMotion);
     const tablet=objects.find(o=>o.type==='antipasClue');
     if(tablet&&!locked&&(!renderer.inView||renderer.inView(tablet.x,tablet.z,2))){

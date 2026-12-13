@@ -2,7 +2,8 @@
 // into another aisle. The authored positions leave both gate axes open.
 const signs=[-1,1];
 export function dressProcession(g,court,p,{pillar,waterHole,wall,canWalk}){
-  const {halfX:X,halfZ:Z,plan:{shape,motif},landmarks=[]}=court;
+  const {halfX:X,halfZ:Z,plan:{shape,motif,church},landmarks=[]}=court;
+  const channel=['smyrna','laodicea','spirit'].includes(church);
   const clear=(x,z,w,d)=>court.fits(x,z,w+1.5,d+1.5)&&
     landmarks.every(a=>Math.abs(a.x-x)>(w+a.w)/2+1.65||Math.abs(a.z-z)>(d+a.d)/2+1.65);
   function row(x,z,height){
@@ -15,16 +16,43 @@ export function dressProcession(g,court,p,{pillar,waterHole,wall,canWalk}){
     }
     g.markCombatOccluder?.(false);
   }
+  // A repeated court can have a narrow waist, a stepped pier or an offset
+  // landing. Try the whole pair at each bay, then turn it by a quarter
+  // turn before reducing the span. No gate, landmark or tile is moved.
+  function alternateLanes(width,opposed){
+    const fore=['lock','causeway','lobes','relay','terraces'].includes(shape);
+    const tall=X<Z*.86,depthOrder=fore?[.71,.56,.41,.34]:[.45,.56,.34,.67];
+    const length=court.kind==='mid'?5.26:court.kind==='elite'?4.64:4.02;
+    const banks=opposed?[-1,1]:[1,-1];
+    // 'turn' landmarks are a diagonally opposed pair. Prefer the other
+    // diagonal for the channels. Both sit outside the central approach.
+    for(const span of [length,length*.78,2.56])for(const along of [tall,!tall]){
+      const w=along?width:span,d=along?span:width;
+      for(const sign of banks)for(const b of depthOrder)for(const a of [.39,.51,.32,.63,.26]){
+        const x=a*X,z=sign*b*Z;
+        if(x<w/2+2.02||Math.abs(z)<d/2+2.02)continue;
+        // Braziers sit 1.5 units inside the gate and 1.84 off axis.
+        // Leave clearance at each end as well as along both edges.
+        if((x-w/2<3.38&&Math.abs(z)+d/2>Z-3.15)||
+           (Math.abs(z)-d/2<3.38&&x+w/2>X-3.15))continue;
+        const leftZ=z,rightZ=opposed?-z:z;
+        const fits=(x,z)=>clear(x,z,w,d)&&court.fits(x,z,w+3.4,d+3.4);
+        if(fits(-x,leftZ)&&fits(x,rightZ))return [
+          {x:-x,z:leftZ,w,d},{x,z:rightZ,w,d}
+        ];
+      }
+    }
+    return null;
+  }
   // Make a fork around a pair of low structures. Unlike the high landmark
   // pair, these are seen over the shoulder in combat. Allow a continuous
   // outside bypass and leave the four approaches to the centre unobstructed.
   function sideAisles(){
-    const {church}=court.plan;
-    const channel=['smyrna','laodicea','spirit'].includes(church);
     const longitudinal=X<Z*.91||shape==='crossing'||shape==='fortress';
     const opposed=motif==='turn';
     const length=court.kind==='mid'?4.45:court.kind==='elite'?3.9:3.35;
     const width=channel?1.62:.76;
+    if(court.plan.edition)return alternateLanes(width,opposed);
     const w=longitudinal?width:length,d=longitudinal?length:width;
     const candidates=opposed?[[.43,.41],[.53,.4],[.35,.55]]:
       motif==='flank'||motif==='sentinel'?[[.35,-.55],[.37,.52],[.53,-.53]]:
@@ -34,32 +62,37 @@ export function dressProcession(g,court,p,{pillar,waterHole,wall,canWalk}){
       if(!sites.every(({x,z})=>Math.abs(x)>w/2+2.02&&Math.abs(z)>d/2+2.02&&
           clear(x,z,w,d)&&court.fits(x,z,w+3.4,d+3.4)&&
           canWalk(x,z,Math.hypot(w,d)/2+1.47)))continue;
-      court.aisles=sites;
-      for(const {x,z} of sites){
+      return sites;
+    }
+  }
+  function furnishLanes(sites){
+    if(!sites)return;
+    const {w,d}=sites[0],longitudinal=d>w;
+    const length=Math.max(w,d),width=Math.min(w,d);
+    court.aisles=sites;
+    for(const {x,z} of sites){
+      if(channel){
+        const warm=church==='laodicea'&&x>0;
+        waterHole(x,z,w,d,warm?{bed:'#573744',surface:'#996856',foam:'#f4cd98',warm}:
+          {bed:'#152e41',surface:'#377781',foam:'#a2d5d3'});
+      }else wall(x,z,w,d,church==='sardis'?.76:.51);
+      g.push();g.translate(x,0,z);
+      if(longitudinal)g.rotateY(Math.PI/2);
+      for(const side of signs){
+        // A transverse grille at each end of a channel, or masonry caps
+        // at the ends of a bench. Everything stays inside its footprint.
+        const u=side*(length/2-.22);
         if(channel){
-          const warm=church==='laodicea'&&x>0;
-          waterHole(x,z,w,d,warm?{bed:'#573744',surface:'#996856',foam:'#f4cd98',warm}:
-            {bed:'#152e41',surface:'#377781',foam:'#a2d5d3'});
-        }else wall(x,z,w,d,church==='sardis'?.76:.51);
-        g.push();g.translate(x,0,z);
-        if(longitudinal)g.rotateY(Math.PI/2);
-        for(const side of signs){
-          // A transverse grille at each end of a channel, or masonry caps
-          // at the ends of a bench. Everything stays inside its footprint.
-          const u=side*(length/2-.22);
-          if(channel){
-            for(const f of [-1,0,1])g.box(u+f*.13,.03,0,.052,.074,width,p.metal);
-            g.box(0,.042,side*width/2,length,.073,.134,p.stone);
-          }else{
-            const h=church==='sardis'?.96:.71;
-            g.box(u,h,0,.34,.17,width,p.stone);
-            g.box(u,h+.092,0,.26,.043,width*.73,p.metal);
-            g.box(0,h-.015,side*(width/2-.07),length-.83,.043,.08,p.accent);
-          }
+          for(const f of [-1,0,1])g.box(u+f*.13,.03,0,.052,.074,width,p.metal);
+          g.box(0,.042,side*width/2,length,.073,.134,p.stone);
+        }else{
+          const h=church==='sardis'?.96:.71;
+          g.box(u,h,0,.34,.17,width,p.stone);
+          g.box(u,h+.092,0,.26,.043,width*.73,p.metal);
+          g.box(0,h-.015,side*(width/2-.07),length-.83,.043,.08,p.accent);
         }
-        g.pop();
       }
-      return;
+      g.pop();
     }
   }
   if(motif==='quiet'){
@@ -89,10 +122,11 @@ export function dressProcession(g,court,p,{pillar,waterHole,wall,canWalk}){
     for(const s of signs)row(X*.79,s*Z*.52,1.78);
   }else if(motif==='choir'&&shape==='theatre'){
     row(X*.23,Z*.33,1.4);
-  }else if(motif==='relic'&&shape!=='crossing'){
+  }else if(!court.plan.edition&&motif==='relic'&&shape!=='crossing'){
     row(Math.min(4.25,X*.36),Z*.33,1.72);
   }
-  if(motif!=='quiet'&&shape!=='nave')sideAisles();
+  if(motif!=='quiet'&&shape!=='nave')furnishLanes(sideAisles());
+  if(court.plan.edition&&!court.aisles&&motif==='relic')row(Math.min(4.25,X*.36),Z*.33,1.72);
 }
 
 const finishes={
@@ -209,9 +243,9 @@ export function paveProcession(g,court,p,church,canWalk){
   const {halfX:X,halfZ:Z,plan:{shape,motif},kind}=court;
   const [ground,trim,count]=finishes[church];
   bankCourse(g,court,canWalk,p,ground,trim);
-  const horizontal=['gallery','wings','spindle','bow','cleft'].includes(shape);
-  const radial=['forum','theatre','diamond','hexagon','star'].includes(shape);
-  const cross=['crossing','fortress','crown','hammer','steps'].includes(shape);
+  const horizontal=['gallery','wings','spindle','bow','cleft','span','courtyard','fins'].includes(shape);
+  const radial=['forum','theatre','diamond','hexagon','star','lantern','lobes','fish','fan'].includes(shape);
+  const cross=['crossing','fortress','crown','hammer','steps','terraces','bastion','relay'].includes(shape);
   const radius=kind==='mid'?1.72:kind==='elite'?1.61:radial?1.68:1.33;
   function track(x,z,u,v,width){
     const length=Math.hypot(u-x,v-z),a=Math.atan2(u-x,v-z);

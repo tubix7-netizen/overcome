@@ -34,9 +34,41 @@ export const uniqueGear={
     aff:{spd:.09,aspd:.07},finish:['#749b91','#eee1bb','#82dbc5']},
   stoneGate:{name:'현무암 성문 방패',slot:'shield',rar:'epic',family:'warder',
     effect:'적 투사체로 받는 피해가 16% 감소합니다.',
-    aff:{dr:.073,poisePower:.105},finish:['#535666','#c6a883','#dbad71']}
+    aff:{dr:.073,poisePower:.105},finish:['#535666','#c6a883','#dbad71']},
+  twinDawn:{name:'쌍둥이 새벽',slot:'weapon',shape:'sword',rar:'legend',family:'cantor',
+    effect:'무기 공격을 세 번 쓸 때마다 양옆에서 검기 두 갈래가 교차하며 적을 관통합니다.',
+    aff:{atk:.16,aspd:.09,crit:.05},finish:['#d58b79','#ffe8b1','#ffacb1']},
+  quakingSun:{name:'해를 가르는 자',slot:'weapon',shape:'greatsword',rar:'legend',family:'warder',
+    effect:'2단계 이상 모아치기로 전방에 세 번의 균열을 일으킵니다. 적마다 한 번 피해를 주고 약점을 2초간 노출합니다.',
+    aff:{atk:.17,finisher:.17,poisePower:.085},finish:['#b84d37','#ffe38c','#ff923d']},
+  seaWing:{name:'바다 제비',slot:'weapon',shape:'bow',rar:'legend',family:'scout',
+    effect:'대시가 끝나면 가까운 적을 향해 깃털을 날립니다. 적 셋까지 관통하며 냉각합니다. 재발동 2초.',
+    aff:{atk:.15,spd:.07,frostStrike:.16},finish:['#247a88','#e0fffa','#69eacd']},
+  almondBough:{name:'싹튼 아몬드 가지',slot:'weapon',shape:'wand',rar:'legend',family:'kindler',
+    effect:'첫째 기술로 가까운 적의 발밑에 꽃을 피웁니다. 꽃이 터지며 적을 맞히면 최대 생명의 4%를 회복합니다. 재발동 5초.',
+    aff:{atk:.15,skill:.14,manaRegen:.48},finish:['#627945','#fff3ce','#a1dc79']},
+  violetOrbit:{name:'자수정 궤도',slot:'weapon',shape:'scales',rar:'legend',family:'cantor',
+    effect:'둘째 기술을 쓰면 자수정 세 개가 차례로 가까운 적을 찾아 날아갑니다. 재발동 4초.',
+    aff:{atk:.14,skill:.13,cdr:.07},finish:['#7255a5','#f3defc','#cea2ff']},
+  wellCrown:{name:'샘지기의 관',slot:'helm',shape:'helm',rar:'legend',family:'kindler',
+    effect:'첫째 기술을 쓰면 2초 동안 0.5초마다 마나를 4씩 회복합니다. 재발동 4초.',
+    aff:{hp:28,manaCapacity:14,skill:.11},finish:['#407591','#f6dfa7','#60f2e6']},
+  cedarMail:{name:'백향목 판갑',slot:'armor',shape:'armor',rar:'legend',family:'warder',
+    effect:'생명이 절반 이상일 때 받는 한 번의 피해를 35% 줄이고 밀려나지 않습니다. 재발동 5초.',
+    aff:{dr:.07,hp:42,poisePower:.08},finish:['#536843','#f1ca88','#fca952']},
+  ribbonOath:{name:'붉은 실의 맹약',slot:'belt',shape:'belt',rar:'legend',family:'wayfarer',
+    effect:'2단계 이상 모아치기가 적중하면 둘째 기술의 재사용 시간이 1.5초 줄고 마나를 6 회복합니다. 재발동 3초.',
+    aff:{crit:.055,finisher:.16,manaCapacity:12},finish:['#af3946','#ffdeb2','#ff7179']},
+  mistSteps:{name:'안개를 밟는 신',slot:'boots',shape:'boots',rar:'legend',family:'scout',
+    effect:'대시를 시작한 자리에 서리가 남습니다. 주변 적을 즉시 냉각하고 0.5초 뒤 얼음이 터집니다. 재발동 3초.',
+    aff:{spd:.08,rushSpeed:.18,frostStrike:.17},finish:['#5984ac','#f4fafc','#90e6ff']},
+  pearlWall:{name:'진주성벽 방패',slot:'shield',shape:'shield',rar:'legend',family:'warder',
+    effect:'피해를 받으면 1초 뒤 진주가 터져 주변 적에게 피해를 주고 최대 생명의 6%를 회복합니다. 재발동 9초.',
+    aff:{dr:.065,hp:35,manaRegen:.60},finish:['#484b83','#ffeed3','#e7dfff']}
 };
 
+// These new weapons retain the same ability and adapt to each calling.
+export const lanternLegends=Object.keys(uniqueGear).filter(id=>uniqueGear[id].shape);
 export function uniqueGearDesign(item){
   const id=item?.unique;
   const design=typeof id==='string'&&Object.hasOwn(uniqueGear,id)?uniqueGear[id]:null;

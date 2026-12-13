@@ -51,34 +51,59 @@ def resource(path, *, pack_music=False):
     return data_url(data, mimetypes.guess_type(file)[0] or "application/octet-stream")
 
 
+# Two printable digits hold 13 bits (91² >= 8192). Keep '<' out of the
+# script data so no payload can start an escape sequence or a closing tag.
+DIGITS = "".join(chr(c) for c in range(33, 127) if chr(c) not in '<"\\')
+
+
+def encode_pairs(data):
+    """Write low bits first and pad the final pair with zero bits."""
+    pairs = [(DIGITS[i % 91] + DIGITS[i // 91]).encode("ascii") for i in range(8192)]
+    output = bytearray()
+    bits = count = 0
+    for byte in data:
+        bits |= byte << count
+        count += 8
+        if count >= 13:
+            output.extend(pairs[bits & 8191])
+            bits >>= 13
+            count -= 13
+    if count:
+        output.extend(pairs[bits])
+    return output.decode("ascii")
+
+
 def packed_page(html):
     packed = gzip.compress(html, mtime=0)
-    # Replace '<' with a character outside Python's Base85 alphabet so the
-    # payload cannot enter HTML's script escape or end-tag states.
-    # Base85 builds a temporary Python object per four bytes. Bound peak
-    # memory by splitting on complete words, with padding only at the end.
-    block = 256 * 1024
-    payload = b"".join(base64.b85encode(packed[i:i + block], pad=True)
-                       for i in range(0, len(packed), block)).decode("ascii").replace("<", ".")
+    payload = encode_pairs(packed)
     return ('''<!doctype html>
 <html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WAO</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#101820;color:#eee2c8;font:1rem system-ui}p{padding:1.5rem;text-align:center}</style>
 <p id="wao-load" role="status">오프라인 게임을 여는 중입니다.</p>
-<script type="application/octet-stream" id="wao-package" data-size="'''
+<script type="application/octet-stream" data-codec="pairs13" id="wao-package" data-size="'''
             + str(len(packed)) + '">' + payload + '''</script>
 <script>
 function unpackWAO(text,size){
-  const digits="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;.=>?@^_`{|}~";
-  const lookup=new Uint8Array(128);
+  const digits=''' + json.dumps(DIGITS) + ''';
+  if(text.length!==2*Math.ceil(size*8/13))throw Error("Invalid WAO package length");
+  const lookup=new Uint8Array(128).fill(255);
   for(let i=0;i<digits.length;i++)lookup[digits.charCodeAt(i)]=i;
-  const bytes=new Uint8Array(text.length/5*4);
-  for(let i=0,j=0;i<text.length;i+=5,j+=4){
-    let word=0;
-    for(let k=0;k<5;k++)word=word*85+lookup[text.charCodeAt(i+k)];
-    bytes[j]=word>>>24;bytes[j+1]=word>>>16;bytes[j+2]=word>>>8;bytes[j+3]=word;
+  const bytes=new Uint8Array(size);
+  let bits=0,count=0,j=0;
+  for(let i=0;i<text.length;i+=2){
+    const lo=lookup[text.charCodeAt(i)],hi=lookup[text.charCodeAt(i+1)];
+    const pair=lo+91*hi;
+    if(!(lo<91&&pair<8192))throw Error("Invalid WAO package data");
+    bits|=pair<<count;
+    count+=13;
+    while(count>=8&&j<size){
+      bytes[j++]=bits&255;
+      bits>>>=8;
+      count-=8;
+    }
   }
-  return bytes.subarray(0,size);
+  return bytes;
 }
 (async()=>{
   const status=document.getElementById('wao-load');

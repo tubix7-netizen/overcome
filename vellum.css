@@ -1,0 +1,368 @@
+/* Seven lights above the city. Decorative frames live on their own layer,
+   clear of the content and the scroll / touch surfaces. */
+#game{
+  --olive-edge:url("art/olive-frame.svg");
+  --olive-gate:url("art/olive-portico.svg");
+  --carving:inset 0 0 0 2px #030f1ece,inset 0 0 0 3px #fad28338,inset 0 5px 10px #fff1ba0b;
+  --cut-gold:linear-gradient(107deg,#b57a3e,#ecc17c 17%,#fff1c0 46%,#f5d190 69%,#cf9450 94%,#f7d890);
+  --lagoon:radial-gradient(ellipse at 30% 0,#34716a90,transparent 82%),linear-gradient(147deg,#12454d,#102336 90%);
+  --indigo:linear-gradient(154deg,#263b51,#101f33 62%,#091527);
+  --intaglio:inset 0 0 0 1px #5a351e,inset 0 0 0 3px #fff0c795,inset 0 -6px 6px #8140124d,0 3px 7px #03071680;
+}
+#game #title .title-content{
+  --folio-width:clamp(214px,min(38cqw,78cqh),720px);
+  width:var(--folio-width);
+  left:max(24.5%,calc(var(--safe-left) + var(--folio-width) * .58 + 6px));
+  top:calc(50% + (var(--safe-top) - var(--safe-bottom)) / 2);
+}
+#game #title .title-logo{width:94%;margin-inline:auto}
+#game #title .title-content::after{
+  content:"";position:absolute;z-index:-2;pointer-events:none;
+  inset:max(-10cqh,-104px) -8% max(-8.5cqh,-94px);
+  background:var(--olive-gate) center/100% 100% no-repeat;
+  filter:drop-shadow(0 8px 18px #020a15a1)
+}
+#game #title .title-content::before{
+  width:101%;top:38%;opacity:.22;
+  mask-image:radial-gradient(circle,transparent 11%,#000 59%,transparent 70%)
+}
+#game #title:not([hidden])::after{
+  content:"";position:absolute;pointer-events:none;inset:clamp(3px,.9cqh,10px);
+  border:clamp(24px,6.5cqh,61px) solid transparent;border-image:var(--olive-edge) 64 stretch;
+  opacity:.8
+}
+#game #title .title-logo span{color:#fae5c0;letter-spacing:.208em}
+#game #title .title-logo span::before,#game #title .title-logo span::after{
+  background:linear-gradient(90deg,transparent,#83d3bb 63%,#f9d587);
+  height:2px;clip-path:polygon(0 30%,100% 0,100% 100%,0 70%)
+}
+#game #title .title-nav{margin-top:clamp(13px,6cqh,66px)}
+#game #title .title-nav:has(#continueGame:not([hidden])){margin-top:clamp(9px,3.8cqh,46px)}
+#game #title .play{
+  --way-metal:var(--cut-gold);
+  --shoulder:calc(var(--cut) * 1.4);
+  --shape:polygon(0 50%,var(--cut) 14%,var(--shoulder) 0,calc(100% - var(--shoulder)) 0,
+    calc(100% - var(--cut)) 14%,100% 50%,calc(100% - var(--cut)) 86%,calc(100% - var(--shoulder)) 100%,
+    var(--shoulder) 100%,var(--cut) 86%);
+  letter-spacing:.13em
+}
+#game #title .play.primary::after{box-shadow:inset 0 3px 2px #fff6d75c,inset 0 -5px 5px #98501742}
+#game #title .play.secondary{background:linear-gradient(90deg,#678f8b,#b0f4d9 45%,#658f88)}
+#game #title .play.secondary::after{background:var(--lagoon);border-color:#b5ebd546}
+#game #title .play span::before,#game #title .play span::after{
+  width:1em;height:1em;transform:none;outline:none;opacity:.95;
+  clip-path:polygon(50% 0,62% 37%,100% 50%,62% 63%,50% 100%,38% 63%,0 50%,38% 37%)
+}
+#game #title .title-tools button{
+  --facet:clamp(6px,1.65cqh,11px);
+  background:linear-gradient(120deg,#d5ad70,#95784e 57%,#eed7a1);
+  clip-path:polygon(var(--facet) 0,calc(100% - var(--facet)) 0,100% var(--facet),
+    100% calc(100% - var(--facet)),calc(100% - var(--facet)) 100%,var(--facet) 100%,0 calc(100% - var(--facet)),0 var(--facet))
+}
+#game #title .title-tools button::before{background:var(--indigo);box-shadow:var(--carving)}
+#game #title .title-tools .icon{color:#abe5cf;filter:none}
+#game #title .title-options{
+  isolation:isolate;gap:clamp(8px,1cqw,16px);
+  right:max(20px,calc(var(--safe-right) + 12px),3cqw);
+  bottom:max(19px,calc(var(--safe-bottom) + 9px),4.6cqh)
+}
+#game #title .title-options::before{
+  content:"";position:absolute;z-index:-1;inset:-6px -8px;pointer-events:none;
+  background:linear-gradient(170deg,#102b37e0,#061020ee);border:1px solid #eab7739c;
+  border-radius:100px;box-shadow:var(--carving),0 5px 13px #02061170
+}
+#game #title .title-options button{box-shadow:var(--carving);background:var(--indigo)}
+#game #title #titleMusic[aria-pressed=true]{background:var(--lagoon);box-shadow:var(--way-glow)}
+#game #title button:focus-visible{filter:brightness(1.33);text-decoration:underline;text-underline-offset:.15em}
+@container(max-width:620px){
+  #game #title .title-logo span{letter-spacing:.135em}
+  #game #title .title-nav{width:max(89%,200px)}
+  #game #title .title-options{gap:5px}
+}
+@container(max-width:468px){
+  #game #title .title-options{flex-direction:column;right:max(18px,calc(var(--safe-right) + 9px))}
+}
+@container(max-height:380px){
+  #game #title .title-content{top:50%}
+  #game #title .title-logo{width:89%}
+  #game #title .title-nav:has(#continueGame:not([hidden])){margin-top:9px;gap:5px}
+}
+@container(max-height:325px){
+  #game #title .title-nav{margin-top:9px;gap:5px}
+  #game #title .title-content::after{inset-block:-8.5cqh}
+}
+@container(max-height:285px){
+  #game #title .title-logo{width:75%}
+  #game #title .play.primary{height:36px}
+  #game #title .title-content::after{inset-block:-7.5cqh}
+}
+@container(max-height:240px){
+  #game #title .title-logo .crown{display:none}
+  #game #title .title-logo{width:min(72%,57cqh)}
+  #game #title .title-logo span{display:none}
+  #game #title .title-content::after{inset-block:-10cqh}
+}
+
+/* Let the binding stay still as long pages scroll underneath.
+   Scope the binding to menus: combat, loot and field maps have separate frames. */
+#game #panel:is(.conversing,.creating,[data-tone=slots],[data-tone=journal],[data-tone=letter-archive],
+  [data-tone=settings],[data-tone=guide],[data-tone=chronicle],[data-tone=lab],[data-tone=motion],
+  [data-tone=travel],[data-tone=pause],[data-tone=prophecy],[data-tone=hearth],[data-tone^=post],
+  [data-tone=default],[data-tone=danger],[data-tone=difficulty],[data-tone=rise],[data-tone=scripture-selection]) .panel-frame::after{
+  content:"";position:absolute;inset:0;z-index:4;pointer-events:none;background:none;
+  border:clamp(24px,7.4cqh,48px) solid transparent;border-image:var(--olive-edge) 64 stretch
+}
+#game #panel:is([data-tone=slots],.creating,[data-tone=journal],[data-tone=guide],[data-tone=settings],[data-tone=travel]){
+  --gleam:#a5efda;--glaze:#173e4a;--rimline:#d4ab6c
+}
+#game #panel:is([data-tone=chronicle],[data-tone=letter-archive],[data-tone=prophecy]){
+  --glaze:#383454;--gleam:#e2d2ff
+}
+#game #panel:is([data-tone=slots],.creating,[data-tone=lab],[data-tone=motion],[data-tone=pause]){
+  --way-page:radial-gradient(ellipse at 5% -15%,var(--glaze),transparent 63%),
+    linear-gradient(148deg,#14253b,#0a1226 74%,#132638)
+}
+#game #panel:is([data-tone=slots],.creating,[data-tone=lab],[data-tone=motion],[data-tone=pause]) .panel-card{
+  background:var(--way-page);scrollbar-color:var(--rimline) #0a1324
+}
+#game #panel:is([data-tone=settings],[data-tone=guide],[data-tone=slots],[data-tone=journal],[data-tone=letter-archive],
+  [data-tone=prophecy],[data-tone=chronicle],[data-tone=travel],[data-tone=pause],[data-tone=hearth],[data-tone^=post],
+  [data-tone=lab],[data-tone=motion],[data-tone=scripture-selection],[data-tone=default]) #panelBack{
+  color:#ffebbf;
+  background:radial-gradient(circle,#183848 38%,#102031 50%,#d9b675 51% 53%,#061223 54% 58%,#c894608c 59% 61%,transparent 62%)
+}
+#game #panel:is([data-tone=slots],[data-tone=guide],[data-tone=settings],[data-tone=journal],[data-tone=prophecy],
+  [data-tone=chronicle],[data-tone=letter-archive],[data-tone=pause],[data-tone=default],[data-tone=hearth],[data-tone^=post]) #panelTitle{
+  text-wrap:balance;color:#fff3d5;
+  background:linear-gradient(90deg,#ffe5ab,#caa263 22%,transparent 86%) left bottom/100% 1px no-repeat,
+    radial-gradient(ellipse at 19% 100%,#f5b16d23,transparent 68%) left bottom/74% 8px no-repeat
+}
+#game #panel:is(.creating,.conversing,[data-tone=pause],[data-tone=lab],[data-tone=motion],[data-tone=guide],
+  [data-tone=settings],[data-tone^=post],[data-tone=rise],[data-tone=scripture-selection],[data-tone=journal],[data-tone=hearth],
+  [data-tone=default],[data-tone=prophecy],[data-tone=chronicle]) #panelActions>button.primary:enabled:not([data-difficulty]),
+#game #panel[data-tone=travel] .atlas-destination .atlas-enter:enabled{
+  color:#261a10;background:var(--cut-gold);box-shadow:var(--intaglio);
+  text-shadow:0 1px #fff2c1;outline-color:#132942;border-color:#ffe3a7;border-radius:3px
+}
+#game #panel:is([data-tone=pause],[data-tone=motion],[data-tone=lab],[data-tone=guide],[data-tone=journal],
+  [data-tone=hearth],[data-tone=chronicle],[data-tone^=post],[data-tone=prophecy]) #panelActions>button.secondary:enabled{
+  border-color:#d2af757d;background:var(--indigo);box-shadow:var(--carving);color:#f7e6c8
+}
+
+/* One landscape in three leaves. A rose wash is reserved for retiring a record. */
+#game #panel[data-tone=slots] .record-card::after,
+#game #panel.creating .creation-preview::after{
+  content:"";position:absolute;inset:1px;
+  border:clamp(17px,4.1cqh,31px) solid transparent;border-image:var(--olive-edge) 64 stretch;
+  opacity:.78;pointer-events:none
+}
+#game #panel[data-tone=slots] .record-card::before{
+  background:linear-gradient(#010715bd,transparent 24%,#05132225 43%,#071323f2 76%,#0a192b);
+  box-shadow:inset 0 0 0 3px #02101b75,inset 0 0 26px #0109149c
+}
+#game #panel[data-tone=slots] .record-card .record-index{
+  color:#ffdc9d;background:#081825ed;border-color:#d9b48186;font-variant-numeric:tabular-nums
+}
+#game #panel[data-tone=slots] .record-latest{
+  color:#0a2b31;background:linear-gradient(118deg,#89d6be,#cdfae2 68%,#8ed8c8);text-shadow:none;border-color:#a8f2d7
+}
+#game #panel[data-tone=slots] .record-card[data-state=empty]:disabled{opacity:.78}
+#game #panel[data-tone=slots] .record-card[data-state=empty]:enabled .record-cycle{color:#b0f7d9}
+#game #panel[data-tone=slots] .record-plus{
+  background:var(--lagoon);box-shadow:var(--carving),0 0 0 4px #031022a6,0 0 0 5px #ffdc86a1,0 0 26px #7ed7bc75
+}
+#game #panel[data-tone=slots] .record-seals i{
+  background:#0b1521;border-color:#8e9d9d
+}
+#game #panel[data-tone=slots] .record-seals i.lit{
+  border-color:#ffeaba;background:linear-gradient(135deg,#fff3bd 40%,#faaf4d 43%);
+  box-shadow:0 0 .63em #fab550a1
+}
+#game #panel[data-tone=slots]:is(.record-manager,.record-confirm){
+  --glaze:#532339;--gleam:#ffb799;--rimline:#ca8b71
+}
+#game #panel[data-tone=slots]:is(.record-manager,.record-confirm) #panelKicker{color:var(--gleam)}
+#game #panel[data-tone=slots]:is(.record-manager,.record-confirm) .panel-frame{border-color:var(--rimline)}
+#game #panel[data-tone=slots].record-manager .record-check{
+  background:linear-gradient(135deg,#733844,#421c29);color:#ffe0cc;border-color:#eab1989e
+}
+#game #panel[data-tone=slots].record-confirm .record-loss{
+  padding-inline:clamp(9px,1.65cqw,19px);border-inline-start:3px solid #faac8c;
+  background:linear-gradient(110deg,#79314347,transparent);text-wrap:pretty
+}
+#game #panel[data-tone=slots].record-confirm #panelActions>button.secondary:enabled{
+  background:var(--lagoon);box-shadow:var(--carving);color:#bdffe5
+}
+#game #panel[data-tone=slots].record-confirm #panelActions>button.danger{
+  color:#fff0de;border-color:#e59481;background:linear-gradient(154deg,#923d46,#502032);
+  box-shadow:var(--carving)
+}
+#game #panel.creating .creation-preview::before{
+  background:var(--astrolabe) center/contain no-repeat;opacity:.6;border-color:#f3c171;
+  box-shadow:0 0 0 4px #1c5b650f,0 0 0 5px #ffe8a067,0 0 40px #cbd88d5e
+}
+#game #panel.creating .creation-preview figcaption{background:linear-gradient(90deg,#0a1426ed,#11343bec,#0a1426ed)}
+#game #panel.creating .figure-choice.selected{
+  background:var(--lagoon);border-color:#b9f0cc;box-shadow:var(--carving),inset 0 -4px #80dab9
+}
+#game #panel.creating .creation-name input{
+  background:#081226;border-color:#bc995e;box-shadow:inset 0 3px 8px #02091580;font-size:max(16px,1em)
+}
+#game #panel.creating .creation-name input::placeholder{color:#b8c5cf}
+
+/* Settings and the field manual. Keep the native range and disclosure
+   controls so their keyboard, touch, and screen-reader behavior survives. */
+#game #panel[data-tone=settings] .field-switch,
+#game #panel[data-tone=settings] .field-volume-row{
+  background:var(--indigo);box-shadow:var(--carving);border-color:#7a94a37a
+}
+#game #panel[data-tone=settings] .field-switch[aria-checked=true]{
+  background:var(--lagoon);border-color:#8cdbba94;box-shadow:var(--carving),inset 4px 0 #93f0cd
+}
+#game #panel[data-tone=settings] .field-switch i{
+  width:39px;height:21px;padding:3px;border-color:#678399;
+  background:#071221;box-shadow:inset 0 2px 4px #010819
+}
+#game #panel[data-tone=settings] .field-switch[aria-checked=true] i{background:#20665d;border-color:#99e6c7}
+#game #panel[data-tone=settings] .field-switch[aria-checked=true] i::before{
+  background:var(--cut-gold);box-shadow:0 0 5px #ffdfa5b8
+}
+#game #panel[data-tone=settings] .field-volume-row input{
+  --knob:radial-gradient(circle,#d1ffe7 19%,#12635a 22% 47%,#ffdf90 53%,#af753e);
+  --rail:linear-gradient(90deg,#538f91,#99fbd9 var(--fill),#06101e var(--fill))
+}
+#panel .field-volume-row input::-webkit-slider-runnable-track{background:var(--rail);box-shadow:0 1px #c4d9ef50}
+#panel .field-volume-row input::-moz-range-track{background:var(--rail);box-shadow:0 1px #c4d9ef50}
+#panel .field-volume-row input::-webkit-slider-thumb{background:var(--knob);border:1px solid #e7bd75}
+#panel .field-volume-row input::-moz-range-thumb{background:var(--knob);border-color:#e7bd75}
+#game #panel[data-tone=guide] .guide-page{
+  border-color:#be975e95;box-shadow:var(--carving);
+  background:radial-gradient(ellipse at 0 0,#1c4e50a6,transparent 64%),#0b192d
+}
+#game #panel[data-tone=guide] .guide-page:last-child{background:linear-gradient(125deg,#292947,#0e1728 73%)}
+#game #panel[data-tone=guide] .guide-page summary{line-height:1.52;min-height:38px;text-wrap:pretty}
+#game #panel[data-tone=guide] .guide-page details[open]{
+  background:linear-gradient(116deg,#1a5155,#101f34);box-shadow:inset 2px 0 #97eccf,inset 0 1px #ffc97d50
+}
+#game #panel[data-tone=guide] .guide-page details[open] summary::marker{color:var(--way-mint)}
+#game #panel[data-tone=guide] .guide-page details p{line-height:1.7;overflow-wrap:anywhere;text-wrap:pretty}
+#game #panel[data-tone=guide] .guide-keys kbd{
+  background:var(--indigo);border-color:#d3b582;border-bottom-width:3px;box-shadow:inset 0 1px #fff1be25,0 2px 3px #02061466
+}
+
+/* Selected controls share a jade edge, independent of art and rarity. */
+#game #panel[data-tone=lab] .lab-tab[aria-pressed=true]{
+  background:var(--cut-gold);border-color:#f3d598;box-shadow:var(--intaglio);color:#251913;text-shadow:none
+}
+#game #panel[data-tone=lab] .lab-tab[aria-pressed=true] .lab-count{color:#ffeec7;background:#442824}
+#game #panel[data-tone=lab] .lab-rail .lab-chip.on,
+#game #panel[data-tone=lab] .lab:not([data-page=arena]) .lab-chip.on,
+#game #panel[data-tone=lab] .lab-slot[aria-pressed=true],
+#game #panel[data-tone=motion] .motion-row button[aria-pressed=true],
+#game #panel[data-tone=scripture-selection] .scripture-selection-card[aria-pressed=true],
+#game #panel[data-tone=prophecy] .prophecy-entry[aria-pressed=true],
+#game #panel[data-tone=hearth] .hearth-picker button[aria-pressed=true],
+#game #panel[data-tone^=post] :is(.post-stamps,.post-coats) button[aria-pressed=true]{
+  background:var(--lagoon);border-color:#91e7c4;color:#c0ffe0;
+  box-shadow:var(--carving),inset 0 -4px #70cfb6
+}
+#game #panel[data-tone=lab] .lab .lab-chip.on small{color:#dcf4e8}
+#game #panel[data-tone=motion] .motion-view{border-color:#e8cb8a;box-shadow:0 0 0 3px #041021,0 0 0 4px #89b39755}
+#game #panel[data-tone=motion] .motion-readout{color:#a7f6d1;border-color:#a3ebd475}
+#game #panel[data-tone=motion] .motion-seek{accent-color:#aaf1d3}
+#game #panel[data-tone=pause] .pause-chart{
+  background:linear-gradient(140deg,var(--glaze),#0a1a2a 75%);box-shadow:var(--carving)
+}
+#game #panel[data-tone=pause] .pause-chart figcaption{color:var(--beacon)}
+#game #panel[data-tone=pause] .paused-secret{
+  background:var(--lagoon);box-shadow:var(--carving);border-color:#a4dbc1
+}
+#game #panel[data-tone=travel] .travel-map{border-color:#efc77e;box-shadow:0 0 0 2px #261c1d,0 3px 10px #02091a99}
+#game #panel[data-tone=travel] .travel-pin[aria-pressed=true] .church-name{
+  background:#103637;color:#e6ffec;border-color:#bdffdb;text-shadow:0 1px 2px #000;
+  box-shadow:inset 0 0 0 1px #26635f,0 0 0 1px #0d2129,0 2px 6px #150f11a1
+}
+#game #panel[data-tone=travel] .atlas-destination .atlas-court{box-shadow:0 0 0 1px #dca76988,0 2px 9px #04102188}
+#game #panel[data-tone=scripture-selection] .scripture-selection-enter:enabled{
+  background:var(--cut-gold);box-shadow:var(--intaglio);color:#28190d
+}
+#game #panel[data-tone=danger] #panelActions .danger{
+  box-shadow:var(--carving);background:linear-gradient(150deg,#8c3741,#4f2236);border-color:#f6a48d
+}
+#game #panel[data-tone=rise] .rise-verse{box-shadow:var(--carving);background:var(--lagoon)}
+
+/* The speaker's colour carries through the edge of the page. */
+#game #panel.conversing .panel-frame{border-color:var(--speaker-color)}
+#game #panel.conversing .panel-card{
+  background:radial-gradient(ellipse at 9% 0,var(--ink),transparent 74%),linear-gradient(118deg,#132941fb,#081426f7);
+  box-shadow:var(--voice-edge),var(--carving)
+}
+#game #panel.conversing #panelBody .dialogue-quote strong::before{
+  content:"";width:.48em;height:.48em;flex:none;transform:rotate(45deg);
+  margin-inline:.18em;color:var(--speaker-color);border:1px solid;
+  background:linear-gradient(135deg,currentColor 45%,transparent 46%)
+}
+#game #panel.conversing #panelBody .dialogue-quote p{text-wrap:pretty;letter-spacing:.01em}
+#game #panel.conversing.resident-dialogue #panelActions>.choice{
+  border-color:#bf9d6982;box-shadow:var(--carving);background:var(--indigo)
+}
+#game #panel.conversing.resident-dialogue #panelActions>.choice:is(:focus-visible,:hover){
+  background:var(--lagoon);border-color:var(--speaker-color)
+}
+#game.cinematic #caption:not([data-presentation=prologue]) .dialogue-wrap{
+  border-color:#dbc38aab;box-shadow:var(--carving),0 5px 24px #050814a1;
+  background:linear-gradient(116deg,#193847fa,#0c1930fa 80%)
+}
+#game.cinematic #captionAdvance{background:var(--lagoon);color:#c7ffec;box-shadow:var(--carving)}
+#game #panelBody .chronicle-book .chronicle-page{box-shadow:var(--carving);border-color:#d4b37691}
+#game #panelBody .chronicle-itinerary li.cleared{
+  background:linear-gradient(100deg,#398b731e,transparent);color:#ceffeb
+}
+#game #panelBody .chronicle-itinerary .cleared::after{
+  background:linear-gradient(135deg,#fff0ad 38%,#64d2af 39%);box-shadow:0 0 9px #75dbacac
+}
+#game #panelBody :is(.trophy-card[data-found=true],.record-deck [data-outcome=complete]){
+  border-color:#eac37b;box-shadow:var(--carving),inset 4px 0 #efc16b;
+  background:linear-gradient(130deg,#514036,#212438 70%,#172737)
+}
+#game #panel[data-tone=prophecy] .prophecy-entry-stamp{font-variant-numeric:tabular-nums;color:#ebcf9b}
+
+/* A brass foot on each lamp, aged letter paper and a wax seal. */
+#game #panel[data-tone=hearth] .hearth-lamps{
+  background:linear-gradient(0deg,#191222,#3c2935 42%,transparent);
+  border-block-end:3px double #e1bc7e;box-shadow:0 5px 7px #030a1a8c
+}
+#game #panel[data-tone=hearth] .hearth-lamps [data-lit=true]{
+  background:radial-gradient(ellipse at 50% 23%,#ffb9394a,transparent 66%)
+}
+#game #panel[data-tone=hearth] .hearth-lamps [data-lit=true] i{
+  background:var(--cut-gold);box-shadow:inset 0 -3px #5f381c77,0 3px 5px #080913
+}
+#game #panelBody .post-paper{
+  background:radial-gradient(ellipse at 61% 48%,#fff8df,#f6dfac 73%,#c3935f);
+  box-shadow:inset 0 0 0 3px #f4dca6,inset 0 0 0 4px #9665429c,inset 0 0 19px #c68a4447,0 4px 12px #06071385
+}
+#game #panelBody .post-paper::after{
+  border-radius:45% 50% 42% 48%;
+  background:radial-gradient(#fdc87b 16%,#a63830 20% 41%,#dc7650 45% 53%,#932a23 56%);
+  box-shadow:0 0 0 2px #bc5f3b,0 0 0 3px #7b2c1e,1px 2px 4px #401d1396
+}
+#game #panelBody .post-stamps button[data-status=done]:not([aria-pressed=true]){
+  background:var(--indigo);border-color:#73cba6;box-shadow:inset 0 3px #69c99c70
+}
+#game #panel[data-tone=post-song] .song-bell[data-playing=true]{
+  box-shadow:inset 0 0 0 2px #07191f,inset 0 0 0 3px var(--metal),0 0 16px var(--enamel)
+}
+@media(prefers-reduced-motion:no-preference){
+  #game #panel[data-tone=post-song] .song-bell[data-playing=true] svg{animation:vellum-toll .36s ease-out}
+  @keyframes vellum-toll{30%{transform:rotate(5deg)}70%{transform:rotate(-3deg)}}
+  #game #panel:is([data-tone=slots],[data-tone=guide],[data-tone=pause],[data-tone=settings],.creating) #panelActions>button:enabled:active{
+    transform:translateY(1px);filter:brightness(1.06)
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  #game #title :is(.sunbreak,.sparks i),#game #title .play.primary::after,
+  #game #panel.conversing .talker,#game #panel[data-tone^=post] .post-icon{animation:none}
+  #game #title button,#game #panel :is(.record-card,.record-plus,.field-switch,.lab-chip,.court-preview,.talker){transition:none}
+  #game #title button:enabled:is(:hover,:active),#game #panel[data-tone=slots] .record-card:enabled:is(:hover,:focus-visible){transform:none}
+}

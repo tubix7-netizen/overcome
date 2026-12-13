@@ -1,3 +1,7 @@
+import {rareSites,rareId} from './rare-sites.js';
+import {activeSite,takeGift,turnSite} from './rare-gifts.js';
+import {showRarePanel} from './rare-panel.js';
+import {showLegends} from './legend-gallery.js';
 import {favor,localFavor,deliver,changeCat,findShell} from './village-post.js';
 import {displayPost,displayPet,displayReward,displayQuill} from './post-view.js';
 import {makeCat,stepCat,drawCat,greetCat} from './lantern-cat.js';
@@ -94,7 +98,7 @@ fitStage();
 for(const target of [window,window.visualViewport].filter(Boolean))target.addEventListener('resize',()=>fitStage());
 addEventListener('orientationchange',()=>setTimeout(fitStage,250));
 const churchNames=Object.fromEntries(Object.entries(CAMPAIGN).map(([id,area])=>[id,area.name]));
-const rooms={antipasTrial:'증인의 피난처',entry:'순례길 입구',normal:'순례길',elite:'정예의 방',mid:'파수꾼의 방',rest:'로뎀나무',treasure:'보물 창고',shop:'상인',workshop:'브살렐의 공방',boss:'보스의 성소',event:'길 위의 사건',waterworks:'물길의 방',ordeal:'파수의 시험'};
+const rooms={...Object.fromEntries(Object.entries(rareSites).map(([k,v])=>[k,v.title])),antipasTrial:'증인의 피난처',entry:'순례길 입구',normal:'순례길',elite:'정예의 방',mid:'파수꾼의 방',rest:'로뎀나무',treasure:'보물 창고',shop:'상인',workshop:'브살렐의 공방',boss:'보스의 성소',event:'길 위의 사건',waterworks:'물길의 방',ordeal:'파수의 시험'};
 
 const names=weaponLabels;
 const finaleIds=['inner','babylon','spirit'];
@@ -238,7 +242,7 @@ const panelMarks={
   settings:'settings',guide:'book',slots:'slots',inventory:'slots',journal:'book',chronicle:'book',danger:'slots',pause:'pause',lab:'duel',
   'skill-reference':'book',arts:'sword',secret:'wing',loot:'wing',calling:'wing',travel:'route',atlas:'route',
   hunt:'duel',ordeal:'duel','church-letter':'book','letter-archive':'book',prophecy:'book','scripture-selection':'book',
-  forge:'hammer',workshop:'hammer',altar:'wing',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
+  forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
 };
 function insignia(id){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -396,6 +400,7 @@ function guide(ret){
     ['빌드와 파밍','브살렐의 공방에서 전설 장비를 분해하면 그 능력이 추출됩니다. 추출한 능력은 정금 6개로 일반·희귀·영웅 장비에 새길 수 있고, 옵션 하나는 정금으로 다시 재련할 수 있습니다. 보스마다 이름 붙은 전리품이 있으며 얻지 못할수록 다음 확률이 오릅니다. 환난 단계가 높을수록 희귀한 장비가 잘 나옵니다.'],
     ['영웅과 전설 장비','영웅 장비부터 부위별 능력이 발동합니다. 무기는 2단계 이상 모아치기, 투구는 첫 기술, 허리띠는 두 번째 기술, 신발은 대시에 반응합니다. 갑옷과 방패는 피격 시 몸을 지킵니다. 전설 이상은 효과가 하나 더 붙습니다. 브살렐의 공방에서 +3과 +5에 도달할 때마다 재발동 시간이 1초씩 줄어듭니다.'],
     ['전설의 복과 진화','교회 보스에게서 미보유 복 하나가 45% 확률로 떨어집니다. 놓치면 그 교회의 확률이 15%p씩 올라갑니다(최대 90%). 복이 없을 때는 청록빛 제단에서 정화를 마치세요. 전직 후에는 복이 남은 교회에 다시 갈 수 있습니다. 전직에 맞는 복을 얻었다면 마을 기도 제단에서 진화하세요.'],
+    ['숨은 방','특수방이 없는 순례길도 있습니다. 별을 읽는 첨성대와 숨은 석류원, 메아리 회랑, 유리 보물전은 직접 문을 열었을 때 지도에 나타납니다. 한 번 받은 보상은 다시 얻을 수 없습니다.'],
     ['이웃의 편지','마을 우편함이나 일시정지 메뉴에서 일곱 이웃의 편지를 여세요. 편지를 읽기 전에도 부탁이 진행됩니다. 빵집의 담요를 집에 가져가면 고양이를 만납니다. 집 안 지도를 열면 이름과 털색을 바꾸거나 쓰다듬을 수 있어요.'],
     ['순례와 전리품','동쪽 다리를 건너 교회를 고르세요. 열린 문은 걸어서 지나갑니다. 일반 장비·골드·물약·빛 조각은 가까이 가면 줍습니다. 희귀 이상은 줍기 버튼을 누르고, 봉인 상자는 가까이서 살펴보세요. 가방에서 물약 퀵슬롯을 고를 수 있습니다.']
   ]){
@@ -845,7 +850,11 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   const activeOrdeal=q.kind==='ordeal'&&activeEvent;
   const target=huntTarget(m,q);
   legendArrivals.clear();
-  const w=makeWorld({kind:q.kind,id:q.id,church,wrath,corruption:{hard:1,truth:2}[s.difficulty]||0,neighbors:ns,cleared:q.cleared,omen:ambush?.omen||q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,shapeIndex:q.shapeIndex,decorVariant:q.decorVariant,event:q.event,hiddenPassage:m.antipas?.host===q.id&&!m.antipas.discovered?m.antipas:null});
+  const w=makeWorld({kind:q.kind,id:q.id,church,wrath,corruption:{hard:1,truth:2}[s.difficulty]||0,neighbors:ns,cleared:q.cleared,omen:ambush?.omen||q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,layoutEdition:q.layoutEdition,shapeIndex:q.shapeIndex,decorVariant:q.decorVariant,event:q.event,hiddenPassage:m.antipas?.host===q.id&&!m.antipas.discovered?m.antipas:null});
+  if(rareId(q.kind)){
+    const station=w.objects.find(o=>o.type===q.kind);
+    if(station)station.spent=!q.offeringAvailable;
+  }
   restoreGroundPositions(q,w);
   w.sideMission=prepareHiddenMission(s,q,w);
   if(w.sideMission)w.objects.push(...w.sideMission.stations);
@@ -1040,12 +1049,16 @@ function through(d){
 function enterRoom(id){
   const old=here().id;recordBroken();rememberCombatResources();
   const next=r().map.rooms.find(room=>room.id===id);
-  const discovery=next&&!explored(r().map,next)&&['shop','workshop','rest','event','treasure','waterworks','ordeal'].includes(next.kind);
+  const discovery=next&&!explored(r().map,next)&&(rareId(next.kind)||['shop','workshop','rest','event','treasure','waterworks','ordeal'].includes(next.kind));
   if(!visitRoom(s,id))return;
   save();fade(()=>{
     loadRoom(old);
     sound('open');
-    if(discovery)toast(rooms[next.kind]+' 발견 · 지도에 표시했습니다',2.6);
+    if(discovery){
+      const rare=rareId(next.kind);
+      if(rare)sound('rareEvent');
+      toast((rare?'✦ 숨은 방 · ':'')+rooms[next.kind]+' 발견 · 지도에 표시했습니다',rare?3.5:2.6);
+    }
   },true);
 }
 function witnessGate(destination){
@@ -1801,6 +1814,7 @@ function nearbyAction(o){
   }
   const q=here();
   if(o.type==='rest'){resting(q);return}
+  if(rareId(o.type)){rareChamber(o);return}
   if(o.type==='waterworks'){openWaterworks(q);return}
   if(o.type==='gear'){const item=claimLoot(s,q);if(item){save();setupSigns();if(item.rar!=='common'){comparePickup(item);return}toast(item.name+' · 자동 습득',1.3)}}
   if(o.type==='wing')claimWings(q);
@@ -2009,7 +2023,7 @@ const labHints={
 };
 function labDefaults(weapon){
   const selected=secretChoices(weapon)[0];
-  return {weapon,secret:selected.id,preset:true,tab:'secret',arena:labSetup?.arena||'ephesus',roomId:labSetup?.roomId??1,evolved:false,spells:weapon==='scales'?[{element:'fire',role:0},{element:'frost',role:1},{element:'storm',role:2}]:undefined,thirdRank:0,first:'origin',second:'origin',summons:weapon==='wand'?['origin']:[],firstRank:0,secondRank:0,calling:0,augments:labPreset(selected)};
+  return {weapon,secret:selected.id,preset:true,tab:'secret',arena:labSetup?.arena||'ephesus',roomId:labSetup?.roomId??1,layoutEdition:labSetup?.layoutEdition??0,evolved:false,spells:weapon==='scales'?[{element:'fire',role:0},{element:'frost',role:1},{element:'storm',role:2}]:undefined,thirdRank:0,first:'origin',second:'origin',summons:weapon==='wand'?['origin']:[],firstRank:0,secondRank:0,calling:0,augments:labPreset(selected)};
 }
 function labHero(){
   const L=labSetup;if(!L)return {};
@@ -2075,11 +2089,13 @@ function labOpen(){
       art.style.backgroundPosition='0 '+(100*i/(CHURCH_IDS.length-1))+'%';
       art.setAttribute('aria-hidden','true');entry.prepend(art);
     }
+    const layouts=section('전장 구도');
+    ['구도 Ⅰ','구도 Ⅱ','구도 Ⅲ'].forEach((label,i)=>chip(layouts,label,L.layoutEdition===i,()=>{L.layoutEdition=i}));
     const floors=section('순례길 선택');
     floors.classList.add('lab-floors');
     for(let id=1;id<=14;id++){
       const floor=chip(floors,'',L.roomId===id,()=>{L.roomId=id});
-      floor.append(courtBadge(L.arena,id));
+      floor.append(courtBadge(L.arena,id,L.layoutEdition));
     }
   }
   if(active==='skill'){
@@ -2160,7 +2176,7 @@ function labOpen(){
 }
 function labStart(){
   if(!initRender())return;
-  const w=makeWorld({kind:'normal',id:labSetup.roomId,church:labSetup.arena,neighbors:[]});
+  const w=makeWorld({kind:'normal',id:labSetup.roomId,church:labSetup.arena,layoutEdition:labSetup.layoutEdition,neighbors:[]});
   if(guestLab)Object.assign(r(),labHero());
   w.practiceDrill=true;w.lab=true;
   fade(()=>{scene(w,'training','normal',w.spawn,Math.PI,true);fieldTip.hidden=true;visible('toast',false)},true);
@@ -2174,7 +2190,7 @@ function nextTrialRoom(){
   if(trial.floor>0)trial.hp=hero.hp;
   const floor=++trial.floor,church=Object.keys(CAMPAIGN)[(floor-1)%7];
   const kind=floor===10?'boss':floor%3===0?'elite':'normal';
-  const w=makeWorld({kind,church,id:floor,neighbors:[],layoutSeed:Math.floor(Math.random()*0xffffffff)});
+  const w=makeWorld({kind,church,id:floor,layoutEdition:(floor-1)%3,neighbors:[],layoutSeed:Math.floor(Math.random()*0xffffffff)});
   fade(()=>{scene(w,'training',kind,w.spawn,Math.PI,true);toast('인내의 시련 · '+floor+' / 10',1.4)},true);
 }
 function basicTraining(){
@@ -2302,6 +2318,44 @@ function resting(q){
     }
   });
 }
+function rareChamber(object){
+  const room=here(),run=r(),site=rareSites[room?.kind];
+  if(!site||practice||sim?.locked||place!=='church'||!activeSite(s,room)||object.type!==room.kind)return;
+  run.hp=hero.hp;rememberCombatResources();
+  const session=epoch,available=()=>mode==='panel'&&$('panel').dataset.tone==='rare-chamber'&&
+    session===epoch&&run===r()&&here()===room&&activeSite(s,room);
+  panel('숨은 방 · '+churchNames[run.church],site.title,'',returnWorld,'rare-chamber');
+  showRarePanel($('panelBody'),room,run,{
+    action,exit:returnWorld,select:()=>{unlockSound();sound('interact')},
+    turn(i){
+      if(!available())return;
+      const result=turnSite(s,room,i);
+      if(result){
+        save();
+        if(result.solved)sound('gift');
+        else ringFairBell(result.values[i]%3);
+      }
+      return result;
+    },
+    claim(choice){
+      if(!available())return;
+      const result=takeGift(s,room,choice);
+      if(!result)return;
+      object.spent=true;setupSigns();hideSigns();save();
+      Object.assign(hero,heroStats(),{hp:run.hp});collectBurst(object,'event');
+      sound(result.item?'dropLegend':'gift');
+      if(result.item){comparePickup(result.item);return}
+      returnWorld();updateHUD();toast(result.message,3.2);
+      if(run.gracePending>0)graces();
+    }
+  });
+}
+function legendGallery(ret){
+  panel('순례자의 도감','전설 장비','',ret,'legend-gallery');
+  showLegends($('panelBody'),s);
+  action('돌아가기',ret,'secondary');
+}
+
 function openWaterworks(room){
   const run=r();
   if(place!=='church'||room?.kind!=='waterworks'||!room.offeringAvailable)return;
@@ -2466,6 +2520,7 @@ function inventory(){
       warmPilgrimPortrait(s.pilgrim?.gender,hero.look);
       save();sound('interact');return true;
     },
+    openLegends:()=>legendGallery(()=>{openPanel();reopen()}),
     openSkills:(secrets=false)=>skillReference(()=>{openPanel();reopen()},secrets)
   });
 }
@@ -2935,6 +2990,7 @@ function pauseScreen(){
   action('설정',()=>settings(pauseScreen),'secondary');
   action('게임 방법',()=>guide(pauseScreen),'secondary');
   action('기술도감',()=>skillReference(pauseScreen),'secondary');
+  action('전설 장비 도감',()=>legendGallery(pauseScreen),'secondary');
   if(!practice&&!sim.locked&&!pendingPickup&&canWriteProphecy(s))action('예언서',()=>prophecyBook(pauseScreen),'secondary');
   if(place==='church'&&!practice)action('쉼터로 돌아가기',()=>confirmAbandon(pauseScreen),'secondary');
   if(world?.lab)action('실험실 설정으로',guestLab?labOpen:()=>{sim=null;fade(()=>{goVillage();labOpen()})},'secondary');
@@ -2945,6 +3001,7 @@ const stage=document.createElement('div');stage.className='world-signs';$('game'
 const veil=document.createElement('div');veil.id='sceneFade';$('game').append(veil);
 function hideSigns(){stage.hidden=true}
 function visibleObject(o){
+  if(rareId(o.type))return !!here()?.offeringAvailable;
   if(o.type==='tideShell')return !s.postbag.shell;
   if(o.type==='missionStation')return missionObjectVisible(s,here(),world.sideMission,o);
   if(isChest(o))return false;
@@ -2961,6 +3018,7 @@ function doorPreview(room){
   if(room.kind==='rest')return room.cleared&&!room.offeringAvailable?'휴식 완료':'생명 65% 이상 회복 · 보급';
   if(room.kind==='treasure')return room.cleared&&!room.offeringAvailable?'빈 창고':'창고 · 상자 발견';
   if(room.kind==='waterworks')return room.cleared&&!room.offeringAvailable?'물길 개방 완료':'수문 세 개 · 회복 또는 보급';
+  if(rareId(room.kind))return room.offeringAvailable?rareSites[room.kind].preview:'보상 수령 완료';
   if(room.kind==='ordeal')return room.event?.status==='spent'?'시험 마침':'선택 전투 · 보급 또는 영웅 장비';
   if(room.kind==='event')return room.event?.status==='spent'?'마친 사건':'길 위의 사건';
   if(room.cleared)return '지나온 길';
@@ -2977,6 +3035,7 @@ function specialRoomObjective(room){
     const offer=roomChestOffers(s,room)[0];
     if(offer)return offer.name+' 살펴보기';
   }
+  if(rareId(room.kind))return room.offeringAvailable?rareSites[room.kind].hint:'보상을 받았습니다 · 지도에서 지나온 방으로 이동할 수 있습니다';
   if(room.kind==='waterworks'&&room.offeringAvailable)return '수문을 돌려 물길을 이으세요';
   if(room.kind==='ordeal'&&room.event?.status==='ready')return '종루에서 도전할 시험을 고르세요';
   if(room.kind==='ordeal'&&room.eventResult&&(room.lootGear||room.goldDrop))return '시험 완료 · 바닥의 보상을 챙기세요';
@@ -3382,6 +3441,7 @@ function contextualPickup(){
   return nearestWithin(available,o=>o.type==='promise'?1.05:1.40);
 }
 function actionName(object){
+  if(rareId(object.type))return rareSites[object.type].action;
   if(object.type==='tideShell')return '조개 줍기';
   if(object.type==='mailbox')return '편지 읽기';
   if(homeAction(object.type))return homeAction(object.type);

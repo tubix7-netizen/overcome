@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 160 160">
+  <defs>
+    <linearGradient id="brass" x2=".22" y2="1">
+      <stop stop-color="#ffedb9"/><stop offset=".31" stop-color="#bc854e"/>
+      <stop offset=".54" stop-color="#fff6d6"/><stop offset=".72" stop-color="#87552e"/>
+      <stop offset="1" stop-color="#ecc386"/>
+    </linearGradient>
+    <path id="star" d="M80 2l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"/>
+    <g id="branch">
+      <path d="M13 111q14 27 44 37" stroke="#ceac75" fill="none"/>
+      <path d="M15 114q-7-5-8-13 8 5 8 13m4 6q-2-8 0-12 3 6 0 12m3 4q-8-2-12-9 8 1 12 9m5 6q-2-6-1-12 6 8 1 12m5 4q-7 1-14-5 10-1 14 5m6 4q-5-5-4-10 7 3 4 10m6 4q-9 3-15-2 10-2 15 2m6 3q-7-4-7-10 8 4 7 10m6 2q-5 6-14 3 7-5 14-3"/>
+      <path d="M2 80l8-10 8 10-8 10Z" stroke="#271b17"/>
+      <path d="M5 80l5-6 5 6-5 6Z" fill="#1a695c"/>
+      <path d="M5 80l5-6v6l5 0-5 3Z" fill="#bbffe4"/>
+    </g>
+  </defs>
+  <g fill="none">
+    <circle cx="80" cy="80" r="69.8" stroke="#081527" stroke-width="8"/>
+    <circle cx="80" cy="80" r="66.5" stroke="url(#brass)" stroke-width="2"/>
+    <circle cx="80" cy="80" r="73" stroke="url(#brass)" stroke-width="1.6"/>
+    <path d="M10 80a70 70 0 1 0 140 0" stroke="#e4c089" stroke-dasharray="1 6"/>
+  </g>
+  <g fill="url(#brass)">
+    <use xlink:href="#branch"/><use xlink:href="#branch" transform="translate(160) scale(-1 1)"/>
+    <use xlink:href="#star" transform="rotate(-66 80 80)"/><use xlink:href="#star" transform="rotate(-44 80 80)"/>
+    <use xlink:href="#star" transform="rotate(-22 80 80)"/><use xlink:href="#star"/>
+    <use xlink:href="#star" transform="rotate(22 80 80)"/><use xlink:href="#star" transform="rotate(44 80 80)"/>
+    <use xlink:href="#star" transform="rotate(66 80 80)"/>
+  </g>
+</svg>

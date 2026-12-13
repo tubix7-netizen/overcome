@@ -2,7 +2,7 @@ import {arts,elementalTraining,inscriptionSlot} from './arts.js';
 import {relicMotif} from './biblical-loot.js';
 import {equipmentWeapons,gearAppearance} from './gear-appearance.js';
 import {maxGearLevel} from './gear-builds.js';
-import {uniqueGear} from './unique-gear.js';
+import {legendArt} from './legend-art.js';
 import {paintedIcon,paintedRelic} from './item-art.js';
 import {prepareIconArt} from './icon-art.js';
 import {selectedTechnique} from './techniques.js';
@@ -56,7 +56,11 @@ const trophyArt={id:'trophy',columns:4,rows:4,keys:[
   'old_self','harlot','ten_kings','eighth_king',
   'fallen_angel','dragon','serpent','sin'
 ]};
-const uniqueArt={id:'unique-gear',columns:4,rows:3,keys:Object.keys(uniqueGear)};
+// The original atlas is fixed at 4×3 even when new designs are introduced.
+const uniqueArt={id:'unique-gear',columns:4,rows:3,keys:[
+  'lampblade','thunderCrown','pilgrimCoat','patientGirdle','stormSandals','dawnMirror',
+  'splitEdge','dewHood','reedMail','cinderKnot','swiftSoles','stoneGate'
+]};
 const promotedWeapons=equipmentWeapons.filter(shape=>shape!=='sword');
 const signatureWeaponArt={id:'signature-weapons',columns:promotedWeapons.length,rows:4,
   keys:['set','sin','lampblade','splitEdge'].flatMap(mark=>promotedWeapons.map(shape=>`${mark}-${shape}`))};
@@ -120,8 +124,8 @@ export function gearIcon(slot,weapon,item){
   const classWeapon=slot==='weapon'&&shape!=='sword';
   const visual=rar==='set'&&!classWeapon?'set-'+slot:shape;
   const signature=unique||trophy||(rar==='set'?'set':null);
-  const signatureArt=classWeapon?paintedIcon(signatureWeaponArt,`${signature}-${shape}`):
-    paintedIcon(uniqueArt,unique)||paintedIcon(trophyArt,trophy);
+  const signatureArt=legendArt(unique,shape)||(classWeapon?paintedIcon(signatureWeaponArt,`${signature}-${shape}`):
+    paintedIcon(uniqueArt,unique)||paintedIcon(trophyArt,trophy));
   const image=signatureArt||
     (family&&rar!=='set'&&paintedIcon(art,`${family}-${shape}`))||
     paintedIcon(equipmentArt,visual)||paintedIcon(equipmentArt,'sword');
