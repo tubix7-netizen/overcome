@@ -1,0 +1,274 @@
+"""Exercise the web or offline edition in a fresh, isolated touch browser.
+
+From the repository root, with Node 22+, Python Playwright and Chromium installed:
+    python tests/mobile-smoke.py
+    python tests/mobile-smoke.py --offline
+
+Set CHROMIUM_BIN to test an existing Chromium executable. The test uses a
+landscape touch viewport and manually advances the animation clock to make
+game actions deterministic even on software WebGL. It does not measure FPS.
+"""
+import argparse
+import json
+import os
+import subprocess
+from collections import Counter
+from contextlib import contextmanager
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from urllib.parse import urlsplit
+
+from playwright.sync_api import sync_playwright
+
+VIEWPORT = {"width": 812, "height": 375}
+
+# Reach the observatory through a real generated map. Collect the pending
+# ability choices so they do not interrupt the room when the save reopens.
+OBSERVATORY = """
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {startChurch,visitRoom,clearRoom,saveSlot} from './journey.js';
+import {graceOptions,prepareGraceLot,chooseGrace} from './growth.js';
+import {secretChoices,selectSecret} from './secrets.js';
+
+const state = JSON.parse(readFileSync(0, 'utf8'));
+assert(startChurch(state, 'ephesus', () => 5 / 0x100000000));
+for (const id of [7, 5, 1, 14, 13, 3, 9]) {
+  assert(visitRoom(state, id));
+  if (state.run.phase === 'combat') assert(clearRoom(state, state.run.maxHp));
+  while (state.run.firstRoomGracePending || state.run.gracePending > 0) {
+    prepareGraceLot(state.run);
+    assert(chooseGrace(state, graceOptions(state)[0].id));
+    if (state.run.awaitingSecret)
+      assert(selectSecret(state.run, secretChoices(state.run.weapon)[0].id));
+  }
+}
+const room = state.run.map.rooms.find(r => r.id === state.run.map.current);
+assert.equal(room.kind, 'observatory');
+assert(room.offeringAvailable);
+const recorded = {};
+globalThis.localStorage = {setItem: (key, value) => { recorded[key] = value; }};
+assert(saveSlot(2, state));
+process.stdout.write(JSON.stringify(recorded));
+"""
+
+CLOCK = """
+(() => {
+  localStorage.setItem('wao-sound', 'off');
+  localStorage.setItem('wao-music', 'off');
+  const queue = new Map();
+  let id = 0, t = performance.now();
+  window.requestAnimationFrame = cb => { queue.set(++id, cb); return id; };
+  window.cancelAnimationFrame = n => queue.delete(n);
+  window.framesQA = n => {
+    for (let i = 0; i < n; i++) {
+      const batch = [...queue.values()];
+      queue.clear();
+      t += 54;
+      for (const tick of batch) tick(t);
+    }
+  };
+})();
+"""
+
+
+class StaticFiles(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+@contextmanager
+def game_url(root, offline):
+    if offline:
+        yield (root / "WAO-Play.html").as_uri()
+        return
+    handler = partial(StaticFiles, directory=str(root))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}/"
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def smoke(page, root, url, offline):
+    errors, requests = [], []
+
+    def response(reply):
+        if reply.status >= 400:
+            errors.append(f"{reply.status} {reply.url[:120]}")
+
+    def failed(request):
+        # Navigation cancels in-flight optional artwork.
+        if request.failure != "net::ERR_ABORTED":
+            errors.append(f"{request.failure} {request.url[:120]}")
+
+    def record(request):
+        if request.url.startswith(("http:", "https:")):
+            requests.append((request.resource_type, urlsplit(request.url).path))
+
+    page.on("pageerror", lambda error: errors.append(str(error)[:350]))
+    page.on("response", response)
+    page.on("requestfailed", failed)
+    page.on("request", record)
+    page.set_default_timeout(60_000)
+    page.add_init_script(CLOCK)
+
+    def title(reload=False):
+        if reload:
+            page.reload(wait_until="load", timeout=120_000)
+        else:
+            page.goto(url, wait_until="load", timeout=120_000)
+        page.locator("#newGame").wait_for()
+        # The offline bootloader writes a second document after unzipping.
+        page.wait_for_function(
+            "() => typeof document.getElementById('newGame')?.onclick === 'function'",
+            polling=100,
+        )
+        assert page.evaluate("innerWidth > innerHeight")
+
+    def tap(selector):
+        target = page.locator(selector)
+        target.wait_for()
+        box = target.bounding_box()
+        x = box["x"] + box["width"] / 2
+        y = box["y"] + box["height"] / 2
+        assert target.evaluate(
+            "(el, xy) => el.contains(document.elementFromPoint(...xy))", [x, y]
+        ), f"Tap target blocked or outside viewport: {selector} at {box}"
+        page.touchscreen.tap(x, y)
+
+    def slot():
+        return page.evaluate("localStorage.getItem('wao.pilgrimage.slot.1')")
+
+    def check_frame():
+        page.evaluate("framesQA(1)")
+        assert page.evaluate("""() => {
+          const c = document.querySelector('#gameCanvas'), g = c.getContext('webgl');
+          return c.width > 0 && c.height > 0 && g && !g.isContextLost() && !g.getError();
+        }"""), "Expected a healthy WebGL canvas"
+        assert not errors, errors
+
+    def resume(n):
+        title(reload=True)
+        tap("#continueGame")
+        selector = f'.record-card[data-number="{n}"][data-state="saved"]'
+        assert page.locator(selector + " .record-name").inner_text() == "드림테스트"
+        tap(selector)
+        page.locator("#hud:visible").wait_for()
+        check_frame()
+
+    title()
+    page.wait_for_load_state("networkidle")
+    print("Title requests", dict(Counter(kind for kind, _ in requests)), flush=True)
+    tap("#newGame")
+    tap('.record-card[data-number="1"][data-state="empty"]')
+    tap("#skip")
+    tap(".figure-choice:nth-child(2)")
+    page.evaluate("""() => {
+      const input = document.getElementById('pilgrimName');
+      input.value = '드림테스트';
+      input.dispatchEvent(new Event('input', {bubbles:true}));
+    }""")
+    page.wait_for_function(
+        "() => document.querySelector('.creation-preview img').naturalWidth > 0",
+        polling=100,
+    )
+    tap("#panelActions .primary")
+    page.locator("#hud:visible").wait_for()
+    assert "순례자의 마을" in page.locator("#area").text_content()
+    check_frame()
+    saved = slot()
+    state = json.loads(saved)
+    assert state["pilgrim"]["name"] == "드림테스트"
+    assert state["pilgrim"]["gender"] == "female"
+    assert state["run"]["phase"] == "hub" and state["prologueRead"]
+    resume(1)
+    assert json.loads(slot())["pilgrim"] == state["pilgrim"]
+    assert page.locator("#game").get_attribute("data-place") == "village"
+    print("Created and resumed the village save", flush=True)
+
+    fixture = subprocess.run(
+        ["node", "--input-type=module", "-e", OBSERVATORY],
+        input=saved, encoding="utf-8", cwd=root, stdout=subprocess.PIPE, check=True,
+    )
+    page.evaluate(
+        "data => Object.entries(data).forEach(([k,v]) => localStorage.setItem(k,v))",
+        json.loads(fixture.stdout),
+    )
+    resume(2)
+    assert "별을 읽는 첨성대" in page.locator("#area").text_content()
+    page.keyboard.down("w")
+    page.keyboard.down("d")
+    try:
+        assert page.evaluate("""() => {
+          for (let i=0; i<20; i++) {
+            framesQA(1);
+            if (document.querySelector('#attackLabel').textContent === '별 맞추기') return true;
+          }
+          return false;
+        }"""), "Could not approach the observatory"
+    finally:
+        page.keyboard.up("w")
+        page.keyboard.up("d")
+    tap("#attack")
+    page.locator('#panel[data-tone="rare-chamber"]:visible').wait_for()
+    assert "별을 읽는 첨성대" in page.locator("#panelTitle").inner_text()
+    print("Opened the observatory puzzle", flush=True)
+
+    title(reload=True)
+    before = slot()
+    tap("#quickLab")
+    tap('#panelActions button:has-text("실험 시작")')
+    page.evaluate("framesQA(8)")
+    page.locator("#controls.in-combat:visible").wait_for()
+    check_frame()
+    dash = page.locator("#mobility")
+    charges = int(dash.get_attribute("data-charges"))
+    tap("#mobility")
+    page.evaluate("framesQA(1)")
+    assert int(dash.get_attribute("data-charges")) < charges
+    page.evaluate("framesQA(6)")
+    attack = page.locator("#attack")
+    beat = attack.get_attribute("data-beat")
+    tap("#attack")
+    page.evaluate("framesQA(3)")
+    assert attack.get_attribute("data-beat") != beat
+    assert slot() == before, "Practice changed slot 1"
+    assert not errors, errors
+    if offline:
+        assert not requests, requests
+    print("Combat dash and attack passed. The save is intact.", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    args = parser.parse_args()
+    root = args.root.resolve()
+    with game_url(root, args.offline) as url, sync_playwright() as p:
+        browser = p.chromium.launch(
+            executable_path=os.environ.get("CHROMIUM_BIN"),
+            args=[
+                "--disable-gpu-compositing", "--disable-accelerated-2d-canvas",
+                "--mute-audio", "--disable-dev-shm-usage", "--enable-unsafe-swiftshader",
+                "--use-gl=angle", "--use-angle=swiftshader",
+            ],
+        )
+        try:
+            page = browser.new_page(
+                viewport=VIEWPORT, device_scale_factor=0.55, reduced_motion="reduce",
+                is_mobile=True, has_touch=True, locale="ko-KR",
+            )
+            smoke(page, root, url, args.offline)
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    main()

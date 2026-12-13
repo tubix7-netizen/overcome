@@ -8,6 +8,7 @@ const coordinatesPerUnit=10000;
 const hairCache=new WeakMap(),scarfCache=new WeakMap();
 
 function bytes(base64){
+  if(Uint8Array.fromBase64)return Uint8Array.fromBase64(base64);
   const binary=atob(base64),result=new Uint8Array(binary.length);
   for(let i=0;i<binary.length;i++)result[i]=binary.charCodeAt(i);
   return result;

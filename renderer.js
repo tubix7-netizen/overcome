@@ -118,6 +118,57 @@ function packedNormal(x,y,z,surface){
   return (Math.round(x*scale)&255) | (Math.round(y*scale)&255)<<8 |
     (Math.round(z*scale)&255)<<16 | surface<<24;
 }
+// Adjacent actor meshes often share the same pass. Preserve any gaps left by
+// uninked details, transitions, or a different silhouette material.
+function addRange(ranges,start,n,player){
+  if(!n)return;
+  const last=ranges[ranges.length-1];
+  if(last&&last.start+last.n===start&&last.player===player)last.n+=n;
+  else ranges.push({start,n,player});
+}
+
+// Geometry is authored in mostly local groups. Bound consecutive triangles
+// once at bake time so coplanar decals keep their original draw order. Keep
+// the full buffer for the fixed sun pass: offscreen walls still cast shadows.
+const blockVertices=64*3;
+function staticBlocks(build){
+  const count=build.drawCount;
+  if(count<blockVertices*16)return null;
+  const length=Math.ceil(count/blockVertices),bounds=new Float32Array(length*6);
+  const a=build.a;
+  for(let block=0;block<length;block++){
+    const start=block*blockVertices*stride,end=Math.min(build.n,start+blockVertices*stride);
+    let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+    for(let i=start;i<end;i+=stride){
+      const x=a[i],y=a[i+1],z=a[i+2];
+      if(x<x0)x0=x;if(y<y0)y0=y;if(z<z0)z0=z;
+      if(x>x1)x1=x;if(y>y1)y1=y;if(z>z1)z1=z;
+    }
+    const k=block*6;
+    bounds[k]=(x0+x1)*.5;bounds[k+1]=(y0+y1)*.5;bounds[k+2]=(z0+z1)*.5;
+    bounds[k+3]=(x1-x0)*.5;bounds[k+4]=(y1-y0)*.5;bounds[k+5]=(z1-z0)*.5;
+  }
+  return {bounds,count,first:new Int32Array(length),sizes:new Int32Array(length)};
+}
+
+function visibleBlocks({bounds,count,first,sizes},m,mergeGap){
+  // Project each box onto the two orthographic screen axes. A small margin
+  // covers floating-point roundoff at the edge of the viewport.
+  const ax=Math.abs(m[0]),ay=Math.abs(m[4]),az=Math.abs(m[8]);
+  const bx=Math.abs(m[1]),by=Math.abs(m[5]),bz=Math.abs(m[9]);
+  let runs=0,end=0;
+  for(let i=0;i<bounds.length;i+=6){
+    const x=bounds[i],y=bounds[i+1],z=bounds[i+2],w=bounds[i+3],h=bounds[i+4],d=bounds[i+5];
+    if(Math.abs(m[0]*x+m[4]*y+m[8]*z+m[12])>1.001+ax*w+ay*h+az*d||
+       Math.abs(m[1]*x+m[5]*y+m[9]*z+m[13])>1.001+bx*w+by*h+bz*d)continue;
+    const start=i/6*blockVertices;
+    if(!runs||start-end>mergeGap)first[runs++]=start;
+    end=Math.min(start+blockVertices,count);
+    sizes[runs-1]=end-first[runs-1];
+  }
+  return runs;
+}
+
 class Builder{
   constructor(){
     this.m=new Float64Array(identity);this.stack=[this.m];this.depth=0;this.n=0;
@@ -152,17 +203,16 @@ class Builder{
   }
   silhouette(player,draw){
     const start=this.drawCount;draw();
-    this.silhouettes.push({start,n:this.drawCount-start,player});
+    addRange(this.silhouettes,start,this.drawCount-start,player);
   }
   finishInkRange(){
-    const n=this.drawCount-this.inkStart;
-    if(n>0)this.inkRanges.push({start:this.inkStart,n});
+    addRange(this.inkRanges,this.inkStart,this.drawCount-this.inkStart);
   }
   ink(draw){
     if(this.noInk||this.inkStart!==null)return draw();
     const start=this.inkStart=this.drawCount;
     try{return draw()}finally{
-      if(!this.actorFade&&this.drawCount>start)this.castRanges.push({start,n:this.drawCount-start});
+      if(!this.actorFade)addRange(this.castRanges,start,this.drawCount-start);
       this.finishInkRange();
       this.inkStart=null;
     }
@@ -1186,7 +1236,8 @@ void main(){
   const liveIndices=gl.getExtension('OES_element_index_uint')?gl.createBuffer():null;
   const ghostMeshes=new Map(),freeGhostBuffers=[],visibleGhosts=[];
   let ghostFrame=0;
-  let bakedId=null,bakedCount=0;
+  const multi=gl.getExtension('WEBGL_multi_draw');
+  let bakedId=null,bakedCount=0,blocks=null;
   let viewWidth=1,viewHeight=1;
   const mat=new Float32Array(16);
   function buffer(buf,build,usage){
@@ -1204,6 +1255,17 @@ void main(){
   function draw(buf,n){
     if(!n)return;
     bind(buf);gl.drawArrays(gl.TRIANGLES,0,n);
+  }
+  function drawStatic(){
+    if(!blocks)return draw(staticBuf,bakedCount);
+    // On older browsers submit small gaps with their neighbors to limit
+    // draw-call overhead. Multi-draw can send all ranges in one call.
+    const runs=visibleBlocks(blocks,mat,multi?0:4*blockVertices);
+    if(!runs)return;
+    bind(staticBuf);
+    const {first,sizes}=blocks;
+    if(multi&&runs>1)multi.multiDrawArraysWEBGL(gl.TRIANGLES,first,0,sizes,0,runs);
+    else for(let i=0;i<runs;i++)gl.drawArrays(gl.TRIANGLES,first[i],sizes[i]);
   }
   function drawLive(start,n){
     if(liveIndices)gl.drawElements(gl.TRIANGLES,n,gl.UNSIGNED_INT,start*4);
@@ -1314,7 +1376,10 @@ void main(){
         Math.abs(dx*up[0]+dy*up[1]+dz*up[2])<=1/sy+radius;
     };
     const changed=bakedId!==key;
-    if(changed){b.reset();staticScene(b);bakedCount=buffer(staticBuf,b,gl.STATIC_DRAW);bakedId=key}
+    if(changed){
+      b.reset();staticScene(b);blocks=staticBlocks(b);
+      bakedCount=buffer(staticBuf,b,gl.STATIC_DRAW);bakedId=key;
+    }
     b.reset(!!liveIndices);actors(b);
     const count=b.drawCount;
     if(count){
@@ -1326,7 +1391,7 @@ void main(){
     }
     sunlightAtlas(cam,sun,changed,staticBuf,bakedCount,liveBuf,b,drawLive,cw,ch);
     gl.uniform1f(setting,cam.setting??0);gl.uniform1f(seconds,now%512);
-    gl.uniform1f(material,1);draw(staticBuf,bakedCount);
+    gl.uniform1f(material,1);drawStatic();
     if(warningScene){
       shadowBuild.reset();warningScene(shadowBuild);
       if(shadowBuild.n){

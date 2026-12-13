@@ -2,11 +2,24 @@
 
 요한이 보낸 편지를 교회에서 들은 한 성도의 창작 순례를 그리는 모바일 가로 화면용 3D 액션 로그라이크입니다.
 
-[휴대폰에서 플레이](https://tubix7-netizen.github.io/overcome/?v=radiance22)
+[휴대폰에서 플레이](https://tubix7-netizen.github.io/overcome/?v=swift23)
 
 성경 인용 출처는 [성경전서 개역한글판 © 대한성서공회 1961](https://bible.bskorea.or.kr/copyright_notice)입니다.
 
 타이틀의 망토와 불씨는 화면을 열어 두었을 때만 움직입니다. 기기에서 동작 줄이기를 켜면 정지 그림이 표시됩니다.
+
+## 첫 로딩과 3D 배경 최적화
+
+처음에는 캐릭터 선택에 쓰는 초상화 두 장만 준비합니다. 마을에 들어갈 때 에스라와 선택한 순례자의 대화 그림을 읽고, 다른 인물은 만나거나 해당 지역에 들어갈 때 불러옵니다. 저장 형식과 조작 설정은 그대로입니다.
+
+웹판은 스크립트와 스타일시트 179개를 6개로 줄였습니다. 타이틀 화면에서 내려받는 파일 본문은 Chromium의 새 세션에서 HTTP 압축 전 기준 약 7.78 MB에서 5.83 MB로 줄었습니다. 연결 속도나 캐시 상태에 따라 실제 로딩 시간은 달라집니다.
+
+카메라 밖 배경은 그리기 전에 걸러 냅니다. 그림자를 만들 때는 화면 밖 건물도 계산합니다. 16:9 시작 지점의 배경 삼각형 수는 아래와 같습니다. 인물과 특수 효과, 그림자용 그리기는 제외한 수치입니다.
+
+| 테스트 장면 | 기존 | 여러 구간을 한 번에 그릴 때 | 개별 구간을 그릴 때 |
+| --- | ---: | ---: | ---: |
+| 마을 | 337,663 | 53,695 | 58,495 |
+| 에베소 일반 전투방 4번, 배치 1 | 15,815 | 5,824 | 6,912 |
 
 ## 빛과 전투의 리듬
 
@@ -359,6 +372,25 @@
 
 이 폴더에서 `python3 -m http.server 8000`을 실행하고 브라우저로 `http://localhost:8000`을 여세요. 저장소에 포함한 `WAO-Play.html`은 단일 파일 오프라인판입니다. 배경음과 효과음의 원본은 [음원 출처](sfx/CREDITS.md)에 정리했습니다.
 
+### 수정한 게임 빌드하기
+
+화면 구조와 스타일시트 순서는 `index.source.html`에서 수정합니다. 개발 중에는 `http://localhost:8000/index.source.html`에서 원본 모듈로 확인할 수 있습니다. 배포할 때는 Node.js 22.18 이상과 Python 3.11 이상을 사용합니다.
+
+```sh
+npm ci
+npm run build
+npm run check:web
+node tests/startup.mjs
+node tests/static-culling.mjs
+node tests/offline-payload.mjs
+```
+
+`npm run build`는 웹판의 `index.html`, `wao-web.js`, `wao-web.css`와 오프라인판 `WAO-Play.html`을 다시 만듭니다. 네 개의 대용량 그래픽 모듈에는 내용별 버전이 붙습니다. 오프라인판만 만들 때는 Node.js 없이 `python3 tools/build_offline.py`를 실행하면 됩니다.
+
+Python용 Playwright와 Chromium이 있으면 `python3 tests/mobile-smoke.py`로 웹판을, 같은 명령에 `--offline`을 더해 오프라인판을 점검할 수 있습니다. 임시 브라우저에서 캐릭터 생성과 저장, 마을과 첨성대 재입장, 대시와 일반 공격을 확인합니다. 이 검사는 게임 시간을 일정 간격으로 진행하므로 실제 기기의 프레임률을 측정하지 않습니다.
+
+브라우저의 저장 기록은 접속 주소에 따라 나뉩니다. 공개 웹판과 로컬 파일의 기록은 자동으로 공유되지 않습니다.
+
 ## 빛 조각과 장비
 
 **교회마다 다른 전장.** 순례 지도에서 교회를 고르면 풍경 옆에 입구의 윤곽과 이름이 표시됩니다. 전투 중 작은 지도의 붉은 점은 적, 금빛 왕관은 보스, 붉은 마름모는 함정입니다. 지도를 펼치면 현재 전장의 이름과 방 구조를 확인할 수 있습니다.
@@ -420,5 +452,5 @@
 
 ```sh
 blender -b -t 2 --python-exit-code 1 -P tools/build_character_meshes.py
-python3 tools/build_offline.py
+npm run build
 ```

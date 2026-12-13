@@ -155,20 +155,17 @@ export function paintPilgrimArtwork(canvas, settings) {
   return drawn;
 }
 
+// Keep the title light. Both base portraits are needed in the next screen.
+// Other speakers, outfits and expressions still use the same image cache.
 export function warmInitialPortraits() {
-  for (const gender of ['male', 'female']) {
-    const {base, cutout} = pilgrimArt(gender);
-    warmPortraitImage(imagePath(base));
-    warmPortraitImage(imagePath(cutout));
-    for (const mood of ['alert', 'resolved']) {
-      warmPortraitImage(imagePath(pilgrimArt(gender, null, mood).face));
-    }
-  }
-  for (const key of ['ezra', 'uri', 'hananiah', 'guard', 'john', 'antipas', 'lamp', 'water', 'silver', 'elymas', 'mirror']) {
-    warmPortraitImage(imagePath(templateImage('villagePortraits', `[data-npc="${key}"]`)));
-    warmPortraitImage(imagePath(templateImage('dialoguePortraits', `[data-stage-npc="${key}"]`)));
-  }
-  warmVisionPortrait('son');
+  for (const gender of ['male', 'female']) warmPilgrimPortrait(gender);
+}
+
+export function warmArrivalPortraits(gender) {
+  warmPortraitImage(imagePath(templateImage('dialoguePortraits', '[data-stage-npc="ezra"]')));
+  const {cutout, face} = pilgrimArt(gender, null, 'resolved');
+  warmPortraitImage(imagePath(cutout));
+  warmPortraitImage(imagePath(face));
 }
 
 const regionPortraits = {

@@ -141,8 +141,7 @@ def build():
     packed = "".join(f'<script>globalThis.{name}={json.dumps(data, separators=(",", ":"))};</script>\n'
                      for name, data in globals_to_pack.items() if data)
     inline = packed + f'<script type="importmap">{imports}</script>\n<script type="module">import "{entry}";</script>'
-    html = (ROOT / "index.html").read_text(encoding="utf-8")
-    html = re.sub(r'<script id="wao-deployment" type="importmap">.*?</script>\s*', '', html, flags=re.DOTALL)
+    html = (ROOT / "index.source.html").read_text(encoding="utf-8")
     def inline_css(match):
         css = (ROOT / match[1]).read_text(encoding="utf-8")
         css = re.sub(r"""url\((['"]?)([^'")]+)\1\)""", lambda m: f'url("{resource(m[2])}")', css)

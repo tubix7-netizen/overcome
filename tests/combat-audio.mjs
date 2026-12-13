@@ -2,6 +2,7 @@
 // Runs the live combat hooks, real sample generation and mixing against a
 // virtual Web Audio clock. No network, speakers, clock sleeps or audio driver.
 import assert from 'node:assert/strict';
+import {mock} from 'node:test';
 import {createFight} from '../fight.js';
 
 const live=new Set(),played=[],printed=[],gains=[],buzz=[],hooks=new Map();
@@ -52,9 +53,22 @@ function send(kind,options={}){
   combatFeedback({kind,...options});
   return played.slice(n);
 }
-assert(controlFeedback('attack'));
-assert(!controlFeedback('attack'));
-assert.deepEqual(buzz,[6]);
+// Haptics use performance.now(), while the audio uses the simulated clock.
+// A busy test runner can take longer than the 46 ms haptic cooldown.
+let pressMs=0;
+const clock=mock.method(performance,'now',()=>pressMs);
+try {
+  assert(controlFeedback('attack'));
+  assert(!controlFeedback('attack'));
+  pressMs=45;
+  assert(!controlFeedback('attack'));
+  assert.deepEqual(buzz,[6]);
+  pressMs=46;
+  assert(!controlFeedback('attack'));
+  assert.deepEqual(buzz,[6,6]);
+} finally {
+  clock.mock.restore();
+}
 setHaptics(false);assert.equal(buzz.at(-1),0);
 const vibrations=buzz.length;
 const once=()=>{for(let i=0;i<45;i++){const n=printed.length;audioStep();assert(printed.length<=n+1)}};

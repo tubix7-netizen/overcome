@@ -1,0 +1,13 @@
+{
+  "name": "we-are-overcomers",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build_web.mjs && python3 tools/build_offline.py",
+    "build:web": "node tools/build_web.mjs",
+    "check:web": "node tools/build_web.mjs --check"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

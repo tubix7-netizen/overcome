@@ -1,6 +1,12 @@
 // Baked by tools/build_visual_meshes.py. Edit the Blender generator to change the meshes.
+function meshBytes(payload){
+  if(Uint8Array.fromBase64)return Uint8Array.fromBase64(payload);
+  const binary=atob(payload),bytes=new Uint8Array(binary.length);
+  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+  return bytes;
+}
 function mesh(componentCount, indexCount, payload){
-  const bytes=Uint8Array.from(atob(payload), character=>character.charCodeAt(0));
+  const bytes=meshBytes(payload);
   const data=new DataView(bytes.buffer);
   const positions=new Float32Array(componentCount),normals=new Float32Array(componentCount);
   const normalStart=componentCount*2,indexStart=normalStart+(componentCount/3)*2;

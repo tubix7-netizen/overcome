@@ -82,7 +82,7 @@ import {createImpactResponse,drawFocus,readFeel} from './battle-feel.js';
 import {openCombatSettings} from './combat-options.js';
 import {screenMovement,bindPointerControl,pressNearestControl,requestLandscape,scenePoint,stickMotion,followStick,fitStage,guardStageSelection} from './landscape.js';
 import {paintPilgrimArtwork,paintSpeakerArtwork,setPilgrimPortraitImage,speakerPortrait,updateBossPortrait,
-  warmInitialPortraits,warmPilgrimPortrait,warmRegionPortraits} from './portrait.js';
+  warmInitialPortraits,warmArrivalPortraits,warmPilgrimPortrait,warmRegionPortraits} from './portrait.js';
 import {dialogueLine} from './dialogue-stage.js';
 import {blessingIcon,drawSanctuary} from './blessing-art.js';
 import {blessingChance,loadSlot,saveSlot,deleteSlot,newGame,setPilgrim,pilgrimName,cleanPilgrimName,PILGRIM_NAME_LIMIT,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,churchBlessings,selectDifficulty,cycleInfo,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,clearedTravel,discoverAntipas,antipasExit,turnWaterworksRoom,claimWaterworksRoom} from './journey.js';
@@ -344,6 +344,7 @@ function slotGrid(records,mode,pick){
   });
 }
 function selectSlot(fresh){
+  prepareIconArt('skill-motifs');
   const records=[1,2,3].map(n=>loadSlot(n));
   const hint=records.every(Boolean)?'모든 기록이 찼습니다. 기존 기록을 삭제하면 새 여정을 시작할 수 있습니다.':'새 여정을 담을 빈 기록을 고르세요.';
   panel('순례 기록',fresh?'새로 하기':'이어하기',fresh?hint:'이어서 걸을 여정을 고르세요.',startTitle,'slots');
@@ -769,6 +770,7 @@ function scene(w,where,kind,pos,face=0,training=false){
   display('world');visible('caption',false);updateHUD();setupSigns();
 }
 function goVillage(firstArrival=false){
+  if(firstArrival)warmArrivalPortraits(s.pilgrim?.gender);
   trial=null;
   village??=makeWorld({kind:'village'});
   setFairLights(village,s.postbag.claimed.length);
@@ -3857,6 +3859,7 @@ function loop(ts){
 $('titleMusic').onclick=toggleMusic;
 $('quickLab').onclick=()=>{
   setAudio();requestLandscape(true);
+  prepareIconArt('skill-motifs');
   guestLab=true;s=newGame();ensureGear(s);
   labSetup=null;labOpen();
 };
@@ -4177,6 +4180,5 @@ screenShape.addEventListener('change',resetInput);
 $('gameCanvas').addEventListener('webglcontextlost',e=>{e.preventDefault();if(s)save();panel('WEBGL','그래픽 연결이 끊겼습니다','마지막 완료한 방에 기록이 남아 있습니다.');action('다시 열기',()=>location.reload())});
 setVolumes({effects:effectVolume,music:musicVolume});enableSound(enabled);enableMusic(musicEnabled);setHaptics(hapticsEnabled);
 warmInitialPortraits();
-prepareIconArt('skill-motifs');
 startTitle();requestAnimationFrame(loop);
 titleScene($('title'));
