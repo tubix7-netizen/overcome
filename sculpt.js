@@ -493,27 +493,39 @@ function swordStroke(a,segment) {
   const {bladeDirection:direction,bladeSweep:span,bladeAngle:aim}=a;
   const cut=full?'round':charge?'charged':a.strikeDash?'dash':combo===2?'second':'first';
   const profile=(heavy?greatswordCuts:swordCuts)[cut];
-  // Coil early, pause on the silhouette, then join the first contact angle.
-  const head=gather?.18*between(segment,heavy?.71:.67,1):clamp(a.bladeProgress);
+  // The contact front is authoritative. Lead the edge with the hips,
+  // then let the arms follow through during the first part of recovery.
+  const head=gather?.18*between(segment,.53,1):clamp(a.bladeProgress);
   const drive=clamp((head-.18)/.82);
-  const release=recovering?between(segment,heavy?.24:.18,.97):0;
-  const loaded=gather?between(segment,0,heavy?.81:.86):1;
+  const release=recovering?between(segment,heavy?.09:.035,1):0;
+  const loaded=gather?between(segment,0,.85):1;
   const weight=loaded*(1-release);
   const arc=direction*(head-.5)*span;
-  const turnEnd=Math.min(2.45,span*.43);
-  const returnTurn=full&&recovering?direction*(tau-turnEnd)*between(segment,.01,.91):0;
-  const turnProgress=between(head,.08,.98);
-  const pivot=full?direction*loaded*mix(-1.18,turnEnd,turnProgress)+returnTurn:cutValue(profile.turn,drive)*weight;
+  const follow=recovering?between(segment,0,.35):0;
+  const hips=clamp(.15*between(head,0,.18)+.74*drive+.11*follow);
+  const hands=clamp(.065*between(head,0,.18)+.79*drive+.145*follow);
+  const twist=cutValue(profile.turn,hips);
+  // Cross the end of the circle with forward momentum. Never interpolate
+  // the hips backwards to zero, even when the next ready stance is left.
+  const spinFinish=3.30;
+  const unwind=recovering?1-(1-segment)**2.25:0;
+  const spin=direction*(mix(-.88,spinFinish,.055*between(head,0,.18)+.945*drive)*loaded+
+    (tau-spinFinish)*unwind);
+  const pivot=full?spin:twist*weight*.76;
   const turnSinceRelease=(a.angle??aim)-aim;
   const recoveryHeading=Math.atan2(Math.sin(turnSinceRelease),Math.cos(turnSinceRelease))*release;
-  const elevation=cutValue(profile.edge,drive);
-  const opposition=full?clamp(arc-pivot,-.63,.63):cutValue(profile.turn,drive);
+  // Pass above the shoulder while circling from the third bell guard.
+  const over=full&&combo===4&&gather?Math.sin(Math.PI*segment)**2:0;
+  const elevation=mix(cutValue(profile.edge,hands),1.32,over);
+  const opposition=full?direction*mix(-.29,.25,hips):twist;
+  // During anticipation keep the blade near the incoming guard. Only the
+  // last part of the gather carries it to the live strike's initial angle.
+  const approach=gather?direction*span*.102*(1-between(segment,.48,1)):0;
   return {
-    power:weight, sweep:opposition*.67*weight, lift:-.46*weight, follow:drive*weight,
-    sword:{weight,load:loaded,drive,recovery:release,pivot,heading:aim+arc+returnTurn+recoveryHeading,elevation,
-      remainingTurn:full&&recovering?direction*(tau-turnEnd)-returnTurn:0,
-      step:full?(Math.sin(Math.PI*head)*.11+Math.sin(Math.PI*release)*.075)*weight:0,
-      ...cutArm(profile.hand,drive),offArm:cutArm(profile.off,drive)}
+    power:weight, sweep:opposition*.48*weight, lift:-.46*weight, follow:hips*weight,
+    sword:{weight,load:loaded,drive:hands,recovery:release,pivot,heading:aim+arc+approach+recoveryHeading,elevation,
+      spin:full,unwind,hips,over,step:0,
+      ...cutArm(profile.hand,hands),offArm:cutArm(profile.off,hands)}
   };
 }
 
@@ -521,12 +533,12 @@ function bladeFinisher(a,segment){
   const heavy=a.weapon==='greatsword', gather=a.attackStage==='gather';
   const {bladeAngle:aim,bladeDirection:direction,bladeSweep:span}=a;
   const head=gather?.18*between(segment,.82,1):clamp(a.bladeProgress);
-  const wind=gather?between(segment,0,.60):1;
+  const wind=gather?between(segment,0,.85):1;
   const step=gather?between(segment,.40,.91):1;
   const drive=between(head,.12,.86);
   // Lower the edge from its overhead hold as the lead sole comes down.
   const edge=gather?.27*between(segment,.83,1):mix(.27,1,between(head,.18,.86));
-  const release=a.attackStage==='recover'?between(segment,.29,.95):0;
+  const release=a.attackStage==='recover'?between(segment,.09,1):0;
   const weight=wind*(1-release);
   const arc=direction*(head-.5)*span;
   const turn=(a.angle??aim)-aim;
@@ -540,8 +552,8 @@ function bladeFinisher(a,segment){
       elbow:mix(heavy?-1.24:-.98,heavy?-.66:-.42,drive),spread:mix(heavy?.11:.24,heavy?.25:.33,drive)},
     finisher:{weight,step,stanceYaw:-turnSinceContact-direction*.16,
       crouch:mix(.034,heavy?.153:.119,drive)*weight,
-      torsoPitch:mix(-.16,heavy?.42:.31,drive)*weight,
-      torsoAdvance:mix(-.054,heavy?.187:.147,drive)*weight,
+      torsoPitch:mix(-.13,heavy?.32:.26,drive)*weight,
+      torsoAdvance:mix(-.035,heavy?.115:.106,drive)*weight,
       offArm:{pitch:mix(heavy?-1.79:-.92,heavy?-1.09:-.42,drive),
         elbow:mix(heavy?-1.48:-1.12,heavy?-.93:-.51,drive),yaw:mix(heavy?.41:.25,heavy?.18:-.42,drive),
         spread:mix(heavy?.20:-.24,heavy?.46:-.49,drive)}}
@@ -551,20 +563,20 @@ function bladeFinisher(a,segment){
 function readyBlade(a,m,cycle){
   const heavy=a.weapon==='greatsword';
   if(a.role!=='hero'||a.mounted||a.peaceful||a.unarmed||!heavy&&a.weapon!=='sword')return null;
-  const weight=(heavy?.98:.92)*(1-clamp(a.dash))*(1-clamp(a.pickupPose))*(1-clamp(a.hit)*.65);
+  const weight=(1-clamp(a.pickupPose))*(1-clamp(a.hit)*.65);
   if(!weight)return null;
   const walk=ease(m), run=walk*(a.sprintBlend??Number(Boolean(a.sprint)));
-  const swing=cycle*walk, heading=a.angle||0;
+  const swing=cycle*walk, heading=a.angle||0, dash=clamp(a.dash);
   if(heavy)return {
     weight,rotation:.12-walk*.06,
-    heading:heading+mix(-.43,-.15,walk)+run*.16,elevation:mix(.53,.28,walk)-run*.15,
+    heading:heading+mix(-.43,-.15,walk)+run*.16,elevation:mix(.53,.28,walk)-run*.15-dash*.26,
     pitch:mix(-.79,-.62,walk)+swing*.031,elbow:mix(-.92,-.72,walk),yaw:-.43,spread:.19,
     offPitch:mix(-.76,-.59,walk)-swing*.043,offElbow:mix(-.91,-.69,walk),offYaw:.61,offSpread:.21,
     shoulder:[-.012,.013,.027]
   };
   return {
-    weight,rotation:-.09+walk*.045,
-    heading:heading+mix(1.27,1.46,walk)+run*.31+swing*.051,elevation:mix(.29,.065,walk)-run*.09,
+    weight,rotation:-.14+walk*.045,
+    heading:heading+mix(-.62,-.27,walk)+run*.19+swing*.05,elevation:mix(.34,.09,walk)-run*.14-dash*.18,
     pitch:mix(-.55,-.26,walk)+swing*.11,elbow:mix(-.70,-.49,walk),yaw:-.15,spread:mix(.22,.29,walk),
     offPitch:mix(-.26,-.14,walk)-swing*.39,offElbow:mix(-.43,-.49,walk)+swing*.12,offYaw:.12,offSpread:-.10,
     shoulder:[.008,-.01,.013]
@@ -582,7 +594,7 @@ function chainGuard(a,m,cycle){
     weight=clamp(a.bladeGuardFrom??(a.bladeGuard===strike?a.bladeGuardWeight:1));
   }else if(a.attackStage==='recover'){
     if(a.strikeCharge||strike!==a.combo+1)return null;
-    weight*=between(a.attackPhase,.15,.88);
+    if(wand)weight*=between(a.attackPhase,.15,.88);
   }
   const bell=a.weapon==='sword'&&a.secret==='fourth-bell';
   // The third bell beat is another quick cut. Stay on the side where the
@@ -591,6 +603,13 @@ function chainGuard(a,m,cycle){
     weight,lead:-1,rotation:-.14,heading:(a.angle||0)-1.06,elevation:.26,
     pitch:-.92,elbow:-.74,yaw:-.46,spread:.21,
     offPitch:-.48,offElbow:-.62,offYaw:.15,offSpread:-.23,shoulder:[-.017,.013,.04]
+  };
+  // Finish the third bell cut on the right. The following wind-up carries
+  // the blade behind the shoulder for the full turn.
+  if(bell&&strike===4&&weight)return {
+    weight,lead:-1,rotation:.18,heading:(a.angle||0)+1.75,elevation:.22,
+    pitch:-.9,elbow:-.65,yaw:.51,spread:.44,
+    offPitch:-.52,offElbow:-.53,offYaw:-.07,offSpread:-.25,shoulder:[.014,.012,.019]
   };
   const high=strike===(bell?4:3);
   if((strike!==2&&!high)||!weight)return null;
@@ -604,7 +623,7 @@ function chainGuard(a,m,cycle){
   const charge=high?chargePose(a):0;
   const walk=ease(m), swing=cycle*walk;
   return {
-    weight,lead:high?1:-1,rotation:high?-.16:.20,
+    weight,lead:-1,rotation:high?-.21:.24,
     heading:(a.angle||0)+(high?(heavy?-.74:-1.14)+walk*.17:(heavy?.75:1.28)-walk*.09),
     elevation:high?.82+charge*.22-walk*.18:(heavy?-.13:-.21)+walk*.09,
     pitch:(high?(heavy?-1.56:-1.72)-charge*.14+walk*.20:heavy?-.92:-.81)+swing*.038,
@@ -622,10 +641,13 @@ function bladeHeading(stroke,guard){
   if(!stroke?.weight)return guard;
   const weight=stroke.weight+guard.weight*(1-stroke.weight);
   const advance=stroke.weight/weight;
-  // Unwrap against the end of a full spin. Selecting the shortest path
-  // each frame would flip the sword by half a circle during recovery.
-  const travel=stroke.remainingTurn||0,angle=stroke.heading+travel-guard.heading;
-  return {weight,heading:guard.heading+(Math.atan2(Math.sin(angle),Math.cos(angle))-travel)*advance,
+  const angle=stroke.heading-guard.heading;
+  const delta=Math.atan2(Math.sin(angle),Math.cos(angle));
+  // A spin starts behind the right shoulder and exits towards the left.
+  // Choose the same continuous branch throughout each half of the move.
+  const turn=stroke.spin&&stroke.recovery?Math.min(0,delta>0?delta-tau:delta):delta;
+  const blend=stroke.spin&&stroke.recovery?1-stroke.unwind:advance;
+  return {weight,heading:guard.heading+turn*blend,
     elevation:mix(guard.elevation,stroke.elevation,advance)};
 }
 
@@ -633,11 +655,11 @@ function attackFootwork(a){
   if(a.role!=='hero'||a.mounted||!a.attackStage||a.attackFinisher||a.skillPose||a.strikeDash||a.strikeCharge||a.peaceful||a.unarmed)return null;
   const gather=a.attackStage==='gather', phase=clamp(a.attackPhase);
   const heavy=a.weapon==='greatsword', blade=heavy||a.weapon==='sword';
-  const rightLead=blade?a.combo===2:a.weapon==='wand'||a.weapon==='scales';
+  const rightLead=blade&&a.combo===2;
   const step=gather?between(phase,.08,.92):1;
-  const weight=gather?between(phase,0,.53):a.attackStage==='recover'?1-between(phase,.10,.92):1;
+  const weight=gather?between(phase,0,.95):a.attackStage==='recover'?1-between(phase,.10,.92):1;
   return {step,weight,lead:rightLead?1:-1,
-    length:heavy?.29:blade?.23:.14,lift:heavy?.15:blade?.13:.094,rear:heavy?-.23:blade?-.19:-.13};
+    length:heavy?.29:blade?.23:.112,lift:heavy?.15:blade?.13:.075,rear:heavy?-.23:blade?-.19:-.13};
 }
 
 function bladeFootwork(a,pose,move,dash){
@@ -646,33 +668,41 @@ function bladeFootwork(a,pose,move,dash){
     (!heavy&&a.weapon!=='sword')||(a.attackStage&&(a.skillPose||a.strikeDash)))return null;
   const active=Boolean(a.attackStage), gather=a.attackStage==='gather', recover=a.attackStage==='recover';
   const charged=active?clamp(a.strikeCharge/3):clamp(a.charge);
-  if(!active&&!charged)return null;
+  if(!active&&!charged&&!pose.guard)return null;
   const phase=clamp(a.attackPhase), finisher=Boolean(a.attackFinisher);
-  const second=active&&a.combo===2, lead=second?1:-1;
-  const turning=active&&!heavy&&charged===1;
+  // Keep a single planted lead through a combo. Pushing out of the loaded
+  // stance transfers weight to that leg without swapping the two boots.
+  const lead=-1;
+  const turning=pose.sword?.spin;
   const load=active?pose.sword?.load??(gather?ease(phase):1):0;
-  const drive=active&&!gather?(pose.sword?.drive??between(a.bladeProgress,.16,.84)):0;
-  const release=recover?pose.sword?.recovery??between(phase,.22,.98):0;
+  const drive=pose.sword?.hips??pose.sword?.drive??0;
+  const release=recover?pose.sword?.recovery??between(phase,.09,1):0;
   const held=between(chargePose(a),.03,.85);
-  const weight=Math.max(held*(1-load),load*(1-release))*(1-.72*move)*(1-dash);
-  const plant=active?(gather?between(phase,finisher||charged?.27:.08,heavy?.96:.91):1):0;
-  const rise=Math.sin(plant*Math.PI);
-  const push=drive*(1-between(release,.03,.68));
-  const spinStep=clamp(drive/.90), settle=between(release,.03,.65);
+  const guard=pose.guard?.weight||0;
+  const activeWeight=load*(1-release);
+  const readyWeight=mix(guard*.57,1,held);
+  const weight=mix(readyWeight,1,activeWeight)*(1-.93*move)*(1-dash);
+  const plant=gather?between(phase,0,.98):active?1:0;
+  const rise=Math.sin(plant*Math.PI)*(1-readyWeight);
+  const push=drive*activeWeight;
   const turnSinceStart=active?(a.bladeAngle??a.angle??0)-(a.angle??0):0;
-  const advance=mix(-.025-.065*charged,heavy?.223:finisher?.20:second?.153:.139,push)*weight;
-  const lateral=lead*mix(-.053,heavy?.11:.085,push)*weight;
+  const advance=(-.045+push*(heavy?.167:.144)-.025*held)*weight;
+  const lateral=lead*mix(-.023,.052,push)*weight;
+  const wind=turning?pose.sword.unwind:0;
+  // Unweight the feet before turning. Draw the free knee in, then
+  // extend the leading leg to catch the body as it faces forward.
+  const airborne=turning?(recover?1-between(wind,.28,.91):gather?between(phase,.61,1):1):0;
+  const spin=turning?pose.sword.pivot*(gather?between(phase,.61,1):1):0;
   return {
-    weight,lead,advance,lateral,crouch:mix(heavy?.09:.069,heavy?.146:finisher?.127:.097,push)*weight,
-    swayYaw:(lead*mix(-.10,.14,plant)+Math.sin(turnSinceStart)*.72)*weight,
-    spin:turning?(pose.sword?.pivot||0):0,
-    front:mix(.28,heavy?.58:finisher||charged?.54:second?.43:.48,plant),
-    rear:(heavy?-.244:-.207)-.032*charged,
-    frontWidth:mix(heavy?.213:.173,heavy?.282:second?.248:.207,plant),
-    rearWidth:heavy?.223:.185,
-    frontLift:rise*(heavy?.092:finisher?.123:.106),
-    rearLift:turning?Math.sin(spinStep*Math.PI)*.123+Math.sin(settle*Math.PI)*.047:0,
-    frontRock:-.25*rise, rearRock:mix(.024,heavy?.35:.27,push),
+    weight,lead,advance,lateral,crouch:(.075+(heavy?.075:.06)*push+.021*held-.078*airborne)*weight,
+    swayYaw:(-.08+.11*push+Math.sin(turnSinceStart)*.72*activeWeight)*weight,
+    spin,
+    front:.34+(heavy?.093:finisher?.105:.065)*activeWeight*plant-.268*airborne,
+    rear:-.19-.023*activeWeight+.083*airborne,
+    frontWidth:heavy?.214:.191,rearWidth:heavy?.20:.184,
+    frontLift:rise*(heavy?.079:.069)+airborne*.118,
+    rearLift:airborne*(.067+.15*Math.sin(clamp(drive/.95)*Math.PI)),
+    frontRock:-.18*rise, rearRock:mix(.018,heavy?.31:.23,push)
   };
 }
 
@@ -680,20 +710,23 @@ function bladeFootwork(a,pose,move,dash){
 // shoulder pitch, elbow flexion, shoulder yaw and spread in that order.
 const gestures={
   archery:{
-    hand:[[-1.16,-.34,.24,-.14],[-1.36,-.15,.28,-.09],[-1.22,-.30,.13,-.16]],
-    off:[[-.83,-1.79,-.63,.48],[-.89,-1.68,-.64,.46],[-.51,-1.38,-.18,.64]]},
+    hand:[[-1.01,-.44,.49,-.10],[-1.73,-.16,.32,-.09],[-1.64,-.21,.33,-.12]],
+    off:[[-.65,-1.26,-.85,.21],[-.89,-1.68,-.64,1.23],[-.73,-1.72,-.56,1.38]]},
   bowShock:{
     hand:[[-1.08,-.65,.27,-.19],[-1.44,-.11,.15,-.28],[-1.09,-.38,-.18,-.62]],
     off:[[-.78,-1.73,-.68,.31],[-1.35,-.17,-.14,.22],[-.98,-.48,.21,.58]]},
   scales:{
-    hand:[[-1.67,-1.03,.38,.51],[-1.26,-.34,-.39,.09],[-.94,-.53,-.44,.13]],
-    off:[[-.69,-1.33,.29,-.16],[-1.12,-.48,.20,-.34],[-.88,-.36,.18,-.57]]},
+    hand:[[-.69,-1.05,.04,.28],[-1.27,-.43,-.24,.10],[-1.17,-.36,-.32,.09]],
+    off:[[-.42,-.94,.45,-.18],[-.92,-.83,.24,-.28],[-.76,-.59,.12,-.52]]},
+  fallingWeight:{
+    hand:[[-1.12,-1.05,.04,.25],[-1.75,-.59,-.23,.13],[-1.07,-.45,-.27,.12]],
+    off:[[-.62,-1.02,.35,-.18],[-1.18,-.65,.29,-.22],[-.81,-.42,.22,-.37]]},
   wand:{
-    hand:[[-1.45,-1.24,-.64,.12],[-1.10,-.38,.03,.20],[-.83,-.55,.69,.61]],
-    off:[[-.83,-.68,.30,-.18],[-.46,-.61,.19,-.26],[-.26,-.54,-.26,-.52]]},
+    hand:[[-.63,-1.17,-.16,.27],[-1.19,-.48,-.42,.13],[-.92,-.39,-.17,.31]],
+    off:[[-.47,-.87,.36,-.19],[-.59,-.78,.06,-.31],[-.39,-.70,-.26,-.44]]},
   invoke:{
-    hand:[[-1.15,-1.24,-.30,.25],[-1.99,-.59,.03,.28],[-1.21,-.51,.16,.62]],
-    off:[[-.82,-.96,.32,-.23],[-1.44,-.62,-.21,-.62],[-.76,-.54,-.33,-.72]]},
+    hand:[[-.93,-.97,-.22,.23],[-1.75,-.56,.02,.23],[-1.42,-.46,.12,.49]],
+    off:[[-.63,-.91,.32,-.23],[-1.25,-.71,-.14,-.48],[-.95,-.57,-.28,-.64]]},
   guard:{
     hand:[[-.96,-.93,-.25,.22],[-1.24,-.80,-.58,.24],[-.89,-.76,-.25,.42]],
     off:[[-.65,-.75,.30,-.22],[-1.21,-.46,.02,-.15],[-.81,-.62,-.13,-.50]]}
@@ -705,24 +738,44 @@ function heroGesture(a,phase){
   const charging=clamp(a.strikeCharge/3),gather=a.attackStage==='gather',recover=a.attackStage==='recover';
   // Ranged attacks release at the gather/strike boundary. The following
   // short strike interval is recoil, not a second windup.
-  const drive=gather?.53*between(phase,.39,1):recover?1:.53+.47*between(phase,0,1);
-  const weight=gather?between(phase,0,.56):recover?1-between(phase,.06,.94):1;
+  const ranged=bow||staff||scales,archery=bow&&!utility&&!shock;
+  // These windups can last only three frames. Use the full interval and
+  // let the joint curves ease the movement just once.
+  const load=archery?1-(1-phase)**1.4:ranged?phase:between(phase,.08,1);
+  const drive=gather?.53*load:recover?1:.53+.47*phase;
+  const weight=gather?between(phase,0,archery?.84:ranged?.97:.87):recover?1-between(phase,.06,.94):1;
   const contact=between(drive,.09,.72),sweep=(a.combo===2&&!skill?-1:1)*mix(-.8,1.04,contact);
   const profile=utility?(blade?gestures.guard:gestures.invoke):
     shock?gestures.bowShock:bow?gestures.archery:staff&&(skill||charging>=.66)?gestures.invoke:
-    staff?gestures.wand:scales?gestures.scales:(heavy?greatswordCuts:swordCuts)[a.attackFinisher?'charged':'first'];
+    staff?gestures.wand:scales?(charging>=.66&&!a.mounted?gestures.fallingWeight:gestures.scales):
+    (heavy?greatswordCuts:swordCuts)[a.attackFinisher?'charged':'first'];
   const gesture={weight,drive,hand:cutArm(profile.hand,drive),off:cutArm(profile.off,drive)};
-  if(bow&&!utility){
-    gesture.draw=weight*(1-between(drive,shock?.26:.53,.81));
-    gesture.arrow=!shock;
+  if(archery){
+    // The string springs forward at release. The drawing fingers stay
+    // beside the cheek, brush past it and only then lower to the guard.
+    const tension=gather?between(phase,.09,1):1;
+    const recoil=between(drive,.53,.98);
+    gesture.aim=gather?between(phase,0,.70):weight;
+    gesture.anchor=tension+.13*recoil;
+    gesture.pull=gather?between(phase,.03,.72):recover?1-between(phase,.02,.82):1;
+    gesture.draw=gather?tension:1-between(drive,.53,.72);
+    gesture.arrow=gather&&gesture.pull===1;
+  }else if(staff||scales){
+    // Start the throw with the free hand and let the wrist turn last.
+    const lead=drive+.075*Math.sin(Math.PI*drive);
+    gesture.off=cutArm(profile.off,lead);
+    const flick=between(drive,.33,.78);
+    gesture.tilt=weight*((scales?.14:.48)*flick-.19*Math.sin(Math.PI*drive));
+    gesture.roll=weight*(scales?-.10:.18)*(1-2*flick);
+    if(scales)gesture.swing=weight*(a.reducedMotion?0:.32)*Math.sin(Math.PI*(drive*1.72+(recover?phase:0)));
   }
   if(blade){
     const heading=utility?-.52:mix(-1.25,1.31,drive);
     gesture.edge={weight,heading:(a.angle||0)+heading,elevation:utility?.88:cutValue(profile.edge,drive)};
   }
-  return {gesture,power:weight,follow:weight*contact,
+  return {gesture,power:weight,follow:weight*contact*(bow?.28:staff||scales?.62:1),
     lift:-weight*(utility?.58:bow?.22:.66),
-    sweep:weight*(utility?-.26:shock?-.21:bow?.84:scales?-.27*sweep:sweep*.77)};
+    sweep:weight*(utility?-.26:shock?-.21:bow?.84:scales?-.18*sweep:staff?.25*sweep:sweep*.77)};
 }
 
 // Added to the authored limb poses. The pelvis starts the shift, followed
@@ -739,6 +792,18 @@ function actionTransfer(a,pose){
   const strike=Math.sin(Math.PI*drive)*impulse;
   const rebound=recover?Math.sin(p*Math.PI)*impulse:0;
   const bow=a.weapon==='bow',magic=a.weapon==='scales',casting=magic||a.weapon==='wand'&&a.skillPose;
+  if(pose.sword){
+    // Most of the turn already comes from the pelvis. Let the chest and
+    // shoulder trail it instead of multiplying the same arc three times.
+    return {
+      pitch:-load*.061+release*.045-rebound*.045,
+      roll:side*(load*.065-strike*.021-release*.059+rebound*.031),
+      yaw:side*(release*.049-load*.051),dip:load*.02+release*.015-rebound*.019,
+      reach:.025*strike+.015*release-.018*load,
+      shoulder:.021*strike-.012*load,rise:.014*load-.009*release,
+      trail:side*(release*.102-strike*.058+rebound*.073)
+    };
+  }
   const brace=bow||a.skillPose===2,step=brace?-.56:casting?.62:1;
   return {
     pitch:-load*.11+step*(release*.115+strike*.04)-rebound*.16,
@@ -786,6 +851,7 @@ function stroke(a) {
 function chargePose(a){
   const charge=clamp(a.charge);
   if(a.role!=='hero'||a.attackStage!=='gather'||!a.strikeCharge)return charge;
+  if(a.secret==='fourth-bell'&&a.weapon==='sword'&&a.combo===4)return charge;
   return Math.max(charge,clamp(a.strikeCharge/3)*(1-ease(a.attackPhase)));
 }
 
@@ -851,25 +917,32 @@ function bootEquipment(g,p,base,s){
   gearMark(g,p,p.bootPiece,s*.038,base+.064,.122,.030);
 }
 
-function pilgrimFootMotion(phase,m,side,run,grounded=false){
+function pilgrimFootMotion(phase,m,side,run,gait,skirt){
   const clock=phase+(side>0?.5:0),step=clock-Math.floor(clock);
-  // In stance, move the foot back at the same rate as the distance clock
-  // in fight.js. At toe-off the swinging foot keeps that initial velocity.
-  const contact=mix(grounded?.527:.64,grounded?.458:.46,run);
-  const reach=grounded?contact*.5/(.42-.065*run):mix(.55,.64,run);
+  // Stride length already accounts for stick pressure and model scale.
+  // Stance velocity must cancel the entire distance clock in fight.js.
+  const contact=gait?.contact??mix(.64,.46,run);
+  const reach=gait?contact*.5*gait.length:mix(.55,.64,run)*m;
+  const toeAngle=mix(.27,.41,run);
   if(step<contact){
     const planted=step/contact;
     const heel=-.16*(1-between(planted,0,.24));
-    const toe=mix(.27,.41,run)*between(planted,.66,1);
-    return {z:mix(reach,-reach,planted)*m,lift:grounded?0:toe*.10*m,rock:(heel+toe)*m};
+    const toe=toeAngle*between(planted,.66,1);
+    return {z:mix(reach,-reach,planted),lift:gait?0:toe*.10*m,rock:(heel+toe)*m};
   }
   const swing=(step-contact)/(1-contact);
   const arc=Math.sin((swing+.10*Math.sin(swing*Math.PI))*Math.PI);
-  const carry=grounded?2*reach*(1-contact)/contact*swing*(1-swing)*(2*swing-1):0;
+  // Match ground velocity at both ends without overstretching the knee
+  // during the longer flight phase of a run.
+  // A long hem limits the rear arc. Ease towards the next contact from
+  // toe-off instead of pulling a fully extended boot inwards mid-swing.
+  const rear=skirt?0:(1-swing)**6*swing;
+  const carry=gait?gait.length*(1-contact)*(swing**6*(1-swing)-rear):0;
+  const recovery=gait?.drive||0;
   return {
-    z:(mix(-reach,reach,ease(swing))+carry)*m,
-    lift:(arc**1.55*mix(.24,.40,run)+(grounded?0:mix(.027,.041,run)*(1-swing)))*m,
-    rock:(mix(.27,.41,run)*(1-between(swing,.06,.54))-.16*between(swing,.54,1))*m
+    z:mix(-reach,reach,ease(swing))+carry,
+    lift:(arc**1.55*mix(.24,.37,recovery)+(gait?0:toeAngle*.1*(1-swing)))*m,
+    rock:(toeAngle*(1-between(swing,.06,.54))+.36*recovery*arc**2-.16*between(swing,.54,1))*m
   };
 }
 
@@ -882,14 +955,27 @@ function bootGroundLift(pitch){
 }
 
 function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted,gait,skirt) {
-  const foot=mounted?{z:.17,lift:0,rock:.13}:gait?pilgrimFootMotion(phase,m,s,gait.run,true):footMotion(phase,m,s);
+  const foot=mounted?{z:.17,lift:0,rock:.13}:gait?pilgrimFootMotion(phase,m,s,gait.run,gait,skirt):footMotion(phase,m,s);
+  if(skirt&&gait&&foot.lift>0){
+    // During the free swing only, draw the heel inside the trailing hem.
+    // The planted part of the stride remains exactly distance-matched.
+    foot.lift*=1-.55*between(-foot.z,.23,.49);
+  }
+  if(gait&&gait.weight<1){
+    // The unloaded boot settles first. Give the supporting boot a short
+    // step back to neutral instead of dragging both soles across the floor.
+    const support=s*Math.cos((phase-gait.contact*.5)*tau);
+    const weight=between(gait.weight,.15*(1+support),.70+.15*(1+support));
+    foot.lift+=.065*Math.sin(Math.PI*weight)*Math.min(1,Math.abs(foot.z)*3);
+    foot.z*=weight;
+  }
   const hipX=s*(.143+.041*m);
   const dashLift=gait?(s<0?.035:skirt?.166:.225)*gait.dashDrive:.13*dash;
   const blade=gait?.bladeFeet, bladeLead=s===blade?.lead;
-  const footX=mounted?s*.49:blade?mix(hipX,s*(bladeLead?blade.frontWidth:blade.rearWidth),blade.weight)-blade.lateral:hipX;
+  let footX=mounted?s*.49:blade?mix(hipX,s*(bladeLead?blade.frontWidth:blade.rearWidth),blade.weight)-blade.lateral:hipX;
   const step=gait?.attackStep;
   const stance=blade?null:pose.finisher||step;
-  const guard=pose.guard, guardWeight=(guard?.weight||0)*(1-.86*m)*(1-(pose.sword?.weight||0));
+  const guard=pose.guard, guardWeight=blade?0:(guard?.weight||0)*(1-.86*m)*(1-(pose.sword?.weight||0));
   const guardLead=s===guard?.lead;
   const leading=s===(step?.lead??-1);
   const stepArc=stance&&leading?Math.sin(Math.PI*stance.step):0;
@@ -898,34 +984,49 @@ function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted,gait,skirt) {
     stance?mix(pitch,leading?-.18*stepArc:.13,stance.weight):pitch;
   // The long garment allows a broad step with a lower knee lift.
   const pivotStep=!blade&&s>0?(pose.sword?.step||0):0;
-  const stepLift=foot.lift*(skirt?.36:1)*(1-guardWeight)+pivotStep*(skirt?.58:1);
+  const stepLift=foot.lift*(skirt?.58:1)*(1-guardWeight)+pivotStep*(skirt?.58:1);
   const lift=blade?mix(stepLift+dashLift,(bladeLead?blade.frontLift:blade.rearLift)*(skirt?.67:1),blade.weight):
     stance?mix(stepLift+dashLift,stepArc*(step?.lift??.15)*(skirt?.095/.15:1),stance.weight):stepLift+dashLift;
   let y=mounted?hip-.66:.112+lift+(gait?bootGroundLift(solePitch):0);
-  const walkZ=mix(foot.z+(s<0?.18:-.14)*(1-m)+s*(.18+pose.follow*.2)*pose.power-
+  const walkZ=mix(foot.z+(s<0?.18:-.14)*(1-m)+s*(.18+pose.follow*.2)*pose.power*(blade?0:1)-
     s*(gait?.dashDrive??dash)*.32+pivotStep*.64,guardLead?.39:-.19,guardWeight);
   let z=mounted?-.16:blade?mix(walkZ,bladeLead?blade.front:blade.rear,blade.weight)-blade.advance:
     stance?mix(walkZ,leading?.19+(step?.length??.365)*stance.step:(step?.rear??-.265),stance.weight):walkZ;
+  let bootYaw=s*.12+pose.sweep*.23*(1-(blade?.weight||0));
+  if(gait){
+    // Undo just the pelvis sway and twist. The hip and knee are free to
+    // move over a planted boot. Keep scripted attack steps independent.
+    const weight=(1-(blade?.weight||stance?.weight||0))*(1-guardWeight)*(1-gait.dashDrive)*(1-pose.power);
+    const angle=gait.hipTurn*weight, c=Math.cos(angle),sn=Math.sin(angle);
+    const roll=(.098*Math.sin(solePitch)+(solePitch<0?-.069:.189)*(1-Math.cos(solePitch)))*weight;
+    const x=footX-(gait.shift+s*.070*m)*weight+roll*Math.sin(bootYaw);
+    z+=roll*Math.cos(bootYaw);
+    footX=c*x-sn*z;
+    z=sn*x+c*z;
+    bootYaw-=angle;
+  }
   // An optional scripted kick lifts the right foot to hip height.
   const kickWeight=s===1&&!mounted?clamp(pose.kick||0):0;
   if(kickWeight){y=mix(y,hip-.10,kickWeight);z=mix(z,.64,kickWeight)}
   const hY=hip-.01;
-  const dy=y-hY,dz=z,span=Math.hypot(dy,dz)||1,dx=blade?footX-hipX:0;
-  const bend=Math.sqrt(Math.max(.008,.459*.459-(span*span+dx*dx)/4));
+  const dy=y-hY,dz=z,span=Math.hypot(dy,dz)||1,dx=gait?footX-hipX:0;
+  const slack=.459*.459-(span*span+dx*dx)/4;
+  // Ease into extension instead of snapping to a rigid knee at full reach.
+  const bend=Math.sqrt(gait&&!blade ? .004+.5*(slack+Math.hypot(slack,.012)) : Math.max(.008,slack));
   const knee=[mounted?s*.49:hipX+s*.015+dx*.52,hY+.5*dy+dz/span*bend,dz*.5-dy/span*bend];
   const thighSpread=knee[0]-hipX;
-  const shinSpread=blade?footX-knee[0]:0;
-  const upper=Math.atan2(-knee[2],blade?Math.hypot(hY-knee[1],thighSpread):hY-knee[1]);
-  const lower=Math.atan2(knee[2]-z,blade?Math.hypot(knee[1]-y,shinSpread):knee[1]-y);
-  const thighRoll=blade?Math.atan2(thighSpread,hY-knee[1]):
+  const shinSpread=gait?footX-knee[0]:0;
+  const upper=Math.atan2(-knee[2],gait?Math.hypot(hY-knee[1],thighSpread):hY-knee[1]);
+  const lower=Math.atan2(knee[2]-z,gait?Math.hypot(knee[1]-y,shinSpread):knee[1]-y);
+  const thighRoll=gait?Math.atan2(thighSpread,hY-knee[1]):
     mounted?Math.atan2(thighSpread,Math.hypot(knee[1]-hY,knee[2])):s*.025;
   const shinLength=Math.hypot(knee[1]-y,z-knee[2],shinSpread);
-  const shinRoll=blade?Math.atan2(shinSpread,knee[1]-y):0;
+  const shinRoll=gait?Math.atan2(shinSpread,knee[1]-y):0;
   if(!skirt){
     const thighLength=Math.hypot(knee[0]-hipX,knee[1]-hY,knee[2]);
     const pants=trousers(thighLength,shinLength);
     node(g,[hipX,hY,0],()=>{
-      bendSkin(g,pants,p.pants,pants.joint,lower-upper,0,blade?Math.sin(shinRoll-thighRoll)*shinLength*.64:0);
+      bendSkin(g,pants,p.pants,pants.joint,lower-upper,0,gait?Math.sin(shinRoll-thighRoll)*shinLength*.64:0);
       if(!mounted){
         const y=-.035+.033*Math.sin(phase*tau+s)*m;
         const height=s<0 ? .62 : p.binding ? .79 : .70;
@@ -937,7 +1038,7 @@ function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted,gait,skirt) {
   }
   node(g,knee,()=>{
     const base=-shinLength+.103;
-    if(skirt)draw(g,dressStocking,p.pants,0,base,0,1,Math.min(1,shinLength/.46),1,'cloth');
+    if(skirt)draw(g,dressStocking,p.pants,0,base,0,1,Math.min(.60,shinLength/.46),1,'cloth');
     if(p.travelBoot==='tall'){
       draw(g,courierBoot,p.hide,0,base,0,1,1,1,'leather');
       draw(g,bevel,p.belt,0,base+.226,.009,.114,.19,.109,'leather');
@@ -966,7 +1067,7 @@ function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted,gait,skirt) {
     for(const offset of [-.015,.014]){
       g.beam(-.040,.076+offset*.63,.066-offset,.040,.079+offset*.63,.069-offset,p.boot?.012:.006,p.bootLight||p.wrapping);
     }
-  },solePitch,s*.12+pose.sweep*.23*(1-(blade?.weight||0)));
+  },solePitch,bootYaw);
 }
 
 const guard=loft([[-.156,.021,.027],[-.08,.028,.034],[0,.036,.041],[.079,.026,.032],[.143,.012,.021]],8);
@@ -1030,15 +1131,17 @@ function weapon(g,p,a,pose) {
   const [metal,bright]=metalOf(piece), badge=accentOf(piece),level=adornment(piece);
   const named=piece?.unique==='lampblade'||piece?.unique==='splitEdge';
   if(a.weapon==='bow'){
-    const drawDistance=a.role==='hero'?Math.max(.23*chargePose(a),.28*(pose.gesture?.draw||0)):
+    // The bow's charged shock spreads the hands apart. Only a shot
+    // with fingers at the nock can pull the string back.
+    const drawDistance=a.role==='hero'?.28*(pose.gesture?.draw||0):
       .20*chargePose(a)+.055*pose.power;
-    if(pose.gesture?.arrow&&pose.gesture.draw&&g.worldPoint){
+    if(pose.gesture?.aim&&g.worldPoint){
       // Aim along the bow's +Z axis. The drawing arm is rendered second,
       // so it can reach the exact nock even on a turning or mounted actor.
       g.rotateX(Math.PI*.5);
-      steerBlade(g,{heading:a.angle||0,elevation:0,weight:pose.gesture.draw});
+      steerBlade(g,{heading:a.angle||0,elevation:0,weight:pose.gesture.aim});
       g.rotateX(-Math.PI*.5);
-      pose.nock=g.worldPoint(0,.004,-.113-drawDistance);
+      pose.nock=g.worldPoint(0,.004,-.113-.28*pose.gesture.anchor);
     }
     const branch=family==='scout'||family==='cantor'||family==='wayfarer'?bowRecurve:
       family==='warder'||family==='set'?bowLimb:bowBranch;
@@ -1081,17 +1184,21 @@ function weapon(g,p,a,pose) {
       const span=(family==='warder'||family==='set'?.352:.295)+grade*.023;
       g.beam(-span,.369,0,span,.369,0,.018+grade*.004,piece?bright:p.goldLight);
       if(piece)draw(g,wandGem,badge,0,.391,0,.44,grade>=2?.65:.43,.37,'metal');
+      // Pendulums trail the cast. Shorten the vertical projection to
+      // preserve chain length as both pans swing forward together.
+      const swing=pose.gesture?.swing||0;
+      const panY=.365-.215*Math.cos(swing);
       for(const s of [-1,1]){
-        const x=s*(span-.037),z=s*(pose.follow*.095-(pose.transfer?.trail||0)),pan=piece?metal:p.gold;
+        const x=s*(span-.037),z=a.role==='hero'?.215*Math.sin(swing):s*(pose.follow*.095-(pose.transfer?.trail||0)),pan=piece?metal:p.gold;
         if(family==='watchman'||family==='warder'){
           g.beam(s*.062,.361,0,s*.204,.315,0,.022,metal);
           g.beam(s*.204,.315,0,s*.283,.369,0,.022,bright);
         }
-        g.beam(x,.365,0,x-.088,.15,z,.006,piece?bright:p.goldLight);
-        g.beam(x,.365,0,x+.088,.15,z,.006,piece?bright:p.goldLight);
-        draw(g,mantle,pan,x,.158,z,.113+grade*.013,.53,.109);
-        if(piece)draw(g,bevel,badge,x,.157,z,.113+grade*.013,.17+level*.09,.109,'metal');
-        if(level===2)draw(g,wandGem,bright,x,.112,z,.27,.36,.27,'metal');
+        g.beam(x,.365,0,x-.088,panY,z,.006,piece?bright:p.goldLight);
+        g.beam(x,.365,0,x+.088,panY,z,.006,piece?bright:p.goldLight);
+        draw(g,mantle,pan,x,panY+.008,z,.113+grade*.013,.53,.109);
+        if(piece)draw(g,bevel,badge,x,panY+.007,z,.113+grade*.013,.17+level*.09,.109,'metal');
+        if(level===2)draw(g,wandGem,bright,x,panY-.038,z,.27,.36,.27,'metal');
       }
       if(piece?.unique==='lampblade')draw(g,wandGem,badge,0,.446,0,.48,.56,.56,'metal');
       if(piece?.unique==='splitEdge')for(const s of [-1,1]){
@@ -1235,6 +1342,78 @@ function steerBlade(g,sword){
   g.rotateX(Math.atan2(Math.hypot(lx,lz),ly)*sword.weight);
   g.rotateY(-heading);
 }
+// Align the upper arm's local wrist/elbow frame with the desired frame.
+// The elbow points out and back as the hand draws to the cheek. Blending
+// positions before solving avoids a hinge flip when the wrist passes
+// directly in front of the shoulder.
+function solveArm(target,socket,pose,up,yaw,spread,elbow,side,grip){
+  const pull=grip?pose.grips.edge.weight:pose.gesture.pull;
+  const wrist=.17*pose.follow*side,c=Math.cos(.11),s=side*Math.sin(.11);
+  const upper=[side*.012,-.226,.016];
+  const [bx,height,depth]=grip?[side*.003,-.045,.029]:[0,-.035,.009];
+  const by=-.217+height*Math.cos(wrist)-depth*Math.sin(wrist);
+  const bz=.008+height*Math.sin(wrist)+depth*Math.cos(wrist);
+  function fingers(bend){
+    const reach=by*Math.sin(bend)+bz*Math.cos(bend);
+    return [upper[0]+c*bx+s*reach,-.226+by*Math.cos(bend)-bz*Math.sin(bend),.016+c*reach-s*bx];
+  }
+  function posed([x,y,z]){
+    const height=y*Math.cos(up)-z*Math.sin(up),depth=y*Math.sin(up)+z*Math.cos(up);
+    const width=x*Math.cos(yaw)+depth*Math.sin(yaw);
+    return [width*Math.cos(spread)-height*Math.sin(spread),width*Math.sin(spread)+height*Math.cos(spread),
+      depth*Math.cos(yaw)-x*Math.sin(yaw)];
+  }
+  const hand=posed(fingers(elbow)).map((v,i)=>mix(v,target[i]-socket[i],pull));
+  const pole=posed(upper),lift=pose.gesture?.anchor||0;
+  // A low, outward elbow keeps both forearms clear of the breastplate.
+  pole[0]=mix(pole[0],grip?side*.122:.22,pull);
+  pole[1]=mix(pole[1],grip?-.21:-.17+.20*lift,pull);
+  pole[2]=mix(pole[2],grip?-.043:.11,pull);
+  const ax=upper[0]*c-.016*s+bx,ay=-.226,az=upper[0]*s+.016*c;
+  const aLen=Math.hypot(ay,az),bLen=Math.hypot(by,bz);
+  const cosB=(Math.hypot(...hand)**2-ax*ax-aLen*aLen-bLen*bLen)/(2*aLen*bLen);
+  const bend=-Math.acos(clamp(cosB,-1,1))-Math.atan2(ay*bz-az*by,ay*by+az*bz);
+  // Yaw/pitch align a frame's +Z axis to the hand. Its remaining roll is
+  // the projected elbow direction around that axis.
+  function frame([x,y,z],[px,py,pz]){
+    const heading=Math.atan2(x,z),pitch=-Math.atan2(y,Math.hypot(x,z));
+    const right=px*Math.cos(heading)-pz*Math.sin(heading);
+    const forward=px*Math.sin(heading)+pz*Math.cos(heading);
+    return {heading,pitch,roll:Math.atan2(py*Math.cos(pitch)+forward*Math.sin(pitch),right)};
+  }
+  return {bend,from:frame(fingers(bend),upper),to:frame(hand,pole)};
+}
+
+// Author the hand path in chest space. The two fists of a greatsword
+// share one hilt, including during the change of guard between cuts.
+function bladeGrips(g,a,pose,m,cycle){
+  if(!g.worldPoint||!pose.carry)return null;
+  const edge=bladeHeading(pose.sword??pose.gesture?.edge,bladeHeading(pose.guard,pose.carry));
+  if(!edge?.weight)return null;
+  const flat=Math.cos(edge.elevation);
+  const axis=localVector(g,Math.sin(edge.heading)*flat,Math.sin(edge.elevation),Math.cos(edge.heading)*flat);
+  const scale=Math.hypot(...axis)||1;
+  const [x,y,z]=axis.map(v=>v/scale);
+  const drive=pose.sword?.drive??pose.gesture?.drive??0;
+  const reach=Math.sin(Math.PI*drive)*pose.power;
+  const move=m*(1-pose.power)*(1-(pose.guard?.weight||0));
+  const lift=(pose.sword?.load??0)*(1-drive)*pose.power;
+  const over=pose.sword?.over||0;
+  const heavy=a.weapon==='greatsword';
+  if(!heavy)return {
+    edge,right:[.194+.188*x+.018*move+.16*over,.405+.32*y+.064*lift-.11*move+.12*over,
+      .348+.113*reach+.054*z-.132*move+.067*cycle*move]
+  };
+  // Leave room for flexion even with the cross-guard almost horizontal.
+  // Restrict the shared centre first, so neither hand lets go at full reach.
+  const gap=.073, cx=.024+.036*x,cy=.438+.209*y+.019*lift-.067*move;
+  const reachLimit=side=>Math.sqrt(Math.max(.05,
+    .473**2-(cx+side*(gap*x-.273))**2-(cy+side*gap*y-.565)**2))-side*gap*z;
+  const cz=Math.min(.283+.038*reach-.027*move,reachLimit(1),reachLimit(-1));
+  const grip=side=>[cx+side*gap*x,cy+side*gap*y,cz+side*gap*z];
+  return {edge,left:grip(-1),right:grip(1)};
+}
+
 function arm(g,p,a,s,m,cycle,pose,dash,gait,flinch){
   const bow=a.weapon==='bow',caster=a.weapon==='scales'||a.weapon==='wand'||a.role==='seer';
   const c=chargePose(a), armed=!a.peaceful&&!a.unarmed, equipped=armed&&(bow?s<0:s>0);
@@ -1251,6 +1430,13 @@ function arm(g,p,a,s,m,cycle,pose,dash,gait,flinch){
     elbow=mix(s<0?-.23:-.81-c*1.05+pose.follow*.61,elbow,travel);
     spread=mix(s*(.16+(s>0?c*.49:.045)),spread,travel);
     yaw=mix((s<0?.21:-.24)-s*.30*pose.follow,0,travel);
+    if(a.role==='hero'){
+      const ready=1-travel;
+      up=mix(up,s<0?-.90-.18*c:-.64-.14*c,ready);
+      elbow=mix(elbow,s<0?-.54-.11*c:-1.13-.60*c,ready);
+      yaw=mix(yaw,s<0?.52-.25*c:-.80+.12*c,ready);
+      spread=mix(spread,s<0?-.09-.10*c:.09+.22*c,ready);
+    }
   }else if(equipped){
     up=-.32+(gait?mix(.31,.46,gait.run):.26)*cycle+pose.lift+c*(caster?-.36:-.93)+dash*.74;
     elbow=-.61-c*.57+.27*pose.follow-(gait?.run||0)*.19;
@@ -1335,29 +1521,20 @@ function arm(g,p,a,s,m,cycle,pose,dash,gait,flinch){
   const shrug=(pose.transfer?.rise||0)*extension;
   const thrust=(pose.transfer?.shoulder||0)*extension;
   const socket=[s*.273+shoulderX*shoulderBlend,.565+shoulderY*shoulderBlend+shrug,.006+shoulderZ*shoulderBlend+thrust];
-  if(s>0&&pose.nock){
-    const target=localVector(g,...pose.nock,true);
-    const x=target[0]-socket[0],y=target[1]-socket[1],z=target[2]-socket[2];
-    const pull=between(action.draw,.02,.61),sine=Math.sin(spread),cosine=Math.cos(spread);
-    const dx=x*cosine+y*sine,dy=y*cosine-x*sine;
-    // Two-link solve in the elbow's hinge plane, including the sleeve
-    // offset and wrist rotation below. Keep the fingers on the string.
-    const c=Math.cos(.11),sineYaw=Math.sin(.11),wrist=.17*pose.follow;
-    const ax=.012*c-.016*sineYaw,ay=-.226,az=.012*sineYaw+.016*c;
-    const by=-.217-.035*Math.cos(wrist)-.009*Math.sin(wrist);
-    const bz=.008-.035*Math.sin(wrist)+.009*Math.cos(wrist);
-    const aLen=Math.hypot(ay,az),bLen=Math.hypot(by,bz);
-    const cosineBend=(x*x+y*y+z*z-ax*ax-aLen*aLen-bLen*bLen)/(2*aLen*bLen);
-    const bend=-Math.acos(clamp(cosineBend,-1,1))-Math.atan2(ay*bz-az*by,ay*by+az*bz);
-    const reach=by*Math.sin(bend)+bz*Math.cos(bend);
-    const armX=.012+sineYaw*reach,armY=ay+by*Math.cos(bend)-bz*Math.sin(bend),armZ=.016+c*reach;
-    const forward=Math.sqrt(Math.max(0,armY*armY+armZ*armZ-dy*dy));
-    const pitch=Math.atan2(armY*forward-armZ*dy,armY*dy+armZ*forward);
-    yaw=mix(yaw,Math.atan2(dx,z)-Math.atan2(armX,forward),pull);
-    up=mix(up,pitch,pull);
-    elbow=mix(elbow,bend,pull);
+  const grip=s>0?pose.grips?.right:pose.grips?.left;
+  let drawArm;
+  if(grip||s>0&&pose.nock&&action.pull){
+    drawArm=solveArm(grip||localVector(g,...pose.nock,true),socket,pose,up,yaw,spread,elbow,s,grip);
+    up=yaw=spread=0;
+    elbow=drawArm.bend;
   }
   node(g,socket,()=>{
+    if(drawArm){
+      const {from,to}=drawArm;
+      g.rotateY(to.heading);g.rotateX(to.pitch);
+      g.rotateZ(to.roll-from.roll);
+      g.rotateX(-from.pitch);g.rotateY(-from.heading);
+    }
     const fitted=a.role==='hero'||leader&&a.role!=='balak';
     bendSkin(g,fitted?pilgrimSleeve:sleeveSkin,p.sleeve,-.226,elbow,.016,s*.012);
     if(plated) {
@@ -1392,7 +1569,7 @@ function arm(g,p,a,s,m,cycle,pose,dash,gait,flinch){
         if(a.detail==='field'){
           fieldHand(g,p,a,s);
         }else if(hero){
-          g.push();travelHand(g,p,a,s,equipped?.87:armed&&bow?.68:.26+.42*m);g.pop();
+          g.push();travelHand(g,p,a,s,(equipped||grip)?.87:armed&&bow?.68:.26+.42*m);g.pop();
         }else if(leader){
           g.push();pilgrimHand(g,p,a,s,equipped?1:.26+.42*m);g.pop();
         }else{
@@ -1400,10 +1577,10 @@ function arm(g,p,a,s,m,cycle,pose,dash,gait,flinch){
           node(g,[s*.043,-.011,.035],()=>draw(g,finger,p.skinLight,0,0,0,.84,.93,.89,'skin'),-.33,0,-s*.38);
         }
         if(equipped){
-          const bladeTilt=bow?-.07:caster?.2+pose.follow*.47-(pose.transfer?.rise||0)*9:mix(1.05-.94*pose.follow,-.59,c);
-          const bladeRoll=caster?.13-(pose.transfer?.trail||0)*1.5:bow?.14-.21*pose.power:.14+pose.sweep*.33-.77*pose.follow;
+          const bladeTilt=bow?-.07:caster?.2+(action?.tilt??(pose.follow*.47-(pose.transfer?.rise||0)*9)):mix(1.05-.94*pose.follow,-.59,c);
+          const bladeRoll=caster?.13+(action?.roll??-(pose.transfer?.trail||0)*1.5):bow?.14-.21*pose.power:.14+pose.sweep*.33-.77*pose.follow;
           node(g,hero?[s*.003,-.045,.029]:[0,-.043,.033],()=>{
-            steerBlade(g,bladeHeading(pose.sword??action?.edge,bladeHeading(guard,carry)));
+            steerBlade(g,pose.grips?.edge??bladeHeading(pose.sword??action?.edge,bladeHeading(guard,carry)));
             weapon(g,p,a,pose);
           },bladeTilt-up-elbow,-yaw*.24,s*bladeRoll);
         }
@@ -2314,11 +2491,19 @@ export function drawAdventurer(g,a,t){
   const bladeFeet=bladeFootwork(a,pose,m,dash);
   const attackStep=bladeFeet?null:attackFootwork(a);
   const gait=isFootHero?{run:(a.sprintBlend??Number(!!a.sprint))*between(m,.24,.92)*(1-.38*brace),
-    dashDrive:between(dash,0,.55),breath,brace,attackStep,bladeFeet}:null;
+    dashDrive:dash,breath,brace,attackStep,bladeFeet}:null;
+  if(gait){
+    gait.weight=a.strideWeight??1;
+    gait.length=a.strideLength??m/(.42-.065*gait.run);
+    gait.drive=between(gait.length,1.48,4.28);
+    // Slow walks have double support. At speed, shorten ground contact
+    // while preserving leg reach and let the body fly between steps.
+    gait.contact=Math.min(.61,mix(.95,1.13,gait.drive)/Math.max(.01,gait.length));
+  }
   const travel=m*(1-(gait?.dashDrive||0))*(1-.08*brace);
   const stride=travel*(1-.65*pose.power);
   const legStride=bladeFeet?mix(stride,travel,.58*between(m,.25,.92)):stride;
-  const step=poseCycle, load=gait?-Math.cos(phase*tau*2-mix(.36,1.26,gait.run)):Math.cos(phase*tau*2+.36);
+  const step=poseCycle, load=gait?-Math.cos((phase-mix(.052,gait.contact*.52,gait.drive))*tau*2):Math.cos(phase*tau*2+.36);
   const footfall=load*(gait?legStride:m);
   const shift=gait?Math.sin(t*.83+.48)*rest:0;
   const stepLoad=attackStep?attackStep.step*attackStep.weight:0;
@@ -2326,10 +2511,11 @@ export function drawAdventurer(g,a,t){
   const bend=(.114*charge+.062*pose.power)*legTravel+(bladeFeet?.crouch??(finisher?.crouch||0));
   const crouch=bend+.145*wind+.115*dash+.1*fall+(mounted?.10:.33)*pickup+.048*stepLoad+.045*guardWeight+
     (action?.dip||0)*(mounted?.25:1);
-  const hipBob=gait?footfall*mix(.039,.067,gait.run)+.012*breath:footfall*.065+.010*Math.sin(t*2.8)*(1-m);
+  const hipBob=gait?footfall*mix(.031,.049,gait.drive)+.012*breath-legStride*legTravel*.054:footfall*.065+.010*Math.sin(t*2.8)*(1-m);
   const hip=1.011+hipBob-crouch;
   const guardYaw=(pose.guard?.rotation||0)*guardWeight;
-  const walkingYaw=pose.sweep*.23+turn*.097+(gait?step*stride*mix(.054,.089,gait.run):0)+guardYaw*.45;
+  if(gait)gait.hipTurn=step*stride*mix(.054,.089,gait.run);
+  const walkingYaw=pose.sweep*.23+turn*.097+(gait?.hipTurn||0)+guardYaw*.45;
   const weaponPivot=pose.sword?.pivot||0;
   // Square the feet independently of an upper-body turn. The full spinning
   // charge turns both together as the rear foot releases.
@@ -2341,11 +2527,12 @@ export function drawAdventurer(g,a,t){
   const travelPitch=gait?stride*mix(.105,.29,gait.run)+gait.dashDrive*.55:(m*.24+dash*.62)*.78;
   const impactPitch=a.role==='hero'?-hit*.19:flinch.depth*.35+flinch.weight*.06;
   const impactRoll=a.role==='hero'?.20*recoil:-flinch.side*.39;
-  const root=travelPitch*(1-.60*pose.power)+impactPitch+wind*.18+(finisher?.torsoPitch??pose.follow*.19)+pickup*.61+brace*.075+
+  const root=travelPitch*(1-.60*pose.power)+impactPitch+wind*.18+(finisher?.torsoPitch??pose.follow*(pose.sword?.119:.19))+pickup*.61+brace*.075+
     (action?.pitch||0);
   const offset=(.080*pose.follow*(1-(finisher?.weight||0))-.064*charge)*legTravel+lungeZ;
   const recoilYaw=(a.recoilAngle||0)-(a.angle||0);
-  const transfer=gait?-stride*cycles*mix(.048,.032,gait.run)+shift*.022:m*cycles*.025;
+  const transfer=gait?-stride*Math.cos((phase-.5*gait.contact)*tau)*mix(.043,.025,gait.drive)+shift*.022:m*cycles*.025;
+  if(gait)gait.shift=transfer;
   const sway=(transfer-pose.sweep*.062)*(1-(finisher?.weight||0))*legTravel+lungeX+
     .075*(a.role==='hero'?recoil*Math.sin(recoilYaw):flinch.side);
   const raising=caster?.12+Math.sin(t*2.3)*.087:0;
@@ -2367,10 +2554,14 @@ export function drawAdventurer(g,a,t){
         // A sister always wears a skirt; armor dyes it in the armor's colors.
         if(a.role==='hero'&&a.gender==='female'&&!mounted){
           node(g,[0,hip-.076,0],()=>{
-            const hemSpread=clamp(stride*.88+dash*.48+pose.power*.68);
+            const load=gait.weight*between(gait.length,.35,2.8);
+            // The boot travels furthest just after toe-off. The lower
+            // folds trail that motion while the waistband stays anchored.
+            const contact=Math.cos((phase-gait.contact-.044)*tau*2);
+            const hemSpread=clamp(load*(.96+.155*contact)+dash*.43+pose.power*.73,0,1.48);
             const tint=a.look?.armor?skirtDye(p):null;
             skirt=drawWorkshopOutfit(g,a,'skirt',{scale:[1.52,1.07,1.36],hemSpread,tint});
-          },-stride*.17-dash*.18,cycles*stride*.035,cycles*stride*.046);
+          },-stride*.038-dash*.055,cycles*stride*.092,cycles*stride*.028);
         }
         leg(g,p,-1,hip,phase,legStride,dash,recoil,pose,mounted,gait,skirt);
         leg(g,p,1,hip,phase,legStride,dash,recoil,pose,mounted,gait,skirt);
@@ -2384,6 +2575,7 @@ export function drawAdventurer(g,a,t){
         if(a.wings&&(dash>.035||a.showWings))feathers(g,t,dash,a.detail==='field');
         drawHead(g,p,a,caster,t,pose,m,gait,flinch);
         const armPhase=gait?-step*stride*(1-pose.power)*(1-.78*brace):cycles*m*(1-pose.power);
+        pose.grips=bladeGrips(g,a,pose,m,poseCycle);
         for(const s of [-1,1])arm(g,p,a,s,m,s*armPhase,pose,dash,gait,flinch);
       },root,pose.sweep*.60-turn*.24+shoulderTurn-flinch.side*.22,shoulderRoll-.19*turn+impactRoll-.21*pickup);
     },fall*.86,0,fall*.89);

@@ -945,6 +945,11 @@ function drawActor(g,a,t){
 
 export function drawModel(g,a,t=0){
   if(a.reducedMotion)t=0;
+  if(a.role==='hero'&&!a.mounted&&(a.poseTurn||a.dashBlend!=null&&a.dash)){
+    const turn=a.poseTurn||0,drive=a.dashBlend;
+    a={...a,angle:(a.angle||0)+turn,bladeAngle:(a.bladeAngle??a.angle??0)+turn,
+      dash:drive==null?a.dash:drive*drive*(3-2*drive)};
+  }
   if(a.role==='wisp'||a.role==='abyss_lantern')return drawActor(g,a,t);
   const draw=()=>g.ink?g.ink(()=>drawActor(g,a,t)):drawActor(g,a,t);
   if(g.illustrated)return g.illustrated(draw);

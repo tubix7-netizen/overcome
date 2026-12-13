@@ -168,16 +168,16 @@ function spreadHem(g,geometry,color,finish,spread){
   if(!mesh){
     const weights=new Float32Array(positions.length/3),slopes=new Float32Array(weights.length);
     for(let i=0;i<weights.length;i++){
-      const y=positions[i*3+1],t=Math.min(1,Math.max(0,(-.10-y)/.53));
+      const y=positions[i*3+1],t=Math.min(1,Math.max(0,(-.007-y)/.476));
       weights[i]=t*t*(3-2*t);
-      slopes[i]=-6*t*(1-t)/.53;
+      slopes[i]=-6*t*(1-t)/.476;
     }
     mesh={positions:new Float32Array(positions),normals:new Float32Array(normals),weights,slopes};
     hemCache.set(geometry,mesh);
   }
   // Lower fabric follows the stride without widening the waist. Derive the
   // normals from the same deformation so the painted folds still catch light.
-  const width=spread*.18;
+  const width=spread*.235;
   for(let i=0,j=0;i<positions.length;i+=3,j++){
     const weight=mesh.weights[j],slope=mesh.slopes[j];
     const sx=1+width*weight,sz=1+spread*weight;

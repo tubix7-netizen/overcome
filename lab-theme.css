@@ -221,16 +221,28 @@
   box-shadow:inset 0 0 0 3px #060d1b,inset 0 0 0 4px #d7bd725e;pointer-events:none}
 .motion-view :is(canvas,img){position:absolute;inset:0;width:100%;height:100%;object-fit:contain;touch-action:none;cursor:grab}
 .motion-stage:active{cursor:grabbing}
+.motion-stage:focus-visible{outline:2px solid #a5f8e8;outline-offset:-6px}
+.motion-readout{position:absolute;left:10px;bottom:10px;z-index:1;background:#071221da;
+  color:#fce5b2;border:1px solid #a5845485;border-radius:4px;padding:3px 8px;
+  font:600 clamp(11px,2.7cqh,14px)/1.35 sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
 .motion-tools{display:flex;flex-direction:column;gap:clamp(4px,1.5cqh,13px);justify-content:center;min-width:0}
 .motion-title{font:700 clamp(14px,3.3cqh,20px)/1.25 var(--serif,serif);color:#fbdea1;padding-bottom:.5em;border-bottom:1px solid #c19d6959}
 .motion-row{display:grid;grid-template-columns:1fr 1fr;gap:clamp(4px,1cqh,10px)}
 #game #panelBody .motion-row button{width:100%;min-width:0;min-height:clamp(32px,8.1cqh,49px);padding:3px 6px;font-size:clamp(12px,3.1cqh,16px);color:#dedecf;border-radius:4px}
 #game #panelBody .motion-row button[aria-pressed=true]{color:#c4fff2;border-color:#83d5c0;background:linear-gradient(#225158,#122838)}
-.motion-angle{width:100%;margin:0;accent-color:#e9c074;min-height:24px}
+.motion-seek{width:100%;margin:0;accent-color:#e9c074;min-height:clamp(26px,6cqh,40px);cursor:ew-resize;touch-action:pan-y}
+.motion-seek[hidden],.motion-readout[hidden]{display:none}
 #game .motion-tools .motion-help{margin:0;text-align:center;font-size:clamp(11px,2.9cqh,14px);color:#bdd1db}
 @container (max-height:370px){.motion-tools{gap:4px}.motion-title{padding-bottom:.26em}#game .motion-tools .motion-help{display:none}}
 @container (max-width:670px){
   #game #panel[data-tone=lab] #panelActions{gap:4px;grid-template-columns:minmax(0,1fr) auto auto 21%}
   #game #panel[data-tone=lab] #panelActions button{padding-inline:7px;font-size:12px}
   #game #panel[data-tone=lab] .lab-ready{display:grid}
+}
+@container (max-width:520px) and (min-height:490px){
+  .motion-layout{grid-template-columns:1fr;gap:10px}
+  .motion-view{min-height:43cqh}
+  .motion-tools{gap:6px}
+  .motion-title{font-size:15px}
+  #game #panelBody .motion-row button{min-height:36px;font-size:13px}
 }

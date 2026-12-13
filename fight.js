@@ -210,6 +210,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   hero.mountTime=hasMount()?clamp(Number(hero.mountTime)||0,0,mountDuration(hero)):0;
   hero.mounted=hero.mountTime>0;
   hero.attack=hero.hit=hero.charge=hero.dash=hero.windup=hero.move=0;
+  hero.dashBlend=hero.poseTurn=0;
   hero.aegisUntil=0;hero.potionWardUntil=0;hero.utility=null;hero.combo=0;hero.strikeCharge=0;hero.strikeDash=false;
   hero.skillPose=0;hero.attackFinisher=false;hero.turn=0;
   hero.bladeGuard=hero.bladeGuardWeight=hero.bladeGuardFrom=0;
@@ -1090,7 +1091,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         if(candidate&&eagleLane(dash,candidate))foe=candidate;
       }
     }
-    hero.angle=foe?facing(hero,foe):inputHeading??hero.angle;
+    const nextAim=foe?facing(hero,foe):inputHeading??hero.angle;
+    // Steering and target selection are immediate. The model turns into
+    // its new facing during anticipation and arrives in time for contact.
+    if(!mounted)hero.poseTurn=delta(hero.angle+hero.poseTurn,nextAim);
+    hero.angle=nextAim;
     // Keep the slot reserved at press even if a held charge outlasts the combo window.
     if(level)combo=chargeStrike()?strike:1;
     else combo=dashAttack&&!automatic?1:strike;
@@ -1600,9 +1605,34 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const blend=1-Math.exp(-18*dt);
     hero.gaitMove=(hero.gaitMove??0)+ (clamp(groundSpeed/4.4,0,1)-(hero.gaitMove??0))*blend;
     hero.sprintBlend=(hero.sprintBlend??0)+ (Number(hero.sprint)-(hero.sprintBlend??0))*blend;
-    const cadence=hero.mounted?.29:.42-.065*hero.sprintBlend;
-    hero.phase=(hero.phase+dt*groundSpeed*cadence)%1;
+    if(hero.mounted){
+      hero.phase=(hero.phase+dt*groundSpeed*.29)%1;
+      delete hero.strideLength;delete hero.strideWeight;
+    }else{
+      // A cycle spans two steps, measured in the rig's own units. Short
+      // steps at low stick pressure need a shorter cycle, too. Smooth
+      // changes in reach without delaying actual motion or steering.
+      const speed=groundSpeed/(hero.modelScale||1);
+      const length=Math.min(5.4,1.1*speed**.58);
+      // Keep the last contact window while braking. Shrinking the stride
+      // here would push a trailing boot backwards just before it lands.
+      const rolling=magnitude>.015&&speed>.035;
+      hero.strideWeight=clamp((hero.strideWeight??0)+dt*(rolling?8:-5.5),0,1);
+      if(rolling){
+        const previous=hero.strideLength||length;
+        hero.strideLength=previous+(length-previous)*blend;
+      }else if(!hero.strideWeight)hero.strideLength=0;
+      hero.phase=(hero.phase+dt*Math.min(3.2,speed/Math.max(.2,hero.strideLength)))%1;
+    }
     hero.hit=hitLeft/.24;hero.dash=Math.max(dashLeft/.18,kit.dashPose());
+    // Ease the first four frames of the lunge. Its distance, evasion
+    // window and the dash value consumed by game mechanics stay intact.
+    hero.dashBlend=Math.min(clamp(hero.dash/.55,0,1),hero.dashBlend+dt*14);
+    const inWindup=hero.attackStage==='gather'&&attackMotion;
+    const blendTime=inWindup?Math.max(dt,attackMotion.contact-time+dt):.075;
+    if(hero.attackStage==='strike'||hero.mounted)hero.poseTurn=0;
+    else hero.poseTurn*=Math.max(0,1-dt/blendTime);
+    if(Math.abs(hero.poseTurn)<.001)hero.poseTurn=0;
     const guardStrike=heldStrike??nextStrike();
     const canGuard=chargeStrike()>1&&!hero.mounted&&dashLeft<=0&&!(hero.skillPose&&attackMotion);
     hero.bladeGuard=canGuard&&guardStrike>1?guardStrike:0;
@@ -2683,7 +2713,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(!mounted&&!kit.canCast(i,technique))return false;
     const reach=technique?.element?14:i?8:18;
     const target=nearestFoe(strikeHeading(),reach)||nearestFoe(null,reach);
-    if((!i||technique?.element)&&target)hero.angle=facing(hero,target);
+    if((!i||technique?.element)&&target){
+      const aim=facing(hero,target);
+      if(!hero.mounted)hero.poseTurn=delta(hero.angle+hero.poseTurn,aim);
+      hero.angle=aim;
+    }
     hero.skillPose=i+1;hero.strikeCharge=0;hero.strikeDash=false;hero.attackFinisher=false;
     const quickUtility=!mounted&&(technique?.element?technique.role!==0:i),instant=!mounted&&technique?.instant;
     const delay=instant?.025:quickUtility?.085:i?.13:.104,duration=instant?.16:quickUtility?.29:i?.395:.356;
@@ -5570,6 +5604,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       velocityX=velocityZ=0;dashLeft=.18;dashStrike=time+.61;
       dashOrigin=majorGraceRank(hero,'rift')?{x:hero.x,z:hero.z,started:time}:null;
       deflectUntil=time+.12;evadeUntil=time+.21;
+      if(!hero.mounted)hero.poseTurn=delta(hero.angle+hero.poseTurn,dashAngle);
       guard=Math.max(guard,.245);hero.angle=dashAngle;cinderAt=0;hero.recoil=0;
       hero.vx=hero.vz=0;cue('dash',.79,hero,dashAngle);
       kit.onDash(dashAngle);
@@ -5594,7 +5629,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     },
     cancelInput(){
       dx=dz=velocityX=velocityZ=0;heldRun=null;summonHold=null;inputBuffer.length=0;
-      cancelAttack();hero.move=hero.sprintBlend=0;delete hero.gaitMove;
+      cancelAttack();hero.move=hero.sprintBlend=hero.dashBlend=hero.poseTurn=0;delete hero.gaitMove;
+      delete hero.strideLength;delete hero.strideWeight;
     },
     // The summoner's call: a tap turns to the next kind, a hold calls it.
     summonHoldable:()=>hero.weapon==='wand'&&!hero.mounted&&canUseArt(0),
