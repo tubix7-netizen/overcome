@@ -175,32 +175,38 @@ function villageLand(g,r,altitude,{bounds,canal}) {
   oldStoneRoad(g,-17,1.6,2.38,13.2,r);oldStoneRoad(g,19.36,-4.15,2.3,6.22,r);
   oldStoneRoad(g,-8.2,-15.4,2.12,4.2,r);oldStoneRoad(g,8.6,-14.0,2.28,5.4,r);
   oldStoneRoad(g,-9.6,13.3,1.98,4.4,r);oldStoneRoad(g,9.9,11.9,7.12,2.1,r);
-  const lane=rng('village station footpaths');
-  for(const [from,to] of [
-    [[-1.72,6.72],[-4.64,7.07]],[[1.72,5.98],[4.45,5.58]],
-    [[-1.72,2.45],[-4.54,2.62]],[[1.72,2.72],[6,1.84]]
-  ])villageFootpath(g,lane,from,to);
-  const quayZ=canal.footbridgeZ;
-  for(const [from,to] of [
-    [[1.6,11.9],[5.4,12.8]],[[5.4,12.8],[8.4,11.93]],
-    [[13.15,11.85],[14.8,quayZ]],[[17.68,quayZ],[19.18,quayZ]],
-    [[19.18,quayZ],[19.38,-1.94]]
-  ])villageFootpath(g,lane,from,to);
+  // The twinned runs of cobbles distinguish the orchard, apothecary,
+  // chapel garden, press and the pilgrim's front step from open grass.
+  const lane=rng('village station footpaths'),quayZ=canal.footbridgeZ;
+  const lanes=[
+    [[-1.72,3.4],[-5.6,3.86],[-7.58,3.68],[-10.8,3.20],[-14.45,3.18],[-16.93,2.58]],
+    [[1.72,2.24],[5.75,1.88],[8.56,1.63],[10.19,.47],[12.22,-.26],[13.49,-.43],[14.27,-2.96]],
+    [[-4.61,-5.38],[-5.32,-7.64]],
+    [[5.34,-5.36],[5.96,-7.68],[5.86,-10.68],[5.64,-12.64]],
+    [[-2.90,10.25],[-5.44,10.08],[-8.43,11.65],[-10.24,11.80],[-13.0,11.94],[-15.39,11.83],[-17.95,11.18],[-18.86,9.08],[-17.32,7.25]],
+    [[1.61,9.51],[3.66,10.75],[5.44,11.29],[6.46,10.99]],
+    [[1.6,11.9],[5.4,12.8],[8.4,11.93]],
+    [[10.07,11.63],[11.26,10.13],[12.22,10.10]],
+    [[13.15,11.85],[14.8,quayZ]],[[17.68,quayZ],[19.18,quayZ],[19.38,-1.94]]
+  ];
+  for(const road of lanes){
+    for(let i=1;i<road.length;i++)villageFootpath(g,lane,road[i-1],road[i]);
+  }
   // Crescent of herringbone inlay at the central plaza, defining a place to gather.
   for(let i=0;i<48;i++){
     const angle=i*TAU/48,rr=2.60+(i%2)*.19;
     const x=Math.sin(angle)*rr,z=1+Math.cos(angle)*rr;
     patch(g,x,.068,z,.15,.12,i%5===0?'#c39d62':'#84938a',r,4,.05);
   }
-  for(const [x,z,rx,rz] of [[-4.2,-.3,2.3,1.36],[-11,6.5,3.1,2.6],[7.5,9,2.8,1.95],[12.5,4.3,2.7,2.45],[-10,-9.5,3.7,1.7],[-14,9,1.84,1.03],[13,-10,2.8,1.92],[-7,-8.6,1.52,1.16],[-21.7,-14.4,2.85,2.8],[-21.3,14.6,2.5,2.3],[7.2,16.2,3.4,2.05],[20.2,-10.0,2.7,2.05],[15.7,-17,2.38,1.7]]){
+  for(const [x,z,rx,rz] of [[-4.2,-.3,2.3,1.36],[-11,6.5,3.1,2.6],[6.9,5.22,2.12,.95],[9.85,4.3,.83,1.38],[-10,-9.5,3.7,1.7],[-14,9,1.84,1.03],[13,-10,2.8,1.92],[-7,-8.6,1.52,1.16],[-21.7,-14.4,2.85,2.8],[-21.3,14.6,2.5,2.3],[7.2,16.2,3.4,2.05],[20.2,-10.0,2.7,2.05],[15.7,-17,2.38,1.7]]){
     patch(g,x,.02,z,rx,rz,'#647752',r,11,.38);
     for(let j=0;j<6;j++){
       const a=r()*TAU,u=x+Math.sin(a)*rx*.90,v=z+Math.cos(a)*rz*.85;
       herbs(g,u,.035,v,r,4,herb,.65+r()*.4);
     }
   }
-  // Two planting beds break up the empty space on either side of the long avenue.
-  for(const [x,z] of [[-3.8,7.65],[3.8,6.35],[-10.3,-1.8],[8,-6.5]]){
+  // Herbs grow along the garden walls and the outer lanes.
+  for(const [x,z] of [[-4.9,7.65],[3.8,6.35],[-10.3,-1.8],[8,-6.5],[-12.63,10.08],[9.12,8.86],[-17.67,-8.42],[6.04,-15.51]]){
     patch(g,x,.027,z,1.65,.69,'#606d4b',r,12,.28);
     for(let j=0;j<9;j++){
       const u=x+(r()-.5)*2.90,v=z+(r()-.5)*.97;

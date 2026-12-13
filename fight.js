@@ -1,3 +1,4 @@
+import {stepEnemyPose} from './enemy-motion.js';
 import {trainingRank,artPaths,maxSaddleRank,inscriptionPower,hasPair,bladeFront,awakeningFruits,inscriptionSlot,
   artUnlocked,elementalTraining,firstElementEffects,secondElementEffects,utilityRadius,arrowPierce,arrowBranches,sideShots,swordArtPierce} from './arts.js';
 import {hasSpells} from './spellbook.js';
@@ -475,7 +476,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     return event;
   }
   function cue(kind,strength,p=hero,angle=p.angle||0,attack){
-    onCue?.({kind,strength:clamp(strength,0,1),x:p.x,z:p.z,angle,self:p===hero,weapon:p.weapon,attack});
+    onCue?.({kind,strength:clamp(strength,0,1),x:p.x,z:p.z,angle,self:p===hero,weapon:p.weapon,attack,role:p.role,boss:!!p.boss});
   }
   function ring(a,radius,color,seconds,side){effect('ring',a.x,a.z,radius,seconds,color,{side})}
   function reactionMark(e,label,color,sound){
@@ -770,6 +771,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }
       effect('impact',e.x,e.z,.52+weight*.72,.20+weight*.14,color,{
         angle,weight,critical,side:'hero',height,impactStyle,periodicHit,
+        targetBoss:!!e.boss,targetId:e.id,guarded:!!committed,weapon:hero.weapon,
         impactElement:maneuver?.impactElement??element,
         charge:maneuver?.level||0,finisher:!!blade?.finisher,look
       });
@@ -961,7 +963,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     const weight=clamp(.39+damage*.025,.42,1);
     if(force>0){impulse(hero,angle,force);hero.stagger=Math.max(hero.stagger,.55)}
-    effect('impact',hero.x,hero.z,.73+weight*.29,.31,RED,{angle,weight,side:'enemy'});
+    effect('impact',hero.x,hero.z,.73+weight*.29,.31,RED,{angle,weight,side:'enemy',heroHit:true,
+      projectile:!!projectile,height:(hero.y||0)+(hero.mounted?1.9:1.05)*(hero.modelScale||1)});
     cue('impact',weight,hero,angle);
     onHit?.({who:'hero',damage,x:hero.x,z:hero.z,angle,weight,kind:'weapon'});
     if(hero.hp===0 && blessings.revive())return true;
@@ -4577,6 +4580,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     cast.engaged||=dist(hero,origin)<=cast.move.reach+1.35||
       shapes.some(p=>dist(hero,p)<=p.radius+1.45);
     e.swingTime=.26;
+    e.releasedBeat=beat.kind;e.releasedCombo=e.combo;e.releasedAim=e.angle;
     if(beat.kind==='turningBlade'||beat.kind==='ripple'){
       cast.motion={elapsed:0,contact:false,frame:null};
       advanceBossMotion(e,0);
@@ -5445,7 +5449,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     for(const e of enemies){
       e.squash=Math.max(0,(e.squash||0)-dt*3.3);
       if(e.frozenUntil>time)e.kitStunUntil=Math.max(e.kitStunUntil||0,Math.min(e.frozenUntil,time+.2));
-      if(e.hp>0)stepEnemy(e,dt);if(dead)return
+      if(e.hp>0){stepEnemy(e,dt);stepEnemyPose(e,dt)}
+      if(dead)return;
     }
     const actors=[hero,...enemies.filter(e=>e.hp>0&&!e.anchor)];
     for(const actor of actors)integrateBody(actor,dt,room,bodies);

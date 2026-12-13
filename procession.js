@@ -15,6 +15,53 @@ export function dressProcession(g,court,p,{pillar,waterHole,wall,canWalk}){
     }
     g.markCombatOccluder?.(false);
   }
+  // Make a fork around a pair of low structures. Unlike the high landmark
+  // pair, these are seen over the shoulder in combat. Allow a continuous
+  // outside bypass and leave the four approaches to the centre unobstructed.
+  function sideAisles(){
+    const {church}=court.plan;
+    const channel=['smyrna','laodicea','spirit'].includes(church);
+    const longitudinal=X<Z*.91||shape==='crossing'||shape==='fortress';
+    const opposed=motif==='turn';
+    const length=court.kind==='mid'?4.45:court.kind==='elite'?3.9:3.35;
+    const width=channel?1.62:.76;
+    const w=longitudinal?width:length,d=longitudinal?length:width;
+    const candidates=opposed?[[.43,.41],[.53,.4],[.35,.55]]:
+      motif==='flank'||motif==='sentinel'?[[.35,-.55],[.37,.52],[.53,-.53]]:
+      [[.43,.44],[.33,.56],[.52,.4]];
+    for(const [a,b] of [...candidates,[.42,.37],[.49,.5]]){
+      const sites=signs.map(side=>({x:side*a*X,z:b*Z*(opposed?-side:1),w,d}));
+      if(!sites.every(({x,z})=>Math.abs(x)>w/2+2.02&&Math.abs(z)>d/2+2.02&&
+          clear(x,z,w,d)&&court.fits(x,z,w+3.4,d+3.4)&&
+          canWalk(x,z,Math.hypot(w,d)/2+1.47)))continue;
+      court.aisles=sites;
+      for(const {x,z} of sites){
+        if(channel){
+          const warm=church==='laodicea'&&x>0;
+          waterHole(x,z,w,d,warm?{bed:'#573744',surface:'#996856',foam:'#f4cd98',warm}:
+            {bed:'#152e41',surface:'#377781',foam:'#a2d5d3'});
+        }else wall(x,z,w,d,church==='sardis'?.76:.51);
+        g.push();g.translate(x,0,z);
+        if(longitudinal)g.rotateY(Math.PI/2);
+        for(const side of signs){
+          // A transverse grille at each end of a channel, or masonry caps
+          // at the ends of a bench. Everything stays inside its footprint.
+          const u=side*(length/2-.22);
+          if(channel){
+            for(const f of [-1,0,1])g.box(u+f*.13,.03,0,.052,.074,width,p.metal);
+            g.box(0,.042,side*width/2,length,.073,.134,p.stone);
+          }else{
+            const h=church==='sardis'?.96:.71;
+            g.box(u,h,0,.34,.17,width,p.stone);
+            g.box(u,h+.092,0,.26,.043,width*.73,p.metal);
+            g.box(0,h-.015,side*(width/2-.07),length-.83,.043,.08,p.accent);
+          }
+        }
+        g.pop();
+      }
+      return;
+    }
+  }
   if(motif==='quiet'){
     if(shape==='gallery'){
       // Long cross-axis sight line with two continuous side aisles.
@@ -45,6 +92,7 @@ export function dressProcession(g,court,p,{pillar,waterHole,wall,canWalk}){
   }else if(motif==='relic'&&shape!=='crossing'){
     row(Math.min(4.25,X*.36),Z*.33,1.72);
   }
+  if(motif!=='quiet'&&shape!=='nave')sideAisles();
 }
 
 const finishes={
@@ -55,15 +103,116 @@ const finishes={
   babylon:['#713549','#d9a65e',8],spirit:['#3b5193','#b1d2ff',12]
 };
 
+// A flush mosaic identifies the district even at combat-camera scale.
+// All lines are laid in the radius of the innermost disk. The important
+// silhouettes stay broad and dark-grounded so warning circles read over them.
+function mosaic(g,church,radius,metal,light,ground){
+  g.push();g.scale(radius,1,radius);
+  const line=(x,z,u,v,w=.073,c=light,y=.077)=>{
+    g.push();g.translate((x+u)/2,y,(z+v)/2);g.rotateY(Math.atan2(u-x,v-z));
+    g.box(0,0,0,w,.005,Math.hypot(u-x,v-z)+.012,c);g.pop();
+  };
+  const path=(points,w,c,y)=>{
+    for(let i=1;i<points.length;i++)line(...points[i-1],...points[i],w,c,y);
+  };
+  const eye=(x,z,r,n=16)=>{
+    g.taper(x,.077,z,r,r,.007,light,n);
+    g.taper(x,.082,z,r*.54,r*.54,.005,ground,n);
+  };
+  if(church==='smyrna'){
+    eye(0,-.31,.13);line(0,-.2,0,.395,.086);
+    line(-.23,-.106,.23,-.106,.067,metal);
+    for(const s of signs){
+      path([[0,.4],[s*.26,.26],[s*.34,.085]]);
+      g.tri([[s*.39,.081,0],[s*.19,.081,.135],[s*.4,.081,.18]],light);
+    }
+  }else if(church==='pergamum'){
+    g.taper(0,.077,0,.43,.43,.005,metal,4);
+    g.taper(0,.081,0,.36,.36,.005,'#f4e3bf',4);
+    path([[-.15,0],[0,.105],[.15,-.085]],.055,ground,.086);
+  }else if(church==='thyatira'){
+    for(const s of signs)for(const x of [-.19,0,.19])
+      line(x-s*.158,-.32,x+s*.158,.32,.058,s<0?metal:light,s<0?.076:.081);
+    for(const s of signs)line(-.25,s*.327,.25,s*.327,.045);
+  }else if(church==='sardis'){
+    // Watchtower on the battlements.
+    for(const s of signs){
+      line(s*.12,-.06,s*.21,.27,.099);
+      line(s*.22,-.21,s*.22,-.04,.095,metal);
+    }
+    line(0,-.21,0,-.04,.095,metal);
+    line(-.26,-.05,.26,-.05,.078);
+    line(-.29,.29,.29,.29,.078,metal);
+  }else if(church==='philadelphia'){
+    g.rotateY(.72);
+    eye(0,-.23,.19,8);line(0,-.06,0,.39,.099);
+    line(0,.18,.19,.18);line(0,.35,.19,.35);
+  }else if(church==='laodicea'){
+    for(const s of signs){
+      const points=[];
+      for(let i=0;i<=8;i++)points.push([i*.098-.392,.11*s+.073*Math.sin(i*Math.PI/4)]);
+      path(points,.09,s>0?'#87d1d0':light);
+    }
+  }else if(church==='inner'){
+    for(const s of signs)path([[s*.06,-.37],[s*.35,0],[s*.06,.37],[s*.06,-.37]],.06,s<0?metal:light);
+  }else if(church==='babylon'){
+    for(let i=0;i<4;i++){
+      const w=.32-.058*i,z=.25-.15*i;
+      line(-w,z,w,z,.094,i%2?light:metal);
+    }
+  }else{
+    const n=church==='ephesus'?7:8;
+    for(let i=0;i<n;i++){
+      g.push();g.rotateY(i*Math.PI*2/n);
+      const h=church==='spirit'&&i%2?.37:.55;
+      g.tri([[0,.078,h],[.085,.078,.24],[0,.078,.08]],light);
+      g.tri([[0,.078,h],[0,.078,.08],[-.085,.078,.24]],metal);
+      g.pop();
+    }
+    g.taper(0,.08,0,.1,.1,.008,light,8);
+  }
+  g.pop();
+}
+
+// Trace the usable ledges with a broken course of stone. Clip each
+// section to the bank, including both ends near a square return. Even on
+// a narrow quay the trim cannot stick out above a channel or an abyss.
+function bankCourse(g,court,canWalk,p,ground,trim){
+  const tier=court.kind==='normal'?0:court.kind==='elite'?1:2;
+  const width=tier===2?.38:.28;
+  for(const {x,z,u,v} of court.edges){
+    const dx=u-x,dz=v-z,length=Math.hypot(dx,dz);
+    if(length<1.92)continue;
+    const tx=dx/length,tz=dz/length;
+    const px=x+tz*.84,pz=z-tx*.84;
+    const n=Math.floor((length-.72)/1.12),span=(length-.72)/n;
+    g.push();g.translate(px,0,pz);g.rotateY(Math.atan2(dx,dz));
+    for(let i=0;i<n;i++){
+      const at=.36+(i+.5)*span;
+      const clear=t=>canWalk(px+tx*t,pz+tz*t,width*.63)&&
+        (Math.abs(px+tx*t)>2.06&&Math.abs(pz+tz*t)>2.06);
+      if(!clear(at)||!clear(at-span/2)||!clear(at+span/2))continue;
+      g.box(0,.007,at,width,.013,span-.044,i%2?p.shade:ground);
+      g.box(-width*.43,.017,at,.052,.009,span-.037,tier?trim:p.tile);
+      if(tier&&i%2===0){
+        g.box(.031,.017,at,.129,.009,.159,p.metal);
+        if(tier===2)for(const s of signs)g.box(.031,.017,at+s*.22,.06,.009,.086,trim);
+      }
+    }
+    g.pop();
+  }
+}
+
 // Low stone or woven runners lead through the clear parts of the actual
 // room. Each interval is checked across its full width before it is drawn.
 export function paveProcession(g,court,p,church,canWalk){
   const {halfX:X,halfZ:Z,plan:{shape,motif},kind}=court;
   const [ground,trim,count]=finishes[church];
+  bankCourse(g,court,canWalk,p,ground,trim);
   const horizontal=['gallery','wings','spindle','bow','cleft'].includes(shape);
   const radial=['forum','theatre','diamond','hexagon','star'].includes(shape);
   const cross=['crossing','fortress','crown','hammer','steps'].includes(shape);
-  const radius=(kind==='mid'?1.72:kind==='elite'?1.61:radial?1.68:1.33);
+  const radius=kind==='mid'?1.72:kind==='elite'?1.61:radial?1.68:1.33;
   function track(x,z,u,v,width){
     const length=Math.hypot(u-x,v-z),a=Math.atan2(u-x,v-z);
     const n=Math.ceil(length/1.22),span=length/n;
@@ -92,7 +241,7 @@ export function paveProcession(g,court,p,church,canWalk){
     if(cross||horizontal)track(-X+1.3,0,X-1.3,0,cross?.68:1);
     if(cross||!horizontal)track(0,-Z+1.3,0,Z-1.3,cross?.68:.94);
   }
-  // The number of rays and contrasting stone are district signatures.
+  // The tesserae count and contrasting stone are district signatures.
   // A second band denotes an elite. Mid bosses get the full outer wreath.
   const sides=shape==='diamond'||shape==='spindle'?4:radial?32:cross?8:12;
   g.taper(0,.034,0,radius,radius,.016,p.edge,sides);
@@ -101,12 +250,10 @@ export function paveProcession(g,court,p,church,canWalk){
   for(let i=0;i<count;i++){
     g.push();g.rotateY(i*Math.PI*2/count);
     const r=radius;
-    g.tri([[0,.076,r*.59],[r*.099,.076,r*.29],[0,.076,r*.12]],trim);
-    g.tri([[0,.076,r*.59],[0,.076,r*.12],[-r*.099,.076,r*.29]],p.metal);
     g.box(0,.064,r*.788,.105,.009,.105,p.stone);
     g.pop();
   }
-  g.taper(0,.077,0,.17,.17,.009,trim,8);
+  mosaic(g,church,radius,p.metal,trim,p.floor);
   if(kind!=='normal'){
     const n=kind==='mid'?24:12;
     for(let i=0;i<n;i++){

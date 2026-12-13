@@ -126,14 +126,75 @@ const services={
   ordeal:['파수의 초소','belfry'],
   antipasTrial:['증인의 피난처','refuge']
 };
+
+// The same sort of room was built differently on a quay, on a rampart and
+// inside a vineyard. These profiles describe the local masonry, in fractions
+// of the north/south run. Adjacent stations at one depth make a square turn.
+// Each is blended into the actual banks, keeping offsets such as a broken
+// wharf's and leaving the central landing and both gate axes free.
+const banks={
+  ephesus:[], // keep the theatre district's straight colonnades and diamond
+  smyrna:[[.47,.55],[.72,.55],[.72,1],[1,1]], // piers and outer moorings
+  pergamum:[[.53,.98],[.8,.67],[1,.23]], // slopes of the acropolis
+  thyatira:[[.44,.62],[.72,1],[1,.44]], // a spindle swelling at each end
+  sardis:[[.5,1],[.5,.55],[.73,.55],[.73,.94],[1,.94]], // towers and parapets
+  philadelphia:[[.52,1],[.52,.49],[1,.49]], // transverse hall with long doors
+  laodicea:[[.43,.66],[.60,.67],[.76,.92],[.89,.82],[1,.38]], // two lobes
+  inner:[[.53,.57],[.53,.97],[.84,.97],[1,.52]], // facing mirror galleries
+  babylon:[[.43,1],[.43,.78],[.66,.78],[.66,.54],[.86,.54],[.86,.32],[1,.32]],
+  spirit:[[.46,.50],[.61,1],[.74,.56],[1,.27]] // points of a star
+};
+
+// Merge profiles in their own order. When a square turn appears in one
+// profile, sample the other exactly there instead of rounding the corner.
+function combineBanks(base,profile,strength){
+  if(!profile.length)return base;
+  const stops=new Set([...base,...profile].map(row=>row[0]));
+  function slice(rows,z){
+    const same=rows.filter(row=>row[0]===z);
+    if(same.length)return same;
+    const i=rows.findIndex(row=>row[0]>z);
+    const a=rows[i-1],b=rows[i],t=(z-a[0])/(b[0]-a[0]);
+    return [[z,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]];
+  }
+  const sections=[];
+  for(const z of [...stops].sort((a,b)=>a-b)){
+    const old=slice(base,z),next=slice(profile,z);
+    for(let i=0;i<Math.max(old.length,next.length);i++){
+      const [,l,r]=old[i]||old[0],[,u,v]=next[i]||next[0];
+      sections.push([z,l+(u-l)*strength,r+(v-r)*strength]);
+    }
+  }
+  return sections;
+}
+function battleBanks(sections,church,kind){
+  const local=banks[church];
+  if(local?.length){
+    const profile=local.map(([z,r])=>[z,-r,r]);
+    const rear=profile.slice().reverse().map(([z,l,r])=>[-z,l,r]);
+    sections=combineBanks(sections,[...rear,...profile],.49);
+  }
+  // Strong enemies guard a second terrace through a narrow neck. Lieutenants
+  // instead get a wide central arena, with sheltered alcoves at the rear.
+  if(kind==='elite')return combineBanks(sections,[
+    [-1,-.81,.81],[-.71,-1,1],[-.71,-.35,.35],[-.46,-.35,.35],
+    [-.46,-1,1],[.55,-1,1],[1,-.32,.32]
+  ],.46);
+  if(kind==='mid')return combineBanks(sections,[
+    [-1,-.28,.28],[-.86,-.56,.56],[-.86,-1,1],[-.49,-1,1],
+    [.51,-1,1],[.75,-.73,.73],[.75,-.44,.44],[1,-.44,.44]
+  ],.55);
+  return sections;
+}
 export function pilgrimagePlan(church,kind,id){
   const rows=districts[church]||districts.ephesus;
   const [fx,fz]=proportions[church]||[1,1];
   const service=services[kind];
   const cell=kind==='entry'?0:Number.isInteger(id)&&id>0?1+(id-1)%14:1;
   const [name,shape,motif]=service||rows[cell];
-  const {size,sections}=shapes[shape];
+  const {size,sections:base}=shapes[shape];
+  const sections=service||kind==='entry'?base:battleBanks(base,church,kind);
   const scale=kind==='mid'?1.11:kind==='elite'?1.06:1;
   const width=size[0]*fx*scale,depth=size[1]*fz*scale;
-  return {name,shape,motif:service?undefined:motif,size:[width,depth],sections};
+  return {name,shape,church,motif:service?undefined:motif,size:[width,depth],sections};
 }

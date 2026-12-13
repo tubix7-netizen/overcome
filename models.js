@@ -4,6 +4,7 @@ import {drawResident, residentLooks} from './sculpt.js';
 import {linenRobe,drakeSkull,drakeHorn,drakeWing,drakeBody,drakeTail,drakeLimb,pilgrimHeads,
   pilgrimHair,pilgrimTiedHair,scholarFringe} from './visual-meshes.js';
 import {drawWorkshopHead,workshopSkin} from './wao-character-runtime.js';
+import {posedEnemy} from './enemy-motion.js';
 const TAU = Math.PI * 2;
 const INK = '#252834';
 const GOLD = '#e7bc69';
@@ -32,6 +33,7 @@ const offset=a=>Number.isFinite(a.id)?a.id*2.39996:0;
 // The fight clears windup as it starts swingTime. Carry the gathered pose
 // through that frame, then give way to the strike and ease back to rest.
 function gesture(a){
+  if(a.opponent)return a.opponent;
   const remaining=clamp(Math.max(a.attack||0,(a.swingTime||0)/.26));
   const gather=Math.max(clamp(a.windup),clamp((remaining-.50)*2));
   return {gather:smooth(gather),strike:arc(remaining)};
@@ -237,7 +239,7 @@ function wings(g,power){
 }
 function arms(g,p,a,s,step,t){
   const R=a.role, armed=!a.peaceful&&(R==='hero'||R==='balak'||R==='antipas'), attack=clamp(a.attack), charge=clamp(a.charge);
-  const {gather:wind,strike:swing}=gesture(a),reach=wind*.48+swing;
+  const {gather:wind,strike:swing,trail=0,turn=0,invoke}=gesture(a),reach=wind*.48+swing;
   const cupHand=a.court==='harlot'&&s===1;
   const carryingStaff=!a.peaceful&&['nicolas','balaam','elder','seer'].includes(R)&&s===1;
   const heldBow=!a.peaceful&&R==='hero'&&a.weapon==='bow', hammer=R==='smith'&&s===1;
@@ -266,6 +268,28 @@ function arms(g,p,a,s,step,t){
   if(a.court==='jezebel'||(a.court==='harlot'&&s<0)){
     up-=.24+wind*.43+swing*.69;elbow-=.51+.42*wind;
     spread+=s*(.21+.42*wind+.06*Math.sin(t*2.14+s));
+  }
+  if(a.opponent){
+    const hit=a.reaction,armSide=s*(a.opponent.side||1);
+    // The supporting arm braces against a cut. A spell opens both palms,
+    // with the casting hand leading and the other following on the release.
+    if(armed&&s>0){
+      up=-.35+step*.18-wind*(invoke?1.38:.92)-swing*.94+.20*trail;
+      elbow=-.48-.61*wind+.31*swing;
+      spread=.22+.31*wind+.15*swing;
+      yaw=turn*.93;
+    }else if(armed){
+      up-=.40+.39*wind+.27*swing;
+      elbow-=.53-.15*swing;
+      spread+=s*(.13+.19*swing);
+      yaw=-turn*.42;
+    }else{
+      up-=wind*(invoke?.68:.29)+swing*(armSide>0?.29:.04)-.26*trail;
+      yaw=turn*.69+armSide*(.10*wind-.16*swing);
+      elbow+=.46*swing;
+      spread+=s*(.18*wind-.14*swing+.06*trail);
+    }
+    up-=hit.weight*.28;spread+=s*hit.weight*.18;elbow-=hit.weight*.23;
   }
   if(hammer){up=-.31-.19*Math.sin(t*1.8);elbow=-.85-.09*Math.sin(t*1.8);spread=.23;}
   if(a.peaceful){const r=clamp(a.receive);up=-.15-r*.90;elbow=-.23-r*.58;spread=s*(.14-r*.20);}
@@ -312,7 +336,8 @@ function arms(g,p,a,s,step,t){
           },.16-up-elbow-(swing*.83));
         }else if(armed&&s===1&&!heldBow){
           node(g,0,0,0,()=>sword(g,p,a.weapon==='greatsword'||R==='balak',a.evolved||R==='antipas'),
-            1.24-up-elbow-swing*1.75,0,-.14);
+            a.opponent?1.05-up-elbow-wind*.97+swing*.51+.21*trail:1.24-up-elbow-swing*1.75,
+            0,-.14);
         }else if(heldBow&&s<0){
           node(g,0,0,0,()=>bow(g,p,a.evolved,charge),-up-elbow,0,-.16);
         }else if(carryingStaff){
@@ -357,11 +382,12 @@ function humanoid(g,a,t){
   const magnify={nicolas:1.15,balak:1.25,balaam:1.13,elder:.94,smith:1.07,seer:1.04,radiant:1.18,antipas:1.08}[role]||1;
   g.scale(magnify,magnify,magnify);
   if(caster&&role==='seer')g.translate(0,.095+Math.sin(t*2.3)*.044,0);
-  const bob=idle+gait*gait*.042-dash*.12;
+  const body=a.opponent;
+  const bob=idle+gait*gait*.042-dash*.095-(body?.dip||0);
   g.translate(0,bob,0);
   const covered=a.court==='harlot'||a.court==='jezebel';
   for(const side of [-1,1])leg(g,p,side,beat(a),m,bob,heavy,covered);
-  node(g,flinch.side*.046,.92-flinch.weight*.036,flinch.depth*.05,()=>{
+  node(g,flinch.side*.076,.92-flinch.weight*.036,flinch.depth*.087+(body?.reach||0),()=>{
     g.translate(0,-.92,0);
     if(a.court==='fallen_angel'){
       for(const side of [-1,1]){
@@ -426,9 +452,10 @@ function humanoid(g,a,t){
         kite(g,0,2.043,.193,.036,.058,p.trim);
       }
     },(role==='john'?.105:0)+flinch.depth*.17+.12*wind-.10*strike,
-      Math.sin(t*1.18)*.062*(1-m)-flinch.side*.18+.19*strike-gait*.085);
+      Math.sin(t*1.18)*.062*(1-m)-flinch.side*.22+(body?-body.turn*.46:.19*strike)-gait*.085);
     arms(g,p,a,-1,gait,t);arms(g,p,a,1,-gait,t);
-  },m*.080+dash*.35+impactPitch-.095*wind+.14*strike,gait*.11+wind*.18-strike*.36-flinch.side*.19,
+  },m*.080+dash*.29+impactPitch-.128*wind+.17*strike+(body?.sag||0)*.32,
+    gait*.11+(body?body.turn:wind*.18-strike*.36)-flinch.side*.19,
     sway*(1-m)+gait*.04+wind*.047-flinch.side*.34);
 }
 function antipas(g,a,t){
@@ -728,8 +755,8 @@ function lanternWisp(g,a,t,variant){
   const [breadth,height,fin]=wispProfiles[district]||wispProfiles.ephesus;
   const patina=a.tint||variant?.cloth||metal,copper=variant?.gold||edge;
   const core=wind>.05?'#ffe3ad':heart,mist=wind>.05?'#c78160':light;
-  const flare=.93+.073*Math.sin(phase*1.17)+.25*strike,ember=1-flinch.weight*.47-fall*.42;
-  node(g,flinch.side*.14+.041*Math.sin(phase*.68),bob,flinch.depth*.14-.065*wind+.11*strike,()=>{
+  const flare=.93+.073*Math.sin(phase*1.17)+.42*strike-.14*(a.opponent?.trail||0),ember=1-flinch.weight*.47-fall*.42;
+  node(g,flinch.side*.14+.041*Math.sin(phase*.68),bob,flinch.depth*.18-.107*wind+.24*strike+.17*(a.opponent?.rush||0),()=>{
     g.scale(breadth*(abyss?1.24:1.02),height*(abyss?1.17:1.06),abyss?1.15:1.02);
     shaped(g,wispCup,patina,'metal');
     bossPiece(g,lanternBezel,copper,0,-.044,0,1.65,1.2,1.50,'metal');
@@ -761,7 +788,8 @@ function lanternWisp(g,a,t,variant){
         g.beam(.306,.068,.043,.450,.197,-.070,.010,copper);
       },-.06+wind*.17,-side*(.12+wind*.23),side*(.23+.14*Math.sin(phase-.7)+wind*.31-strike*.32+flinch.weight*.25));
     }
-  },.048*Math.sin(t*2.7)+flinch.depth*.49,.10*Math.sin(phase*.52)+flinch.rattle*.22,
+  },.048*Math.sin(t*2.7)+flinch.depth*.49-.25*wind+.28*strike,
+    .10*Math.sin(phase*.52)+flinch.rattle*.22+(a.opponent?.turn||0)*.68,
     .06*Math.sin(phase*.60)-flinch.side*.58+flinch.rattle*.20+fall*.43);
 }
 
@@ -783,32 +811,42 @@ function fieldEnemy(g,a,t,outfit){
     lanternWisp(g,a,t,outfit);
     return;
   }
-  const costume={...a,role:base,fieldRole:a.role,weapon:weapon||a.weapon,tint};
+  // Equipment belongs to an actual socket, so the quiver, greaves, club
+  // and shield stay attached while the model recoils, turns or crouches.
+  const costume={...a,role:base,fieldRole:a.role,weapon:weapon||a.weapon,tint,
+    equipment:(joint,tilt=0)=>fieldEquipment(g,a,joint,gold,t,wind,strike,breath,tilt)};
   if(base==='warden')drawStoneGuard(g,costume,t);
   else if(base==='shade')drawSpectralHound(g,costume,t);
   else drawAdventurer(g,costume,t);
-  const y=(base==='warden'?1.30:1.13)-.12*wind+.052*strike+breath;
+}
+function fieldEquipment(g,a,joint,gold,t,wind,strike,breath,tilt){
+  const trail=a.opponent?.trail||0;
+  const hand=joint===1,free=joint===-1,back=joint==='back';
+  const y=1.13+breath;
   switch(a.role){
     case 'demetrius':
-      node(g,.43,y-.051,.30,()=>{
+      if(!hand)return;
+      node(g,0,.26,.02,()=>{
         g.beam(0,-.39,0,0,.09,0,.049,'#6b523f');
         node(g,0,.072,0,()=>{
           bossPiece(g,furnaceMaul,'#a6b5b6',0,0,0,.68,.77,.68,'metal');
           for(const end of [-1,1])bossPiece(g,lanternBezel,gold,0,end*.203,0,.92,.68,.57,'metal');
         },0,0,Math.PI*.5);
         g.taper(0,-.36,0,.048,.048,.042,gold,12);
-      },-.18*wind,0,.19);
+      },.16-wind*.65+strike*1.17+.34*trail-tilt,0,.13);
       break;
     case 'elymas':
+      if(!free)return;
       // A suspended bronze seal distinguishes his curse from the wand's glow.
-      node(g,-.44,y+.05,.24,()=>{
+      node(g,0,.11,.16,()=>{
         bossPiece(g,lanternBezel,gold,0,0,0,1.12,1,1.12,'metal');
         bossPiece(g,courtJewel,'#77658e',0,.006,.016,1.65,1.42,.91,'metal');
         for(const s of [-1,1])kite(g,s*.045,.001,.047,.022,.040,'#baaddb');
-      },1.23-.17*wind,t*.48,-.13);
+      },1.23-.17*wind-tilt,t*.48,-.13);
       break;
     case 'cinder_keeper':
-      node(g,-.46,y-.11,.36,()=>{
+      if(!free)return;
+      node(g,-.15,-.36,.08,()=>{
         g.beam(.15,.36,-.08,0,.14,0,.026,gold);
         g.beam(0,.14,0,-.12,-.03,-.064,.018,gold);
         g.beam(0,.14,0,.12,-.03,.064,.018,gold);
@@ -816,31 +854,37 @@ function fieldEnemy(g,a,t,outfit){
         g.taper(0,-.035,0,.158,.158,.023,gold,16);
         bossPiece(g,lampCrown,'#957064',0,.081,0,.60,.54,.60,'metal');
         node(g,0,-.028,0,()=>{g.scale(.68,.81+wind*.25,.68);shaped(g,wispFlame,'#feb066','faceDetail')});
-      },.14+breath,0,-.10-wind*.18);
+      },.14+breath-tilt-.19*strike+.25*trail,0,-.10-wind*.18);
       break;
     case 'chain_hound':
+      if(joint!=='collar')return;
       ringMesh(g,[[.59,.23,.198,0,.29],[.666,.268,.23,0,.30],[.716,.22,.19,0,.33]],gold,8);
       for(let i=0;i<4;i++)chainLink(g,-.245-i*.034,.63-i*.108,.28-i*.127,.035,.058,gold);
       bossPiece(g,courtJewel,'#667788',0,.634,.532,1.55,1.07,.87,'metal');
       break;
     case 'opening_archer':
+      if(!back)return;
       fieldQuiver(g,false,gold);
       break;
     case 'spring_archer':
+      if(!back)return;
       fieldQuiver(g,true,gold);
       break;
     case 'furnace_keeper':
-      node(g,.55,y+.49,.31,()=>{
+      if(!hand)return;
+      node(g,0,0,0,()=>{
+        g.translate(.063,.66,-.043);
         g.beam(-.11,-1.04,.08,0,0,0,.066,'#61473d');
         node(g,0,0,0,()=>{
           shaped(g,furnaceMaul,'#70565a','metal');
           for(const end of [-1,1])g.taper(0,end*.261,0,.205,.205,.023,gold,12);
           bossPiece(g,courtJewel,'#bd6e53',0,0,.126,1.17,2.10,.84,'metal');
         },0,0,Math.PI*.5);
-      },-.20*wind,0,-.13);
+      },.22-.84*wind+1.15*strike+.30*trail-tilt,0,-.13);
       break;
     case 'bell_keeper':
-      node(g,-.51,y+.13,.29,()=>{
+      if(!free)return;
+      node(g,-.18,.03,.05,()=>{
         g.beam(.18,-.03,-.05,.06,.22,0,.031,'#6b4d3e');
         g.beam(.06,.22,0,0,.123,0,.022,gold);
         shaped(g,watchBell,'#a77b4e','metal');
@@ -848,19 +892,22 @@ function fieldEnemy(g,a,t,outfit){
         bossPiece(g,lanternBezel,'#cfac73',0,-.086,0,1.08,.56,1.08,'metal');
         g.beam(0,-.08,0,-.025,-.205,.035,.025,'#654b46');
         g.ball(-.025,-.211,.035,.039,.040,.042,'#c39c67');
-      },.10*Math.sin(t*5),0,-.18-wind*.20);
+      },.10*Math.sin(t*5)-tilt-.24*strike+.39*trail,0,-.18-wind*.20);
       break;
     case 'gate_lancer':
-      g.beam(.44,y-.64,.37,.52,y+.52,.97,.051,'#715940');
-      node(g,.52,y+.50,.94,()=>{
-        g.taper(0,.064,0,.052,.052,.124,'#897154',8);
-        bossPiece(g,crownLeaf,gold,0,.110,0,2.62,1.57,.72,'metal');
-      },.79,0,-.10);
-      g.taper(-.44,y,.46,.29,.35,.12,'#536783',6);
-      g.beam(-.47,y-.24,.53,-.47,y+.22,.53,.049,gold);
-      g.beam(-.67,y+.038,.52,-.24,y+.038,.52,.034,'#d2a874');
+      if(hand)node(g,0,0,0,()=>{
+        g.beam(0,-.61,0,0,.74,0,.051,'#715940');
+        g.taper(0,.762,0,.052,.052,.124,'#897154',8);
+        bossPiece(g,crownLeaf,gold,0,.86,0,2.62,1.57,.72,'metal');
+      },.44+.25*wind+1.04*Math.max(strike,a.dash)-tilt,0,-.10);
+      if(free)node(g,0,0,.145,()=>{
+        node(g,0,0,0,()=>g.taper(0,0,0,.29,.35,.12,'#536783',6),Math.PI/2);
+        g.beam(0,-.24,.07,0,.22,.07,.049,gold);
+        g.beam(-.20,.038,.07,.22,.038,.07,.034,'#d2a874');
+      },-tilt);
       break;
     case 'steam_oracle':
+      if(!back)return;
       for(const s of [-1,1]){
         node(g,s*.30,1.10,-.285,()=>{
           shaped(g,oracleBottle,'#568383','metal');
@@ -871,6 +918,7 @@ function fieldEnemy(g,a,t,outfit){
       }
       break;
     case 'mirror_echo':
+      if(!back)return;
       for(const s of [-1,1]){
         node(g,s*.15,1.42,-.24,()=>{
           g.scale(s*.99,.84,.69);shaped(g,wispFin,'#8b9fc8','metal');
@@ -880,6 +928,7 @@ function fieldEnemy(g,a,t,outfit){
       bossPiece(g,courtJewel,'#b0c1e6',0,y+.17,.306,2.08,1.83,.73,'metal');
       break;
     case 'gilded_guard':
+      if(!back)return;
       for(const x of [-.48,.48]){
         g.taper(x,1.51,.10,.17,.12,.25,gold,5);
         g.taper(x,1.68,.10,.13,.017,.09,'#ffe4a2',4);
@@ -891,34 +940,34 @@ function fieldEnemy(g,a,t,outfit){
 }
 const coinPouch=castShape([[-.15,.024],[-.127,.102],[-.079,.153],[.020,.154],[.111,.113],[.172,.050],[.216,.081],[.233,.075]]);
 function taxCollector(g,a,t){
-  drawResident(g,{...a,role:'villager',appearance:'merchant',modelId:'publican'},t);
-  node(g,-.35,.96+.022*Math.sin((a.phase||0)*TAU*2),.23,()=>{
+  const purse=tilt=>node(g,-.031,-.153,.037,()=>{
     shaped(g,coinPouch,'#b58c51','leather');
     g.taper(0,.165,0,.056,.057,.026,'#78553c',14);
     bossPiece(g,lanternBezel,'#dbc68e',0,.145,0,.57,.63,.63,'metal');
     bossPiece(g,courtJewel,'#a47848',-.017,.038,.146,.73,.83,.36,'leather');
     g.beam(.048,.169,.028,.103,.098,.036,.013,'#ceaa6c');
-  },-.20,0,.17);
+  },-tilt-.12*Math.sin(beat(a)),0,.17);
+  drawResident(g,{...a,role:'villager',appearance:'merchant',modelId:'publican',purse},t);
 }
 function drawActor(g,a,t){
   const yaw=Number.isFinite(a.angle)?a.angle:0;
   node(g,a.x||0,a.y||0,a.z||0,()=>{
     if(a.modelScale&&a.modelScale!==1)g.scale(a.modelScale,a.modelScale,a.modelScale);
-    // 쫀득한 피격: a struck foe squashes, overshoots and settles like jelly.
-    if(a.squash>0&&!a.ally&&a.role!=='hero'){
-      const q=Math.min(1,a.squash),w=(.55+.45*Math.min(1,a.squashWeight??.5))*(a.boss?.45:1);
-      // The blow lands at full squash on the first frame, then rings out.
-      const wobble=Math.cos((1-q)*Math.PI*3.4)*q**1.4;
-      const across=1+.22*w*wobble,up=1-.25*w*wobble;
-      // Pushed back along the blow, and shaken hard while the hit holds.
-      const ha=Number.isFinite(a.hitAngle)?a.hitAngle:0;
-      const push=.16*w*q*q;
-      const jolt=!a.reducedMotion&&q>.7?Math.sin((typeof performance!=='undefined'?performance.now():t*1000)*.12)*.085*w*(q-.7)/.3:0;
-      g.translate(Math.sin(ha)*push+Math.cos(ha)*jolt,0,Math.cos(ha)*push-Math.sin(ha)*jolt);
-      g.scale(across,up,across);
+    // Keep the feet near the actual contact point. Most displacement is
+    // carried by the spine and head instead of stretching the full model.
+    const hit=a.reaction;
+    if(hit?.compression){
+      const amount=hit.compression*(a.boss?.048:.093);
+      g.scale(1+amount*.39,1-amount,1+amount*.39);
     }
-    // A frozen foe stands rigid inside its ice, trembling now and then.
-    if(a.frozen>0)g.translate(Math.sin(t*47)*.012*a.frozen,0,0);
+    if(a.opponent&&a.fall){
+      const collapse=smooth(clamp(a.fall))*(a.reducedMotion?.38:1);
+      const bearing=(a.recoilAngle??a.hitAngle??yaw)-yaw;
+      g.translate(0,-collapse*(a.pitFall?.35:.18),0);
+      g.rotateZ(-Math.sin(bearing)*collapse*.53);
+      g.rotateX(Math.cos(bearing)*collapse*.52);
+    }
+    if(a.frozen>0&&!a.reducedMotion)g.translate(Math.sin(t*47)*.012*a.frozen,0,0);
     if(a.wrath&&!a.boss)wrathGrowth(g,a,t);
     if(Object.hasOwn(fieldOutfits,a.role))fieldEnemy(g,a,t,fieldOutfits[a.role]);
     else if(a.role==='publican')taxCollector(g,a,t);
@@ -943,7 +992,10 @@ function drawActor(g,a,t){
   },0,yaw);
 }
 
+const enemyRoles=new Set(['seer','warden','wisp','shade','publican','nicolas','balak','balaam',
+  'old_self','dragon','serpent','sin','congregation',...Object.keys(fieldOutfits)]);
 export function drawModel(g,a,t=0){
+  if(!a.ally&&!a.peaceful&&(enemyRoles.has(a.role)||Object.hasOwn(regal,a.role)))a=posedEnemy(a);
   if(a.reducedMotion)t=0;
   if(a.role==='hero'&&!a.mounted&&(a.poseTurn||a.dashBlend!=null&&a.dash)){
     const turn=a.poseTurn||0,drive=a.dashBlend;
@@ -1111,17 +1163,21 @@ function dragon(g,a,t){
         bossPiece(g,wyrmFang,'#dabe96',0,0,0,.41,.52,.56,'leather'),1.54,c*.17);
     }
   }
-  node(g,0,1.19,-.79,()=>sweepTail(g,t,.45+.20*m+.36*strike),.065*Math.sin(t*1.48),-.07*wave);
+  node(g,0,1.19,-.79,()=>sweepTail(g,t,.45+.20*m+.36*strike),.065*Math.sin(t*1.48),-.07*wave-.28*(a.opponent?.turn||0));
   for(let i=0;i<7;i++){
     const n=i-3,row=Math.abs(n),x=n*.407;
     // Stagger the heads in depth and height so the silhouettes stay legible
     // from the field camera when the central head leads a breath.
     const sway=Math.sin(t*2.1+i*.62),lead=1-row*.19;
-    const y=dragonHeadHeight[row]+sway*.079+lead*(fire*.21-strike*.29);
-    const z=dragonHeadReach[row]+lead*(strike*.40-fire*.13)+sway*.047;
+    // Central head snaps first. The outer necks close over the next
+    // few beats while the wings check the lunge and the tail counterturns.
+    const tail=a.opponent?.trail||0;
+    const bite=strike*(1-.14*row)+tail*.18*row;
+    const y=dragonHeadHeight[row]+sway*.079+lead*(fire*.29-bite*.39)-.08*tail;
+    const z=dragonHeadReach[row]+lead*(bite*.62-fire*.21)+sway*.047+.22*a.dash;
     const react=(row===0?1:.64);
     dragonHead(g,x*(1+.16*fire)+sway*.062+flinch.side*.21*react,y-flinch.weight*.12*react,z+flinch.depth*.24*react,
-      1.02-.107*row,n*(.176-.06*strike)+sway*.061+flinch.side*.14*react,i,[n*.127,1.66,.52],fire,strike);
+      1.02-.107*row,n*(.176-.10*bite)+sway*.061+flinch.side*.14*react,i,[n*.127,1.66,.52],fire,bite);
   }
 }
 
@@ -1176,15 +1232,16 @@ function serpent(g,a,t){
   const {gather:wind,strike:lunge}=gesture(a),phase=t*1.71,m=clamp(a.move);
   const flinch=enemyFlinch(a);
   const body=[];
+  const twist=a.opponent?.turn||0,trail=a.opponent?.trail||0;
   const neckStart=serpentRings-8;
   for(let i=0;i<=neckStart;i++){
     const s=i/(serpentRings-1),u=s*Math.PI*2.13+.72;
     const undulate=Math.sin(phase+i*.27)*.083+m*.097*Math.sin(beat(a)+i*.28);
-    body.push([Math.sin(u)*(1.00-.41*s)+undulate,.16+.48*s+.96*s**4+wind*s*s*.125,Math.cos(u)*(.78-.33*s)+s*.25]);
+    body.push([Math.sin(u)*(1.00-.41*s)+undulate+twist*s*s*.26,.16+.48*s+.96*s**4+wind*s*s*.125,Math.cos(u)*(.78-.33*s)+s*.25+.23*lunge*s*s]);
   }
   const start=body[neckStart],prev=body[neckStart-1],endAngle=Math.PI*2.13+.72;
-  const head=[(Math.sin(endAngle)*.59+Math.sin(phase+(serpentRings-1)*.27)*.06)*.94+flinch.side*.27,
-    1.69+.31*wind+.06*Math.sin(phase)-.19*lunge-flinch.weight*.14,.90+.46*lunge-.16*wind+flinch.depth*.27];
+  const head=[(Math.sin(endAngle)*.59+Math.sin(phase+(serpentRings-1)*.27)*.06)*.94+flinch.side*.27+twist*.33,
+    1.69+.31*wind+.06*Math.sin(phase)-.31*lunge-flinch.weight*.14-.19*trail,.90+.72*lunge-.28*wind+flinch.depth*.27];
   const departure=start.map((component,axis)=>component+2.65*(component-prev[axis]));
   const approach=[head[0]-.105,head[1]-.245,head[2]-.22];
   for(let i=neckStart+1;i<=serpentRings;i++){
@@ -1206,7 +1263,7 @@ function serpent(g,a,t){
   const [x,y,z]=body.at(-1);
   node(g,x,y,z,()=>{
     node(g,0,.018,.005,()=>bossPiece(g,serpentSkull,'#718775',0,0,0,1,1,1,'leather'),Math.PI/2);
-    node(g,0,0,0,()=>bossPiece(g,serpentJaw,'#c3af78',0,0,0,1,1,1,'leather'),Math.PI/2+.21*wind+.42*lunge);
+    node(g,0,0,0,()=>bossPiece(g,serpentJaw,'#c3af78',0,0,0,1,1,1,'leather'),Math.PI/2+.29*wind+.53*lunge-.23*trail);
     bossPiece(g,wyrmScute,'#718174',0,.128,.184,.78,.95,.78,'leather');
     bossPiece(g,wyrmScute,'#8b9376',0,.096,.305,.59,.63,.68,'leather');
     const fork=.51+.076*wind+.12*lunge+.095*Math.max(0,Math.sin(t*3.6))**8;
@@ -1247,10 +1304,11 @@ function vesselSeam(g,mirror,color){
 }
 function sinCore(g,a,t){
   const flinch=enemyFlinch(a),{gather,strike}=gesture(a);
-  const pulse=.5+.5*Math.sin(t*3.81),open=.10*pulse+.18*gather+.32*strike;
+  const trail=a.opponent?.trail||0,invoke=a.opponent?.invoke;
+  const pulse=.5+.5*Math.sin(t*3.81),open=.10*pulse+(invoke?.31:.13)*gather+.48*strike-.13*trail;
   const y=1.31+Math.sin(t*2.15)*.13-flinch.weight*.12+.18*gather-.14*strike;
   node(g,flinch.side*.21,y,flinch.depth*.22,()=>{
-    g.rotateY(t*.63-.28*gather+.39*strike);
+    g.rotateY(t*.63-.43*gather+.51*strike+.19*trail);
     if(a.falseIncarnation){
       // A hollow husk. The two halves separate as its last health drains away.
       const mood=expressionPose(a.expression);
@@ -1278,7 +1336,7 @@ function sinCore(g,a,t){
       },0,side===1?0:Math.PI);
     }
     for(let i=0;i<7;i++){
-      const an=i*TAU/7,rad=.43+open*.54+.036*Math.sin(t*2.4+i);
+      const an=i*TAU/7,rad=.43+open*.54+.036*Math.sin(t*2.4+i)+.085*trail*Math.cos(i);
       node(g,Math.sin(an)*rad,.024*Math.sin(t+i),Math.cos(an)*rad,()=>{
         bossPiece(g,sinRib,i%2?'#614354':'#9b6c6c',0,0,0,1.14,.97,1,'metal');
         if(i%2===0)bossPiece(g,courtJewel,'#d3a18b',0,.084,.155,.47,.83,.38,'metal');
@@ -1337,8 +1395,10 @@ function congregation(g,a,t){
   const mood=expressionPose(a.expression),flinch=enemyFlinch(a),{gather,strike}=gesture(a);
   for(let i=0;i<3;i++){
     const x=[0,-.48,.48][i],z=[.24,-.18,-.25][i],scale=[1.00,.73,.80][i];
-    const react=i===0?1:.63,chant=Math.sin(t*2.18-i*.83),raise=gather*react;
-    node(g,x*(1+.27*gather)+flinch.side*.11*react,.10+chant*.055-flinch.weight*.07+.14*raise,z+flinch.depth*.13*react+.14*strike,()=>{
+    const react=i===0?1:.63,chant=Math.sin(t*2.18-i*.83);
+    const raise=gather*(1-.09*i),echo=(a.opponent?.trail||0)*i*.35;
+    const call=strike*(1-.18*i)+echo;
+    node(g,x*(1+.27*gather)+flinch.side*.11*react,.10+chant*.055-flinch.weight*.07+.14*raise,z+flinch.depth*.13*react+.26*call,()=>{
       g.scale(scale,scale,scale);
       const high=i===0?'#82778b':'#605c72',low=i===0?'#515064':'#42465c';
       bossPiece(g,accuserRobe,low);
@@ -1347,7 +1407,7 @@ function congregation(g,a,t){
         node(g,s*.19,1.219,.062,()=>{
           bossPiece(g,courtSleeve,high,0,0,0,.98,1.28,.91);
           bossPiece(g,courtHand,'#3f3951',0,-.24,.01,.89,1.14,.94,'leather');
-        },-.49-raise*.89-strike*.73,0,s*(.24+.31*raise+.06*chant));
+        },-.49-raise*1.17-call*.92+.19*echo,s*.26*call,s*(.24+.49*raise+.06*chant));
         node(g,s*.123,.223,.121,()=>bossPiece(g,accuserDrape,high,0,0,0,.89,1,1,'satin'),-.11-.12*chant,s*.17,s*.091);
       }
       chainLink(g,-.153,1.05,.177,.057,.086,'#a09aa6');

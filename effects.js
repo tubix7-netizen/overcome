@@ -1,12 +1,12 @@
 import {dangerGroundColor,playerGroundColor} from './ground-cues.js';
 import {skillLight} from './skill-fx.js';
-import {pathToObjective,pathToService} from './service-route.js';
+import {chartedRooms,doorKind,explored,pathToObjective,pathToService} from './service-route.js';
 import {drawAegisModel} from './blade-model.js';
 import {drawArrowModel} from './spell-model.js';
 import {drawFaultModel} from './earth-model.js';
 import {huntTarget} from './hunt.js';
 import {specialRoomMark} from './direction.js';
-import {TAU,GOLD,CREAM,CYAN,RED,clamp,sat,splitmix,palettes,colors,point,strokeShape,strikePhase,lightBladeSwing} from './fx-shape.js';
+import {TAU,GOLD,CREAM,CYAN,RED,clamp,sat,splitmix,palettes,colors,point,strokeShape,strikePhase,lightBladeSwing,enemySlashPoint} from './fx-shape.js';
 export {drawFxSprites,stepFx,screenFlash,resetFx,captureBladePose} from './skill-vfx.js';
 export {drawTelegraphs,drawHostileOutlines} from './telegraph.js';
 // World-space combat cues share the movement plane and the actual hit radii.
@@ -94,10 +94,8 @@ function digits(g,fx){
 function slash(g,f){
   const q=strokeShape(f),pal=colors(f);
   if(q.head<=q.tail||q.hero)return;
-  const section=(q.head-q.tail),origin=(f.angle||0)-q.direction*q.sweep*.5;
-  const across=u=>f.blade?q.reach:q.reach*(.93+.085*Math.sin(u*Math.PI));
-  const rise=u=>q.height+.76*u+.16*Math.sin(u*Math.PI)+(f.combo===3?.92*u*u:0);
-  const blade=(u,r,dy=0)=>point(f.x,rise(u)+dy,f.z,r,origin+q.direction*q.sweep*u);
+  const section=q.head-q.tail;
+  const blade=(u,r,dy=0)=>enemySlashPoint(f,q,u,r,dy);
   const width=u=>{
     const t=(u-q.tail)/section;
     return Math.min(q.reach*.77,Math.pow(Math.max(0,Math.sin(t*Math.PI)),.53)*(.38+q.weight*.78+q.charge*.14)*(1-q.p*.86)+.028);
@@ -105,7 +103,7 @@ function slash(g,f){
   const steps=22;
   for(let i=0;i<steps;i++){
     const a=q.tail+section*i/steps,b=q.tail+section*(i+1)/steps;
-    const wa=width(a),wb=width(b),ra=across(a),rb=across(b);
+    const wa=width(a),wb=width(b),ra=q.reach,rb=q.reach;
     const spineA=blade(a,ra-wa*.19,-wa*.055),spineB=blade(b,rb-wb*.19,-wb*.055);
     const lipA=blade(a,ra-wa*.64,-wa*.14),lipB=blade(b,rb-wb*.64,-wb*.14);
     const tone=i/steps>q.p*.60?4:3;
@@ -240,6 +238,11 @@ export function combatLights(fx,hero,time=0){
     const previous=targets.get(key);
     if(!previous||previous.intensity<intensity)targets.set(key,{x:point.x,y,z:point.z,radius,color,intensity});
   };
+  if(hero?.skillPose&&hero.attackStage&&!hero.reducedMotion){
+    const t=clamp(hero.attackPhase);
+    const light=hero.attackStage==='gather'?t*t:hero.attackStage==='strike'?1-.34*t:.66*(1-t)**2;
+    cast('calling',hero,(hero.y||0)+(hero.mounted?1.95:1.08),2.75,chargeLight[hero.weapon]||GOLD,light*.46);
+  }
   if(hero?.charge>.08)cast('charge',hero,hero.mounted?2.3:1.25,3.3,chargeLight[hero.weapon]||chargeLight.sword,.21+.51*hero.charge);
   if(hero&&hero.aegisUntil>time)cast('aegis',hero,1.2,3.4,hero.weapon==='greatsword'?'#ff9e60':'#ffdc8f',.42);
   const utility=hero?.utility;
@@ -253,6 +256,10 @@ export function combatLights(fx,hero,time=0){
     if(f.kit){
       const light=skillLight(f);
       if(light)cast(f.id!==undefined?'kit'+f.id:'kitfx'+f.x.toFixed(1)+','+f.z.toFixed(1),f,light.y,light.radius,f.color||GOLD,light.intensity);
+      continue;
+    }
+    if(f.heroHit){
+      if(!hero?.reducedMotion)cast('hurt',f,f.height??.95,2.6,'#ff7752',.54*(1-p)**3);
       continue;
     }
     if(f.type==='bladeWind'||(f.side==='enemy'&&f.type!=='fire')||f.type==='text')continue;
@@ -288,7 +295,7 @@ export function combatLights(fx,hero,time=0){
     }else if(f.type==='impact'&&!f.periodicHit&&!f.wall){
       const weight=clamp(f.weight??.4),heavy=f.critical||f.finisher||f.charge>=3;
       const intensity=heavy?(.49+.21*weight)*(1-p)**2.5:(.13+.22*weight)*(1-p)**3.2;
-      cast(f,f,f.height??1.04,heavy?3.5:2.25,f.critical?'#ffd27a':color,intensity);
+      cast(f.targetId==null?f:'body'+f.targetId,f,f.height??1.04,heavy?3.5:2.25,f.critical?'#ffd27a':color,intensity);
     }else if(f.type==='block'){
       cast(f,f,.88,2.15,color,.28*(1-p)**3);
     }else if(f.type==='vanish'&&scale>1.4){
@@ -352,7 +359,20 @@ function dot(c,x,y,r,col,border){
 function marker(c,kind,x,y,r,col,back='#1f333a'){
   c.save();c.translate(x,y);c.scale(r,r);c.lineCap='round';c.lineJoin='round';
   const dark=back;
-  if(kind==='boss'||kind==='mid'||kind==='elite'){
+  if(kind==='home'||kind==='homeExit'){
+    pointPath(c,[[-1.1,-.05],[0,-1.04],[1.1,-.05],[.82,-.05],[.82,.89],[-.82,.89],[-.82,-.05]],col,dark,.14);
+    line(c,[[0,.72],[0,.22]],dark,.42);
+  }else if(['spices','bakery','vineyard'].includes(kind)){
+    pointPath(c,[[-1,-.16],[-.71,-.84],[.71,-.84],[1,-.16]],col,dark,.12);
+    line(c,[[-.66,.04],[-.66,.69],[.66,.69],[.66,.04]],col,.22);
+  }else if(kind==='unknown'){
+    // A single silhouette for every unexplored door. Vector strokes also
+    // stay readable on the small compass independently of installed fonts.
+    dot(c,0,0,1.14,'#172830');
+    c.strokeStyle=col;c.lineWidth=.13;c.stroke();
+    c.beginPath();c.arc(0,-.285,.34,Math.PI,Math.PI*2.38);c.lineTo(0,.18);c.strokeStyle=col;c.lineWidth=.23;c.stroke();
+    dot(c,0,.57,.135,col);
+  }else if(kind==='boss'||kind==='mid'||kind==='elite'){
     pointPath(c,[[-.83,.52],[-1,-.48],[-.47,-.12],[0,-.83],[.47,-.12],[1,-.48],[.83,.52]],col,dark,.16);
   }else if(kind==='antipasTrial'){
     pointPath(c,[[0,-1.05],[.82,0],[0,1.05],[-.82,0]],col,dark,.17);
@@ -437,7 +457,7 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
   c.fill();c.restore();
   pointPath(c,outline,null,world.wrath?'#d38d96':'#afbdac',compact?.95:1.25);
   const village=world.kind==='village';
-  if(village){
+  if(village&&!world.interior){
     line(c,[pt(0,-6.8),pt(0,10.2)],'#746c58',1);line(c,[pt(-12.7,-4.15),pt(12.7,-4.15)],'#746c58',1);
     if(world.canal?.footbridgeZ!==undefined){
       const {west,east,footbridgeZ}=world.canal;
@@ -462,9 +482,12 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
   const r=compact?4.2:Math.max(2.5,Math.min(5.2,Math.min(w,h)*.051));
   for(const o of world.objects||[]){
     if(o.type==='antipasClue')continue;
-    const [x,y]=pt(o.x,o.z),kind=o.mapKind||o.type;
+    const [x,y]=pt(o.x,o.z),kind=o.mapKind||(village&&o.service)||o.type;
     const special=Object.hasOwn(specialRoomMark,kind)?specialRoomMark[kind]:null;
-    if(village&&kind===destination){
+    if(kind==='home'&&destination!=='home'){
+      dot(c,x,y,r*1.38,'#26373d','#bbe0ba');
+      marker(c,kind,x,y,r,'#ffce79');
+    }else if(village&&kind===destination){
       dot(c,x,y,r*1.65,'#232d33',routeColor);
       marker(c,kind,x,y,r*1.14,routeColor);
     }else marker(c,kind,x,y,r*(compact?(special?.78:.65):.93),special||(compact?'#a6aca1':'#d1bd92'));
@@ -473,7 +496,7 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
     const [x,y]=pt(d.x,d.z),isSeal=run?.map?.sealRoomId===d.target;
     const room=run?.map?.rooms?.find(a=>a.id===d.target);
     const target=huntTarget(run?.map,room),cache=room?.surveyedCache&&!room.cleared;
-    const kind=village?d.target:d.antipas?'antipasTrial':isSeal||target?'seal':cache?'treasure':room?.kind;
+    const kind=village?d.target:d.antipas?'antipasTrial':isSeal||target?'seal':cache?'treasure':doorKind(run?.map,room);
     const goal=d.target!==undefined&&d.target===(village?destination:route?.path[1]);
     const special=Object.hasOwn(specialRoomMark,kind)?specialRoomMark[kind]:null;
     const col=goal?routeColor:d.sealed?'#a45e62':target?'#8ff1ed':cache||kind==='antipasTrial'?'#d5bbfa':kind==='event'?'#d9a3e8':special||(
@@ -483,7 +506,8 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
     if(compact){
       if(goal)dot(c,x,y,r*1.65,'#232d33',col);
       const gateColor=goal?col:d.sealed?'#ee8d91':special||(d.target==='village'?'#a2d5bd':'#f2edda');
-      marker(c,special?kind:'gate',x,y,r*(goal?1.16:.98),gateColor);
+      const icon=!village&&kind&&kind!=='normal'?kind:'gate';
+      marker(c,icon,x,y,r*(kind==='unknown'?1.21:goal?1.16:.98),gateColor);
     }else{
       line(c,[pt(d.x-d.dx*1.85,d.z-d.dz*1.85),[x,y]],col,goal?1.6:.8);
       marker(c,village?'gate':kind==='normal'?'gate':kind||'gate',x,y,r*1.15,col);
@@ -492,15 +516,17 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
   // The large map has room for words: name the services and where each door leads.
   if(w>=230){
     const names={guide:'길잡이',forge:'대장간',training:'수련장',journal:'기록',shop:'교역소',workshop:'공방',rest:'쉼터',
+      home:'내 집',bakery:'새벽 빵집',vineyard:'포도원',spices:'향료 시장',homeRest:'침대',homeDecor:'직물대',homeExit:'마을로',homeLights:'등잔',
       villageRest:'쉼터',villageSupply:'물약 보급',villageProvision:'기도 제단',prophecyBook:'예언서',
       waterworks:'물길 제어대',ordeal:'시험의 종'};
     const tags=[];
     for(const o of world.objects||[]){
       const name=names[o.service]||names[o.mapKind||o.type];
-      if(village&&o.type===destination)tags.unshift([pt(o.x,o.z),name+' · 진화',routeColor]);
+      if(village&&name&&(o.service||o.type)===destination)tags.unshift([pt(o.x,o.z),name,routeColor]);
       else if(name)tags.push([pt(o.x,o.z),name,'#f0e2bf']);
     }
     for(const d of world.doors||[]){
+      if(!village&&doorKind(run?.map,run?.map?.rooms.find(room=>room.id===d.target))==='unknown')continue;
       const name=d.target==='journey'?'동쪽 다리':d.target==='finale'?'마지막 문':d.label;
       // Ordinary fight rooms are the default; only name doors that lead somewhere special.
       if(name&&!(typeof d.target==='number'&&['순례길','다음 방'].includes(name))){
@@ -542,31 +568,45 @@ function graphPoint(room,left,top,w,h){
 export function mapDestination(canvas,map,x,y){
   const w=canvas.clientWidth,h=canvas.clientHeight,graph=Math.round(w*.39);
   if(x<w-graph)return null;
+  // Include visible question marks in hit testing so tapping one can
+  // never choose a nearby fast-travel point on a small screen.
+  const pins=chartedRooms(map);
   let nearest=null,best=Math.min(14,graph*.12);
   for(const room of map.rooms){
+    if(!pins.has(room.id))continue;
     const [nx,ny]=graphPoint(room,w-graph+1,1,graph-2,h-2);
     const d=Math.hypot(x-nx,y-ny);
     if(d<best){best=d;nearest=room}
   }
-  return nearest;
+  return nearest?.cleared?nearest:null;
 }
 function graphMap(c,map,left,top,w,h,route,routeColor){
   const node=room=>graphPoint(room,left,top,w,h);
+  const pins=chartedRooms(map);
   const byId=new Map(map.rooms.map(r=>[r.id,r])), current=byId.get(map.current);
   const seal=byId.get(map.sealRoomId),sealed=seal&&!seal.cleared;
   const dotR=Math.max(1.5,Math.min(w>120?6.5:4.0,Math.min(w/9.7,h/11)));
   for(const room of map.rooms){
     for(const id of room.neighbors||[]){
       const b=byId.get(id);if(!b||room.id>=id)continue;
+      const here=explored(map,room),there=explored(map,b);
+      if(!here&&!there)continue;
       const highlight=(room===current||b===current),litPath=room.cleared&&b.cleared;
       if(b.kind==='antipasTrial'){
         c.save();c.setLineDash([2,2]);line(c,[node(room),node(b)],'#c0a9e2',1);c.restore();
+      }else if(!here||!there){
+        c.save();c.setLineDash([3,3]);line(c,[node(room),node(b)],highlight?'#b3aea2':'#718990',1.3);c.restore();
       }else line(c,[node(room),node(b)],highlight?'#d3b679':litPath?'#819e97':'#46545a',highlight?1.5:1);
     }
   }
   if(route?.path.length>1)line(c,route.path.map(id=>node(byId.get(id))),routeColor,Math.max(1.7,dotR*.74));
   for(const room of map.rooms){
+    if(!pins.has(room.id))continue;
     const [x,y]=node(room),active=room===current;
+    if(doorKind(map,room)==='unknown'){
+      marker(c,'unknown',x,y,dotR,route?.id===room.id?routeColor:'#b5c7d0');
+      continue;
+    }
     if(active)dot(c,x,y,dotR+1.9,'#273a3d','#f5db91');
     const target=huntTarget(map,room);
     if(target)marker(c,'seal',x,y,dotR*(target==='captain'?1.35:1.10),'#8ff1ed');
@@ -593,11 +633,12 @@ export function paintMap(canvas,run,world,hero,cameraDirection,{compact=false,de
   const map=world.kind==='village'?null:run?.map,direction=cameraDirection?.join(',')??'';
   const witness=map?.antipas?.discovered===true;
   const progress=map?.rooms?.reduce((bits,room)=>bits|(room.cleared?1<<room.id:0),0)??0;
+  const visited=map?.rooms?.reduce((bits,room)=>bits|(room.visited?1<<room.id:0),0)??0;
   const survey=map?.rooms?.reduce((bits,room)=>bits|(room.surveyedCache?1<<room.id:0),0)??0;
   let backdrop=mapBackdrops.get(canvas);
   const changed=!backdrop||backdrop.world!==world||backdrop.map!==map||backdrop.width!==width||backdrop.height!==height||
     backdrop.dpr!==dpr||backdrop.compact!==compact||backdrop.destination!==destination||backdrop.villagePath!==villagePath||
-    backdrop.direction!==direction||backdrop.progress!==progress||
+    backdrop.direction!==direction||backdrop.progress!==progress||backdrop.visited!==visited||
     backdrop.routeService!==map?.routeService||backdrop.current!==map?.current||backdrop.seal!==map?.sealRoomId||backdrop.hunt!==map?.hunt||backdrop.survey!==survey||backdrop.witness!==witness;
   if(changed){
     const layer=backdrop?.layer??canvas.ownerDocument.createElement('canvas');
@@ -616,7 +657,7 @@ export function paintMap(canvas,run,world,hero,cameraDirection,{compact=false,de
       line(bg,[[width-graphW,4],[width-graphW,height-4]],'#4a5351',1);
       graphMap(bg,map,width-graphW+1,1,graphW-2,height-2,route,routeColor);
     }
-    backdrop={layer,world,map,width,height,dpr,direction,compact,destination,villagePath,progress,
+    backdrop={layer,world,map,width,height,dpr,direction,compact,destination,villagePath,progress,visited,
       routeService:map?.routeService,current:map?.current,seal:map?.sealRoomId,hunt:map?.hunt,survey,witness,pt,r};
     mapBackdrops.set(canvas,backdrop);
   }

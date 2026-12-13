@@ -1,9 +1,9 @@
 import {spawn, stepParticles, drawParticles, clearParticles} from './particles.js';
 import {packColor, hexColor} from './sprite-batch.js';
-import {TAU, clamp, sat, splitmix, palettes, lightPalette, point, strokeShape, strikePhase, lightBladeSwing} from './fx-shape.js';
+import {TAU, clamp, sat, splitmix, palettes, lightPalette, point, strokeShape, strikePhase, lightBladeSwing, enemySlashPoint} from './fx-shape.js';
 import {emitUtility,drawUtility,drawUtilityCast,drawUtilityContact} from './utility-vfx.js';
 import {playerGroundColor, dangerGroundColor, drawPlayerRim, drawDangerRim} from './ground-cues.js';
-import {drawMonsterImpact} from './hit-vfx.js';
+import {drawMonsterImpact,drawHeroImpact} from './hit-vfx.js';
 import {stepSkillFx,drawSkillFx} from './skill-fx.js';
 // The light layer of combat: energy trails, magic circles, sparks, smoke and
 // flashes. Fight effects are read, never written; per-effect memory lives here.
@@ -167,7 +167,7 @@ function begin(f) {
       break;
     }
     case 'impact': {
-      if(f.impactStyle)break;
+      if(f.impactStyle||f.heroHit)break;
       // Area skills strike many foes at once; later hits in the same frame stay quieter.
       const crowd = 1/(1 + .6*impacts++);
       const w = clamp(f.weight ?? .34), crit = !!f.critical, y = f.wall ? .45 : .95;
@@ -593,8 +593,8 @@ function heroFx(hero, time, dt) {
     flare(hero.x+fx*1.2,1.05,hero.z+fz*1.2,big?1.8:1.3,pal,{sprite:'flare',rot:0,k:.9});
   }
   hero$.stage = hero.attackStage;
-  if (hero.skillPose === 1 && hero.skillPose !== hero$.pose && hero.attackStage === 'gather') {
-    motes(hero.x, .2, hero.z, 10, {color:pal[4], to:pal[2], radius:[.4, 1.1], rise:[2, 4], life:[.4, .7]});
+  if (!quiet && hero.skillPose === 1 && hero.skillPose !== hero$.pose && hero.attackStage === 'gather') {
+    motes(hero.x, .2, hero.z, 5, {color:pal[4], to:pal[2], radius:[.4, 1.1], rise:[2, 4], life:[.4, .7]});
   }
   hero$.pose = hero.attackStage === 'gather' || hero.attackStage === 'strike' ? hero.skillPose : 0;
   const aegis = hero.aegisUntil > time;
@@ -639,17 +639,181 @@ function foeFx(a, dt) {
   if (a.boss && Math.random() < dt*7*budget)
     smoke(a.x, .3, a.z, 1, {color:'#14070e', cover:.4, radius:[.3, 1*size], size:[.5, .9], rise:[.6, 1.4], out:[.1, .5], life:[.8, 1.2]});
 }
-function drawFoes(sb, actors, t, inView) {
+// A cast has one short, readable silhouette above the floor. The shoulders
+// open during the real windup, the central stroke lands at contact and the
+// outline dissolves with recovery. No timers survive a cancel or room change.
+function drawCalling(sb,hero){
+  const slot=hero.skillPose,stage=hero.attackStage,pal=weaponLight[hero.weapon];
+  if(!slot||!stage||!pal)return;
+  const guard=slot===2,phase=clamp(hero.attackPhase),wind=stage==='gather',release=stage==='strike';
+  const reduced=hero.reducedMotion,detail=!reduced&&budget>=.75;
+  const open=wind?1-(1-phase)**2:1;
+  const recoil=reduced?0:wind?0:release?.62*phase:.62+.38*phase;
+  const k=(wind?.80*open:release?.80+.16*Math.sin(Math.PI*phase):.80*(1-phase)**1.6)*(reduced?.68:1);
+  if(k<.025)return;
+  const a=(hero.angle||0)+(hero.poseTurn||0),scale=hero.modelScale||1;
+  const travel=guard?.12:.18+recoil*.63;
+  const x=hero.x+Math.sin(a)*travel,z=hero.z+Math.cos(a)*travel;
+  const y=(hero.y||0)+(hero.mounted?2.04:1.11)*scale;
+  const size=(.86+.14*scale)*(reduced?1:.63+.37*open+.19*recoil);
+  const R=sb.right,U=sb.up,F=sb.forward;
+  // Keep the form readable from either diagonal. The open centre leaves the
+  // character visible even when facing directly into the camera.
+  const at=(w,h,depth=.14)=>[
+    x+size*(R[0]*w+U[0]*h+F[0]*depth),
+    y+size*(R[1]*w+U[1]*h+F[1]*depth),
+    z+size*(R[2]*w+U[2]*h+F[2]*depth)
+  ];
+  const rim=lit(pal[2],1.04*k),hot=lit(pal[4],k),tip=lit(guard?'#f9e0a3':pal[3],k*.8);
+  const ink=shade(pal[0],.74*k);
+  const line=(path,width=.1)=>{
+    const pts=path.map(p=>at(...p));
+    if(detail)sb.ribbon(pts,width*1.10,ink,'groundStroke');
+    sb.ribbon(pts,width,[rim,...Array(path.length-2).fill(hot),tip],'trail');
+  };
+  for(const s of [-1,1]){
+    const width=.63+(guard?-.10:.28)*recoil;
+    switch(hero.weapon){
+      case 'sword': {
+        // Two upright quillons fold into a guard or cleave outwards.
+        const reach=width+.13,tilt=s*(guard?.28:.09+.64*recoil);
+        const h=guard?-.26+recoil*.24:.18-.43*recoil;
+        line([[s*reach-.22*tilt,h-.26],[s*reach,h],[s*reach+tilt,h+1.02]],.13);
+        sb.billboard(...at(s*reach+tilt*.48,h+.49),.42,'shard',rim,-Math.atan(tilt),2.63);
+        line([[s*reach-.21,h+.08*tilt],[s*reach+.21,h-.08*tilt]],.108);
+        sb.billboard(...at(s*reach,h),.31,'spark4',hot,tilt);
+        if(detail)sb.billboard(...at(s*(reach+.16)+tilt*.65,h+.58),.30,'shard',rim,-tilt,1.46);
+        break;
+      }
+      case 'greatsword': {
+        // Solid kiln plates split at the glowing seam and descend in order.
+        for(let i=0;i<(detail?3:2);i++){
+          const u=i*.265,h=.35-u+(guard?.22*recoil:-.56*clamp(recoil*1.6-u));
+          const center=at(s*(width+u),h);
+          const rot=-s*(.07+u*.85);
+          sb.billboard(...center,.78-u*.48,'shard',ink,rot,1.52);
+          sb.billboard(...center,.57-u*.48,'shard',i?rim:tip,rot,1.67);
+        }
+        line([[s*(width-.18),.32],[s*(width-.13),-.20],[s*(width+.27),-.49]],.113);
+        break;
+      }
+      case 'bow': {
+        const sweep=guard?-.29+.22*recoil:.10+.35*recoil;
+        const center=.83+.30*recoil;
+        const pos=at(s*center,.27+sweep*.4,-.07);
+        const span=.91*size,rise=size*sweep;
+        // The origin utility already opens two wide wings on release.
+        // Fold this smaller pair away as that effect takes over.
+        const fold=guard&&hero.utility?.kind==='bow'?1-clamp(recoil*2.2):1;
+        if(fold>0)sb.plane(...pos,
+          s*R[0]*span+U[0]*rise,s*R[1]*span+U[1]*rise,s*R[2]*span+U[2]*rise,
+          U[0]*size,U[1]*size,U[2]*size,'eagleWing',lit(pal[2],k*fold));
+        line([[s*(center-.57),.14],[s*(center-.29),.39],[s*center,.49+sweep*.44],
+          [s*(center+.29),.48+sweep*.84],[s*(center+.66),.42+sweep*1.27]],.085);
+        if(detail)for(let j=0;j<3;j++)
+          sb.billboard(...at(s*(center-.13+j*.24),.20+j*.12+sweep*.55),.20,'shard',tip,-s*(.27+j*.13),1.68);
+        break;
+      }
+      case 'scales': {
+        // Uneven pans settle level at judgment, then the chains rebound.
+        const tilt=reduced?0:(wind?.38*(1-open):-.12*Math.sin(recoil*Math.PI));
+        const h=.46+s*tilt,w=width+.20;
+        line([[0,.44,-.42],[s*w,h]],.117);
+        line([[s*w-.24,h-.60],[s*w,h],[s*w+.24,h-.60]],.061);
+        line([[s*w-.29,h-.59],[s*w,h-.74],[s*w+.29,h-.59]],.106);
+        sb.billboard(...at(s*w,h-.46),.48,'plumb',guard?rim:hot);
+        if(detail)sb.billboard(...at(s*w,h),.27,'spark4',tip);
+        break;
+      }
+      case 'wand': {
+        // Two olive branches grow from the same point. Buds open last.
+        const w=width+.16;
+        line([[s*.21,-.42],[s*w,-.22],[s*(w+.13),.21],[s*w,.70]],.10);
+        const count=detail?5:3;
+        for(let i=0;i<count;i++){
+          const u=i/(count-1),out=i%2?1:-1;
+          const rise=-.20+u*.71,spread=w+.13*Math.sin(u*Math.PI)+out*.124;
+          sb.billboard(...at(s*spread,rise),.31*clamp(open*2-u),'petal',out===1?tip:rim,-s*out*.85,1.21);
+        }
+        sb.billboard(...at(s*w,.71),.61,'wardBloom',guard?hot:tip,guard?.6:0);
+        if(detail)sb.billboard(...at(s*w,.71),.75,'glow',lit(pal[2],.37*k));
+        break;
+      }
+    }
+  }
+}
+
+// Read the committed attack, even if a second boss beat has already begun.
+// No extra circles on the floor. The persistent lane and range markers
+// still come exclusively from the simulation's actual collision shapes.
+function drawFoeBlow(sb,a,reduced,detail){
+  const boss=!!a.boss,age=clamp(1-(a.swingTime||0)/.26);
+  const dash=a.rushTime>0,wind=clamp(a.windup);
+  const release=dash||age<.79;
+  if(!release&&wind<.48)return;
+  const attack=release?a.releasedBeat??a.pattern:a.cast?.beat?.kind??a.pattern;
+  if(!attack||attack==='refuge'||attack==='summon'||attack==='guard'||attack==='ripple')return;
+  const body=a.profile?.visual||a.role;
+  const low=body==='shade'||body==='wisp';
+  const scale=(a.modelScale||1)*(boss?1.25:1);
+  const yaw=attack==='turningBlade'?a.angle||0:(release?a.releasedAim:null)??a.aim??a.angle??0;
+  const X=Math.sin(yaw),Z=Math.cos(yaw);
+  const at=(side,h,d)=>[a.x+(side*Z+X*d)*scale,(a.y||0)+h*scale,a.z+(d*Z-side*X)*scale];
+  const arc=attack==='swing'||attack==='turningBlade';
+  const k=dash?.83:release?(1-age/.79)**1.7:clamp((wind-.48)/.52)**1.45;
+  const core=lit('#ffdfae',k),rim=lit('#ff654c',.92*k),thin=lit('#c92440',.42*k);
+  const h=low?.56:1.12;
+  const side=((release?a.releasedCombo:null)??a.combo)===2?-1:1;
+  const anchor=at(arc?side*(release?.47:-.53):0,h+(arc&&!release?.32:0),arc?.35:.66);
+  if(reduced||!detail){
+    sb.billboard(...anchor,.58*scale,'spark4',rim);
+    return;
+  }
+  if(dash){
+    for(const s of [-1,1]){
+      const pts=[at(s*.68,h*.45,-1.43),at(s*.56,h*.76,-.35),at(s*.32,h*.72,.45)];
+      sb.ribbon(pts,[.018,.13,.047],[thin,rim,core],'trail');
+    }
+  }else if(arc){
+    // Travel through centre at the contact beat. The weapon's outer
+    // contour is drawn by slashBand, this short stroke stays near the hand.
+    const press=release?1:clamp(1-(a.windLeft??(1-wind)) / (boss?.17:.12));
+    const head=release?.5+.50*(1-(1-clamp(age*.26/.084))**2):.50*press;
+    const start=Math.max(0,head-.31);
+    const path=[];
+    for(let i=0;i<=4;i++){
+      const theta=(start+(head-start)*i*.25-.5)*2.21;
+      path.push(at(side*Math.sin(theta)*.88,h-.25*theta,.86*Math.cos(theta)));
+    }
+    sb.ribbon(path,[.012,.052,.11,.13,.045],[thin,rim,rim,core,core],'trail');
+    sb.billboard(...path[4],.46*scale,'spark4',core);
+  }else if(attack==='rain'||attack==='shatter'||attack==='circle'){
+    const size=(release?.86+.69*age:.44+.37*wind)*scale;
+    sb.billboard(...at(0,h+.53,.08),size,'hex',rim);
+    sb.billboard(...at(0,h+.53,.08),size*.82,'spark6',core);
+  }else{
+    // Aim glints collect behind the muzzle and follow the actual bolt.
+    const u=release?clamp(age*2.4):0;
+    const mid=at(0,h,.57+u*.61);
+    sb.axial(...mid,X,0,Z,(.26+u*.33)*scale,.12*scale,'lens',core,rim);
+    sb.billboard(...mid,.58*scale,'spark4',rim);
+  }
+}
+
+function drawFoes(sb, actors, t, inView, reduced) {
+  let detailed=budget>=.75?6:2;
   for (const a of actors || []) {
     if (a.ally || a.role === 'hero' || !(a.hp > 0)) continue;
     const size = (a.modelScale || 1)*(a.boss ? 1.5 : 1), wind = clamp(a.windup);
     if(inView&&!inView(a.x,a.z,Math.max(1.1,size*1.6),size))continue;
-    if (a.role === 'wisp') sb.billboard(a.x, .5, a.z, 1.1, 'glow', lit('#8f9fe8', .3 + .1*Math.sin(t*6 + (a.id || 0))));
+    if (a.role === 'wisp') sb.billboard(a.x, .5, a.z, 1.1, 'glow', lit('#8f9fe8', reduced?.3:.3 + .1*Math.sin(t*6 + (a.id || 0))));
+    if(wind>.48||a.rushTime>0||a.swingTime>0)
+      drawFoeBlow(sb,a,reduced,a.boss||detailed-- > 0);
     if (wind <= .02) continue;
-    const y = (a.role === 'wisp' ? .55 : 1.05)*size, beat = .7 + .3*Math.sin(t*30);
+    const y = (a.role === 'wisp' ? .55 : 1.05)*size, beat = reduced?.8:.79+.16*Math.sin(t*13);
     sb.billboard(a.x, y, a.z, (.6 + .9*wind)*size, 'glow', lit('#c8243a', (.1 + .3*wind)*beat));
     // The last instant before the strike flashes like a drawn blade.
-    if (wind > .82) sb.billboard(a.x, y + .25*size, a.z, (1 + .7*(wind - .82)/.18)*size, 'spark4', lit(DREAD[3], .6*(wind - .82)/.18), t*2);
+    if (!reduced&&wind > .82) sb.billboard(a.x, y + .25*size, a.z, (1 + .7*(wind - .82)/.18)*size, 'spark4', lit(DREAD[3], .6*(wind - .82)/.18), t*2);
   }
 }
 export function stepFx(fx, time, hero, actors = [], quality = 1) {
@@ -693,7 +857,7 @@ export function stepFx(fx, time, hero, actors = [], quality = 1) {
       if (Math.random() < dt*12*budget) motes(a.x, .7, a.z, 1, {color:CYAN[4], to:CYAN[2], radius:[0, .3], rise:[.4, 1.2], size:[.12, .2], life:[.4, .7]});
       continue;
     }
-    foeFx(a, dt);
+    if(!quiet)foeFx(a, dt);
   }
   flash[3] *= Math.exp(-dt*9);
   stepParticles(dt);
@@ -702,6 +866,7 @@ export function stepFx(fx, time, hero, actors = [], quality = 1) {
 // Drawing ---------------------------------------------------------------------
 function slashPoint(f, q, u, radius, dy = 0) {
   const origin = (f.angle || 0) - q.direction*q.sweep*.5;
+  if(!q.hero)return enemySlashPoint(f,q,u,radius,dy);
   const spin = (f.sweep || 0) >= 6;
   const strong = q.hero && (f.skill || q.charge || f.dash);
   const rise = spin ? .62 + .32*Math.sin(u*Math.PI*2 + .6) + .1*u :
@@ -907,13 +1072,13 @@ function slashBand(sb, f) {
   if (q.head <= q.tail) return;
   const spin = (f.sweep || 0) >= 6, enemy = !q.hero;
   const strong=Boolean(f.skill||q.charge||f.dash),light=lightBladeSwing(f);
-  const tail=spin?Math.max(0,q.head-.55):light?Math.max(q.tail,q.head-.43):q.tail;
+  const tail=spin?Math.max(q.tail,q.head-.55):light?Math.max(q.tail,q.head-.43):q.tail;
   const section=q.head-tail;
   if (section <= .002) return;
   const steps = light ? 14 : spin ? 30 : 20;
   const fade = Math.pow(1 - q.p, light ? 1.35 : enemy ? 1 : .7)*(enemy ? .8 : 1);
   const power = (light ? .56 : spin ? .95 : .8) + q.charge*.12 + (f.dash ? .15 : 0);
-  const reach = q.reach*(f.blade ? 1 : 1.02);
+  const reach = q.reach*(f.blade||enemy ? 1 : 1.02);
   const wide = Math.min(reach*.45, (.4 + q.weight*.55 + q.charge*.2)*(light ? .62 : spin ? 1.25 : 1));
   const outer = [], inner = [], edge = [], edgeIn = [], glow = [], hot = [], dim = [];
   for (let i = 0; i <= steps; i++) {
@@ -948,7 +1113,7 @@ function slashBand(sb, f) {
       sb.billboard(...at,.093+power*.058,'spark4',lit(pal[4],fade*lag),u*3);
     }
   }
-  if (spin) {
+  if (spin&&!enemy&&!quiet) {
     // A faint outer wake and a floor arc complete the turn.
     const wake = [], wakeIn = [], cols = [];
     for (let i = 0; i <= 24; i++) {
@@ -1471,6 +1636,7 @@ function drawHero(sb, hero, t, actors) {
   if(hero.hp>0&&actors?.some(a=>a!==hero&&!a.ally&&!a.peaceful&&a.hp>0))
     sb.decal(hero.x,.192,hero.z,hero.mounted?1.9:1.45,'halo',lit('#e9f6ff',.34),0);
   if(hero.hp>0){
+    drawCalling(sb,hero);
     if(c>.025)drawChargeGlyph(sb,hero,c);
     drawWindup(sb,hero,c);
   }
@@ -1484,20 +1650,42 @@ function drawHero(sb, hero, t, actors) {
   if (hero.potionWardUntil > last) sb.decal(hero.x, .179, hero.z, 1.92, 'halo', lit('#a7c2ff', .46), -t*1.1);
 }
 
+function impactPriority(f){
+  return (f.periodicHit?0:1)+(f.critical?.66:0)+(f.finisher?.66:0)+
+    clamp(f.weight)*.34+clamp(f.charge/3)*.55-clamp(f.progress)*2.75;
+}
+
 export function drawFxSprites(sb, fx, t = 0, hero, actors, inView) {
-  drawFoes(sb, actors, t, inView);
+  const reduced=!!hero?.reducedMotion;
+  drawFoes(sb, actors, t, inView,reduced);
+  // Several attacks can touch the same model on the same simulation beat.
+  // Keep only its strongest fresh contact, so a burn cannot bury a finisher.
+  const events=Array.isArray(fx)?fx:[];
+  let contacts;
+  for(const f of events){
+    if(f.type!=='impact'||!Number.isFinite(f.x)||!Number.isFinite(f.z))continue;
+    if(f.heroHit){
+      if(!inView||inView(f.x,f.z,1.65,f.height))drawHeroImpact(sb,f,reduced,budget>=.75);
+    }else if(f.targetId!=null&&f.impactStyle&&f.progress<.79){
+      contacts??=new Map();
+      const prior=contacts.get(f.targetId);
+      if(!prior||impactPriority(prior)<impactPriority(f))contacts.set(f.targetId,f);
+    }
+  }
   let contactCount=0;
-  for (const f of Array.isArray(fx) ? fx : []) {
+  for (const f of events) {
     if (f.shot || !Number.isFinite(f.x) || !Number.isFinite(f.z)) continue;
     if (f.kit) {
       if(f.secret==='fourth-bell'&&f.kit==='thrust')continue;
       drawSkillFx(sb, f, t);
       continue;
     }
+    if(f.type==='impact'&&f.heroHit)continue;
     if(f.type==='impact'&&f.impactStyle){
+      if(f.targetId!=null&&contacts?.get(f.targetId)!==f)continue;
       if(f.progress>=.79||inView&&!inView(f.x,f.z,1.65,f.height))continue;
-      const detail=contactCount<(budget>=.75?5:3);
-      if(contactCount<20||f.critical||f.impactStyle==='counter')
+      const detail=f.targetBoss||contactCount<(budget>=.75?4:2);
+      if(contactCount<20||f.targetBoss||f.critical||f.impactStyle==='counter')
         drawMonsterImpact(sb,f,detail,detail?1:.65,hero?.reducedMotion);
       contactCount++;
       continue;

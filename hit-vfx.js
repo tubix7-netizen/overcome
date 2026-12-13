@@ -25,6 +25,73 @@ function light(hex,strength){
   return packColor(r*strength,g*strength,b*strength);
 }
 
+// A bright contour reads against both pale masonry and dark costumes. Use
+// the impact normal in view space, so the incoming side stays correct as
+// the camera orbits. Keep these strokes off the path of ground warnings.
+function impactPlane(sb,hit,side=1) {
+  const f=sb.forward,r=sb.right,u=sb.up;
+  const angle=hit.angle||0,dx=Math.sin(angle),dz=Math.cos(angle);
+  const ax=dx*r[0]+dz*r[2],ay=dx*u[0]+dz*u[2];
+  const len=Math.hypot(ax,ay);
+  const c=len>.01?side*ax/len:0,s=len>.01?side*ay/len:side;
+  const h=hit.height??.95,lift=hit.targetBoss?.72:h>1.4?.57:.45;
+  const x=hit.x+f[0]*lift,y=h+f[1]*lift,z=hit.z+f[2]*lift;
+  const at=(along,across)=>{
+    const right=along*c-across*s,up=along*s+across*c;
+    return [x+right*r[0]+up*u[0],y+right*r[1]+up*u[1],z+right*r[2]+up*u[2]];
+  };
+  return {at,angle:Math.atan2(s,c)};
+}
+
+// The two broken brackets mark where a blow came from. They recoil toward
+// the hero, then break outwards. An arrow strikes a narrower point.
+export function drawHeroImpact(sb,hit,reduced=false,detail=true){
+  const age=clamp(hit.progress/.94);
+  if(age>=1)return;
+  const {at,angle}=impactPlane(sb,hit,-1);
+  const power=.68+.32*clamp(hit.weight??.5);
+  const kick=reduced?0:1-(1-age)**3;
+  const fade=(1-age)**1.6*power*(reduced?.62:1);
+  const ink=packColor(.12*fade,.026*fade,.038*fade,.93*fade);
+  const rim=light('#ff483e',1.2*fade),hot=light('#ffe2b5',1.25*fade);
+  const thin=hit.projectile;
+  const radius=thin?.55:.72;
+  for(const side of [-1,1]){
+    const h=side*radius;
+    const line=[at(.39-.20*kick,h*(.10+.35*kick)),at(.36-.03*kick,h*(.52+.34*kick)),at(.21+.23*kick,h*(.89+.33*kick))];
+    sb.ribbon(line,[.19,.18,.025],ink,'groundStroke');
+    sb.ribbon(line,[.115,.108,.02],[hot,rim,rim],'trail');
+    if(!reduced&&detail)sb.billboard(...at(.42+.45*kick,h*(.44+.50*kick)),.28*fade,'shard',rim,angle-side*.86,1.48);
+  }
+  sb.billboard(...at(.42-.27*kick,0),(.9-.48*kick)*power,thin?'spark4':'spark6',hot,angle);
+  if(!reduced)sb.billboard(...at(.31,0),1.24*power,'glow',light('#fe492e',.44*fade));
+}
+
+// The bright impact is immediate. The secondary fragments continue to
+// travel after it, with short glints on committed boss attacks.
+function drawBreak(sb,hit,age,tint,strength){
+  const {at,angle}=impactPlane(sb,hit);
+  const held=hit.guarded,large=hit.targetBoss||hit.weapon==='greatsword';
+  const s=(large?1.22:1)*(.85+.24*clamp(hit.weight));
+  const rise=1-(1-age)**3,fade=clamp(age*14)*(1-age)**1.36*strength;
+  const edge=light(tint[0],fade),metal=light(held?'#ffe0a6':tint[1],.96*fade);
+  const sideCount=held?3:2;
+  for(const sign of [-1,1]){
+    const dir=sign*s;
+    for(let i=0;i<sideCount;i++){
+      const spread=.29+.21*i;
+      const x=s*(held?-.33-.24*rise:.15+.8*rise)*(1-.28*i);
+      const y=dir*(.12+rise*spread);
+      const a=angle-sign*((held?1.04:.83)-.30*i+rise*.47);
+      sb.billboard(...at(x,y),(.28-.055*i)*s*(1-age*.65),'shard',i?metal:edge,a,1.27);
+    }
+    const off=dir*(.32+.44*rise);
+    const line=held?[at(-.24,0),at(-.34,off*.53),at(-.14,off)]
+      :[at(-.04,off*.25),at(s*.36*rise,off*.81),at(s*.65*rise,off*.95)];
+    sb.ribbon(line,[.025,.088,.014],[metal,edge,metal],'trail');
+  }
+}
+
 // Project the actual blow into the camera plane. The cut is transverse to
 // the swing, an arrow stays on its trajectory, and heavy sparks fan forward.
 function drawHitSpark(sb,hit,age,tint,detail,contrast,reduced){
@@ -34,7 +101,7 @@ function drawHitSpark(sb,hit,age,tint,detail,contrast,reduced){
   const a=hit.angle||0,dx=Math.sin(a),dz=Math.cos(a);
   // Renderer.forward points toward the camera. Lift the spark just off the
   // foe's front surface so a broad torso cannot hide the first impact frame.
-  const offset=(hit.height??1)>1.2?.56:.40;
+  const offset=hit.targetBoss?.77:(hit.height??1)>1.2?.56:.40;
   const cx=hit.x+dx*.08+F[0]*offset,cy=(hit.height??1)+F[1]*offset,cz=hit.z+dz*.08+F[2]*offset;
   const heading=Math.atan2(dx*Up[0]+dz*Up[2],dx*Rt[0]+dz*Rt[2]);
   const dir=k=>[Rt[0]*Math.cos(k)+Up[0]*Math.sin(k),Rt[1]*Math.cos(k)+Up[1]*Math.sin(k),Rt[2]*Math.cos(k)+Up[2]*Math.sin(k)];
@@ -65,8 +132,13 @@ export function drawMonsterImpact(sb,hit,detail,contrast=1,reduced=false){
   const age=clamp(hit.progress/.79);
   if(age>=1)return;
   const {x,z,angle=0,height=.94,impactStyle:style}=hit;
-  const tint=(style==='slash'&&tints[hit.impactElement])||tints[style]||tints.force;
-  if(!hit.periodicHit)drawHitSpark(sb,hit,age,hit.look&&(lookTints[hit.look]||lookTints[hit.look.split('+')[0]])||tint,detail,contrast,reduced);
+  const look=hit.look&&(lookTints[hit.look]||lookTints[hit.look.split('+')[0]]);
+  const tint=look||(style==='slash'&&tints[hit.impactElement])||tints[style]||tints.force;
+  if(!hit.periodicHit){
+    drawHitSpark(sb,hit,age,tint,detail,contrast,reduced);
+    if(detail&&!reduced&&(hit.critical||hit.finisher||hit.charge>=2||hit.guarded||hit.targetBoss&&hit.weight>.68))
+      drawBreak(sb,hit,age,tint,contrast);
+  }
   detail=detail&&!reduced;
   if(reduced&&hit.periodicHit)return;
   const charge=clamp(hit.charge/3);
@@ -78,7 +150,7 @@ export function drawMonsterImpact(sb,hit,detail,contrast=1,reduced=false){
   const after=light(tint[1],strength*.29);
   const forwardX=Math.sin(angle),forwardZ=Math.cos(angle);
   const camera=sb.forward||[0,0,0];
-  const offset=height>1.2?.44:.35;
+  const offset=hit.targetBoss?.74:height>1.2?.44:.35;
   // Coordinates are relative to the contact, with a horizontal axis beside
   // the strike and a second axis along the strike. No motif is a floor decal.
   const at=(across,up,along)=>[
@@ -161,7 +233,7 @@ export function drawMonsterImpact(sb,hit,detail,contrast=1,reduced=false){
 
 // Status that stays on a foe: burning flames, chill frost, a frozen ice
 // shell and crackling lightning. Drawn every frame as light.
-export function drawEnemyStatus(sb,actors,time,clock,inView){
+export function drawEnemyStatus(sb,actors,time,clock,inView,reduced=false){
   for(const e of actors){
     if(e.ally||e.role==='hero'||!(e.hp>0)||inView&&!inView(e.x,e.z,2))continue;
     const s=(e.modelScale||1)*(e.boss?1.3:1),low=e.role==='shade'||e.role==='wisp',h=(low?.7:1.1)*s;
@@ -169,6 +241,13 @@ export function drawEnemyStatus(sb,actors,time,clock,inView){
     const frozen=e.frozenUntil>time?Math.min(1,(e.frozenUntil-time)*2.5):0;
     const chilled=!frozen&&e.chill>0;
     const shocked=e.shockedUntil>time?(e.shockedUntil-time)/.7:0;
+    if(reduced){
+      // Keep the status legible without a flickering shell or strobe.
+      if(burning)sb.billboard(e.x,h*.72,e.z,.74*s,'flame',light('#ffae60',.82));
+      if(chilled||frozen)sb.billboard(e.x,h*.9,e.z,(frozen?.94:.61)*s,'snow',light('#ceefff',.78));
+      if(shocked>0)sb.billboard(e.x,h*1.1,e.z,.58*s,'spark4',light('#dec2ff',.83));
+      continue;
+    }
     if(burning){
       for(let i=0;i<3;i++){
         const k=clock*7+i*2.1+e.id,lift=((clock*1.6+i/3)%1);

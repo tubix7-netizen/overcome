@@ -6,6 +6,7 @@ import {churchDesigns,buildChurch,animateChurch} from './church-environment.js';
 import {churchCourt,paveCourt,encloseCourt,solidSegment} from './church-geometry.js';
 import {antipasPalette,carveWitnessTablet,buildWitnessRefuge} from './antipas-geometry.js';
 import {buildVillagePrep} from './village-prep.js';
+import {buildNeighborhoods,animateNeighborhoods,villageMarkets} from './village-life.js';
 import {buildEntryCourt} from './entry-courts.js';
 import {bossCourtDesigns,buildBossCourt,paveBossCourt} from './boss-courts.js';
 import {placeSpecialInterior} from './special-room-layout.js';
@@ -265,18 +266,18 @@ function dwelling(g,x,z,w,d,h,p,shade) {
       g.push();g.translate(x,h+1.05-portion*roofRise,z+side*portion*roofRun);
       g.rotateX(side*slope);g.scale(w*1.12,1,courseLength*1.09);
       g.mesh(roofCourse.positions,roofCourse.normals,roofCourse.indices,
-        side===1?(row%2?'#995c47':'#ab6851'):p.roof,'stone');
+        side===1?(p.frontRoof?.[row%2]??(row%2?'#995c47':'#ab6851')):p.roof,'stone');
       g.pop();
     }
     const end=x+side*w*.55;
     g.tri([end,h+.25,z-roofRun,end,h+.25,z+roofRun,end,h+1.05,z],p.tile);
   }
-  g.beam(x-w*.56,h+1.067,z,x+w*.56,h+1.067,z,.057,'#955a4d');
+  g.beam(x-w*.56,h+1.067,z,x+w*.56,h+1.067,z,.057,p.ridge||'#955a4d');
   for(const side of [-1,1]){
     for(let tile=-4;tile<=4;tile++){
       const u=x+w*.123*tile;
       g.beam(u,h+1.085,z,u,h+.295,z+side*roofRun,.018+w*.004,
-        side>0?(tile%2?'#b77b62':'#a46552'):p.roof);
+        side>0?(p.ridge??(tile%2?'#b77b62':'#a46552')):p.roof);
     }
   }
 
@@ -376,7 +377,7 @@ function villageFountain(g,p,disk){
   g.taper(0,.698,z,.39,.39,.045,'#789c91',10);
   for(const a of [0,PI*.5,PI,PI*1.5]){
     const x=Math.sin(a),depth=Math.cos(a);
-    g.beam(x*.35,.675,z+depth*.35,x*.64,.338,z+depth*.64,.029,'#91b5ac');
+    g.beam(x*.31,.69,z+depth*.31,x*.404,.69,z+depth*.404,.055,'#ba9252');
   }
   disk(0,z,1.10);
 }
@@ -484,7 +485,7 @@ function villageForge(g,p,rect,disk){
   }
 }
 
-function villageMarketStall(g,x,z,paint,trim,p,rect,disk){
+function villageMarketStall(g,x,z,paint,trim,p,rect,disk,produce){
   const width=2.50,depth=1.18;
   hardShadow(g,x,z+.13,2.78,2.15,2.62,p);
   g.box(x,.25,z,width,.50,depth,'#6f6757');
@@ -516,6 +517,10 @@ function villageMarketStall(g,x,z,paint,trim,p,rect,disk){
     const l=[left[0],left[1]-.105,left[2]+.02],r=[right[0],right[1]-.125,right[2]-.009],m=[mid[0],mid[1]-.194,mid[2]+.028];
     g.tri([left,right,m],color);g.tri([left,m,l],color);g.tri([right,r,m],color);
     g.beam(...l,...m,.010,trim);g.beam(...m,...r,.010,trim);
+  }
+  if(produce){
+    produce(g,x,z);
+    return;
   }
   for(const [mesh,dx,dz,size,color] of [
     [waterAmphora,-.82,-.01,.53,'#90785d'],[saltUrn,-.36,.14,.42,'#b7774a'],[dyersVat,.20,.20,.43,'#6c837b'],[clayJar,.76,-.175,.62,'#b7865b']
@@ -1183,24 +1188,24 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     g.taper(0,6.39,0,1.04,.10,.45,'#a16f55',4);
     g.pop();
     g.taper(bx,6.83,bz,.10,.01,.40,p.metal,6);
-    folk.push({role:'villager',appearance:'reader',x:1.43,z:-6.81,angle:.36,modelScale:.95});
+    folk.push({role:'villager',appearance:'reader',x:1.57,z:-6.75,angle:.36,modelScale:.95});
 
     for(const [x,z] of [[-6.5,2.0],[-6.9,2.6],[1.08,-8.12]]){
       g.taper(x,.23,z,.19,.24,.44,'#9d6949',7);
       g.taper(x,.50,z,.23,.13,.13,'#af7959',7);
       g.taper(x,.58,z,.13,.16,.08,'#a87354',7);
     }
-    for(const [x,z,w,d,h] of [[-12,-9.5,4.7,3.2,2.8],[12,-9.9,4.3,3.4,2.5],[-13,.7,4.1,3.0,2.3],[-10,6.7,4.7,3.6,2.35],[12.7,3.8,4.8,3.7,2.4],[6.8,9.5,3.3,2.5,1.8]]) {
+    for(const [x,z,w,d,h] of [[-12,-9.5,4.7,3.2,2.8],[12,-9.9,4.3,3.4,2.5],[-13,.7,4.1,3.0,2.3],[-10,6.7,4.7,3.6,2.35],[12.7,3.8,4.8,3.7,2.4]]) {
       dwelling(g,x,z,w,d,h,p);rect(x,z,w,d);
     }
-    for(const [x,z,shade] of [[-10,8.78,'#aa7e59'],[6.8,11.05,'#888b67'],[12.7,5.96,'#66807a'],[12,-7.94,'#a48662']])
+    for(const [x,z,shade] of [[-10,8.78,'#aa7e59'],[12.7,5.96,'#66807a'],[12,-7.94,'#a48662']])
       villageDoorstep(g,x,z,shade,rect);
     for(const [x,z,y,cloth] of [[-10,8.64,2.19,'#809b87'],[12,-7.86,2.53,'#aa644e'],[12.7,5.77,2.57,'#577c79']]){
       g.beam(x-1.38,y,z,x+1.38,y-.135,z+.048,.023,villageTimber);
       villageHangingCloth(g,x+.59,y-.097,z+.02,1.16,.74,cloth,'#d3b683');
       villageHangingCloth(g,x-.65,y-.024,z-.01,.77,.54,'#ccbb9b','#9e7a61');
     }
-    for(const [x,z] of [[-14,9.4],[-7,-9.5],[7,-10.5],[15,-6.6],[14,9.0],[-15,-6.0],[-6.45,9]]){
+    for(const [x,z] of [[-13.12,9.4],[-7,-9.5],[8.54,-10.5],[15,-6.6],[14,9.0],[-15,-6.0],[-6.45,9]]){
       cypress(g,x,z,3.4+random()*1.2,p);disk(x,z,.32);
     }
     // The long outer streets fold into a west square and the bridge landings.
@@ -1209,7 +1214,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     for(const [x,z,w,d,h] of [[-21.4,-7.8,3.1,2.6,2.4],[-21.2,7.4,3.8,2.8,2.25],[21.1,-10.5,3.1,2.6,2.55],[21.03,2.2,3.8,2.75,2.35]]){
       dwelling(g,x,z,w,d,h,p);rect(x,z,w,d);
     }
-    for(const [x,z] of [[-20.7,-12],[-20.1,-.1],[-18.9,13.5],[21.5,-6.8],[20.65,7.4],[12.8,15.95]]){
+    for(const [x,z] of [[-20.7,-12],[-20.1,-.1],[-20.94,12.97],[21.5,-6.8],[20.65,7.4],[12.8,15.95]]){
       lowTree(g,x,z,3.3,p);disk(x,z,.38);
     }
     villageSkiff(g,middle,-8.75);
@@ -1253,13 +1258,17 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     resident('villager',tx-.90,tz+1.24,-.65,'수련지기 하나냐','training','trainer');
     lowTree(g,-4.15,-.4,3.3,p);disk(-4.15,-.4,.44);
     for(const x of [-3.0,3.0])lamp(x,4.9);
-    for(const [x,z,paint,trim] of [[-18.3,.75,'#a3644d','#d9bc89'],[-16.9,4.8,'#527b73','#d9bd89'],[-21.2,2.0,'#765a70','#cfad82']])
-      villageMarketStall(g,x,z,paint,trim,p,rect,disk);
+    // Each stall has its own neighbourhood, stock and conversation.
+    for(const {x,z,paint,trim,produce,keeper,label,message,service} of villageMarkets){
+      villageMarketStall(g,x,z,paint,trim,p,rect,disk,produce);
+      const [px,pz,angle,appearance]=keeper;
+      folk.push({role:'villager',appearance,stall:service,x:px,z:pz,angle});
+      objects.push({x:x+.30,z:z+1.48,type:'lore',label,message,service,signHeight:1.26});
+    }
     lamp(-17.5,-2.12);lamp(-18.1,9.7);
-    folk.push({role:'villager',appearance:'merchant',x:-19.0,z:3.5,angle:1.3},
-      {role:'villager',appearance:'traveller',x:-7.8,z:-13.2,angle:.74},
+    folk.push({role:'villager',appearance:'traveller',x:-7.8,z:-13.2,angle:.74},
       {role:'villager',appearance:'watchman',x:19.45,z:4.75,angle:-1});
-    objects.push({x:-18.0,z:2.23,type:'lore',label:'향료 시장',message:'길 위의 상인들이 저녁 등불 아래에 향료와 기름을 펼쳐 놓았습니다.'});
+    buildNeighborhoods(g,p,{objects,folk,rect,disk,lightSpots,dwelling});
     // Water cistern and vine trellises mark the eastern and northern districts.
     const wellX=12.1, wellZ=8.2;
     rect(wellX,wellZ,3.6,2.65);
@@ -1275,10 +1284,10 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     for(const [x,z] of [[-13.25,-14.25],[10.6,-13.1],[10.6,-16.42],[20.1,-14.6]]){
       lowTree(g,x,z,3.2+random(),p);disk(x,z,.43);
     }
-    for(const [x,z,w,d,h] of [[-18,-13.4,4.3,2.8,2.4],[20.4,-13.3,3.4,2.05,2.5],[-15,14.6,4.9,2.9,2.2],[9.8,15.5,4.6,3.1,2.1]]){
+    for(const [x,z,w,d,h] of [[-18,-13.4,4.3,2.8,2.4],[20.4,-13.3,3.4,2.05,2.5],[-18.2,15.95,4.9,2.9,2.2],[9.8,15.5,4.6,3.1,2.1]]){
       dwelling(g,x,z,w,d,h,p);rect(x,z,w,d);
     }
-    for(const [x,z] of [[-7.3,-14.45],[7.3,-14.65],[-8.2,13.6],[2.3,11.15]])lamp(x,z);
+    for(const [x,z] of [[-7.3,-14.45],[7.95,-14.65],[-8.2,13.6],[2.3,11.15]])lamp(x,z);
   } else {
     if(court){
       if(witness)buildWitnessRefuge(g,court,{disk,rect,canWalk});
@@ -1778,7 +1787,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     if(field[start]===-1)return [];
     // The actor can enter from either side of a jamb. Follow the first grid
     // centre before a long straight run so the approach cannot clip a corner.
-    const path=court?[pos(start)]:[];let cell=start,prevStep=0;
+    const path=court||village?[pos(start)]:[];let cell=start,prevStep=0;
     while(cell!==goal){
       const next=field[cell],dir=next-cell;
       if(prevStep&&prevStep!==dir)path.push(pos(cell));
@@ -2003,14 +2012,15 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     }
     if(village){
       brushInWind(renderer,t,reducedMotion);
-      const lift=.16+.15*Math.sin(t*2.7);
+      animateNeighborhoods(renderer,t,reducedMotion);
+      const lift=.16+(reducedMotion?0:.15*Math.sin(t*2.7));
       renderer.beam(-7.07,.91,2.19,-7.01,1.09+lift,2.34,.070,'#ad7752');
       renderer.beam(-7.01,1.09+lift,2.34,-6.91,1.24+lift,2.39,.045,'#73583e');
       renderer.box(-6.91,1.25+lift,2.39,.25,.12,.15,'#515758');
       // Linen suspended between upper windows in the southern residential alley.
       renderer.beam(-12.6,2.18,2.2,-10.9,2.34,5.1,.028,'#75684e');
       for(const [x,z,col] of [[-12.25,2.85,'#d9c6aa'],[-11.65,3.79,'#9ca99d']]){
-        const sway=.11*Math.sin(t*1.4+z);
+        const sway=reducedMotion?0:.11*Math.sin(t*1.4+z);
         renderer.tri([x,2.20,z,x+.36,2.23,z+.61,x+.36+sway,1.65,z+.61],col);
         renderer.tri([x,2.20,z,x+.36+sway,1.65,z+.61,x+sway,1.62,z],col);
       }

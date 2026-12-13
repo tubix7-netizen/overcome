@@ -39,11 +39,23 @@ export function strokeShape(f) {
   const p = clamp(f.progress), hero = f.side === 'hero', weight = clamp(f.weight ?? .54);
   const charge = sat(f.charge ?? 0, 0, 3), reach = sat(f.radius || .5, .5, 7);
   const sweep = f.sweep ?? ((hero ? 1.04 : 0) + (f.combo === 3 ? 2.82 : 2.51) + charge*.22 + (f.dash ? .44 : 0));
-  const direction = f.direction === -1 || f.direction === undefined && f.combo === 2 ? -1 : 1;
-  const head = bladeFront(p), tail = clamp((p-.32)*1.34);
+  const direction = f.direction === -1 || (f.direction === undefined || !hero) && f.combo === 2 ? -1 : 1;
+  // Enemy damage resolves at release, in the middle of the visible sweep.
+  // Complete the trailing half in the same 84 ms as the arm, then dissipate.
+  const elapsed=p*(f.duration||.35);
+  const head=hero?bladeFront(p):1-.5*(1-clamp(elapsed/.084))**2;
+  const tail=hero?clamp((p-.32)*1.34):Math.max(head-.56,1-(1-clamp(elapsed/.26))**2);
   const mounted = f.mounted ? 1.04 : 0;
   const height = mounted + (f.combo === 3 || charge ? .54 : .74);
   return {p, hero, weight, charge, reach, sweep, direction, head, tail, height};
+}
+// The solid paint, rim light and sparks follow the same edge. Each combo
+// alternates between a descending sweep and a rising return.
+export function enemySlashPoint(f,q,u,radius,dy=0){
+  const angle=(f.angle||0)+q.direction*q.sweep*(u-.5);
+  const spin=q.sweep>=6,back=q.direction<0;
+  const lift=spin?.72+.18*Math.sin(u*TAU):.98+(back?1:-1)*(u-.5)*(f.combo===3?1.19:.77)+.12*Math.sin(u*Math.PI);
+  return point(f.x,Math.max(.16,lift+dy),f.z,radius,angle);
 }
 export function strikePhase(f, fallback) {
   const frame = clamp(f.progress);

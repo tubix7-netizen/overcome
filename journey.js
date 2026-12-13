@@ -10,6 +10,7 @@ import {drawRelic,relics,claimScriptureChapter,preferredScriptures,scriptureBonu
 import {awardScriptureMilestones} from './scripture-milestones.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {recordHuntClear,sanitizeHunt} from './hunt.js';
+import {pathToService} from './service-route.js';
 import {antipasComplete} from './antipas-record.js';
 import {antipasEvacuationGoal} from './pergamum-trial.js';
 import { awardAmbush, chooseEncounter, committedEncounterChoice, encounterBattle, encounterDetails, encounterIds, encounterOptions, ordealEncounterId } from './encounters.js';
@@ -495,6 +496,8 @@ export function visitRoom(state, id) {
   const next = availableRooms(state).find(room => room.id === id);
   if (!next) return false;
   run.map.current = id;
+  next.visited = true;
+  if(run.map.routeService===next.kind)delete run.map.routeService;
   retireAntipas(state);
   if (!next.cleared && combatKinds.has(next.kind)) {
     // Keep the same enemy keys if an older save had already started the first fight.
@@ -825,6 +828,7 @@ export function normalizeState(raw) {
     run.map={...run.map,checkpoint:run.map.checkpoint??0,rooms:run.map.rooms.map(q=>{
       const at=q.id===antipasId?antipasPosition(run.map.antipas):{x:q.id%4,y:Math.floor(q.id/4)};
       const room={...q,...at};
+      if(q.visited!==true)delete room.visited;
       if (!Number.isSafeInteger(room.layoutSeed) || room.layoutSeed<0 || room.layoutSeed>0xffffffff) delete room.layoutSeed;
       sanitizeFieldLoot(room);
       if (room.kind==='event'||room.kind==='ordeal') {
@@ -846,6 +850,8 @@ export function normalizeState(raw) {
     if (!run.map.rooms.some(q=>q.id===run.map.sealRoomId&&q.kind==='elite')) delete run.map.sealRoomId;
     if (run.phase==='combat') {run.map.current=run.map.checkpoint;run.phase='map';}
     retireAntipas(state);
+    // Previous versions could pin an unvisited or now exhausted facility.
+    if(!pathToService(run.map,run.map.routeService))delete run.map.routeService;
     if (run.phase==='reward' && !run.map.rooms.some(q=>q.id===run.map.current&&q.kind==='boss'&&q.cleared)) return null;
     run.visitingVillage=old.phase==='map'&&old.visitingVillage===true&&run.map.current===run.map.checkpoint&&currentRoom(run)?.cleared===true;
     // Old saves have no entry inventory. Protect what was already saved on migration.

@@ -365,7 +365,7 @@ function vibrate(kind,strength){
   try{if(navigator.vibrate(pulse)!==false){lastVibration=now;lastVibrationStrength=strength;lastVibrationKind=kind}}catch{}
 }
 
-export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan=0,weapon,attack}={}){
+export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan=0,weapon,attack,role,boss=false}={}){
   const force=Math.max(0,Math.min(1,Math.max(strength,weight)));
   const finisher=attack==='finisher',finisherImpact=finisher&&kind==='impact';
   const heavyImpact=kind==='impact'&&(force>.72||finisher||attack==='heavy');
@@ -377,7 +377,15 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan
   const play=(key,volume,rate=1,priority=2,delay=0)=>playClip(key,volume,{rate,priority,delay,pan:stereo});
   const weaponRate={sword:1,greatsword:.82,bow:1.13,scales:.94,wand:1.18}[weapon]||1;
   if(kind==='impact'){
-    if(!repeat)play(self?'hurt':'hit',self?.61+force*.25:.39+force*.39,self?.98:.82+weaponRate*.2,3);
+    const solid=role==='warden'||role==='balak'||role==='ten_kings';
+    const spectral=role==='wisp'||role==='abyss_lantern';
+    const pitch=(boss?.88:solid?.91:spectral?1.16:1)*(.82+weaponRate*.2);
+    if(!repeat)play(self?'hurt':'hit',self?.61+force*.25:.39+force*.39,self?.98:pitch,3);
+    if(!self&&!repeat&&!throttle('combat:contact-tail',.145)){
+      if(solid)play('block',.12+.1*force,.83,2,.022);
+      else if(spectral)play('vision',.10+force*.055,1.53,2,.025);
+      else if(boss&&!heavyImpact)play('heavy',.12+force*.12,.93,2,.018);
+    }
     if(heavyImpact&&!throttle('combat:heavy',.085)){
       play('heavy',.19+force*.29,finisherImpact?.84:.89,4,.012);
       duck(finisherImpact?Math.max(.56,force):force);
