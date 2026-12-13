@@ -454,3 +454,38 @@ export function sound(type){
   for(const [clip,volume,rate=1,delay=0] of foregroundCues[type])playClip(clip,volume,{rate,delay,priority:urgent?3:1});
   if(type==='bossClear')duck(.65);
 }
+
+// The three smith's bells use the existing effects volume and master limiter.
+export function ringFairBell(index){
+  const pitch=[523.251,659.255,783.991][index];
+  if(!pitch||!effectsEnabled||!foreground())return;
+  unlockSound();
+  if(!ctx?.createOscillator||!effectBus||throttle('fair'+index,.04))return;
+  const t=ctx.currentTime;
+  for(const [ratio,level,life] of [[1,.162,1.18],[2.008,.066,.54],[3.006,.025,.22],[4.17,.009,.13]]){
+    const tone=ctx.createOscillator(),env=ctx.createGain();
+    tone.frequency.value=pitch*ratio;
+    env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(level,t+.009);
+    env.gain.exponentialRampToValueAtTime(.00005,t+life);
+    tone.connect(env);env.connect(effectBus);tone.start(t);tone.stop(t+life+.01);
+    tone.onended=()=>{tone.disconnect();env.disconnect()};
+  }
+}
+
+// Two uneven breaths with a low flutter and a softer overtone that can
+// still be heard through a small phone speaker. No extra sound download.
+export function purr(){
+  if(!effectsEnabled||!running()||!effectBus||!ctx.createBuffer||throttle('cat',.7))return;
+  const hz=ctx.sampleRate,b=ctx.createBuffer(1,Math.floor(hz*1.62),hz),v=b.getChannelData(0),tau=2*Math.PI;
+  let phase=0,flutter=0,breath=0;
+  for(let i=0;i<v.length;i++){
+    const t=i/hz,k=t<.95?t/.95:(t-.95)/.67;
+    phase+=tau*(t<.95?132-17*k:122+15*k)/hz;
+    flutter+=tau*(23+1.85*Math.cos(7*t))/hz;
+    breath=.9*breath+.10*(Math.random()-.5);
+    const env=Math.sin(Math.PI*k)**.64*(.34+.66*(.5+.5*Math.cos(flutter))**2);
+    v[i]=env*(.094*Math.sin(phase)+.047*Math.sin(phase*2+.6)+.028*Math.cos(phase*3)+.21*breath);
+  }
+  const source=ctx.createBufferSource();
+  source.buffer=b;source.connect(effectBus);source.onended=()=>source.disconnect();source.start();
+}

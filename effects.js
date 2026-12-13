@@ -399,6 +399,9 @@ function marker(c,kind,x,y,r,col,back='#1f333a'){
     line(c,[[-.82,-.07],[.82,-.07]],dark,.17);line(c,[[0,-.15],[0,.19]],dark,.20);
   }else if(kind==='forge'||kind==='workshop'){
     line(c,[[-.49,.66],[.35,-.27]],col,.33);line(c,[[-.16,-.66],[.79,.15]],col,.44);
+  }else if(kind==='mailbox'){
+    pointPath(c,[[-1,-.73],[1,-.73],[1,.72],[-1,.72]],col,dark,.18);
+    line(c,[[-1,-.66],[0,.13],[1,-.66]],dark,.17);dot(c,0,.13,.23,'#aa4234');
   }else if(kind==='resident'){
     pointPath(c,[[-.9,-.68],[.9,-.68],[.9,.31],[-.12,.31],[-.64,.81],[-.58,.31],[-.9,.31]],col,dark,.15);
   }else if(kind==='journal'||kind==='prophecyBook'){
@@ -481,7 +484,7 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
   }
   const r=compact?4.2:Math.max(2.5,Math.min(5.2,Math.min(w,h)*.051));
   for(const o of world.objects||[]){
-    if(o.type==='antipasClue')continue;
+    if(o.type==='antipasClue'||o.type==='tideShell')continue;
     const [x,y]=pt(o.x,o.z),kind=o.mapKind||(village&&o.service)||o.type;
     const special=Object.hasOwn(specialRoomMark,kind)?specialRoomMark[kind]:null;
     if(kind==='home'&&destination!=='home'){
@@ -515,7 +518,7 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
   }
   // The large map has room for words: name the services and where each door leads.
   if(w>=230){
-    const names={guide:'길잡이',forge:'대장간',training:'수련장',journal:'기록',shop:'교역소',workshop:'공방',rest:'쉼터',
+    const names={mailbox:'우편함',guide:'길잡이',forge:'대장간',training:'수련장',journal:'기록',shop:'교역소',workshop:'공방',rest:'쉼터',
       home:'내 집',bakery:'새벽 빵집',vineyard:'포도원',spices:'향료 시장',homeRest:'침대',homeDecor:'직물대',homeExit:'마을로',homeLights:'등잔',
       villageRest:'쉼터',villageSupply:'물약 보급',villageProvision:'기도 제단',prophecyBook:'예언서',
       waterworks:'물길 제어대',ordeal:'시험의 종'};

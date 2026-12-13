@@ -1,3 +1,4 @@
+import {normalizePost,recordVisit,recordVictory} from './village-post.js';
 import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION, PROMISES, weaponLabels, churchBlessings } from './campaign.js';
 import {artUnlocked,deepenTraining} from './arts.js';
 import {currentSecret} from './secrets.js';
@@ -157,6 +158,7 @@ export function newGame() {
   state.run = freshRun(state);
   applyStartingGrowth(state);
   normalizeChestKeys(state);
+  normalizePost(state);
   return state;
 }
 
@@ -497,6 +499,7 @@ export function visitRoom(state, id) {
   if (!next) return false;
   run.map.current = id;
   next.visited = true;
+  recordVisit(state,next);
   if(run.map.routeService===next.kind)delete run.map.routeService;
   retireAntipas(state);
   if (!next.cleared && combatKinds.has(next.kind)) {
@@ -525,6 +528,7 @@ export function clearRoom(state, remainingHp, outcome) {
   room.cleared = true;
   run.map.checkpoint = room.id;
   run.battleWins++;
+  recordVictory(state,room);
   delete run.villagePrayer;
   if (room.event?.status==='active') {
     const battle=encounterBattle(room.event);
@@ -604,6 +608,7 @@ export function claimPromise(state, id) {
   const area = run.church;
   const isChurch = CHURCH_IDS.includes(area);
   const firstClear=isChurch&&!run.clearedChurches.includes(area);
+  if(isChurch)state.postbag.church=true;
   if(firstClear)state.letters=(state.letters||0)+1;
   if(area==='inner'&&state.pilgrim&&!state.pilgrim.written){state.pilgrim.written=true;run.nameRevealPending=true;}
   if(firstClear)run.clearedChurches.push(area);
@@ -875,6 +880,7 @@ export function normalizeState(raw) {
   }
   normalizeChestKeys(state);
   awardScriptureMilestones(state);
+  normalizePost(state);
   const prophecies=normalizeProphecies(raw.prophecies,normalizeState);
   if(prophecies.length)state.prophecies=prophecies;
   else delete state.prophecies;

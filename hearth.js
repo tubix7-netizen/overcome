@@ -1,5 +1,6 @@
 // Home decor belongs to the pilgrim's save slot, never to the current run.
 import {CHURCH_IDS,CAMPAIGN} from './campaign.js?v=krv1961';
+import {keepsakeShelf} from './keepsake-display.js';
 import {clayJar,waterAmphora} from './visual-meshes.js';
 
 export const textiles=[
@@ -75,6 +76,8 @@ export function makeHome(s){
   const bounds={halfX:5.3,halfZ:3.95},spawn={x:.16,z:1.54};
   const lights=[{x:3.35,z:-3.24,y:.54,radius:4.9},{x:-2.78,z:-3.16,y:1.10,radius:3.1},
     {x:4.57,z:1.54,y:1.27,radius:2.8}];
+  const shelf=keepsakeShelf(s.postbag?.claimed,p);
+  if(shelf)lights.push(...shelf.lights);
   const sites=CHURCH_IDS.map((id,i)=>({id,x:(i-3)*.48+.21,z:-3.35,lit:setting.lit.includes(id)}));
   const solids=[[-4.17,-1.81,1.88,3.32],[-2.75,-3.28,.81,1.04],[.21,-3.46,3.96,.82],
     [3.42,-3.28,2.68,1.35],[4.78,-.68,.96,2.37],[4.60,1.54,.78,.81],
@@ -142,6 +145,7 @@ export function makeHome(s){
         box(cx+.08,1.88,-3.36,.275,.056,.072,brass);
       }
     }
+    shelf?.draw(g);
     // Quilted bed, cushion, side lamp.
     table(-4.17,-1.80,1.84,3.14,.39);
     box(-4.17,.61,-1.80,1.73,.35,3.06,cream);

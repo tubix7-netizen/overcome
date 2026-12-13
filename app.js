@@ -1,3 +1,9 @@
+import {favor,localFavor,deliver,changeCat,findShell} from './village-post.js';
+import {displayPost,displayPet,displayReward,displayQuill} from './post-view.js';
+import {makeCat,stepCat,drawCat,greetCat} from './lantern-cat.js';
+import {drawFair,animateFair,setFairLights} from './lantern-fair.js';
+import {playFairSong} from './fair-song.js';
+import {shellSite,drawShell} from './tidal-shell.js';
 import {homeAction,homeRecord,furnish,homeEditor,homeMemories,makeHome} from './hearth.js';
 import {townGoal,promenade,townSelector,destinations} from './village-streets.js';
 import {secretChoices,currentSecret,selectSecret,missingElements} from './secrets.js';
@@ -36,7 +42,7 @@ import {upgradeOptions,buyUpgrade,roomExperience,grantShards,applyStartingGrowth
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
 import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName,marketSpoils,sellSpoils,isGrand,engraveOptions,engraveItem,releaseEngraving,engraveCapacity,engravedGear} from './equipment.js';
 import {spoils} from './spoils.js';
-import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
+import {ringFairBell,purr,sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artName,artEffect,artUnlocked,weaponAspects,chooseAspect,callingCards,callingPath} from './arts.js';
 import {draftTrack,describeUpgrade,milestone,showAwakenings} from './build-progress.js';
 import {gearPower,gearLink} from './gear-powers.js';
@@ -119,7 +125,8 @@ let trial=null,guestLab=false;
 let interactionPress=null,bridgeMapOpened=false,attackOwner=null,mobilityOwner=null,passageCharge=null;
 const keys=new Set(),held=new Map();let joy=[0,0],joyAnchor=null,joyWidth=0;
 const r=()=>s.run, here=()=>r().map?.rooms.find(q=>q.id===r().map.current);
-let villageTrail,townRoute=null;
+let villageTrail,townRoute=null,festivalAt=-99;
+const companion=makeCat();
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const visible=(id,yes)=>{$(id).hidden=!yes};
 function save(){
@@ -389,6 +396,7 @@ function guide(ret){
     ['빌드와 파밍','브살렐의 공방에서 전설 장비를 분해하면 그 능력이 추출됩니다. 추출한 능력은 정금 6개로 일반·희귀·영웅 장비에 새길 수 있고, 옵션 하나는 정금으로 다시 재련할 수 있습니다. 보스마다 이름 붙은 전리품이 있으며 얻지 못할수록 다음 확률이 오릅니다. 환난 단계가 높을수록 희귀한 장비가 잘 나옵니다.'],
     ['영웅과 전설 장비','영웅 장비부터 부위별 능력이 발동합니다. 무기는 2단계 이상 모아치기, 투구는 첫 기술, 허리띠는 두 번째 기술, 신발은 대시에 반응합니다. 갑옷과 방패는 피격 시 몸을 지킵니다. 전설 이상은 효과가 하나 더 붙습니다. 브살렐의 공방에서 +3과 +5에 도달할 때마다 재발동 시간이 1초씩 줄어듭니다.'],
     ['전설의 복과 진화','교회 보스에게서 미보유 복 하나가 45% 확률로 떨어집니다. 놓치면 그 교회의 확률이 15%p씩 올라갑니다(최대 90%). 복이 없을 때는 청록빛 제단에서 정화를 마치세요. 전직 후에는 복이 남은 교회에 다시 갈 수 있습니다. 전직에 맞는 복을 얻었다면 마을 기도 제단에서 진화하세요.'],
+    ['이웃의 편지','마을 우편함이나 일시정지 메뉴에서 일곱 이웃의 편지를 여세요. 편지를 읽기 전에도 부탁이 진행됩니다. 빵집의 담요를 집에 가져가면 고양이를 만납니다. 집 안 지도를 열면 이름과 털색을 바꾸거나 쓰다듬을 수 있어요.'],
     ['순례와 전리품','동쪽 다리를 건너 교회를 고르세요. 열린 문은 걸어서 지나갑니다. 일반 장비·골드·물약·빛 조각은 가까이 가면 줍습니다. 희귀 이상은 줍기 버튼을 누르고, 봉인 상자는 가까이서 살펴보세요. 가방에서 물약 퀵슬롯을 고를 수 있습니다.']
   ]){
     const entry=document.createElement('details'),title=document.createElement('summary'),paragraph=document.createElement('p');
@@ -644,7 +652,7 @@ function safePoint(w,base,angle=0,distance=0){
   }return w.spawn
 }
 function scene(w,where,kind,pos,face=0,training=false){
-  bridgeMapOpened=false;goldFlights.clear();
+  bridgeMapOpened=false;festivalAt=-99;goldFlights.clear();
   if(sim&&hero&&!practice&&hero.hp>0&&s?.run)rememberSummons();
   townRoute=null;villageTrail=null;game.dataset.interior=w.interior||'';
   game.dataset.place=where;game.dataset.church=w.church||'';
@@ -771,6 +779,7 @@ function scene(w,where,kind,pos,face=0,training=false){
 function goVillage(firstArrival=false){
   trial=null;
   village??=makeWorld({kind:'village'});
+  setFairLights(village,s.postbag.claimed.length);
   const walkIn=firstArrival&&!reducedMotion.matches;
   const from=village.approach,to=village.spawn;
   scene(village,'village','safe',walkIn?from:to,walkIn?Math.atan2(to.x-from.x,to.z-from.z):Math.PI);
@@ -781,6 +790,13 @@ function goVillage(firstArrival=false){
     display('arrival');
   }
   if(!walkIn){if(!canEvolve(s))firstGuide('walking');if(firstArrival)arrivalGreeting()}
+  if(!firstArrival&&r().phase!=='complete'&&s.postbag.claimed.length<7){
+    const goal=s.postbag;
+    if(!goal.blanket&&!s.sawBakeryNote){s.sawBakeryNote=true;save();toast('마을 우편함에 새벽 빵집의 편지가 와 있어요.',3.2)}
+    else if(goal.claimed.length===6)toast('길잡이 에스라가 광장에서 기다립니다.',3.2);
+    else if(goal.blanket&&!goal.claimed.includes('loaf'))toast('내 집에서 고양이가 기다립니다.',3.2);
+    else if(goal.shell&&!goal.claimed.includes('shell'))toast('강변 보급소에 조개를 전하세요.',3.2);
+  }
   if(r().phase==='complete')toast('순례를 마쳤습니다. 기록대에서 다음 여정을 준비하세요.',4)
 }
 function finishVillageArrival(skipped=false){
@@ -1545,12 +1561,126 @@ function prophecyBook(goBack=returnWorld,receipt=''){
     }});
 }
 
+// A route always ends at an actual service. Reading the post from pause
+// cannot turn in a distant errand or disclose a room on a church map.
+function guideTown(key){
+  if(world!==village||!townGoal(village,key))return;
+  townRoute=key;villageTrail=null;returnWorld();
+  toast('금빛 길 · '+destinations[key],2.1);
+}
+function showPost(exit=returnWorld,focus){
+  if(practice||guestLab)return;
+  const b=s.postbag,count=b.claimed.length;
+  panel('이웃의 선물 · '+count+' / 7','일곱 이웃의 등불잔치','',exit,'post');
+  displayPost(b,$('panelBody'),{
+    focus,action,exit,select:id=>{sound('letter');showPost(exit,id)},
+    route:world===village?guideTown:null,
+    adopt:world.interior?()=>showPet(exit):null,
+    cat:place==='village'&&b.claimed.includes('loaf')?()=>showPet(()=>showPost(exit,focus)):null
+  });
+}
+function refreshPost(){
+  if(world.interior){
+    const room=makeHome(s);
+    world.draw=room.draw;world.drawDynamic=room.drawDynamic;world.lights=room.lights;
+  }
+  setFairLights(village,s.postbag.claimed.length);
+  epoch++;setupSigns();hideSigns();save();
+}
+function settlePost(note,answer){
+  const b=s.postbag;
+  if(mode!=='panel'||place!=='village'||practice||guestLab)return;
+  if(note.dest==='home'){
+    if(!world.interior)return;
+  }else{
+    const source=townGoal(world,note.dest);
+    if(!source||dist(hero,source)>1.6)return;
+  }
+  if(!deliver(s,note.id,note.dest,answer))return;
+  refreshPost();
+  if(note.prep){
+    sound('letter');guideTown(favor(b,note.id).dest);
+    toast(note.id==='loaf'?'담요를 받았습니다. 금빛 길을 따라 내 집으로 가세요.':'포도를 받았습니다. 금빛 길을 따라 쉼터로 가세요.',3.2);
+    return;
+  }
+  const finish=note.id==='star';
+  sound(finish?'dropLegend':'gift');
+  panel('이웃의 선물 · '+b.claimed.length+' / 7',finish?'광장에 마지막 별이 떴습니다':note.id==='loaf'?'새 식구 · '+b.name:note.title,'',returnWorld,'post-reward');
+  displayReward($('panelBody'),note,b);
+  action(finish?'축제 둘러보기':world.interior?'집 둘러보기':'마을로',()=>{
+    returnWorld();
+    if(note.id==='loaf')petHello();
+    if(finish){
+      if(!reducedMotion.matches)festivalAt=clock;
+      announce('길잡이 에스라','다들 왔군. 자, 함께 불을 밝히세!',3.5);
+    }
+  });
+  action('이웃 편지 보기',()=>showPost(),'secondary');
+}
+function petHello(){
+  stepCat(companion,world,hero,0);
+  if(!reducedMotion.matches)greetCat(companion);
+  purr();
+  toast(s.postbag.name+' · 가르랑, 가르랑…',2.1);
+}
+function showPet(exit=returnWorld){
+  const b=s.postbag,family=b.claimed.includes('loaf');
+  if(place!=='village'||practice||(!family&&(!b.blanket||!world.interior)))return;
+  const savePet=(selection,greet=false)=>{
+    if(mode!=='panel'||$('panel').dataset.tone!=='post-pet')return;
+    if(!family){settlePost(favor(b,'loaf'),selection);return}
+    if(!changeCat(s,selection))return;
+    companion.world=null;
+    save();returnWorld();
+    if(greet&&(world.interior||b.follow))petHello();
+    else toast(b.name+' · '+(b.follow?'함께 산책합니다.':'내 집에서 기다립니다.'));
+  };
+  panel('작은 발자국',family?b.name+' 돌보기':'담요 위의 고양이','',exit,'post-pet');
+  displayPet($('panelBody'),b,{family,action,submit:savePet,pat:world.interior?selection=>savePet(selection,true):null});
+  action(family?'취소':'나중에 만나기',exit,'secondary');
+}
+function postActions(exit=returnWorld){
+  action('이웃 편지 · '+s.postbag.claimed.length+' / 7',()=>showPost(exit),'secondary');
+  if(world.interior&&s.postbag.blanket)action(s.postbag.claimed.includes('loaf')?s.postbag.name+' 돌보기':'새 식구 맞이하기',()=>showPet(exit),'secondary');
+}
+function playSmith(note){
+  panel('대장장이 우리','대장간의 세 종','',returnWorld,'post-song');
+  playFairSong($('panelBody'),{
+    reduced:reducedMotion.matches,ring:ringFairBell,
+    onWin(){
+      if(mode!=='panel'||$('panel').dataset.tone!=='post-song')return;
+      if(note)settlePost(note,true);
+      else{sound('gift');returnWorld();toast('세 종이 맑게 울렸습니다.')}
+    }
+  });
+  action('돌아가기',returnWorld,'secondary');
+}
+// Keep each resident's usual services available alongside the letter.
+function offerPost(o){
+  if(world!==village||mode!=='panel'||practice)return;
+  const dest=o.service||o.type,note=localFavor(s.postbag,dest);
+  if(!note){
+    if(dest==='forge'&&s.postbag.claimed.includes('bell'))action('세 종 다시 연주하기',()=>playSmith(),'secondary');
+    return;
+  }
+  const b=action(note.verb,()=>{
+    if(note.id==='bell'){playSmith(note);return}
+    if(note.id==='quill'){
+      panel(note.from,'돌아오는 이에게','기록대의 첫 장에 남길 한 줄을 고르세요. 이웃 편지에 간직됩니다.',returnWorld,'post-wish');
+      displayQuill($('panelBody'),wish=>settlePost(note,wish));return;
+    }
+    settlePost(note);
+  },'secondary post-offer');
+  $('panelActions').prepend(b);
+}
+
 function enterHome(){
   if(world!==village||transitionAction)return;
   r().hp=hero.hp;rememberCombatResources();save();
   fade(()=>{
     const room=makeHome(s);
     scene(room,'village','safe',room.spawn,Math.PI);
+    if(s.postbag.blanket&&!s.postbag.claimed.includes('loaf')){redraw(0);showPet();return}
     sound('open');toast(pilgrimName(s)+'의 집 · 등잔 '+homeRecord(s).lit.length+' / 7',2.4);
   });
 }
@@ -1580,6 +1710,7 @@ function hearthBook(){
   const count=homeRecord(s).lit.length;
   panel(pilgrimName(s)+'의 집','기억의 등잔',count===7?'일곱 등잔에 모두 불이 켜졌습니다.':'교회를 정화할 때마다 이 선반에 불이 하나씩 켜집니다. 다음 순례에도 꺼지지 않습니다.',returnWorld,'hearth');
   homeMemories($('panelBody'),s);
+  postActions(hearthBook);
   action('여정 기록 보기',journal,'secondary');
   action('닫기',returnWorld);
 }
@@ -1615,12 +1746,20 @@ function nearbyAction(o){
   if(fieldDrop(o)){pickupField(o);return}
   if(!physicalDrop(o))sound('interact');
   if(place==='village'){
+    if(o.type==='mailbox'){showPost();return}
     if(o.type==='home'){enterHome();return}
     if(o.type==='homeExit'){leaveHome();return}
     if(o.type==='homeDecor'){decorateHome();return}
     if(o.type==='homeLights'){hearthBook();return}
     if(o.type==='homeRest'){villageService({...villageStations.villageRest,title:'내 침대'});return}
-    if(['spices','bakery','vineyard'].includes(o.service)){villageStall(o);return}
+    if(['spices','bakery','vineyard'].includes(o.service)){villageStall(o);offerPost(o);return}
+  }
+  if(o.type==='tideShell'){
+    if(o===world.tideShell&&!practice&&!sim.locked&&findShell(s)){
+      sound('rareEvent');collectBurst(o,'event');setupSigns();save();
+      toast('파도가 든 조개 · 마을 강변 보급소에 전하세요.',3.4);
+    }
+    return;
   }
   if(o.type==='missionStation'){handleMissionStation(o);return}
   if(o.type==='antipasClue'){
@@ -1629,7 +1768,7 @@ function nearbyAction(o){
     if(secret){rememberCombatResources();save();loadRoom(null,false,pos,face);sound('rareEvent');witnessGate(secret)}
     return;
   }
-  if(o.type==='resident'){speakToResident(o);return}
+  if(o.type==='resident'){speakToResident(o);offerPost(o);return}
   if(o.type==='lore'){
     const memories=['곁에 서 주어서 고맙네. 오늘은 첫 화살이 날아오기 전에 한 걸음 비켜 보게.','지난번 편지를 기억하는가? 등잔의 불꽃처럼 작은 선택도 길을 바꾼다네.','또 돌아왔구나. 이번에는 네가 고른 길 이야기를 듣고 싶네.'];
     const line=s.deaths?memories[(s.deaths-1)%memories.length]:o.message;
@@ -1643,9 +1782,9 @@ function nearbyAction(o){
     return
   }
   if(o.type==='forge'){forge();return}
-  if(o.type==='journal'){journal();return}
+  if(o.type==='journal'){journal();offerPost(o);return}
   if(o.type==='prophecyBook'&&place==='village'){prophecyBook();return}
-  if(place==='village'&&Object.hasOwn(villageStations,o.type)){villageService(villageStations[o.type]);return}
+  if(place==='village'&&Object.hasOwn(villageStations,o.type)){villageService(villageStations[o.type]);offerPost(o);return}
   if(o.type==='shop'||o.type==='workshop'){trade(o.type);return}
   if(o.type==='training'){trainingStart();return}
   if(o.type==='event'||o.type==='event-trigger'){
@@ -2792,6 +2931,7 @@ function pauseScreen(){
   $('panelBody').append(inspect);
   paintMap(chart,practice?null:r(),world,hero);
   action('계속하기',returnWorld);
+  if(!practice)postActions(pauseScreen);
   action('설정',()=>settings(pauseScreen),'secondary');
   action('게임 방법',()=>guide(pauseScreen),'secondary');
   action('기술도감',()=>skillReference(pauseScreen),'secondary');
@@ -2805,6 +2945,7 @@ const stage=document.createElement('div');stage.className='world-signs';$('game'
 const veil=document.createElement('div');veil.id='sceneFade';$('game').append(veil);
 function hideSigns(){stage.hidden=true}
 function visibleObject(o){
+  if(o.type==='tideShell')return !s.postbag.shell;
   if(o.type==='missionStation')return missionObjectVisible(s,here(),world.sideMission,o);
   if(isChest(o))return false;
   if(o.type==='event-trigger')return false;
@@ -2844,6 +2985,10 @@ function specialRoomObjective(room){
 }
 function setupSigns(){
   ctxObj=ensureDrops();labels=[];stage.replaceChildren();
+  if(!practice&&place==='church'&&here()?.kind==='normal'&&here().cleared&&!s.postbag.shell&&!world.tideShell){
+    world.tideShell=shellSite(world);
+    if(world.tideShell)world.objects.push(world.tideShell);
+  }
   const nav=place==='church'?pathToService(r().map,r().map?.routeService):null;
   const seal=bossSealStatus(s);
   for(const p of [...world.doors,...world.objects.filter(visibleObject),...ctxObj.filter(o=>o.type!=='fieldGold')]){
@@ -2851,6 +2996,11 @@ function setupSigns(){
     if(place==='village')n.dataset.service=p.service||p.target||p.type||'';
     const gate=p.target!==undefined,cleared=place==='village'&&r().clearedChurches.includes(p.target);
     n.textContent=p.target==='village'?'쉼터로 · 다음 길을 기약하며':p.target==='finale'?(churchNames[finalTarget()]||'봉인된 마지막 문'):p.sealed?'봉인된 성소':seal.locked&&gate&&p.target===seal.roomId?'봉인의 수호자':(p.sourceLabel||p.label)+(cleared?' · 정화':'');
+    if(world===village){
+      const post=p.type==='mailbox',errand=localFavor(s.postbag,p.service||p.type);
+      if(post)n.textContent+=' · '+s.postbag.claimed.length+'/7';
+      if(post||errand)n.classList.add('post-sign');
+    }
     if(gate&&nav?.path.length>1&&nav.path[1]===p.target){
       n.classList.add('route-sign');n.textContent+=' · '+rooms[r().map.routeService]+' 방면';
     }
@@ -2885,7 +3035,7 @@ function positionSign(node,x,y){
 }
 function updateSigns(width,height){
   if(!gl)return;
-  const hidden=mode!=='world'||bossShot>0||clock-hero.evolutionAt<2.85;
+  const hidden=mode!=='world'||bossShot>0||clock-hero.evolutionAt<2.85||clock-festivalAt<4.5;
   if(stage.hidden!==hidden)stage.hidden=hidden;
   if(hidden)return;
   const range=place==='village'?16:8,locked=sim?.locked;
@@ -3173,6 +3323,7 @@ function updateHUD(){
   else if(place==='village')objective.textContent=r().phase==='complete'?'기록대에서 다음 여정 준비':finalTarget()?'남쪽 마지막 문 · '+churchNames[finalTarget()]:r().map?'동쪽 다리 · '+churchNames[r().church]+' 순례 계속':'동쪽 다리 · 순례 출발 · '+r().clearedChurches.length+' / 7';
   else if(q?.hiddenMission?.active&&world.sideMission)objective.textContent=sideMissionHint(q,world.sideMission);
   else if(roomObjective)objective.textContent=roomObjective;
+  else if(!sim.locked&&world.tideShell&&!s.postbag.shell)objective.textContent='이웃의 부탁 · 반짝이는 조개를 주워 주세요';
   else if(place==='church'&&!sim.locked&&r().phase==='map'&&hero.hp<hero.maxHp*.35&&!r().map.routeService&&r().map.rooms.some(room=>room.kind==='rest'&&room.cleared&&room.offeringAvailable))objective.textContent='생명이 낮습니다 · 지도에서 휴식처 경로 확인';
   else if(sim.locked&&q?.kind==='antipasTrial')objective.textContent=h.wave<3?'두 파도를 막고 안디바를 기다리세요':
     h.rescueBlocked?'오른쪽 출구를 막는 적을 쓰러뜨리세요':h.rescuedGroups<3?'세 무리가 오른쪽 출구에 닿도록 길을 지키세요':'대피 완료 · 남은 공격을 막으세요';
@@ -3231,6 +3382,8 @@ function contextualPickup(){
   return nearestWithin(available,o=>o.type==='promise'?1.05:1.40);
 }
 function actionName(object){
+  if(object.type==='tideShell')return '조개 줍기';
+  if(object.type==='mailbox')return '편지 읽기';
   if(homeAction(object.type))return homeAction(object.type);
   if(['spices','bakery','vineyard'].includes(object.service))return '거래';
   if(object.type==='villageProvision'&&canEvolve(s))return '진화·기도';
@@ -3357,6 +3510,15 @@ function redraw(dt){
   const speaker=bossShot>2.6&&world.enemySpawns[0];
   const framing=mode==='arrival'?1-arrivalTime/arrivalLength:0;
   field.x+=.70*framing;field.z-=1.30*framing;field.size*=1-.10*framing;
+  // Let the player take in the whole decorated square, then return to
+  // their shoulder. Moving cancels the view without delaying input.
+  if(world===village&&clock-festivalAt<5){
+    if(hero.move>.03||reducedMotion.matches)festivalAt=-99;
+    else{
+      const u=Math.min(1,(clock-festivalAt)/1.1,(5+festivalAt-clock)/1.4),mix=u*u*(3-2*u);
+      field.size+=mix*5.5;field.x*=1-mix;field.z+=(1.52-field.z)*mix;
+    }
+  }
   const target=speaker||field;
   const k=1-Math.exp(-dt*(bossShot>0?2.3:6.8));
   cam.x+=(target.x-cam.x)*k;cam.z+=(target.z-cam.z)*k;
@@ -3390,10 +3552,34 @@ function redraw(dt){
   stepFx(effects,fightTime,hero,actors,fxQuality);stepAfterimages(fightTime,hero,actors);
   const coverActors=place==='village'?[hero]:!bossShot&&world.court
     ?[hero,...actors.filter(a=>a!==hero&&a.hp>0&&dist(a,hero)<7).slice(0,3)]:[];
+  const bag=s?.postbag,count=bag?.claimed.length||0,family=bag?.claimed.includes('loaf');
+  const travelling=family&&!practice&&!sim.locked&&!bossShot&&(world.interior||bag.follow);
+  const shell=world.tideShell&&!bag?.shell?world.tideShell:null;
+  if(travelling&&world.interior&&!bag.follow){
+    if(companion.world!==world)stepCat(companion,world,hero,0);
+    Object.assign(companion,{x:-1.71,z:.91,angle:Math.atan2(hero.x+1.71,hero.z-.91),sit:1,move:0,run:0,
+      greet:Math.max(0,companion.greet-dt),speed:0});
+  }else if(travelling){
+    // In a cleared room the little scout waits near the glint. Nothing
+    // beyond this floor or behind an unopened door is considered.
+    const lead=shell&&dist(hero,shell)<4.4&&dist(hero,shell)>1.25?shell:hero;
+    stepCat(companion,world,lead,dt,{reduced:!motion,rest:!bag.follow||lead===shell});
+  }
   gl.render({...cam,x:cam.x+j*Math.sin(shakeAngle),z:cam.z+j*Math.cos(shakeAngle),size:cam.size-kick*motion,pixelScale:renderScales[renderLevel],setting:world.interior?2:place==='village'?1:world.wrath?3:2,outdoors:place==='village'&&!world.interior,region:world.church,corruption:place==='village'?0:world.corruption||0,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
-    epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);if(!world.interior)drawScenery(g,world)},g=>{
+    epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);if(!world.interior)drawScenery(g,world);
+      if(world===village)drawFair(g,world,count);
+    },g=>{
     scene.inView=g.inView;
     world.drawDynamic?.(g,clock,sim.locked,sim.elapsed,!motion);
+    if(shell&&!sim.locked)drawShell(g,shell,clock*motion);
+    if(travelling)drawCat(g,companion,clock,!motion,bag.coat);
+    if(world===village){
+      animateFair(g,world,count,clock,!motion);
+      if(!family){
+        const home=townGoal(world,'home');
+        drawCat(g,{...makeCat(),x:home.x-.87,z:home.z+.23,angle:1.21,sit:1},clock,!motion);
+      }
+    }
     if(place==='village'){
       if(mode==='world')drawVillageBridgePath(g);
       for(const walker of promenade(world,clock,!motion)){
@@ -3651,6 +3837,7 @@ function largeMap(){
   if(world.interior){
     panel(pilgrimName(s)+'의 집','나의 쉼터','침대는 서쪽에, 직물대는 동쪽에 있습니다. 북쪽 창가의 등잔에는 여정의 기록이 남습니다.',returnWorld,'hearth');
     homeMemories($('panelBody'),s);
+    postActions();
     action('집 꾸미기',decorateHome);
     action('마을로 나가기',()=>{returnWorld();leaveHome()},'secondary');
     return;
@@ -3673,6 +3860,7 @@ function largeMap(){
   $('panelBody').append(legend);
   if(inVillage){
     legend.textContent+='　목적지를 누르면 길을 안내합니다.';
+    postActions();
     townSelector($('panelBody'),world,townRoute,key=>{
       townRoute=key;villageTrail=null;returnWorld();sound('interact');
       toast(key?'금빛 길을 따라 '+destinations[key]+'까지 가세요.':'목적지 안내를 마쳤습니다.',2.1);

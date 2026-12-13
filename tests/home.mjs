@@ -83,4 +83,4 @@ for(const [id,potion,price] of [['spices','heal',14],['vineyard','ward',20]]){
 run.vows={fasting:true};ctx.villageStall(townGoal(v,'spices'));assert(buttons[0].disabled);
 run.vows={};ctx.villageStall(townGoal(v,'bakery'));buttons[0].fn();assert.equal(ctx.hero.hp,run.maxHp);
 buttons[1].fn();assert.equal(homeRecord(state).display,'table');
-console.log('Home, 9 decor combinations, slot retention, merchants, 13 town routes, five walkers and 4 indoor interactions passed.');
+console.log('Home, 9 decor combinations, slot retention, merchants, 15 town routes, five walkers and 4 indoor interactions passed.');

@@ -1,0 +1,80 @@
+#game #panel[data-tone=post-song]{
+  --glaze:#57332b;--gleam:#ffe7b7;--rimline:#d3a869;
+}
+#game #panel[data-tone=post-song] .panel-frame{width:min(636px,100%)}
+#game #panel[data-tone=post-song] .panel-card{padding:clamp(9px,3.1cqh,24px) clamp(12px,2.9cqw,30px)}
+#game #panel[data-tone=post-song] :is(.panel-top,#panelTitle){padding-right:160px}
+#game #panel[data-tone=post-song] #panelTitle{margin:2px 0 clamp(6px,2.2cqh,14px)}
+#game #panel[data-tone=post-song] #panelActions{
+  position:absolute;right:60px;top:clamp(9px,3cqh,24px);width:96px;margin:0;font-size:14px
+}
+#game #panel[data-tone=post-song] .fair-song{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+  gap:clamp(6px,2.3cqh,14px) clamp(8px,2cqw,18px);
+  font-size:clamp(12px,3.5cqh,16px);line-height:1.35;white-space:normal;
+}
+#game #panel[data-tone=post-song] [data-bell="0"]{--metal:#a8f6d0;--enamel:#1d5751}
+#game #panel[data-tone=post-song] [data-bell="1"]{--metal:#ffdd8b;--enamel:#79452b}
+#game #panel[data-tone=post-song] [data-bell="2"]{--metal:#ffb9bf;--enamel:#642842}
+#game #panel[data-tone=post-song] .song-score{
+  list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:clamp(6px,1.5cqw,16px);padding:0;margin:0;
+  background:var(--foil-line) center/100% 2px no-repeat;
+}
+#game #panel[data-tone=post-song] .song-note{
+  color:var(--metal);display:flex;align-items:center;justify-content:center;gap:.26em;
+  height:clamp(33px,9cqh,44px);font-weight:700;
+  background:linear-gradient(135deg,var(--enamel),#0d1728 93%);
+  border:1px solid #dbc39488;box-shadow:inset 0 0 0 2px #0a101a66;border-radius:7px 2px
+}
+#game #panel[data-tone=post-song] .song-note svg{width:1.36em;height:1.36em}
+#game #panel[data-tone=post-song] .song-note[data-state=done]{
+  border-color:#83e2cb;background:#123734;color:#b7f5da
+}
+#game #panel[data-tone=post-song] .song-note[data-state=done] svg{display:none}
+#game #panel[data-tone=post-song] .song-note[data-state=done]::before{
+  content:"";width:.77em;height:.43em;margin-right:.15em;transform:translateY(-.1em) rotate(-45deg);
+  border:solid currentColor;border-width:0 0 2px 2px
+}
+#game #panel[data-tone=post-song] .song-note:is([data-state=next],[data-state=playing]){
+  border-color:#fff6c8;box-shadow:0 0 0 2px #a26c30,0 0 12px #ffb04961;
+  color:#281c22;background:linear-gradient(125deg,#e9bc6e,#fff3c5 55%,#ffc878);
+}
+#game #panel[data-tone=post-song] .song-listen{
+  display:flex;gap:.45em;align-items:center;justify-content:center;width:clamp(88px,18cqw,124px);
+  min-height:42px;padding:3px;border:1px solid #c89d68;border-radius:3px;color:#ffe8be;
+  background:linear-gradient(150deg,#604235,#302130);box-shadow:inset 0 1px 0 #fffad133;font-weight:700
+}
+#game #panel[data-tone=post-song] .song-listen::before{
+  content:"";width:.8em;height:.8em;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)
+}
+#game #panel[data-tone=post-song] .song-listen[data-playing=true]::before{clip-path:none}
+#game #panel[data-tone=post-song] .song-rack{
+  display:grid;grid-column:1/-1;grid-template-columns:repeat(3,1fr);gap:clamp(8px,1.7cqw,16px);
+}
+#game #panel[data-tone=post-song] .song-bell{
+  padding:0;min-width:0;color:var(--metal);border:1px solid #cead788c;border-radius:3px;
+  box-shadow:inset 0 0 0 2px #090d1f,0 3px 7px #0006,inset 0 3px #f9d78f88;
+  background:
+    radial-gradient(circle at 50% 42%,var(--enamel),transparent 66%),
+    linear-gradient(137deg,#202e39,#141525 57%,#0d1521);
+}
+#game #panel[data-tone=post-song] .song-bell svg{
+  display:block;width:100%;height:clamp(74px,31cqh,158px);transform-origin:50% 0;
+  filter:drop-shadow(0 4px 4px #0704168a);pointer-events:none
+}
+#game #panel[data-tone=post-song] .song-bell span{
+  display:block;font-size:1.15em;font-weight:750;padding:.08em 0 .28em;
+  background:var(--foil-line) 12% 42%/32% 1px no-repeat,var(--foil-line) 88% 42%/32% 1px no-repeat;
+  text-shadow:0 0 3px #111727,0 0 3px #111727,0 1px 2px #060914
+}
+#game #panel[data-tone=post-song] .song-bell:is(:focus-visible,:active,.pressed,[data-playing=true]){
+  border-color:var(--metal);box-shadow:inset 0 0 0 1px var(--metal),0 0 10px var(--enamel);filter:brightness(1.25)
+}
+#game #panel[data-tone=post-song] .song-feedback{
+  grid-column:1/-1;text-align:center;font-weight:600;color:#fff1d2;font-variant-numeric:tabular-nums
+}
+@container (max-height:335px){
+  #game #panel[data-tone=post-song] #panelTitle{font-size:20px}
+  #game #panel[data-tone=post-song] .song-bell svg{height:28cqh}
+}
