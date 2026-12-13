@@ -31,12 +31,9 @@ def register_module(path):
         return match[1] + json.dumps(register_module(dependency))
 
     code = MODULE_REFERENCE.sub(rewrite, path.read_text(encoding="utf-8"))
-    mime = "text/javascript;charset=utf-8"
-    encoded = data_url(code.encode(), mime)
-    # Generated meshes already contain base64. Escaping their JS wrapper
-    # avoids a second layer of encoding while keeping import-map URLs valid.
-    escaped = f"data:{mime}," + quote(code, safe="!$&()*+,-./:;=@[]_~")
-    modules[name] = min(encoded, escaped, key=len)
+    # Gzip can reuse JS tokens at any offset in a percent-encoded URL.
+    # Base64 often looks shorter before packing but breaks those matches.
+    modules[name] = "data:text/javascript;charset=utf-8," + quote(code, safe="!$&'()*+,-./:;=@[]_~")
     return name
 
 
@@ -58,7 +55,11 @@ def packed_page(html):
     packed = gzip.compress(html, mtime=0)
     # Replace '<' with a character outside Python's Base85 alphabet so the
     # payload cannot enter HTML's script escape or end-tag states.
-    payload = base64.b85encode(packed, pad=True).decode("ascii").replace("<", ".")
+    # Base85 builds a temporary Python object per four bytes. Bound peak
+    # memory by splitting on complete words, with padding only at the end.
+    block = 256 * 1024
+    payload = b"".join(base64.b85encode(packed[i:i + block], pad=True)
+                       for i in range(0, len(packed), block)).decode("ascii").replace("<", ".")
     return ('''<!doctype html>
 <html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WAO</title>

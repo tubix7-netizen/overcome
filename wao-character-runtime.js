@@ -5,6 +5,7 @@ const {characterGeometry,characterMeshData,characterPaint}=workshop;
 const hiddenNone=[];
 const geometryCache=new Map(),paintCache=new Map(),lodCache=new WeakMap(),hemCache=new WeakMap();
 const coordinatesPerUnit=10000;
+const hairCache=new WeakMap();
 
 function bytes(base64){
   const binary=atob(base64),result=new Uint8Array(binary.length);
@@ -73,9 +74,14 @@ function paint(id){
   if(paintCache.has(id))return paintCache.get(id);
   const code=characterPaint[id];
   if(typeof code==='string'&&code.startsWith('#'))return code;
-  const channels=typeof code==='string'?bytes(code):code,colors=new Uint32Array(channels.length/3);
+  const delta=Array.isArray(code)&&code.length===2&&typeof code[1]==='string';
+  const parent=delta?paint(code[0]):null;
+  const channels=delta?bytes(code[1]):typeof code==='string'?bytes(code):code;
+  const colors=new Uint32Array(channels.length/3);
   for(let i=0,j=0;i<colors.length;i++,j+=3){
-    colors[i]=channels[j]|channels[j+1]<<8|channels[j+2]<<16;
+    const ref=parent?parent[i]:0;
+    const r=(channels[j]+ref)&255,g=(channels[j+1]+(ref>>8))&255,b=(channels[j+2]+(ref>>16))&255;
+    colors[i]=r|g<<8|b<<16;
   }
   paintCache.set(id,colors);
   return colors;
@@ -114,7 +120,11 @@ export function workshopSkin(actor,role=actor.role){
 export function drawWorkshopHead(g,actor,{role=actor.role,detail=actor.modelDetail??actor.detail,
   hide=hiddenNone,blink=1,sway=0,x=0,y=.310,z=-.010,scale=1.47}={}){
   const scan=lod(actorAsset(actor,role),detail);
-  return drawParts(g,scan,x,y,z,scale,hide,blink,sway);
+  // Keep the workshop helm sockets at their authored size, giving the
+  // uncovered face a little more space in the isometric silhouette.
+  if(role==='hero'&&!actor.look?.helm&&scale===1.47)scale=1.545;
+  const drift=actor.reducedMotion?0:Math.min(1,Math.max(-1,actor.turn||0));
+  return drawParts(g,scan,x,y,z,scale,hide,blink,sway,0,null,drift);
 }
 
 export function drawWorkshopOutfit(g,actor,layer,{role=actor.role,detail=actor.detail,
@@ -181,7 +191,34 @@ function spreadHem(g,geometry,color,finish,spread){
   g.mesh(mesh.positions,mesh.normals,indices,color,finish,positions);
 }
 
-function drawParts(g,scan,x,y,z,scale,hide,blink,sway,hemSpread=0,tint=null){
+// Bend only the free ends. Rigidly rotating a whole lock also moves the
+// hairline off the skull. Correct normals with the inverse transpose of
+// this shear so painted filaments and their specular response move together.
+function bendHair(g,shape,color,sway,drift){
+  let bundle=hairCache.get(shape);
+  const {positions,normals,indices}=shape;
+  if(!bundle){
+    const offsets=new Float32Array(positions.length/3),slopes=new Float32Array(offsets.length);
+    for(let j=0;j<offsets.length;j++){
+      const depth=Math.max(0,.055-positions[j*3+1]);
+      const bend=1+.36*Math.min(1,Math.abs(positions[j*3])*7);
+      offsets[j]=depth*depth*bend*3.4;
+      slopes[j]=-depth*bend*6.8;
+    }
+    bundle={p:new Float32Array(positions),n:new Float32Array(normals),offsets,slopes};
+    hairCache.set(shape,bundle);
+  }
+  const {p,n,offsets,slopes}=bundle;
+  const side=-drift*.118+sway*.22,back=-sway*1.7;
+  for(let i=0,j=0;i<p.length;i+=3,j++){
+    p[i]=positions[i]+side*offsets[j];
+    p[i+2]=positions[i+2]+back*offsets[j];
+    n[i+1]=normals[i+1]-slopes[j]*(side*normals[i]+back*normals[i+2]);
+  }
+  g.mesh(p,n,indices,color,'hair',positions);
+}
+
+function drawParts(g,scan,x,y,z,scale,hide,blink,sway,hemSpread=0,tint=null,drift=0){
   if(!scan?.length)return false;
   g.push();
   try{
@@ -190,21 +227,20 @@ function drawParts(g,scan,x,y,z,scale,hide,blink,sway,hemSpread=0,tint=null){
     const closure=Math.max(.11,Math.min(1.08,blink));
     for(const part of parts(scan)){
       const {layer,finish,geometry}=part,color=dyed(part.color,tint);
-      const {positions,normals,indices,eyePivot,top}=geometry;
+      const {positions,normals,indices,eyePivot}=geometry;
       if(hide.includes(layer))continue;
       if(hemSpread){spreadHem(g,geometry,color,finish,hemSpread);continue}
       const draw=()=>g.mesh(positions,normals,indices,color,finish);
-      const blinkEye=layer==='eye'&&closure<.99,looseHair=layer==='long'&&sway!==0;
-      const posed=blinkEye||looseHair;
+      if(layer==='long'&&(sway||drift)){bendHair(g,geometry,color,sway,drift);continue}
+      const blinkEye=layer==='eye'&&closure<.99;
+      const posed=blinkEye||layer==='neck';
       if(posed)g.push();
       try{
         if(blinkEye){
           g.translate(0,eyePivot*(1-closure),0);
           g.scale(1,closure,1);
-        }else if(looseHair){
-          g.translate(0,top,0);
-          g.rotateX(sway);
-          g.translate(0,-top,0);
+        }else if(layer==='neck'){
+          g.scale(.88,1,.91);
         }
         if((blinkEye||finish==='faceDetail')&&g.unink)g.unink(draw);else draw();
       }finally{if(posed)g.pop()}

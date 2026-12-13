@@ -26,6 +26,7 @@ const DREAD = ['#14060c', '#5a1426', '#e0304a', '#ff8a6a', '#ffd9c4'];
 const WAND = ['#173a32', '#357955', '#62d58f', '#b7f0b7', '#f6ffdf'];
 const SPIRIT = ['#263539', '#618787', '#a5e2d6', '#e3fff2', '#fff7d6'];
 const EDEN_FIRE = ['#472420', '#e53721', '#ff671c', '#ffad42', '#fff2be'];
+const BELL = ['#172947','#397497','#72d9ed','#c6faff','#fffdf0'];
 const EDEN_FROST = ['#234250', '#3f89a3', '#78d8ef', '#bef4ff', '#f2fdff'];
 const edenPalette=f=>f.side==='hero'?(f.imbueElement==='fire'?EDEN_FIRE:f.imbueElement==='frost'?EDEN_FROST:null):null;
 const weaponLight = {sword:GOLD, greatsword:FIRE, bow:CYAN, scales:VIOLET, wand:WAND};
@@ -39,15 +40,15 @@ const isFire = f => /^#ff9/i.test(f.color || '') || /^#ff[89a]/i.test(f.color ||
 
 const memory = new WeakMap();
 const trails = new Map();
-let bladePose = null, edenPose = null;
+let bladePose = null, edenPose = null, currentCut = null;
 const hero$ = {tier:0, stage:null, aegis:false, pose:0, anchor:{x:0, y:1, z:0, strength:16}};
 let last = null, flash = [0, 0, 0, 0];
-let budget = 1, impacts = 0;
+let budget = 1, impacts = 0, quiet = false;
 
 export function screenFlash() { return flash; }
 // A new room starts with no lingering sparks, trails or flash.
 export function resetFx() {
-  clearParticles(); trails.clear(); bladePose=null; edenPose=null; last = null; flash = [0, 0, 0, 0];
+  clearParticles(); trails.clear(); bladePose=null; edenPose=null; currentCut=null; last = null; flash = [0, 0, 0, 0];
   hero$.tier = 0; hero$.stage = null; hero$.aegis = false; hero$.pose = 0;
 }
 function primaryBlade(f){
@@ -60,10 +61,23 @@ export function captureBladePose(g,hero,guardY,tipY,tipZ,tipX=0){
   const guard=g.worldPoint(0,guardY,0),tip=g.worldPoint(tipX,tipY,tipZ);
   const axis=tip.map((v,i)=>v-guard[i]);
   const pose={guard,axis,length:Math.hypot(...axis),time:last};
-  if(striking)bladePose=pose;
+  if(striking){
+    bladePose=pose;
+    // Sample once per simulation frame. Keep the blade history with its own
+    // attack so a pause or the next combo strike never leaves a false trail.
+    const st=currentCut&&memory.get(currentCut);
+    if(st&&!quiet&&pose.length>.1){
+      const poses=st.poses??=[];
+      if(poses.at(-1)?.time!==last){
+        poses.push(pose);
+        while(poses.length>9||last-poses[0].time>.095)poses.shift();
+      }
+    }
+  }
   if(imbue)edenPose=pose;
 }
 function flashScreen(hex, amount) {
+  if(quiet)return;
   const c = hexColor(hex), a = Math.min(.32, amount);
   if (a < flash[3]) return;
   flash = [c[0], c[1], c[2], a];
@@ -205,7 +219,7 @@ function begin(f) {
       break;
     }
     case 'slash': {
-      if (enemy || primaryBlade(f) || edenPalette(f)) break;
+      if (enemy || primaryBlade(f) || edenPalette(f) || f.secret==='fourth-bell') break;
       const spin = (f.sweep || 0) >= 6;
       if (spin) {
         ringWave(x, z, .6, r*2.15, floor, .29, .76);
@@ -354,7 +368,7 @@ function frame(f, st, dt) {
       break;
     }
     case 'slash': {
-      if (primaryBlade(f)) break;
+      if (quiet || primaryBlade(f) || f.secret==='fourth-bell') break;
       const q = strokeShape(f);
       if (q.head <= q.tail || q.p > .78) break;
       const spin = (f.sweep || 0) >= 6, at = slashPoint(f, q, q.head, q.reach);
@@ -487,7 +501,8 @@ function persistent(f, dt) {
 
 // Projectiles -------------------------------------------------------------------
 const shotHeight = f => f.type === 'crescent' ? 1.08 : .96;
-const shotPalette=f=>(f.type==='crescent'&&edenPalette(f))||(f.art==='sword'?DAWN:lightPalette(f));
+const shotPalette=f=>(f.type==='crescent'&&edenPalette(f))||(f.art==='sword'?DAWN:
+  f.side==='hero'&&!f.art&&f.type==='bolt'&&weaponLight[f.weapon]||lightPalette(f));
 function trackShot(f, time, dt, reducedMotion) {
   let tr = trails.get(f.id);
   const y = shotHeight(f);
@@ -502,7 +517,7 @@ function trackShot(f, time, dt, reducedMotion) {
     weapon:f.weapon,charge:f.charge,art:f.art,imbueElement:f.imbueElement,reducedMotion,seen:time});
   const end = tr.pts[tr.pts.length-1];
   if (!end || Math.hypot(f.x-end[0], f.z-end[2]) > .1) { tr.pts.push([f.x, y, f.z, time]); if (tr.pts.length > 26) tr.pts.shift(); }
-  if (!(dt > 0)) return;
+  if (!(dt > 0)||reducedMotion) return;
   const pal = shotPalette(tr), a = tr.angle, sx = Math.cos(a), sz = -Math.sin(a);
   if (f.side === 'enemy') {
     if (Math.random() < dt*12) motes(f.x, y-.1, f.z, 1, {color:RED[3], to:RED[2], radius:[0, .15], rise:[.1, .5], life:[.25, .4], size:[.12, .2]});
@@ -556,7 +571,7 @@ function heroFx(hero, time, dt) {
   const anchor = hero$.anchor;
   anchor.x = hero.x; anchor.z = hero.z; anchor.y = hero.mounted ? 1.7 : 1.0;
   const c = clamp(hero.charge);
-  if (c > .04 && dt > 0) {
+  if (c > .04 && dt > 0 && !quiet) {
     const n = Math.floor(hero$.carry = (hero$.carry || 0) + (18 + 55*c)*budget*dt); hero$.carry -= n;
     for (let i = 0; i < n; i++) {
       const a = Math.random()*TAU, d = rand(1.3, 2.3);
@@ -566,20 +581,16 @@ function heroFx(hero, time, dt) {
   }
   const tier=heldTier(c);
   if (c < .04) hero$.tier = 0;
-  else if (tier > hero$.tier) {
+  else if (!quiet && tier > hero$.tier) {
     hero$.tier = tier;
-    flare(hero.x, anchor.y, hero.z, .9 + tier*.45, pal, {sprite:tier === 3 ? 'spark8' : 'spark4', life:.22});
-    motes(hero.x, .3, hero.z, 5 + tier*4, {color:pal[4], to:pal[2], radius:[.3, .9], rise:[2, 4]});
-    if(!hero.reducedMotion){
-      ringWave(hero.x, hero.z, .6, 2.2 + tier*.45, pal[4], .30, 1.1 + tier*.2, 'ring', .2);
-      flashScreen(pal[3], tier === 3 ? .07 : .03);
-    }
+    flare(hero.x, anchor.y, hero.z, .68 + tier*.31, pal, {sprite:tier === 3 ? 'spark8' : 'spark4', life:.22});
+    motes(hero.x, .3, hero.z, 3 + tier*2, {color:pal[4], to:pal[2], radius:[.3, .9], rise:[2, 4]});
+    ringWave(hero.x, hero.z, .6, 2.2 + tier*.45, pal[4], .30, 1.1 + tier*.2, 'ring', .2);
   }
-  if ((hero.weapon==='sword'||hero.weapon==='greatsword')&&hero.attackStage==='strike'&&hero$.stage!=='strike'&&hero.strikeCharge>=2&&!hero.skillPose) {
+  if (!quiet&&(hero.weapon==='sword'||hero.weapon==='greatsword')&&hero.attackStage==='strike'&&hero$.stage!=='strike'&&hero.strikeCharge>=2&&!hero.skillPose) {
     const a = hero.angle || 0, fx = Math.sin(a), fz = Math.cos(a), big = hero.strikeCharge === 3;
-    sparks(hero.x+fx*.9, 1, hero.z+fz*.9, big ? 26 : 14, {angle:a,spread:1.3,color:pal[4],to:pal[2],speed:[6,13],up:[.5,3],size:[.07,.12]});
+    sparks(hero.x+fx*.9, 1, hero.z+fz*.9, big ? 14 : 9, {angle:a,spread:1.3,color:pal[4],to:pal[2],speed:[6,13],up:[.5,3],size:[.07,.12]});
     flare(hero.x+fx*1.2,1.05,hero.z+fz*1.2,big?1.8:1.3,pal,{sprite:'flare',rot:0,k:.9});
-    if (big) flashScreen(pal[3], .08);
   }
   hero$.stage = hero.attackStage;
   if (hero.skillPose === 1 && hero.skillPose !== hero$.pose && hero.attackStage === 'gather') {
@@ -642,7 +653,10 @@ function drawFoes(sb, actors, t, inView) {
   }
 }
 export function stepFx(fx, time, hero, actors = [], quality = 1) {
-  budget = quality; impacts = 0;
+  quiet=!!hero?.reducedMotion;
+  budget = quality; impacts = 0; currentCut=null;
+  if(quiet)flash[3]=0;
+  let bursts=0;
   if (last === null || time < last - 1e-6 || time - last > 2) {
     clearParticles(); trails.clear(); bladePose=null; edenPose=null; last = time;
     hero$.tier = 0; hero$.stage = null; hero$.aegis = false; hero$.pose = 0;
@@ -651,9 +665,18 @@ export function stepFx(fx, time, hero, actors = [], quality = 1) {
   const live = new Set();
   for (const f of Array.isArray(fx) ? fx : []) {
     if (!Number.isFinite(f.x) || !Number.isFinite(f.z) || f.interruptible) continue;
-    if (f.kit) { stepSkillFx(f, dt, time, budget); continue; }
+    if (f.kit) {
+      // The contact itself is drawn by hit-vfx. Keep the extra particles light
+      // where many hits and awakenings overlap, especially on the three echoes.
+      const hit=typeof f.kit==='string'&&f.kit.startsWith('hit');
+      if(hit&&quiet)continue;
+      const scale=hit?(bursts++<3?.6:.18):f.secret==='fourth-bell'?.24:1;
+      stepSkillFx(f,dt,time,budget*scale*(quiet?.32:1));
+      continue;
+    }
     if (f.shot) { live.add(f.id); trackShot(f, time, dt, hero?.reducedMotion); continue; }
     if (f.persistent) { persistent(f, dt); continue; }
+    if(f.type==='slash'&&primaryBlade(f))currentCut=f;
     let st = memory.get(f);
     if (!st) { st = {age:0}; memory.set(f, st); begin(f); }
     if (dt > 0) frame(f, st, dt);
@@ -751,29 +774,104 @@ function edenCut(sb,f,q,reducedMotion){
   bladeReleaseGlint(sb,q,pal);
 }
 
+// A short translucent strip follows the actual 3D edge. Equal-time tip
+// samples interpolate around the moving guard, so a low frame rate cannot
+// make the raised blade cut a straight chord through the hero's body.
+function bladeTrace(sb,f,pal){
+  const poses=memory.get(f)?.poses;
+  if(quiet||!poses||poses.length<2)return;
+  const end=poses.at(-1),life=f.weapon==='greatsword'?.090:.072;
+  if(last-end.time>=life)return;
+  const tip=[],heel=[],outer=[],inner=[];
+  const sample=(a,b,u)=>{
+    const energy=clamp(1-(last-a.time-(b.time-a.time)*u)/life);
+    const l=a.length+(b.length-a.length)*u;
+    const axis=a.axis.map((v,j)=>v+(b.axis[j]-v)*u);
+    const k=l/Math.max(.15,Math.hypot(...axis));
+    const width=(f.finisher?.52:.36)*energy**.65;
+    const edge=a.guard.map((v,j)=>v+(b.guard[j]-v)*u+axis[j]*k);
+    tip.push(edge);
+    heel.push(edge.map((v,j)=>v-axis[j]*k*width));
+    outer.push(lit(pal[4],energy*.90));
+    inner.push(lit(pal[2],energy*.16));
+  };
+  for(let i=1;i<poses.length;i++){
+    const a=poses[i-1],b=poses[i];
+    if(last-b.time>life)continue;
+    if(!tip.length)sample(a,b,0);
+    const steps=budget<.75?1:Math.min(4,Math.ceil((b.time-a.time)*90));
+    for(let j=1;j<=steps;j++)sample(a,b,j/steps);
+  }
+  sb.band(tip,heel,outer,'slash',inner);
+  if(end.time===last){
+    sb.billboard(...tip.at(-1),f.finisher?.42:.24,'spark4',lit(pal[4],.92),f.angle);
+  }
+}
+
+// The secret's two cold cuts tilt in opposite directions. The final, gold
+// stroke levels out and leaves a bell above the target as the sound dies.
+function bellSweep(sb,f,reduced){
+  const p=clamp(f.progress),final=lightPalette(f)===GOLD;
+  const pal=final?GOLD:BELL,dir=f.direction||1;
+  const fade=(1-p)**1.45,reach=f.radius,theta=f.angle||0;
+  const front=reduced?1:.24+.76*(1-(1-clamp(p*1.95))**2);
+  const tail=Math.max(0,front-(final?.97:.71))+.19*p;
+  const spiral=[],inner=[],hot=[],soft=[];
+  const n=reduced||budget<.75?15:24;
+  for(let i=0;i<=n;i++){
+    const t=i/n,u=tail+(front-tail)*t;
+    const a=theta+dir*(u-.5)*TAU;
+    const h=final?.64+.16*Math.sin(a*2):1+dir*.59*Math.sin(a-theta+.55);
+    const swell=Math.sin(Math.PI*t)**.65;
+    const width=(final?.48:.34)*swell*(1-.46*p);
+    const r=reach*(.94+.06*u);
+    spiral.push(point(f.x,h,f.z,r,a));
+    inner.push(point(f.x,h-width*.5,f.z,r-width,a));
+    hot.push(lit(final?'#ffb449':pal[3],fade*(.5+.87*swell)));
+    soft.push(lit(pal[2],fade*.6*swell));
+  }
+  sb.band(spiral,inner,hot,'slash',soft);
+  if(!reduced)sb.billboard(...spiral[n],.39,'spark4',lit(pal[4],fade*1.15),theta);
+  if(!final)return;
+  sb.decal(f.x,.185,f.z,reach*(reduced?1.96:1.1+.94*(1-(1-p)**3)),'halo',lit(pal[3],fade*.92));
+  const R=sb.right,U=sb.up;
+  // Leave the central lane free for the lightning awakening and damage text.
+  const y=2.53+(reduced?0:p*.31),light=lit('#ffc057',(1-p*p)*1.05);
+  const pos=(x,h)=>[f.x+(x+.83)*R[0]+h*U[0],y+(x+.83)*R[1]+h*U[1],f.z+(x+.83)*R[2]+h*U[2]];
+  const bell=[[-.42,-.24],[-.30,-.06],[-.26,.20],[-.17,.34],[0,.4],
+    [.17,.34],[.26,.20],[.30,-.06],[.42,-.24],[0,-.28],[-.42,-.24]].map(([x,h])=>pos(x,h));
+  sb.billboard(...pos(0,.04),1.6,'glow',shade(pal[0],.74*(1-p*p)));
+  sb.ribbon(bell,.15,shade('#583518',.76*(1-p*p)),'trail');
+  sb.ribbon(bell,.094,light,'trail');
+  sb.billboard(...pos(0,-.36),.22,'orb',light);
+  sb.billboard(...pos(0,.47),.16,'ring',light);
+}
+
 function swordRibbon(sb,f,pal,reducedMotion){
+  if(!reducedMotion)bladeTrace(sb,f,edenPalette(f)||pal);
   const q=strokeShape(f),force=q.charge/3;
   if(f.imbueElement==='fire'||f.imbueElement==='frost')return edenCut(sb,f,q,reducedMotion);
   const finisher=f.finisher===true;
-  const edge=pal[finisher?4:3];
+  const edge=pal[finisher||force>.3?4:3];
   const head=f.contactInstant?1:q.head;
   const fade=(1-clamp((q.p-.36)/(finisher?.44:.61)))**(force>.3?1.26:1.65);
   if(fade<.016||!(f.radius>0)||!(q.sweep>0))return;
   const heavy=f.weapon==='greatsword';
-  const layered=q.charge>=2||q.sweep>=5.75;
-  const steps=Math.max(5,Math.ceil(q.sweep*head/(budget<.75?.245:.188)));
+  const layered=(q.charge>=2||q.sweep>=5.75)&&!reducedMotion;
+  const tail=clamp((q.p-.20)*1.22)*head;
+  const steps=Math.max(5,Math.ceil(q.sweep*(head-tail)/(budget<.75?.245:.174)));
   const heading=f.angle||0,entry=heading-q.direction*q.sweep*.5;
   const modelScale=f.modelScale||1;
   const h=(f.mounted?1.91:.81)*modelScale;
   const width=(heavy?.69:.51)+force*.52+(f.dash?.14:0)+(finisher?.22:0);
   const outer=[],inner=[],hot=[],body=[],hem=[],pleat=[],gloss=[];
   for(let i=0;i<=steps;i++){
-    const u=i/steps,path=head*u,a=entry+q.direction*q.sweep*path;
+    const u=i/steps,path=tail+(head-tail)*u,a=entry+q.direction*q.sweep*path;
     // The outer line shares the exact contact radius and swept angle. All
     // lift and billow is vertical or inward, even for a complete turn.
-    const taper=Math.sin(Math.PI*u)**.62;
-    const twist=Math.sin(a*2-q.p*9)*force;
-    const w=Math.min(f.radius*.33,width*(.034+.966*taper)*(.92+.10*twist));
+    const taper=Math.sin(Math.PI*u)**.56*(.56+.60*u);
+    const twist=reducedMotion?0:Math.sin(a*2-q.p*9)*force;
+    const w=Math.min(f.radius*.33,width*(.015+.985*taper)*(.92+.10*twist)*(1-.50*tail));
     // The third cut falls from over the shoulder through the same contact arc.
     // Distance along the full arc keeps the top anchored as the cut travels.
     const rise=finisher
@@ -783,7 +881,7 @@ function swordRibbon(sb,f,pal,reducedMotion){
     outer.push(point(f.x,rise,f.z,f.radius,a));
     inner.push(point(f.x,rise-slope,f.z,f.radius-w,a));
     const strike=finisher?.12+.20*taper*clamp((path-.36)/.32)*(1-clamp((q.p-.33)/.30)):0;
-    const brightness=fade*(.86+.19*force+.10*Number(heavy)+strike)*(.30+.70*taper);
+    const brightness=fade*(1.02+.11*force+.08*Number(heavy)+strike)*(.23+.77*taper)*(.60+.55*u);
     hot.push(lit(edge,brightness));
     body.push(lit(pal[2],brightness*(layered?.76:.84)));
     if(layered){
@@ -794,7 +892,13 @@ function swordRibbon(sb,f,pal,reducedMotion){
       gloss.push(lit(pal[2],fade*taper*(.27+.08*twist)));
     }
   }
+  if(budget>=.75)sb.band(outer,inner,shade(pal[0],.39*fade),'trail');
   sb.band(outer,inner,hot,'slash',body);
+  if(!reducedMotion&&q.p<.46){
+    const a=entry+q.direction*q.sweep*head;
+    sb.axial(...outer[steps],Math.cos(a)*q.direction,finisher?-.26:.08,-Math.sin(a)*q.direction,
+      .43+force*.44,.074+.028*force,'streak',lit(pal[4],clamp((.46-q.p)*8)),lit(pal[2],.15));
+  }
   if(layered)sb.band(hem,pleat,gloss,'trail');
   bladeReleaseGlint(sb,q,pal);
 }
@@ -828,7 +932,7 @@ function slashBand(sb, f) {
   sb.band(outer, inner, dim, 'slash');
   sb.band(outer, inner, glow, 'slash');
   sb.band(edge, edgeIn, hot, 'trail');
-  if (strong && !enemy) {
+  if (strong && !enemy && !quiet && budget>=.75) {
     const filament = [], filamentIn = [], shine = [];
     for(let i=0;i<=steps;i++){
       const v=i/steps,u=tail+section*v,flow=Math.sin(v*Math.PI)*fade;
@@ -974,7 +1078,7 @@ function drawShots(sb, time, inView) {
     const chargedArrow=tr.type==='arrow'&&!artArrow&&tr.charge>=2;
     const brightArrow=tr.type==='arrow'&&(tr.water||tr.evolved||chargedArrow);
     const pal=chargedBolt?weaponLight[tr.weapon]:shotPalette(tr),enemy=tr.side==='enemy';
-    const window = tr.type === 'crescent' ? .2 : enemy ? .12 : .15;
+    const window = tr.type === 'crescent' ? .2 : enemy ? .12 : tr.reducedMotion?.08:chargedBolt||brightArrow?.18:.135;
     if(inView&&!visibleShot(tr,time,window,inView))continue;
     const pts = [], cols = [], widths = [];
     const width=tr.type==='crescent'?1.1*tr.radius*2.2:enemy?.32:tr.type==='arrow'?(artArrow?.37:brightArrow?.56:.34):.5+tr.radius*.6;
@@ -982,16 +1086,17 @@ function drawShots(sb, time, inView) {
       const age = time - q[3];
       if (age > window) continue;
       const s = 1 - age/window;
-      pts.push(q); cols.push(lit(enemy ? RED[2] : pal[2], (enemy ? .7 : 1.1)*s*s*gone)); widths.push(width*(.35 + .65*s));
+      pts.push(q); cols.push(lit(enemy ? RED[2] : pal[2], (enemy ? .7 : 1.1)*s*s*gone)); widths.push(width*(enemy?.35+.65*s:.04+.96*s**.73));
     }
-    if (!tr.gone) { pts.push([tr.x, tr.y, tr.z]); cols.push(lit(enemy ? RED[3] : pal[3], (enemy ? .8 : 1.2))); widths.push(width); }
+    if (!tr.gone&&pts.at(-1)?.[3]!==time) { pts.push([tr.x, tr.y, tr.z]); cols.push(lit(enemy ? RED[3] : pal[3], (enemy ? .8 : 1.2))); widths.push(width); }
     if (pts.length > 1 && tr.type !== 'crescent') sb.ribbon(pts, widths, cols, 'trail');
     if (tr.gone) continue;
     if (tr.type === 'crescent') {
       // Afterimages trail the blade of light along its straight flight.
       const travelled = Math.hypot(tr.x - tr.start[0], tr.z - tr.start[1]), step = .42 + .5*tr.radius;
       const infused=edenPalette(tr);
-      for (let k = infused?(tr.reducedMotion?0:1):tr.art==='sword'?2:4; k >= 1; k--) {
+      const echoes=tr.reducedMotion?0:infused||budget<.75?1:tr.art==='sword'?2:3;
+      for (let k = echoes; k >= 1; k--) {
         if (travelled < k*step) continue;
         crescentHead(sb, tr, tr.x - Math.sin(tr.angle)*k*step, tr.z - Math.cos(tr.angle)*k*step, .42*Math.pow(.62, k-1), 1 - .06*k);
       }
@@ -1021,8 +1126,9 @@ function drawShots(sb, time, inView) {
     } else {
       const R = Math.max(.12, Math.min(.3, tr.radius*.8));
       sb.billboard(tr.x, tr.y, tr.z, R*5.5, 'glow', lit(pal[2], .85));
-      sb.billboard(tr.x, tr.y, tr.z, R*3.2, 'orb', lit(pal[3], 1.25));
-      sb.billboard(tr.x, tr.y, tr.z, R*4.6, 'spark4', lit(pal[4], .8), time*7 + tr.id);
+      const mage=tr.weapon==='scales',wand=tr.weapon==='wand';
+      sb.billboard(tr.x,tr.y,tr.z,R*3.2,mage?'plumb':'orb',lit(pal[3],1.25));
+      sb.billboard(tr.x,tr.y,tr.z,R*4.6,wand?'wardBloom':'spark4',lit(pal[4],.8),tr.reducedMotion?0:time*5+tr.id);
     }
   }
 }
@@ -1124,7 +1230,11 @@ function drawOne(sb, f, t, reducedMotion) {
       break;
     }
     case 'slash':
-      if(primaryBlade(f)||f.weapon==='sword'&&edenPalette(f))swordRibbon(sb,f,pal,reducedMotion);
+      if(f.secret==='fourth-bell')bellSweep(sb,f,reducedMotion);
+      else if(primaryBlade(f)||f.weapon==='sword'&&edenPalette(f)){
+        const bladePal=f.combo===4&&f.weapon==='sword'&&f.charge===3?BELL:f.weapon==='greatsword'&&pal===GOLD?FIRE:pal;
+        swordRibbon(sb,f,bladePal,reducedMotion);
+      }
       else slashBand(sb, f);
       break;
     case 'shock': if(f.trail==='rift')dashLightning(sb,f);else lightning(sb,f,t);break;
@@ -1266,6 +1376,57 @@ function drawOne(sb, f, t, reducedMotion) {
   }
 }
 
+// The same three notches fill in the held glyph and fold into the release.
+// The fourth bell has a short automatic wind-up and never enters hold mode.
+function drawWindup(sb,hero,charge){
+  const bow=hero.weapon==='bow',wand=hero.weapon==='wand',mage=hero.weapon==='scales';
+  const bell=!hero.skillPose&&hero.weapon==='sword'&&hero.combo===4&&hero.strikeCharge===3;
+  const gather=hero.attackStage==='gather'&&!hero.skillPose;
+  const release=hero.attackStage==='strike'&&!hero.skillPose;
+  const held=charge>.025;
+  if(!(held||gather||release))return;
+  const phase=clamp(hero.attackPhase),level=clamp(hero.strikeCharge/3);
+  const power=held?charge:level,pal=bell?BELL:weaponLight[hero.weapon]||GOLD;
+  const a=hero.angle||0,X=Math.sin(a),Z=Math.cos(a),y=(hero.mounted?1.95:1.04)*(hero.modelScale||1);
+  const at=(side,forward,h)=>[hero.x+X*forward+Z*side,y+h,hero.z+Z*forward-X*side];
+  if(held||gather&&(power||bell)){
+    // A compact convergence around the hands, independent of floor warnings.
+    const fill=held?power:phase,spread=hero.reducedMotion?.62:.85-.50*fill;
+    const n=bell?4:3,emphasis=.28+.55*power;
+    for(let i=0;i<n;i++){
+      const b=i*TAU/n+(bell?Math.PI*.25:0);
+      const side=Math.cos(b),rise=Math.sin(b);
+      const litMark=bell||i<heldTier(power);
+      const col=litMark?pal[4]:pal[2];
+      sb.axial(...at(side*spread,.66,rise*spread),side*Z,rise,-side*X,
+        litMark?.19:.11,.057,'streak',lit(col,emphasis),lit(pal[2],.12));
+    }
+    sb.billboard(...at(0,.68,.02),.40+.33*fill,'glow',lit(pal[3],emphasis*.67));
+  }
+  if(!(bow||mage||wand))return;
+  if(bow&&(gather||held)){
+    const pull=held?1:phase;
+    const glow=lit(pal[3],.38+.44*pull);
+    sb.ribbon([at(-.38,.74,.34),at(0,.63-.53*pull,0),at(.38,.74,-.34)],
+      [.017,.065,.017],glow,'trail');
+  }
+  if(!release)return;
+  const kick=hero.reducedMotion?0:1-(1-phase)**3;
+  const energy=(1-phase)**1.35*(.65+.46*power);
+  const center=at(0,.74+kick*.54,0);
+  sb.billboard(...center,.46+power*.44,bow?'spark4':mage?'plumb':'wardBloom',lit(pal[4],energy));
+  if(hero.reducedMotion)return;
+  if(bow){
+    sb.axial(...center,X,0,Z,.56+.36*power,.069,'streak',lit(pal[4],energy),lit(pal[3],energy*.35));
+  }else{
+    for(const side of [-1,1]){
+      const wing=side*(.12+kick*.48);
+      const arc=[at(wing,.41,.16),at(wing*1.42,.74,.23+power*.19),center];
+      sb.ribbon(arc,[.03,.16,.02],lit(pal[2],energy*.8),'trail');
+    }
+  }
+}
+
 function drawChargeGlyph(sb,hero,charge){
   const tier=heldTier(charge),palette=weaponLight[hero.weapon]||GOLD;
   const {x,z}=hero,size=hero.mounted?2.78:2.40;
@@ -1309,8 +1470,11 @@ function drawHero(sb, hero, t, actors) {
   // A steady pale ring keeps the pilgrim easy to find under crossing red warnings.
   if(hero.hp>0&&actors?.some(a=>a!==hero&&!a.ally&&!a.peaceful&&a.hp>0))
     sb.decal(hero.x,.192,hero.z,hero.mounted?1.9:1.45,'halo',lit('#e9f6ff',.34),0);
-  if(hero.hp>0&&c>.025)drawChargeGlyph(sb,hero,c);
-  if(c>=1)sb.billboard(hero.x,hero.mounted?1.8:1.15,hero.z,hero.reducedMotion?1.4:1.4+.2*Math.sin(t*14),'spark4',lit((weaponLight[hero.weapon]||GOLD)[4],.8),hero.reducedMotion?0:t*1.5);
+  if(hero.hp>0){
+    if(c>.025)drawChargeGlyph(sb,hero,c);
+    drawWindup(sb,hero,c);
+  }
+  if(c>=1)sb.billboard(hero.x,hero.mounted?1.8:1.15,hero.z,1.05,'spark4',lit((weaponLight[hero.weapon]||GOLD)[4],.72),0);
   if (hero.aegisUntil > last && hero.utility?.kind!=='greatsword') {
     const fire = hero.weapon === 'greatsword';
     sb.decal(hero.x, .165, hero.z, 2.6, 'rune', lit(fire ? FIRE[2] : GOLD[2], .38), -t*1.6);
@@ -1325,12 +1489,16 @@ export function drawFxSprites(sb, fx, t = 0, hero, actors, inView) {
   let contactCount=0;
   for (const f of Array.isArray(fx) ? fx : []) {
     if (f.shot || !Number.isFinite(f.x) || !Number.isFinite(f.z)) continue;
-    if (f.kit) { drawSkillFx(sb, f, t); continue; }
+    if (f.kit) {
+      if(f.secret==='fourth-bell'&&f.kit==='thrust')continue;
+      drawSkillFx(sb, f, t);
+      continue;
+    }
     if(f.type==='impact'&&f.impactStyle){
       if(f.progress>=.79||inView&&!inView(f.x,f.z,1.65,f.height))continue;
       const detail=contactCount<(budget>=.75?5:3);
       if(contactCount<20||f.critical||f.impactStyle==='counter')
-        drawMonsterImpact(sb,f,detail,detail?1:.70);
+        drawMonsterImpact(sb,f,detail,detail?1:.65,hero?.reducedMotion);
       contactCount++;
       continue;
     }

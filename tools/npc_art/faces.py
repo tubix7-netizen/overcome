@@ -14,9 +14,9 @@ def srgb(value):
 PAINT = "WAO Paint"
 FRINGE_LIGHT = Vector((-.24, -.89, .59)).normalized()
 HEAD_RESOLUTION = {
-    "workshop": ((80, 84), (67, 29), 49, (48, 16), (8, 4)),
-    "portrait": ((42, 48), (45, 19), 33, (32, 11), (7, 3)),
-    "field": ((20, 24), (19, 9), 13, (20, 7), (5, 2)),
+    "workshop": ((80, 84), (67, 29), 49, (48, 16), (12, 5)),
+    "portrait": ((44, 52), (45, 19), 33, (36, 13), (9, 3)),
+    "field": ((24, 32), (23, 11), 15, (24, 9), (7, 2)),
 }
 
 
@@ -182,11 +182,11 @@ def hair_shadow_mesh(objects):
 
 # Each ring gives height, width, and the front, side and rear depths.
 BROTHER_PROFILE = (
-    (-0.117, 0.008, -0.065, -0.028, -0.002),
+    (-0.116, 0.010, -0.065, -0.028, -0.002),
     (-0.112, 0.034, -0.083, -0.011, 0.026),
     (-0.101, 0.052, -0.092, 0.001, 0.047),
-    (-0.082, 0.070, -0.091, 0.010, 0.061),
-    (-0.059, 0.081, -0.091, 0.014, 0.080),
+    (-0.082, 0.067, -0.091, 0.010, 0.061),
+    (-0.059, 0.082, -0.091, 0.014, 0.080),
     (-0.031, 0.094, -0.093, 0.013, 0.100),
     (-0.010, 0.103, -0.095, 0.010, 0.110),
     (0.013, 0.104, -0.095, 0.008, 0.115),
@@ -199,10 +199,10 @@ BROTHER_PROFILE = (
 )
 
 SISTER_PROFILE = (
-    (-0.109, 0.006, -0.063, -0.031, -0.003),
-    (-0.105, 0.020, -0.082, -0.013, 0.023),
-    (-0.095, 0.038, -0.088, -0.002, 0.044),
-    (-0.080, 0.056, -0.087, 0.007, 0.060),
+    (-0.107, 0.009, -0.063, -0.031, -0.003),
+    (-0.104, 0.022, -0.082, -0.013, 0.023),
+    (-0.095, 0.042, -0.088, -0.002, 0.044),
+    (-0.080, 0.059, -0.087, 0.007, 0.060),
     (-0.057, 0.073, -0.090, 0.010, 0.077),
     (-0.032, 0.090, -0.093, 0.011, 0.097),
     (-0.010, 0.100, -0.097, 0.009, 0.107),
@@ -235,14 +235,15 @@ class Head:
         self.skin = material("Ochre skin" if self.sister else "Bronze skin", skin)
         self.broad = self.age == "adult" and not self.sister and self.beard_style != "none"
         self.elder = self.age == "elder"
-        self.eye_x = (.0542 if self.sister else .0531) + (.0029 if self.broad else 0)
-        self.eye_z = .0057 if self.sister else .0090
-        self.mouth_z = -.0660 if self.sister else -.0680
+        self.eye_x = (.0508 if self.sister else .0505) + (.0029 if self.broad else 0)
+        self.eye_z = .0048 if self.sister else .0078
+        self.mouth_z = -.0625 if self.sister else -.066
         hair = hex_color(profile.get("hair", "BFAF99" if self.elder else "422C28"))
+        self.hair_base = paint_swatch(hair)
         blush, warmth, light, shadow, shade = (
-            ("DF8F87", "C48072", "F5BD9B", "A76C63", "C68777")
+            ("EA827D", "C07869", "FFD3AC", "995455", "B06859")
             if self.sister else
-            ("D58776", "B97566", "EFAD83", "9B6054", "BC7B67")
+            ("DA7D6C", "B86959", "FAC799", "904952", "AD6C60")
         )
         skin_shift = tuple(new - old for old, new in zip(paint_swatch(default_skin), paint_swatch(skin)))
         self.paint_colors = tuple(
@@ -256,16 +257,16 @@ class Head:
         self.ear_light = material("Ear inner rim", tint_hex(skin, "EBAD8C", .18))
         self.sclera = material("Eye · painted sclera and iris", "EBDFD9")
         self.eyelid_skin = material("Skin · eyelid", skin)
-        self.lash = paint_swatch("4F302F" if self.sister else "563833")
+        self.lash = paint_swatch("321F29" if self.sister else "3A2727")
         brow = "705044" if self.sister else "614537"
         if "hair" in profile or self.elder:
             # Pale hair still casts a darker, low-contrast brow against the forehead.
             brow = tint_hex(hair, tint_hex(skin, "54382D", .65), .60 if self.elder else .54)
         self.brow = material("Warm brow", brow)
-        self.iris = paint_swatch("967049" if self.sister else "79523D")
-        self.iris_rim = paint_swatch("533932" if self.sister else "45312D")
-        self.iris_light = paint_swatch("CC9C5D" if self.sister else "AC8159")
-        self.pupil = paint_swatch("3D2929")
+        self.iris = paint_swatch("9D6039" if self.sister else "825235")
+        self.iris_rim = paint_swatch("362333" if self.sister else "2D2228")
+        self.iris_light = paint_swatch("F2BC64" if self.sister else "E29E51")
+        self.pupil = paint_swatch("221622")
         self.glint = paint_swatch("FCF3E4")
         self.lips = material("Skin · lips", skin)
         self.lip_light = paint_swatch(tint_hex(skin, "E3A08D", .38))
@@ -349,6 +350,8 @@ class Head:
             width, _, center, back = self.profile(z)
             for j in range(sides):
                 theta = 2 * math.pi * j / sides
+                # Spend more rings around the eyes and the nose bridge than behind the hair.
+                theta -= .34 * math.sin(theta)
                 x = width * math.sin(theta)
                 c = math.cos(theta)
                 y = self.face_y(x, z) if c >= 0 else center + (back - center) * -c
@@ -359,7 +362,7 @@ class Head:
                     _, _, hit, distance = hair_shadow.ray_cast(point, FRINGE_LIGHT, .056)
                     if hit is not None and distance > .0006:
                         falloff = min(1, (z - .036) / .022, (c - .26) / .30)
-                        pigment = mix_color(pigment, self.paint_colors[3], .32 * falloff)
+                        pigment = mix_color(pigment, self.paint_colors[3], .47 * falloff)
                 colors.append(pigment)
         faces = cross_sections(vertices, sides)
         faces.extend((tuple(range(sides - 1, -1, -1)), tuple(range(len(vertices) - sides, len(vertices)))))
@@ -372,15 +375,15 @@ class Head:
         blush, warmth, light, shadow, shade = self.paint_colors
         cheek = gaussian(abs(x), z, .064, -.024, .027, .016)
         cheek *= 1.05 if x > 0 else 0.95
-        result = mix_color(base, blush, cheek * front * (.48 if self.sister else .24))
+        result = mix_color(base, blush, cheek * front * (.57 if self.sister else .30))
         highlight = gaussian(abs(x + .002), z, .048, -.016, .027, .030)
-        result = mix_color(result, light, highlight * front * .15)
+        result = mix_color(result, light, highlight * front * .26)
         temple = gaussian(abs(x), z, .088, .021, .020, .052)
-        result = mix_color(result, shade, .14 * temple)
+        result = mix_color(result, shade, .25 * temple)
         brow_bone = gaussian(abs(x), z, .056, .037, .039, .014)
         result = mix_color(result, light, .12 * brow_bone * front)
-        brow_socket = gaussian(abs(x), z, self.eye_x, self.eye_z + .011, .030, .010)
-        result = mix_color(result, warmth, .24 * brow_socket * front)
+        brow_socket = gaussian(abs(x), z, self.eye_x, self.eye_z + .014, .032, .012)
+        result = mix_color(result, warmth, .39 * brow_socket * front)
         bridge = gaussian(x, z, -.004, self.nose_tip_z + .012, .0065, .020)
         result = mix_color(result, light, .24 * bridge * front)
         side_plane = gaussian(x, z, .0082 - .060 * (z - self.nose_tip_z),
@@ -401,10 +404,10 @@ class Head:
     def eye(self, side):
         cx = self.eye_x
         cz = self.eye_z + (.0005 if side > 0 else 0)
-        width = .0320 if self.sister else .0327
-        lift = .0016 if self.sister else .0012
-        top = .01445 if self.sister else .0110
-        bottom = .0127 if self.sister else .0104
+        width = .0318 if self.sister else .0316
+        lift = .0027 if self.sister else .0020
+        top = .01625 if self.sister else .0128
+        bottom = .0134 if self.sister else .0112
         if self.broad:
             width += .0011
             top *= .92
@@ -432,9 +435,9 @@ class Head:
         sclera = self.sclera.diffuse_color[:3]
         sclera_shade = paint_swatch("B69C9B")
         iris_x = side * (cx - .0007) - .00065
-        iris_z = cz + (.0043 if self.sister else .0040) + (.0010 if self.elder else 0)
-        iris_width = .0167 if self.sister else .0159
-        iris_height = .0154 if self.sister else .0136
+        iris_z = cz + (.0027 if self.sister else .0022) + (.0010 if self.elder else 0)
+        iris_width = .0175 if self.sister else .0157
+        iris_height = .0166 if self.sister else .0147
 
         def lash_weight(t):
             return smoothstep(-.99, -.66, t) * (1 - smoothstep(.82, 1, t))
@@ -448,16 +451,19 @@ class Head:
             iris_dz = (z - iris_z) / iris_height
             radius = math.hypot(iris_dx, iris_dz)
             amber = smoothstep(.04, .85, -iris_dz) * (1 - smoothstep(.63, 1, radius))
-            color = mix_color(self.iris, self.iris_light, .73 * amber)
+            color = mix_color(self.iris, self.iris_light, .94 * amber)
             rim = smoothstep(.73, .96, radius)
             color = mix_color(color, self.iris_rim, max(.76 * rim, .44 * shade))
-            pupil = 1 - smoothstep(.39, .47, math.hypot(iris_dx, iris_dz * .98))
+            pupil = 1 - smoothstep(.43, .52, math.hypot(iris_dx, iris_dz * .98))
             color = mix_color(color, self.pupil, pupil)
             color = mix_color(white, color, 1 - smoothstep(.97, 1.028, radius))
 
-            highlight = math.hypot((x - iris_x + .0043) / .00235, (z - iris_z - .0034) / .00154)
+            highlight = math.hypot((x - iris_x + .0055) / .0036, (z - iris_z - .0034) / .00315)
             color = mix_color(color, self.glint, .98 * (1 - smoothstep(.47, 1.12, highlight)))
-            ink_width = (.00325 if self.sister else .00255) * lash_weight(t)
+            # A lower reflected bounce in the amber iris, opposite the key light.
+            glimmer = math.hypot((iris_dx - .42) / .126, (iris_dz + .46) / .106)
+            color = mix_color(color, self.glint, .67 * (1 - smoothstep(.12, 1.15, glimmer)))
+            ink_width = (.00365 if self.sister else .00305) * lash_weight(t)
             lash = 1 - smoothstep(ink_width * .76, ink_width + .0004, upper - z)
             return mix_color(color, self.lash, .94 * lash * lash_weight(t))
 
@@ -489,7 +495,7 @@ class Head:
                 z = lid(t, upper)
                 taper = (1 - t * t) ** .61
                 feather = .0066 if upper else .0042
-                lip = (.0029 if self.sister else .0023) * taper * (.74 + .26 * t)
+                lip = (.0035 if self.sister else .0026) * taper * (.74 + .26 * t)
                 color = self.skin_paint(x, z, .96)
                 rim = mix_color(color, self.lash, .92 * smoothstep(-.96, -.61, t))
                 if upper:
@@ -527,10 +533,10 @@ class Head:
             t = index / 24
             x = side * ((.0256 if self.sister else .0240) + .059 * t)
             arch = math.sin(math.pi * t ** (1.28 if self.sister else 1.08))
-            z = (.0327 if self.sister else .0334) + (.0061 if self.sister else .0036) * arch
+            z = (.0319 if self.sister else .0316) + (.0072 if self.sister else .0069) * arch
             z += (.0009 if side > 0 else 0) * (1 - .67 * t)
-            z -= (.0044 if self.sister else .0016) * t
-            thickness = (.0036 if self.sister else .0058) * smoothstep(-.09, .19, t) * (1 - .98 * t ** 1.69)
+            z -= (.0033 if self.sister else -.0005) * t
+            thickness = (.0048 if self.sister else .0062) * smoothstep(-.09, .19, t) * (1 - .98 * t ** 1.69)
             if self.elder:
                 z += .0024 * arch
                 thickness *= 1.20
@@ -542,19 +548,19 @@ class Head:
 
     def face_detail(self):
         width = .0287 if self.sister else .0339
-        lip_base = paint_swatch(tint_hex(self.skin_hex, "A75D59", .51 if self.sister else .30))
+        lip_base = paint_swatch(tint_hex(self.skin_hex, "B74951", .61 if self.sister else .35))
         vertices = []
         colors = []
         for i in range(35):
             t = -1 + 2 * i / 34
             x = t * width
-            crease = self.mouth_z + (.0062 if self.sister else .0034) * t * t
-            crease += (-.0009 if self.sister else .0034) * t
+            crease = self.mouth_z + (.0073 if self.sister else .0050) * t * t
+            crease += (-.0007 if self.sister else .0016) * t
             crease += (.00096 if self.sister else .00035) * math.exp(-(t / .23) ** 2)
             taper = (1 - abs(t) ** 1.18) ** .72
             cupid = 1 + 0.40 * math.exp(-((abs(t) - .33) / .19) ** 2)
             upper = (.0036 if self.sister else .0025) * taper * cupid
-            lower = (.0045 if self.sister else .0034) * taper
+            lower = (.0054 if self.sister else .0038) * taper
             glow = .28 + .40 * math.exp(-((t + .16) / .44) ** 2)
             lower_mid = mix_color(lip_base, self.lip_light, glow)
             tint = 1 - abs(t) ** 4
@@ -616,7 +622,7 @@ class Head:
             front = smoothstep(-.095, .04, -y)
             center = max(0, 1 - (x / radius) ** 2)
             edge = .84 - .145 * center * front
-            shade = .57 * smoothstep(edge - .04, edge + .035, height)
+            shade = .71 * smoothstep(edge - .16, edge + .075, height)
             colors.append(mix_color(skin, shadow, shade))
         paint_mesh(neck, colors)
 
@@ -680,14 +686,32 @@ class Head:
         points.append(keys[-1])
         vertices = []
         outward = Vector(hint)
+        colors = []
+        phase = (sum(map(ord, name)) % 31) / 31
+        # A single painted, continuous lock. Tapered sheen follows its own
+        # twisting cross-section, so the ends read as hair even from above.
+        base = (self.beard if beard else self.hair)[mat].diffuse_color[:3]
+        low = tuple(channel * .45 for channel in self.hair_base)
+        key = mix_color(base, paint_swatch('FFCB89'), .045 if self.elder else .081)
+        last_left = None
         for j, (*location, radius) in enumerate(points):
             at = Vector(location)
             tangent = Vector(points[min(j + 1, len(points) - 1)][:3]) - Vector(points[max(0, j - 1)][:3])
             tangent.normalize()
             left = tangent.cross(outward).normalized()
+            if last_left is not None:
+                transported = (last_left - tangent * last_left.dot(tangent)).normalized()
+                if left.dot(transported) < 0:
+                    left.negate()
+                left = transported.lerp(left, .58).normalized()
+            last_left = left
             normal = left.cross(tangent).normalized()
+            progress = j / (len(points) - 1)
+            shine = math.exp(-((progress - .33 - phase * .19) / .138) ** 2)
+            twist = .26 * math.sin(4.1 * progress + 2.8 * phase)
             for k in range(n):
                 angle = 2 * math.pi * k / n
+                angle += twist
                 ridge = max(0, math.sin(angle))
                 transverse = math.cos(angle)
                 lift = math.sin(angle)
@@ -698,13 +722,57 @@ class Head:
                 point = at + left * transverse * radius + normal * lift * radius * thickness
                 point += normal * 0.09 * ridge ** 6 * radius
                 vertices.append((point.x, point.y, self.z + point.z))
+                value = min(1, .22 + ridge * .74 + .13 * progress)
+                crest = ridge ** 3 * (.13 + .67 * shine) * (.51 + .49 * progress)
+                colors.append(mix_color(mix_color(low, base, value), key, crest))
         faces = cross_sections(vertices, n, flip=True)
         faces.extend((tuple(range(n)), tuple(range(len(vertices) - 1, len(vertices) - n - 1, -1))))
-        shade = {1: 2, 2: 4, 3: 1, 4: 0}[mat]
-        materials = [shade if k % n >= n // 2 else mat
-                     for k in range(len(faces) - 2)] + [mat, mat]
-        part, palette = ("Beard", self.beard) if beard else ("Hair", self.hair)
-        mesh_object(self.collection, f"{part} · {name}", vertices, faces, palette, materials)
+        part = "Beard" if beard else "Hair"
+        pigment = material(f"{part} · ribbon", "46312C", roughness=.54)
+        lock = mesh_object(self.collection, f"{part} · {name}", vertices, faces, (pigment,))
+        paint_mesh(lock, colors)
+
+    def hairline(self):
+        # Break up the round scalp at the temples and across the back,
+        # where most gameplay cameras see the pilgrim.
+        long = self.hair_style == "long"
+        short = self.hair_style == "short"
+        for side in (-1, 1):
+            offset = .009 * side
+            if not short:
+                self.lock(f"temple {side}", (
+                    (side*.057,-.067,.114,.003), (side*.086,-.062,.085+offset,.014),
+                    (side*.107,-.048,.055,.014), (side*.111,-.036,.021,.011),
+                    (side*.097,-.041,-.008,.006), (side*.102,-.046,-.032,.001),
+                ), 1, (side*.68,-.8,.2), thickness=.5)
+            for row in range(2 if not short else 1):
+                points = []
+                for step in range(7):
+                    t = step / 6
+                    az = side * (.23 + .72*row + .40*t + .23*math.sin(3.9*t)) - .11
+                    el = 1.35 - t * (1.83 + .19 * row + offset * 3 - .14 * short)
+                    radius = .121 + .009 * math.sin(math.pi*t)
+                    x = radius * math.sin(az) * math.cos(el)
+                    y = .009 + radius * math.cos(az) * math.cos(el)
+                    z = .017 + .145 * math.sin(el)
+                    if long and step > 4:
+                        z -= .011 * (step - 4)
+                    points.append((x,y,z,(.006,.020,.026,.025,.021,.011,.0007)[step]))
+                self.lock(f"nape {side} {row}", points, 2 if row else 1,
+                          (side*.37,.89,.23), thickness=.46)
+        if short:
+            return
+        self.lock("parting curl", (
+            (.030,-.041,.137,.001), (.012,-.081,.131,.007),
+            (-.021,-.102,.111,.007),(-.054,-.109,.087,.005),
+            (-.076,-.104,.078,.003),(-.094,-.086,.076,.0005),
+        ), 2, (0,-1,.45), thickness=.52)
+        if long:
+            self.lock("wispy curl", (
+                (.038,-.058,.125,.001), (.043,-.091,.099,.009),
+                (.053,-.105,.073,.007),(.072,-.103,.059,.004),
+                (.082,-.095,.057,.0005),
+            ), 1, (0,-1,.25), thickness=.49)
 
     def waves(self):
         if self.hair_style == "long":
@@ -963,6 +1031,7 @@ def build_head(collection, variant, head_z, profile=None, *, detail="workshop"):
     face = Head(collection, variant, head_z, {} if profile is None else profile, detail)
     face.scalp()
     face.waves()
+    face.hairline()
     face.head_mesh(hair_shadow_mesh(collection.objects))
     neck = collection.objects.get("Neck")
     if neck is not None:

@@ -25,6 +25,17 @@ const styles = {
   balak:   {tunic:'#9e4738', light:'#c76c4c', dark:'#613731', cloak:'#8c4542', shaded:'#653541', hair:'#492f34', trim:'#eab96b', skin:{base:'#bc8761',light:'#dbac7d',shadow:'#935f4e'}}
 };
 const clamp = n => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0));
+const smooth=u=>u*u*(3-2*u);
+const arc=u=>16*u*u*(1-u)*(1-u);
+const beat=a=>TAU*(a.phase||0);
+const offset=a=>Number.isFinite(a.id)?a.id*2.39996:0;
+// The fight clears windup as it starts swingTime. Carry the gathered pose
+// through that frame, then give way to the strike and ease back to rest.
+function gesture(a){
+  const remaining=clamp(Math.max(a.attack||0,(a.swingTime||0)/.26));
+  const gather=Math.max(clamp(a.windup),clamp((remaining-.50)*2));
+  return {gather:smooth(gather),strike:arc(remaining)};
+}
 function node(g,x,y,z,fn,rx=0,ry=0,rz=0){
   g.push();g.translate(x,y,z);
   if(rz)g.rotateZ(rz);if(ry)g.rotateY(ry);if(rx)g.rotateX(rx);
@@ -72,16 +83,24 @@ function cape(g,p,t,m,short=false,side=0){
     g.tri([s*.07,1.66,.045,s*.30,1.42,.14,s*.15,1.44,.191],p.cloak);
   }
 }
-function leg(g,p,side,step,heavy){
-  const swing=step*.66, bend=Math.max(0,step)*.70;
-  node(g,side*.13,.92,0,()=>{
-    g.beam(0,-.02,0,0,-.395,0,heavy?.113:.093,p.dark);
-    node(g,0,-.39,0,()=>{
-      g.beam(0,0,0,0,-.38,0,heavy?.100:.078,heavy?'#777977':p.dark);
-      g.taper(0,-.29,0,.09,.083,.25,'#60473d',6);
-      g.box(0,-.21,0,.175,.042,.153,p.trim);
-      g.ball(0,-.38,.065,.103,.075,.166,'#493c37');
-    },bend);
+function leg(g,p,side,phase,m,bob,heavy,covered){
+  // Trace a flat stance and a lifted return. Solve the two equal leg
+  // segments together so breathing and torso motion leave the heel planted.
+  const lift=m*Math.max(0,-side*Math.cos(phase))**2;
+  const depth=-side*(.061*(1-m)+.225*m*Math.sin(phase)),down=.778+bob-.128*lift;
+  const bend=Math.acos(clamp(Math.hypot(depth,down)/.876));
+  const swing=-Math.atan2(depth,down)-bend;
+  node(g,side*.13,.86,0,()=>{
+    if(!covered)g.beam(0,-.02,0,0,-.442,0,heavy?.113:.093,p.dark);
+    node(g,0,-.438,0,()=>{
+      // A floor-length dress covers the knee even as the fabric turns.
+      if(!covered){
+        g.beam(0,0,0,0,-.438,0,heavy?.100:.078,heavy?'#777977':p.dark);
+        g.taper(0,-.336,0,.09,.083,.25,'#60473d',6);
+        g.box(0,-.239,0,.175,.042,.153,p.trim);
+      }
+      node(g,0,-.438,0,()=>g.ball(0,0,.065,.103,.075,.166,'#493c37'),-swing-2*bend+.21*lift);
+    },2*bend);
   },swing);
 }
 function robe(g,p,long,heavy){
@@ -217,8 +236,8 @@ function wings(g,power){
   }
 }
 function arms(g,p,a,s,step,t){
-  const R=a.role, armed=!a.peaceful&&(R==='hero'||R==='balak'||R==='antipas'), attack=clamp(a.attack), wind=clamp(a.windup), charge=clamp(a.charge);
-  const swing=Math.sin(attack*Math.PI), reach=wind*.48+swing;
+  const R=a.role, armed=!a.peaceful&&(R==='hero'||R==='balak'||R==='antipas'), attack=clamp(a.attack), charge=clamp(a.charge);
+  const {gather:wind,strike:swing}=gesture(a),reach=wind*.48+swing;
   const cupHand=a.court==='harlot'&&s===1;
   const carryingStaff=!a.peaceful&&['nicolas','balaam','elder','seer'].includes(R)&&s===1;
   const heldBow=!a.peaceful&&R==='hero'&&a.weapon==='bow', hammer=R==='smith'&&s===1;
@@ -244,6 +263,10 @@ function arms(g,p,a,s,step,t){
   if(R==='radiant'){up=-.22;elbow=-.23+Math.sin(t*1.4+s)*.035;spread=s*.39;}
   if(R==='balaam'&&s<0){up=-.54-reach*.33;elbow=-.58;spread=-.43;}
   if(cupHand){up=-.36-reach*.51;elbow=-.77-wind*.26;spread=.19;}
+  if(a.court==='jezebel'||(a.court==='harlot'&&s<0)){
+    up-=.24+wind*.43+swing*.69;elbow-=.51+.42*wind;
+    spread+=s*(.21+.42*wind+.06*Math.sin(t*2.14+s));
+  }
   if(hammer){up=-.31-.19*Math.sin(t*1.8);elbow=-.85-.09*Math.sin(t*1.8);spread=.23;}
   if(a.peaceful){const r=clamp(a.receive);up=-.15-r*.90;elbow=-.23-r*.58;spread=s*(.14-r*.20);}
   node(g,s*.274,1.535,.012,()=>{
@@ -324,21 +347,32 @@ function arms(g,p,a,s,step,t){
 }
 function humanoid(g,a,t){
   const p=a.palette||styles[a.role]||styles.villager, role=a.role;
-  const m=clamp(a.move), dash=clamp(a.dash), atk=clamp(a.attack), wind=clamp(a.windup);
+  const m=clamp(a.move),dash=clamp(a.dash),{gather:wind,strike}=gesture(a);
   const flinch=enemyFlinch(a);
   const impactPitch=a.ally||a.peaceful?-.06*clamp(a.hit):flinch.depth*.36;
-  const gait=Math.sin((a.phase||0)*TAU)*m, sway=Math.sin(t*2.1)*.011;
-  const idle=.006*(1+Math.sin(t*2.5));
+  const gait=Math.sin(beat(a))*m,sway=Math.sin(t*2.1)*.018;
+  const idle=.010*(1+Math.sin(t*2.5));
   const long=['john','radiant','elder','seer','nicolas','balaam'].includes(role);
   const heavy=role==='balak';const caster=role==='seer'||role==='balaam';
   const magnify={nicolas:1.15,balak:1.25,balaam:1.13,elder:.94,smith:1.07,seer:1.04,radiant:1.18,antipas:1.08}[role]||1;
   g.scale(magnify,magnify,magnify);
   if(caster&&role==='seer')g.translate(0,.095+Math.sin(t*2.3)*.044,0);
-  g.translate(0,idle+Math.abs(gait)*.047-dash*.12,0);
-  leg(g,p,-1,gait,heavy);leg(g,p,1,-gait,heavy);
+  const bob=idle+gait*gait*.042-dash*.12;
+  g.translate(0,bob,0);
+  const covered=a.court==='harlot'||a.court==='jezebel';
+  for(const side of [-1,1])leg(g,p,side,beat(a),m,bob,heavy,covered);
   node(g,flinch.side*.046,.92-flinch.weight*.036,flinch.depth*.05,()=>{
     g.translate(0,-.92,0);
-    if(a.court)courtAttire(g,p,a.court,t,m+dash*.7);
+    if(a.court==='fallen_angel'){
+      for(const side of [-1,1]){
+        angelWing(g,side,t,(a.rotationOffset||0)%angelPlumage.length,wind,strike);
+        node(g,side*.28,1.03,.116,()=>{
+          chainLink(g,0,0,0,.053,.089,'#cda381');
+          chainLink(g,0,-.135,0,.038,.080,'#94909d');
+        },-.10+gait*.24+strike*.44,0,side*(.06+wind*.22));
+      }
+    }
+    if(a.court)courtAttire(g,p,a.court,t,m+dash*.7+wind*.36+strike*.9);
     else robe(g,p,long,heavy);
     if(role==='antipas'){
       node(g,0,1.46,-.06,()=>bossPiece(g,courtCape,p.cloak,0,-1.46,.06,.87,.93,1),-.04-m*.13,-gait*.07);
@@ -359,7 +393,7 @@ function humanoid(g,a,t){
     }
     if(role==='antipas'){
       // A broad unbleached sash and the bronze scroll case read from the field camera.
-      bossPiece(g,antipasSash,p.cloak);
+      bossPiece(g,antipasSash,p.cloak,0,0,0,1,1,1,'satin');
       bossPiece(g,antipasSashEdge,p.shaded);
       bossPiece(g,courtArmor,p.cloak,-.228,1.604,.028,.92,.74,1.07);
       bossPiece(g,courtJewel,p.trim,-.153,1.545,.193,.87,.89,.73,'metal');
@@ -391,10 +425,11 @@ function humanoid(g,a,t){
         g.taper(0,2.055,-.02,.209,.162,.10,p.cloak,8);
         kite(g,0,2.043,.193,.036,.058,p.trim);
       }
-    },(role==='john'?.105:0)+flinch.depth*.17,Math.sin(t*1.18)*.045*(1-m)-flinch.side*.18);
+    },(role==='john'?.105:0)+flinch.depth*.17+.12*wind-.10*strike,
+      Math.sin(t*1.18)*.062*(1-m)-flinch.side*.18+.19*strike-gait*.085);
     arms(g,p,a,-1,gait,t);arms(g,p,a,1,-gait,t);
-  },m*.080+dash*.35+impactPitch,Math.sin(atk*Math.PI)*-.34-flinch.side*.19,
-    sway*(1-m)+gait*.033+wind*.047-flinch.side*.34);
+  },m*.080+dash*.35+impactPitch-.095*wind+.14*strike,gait*.11+wind*.18-strike*.36-flinch.side*.19,
+    sway*(1-m)+gait*.04+wind*.047-flinch.side*.34);
 }
 function antipas(g,a,t){
   if(a.ally&&a.hp>0){
@@ -492,11 +527,14 @@ const courtFillet=bossLoft([[.367,.165,.145,-.012],[.386,.171,.151,-.008],[.409,
 function courtAttire(g,p,role,t,m){
   const woman=role==='jezebel'||role==='harlot';
   // The cape reads behind the shoulders and never covers the weapon hand.
-  node(g,0,1.46,-.06,()=>bossPiece(g,courtCape,p.cloak,0,-1.46,.06,woman?.90:1,1,1),
-    -.02-m*.13,.032*Math.sin(t*2.6));
+  node(g,0,1.46,-.06,()=>bossPiece(g,courtCape,p.cloak,0,-1.46,.06,woman?.90:1,1,1,'satin'),
+    .04+m*.14+.027*Math.sin(t*2.6),.044*Math.sin(t*2.6),.032*Math.sin(t*2.1));
   if(woman){
-    bossPiece(g,courtDress,p.tunic,0,0,0,role==='harlot'?1.13:1,1,1);
-    bossPiece(g,courtDressHem,p.trim,0,0,0,role==='harlot'?1.13:1,1,1);
+    node(g,0,1.03,0,()=>{
+      g.translate(0,-1.03,0);
+      bossPiece(g,courtDress,p.tunic,0,0,0,role==='harlot'?1.13:1,1,1,'satin');
+      bossPiece(g,courtDressHem,p.trim,0,0,0,role==='harlot'?1.13:1,1,1,'metal');
+    },.055*m,.087*Math.sin(t*2.08),.026*Math.sin(t*2.26));
     bossPiece(g,courtBodice,p.dark);
     bossPiece(g,courtBelt,p.shaded);
     for(const s of [-1,1]){
@@ -567,7 +605,7 @@ function courtFallbackFace(g,p,role,t,woman,antipas){
 // Splintered growths keep the empowered silhouette visible during a charge.
 function wrathGrowth(g,a,t){
   const hound=a.role==='shade',wisp=a.role==='wisp';
-  const shoulder=wisp?.49+.09*Math.sin(t*7+a.id):hound?.63:1.48;
+  const shoulder=wisp?.49+.09*Math.sin(t*7+offset(a)):hound?.63:1.48;
   const spread=wisp?.13:hound?.17:.29;
   const length=wisp?.24:hound?.34:.46;
   for(const side of [-1,1]){
@@ -682,16 +720,16 @@ const wispProfiles={
 };
 
 function lanternWisp(g,a,t,variant){
-  const abyss=!!variant, phase=t*(abyss?5:7)+(a.id||0), wind=clamp(a.windup);
+  const abyss=!!variant,phase=t*(abyss?5:7)+offset(a),{gather:wind,strike}=gesture(a);
   const flinch=enemyFlinch(a), fall=clamp(a.fall);
-  const bob=(abyss?.60:.43)+(abyss?.041:.080)*Math.sin(phase)+flinch.weight*.065-fall*.16;
+  const bob=(abyss?.60:.43)+(abyss?.041:.068)*Math.sin(phase)+flinch.weight*.065-fall*.16+.10*wind-.038*strike;
   const district=abyss?'spirit':a.church;
   const [metal,edge,light,heart]=wispColors[district]||wispColors.ephesus;
   const [breadth,height,fin]=wispProfiles[district]||wispProfiles.ephesus;
   const patina=a.tint||variant?.cloth||metal,copper=variant?.gold||edge;
   const core=wind>.05?'#ffe3ad':heart,mist=wind>.05?'#c78160':light;
-  const flare=.93+.073*Math.sin(phase*1.17), ember=1-flinch.weight*.47-fall*.42;
-  node(g,flinch.side*.14,bob,flinch.depth*.14,()=>{
+  const flare=.93+.073*Math.sin(phase*1.17)+.25*strike,ember=1-flinch.weight*.47-fall*.42;
+  node(g,flinch.side*.14+.041*Math.sin(phase*.68),bob,flinch.depth*.14-.065*wind+.11*strike,()=>{
     g.scale(breadth*(abyss?1.24:1.02),height*(abyss?1.17:1.06),abyss?1.15:1.02);
     shaped(g,wispCup,patina,'metal');
     bossPiece(g,lanternBezel,copper,0,-.044,0,1.65,1.2,1.50,'metal');
@@ -721,7 +759,7 @@ function lanternWisp(g,a,t,variant){
         shaped(g,wispFin,patina,'metal');
         g.beam(.143,-.013,.069,.306,.068,.043,.015,copper);
         g.beam(.306,.068,.043,.450,.197,-.070,.010,copper);
-      },-.06+wind*.17,-side*(.12+wind*.23),side*(.23+.10*Math.sin(phase+side)+wind*.14+flinch.weight*.25));
+      },-.06+wind*.17,-side*(.12+wind*.23),side*(.23+.14*Math.sin(phase-.7)+wind*.31-strike*.32+flinch.weight*.25));
     }
   },.048*Math.sin(t*2.7)+flinch.depth*.49,.10*Math.sin(phase*.52)+flinch.rattle*.22,
     .06*Math.sin(phase*.60)-flinch.side*.58+flinch.rattle*.20+fall*.43);
@@ -740,7 +778,7 @@ function fieldQuiver(g,green,trim){
 }
 function fieldEnemy(g,a,t,outfit){
   const {base,weapon,cloth,gold}=outfit;
-  const tint=a.tint||cloth,breath=.035*Math.sin(t*7+(a.id||0)),wind=clamp(a.windup);
+  const tint=a.tint||cloth,breath=.017*Math.sin(t*2.6+offset(a)),{gather:wind,strike}=gesture(a);
   if(base==='wisp'){
     lanternWisp(g,a,t,outfit);
     return;
@@ -749,7 +787,7 @@ function fieldEnemy(g,a,t,outfit){
   if(base==='warden')drawStoneGuard(g,costume,t);
   else if(base==='shade')drawSpectralHound(g,costume,t);
   else drawAdventurer(g,costume,t);
-  const y=(base==='warden'?1.30:1.13)-.15*wind+breath;
+  const y=(base==='warden'?1.30:1.13)-.12*wind+.052*strike+breath;
   switch(a.role){
     case 'demetrius':
       node(g,.43,y-.051,.30,()=>{
@@ -875,7 +913,7 @@ function drawActor(g,a,t){
       // Pushed back along the blow, and shaken hard while the hit holds.
       const ha=Number.isFinite(a.hitAngle)?a.hitAngle:0;
       const push=.16*w*q*q;
-      const jolt=q>.7?Math.sin((typeof performance!=='undefined'?performance.now():t*1000)*.12)*.085*w*(q-.7)/.3:0;
+      const jolt=!a.reducedMotion&&q>.7?Math.sin((typeof performance!=='undefined'?performance.now():t*1000)*.12)*.085*w*(q-.7)/.3:0;
       g.translate(Math.sin(ha)*push+Math.cos(ha)*jolt,0,Math.cos(ha)*push-Math.sin(ha)*jolt);
       g.scale(across,up,across);
     }
@@ -906,6 +944,7 @@ function drawActor(g,a,t){
 }
 
 export function drawModel(g,a,t=0){
+  if(a.reducedMotion)t=0;
   if(a.role==='wisp'||a.role==='abyss_lantern')return drawActor(g,a,t);
   const draw=()=>g.ink?g.ink(()=>drawActor(g,a,t)):drawActor(g,a,t);
   if(g.illustrated)return g.illustrated(draw);
@@ -920,7 +959,7 @@ function chainLink(g,x,y,z,rx,ry,color){
   }
 }
 
-function talonWing(g,s,y,angle){
+function talonWing(g,s,y,angle,sweep){
   node(g,s*.31,y,-.11,()=>{
     g.push();g.scale(s*2,1,1);
     g.mesh(drakeWing.positions,drakeWing.normals,drakeWing.indices,'#794552','leather');
@@ -935,24 +974,25 @@ function talonWing(g,s,y,angle){
       drakeJoint(g,joint,tip,i===3?.039:.025,'#b5866e');
     }
     bossPiece(g,drakeHorn,'#c99772',s*1.02,1.065,-.25,.92,.68,.81,'leather');
-  },angle,0,-s*.08);
+  },angle,s*sweep,s*(.09+.42*angle));
 }
 const angelFeather=bossLoft([[0,.026,.021], [.12,.077,.032,.008], [.39,.093,.036,.023],
   [.63,.076,.025,.039,.034],[.82,.049,.021,.024,.064],[1,.004,.007,-.003,.098]],9);
 const angelPlumage=[['#817d91','#aaa2ab'],['#746e85','#958b9b'],['#718490','#96a3ad'],['#796987','#aa9aaf']];
-function angelWing(g,s,t,variant){
+function angelWing(g,s,t,variant,wind,strike){
   const [dark,light]=angelPlumage[variant];
   node(g,s*.27,1.48,-.14,()=>{
-    drakeJoint(g,[.035*s,0,-.01],[s*.74,.76,-.28],.140,'#696c80');
+    drakeJoint(g,[.035*s,0,-.01],[s*.74,.76,-.28],.093,'#696c80');
     for(let i=0;i<8;i++){
       const f=i/7,x=s*(.11+.65*f),y=.09+.77*f,z=-.035-.23*f;
       const broken=i===4+variant%3&&s===(variant%2?1:-1);
-      node(g,x,y,z,()=>bossPiece(g,angelFeather,i%2?light:dark,0,0,0,s*1.10,(.46+.40*f)*(broken?.57:1),1.17),
-        -.46+s*.014,s*.24,-s*(1.82+.98*f));
+      const flex=Math.sin(t*2.32-f*1.25)*.08;
+      node(g,x,y,z,()=>bossPiece(g,angelFeather,i%2?light:dark,0,0,0,s*1.22,(.52+.54*f)*(broken?.57:1),1.17),
+        -.46+flex,s*.24,-s*(1.82+.76*f+flex-.31*wind+.20*strike));
       if(i>1)node(g,x*.94,y*.90,z-.031,()=>bossPiece(g,angelFeather,'#60647b',0,0,0,s*.86,.38+.25*f,1.17),
         -.56,s*.22,-s*(1.58+.92*f));
     }
-  },Math.sin(t*1.6)*.075,0,-s*.07);
+  },Math.sin(t*2.32)*.11+.27*wind-.26*strike,s*.08,s*(.072*Math.sin(t*2.32)+.22*wind-.32*strike));
 }
 const drakeDigit=bossLoft([[-.049,.51,.52],[.10,.94,.91],[.43,.88,.92],
   [.77,.72,.76],[1.033,.48,.52]],8);
@@ -988,14 +1028,14 @@ function wyrmGaze(g,s,x,y,z,yaw,tilt,scale,iris){
   },-.28,s*yaw,s*tilt);
 }
 
-function dragonHead(g,x,y,z,size,yaw,n,neckFrom,wind){
+function dragonHead(g,x,y,z,size,yaw,n,neckFrom,wind,strike){
   const shoulder=[x*.71,y*.66+.73,z*.78], base=[x,y-.06*size,z-.20*size];
   drakeJoint(g,neckFrom,shoulder,.251*size,'#945154');
   drakeJoint(g,shoulder,base,.204*size,'#995454');
   node(g,x,y,z,()=>{
     g.scale(size,size,size);
     bossPiece(g,drakeSkull,n===3?'#b46b59':'#9c514c',0,0,0,1,1,1,'leather');
-    node(g,0,-.009,-.015,()=>bossPiece(g,wyrmJaw,'#73434d',0,0,0,1,1,1,'leather'),Math.PI/2+.14*wind);
+    node(g,0,-.009,-.015,()=>bossPiece(g,wyrmJaw,'#763b43',0,0,0,1,1,1,'leather'),Math.PI/2+.24*wind+.41*strike);
     bossPiece(g,wyrmScute,'#bb7b60',0,.174,.309,.77,.96,1,'leather');
     for(const s of [-1,1]){
       g.beam(s*.049,-.016,.558,s*.089,-.012,.531,.012,'#54323b');
@@ -1016,16 +1056,33 @@ function dragonHead(g,x,y,z,size,yaw,n,neckFrom,wind){
       }
     }
     const eyes=()=>{
-      for(const s of [-1,1])wyrmGaze(g,s,.157,.131,.260,.57,.20,.98,'#d9a66f');
+      for(const s of [-1,1])wyrmGaze(g,s,.157,.131,.260,.57,.20,1.14,'#ffda76');
     };
     if(g.unink)g.unink(eyes);else eyes();
-  },-.03-wind*.21,yaw);
+  },-.03-wind*.21+strike*.18,yaw);
 }
 const dragonHeadHeight=[2.95,2.67,2.64,2.29],dragonHeadReach=[1.22,1.14,.76,.46];
+// A travelling bend starts at zero displacement and slope at the hip.
+// Reuse the buffers and keep texture coordinates in the original rest pose.
+const tailSkin=new Float32Array(drakeTail.positions.length),tailNormals=new Float32Array(tailSkin.length);
+function sweepTail(g,t,amplitude){
+  const {positions:v,normals:n,indices}=drakeTail;
+  const length=1.79;
+  for(let j=0;j<v.length;j+=3){
+    const u=-v[j+2]/length,p=t*2.33-u*2.8,s=Math.sin(p),c=Math.cos(p);
+    const xSlope=amplitude*u*(2*s-2.8*u*c)/length,ySlope=.15*u*(2*c+2.8*u*s)/length;
+    tailSkin[j]=v[j]+amplitude*u*u*s;
+    tailSkin[j+1]=v[j+1]+.15*u*u*c;tailSkin[j+2]=v[j+2];
+    tailNormals[j]=n[j];tailNormals[j+1]=n[j+1];
+    tailNormals[j+2]=n[j+2]+xSlope*n[j]+ySlope*n[j+1];
+  }
+  g.mesh(tailSkin,tailNormals,indices,'#94505a','leather',v);
+}
 function dragon(g,a,t){
-  const m=clamp(a.move),wave=Math.sin((a.phase||0)*TAU)*m,fire=clamp(a.windup);
+  const m=clamp(a.move),phase=beat(a),wave=Math.sin(phase)*m,{gather:fire,strike}=gesture(a);
   const flinch=enemyFlinch(a);
-  g.translate(0,.05*Math.abs(wave),0);
+  const bob=.042*wave*wave+.022*Math.sin(t*2.42)-.085*fire+.057*strike;
+  g.translate(0,bob,0);
   bossPiece(g,drakeBody,'#914b50',0,1.245,0,1,1,1,'leather');
   // Overlapping throat scales throw the light forward as the seven necks rise.
   bossPiece(g,wyrmScute,'#c69373',0,1.46,1.228,1.37,1.29,1,'leather');
@@ -1037,33 +1094,36 @@ function dragon(g,a,t){
     node(g,0,top,z,()=>bossPiece(g,wyrmPlate,front>.5?'#b07862':'#a26b60',0,0,0,.96,.87,.94,'leather'),.36);
   }
   for(const s of [-1,1]){
-    talonWing(g,s,1.69,Math.sin(t*2.2+s*.12)*.127+fire*.31);
+    talonWing(g,s,1.69,Math.sin(t*2.2+s*.12)*.15+fire*.38-strike*.47,.12*fire+.25*strike);
     for(const front of [-1,1]){
-      const x=s*(front>0?.46:.52),z=front*(.57+wave*.14*s);
-      const hip=[x,1.29,z], knee=[x+s*.18,.57,z-.19], ankle=[x+s*.19,.18,z+.02];
+      const x=s*(front>0?.46:.52),stride=s*front*wave*.24,z=front*.57+stride;
+      const lift=.19*m*Math.max(0,s*front*Math.cos(phase))**2-bob;
+      const hip=[x,1.29,front*.57],knee=[x+s*(.20+.06*fire),.57+lift*.72,z-.19-stride*.5],ankle=[x+s*.19,.18+lift,z+.02];
       drakeJoint(g,hip,knee,.235,'#81464e');
       drakeJoint(g,knee,ankle,.158,'#a16059');
-      g.ball(x+s*.19,.137,z+.12,.166,.105,.252,'#874b4c');
-      for(const c of [-1,0,1])node(g,x+s*.19+c*.074,.113,z+.205,()=>
+      g.ball(x+s*.19,.137+lift,z+.12,.166,.105,.252,'#874b4c');
+      for(const c of [-1,0,1])node(g,x+s*.19+c*.074,.113+lift,z+.205,()=>
         bossPiece(g,wyrmFang,'#dabe96',0,0,0,.41,.52,.56,'leather'),1.54,c*.17);
     }
   }
-  node(g,0,1.19,-.79,()=>{
-    g.mesh(drakeTail.positions,drakeTail.normals,drakeTail.indices,'#925053','leather');
-  },.075*Math.sin(t*1.48),.21*Math.sin(t*1.53));
+  node(g,0,1.19,-.79,()=>sweepTail(g,t,.45+.20*m+.36*strike),.065*Math.sin(t*1.48),-.07*wave);
   for(let i=0;i<7;i++){
     const n=i-3,row=Math.abs(n),x=n*.407;
     // Stagger the heads in depth and height so the silhouettes stay legible
     // from the field camera when the central head leads a breath.
-    const sway=Math.sin(t*2.1+i*.62),y=dragonHeadHeight[row]+sway*.056+fire*(row===0?.073:.031);
-    const z=dragonHeadReach[row]+fire*(row===0?.18:.09)+sway*.025;
+    const sway=Math.sin(t*2.1+i*.62),lead=1-row*.19;
+    const y=dragonHeadHeight[row]+sway*.079+lead*(fire*.21-strike*.29);
+    const z=dragonHeadReach[row]+lead*(strike*.40-fire*.13)+sway*.047;
     const react=(row===0?1:.64);
-    dragonHead(g,x+flinch.side*.21*react,y-flinch.weight*.12*react,z+flinch.depth*.24*react,
-      1.02-.107*row,n*.176+sway*.022+flinch.side*.14*react,i,[n*.127,1.66,.52],fire);
+    dragonHead(g,x*(1+.16*fire)+sway*.062+flinch.side*.21*react,y-flinch.weight*.12*react,z+flinch.depth*.24*react,
+      1.02-.107*row,n*(.176-.06*strike)+sway*.061+flinch.side*.14*react,i,[n*.127,1.66,.52],fire,strike);
   }
 }
 
 const serpentRings=29,serpentSides=16;
+const serpentHood=bossLoft([[-.36,.027,.022,-.235,-.044],[-.28,.100,.033,-.184,-.009],
+  [-.16,.141,.046,-.131,.042],[-.025,.123,.050,-.040,.082],[.069,.091,.038,-.015,.060],
+  [.107,.035,.025,-.013,.005]],10);
 const serpentSkull=bossLoft([[-.237,.068,.057,-.030],[-.157,.165,.094,-.038],[-.045,.217,.106,-.054],
   [.112,.193,.105,-.052],[.242,.151,.079,-.033],[.366,.123,.055,-.014],[.475,.098,.039,-.003],
   [.522,.065,.026,.004],[.545,.025,.012,.007]],18);
@@ -1072,13 +1132,13 @@ const serpentJaw=bossLoft([[-.062,.071,.030,.061],[.058,.149,.042,.087],[.180,.1
 const serpentSkin=new Float32Array((serpentRings+1)*serpentSides*3);
 const serpentNormals=new Float32Array(serpentSkin.length);
 const serpentIndices=(()=>{
-  const flank=[],belly=[],spine=[];
+  const flank=[],belly=[],spine=[],chevron=[];
   for(let row=0;row<serpentRings;row++)for(let i=0;i<serpentSides;i++){
     const a=row*serpentSides+i,b=row*serpentSides+(i+1)%serpentSides;
-    const surface=i>=5&&i<11?belly:i<2||i>=13?spine:flank;
+    const surface=i>=5&&i<11?belly:(row+Math.min(i,15-i))%5===2?chevron:i<2||i>=13?spine:flank;
     surface.push(a,a+serpentSides,b,b,a+serpentSides,b+serpentSides);
   }
-  return [Uint16Array.from(flank),Uint16Array.from(belly),Uint16Array.from(spine)];
+  return [flank,belly,spine,chevron].map(values=>Uint16Array.from(values));
 })();
 function serpentCoil(g,points){
   // Transport a radial frame along the spine so the underside follows the
@@ -1102,22 +1162,24 @@ function serpentCoil(g,points){
       serpentNormals[p+2]=nz;
     }
   }
-  g.mesh(serpentSkin,serpentNormals,serpentIndices[0],'#687b6d','leather');
-  g.mesh(serpentSkin,serpentNormals,serpentIndices[1],'#a59b76','leather');
-  g.mesh(serpentSkin,serpentNormals,serpentIndices[2],'#475b58','leather');
+  g.mesh(serpentSkin,serpentNormals,serpentIndices[0],'#438778','leather');
+  g.mesh(serpentSkin,serpentNormals,serpentIndices[1],'#c5ad78','leather');
+  g.mesh(serpentSkin,serpentNormals,serpentIndices[2],'#214b52','leather');
+  g.mesh(serpentSkin,serpentNormals,serpentIndices[3],'#b49c61','metal');
 }
 function serpent(g,a,t){
-  const lunge=Math.sin(clamp(a.attack)*Math.PI),wind=clamp(a.windup),phase=t*(a.move?3:1.6);
+  const {gather:wind,strike:lunge}=gesture(a),phase=t*1.71,m=clamp(a.move);
   const flinch=enemyFlinch(a);
   const body=[];
   const neckStart=serpentRings-8;
   for(let i=0;i<=neckStart;i++){
     const s=i/(serpentRings-1),u=s*Math.PI*2.13+.72;
-    body.push([Math.sin(u)*(1.00-.41*s)+Math.sin(phase+i*.27)*.06,.16+.48*s+.96*s**4,Math.cos(u)*(.78-.33*s)+s*.25]);
+    const undulate=Math.sin(phase+i*.27)*.083+m*.097*Math.sin(beat(a)+i*.28);
+    body.push([Math.sin(u)*(1.00-.41*s)+undulate,.16+.48*s+.96*s**4+wind*s*s*.125,Math.cos(u)*(.78-.33*s)+s*.25]);
   }
   const start=body[neckStart],prev=body[neckStart-1],endAngle=Math.PI*2.13+.72;
   const head=[(Math.sin(endAngle)*.59+Math.sin(phase+(serpentRings-1)*.27)*.06)*.94+flinch.side*.27,
-    1.69+.18*wind-flinch.weight*.14,.90+.40*lunge+flinch.depth*.27];
+    1.69+.31*wind+.06*Math.sin(phase)-.19*lunge-flinch.weight*.14,.90+.46*lunge-.16*wind+flinch.depth*.27];
   const departure=start.map((component,axis)=>component+2.65*(component-prev[axis]));
   const approach=[head[0]-.105,head[1]-.245,head[2]-.22];
   for(let i=neckStart+1;i<=serpentRings;i++){
@@ -1139,14 +1201,19 @@ function serpent(g,a,t){
   const [x,y,z]=body.at(-1);
   node(g,x,y,z,()=>{
     node(g,0,.018,.005,()=>bossPiece(g,serpentSkull,'#718775',0,0,0,1,1,1,'leather'),Math.PI/2);
-    node(g,0,0,0,()=>bossPiece(g,serpentJaw,'#a69d78',0,0,0,1,1,1,'leather'),Math.PI/2+.12*wind);
+    node(g,0,0,0,()=>bossPiece(g,serpentJaw,'#c3af78',0,0,0,1,1,1,'leather'),Math.PI/2+.21*wind+.42*lunge);
     bossPiece(g,wyrmScute,'#718174',0,.128,.184,.78,.95,.78,'leather');
     bossPiece(g,wyrmScute,'#8b9376',0,.096,.305,.59,.63,.68,'leather');
+    const fork=.51+.076*wind+.12*lunge+.095*Math.max(0,Math.sin(t*3.6))**8;
+    g.beam(0,-.048,.36,0,-.055,fork,.012,'#a4495d');
     for(const s of [-1,1]){
+      node(g,s*.126,-.043,.004,()=>{
+        bossPiece(g,serpentHood,'#35766a',0,0,0,s*(.94+.62*wind),1,1,'leather');
+        bossPiece(g,courtJewel,'#e9bb70',s*(.119+.081*wind),-.069,-.025,.68,1.28,.45,'metal');
+      },-.02,s*.29,-s*wind*.17);
       g.beam(s*.046,.030,.512,s*.063,.035,.492,.007,'#4d665c');
       node(g,s*.109,-.046,.303,()=>bossPiece(g,wyrmFang,'#d5c6a1',0,0,0,s*.32,.29,.34,'leather'),Math.PI*.94);
-      const fork=.485+.097*wind+.026*lunge;
-      g.beam(0,-.055,fork-.035,s*.037,-.066,fork+.035,.007,'#9a5c64');
+      g.beam(0,-.055,fork,s*.037,-.066,fork+.067,.008,'#e06c79');
     }
     const eyes=()=>{
       for(const s of [-1,1])wyrmGaze(g,s,.141,.099,.221,.76,.14,.94,'#d7b17e');
@@ -1174,10 +1241,11 @@ function vesselSeam(g,mirror,color){
   }
 }
 function sinCore(g,a,t){
-  const flinch=enemyFlinch(a);
-  const y=1.31+Math.sin(t*2.15)*.16-flinch.weight*.12;
+  const flinch=enemyFlinch(a),{gather,strike}=gesture(a);
+  const pulse=.5+.5*Math.sin(t*3.81),open=.10*pulse+.18*gather+.32*strike;
+  const y=1.31+Math.sin(t*2.15)*.13-flinch.weight*.12+.18*gather-.14*strike;
   node(g,flinch.side*.21,y,flinch.depth*.22,()=>{
-    g.rotateY(t*.63);
+    g.rotateY(t*.63-.28*gather+.39*strike);
     if(a.falseIncarnation){
       // A hollow husk. The two halves separate as its last health drains away.
       const mood=expressionPose(a.expression);
@@ -1196,21 +1264,25 @@ function sinCore(g,a,t){
       if(a.expression)bossPiece(g,courtJewel,'#e0a58a',0,.043,.156,.63,1.33*mood.eyes,.41,'metal');
       return;
     }
-    bossPiece(g,sinVessel,'#654058',0,0,0,.95,.94,.94,'metal');
-    bossPiece(g,sinSeed,'#ac6d91',0,.039,.416,.83,.93,.55,'metal');
-    vesselSeam(g,1,'#d7a2b1');
-    node(g,0,0,0,()=>vesselSeam(g,-1,'#a67089'),0,Math.PI*.93);
+    bossPiece(g,sinVessel,'#562f54',0,0,0,.94,.94,.94,'metal');
+    for(const side of [-1,1]){
+      node(g,0,0,0,()=>{
+        bossPiece(g,sinSeed,'#d36588',0,.039,.421,.90,.94,.56,'metal');
+        bossPiece(g,courtJewel,'#ffe2a3',0,.057,.47,.88,1.61+.64*pulse,.77,'faceDetail');
+        vesselSeam(g,1,'#ffc7a0');vesselSeam(g,-1,'#e08e9a');
+      },0,side===1?0:Math.PI);
+    }
     for(let i=0;i<7;i++){
-      const an=i*TAU/7,rad=.46+.033*Math.sin(t*2.4+i);
+      const an=i*TAU/7,rad=.43+open*.54+.036*Math.sin(t*2.4+i);
       node(g,Math.sin(an)*rad,.024*Math.sin(t+i),Math.cos(an)*rad,()=>{
         bossPiece(g,sinRib,i%2?'#614354':'#9b6c6c',0,0,0,1.14,.97,1,'metal');
         if(i%2===0)bossPiece(g,courtJewel,'#d3a18b',0,.084,.155,.47,.83,.38,'metal');
-      },.18,an);
+      },.09+open,an);
     }
     for(let i=0;i<5;i++){
-      const an=i*TAU/5+t*.27,rad=.73+(i%2)*.10;
+      const an=i*TAU/5-t*1.23,rad=.73+(i%2)*.10+.61*open;
       const x=Math.sin(an)*rad,z=Math.cos(an)*rad,h=Math.sin(an*2+t)*.42;
-      node(g,x,h-.11,z,()=>bossPiece(g,sinShard,i%2?'#895d70':'#b68679',0,0,0,1,.68,1,'metal'),.53,an);
+      node(g,x,h-.11,z,()=>bossPiece(g,sinShard,i%2?'#bd6684':'#e29b7e',0,0,0,1,.68,1,'metal'),.53,an,.42*Math.sin(an+t));
     }
   },flinch.depth*.26,flinch.rattle*.20,-flinch.side*.30);
 }
@@ -1238,16 +1310,6 @@ const regal={
 };
 function courtModel(g,a,t){
   const R=a.role;
-  if(R==='fallen_angel'){
-    const variant=(a.rotationOffset||0)%angelPlumage.length;
-    for(const s of [-1,1])angelWing(g,s,t,variant);
-    humanoid(g,{...a,role:'balak',court:R,palette:regal[R]},t);
-    for(const s of [-1,1]){
-      chainLink(g,s*.34,.98,.129,.071,.089,'#b39176');
-      chainLink(g,s*.36,.846,.129,.047,.080,'#747884');
-    }
-    return;
-  }
   if(R==='jezebel'||R==='harlot'){
     humanoid(g,{...a,role:'villager',court:R,palette:regal[R]},t);
     return;
@@ -1267,18 +1329,21 @@ const accuserDrape=bossLoft([[.213,.048,.028,.018],[.32,.089,.039,.008],[.52,.10
   [.77,.095,.049,-.026],[.929,.039,.025,-.030]],10,
   (p,x,z,row)=>[p[0]-.037*(1-row/4),p[1]+.038*x,p[2]+.012*z*Math.sin(row)]);
 function congregation(g,a,t){
-  const mood=expressionPose(a.expression),flinch=enemyFlinch(a);
+  const mood=expressionPose(a.expression),flinch=enemyFlinch(a),{gather,strike}=gesture(a);
   for(let i=0;i<3;i++){
     const x=[0,-.48,.48][i],z=[.24,-.18,-.25][i],scale=[1.00,.73,.80][i];
-    const react=i===0?1:.63;
-    node(g,x+flinch.side*.11*react,.10+Math.sin(t*1.69+i)*.055-flinch.weight*.07,z+flinch.depth*.13*react,()=>{
+    const react=i===0?1:.63,chant=Math.sin(t*2.18-i*.83),raise=gather*react;
+    node(g,x*(1+.27*gather)+flinch.side*.11*react,.10+chant*.055-flinch.weight*.07+.14*raise,z+flinch.depth*.13*react+.14*strike,()=>{
       g.scale(scale,scale,scale);
       const high=i===0?'#82778b':'#605c72',low=i===0?'#515064':'#42465c';
       bossPiece(g,accuserRobe,low);
       bossPiece(g,accuserHood,high);
       for(const s of [-1,1]){
-        node(g,s*.19,1.219,.062,()=>bossPiece(g,courtSleeve,high,0,0,0,.98,1.28,.91),-.49,0,-s*.27);
-        node(g,s*.123,.223,.121,()=>bossPiece(g,accuserDrape,high,0,0,0,.89,1,1),-.11,s*.17,s*.091);
+        node(g,s*.19,1.219,.062,()=>{
+          bossPiece(g,courtSleeve,high,0,0,0,.98,1.28,.91);
+          bossPiece(g,courtHand,'#3f3951',0,-.24,.01,.89,1.14,.94,'leather');
+        },-.49-raise*.89-strike*.73,0,s*(.24+.31*raise+.06*chant));
+        node(g,s*.123,.223,.121,()=>bossPiece(g,accuserDrape,high,0,0,0,.89,1,1,'satin'),-.11-.12*chant,s*.17,s*.091);
       }
       chainLink(g,-.153,1.05,.177,.057,.086,'#a09aa6');
       chainLink(g,.147,1.05,.177,.057,.086,'#a09aa6');
@@ -1287,8 +1352,8 @@ function congregation(g,a,t){
       if(a.expression){
         const slit=1.60+mood.brow*.5;
         for(const side of [-1,1])g.beam(side*.012,slit-mood.tilt*.028,.207,side*.073,slit+mood.tilt*.028,.198,.011*mood.eyes,'#e2ac91');
-      }else g.beam(-.065,1.60,.198,.065,1.60,.198,.011,'#e2ac91');
-    },flinch.depth*.24*react,0,-flinch.side*.25*react);
+      }else for(const side of [-1,1])g.beam(side*.018,1.59,.207,side*.078,1.61,.198,.012+.007*raise,'#ffce94');
+    },flinch.depth*.24*react-.083*raise+.091*strike,-x*.26+.079*chant,-flinch.side*.25*react);
   }
 }
 const familiarWing=wispSurface([
@@ -1305,147 +1370,237 @@ const familiarBody=wispSurface([
   [-.214,.010,.014,.023],[-.171,.057,.058,.027],[-.115,.091,.077,.028],[-.041,.118,.101,.031],
   [.042,.115,.115,.040],[.103,.084,.085,.053],[.161,.040,.046,.060],[.177,.009,.011,.067]
 ],([z,width,depth,y],angle)=>[width*Math.sin(angle),y-depth*Math.cos(angle),z]);
-// The summoner's creatures (출 7–9): flies, frogs, the staff serpent and hail.
+// Small companion details have their own low-cost meshes. The same soft
+// capsule works for feet, eyes, wing covers and the animal's muzzle.
+const bead=bossLoft([[-1,.04,.04],[-.61,.81,.81],[0,1,1],[.61,.81,.81],[1,.04,.04]],7);
+const insectWing=bossLoft([[0,.005,.004],[.04,.018,.007],[.082,.029,.006],[.13,.021,.005],[.15,.002,.002]],6);
 function flySwarm(g,a,t){
-  const seed=(a.id||0)*1.7;
-  // 황충: trained flies become a golden locust swarm.
-  const locust=a.upgraded,body=locust?'#8a6a24':'#2e3322',head=locust?'#e8c85a':'#59613c';
+  const seed=offset(a),strike=arc(clamp(a.attack)),locust=a.upgraded;
   for(let i=0;i<(locust?6:4);i++){
-    const k=seed+i*2.1,lift=.55+.18*Math.sin(t*5+k)+i*.05;
-    const x=.22*Math.sin(t*3.1+k),z=.22*Math.cos(t*2.7+k*1.3);
+    const k=seed+i*2.31,lift=.57+.13*Math.sin(t*5+k)+i*.047;
+    const x=(.25-.10*strike)*Math.sin(t*3.1+k),z=.22*Math.cos(t*2.7+k*1.3)+.10*strike;
     node(g,x,lift,z,()=>{
-      g.ball(0,0,0,.055,.045,locust?.1:.075,body);
-      g.ball(0,.012,.06,.032,.03,.03,head);
-      for(const s of [-1,1])g.ball(s*.05,.04,0,.045,.008,.03,'#d9e8c8bb');
-    },0,t*4+k,0);
+      bossPiece(g,bead,locust?'#9b6029':'#354c38',0,0,-.021,.057,.046,locust?.119:.086,'leather');
+      bossPiece(g,bead,locust?'#ffcd58':'#adbd71',0,.014,.060,.044,.034,.041,'metal');
+      for(const side of [-1,1]){
+        node(g,side*.022,.031,.009,()=>shaped(g,insectWing,locust?'#fff2ad':'#c4e1ce','satin'),
+          -.42,side*.32,-side*(.95+.59*Math.sin(beat(a)+k)));
+        if(locust)g.beam(side*.019,.034,.081,side*.043,.082,.11,.006,'#ffbd54');
+      }
+    },.17*Math.sin(t*3+k),.48*Math.cos(t*3.1+k),-.24*Math.sin(t*3.1+k));
   }
 }
+const frogSkin=bossLoft([[-.10,.056,.080],[-.057,.154,.182],[.025,.187,.226],[.097,.168,.194,.051],
+  [.143,.153,.137,.10],[.169,.12,.106,.113],[.193,.036,.027,.12]],12);
 function frog(g,a,t){
-  const hop=Math.sin(Math.min(1,a.hop||0)*Math.PI)*.35+(a.move?.08*Math.abs(Math.sin(t*7)):0);
-  node(g,0,.12+hop,0,()=>{
-    g.ball(0,.06,0,.2,.13,.22,'#5d9a45');
-    g.ball(0,.13,.14,.14,.1,.11,'#6fb152');
-    g.ball(0,.02,.05,.15,.08,.17,'#d6e7a8');
-    if(a.upgraded)for(let i=0;i<5;i++){const k=(i-2)*.05;g.ball(k,.25+(i%2)*.03,.1,.018,.04,.018,'#f0c64a')}
-    for(const s of [-1,1]){
-      g.ball(s*.08,.23,.17,.045,.045,.045,'#e9f0b0');
-      g.ball(s*.085,.24,.205,.02,.025,.015,'#1d2416');
-      g.ball(s*.17,-.02,-.09,.07,.05,.13,'#4f873a');
-      g.ball(s*.13,-.04,.15,.04,.03,.06,'#4f873a');
+  const jump=Math.sin(clamp(a.hop)*Math.PI),stride=clamp(a.move)*(.5-.5*Math.cos(beat(a)));
+  const rise=jump+.46*stride,reach=rise*.11,green=a.upgraded?'#72b94e':'#509551';
+  node(g,0,.124+.31*jump+.13*stride,.067*jump,()=>{
+    node(g,0,0,0,()=>{
+      shaped(g,frogSkin,green,'skin');
+      bossPiece(g,bead,'#ebe3a0',0,-.012,.089,.158,.086+.007*Math.sin(t*5),.145,'skin');
+      g.beam(-.085,.083,.23,0,.076,.248,.006,'#304539');
+      g.beam(0,.076,.248,.085,.083,.23,.006,'#304539');
+      if(a.upgraded){
+        bossPiece(g,royalCrown,'#edb847',0,.18,.064,.51,.54,.43,'metal');
+        for(let i=-1;i<=1;i++)node(g,i*.05,.196,.106,()=>
+          bossPiece(g,crownLeaf,'#ffe185',0,0,0,.62,i?.28:.48,.56,'metal'),0,0,-i*.38);
+      }
+      for(const side of [-1,1]){
+        bossPiece(g,bead,green,side*.095,.175,.15,.059,.061,.067,'skin');
+        bossPiece(g,bead,'#ffdf76',side*.096,.187,.191,.045,.041,.034,'faceDetail');
+        bossPiece(g,bead,'#193731',side*.097,.192,.214,.031,.023,.018,'faceDetail');
+        bossPiece(g,bead,IVORY,side*.086,.206,.229,.009,.009,.007,'faceDetail');
+      }
+    },-.20*jump*Math.sin(TAU*(a.hop||0)));
+    for(const side of [-1,1]){
+      const x=side*.157;
+      node(g,x,.01,-.10,()=>bossPiece(g,bead,'#47874c',0,0,0,.088,.074,.16,'skin'),-.61*rise);
+      g.beam(x,-.024,-.133,x*1.09,-.076-reach,-.01-reach*2,.034,'#4e9153');
+      g.beam(x*.78,.046,.10,x,-.077+reach*.63,.156+reach,.028,'#65a553');
+      bossPiece(g,bead,'#8bbf67',x,-.082+reach*.63,.172+reach,.041,.021,.058,'skin');
+      bossPiece(g,bead,'#60994b',x*1.09,-.082-reach,.026-reach*2,.053,.025,.092,'skin');
     }
   });
 }
-// 양 (요 10:27): a woolly sheep that trots behind the pilgrim; the ram
-// (창 22:13) is larger, golden-fleeced and carries curled horns.
+const fleece=bossLoft([[-.18,.067,.096],[-.12,.163,.175],[-.039,.193,.243],[.065,.212,.26],
+  [.143,.166,.19],[.191,.092,.13],[.203,.034,.058]],16,
+  (p,x,z,row)=>[p[0]*(1+.057*Math.sin(12*z+row)),p[1]+.016*Math.cos(x*10+row),p[2]]);
+const curlHorn=bossLoft([[-.049,.008,.008,-.015],[-.057,.020,.021,-.066],[-.019,.025,.027,-.092],
+  [.038,.03,.033,-.087],[.078,.033,.037,-.039],[.069,.033,.039,.012],[.037,.023,.026,.029]],8,
+  (p,x,z,row)=>[p[0]+.035-.005*row,p[1],p[2]]);
+// The sheep's attack flag marks its call of blessing. It never lunges.
 function sheep(g,a,t){
-  const ram=a.upgraded,trot=a.move?Math.sin(t*10):0,bob=.025*Math.abs(trot)+(a.attack||0)*.05;
-  const wool=ram?'#f4e6bf':'#f4f1e8',shade=ram?'#e2cf9a':'#dedad0',face='#3a332e';
+  const ram=a.upgraded,m=clamp(a.move),step=beat(a),call=arc(clamp(a.attack));
+  const wool=ram?'#ffedb6':'#f4f1e8',shade=ram?'#e0bf80':'#dedad0',face='#403638';
+  const bob=.029*m*Math.cos(step)**2+.006*Math.sin(t*3+offset(a));
+  for(const side of [-1,1])for(const front of [-1,1]){
+    const k=side*front,stepZ=k*m*.13*Math.sin(step),lift=.065*m*Math.max(0,k*Math.cos(step))**2;
+    const x=side*.091,z=.132*front;
+    g.beam(x,.29+bob,z,x,.13+lift,z+stepZ*.38,.042,shade);
+    g.beam(x,.14+lift,z+stepZ*.38,x,.025+lift,z+stepZ,.026,face);
+    bossPiece(g,bead,'#342b31',x,.025+lift,z+stepZ+.012,.032,.023,.041,'leather');
+  }
   node(g,0,bob,0,()=>{
-    for(const [x,y,z,r] of [[0,.36,0,.2],[.1,.38,.12,.13],[-.1,.38,.12,.13],[.1,.38,-.12,.13],[-.1,.38,-.12,.13],[0,.47,0,.14],[0,.36,-.2,.12]])
-      g.ball(x,y,z,r,r*.9,r,(x+z)>0?wool:shade);
-    for(const [sx,sz] of [[-1,1],[1,1],[-1,-1],[1,-1]]){
-      const swing=trot*.12*sx*sz;
-      g.beam(sx*.09,.24,sz*.12,sx*.09,.02,sz*.12+swing,.025,face);
+    bossPiece(g,fleece,shade,0,.357);
+    for(const side of [-1,1])for(let i=-1;i<=1;i++){
+      bossPiece(g,bead,wool,side*.115,.418+(i===0?.056:0),i*.143,.114,.116,.126);
     }
-    node(g,0,.44,.25,()=>{
-      g.ball(0,0,.03,.075,.085,.1,face);
-      g.ball(0,.05,-.01,.08,.05,.06,wool);
-      for(const s of [-1,1])g.ball(s*.08,.01,0,.05,.018,.03,face);
-      for(const s of [-1,1])g.ball(s*.035,.03,.1,.01,.012,.01,'#f6eed0');
-      if(ram)for(const s of [-1,1])for(let i=0;i<5;i++){
-        const k=i/4*Math.PI*1.3;
-        g.ball(s*(.07+.05*Math.sin(k)),.05+.06*Math.cos(k),-.02-.03*i,.028-.003*i,.028-.003*i,.028-.003*i,'#b58a4a');
+    bossPiece(g,bead,wool,0,.502,0,.128,.098,.184);
+    bossPiece(g,bead,wool,.039*Math.sin(t*5),.386,-.236,.068,.074,.096);
+    bossPiece(g,lanternBezel,ram?'#e7b05d':'#589e9e',0,.398,.209,.99,1,.92,'metal');
+    bossPiece(g,courtJewel,'#ffcb66',0,.329,.31,.70,.78,.80,'metal');
+    node(g,0,.469,.255,()=>{
+      bossPiece(g,bead,face,0,-.008,.041,.095,.106,.115,'skin');
+      bossPiece(g,bead,'#685045',0,-.048,.113,.069,.047,.055,'skin');
+      bossPiece(g,bead,wool,0,.067,.008,.104,.060,.084);
+      for(const side of [-1,1]){
+        node(g,side*.072,.014,0,()=>bossPiece(g,bead,face,side*.049,0,0,.073,.024,.036,'skin'),0,.22*side,-side*(.22+.15*Math.cos(t*4)));
+        bossPiece(g,bead,IVORY,side*.051,.017,.132,.018,.021,.013,'faceDetail');
+        bossPiece(g,bead,'#271d24',side*.052,.014,.139,.010,.015,.008,'faceDetail');
+        if(ram)bossPiece(g,curlHorn,'#c18946',side*.074,.038,.046,side*1.13,1.23,1.26,'leather');
       }
-    },.15*Math.sin(t*2)*(a.move?0:1));
-    if(ram)g.ball(0,.6,0,.1,.02,.1,'#ffe39a');
+    },.13*Math.sin(t*2)*(1-m)-.44*call+.10*m*Math.cos(step),.12*Math.sin(t*1.31)*(1-m));
   });
 }
 function hailCloud(g,a,t){
-  const lift=2.3+.12*Math.sin(t*1.8);
+  const cast=arc(clamp(a.attack)),lift=2.3+.12*Math.sin(t*1.8+offset(a))-.15*cast;
   node(g,0,lift,0,()=>{
     for(const [x,y,z,r] of [[0,0,0,.42],[.34,-.04,.05,.3],[-.33,-.03,-.04,.32],[.1,.14,-.18,.3],[-.12,.1,.2,.28]])
-      g.ball(x,y,z,r,r*.7,r,'#c9d6e4');
+      g.ball(x,y+.058*Math.sin(t*3+x*6+z*7),z,r,r*(.7+.15*cast),r,a.upgraded?'#baa7bd':'#c9d6e4');
     g.ball(0,-.18,0,.5,.12,.4,a.upgraded?'#6a4a48':'#8ea2b8');
     if(a.upgraded)for(let i=0;i<3;i++)g.ball(Math.sin(t*3+i*2)*.3,-.2,Math.cos(t*3+i*2)*.25,.07,.05,.07,'#ff8a3c');
   });
   const drop=(t*2.3)%1;
   for(let i=0;i<3;i++){
     const k=(drop+i/3)%1;
-    g.ball(Math.sin(i*2.1)*.25,lift-.3-k*2,Math.cos(i*2.1)*.25,.05,.05,.05,'#eef8ff');
+    const r=.95*Math.sin(k*Math.PI)**.4;
+    bossPiece(g,courtJewel,a.upgraded?'#ff9953':'#e1f6ff',Math.sin(i*2.1)*.25,lift-.28-k*k*2,
+      Math.cos(i*2.1)*.25,r,1.47*r,r,'metal');
   }
 }
 // 천군 (왕하 6:17): a soldier of the heavenly host with spear and shield;
 // trained to rank 3 he rides a horse of fire as cavalry.
-function heavenlyRider(g,a,t,lift){
-  const thrust=(a.attack||0)*.22;
-  node(g,0,lift,0,()=>{
-    g.ball(0,.32,0,.13,.2,.1,'#f4efe0');
-    g.ball(0,.36,.04,.12,.14,.06,'#e2c46a');
-    g.ball(0,.6,0,.085,.09,.085,'#f2d7b5');
-    g.ball(0,.66,0,.095,.06,.095,'#e9c860');
-    g.beam(0,.7,-.02,0,.82,-.06,.012,'#ff7a4a');
-    // Shield on the left arm, spear in the right.
-    g.ball(-.17,.34,.06,.025,.13,.13,'#d9b04c');
-    g.ball(-.19,.34,.06,.01,.07,.07,'#fff3c4');
-    g.beam(.15,.3,-.25+thrust,.15,.42,.55+thrust,.014,'#c9a46a');
-    g.ball(.15,.43,.6+thrust,.025,.025,.06,'#fff6d8');
+const hostChest=bossLoft([[.16,.137,.091],[.22,.105,.077],[.29,.089,.076],
+  [.39,.139,.107],[.45,.138,.086],[.47,.085,.072]],10);
+const hostHelm=bossLoft([[-.058,.099,.104],[-.043,.104,.111],[.014,.106,.11],
+  [.071,.073,.084],[.09,.032,.032],[.094,.003,.003]],10);
+const hostFeather=bossLoft([[0,.024,.015],[.18,.066,.023],[.52,.072,.019,-.04,.045],
+  [.78,.047,.014,-.06,.085],[1,.003,.003,-.115,.12]],7);
+function hostHead(g,y,scale,trim,plume){
+  node(g,0,y,.013,()=>{
+    g.scale(scale,scale,scale);
+    bossPiece(g,bead,'#513e48',0,-.064,.01,.081,.086,.091,'skin');
+    shaped(g,hostHelm,trim,'metal');
+    bossPiece(g,crownLeaf,plume,0,.063,-.028,1.18,.89,1,'satin');
+    bossPiece(g,courtJewel,IVORY,0,-.021,.114,.55,.84,.36,'metal');
+    for(const side of [-1,1]){
+      g.beam(side*.019,-.069,.103,side*.059,-.056,.087,.009,'#fff6ce');
+      bossPiece(g,bead,trim,side*.076,-.066,.036,.022,.067,.046,'metal');
+    }
   });
 }
-function heavenlyHost(g,a,t){
-  if(a.upgraded){
-    const run=a.move?Math.sin(t*12):Math.sin(t*2)*.2,bob=.03*Math.abs(run);
-    node(g,0,bob,0,()=>{
-      g.ball(0,.52,0,.17,.17,.36,'#e8643a');
-      g.ball(0,.58,.02,.14,.12,.3,'#ff9a52');
-      g.beam(0,.6,.28,0,.8,.46,.07,'#e8643a');
-      g.ball(0,.82,.52,.07,.07,.13,'#f27a46');
-      for(let i=0;i<4;i++){
-        const k=i/4;g.ball(0,.76+.06*Math.sin(t*9+i),.4-k*.5,.04,.08+.03*Math.sin(t*11+i),.06,i%2?'#ffd27a':'#ff6a2c');
-      }
-      g.ball(0,.6,-.4,.04,.1+.04*Math.sin(t*10),.12,'#ffc35a');
-      for(const [s,z,ph] of [[-1,.24,0],[1,.24,Math.PI],[-1,-.24,Math.PI],[1,-.24,0]]){
-        const swing=run*.28*Math.cos(ph);
-        g.beam(s*.09,.45,z,s*.09,.05,z+swing,.035,'#d9532e');
-        g.ball(s*.09,.04,z+swing,.04,.03,.05,'#ffd27a');
-      }
-    });
-    heavenlyRider(g,a,t,.44);
-    return;
-  }
-  const step=a.move?Math.sin(t*9):0;
-  for(const s of [-1,1])g.beam(s*.06,.2,0,s*.06,0,step*s*.1,.03,'#e9e2cc');
-  heavenlyRider(g,a,t,0);
-}
-// 천사장: tall, winged and haloed; 미가엘 carries a burning sword.
-function archangelFigure(g,a,t){
-  const michael=a.upgraded,flap=Math.sin(t*3.2),swing=(a.attack||0);
-  const blade=michael?'#ff8a3c':'#fff6d8',glow=michael?'#ffd27a':'#fff1c2';
-  node(g,0,.12+.06*Math.sin(t*2),0,()=>{
-    g.ball(0,.36,0,.17,.34,.13,'#f8f4ea');
-    g.ball(0,.62,.02,.15,.13,.1,'#e8c45c');
-    g.ball(0,.5,0,.17,.03,.12,'#d6a640');
-    g.ball(0,.9,0,.09,.1,.09,'#f2d7b5');
-    for(let i=0;i<10;i++){const k=i/10*Math.PI*2;g.ball(Math.sin(k)*.14,1.08,Math.cos(k)*.14-.03,.025,.025,.025,glow)}
-    for(const s of [-1,1]){
-      node(g,s*.1,.7,-.1,()=>{
-        for(let i=0;i<5;i++){
-          const len=.55-i*.07;
-          g.beam(0,0,0,s*(.25+len*.9),.25-i*.12,-.15-i*.03,.03,i%2?'#ffffff':'#f0ead8');
-        }
-        g.ball(s*.32,.12,-.12,.2,.08,.06,'#fffdf6');
-      },0,0,s*(.15+.25*flap));
+function heavenlyRider(g,a,t,lift){
+  const thrust=arc(clamp(a.attack)),reach=.22*thrust;
+  node(g,0,lift+.18,0,()=>{
+    g.translate(0,-.18,0);
+    shaped(g,hostChest,'#e4b760','metal');
+    bossPiece(g,lanternBezel,'#fff1ac',0,.262,0,.86,.67,.76,'metal');
+    bossPiece(g,courtJewel,IVORY,0,.391,.109,.64,.73,.33,'metal');
+    hostHead(g,.59,1,'#f9d476','#f4613a');
+    for(const side of [-1,1]){
+      bossPiece(g,bead,'#fff0cb',side*.132,.425,0,.066,.064,.092,'metal');
+      const z=side>0?reach+.07:.096;
+      g.beam(side*.127,.41,.01,side*.169,.32,z,.034,'#b57639');
     }
-    g.beam(.16,.62,.05,.2,.5,.2,.025,'#f2d7b5');
-    node(g,.22,.5,.22,()=>{
+    node(g,0,.44,-.053,()=>bossPiece(g,accuserDrape,'#f8eed6',0,-.414,0,1.55,.47,1.15,'satin'),
+      .42+.46*clamp(a.move)+.16*Math.sin(t*4.1));
+    node(g,-.187,.338,.10,()=>{
+      bossPiece(g,bead,'#dfac48',0,0,0,.035,.16,.14,'metal');
+      bossPiece(g,bead,'#fff1bb',-.026,0,0,.019,.100,.088,'metal');
+    },0,.56);
+    g.beam(.15,.3,-.25+reach,.15,.42,.55+reach,.014,'#c9a46a');
+    node(g,.15,.41,.52+reach,()=>bossPiece(g,crownLeaf,'#fff6d8',0,0,0,.81,.77,.75,'metal'),1.43);
+  },.15*thrust+(a.rush?.22:0),-.18*thrust);
+}
+const fireSteed=bossLoft([[-.18,.054,.12],[-.14,.119,.252],[-.057,.158,.351],
+  [.071,.165,.362],[.156,.118,.289],[.177,.031,.143]],11);
+function heavenlyHost(g,a,t){
+  // During rush combat holds phase still and supplies the remaining distance.
+  const m=clamp(a.move),phase=beat(a)-(a.rush?.left||0)*1.72,bob=.039*m*Math.cos(phase)**2;
+  if(a.upgraded){
+    node(g,0,bob,0,()=>{
+      bossPiece(g,fireSteed,'#cd4931',0,.485,0,1,1,1,'leather');
+      bossPiece(g,bead,'#ef9958',0,.569,-.01,.161,.103,.247,'leather');
+      node(g,0,.535,.234,()=>{
+        g.beam(0,0,0,0,.257,.128,.095,'#dc572a');
+        bossPiece(g,bead,'#f48038',0,.26,.16,.093,.117,.128,'leather');
+        bossPiece(g,bead,'#e2682d',0,.193,.253,.077,.064,.113,'leather');
+        for(const side of [-1,1]){
+          bossPiece(g,crownLeaf,'#fff1ac',side*.058,.325,.11,.63,.58,.85,'metal');
+          bossPiece(g,bead,'#fff5c4',side*.075,.274,.203,.019,.019,.031,'faceDetail');
+        }
+      },m*.15*Math.cos(phase)+(a.rush?.25:0));
+      for(let i=0;i<4;i++)node(g,0,.789-.061*i,.303-.069*i,()=>
+        bossPiece(g,crownLeaf,i%2?'#ff863c':'#ffdb76',0,0,0,1.38,1.10+.17*Math.sin(t*9+i),1.92),-.75);
+      node(g,0,.544,-.295,()=>bossPiece(g,wispFlame,'#ff9c42',0,0,0,.61,1.69,.76,'satin'),
+        -2.35+.47*m,.12*Math.cos(t*4.21));
+    });
+    for(const side of [-1,1])for(const front of [-1,1]){
+      const x=side*.092,z=front*.226,k=side*front,step=k*m*.197*Math.sin(phase);
+      const lift=.14*m*Math.max(0,k*Math.cos(phase))**2;
+      const knee=.245+.56*lift,mid=z+.061*front+.51*step;
+      g.beam(x,.47+bob,z,x,knee,mid,.046,'#b7492d');
+      g.beam(x,knee,mid,x,.04+lift,z+step,.031,'#f5803c');
+      bossPiece(g,bead,'#ffdc7a',x,.039+lift,z+step+.008,.044,.037,.062,'metal');
+      if(front===1)g.beam(side*.08,.68+bob,0,side*.175,.475+bob,.011,.041,'#684350');
+    }
+    heavenlyRider(g,a,t,.435+bob);
+  }else{
+    for(const side of [-1,1]){
+      const step=Math.sin(phase)*m*side*.126,lift=.065*m*Math.max(0,side*Math.cos(phase))**2;
+      g.beam(side*.056,.22+bob,0,side*.069,.029+lift,step,.039,'#e9e2cc');
+      bossPiece(g,bead,'#9c6136',side*.069,.025+lift,step+.02,.048,.029,.076,'leather');
+    }
+    heavenlyRider(g,a,t,bob);
+  }
+}
+// The wing opens from the shoulder first. The overlapping flight feathers
+// follow a fraction of a beat later, then fold on the recovery stroke.
+function archangelFigure(g,a,t){
+  const michael=a.upgraded,phase=t*3.41+offset(a),flap=Math.sin(phase),swing=arc(clamp(a.attack));
+  const blade=michael?'#ff8a3c':'#fff6d8',glow=michael?'#ffd27a':'#fff1c2';
+  node(g,0,.12+.065*Math.sin(phase-.8),.10*swing,()=>{
+    bossPiece(g,royalSkirt,'#ded7c9',0,-.239,0,.62,.67,.53,'satin');
+    bossPiece(g,hostChest,'#f4edd4',0,.181,0,1.43,1.24,1.14);
+    bossPiece(g,lanternBezel,'#d6a640',0,.518,0,1.14,1.26,1,'metal');
+    bossPiece(g,courtJewel,glow,0,.673,.141,1.05,1.39,.71,'metal');
+    hostHead(g,.914,1.16,'#e9b969',blade);
+    node(g,0,1.12,-.044,()=>bossPiece(g,lanternBezel,glow,0,0,0,1.51,.39,1.51,'metal'),.21+.048*flap);
+    for(const side of [-1,1]){
+      bossPiece(g,courtArmor,'#f8c764',side*.19,.70,0,.64,.72,.60,'metal');
+      node(g,side*.13,.707,-.091,()=>{
+        g.scale(side,1,1);
+        for(let i=0;i<7;i++){
+          const lag=.13*Math.sin(phase-.19*i);
+          node(g,.016*i,.019*i,0,()=>bossPiece(g,hostFeather,i%2?'#ede2cc':'#fff9e3',0,0,0,1.61,.427+i*.056,1.58),
+            -.29+lag,.09,-2.48+i*.243+lag);
+        }
+        node(g,0,.025,.031,()=>bossPiece(g,hostFeather,glow,0,0,0,1,.56,1.18,'metal'),-.27,0,-1.04);
+      },-.10+.18*flap,side*.20,side*(.12+.26*flap-.31*swing));
+      g.beam(side*.19,.676,.018,side*.227,.49,.18,.043,'#c6ae86');
+      bossPiece(g,bead,glow,side*.227,.475,.187,.053,.061,.050,'metal');
+    }
+    node(g,.227,.49,.18,()=>{
       g.beam(0,0,0,0,.08,.75,.028,blade);
       g.beam(-.08,0,.02,.08,0,.02,.02,'#d6a640');
-      if(michael)for(let i=0;i<3;i++)g.ball(0,.08+.04*Math.sin(t*12+i),.25+i*.2,.04,.06,.06,'#ffb04a');
-    },-.4*swing,.9*swing,0);
-  });
+      if(michael)for(let i=0;i<3;i++)bossPiece(g,bead,'#ffb04a',0,.08+.04*Math.sin(t*12+i),.25+i*.2,.04,.085,.085,'metal');
+    },-.14-.48*swing,.22-1.23*swing,0);
+  },.14*swing,0,-.06*swing);
 }
 const summonDrawings={fly:flySwarm,frog,sheep,hail:hailCloud,host:heavenlyHost,archangel:archangelFigure};
 function familiar(g,a,t){
-  const flap=Math.sin(t*8.4),lift=.77+.13*Math.sin(t*3.44);
+  const phase=t*8.4+offset(a),flap=Math.sin(phase),strike=arc(clamp(a.attack)),lift=.77+.10*Math.sin(phase*.5)-.105*strike;
   node(g,0,lift,0,()=>{
     shaped(g,familiarBody,'#69847e','cloth');
     g.ball(0,-.032,.039,.103,.085,.133,'#dfd8b5');
@@ -1460,13 +1615,13 @@ function familiar(g,a,t){
         g.scale(s,1,1);
         for(let i=0;i<5;i++)node(g,.092+i*.075,.005+i*.006,-.035-i*.023,()=>{
           g.scale(1,1,.58+i*.102);shaped(g,flightFeather,i%2?'#9bb2a7':'#819f98','cloth');
-        },flap*.14,-.22-i*.12,.15);
+        },.19*Math.sin(phase-i*.22),-.22-i*.12,.15);
         shaped(g,familiarWing,'#b3c5b3','cloth');
-      },.09*Math.sin(t*8.4+.8),s*.12,s*flap*.55);
+      },.09*Math.sin(phase+.8),s*.12,s*(flap*.55+.26*strike));
       node(g,s*.035,.028,-.157,()=>{
         g.scale(s*.89,.92,.64);shaped(g,flightFeather,'#96aaa1','cloth');
       },.18,-s*.29,.0);
       g.beam(s*.037,-.060,.017,s*.052,-.10,-.052,.012,'#9f8769');
     }
-  },.11*Math.cos(t*8.4));
+  },.11*Math.cos(phase)+.22*strike);
 }

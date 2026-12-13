@@ -278,9 +278,10 @@ export function retireMageTechniques(run){
   run.artUnlocks={...run.artUnlocks,first:true,second:true};
 }
 
-// Sword technique choices cannot be equipped after promotion. Only those
-// cards pay out. Unspent picks, fruit, gifts and the rest of the build stay.
-const swordCard=id=>typeof id==='string'&&/^(?:opening-|technique-[01]-|art-unlock-(?:first|second)$)/.test(id);
+// Pay once per actual selection. Free unlocks and bonus ranks do not
+// count as purchases, and changing the equipped technique is free.
+const classTraining=path=>/^(?:mastery:|calling:|aug:|summon:|form:|refine:|utility-mechanic:|first$|second$|unlock-(?:first|second)$)/.test(path);
+const swordCard=id=>typeof id==='string'&&(/^(?:opening-|technique-[01]-)/.test(id)||classTraining(artCardPath(id)||''));
 export function promotionTalents(run){
   if(run.weapon!=='sword')return 0;
   return (run.graces||[]).filter(swordCard).length;
@@ -288,24 +289,9 @@ export function promotionTalents(run){
 
 export function promoteSwordTraining(run,weapon){
   if(run.weapon!=='sword'||!['greatsword','bow','scales','wand'].includes(weapon))return false;
-  normalizeTechniqueTraining(run);
-  const training=run.artTraining;
-  const paths=new Map([['mastery:sword:0','mastery:'+weapon+':0'],['mastery:sword:1','mastery:'+weapon+':1'],
-    ['calling:sword','calling:'+weapon]]);
-  for(const [from,to] of paths){
-    const earned=trainingRank(run,from);
-    if(earned)training[to]=Math.min(from==='calling:sword'?3:maxTechniqueRank,trainingRank(run,to)+earned);
-    delete training[from];
-  }
-  run.graces=(run.graces||[]).filter(id=>!swordCard(id)).map(id=>{
-    const path=artCardPath(id);
-    const to=path&&paths.get(migratedTechniqueTrainingPath(path,'sword')||path);
-    return to?'art-'+to:id;
-  });
-  const promoted={weapon,artTraining:training};
-  normalizeTechniqueTraining(promoted);
-  run.artTraining=promoted.artTraining;
-  if(run.firstRoomGracePending===true)run.gracePending=nonnegative(run.gracePending)+1;
+  run.artTraining=Object.fromEntries(Object.entries(run.artTraining||{}).filter(([path])=>!classTraining(path)));
+  run.graces=(run.graces||[]).filter(id=>!swordCard(id));
+  delete run.graceLotIssued;
   delete run.secret;
   delete run.awaitingSecret;
   delete run.techniqueFormLoadout;

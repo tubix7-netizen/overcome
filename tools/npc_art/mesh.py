@@ -271,7 +271,7 @@ def add_long_skirt(collection, fit):
 
 
 def build_body(collection, variant, height, width_scale, outfit, frame_name="balanced",
-               lower_garment="trousers"):
+               lower_garment="trousers", *, neck_only=False):
     sister = variant == "sister"
     scale = (.948 if sister else 1) * height
     width = (.889 if sister else .977) * width_scale
@@ -315,6 +315,9 @@ def build_body(collection, variant, height, width_scale, outfit, frame_name="bal
              {"neck": 1}, {"neck": 1}, {"neck": 1}, {"neck": .92, "head": .08},
              {"neck": .75, "head": .25}, {"neck": .45, "head": .55}, {"head": 1},
          ])
+
+    if neck_only:
+        return bones, scale
 
     if lower_garment == "long-skirt":
         add_long_skirt(collection, lm)

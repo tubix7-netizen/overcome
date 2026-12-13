@@ -19,6 +19,7 @@ import {makeWorld} from './world.js';
 import {pilgrimagePlan} from './room-archetypes.js';
 import {drawScenery} from './scenery.js';
 import {createFight} from './fight.js';
+import {closeMotion,openMotion} from './motion-stage.js';
 import {journalPages} from './journal-pages.js';
 import {drawFx,drawDefenseShells,drawTelegraphs,drawHostileOutlines,combatLights,shadow,drawLoot,paintMap,mapDestination,stepFx,drawFxSprites,screenFlash,resetFx,resetCombatLights,captureBladePose} from './effects.js';
 import {stepAfterimages,drawAfterimages,resetAfterimages} from './afterimage.js';
@@ -208,7 +209,7 @@ function display(next){
   if(next!=='world')churchEntrance.hidden=true;
   mode=next;
   game.classList.toggle('menu-stage',next==='panel'&&!world);
-  if(next!=='panel')stopChestView();
+  if(next!=='panel'){stopChestView();closeMotion()}
   const toastHost=next==='world'?$('guidance'):game;
   if($('toast').parentNode!==toastHost)toastHost.append($('toast'));
   const cinema=['film','arrival','ending','third-bell'].includes(mode);
@@ -236,7 +237,7 @@ function insignia(id){
   use.setAttribute('href','#ico-'+id);svg.append(use);return svg;
 }
 function panel(kicker,title,text,goBack,tone='default',topic=tone){
-  stopChestView();display('panel');$('panel').classList.remove('conversing','creating','resident-dialogue','record-manager','record-confirm');$('panel').dataset.tone=tone;$('panel').dataset.topic=topic||'';delete $('panel').dataset.voice;delete $('panel').dataset.prize;back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
+  stopChestView();closeMotion();display('panel');$('panel').classList.remove('conversing','creating','resident-dialogue','record-manager','record-confirm');$('panel').dataset.tone=tone;$('panel').dataset.topic=topic||'';delete $('panel').dataset.voice;delete $('panel').dataset.prize;back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
   if(kicker)$('panelKicker').prepend(insignia(panelMarks[tone]||'star'));
   $('panelBody').textContent=text;$('panelActions').replaceChildren();document.querySelector('.panel-card').scrollTop=0;
   if(panelTip.dataset.topic!==topic){panelTip.hidden=true;delete panelTip.dataset.topic;firstGuide(topic,panelTip)}
@@ -375,7 +376,7 @@ function guide(ret){
     ['비전과 속성 연계','첫 공격 고유기를 고른 뒤 직업 비전을 하나 선택합니다. 각성 카드로 비전에 표시된 속성을 얻으면 추가 동작이 열립니다. 어느 기술 칸에 새겨도 됩니다. 전투 밖에서는 기술도감의 비전 탭에서 자유롭게 교체하세요. 전직하면 새 직업의 비전을 다시 선택합니다.'],
     ['은사와 각성','레벨이 오르면 은사 카드 세 장 중 하나를 고릅니다. 카드의 중심은 각성입니다. 평타·모아치기·공격 고유기·유틸기에 각각 두 개까지 새겨지며, 같은 각성을 다시 고르면 최대 3단계까지 강해집니다. 한 도구에 각성 두 개가 모이면 두 속성이 섞인 융합 기술(예: 불+서리 → 증기 폭발)이 생깁니다. 두 각성을 모두 3단계로 키우면 융합할 때마다 추가 효과가 발동합니다. 같은 속성 각성을 서로 다른 두 도구에 새기면 공명 효과도 열립니다. 수호자를 쓰러뜨리면 대시·유틸기·최대 모아치기·정확한 회피에 동작을 더하는 수호자 은혜도 나옵니다.'],
 
-    ['전직 · 세 번째 등불','서로 다른 교회 세 곳을 정화하면 전직합니다. 각성, 수련 단계, 열매, 은혜와 남은 선택권이 새 직업에 이어집니다. 검사 전용 기술 카드는 한 장당 달란트 1개가 됩니다. 새 비전을 골라 연계를 이어가세요.'],
+    ['전직 · 세 번째 등불','서로 다른 교회 세 곳을 정화하면 전직합니다. 기술과 직업 단련, 각성은 처음부터 다시 쌓습니다. 여기에 쓴 카드 한 장당 달란트 1개를 즉시 받습니다. 장비, 공통 수련, 열매와 수호자 은혜는 유지됩니다.'],
     ['큰 칼 · 연계','평타와 모아치기 사이에 공격 고유기를 섞어 보세요. 연속 입력 기술은 다음 타격을 이어 가고, 참격을 모으는 기술은 쌓아 둔 검기를 한꺼번에 날립니다.'],
     ['마법사 · 세 주문','세 칸을 서로 다른 속성으로 채우고 공격·방어·제어 역할을 조합하세요. 전투가 끝난 뒤에는 기술도감에서 수련 단계를 유지한 채 역할을 바꿀 수 있습니다.'],
     ['활 · 깃 파열','한 적에게 3초 안에 깃 셋을 새기면 마지막 화살이 강해지고 속사가 빨라집니다. 기본 사격은 깃 하나, 대시 직후 사격은 둘을 새깁니다. 포위되면 제자리에서 3단계 모아치기로 적을 밀어내고 깃 둘을 새긴 뒤 한 발로 터뜨리세요.'],
@@ -1916,6 +1917,12 @@ function labOpen(){
   const summary=active==='arena'?pilgrimagePlan(L.arena,'normal',L.roomId).name:L.preset?'연계 각성 적용':'직접 구성';
   info.append(make('strong','',secretProgress(labHero())),make('small','',churchNames[L.arena]+' · '+summary));
   $('panelActions').append(info);
+  action('동작 보기',()=>{
+    const setup=labHero();
+    panel('전투 실험실','동작 보기','',labOpen,'motion',null);
+    openMotion($('panelBody'),setup,s.pilgrim?.gender||'male',
+      labCallingNames[L.weapon]+' · '+currentSecret(L).name,reducedMotion.matches);
+  },'secondary motion-open');
   action('실험 시작',labStart);
   action('모두 초기화',()=>{labSetup=labDefaults(L.weapon);labOpen()},'secondary');
   labWorkshop({root,tabs,tools,rail,info,setup:L,hero:labHero(),refresh:labOpen});
@@ -2019,7 +2026,7 @@ function classes(){
   const options=Object.keys(horseNames).map(classDetails),talents=promotionTalents(r());
   showClassSelection($('panelBody'),options,weapon=>{
     if(!chooseClass(s,weapon))return;
-    const payout='수련·각성 계승'+(talents?' · 검사 전용 기술 '+talents+'개 → 달란트 +'+talents:'');
+    const payout='새 기술 · 각성 초기화'+(talents?' · '+talents+'장 정산 · 달란트 +'+talents:'');
     save();
     chooseSecretScreen(()=>{
       if(weapon==='scales'&&spellDraft())return;

@@ -67,11 +67,34 @@ def encode_streams(values, kind, stride, shared_shapes=False):
     return streams
 
 
+def paint_streams(colors):
+    """Store the difference from a previous palette on matching topology.
+    Parent pigments are resolved lazily, alongside the geometry streams.
+    Modular subtraction is reversible for all three sRGB channels.
+    """
+    by_size = defaultdict(list)
+    for index, color in enumerate(colors):
+        if isinstance(color, str):
+            yield color
+            continue
+        value = encoded(color)
+        best = len(zlib.compress(value.encode("ascii"), 2))
+        for parent, original in by_size[len(color)]:
+            delta = bytes((a - b) & 255 for a, b in zip(color, original))
+            packed_delta = encoded(delta)
+            length = len(zlib.compress(packed_delta.encode("ascii"), 2)) + 9
+            if length < best:
+                value = [parent, packed_delta]
+                best = length
+        by_size[len(color)].append((index, color))
+        yield value
+
+
 def paint_modules(path, colors):
     """Keep each offline module comfortably below browser data URL limits."""
     tables, table, size = [], [], 0
-    for color in colors:
-        text = json.dumps(color if isinstance(color, str) else encoded(color))
+    for color in paint_streams(colors):
+        text = json.dumps(color, separators=(",", ":"))
         if table and size + len(text) + 1 > PAINT_MODULE_BYTES:
             tables.append(table)
             table, size = [], 0
@@ -189,6 +212,7 @@ class Library:
         _, scale = mesh.build_body(
             collection, body, 1, preset.get("width", 1) if wearables else 1,
             preset["outfit"], frame_for(preset) if wearables else "balanced", lower_garment_for(preset),
+            neck_only=not wearables,
         )
         origin = 1.653 * scale
         build_head(collection, body, 0, profile=preset.get("face"), detail=detail)

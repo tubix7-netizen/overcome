@@ -802,7 +802,7 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
     progression.append(node('p','technique-description',activeForm?.description||artEffect(run,slot,chosen)));
     if(trained){
       const note=node('div','growth-note',active?'장착 기술 수련':'장착 시 적용될 수련');
-      note.append(node('span','',run.weapon==='sword'?'기술 교체와 전직 후에도 같은 칸의 수련 단계 유지':'기술을 바꿔도 같은 칸의 수련 단계 유지'));
+      note.append(node('span','',run.weapon==='sword'?'기술 교체 시 수련 유지 · 전직 시 기술·직업 단련·각성 한 장당 달란트 1개':'기술을 바꿔도 같은 칸의 수련 단계 유지'));
       progression.append(note,rankTrack(trained.ranks,trained.rank,active?'적용':'보유'));
     }
     detail.replaceChildren(header,action,progression);

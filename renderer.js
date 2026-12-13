@@ -58,10 +58,34 @@ function frustum(bottom,top,sides){
   let v=[];for(let i=0;i<sides;i++){const a=i*2*Math.PI/sides,b=(i+1)*2*Math.PI/sides,p=[Math.sin(a)*bottom,-.5,Math.cos(a)*bottom],q=[Math.sin(b)*bottom,-.5,Math.cos(b)*bottom],r=[Math.sin(b)*top,.5,Math.cos(b)*top],s=[Math.sin(a)*top,.5,Math.cos(a)*top];v.push(p,q,r,p,r,s,[0,.5,0],s,r,[0,-.5,0],q,p)}
   if(primitives.size<512)primitives.set(key,v);return v
 }
+// Turned actor parts use a smooth side wall with hard cap edges. The two
+// radii determine the slope at unit height. Builder.mesh transforms that
+// normal with the same inverse transpose used by articulated parts.
+const turnedProfiles=new Map();
+function turnedProfile(bottom,top,sides){
+  const key=bottom+'/'+top+'/'+sides;
+  const cached=turnedProfiles.get(key);
+  if(cached)return cached;
+  const positions=[],normals=[],indices=[];
+  const low=4*sides,high=low+1;
+  for(let i=0;i<sides;i++){
+    const angle=i*2*Math.PI/sides,dx=Math.sin(angle),dz=Math.cos(angle),slope=bottom-top;
+    const x=bottom*dx,z=bottom*dz,u=top*dx,v=top*dz;
+    positions.push(x,-.5,z,u,.5,v,x,-.5,z,u,.5,v);
+    normals.push(dx,slope,dz,dx,slope,dz,0,-1,0,0,1,0);
+    const a=i*4,b=(i+1)%sides*4;
+    indices.push(a,b,b+1,a,b+1,a+1,high,a+3,b+3,low,b+2,a+2);
+  }
+  positions.push(0,-.5,0,0,.5,0);
+  normals.push(0,-1,0,0,1,0);
+  const profile={positions,normals,indices};
+  if(turnedProfiles.size<256)turnedProfiles.set(key,profile);
+  return profile;
+}
 // Each vertex uploads position, packed RGB + actor transition, packed normal + finish and
 // a pair of signed short coordinates in undeformed mesh space.
 const stride=6;
-const surfaces={cloth:1,metal:2,leather:3,skin:4,stone:5,hair:6,faceDetail:7,earth:8};
+const surfaces={plain:0,cloth:1,metal:2,leather:3,skin:4,stone:5,hair:6,faceDetail:7,earth:8,satin:9};
 const illustrationFlag=16,combatOccluderFlag=32;
 const texturedCoordinates=new WeakMap();
 function packedColor(r,g,b){
@@ -214,8 +238,9 @@ class Builder{
   mesh(positions,normals,indices,color,material='cloth',restPositions=positions){
     this.reserve(this.n+(this.indexing?positions.length/3:indices.length)*stride);
     const m=this.m,vertexPaint=color instanceof Uint32Array;
-    const flash=this.flash,solid=vertexPaint?0:packedColor(...rgb(color)),col=flash>0&&!vertexPaint?flashedColor(solid,flash):solid,surface=surfaces[material]||1,fade=this.actorFade;
-    const coordinates=surface<=surfaces.leather?packedCoordinates(restPositions):null;
+    const flash=this.flash,solid=vertexPaint?0:packedColor(...rgb(color)),col=flash>0&&!vertexPaint?flashedColor(solid,flash):solid,surface=surfaces[material]??surfaces.cloth,fade=this.actorFade;
+    const textured=(surface>=surfaces.cloth&&surface<=surfaces.leather)||surface===surfaces.hair||surface===surfaces.satin;
+    const coordinates=textured?packedCoordinates(restPositions):null;
     const finish=surface|this.illustration|this.combatOccluder;
     // Cofactor columns transform perpendiculars correctly through nested
     // rotations and nonuniform scales, including the articulated limbs.
@@ -261,7 +286,13 @@ class Builder{
     this.mesh(globe.vertices,globe.vertices,globe.indices,c);
     this.pop();
   }
-  taper(x,y,z,b,t,h,c,n=8){this.emit(frustum(b,t,n),x,y,z,1,h,1,c)}
+  taper(x,y,z,b,t,h,c,n=8){
+    if(!this.illustration||n<8||b<=0||t<=0)return this.emit(frustum(b,t,n),x,y,z,1,h,1,c);
+    const shape=turnedProfile(b,t,n);
+    this.push();this.translate(x,y,z);this.scale(1,h,1);
+    this.mesh(shape.positions,shape.normals,shape.indices,c,'plain');
+    this.pop();
+  }
   tri(p,c){const v=Array.isArray(p[0])?p:[[p[0],p[1],p[2]],[p[3],p[4],p[5]],[p[6],p[7],p[8]]];this.emit(v,0,0,0,1,1,1,c)}
   beam(x,y,z,a,b,c,r,col){const dx=a-x,dy=b-y,dz=c-z,l=Math.hypot(dx,dy,dz);if(!l)return;this.push();this.translate((x+a)/2,(y+b)/2,(z+c)/2);this.rotateY(Math.atan2(dx,dz));this.rotateX(Math.atan2(Math.hypot(dx,dz),dy));this.taper(0,0,0,r,r,l,col,6);this.pop()}
 }
@@ -430,11 +461,11 @@ function createCostumeSurface(gl){
   const pixels=new Uint8Array(size*size*4);
   for(let row=0;row<size;row++)for(let column=0;column<size;column++){
     const u=(column+.5)/size,v=(row+.5)/size;
-    const warp=u*8+.084*Math.sin((u+v*2)*tau);
-    const weft=v*12+.097*Math.sin((v-u*3)*tau);
+    const warp=u*19+.154*Math.sin((u+v*2)*tau);
+    const weft=v*23+.166*Math.sin((v-u*3)*tau);
     const ribA=Math.cos(warp*tau),ribB=Math.cos(weft*tau);
     const alternate=(Math.floor(warp)+Math.floor(weft))%2===0;
-    const thread=(alternate?ribA*.183+ribB*.081:ribA*.143+ribB*.114);
+    const thread=alternate?ribA*.132+ribB*.061:ribA*.065+ribB*.115;
     const dye=Math.sin((u*2+v)*tau)*Math.cos((v*3-u)*tau);
     const pore=Math.sin((u*9+v*11)*tau)*Math.sin((v*17-u*13)*tau);
     const brushing=Math.sin((v*21+.18*Math.sin(u*tau))*tau);
@@ -442,7 +473,10 @@ function createCostumeSurface(gl){
     pixels[i]=Math.round(255*(.5+thread+.085*dye));
     pixels[i+1]=Math.round(255*(.5+.16*dye+.115*pore));
     pixels[i+2]=Math.round(255*(.5+.17*brushing+.08*dye));
-    pixels[i+3]=255;
+    // Fine strand grain in the unused channel of the same mipmapped tile.
+    const wave=Math.sin((v+.07*Math.sin(u*tau))*tau);
+    const fibre=Math.sin((u*15+wave*.59)*tau)+.54*Math.cos((u*9+v+wave*.37)*tau);
+    pixels[i+3]=Math.round(255*(.5+.246*fibre+.076*dye));
   }
   const texture=gl.createTexture();
   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -519,28 +553,68 @@ uniform vec3 coverActor[4];
 uniform int coverCount;
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
-vec3 illustratedLight(vec3 n,float facing,float grazing,float metal,float hair,float textileLight){
-  // A broad colored shadow and a softly edged lit plane read at field-camera size.
-  float halfTone=smoothstep(-.27,-.16,facing);
-  float litTone=smoothstep(.16,.24,facing);
-  vec3 shade=color*vec3(.53,.61,.75)+vec3(.007,.008,.015);
-  vec3 middle=color*vec3(.79,.81,.86);
-  vec3 light=color*vec3(1.085,1.051,.991)+vec3(.012,.010,.006);
-  vec3 painted=mix(mix(shade,middle,halfTone),light,litTone)*(1.+textileLight*.28);
+// A continuous wash through warm key light, cool half-tones and reflected
+// sky. The edges retain their local pigment even in the darker districts.
+vec3 illustratedLight(vec3 n,float facing,float grazing,float finish,vec4 grain){
+  float sky=.5+.5*n.y;
+  float front=clamp(dot(n,eye),0.,1.);
+  float tone=facing*.83+n.y*.14+front*.12;
+  vec3 shade=color*vec3(.46,.485,.625)+vec3(.014,.014,.026);
+  vec3 middle=color*vec3(.79,.794,.836);
+  vec3 light=color*vec3(1.129,1.077,1.005)+vec3(.017,.012,.008);
+  vec3 paint=mix(shade,middle,smoothstep(-.85,.22,tone));
+  paint=mix(paint,light,smoothstep(-.07,1.05,tone));
   float shine=max(0.,dot(n,specDirection));
-  painted+=metal*(.078+.19*color)*smoothstep(.67,.79,shine);
-  painted+=hair*vec3(.062,.043,.035)*smoothstep(.51,.73,shine);
-  float rim=grazing*grazing*smoothstep(.18,.67,dot(n,vec3(.65,.35,-.67)))*litTone;
-  return painted+vec3(.105,.171,.192)*rim;
+  float lobe=shine*shine;
+  lobe*=lobe;
+  float peak=lobe*lobe;
+  peak*=peak;
+  float edge=grazing*(.18+.82*max(0.,dot(n,vec3(.73,.48,-.48))));
+  vec3 skylight=vec3(.109,.165,.204)*edge;
+  paint+=skylight+color*vec3(.050,.032,.023)*(1.-sky);
+  if(finish==${surfaces.metal}.){
+    // The soft horizon rolls across curved plates as the actor turns.
+    float reflectedY=2.*front*n.y-eye.y;
+    float band=1.-smoothstep(.02,.24,abs(reflectedY-.19));
+    float skyBand=smoothstep(-.13,.49,reflectedY);
+    vec3 tint=.19+.81*sqrt(color);
+    paint*=.73+.27*skyBand+.082*grain.b;
+    paint+=tint*(vec3(.104,.13,.159)*skyBand+vec3(.18,.14,.095)*band);
+    paint+=tint*(.10*lobe+.36*peak+.21*peak*peak+.22*edge);
+  }else if(finish==${surfaces.hair}.){
+    // A broken ribbon of light on the locks, anchored to the rest mesh.
+    float flow=grain.a;
+    float band=1.-smoothstep(.012,.205,abs(n.y-.71*specDirection.y-.07+flow*.12));
+    vec3 tint=vec3(.99,.778,.65)*(.55+.45*color);
+    paint*=.97+.154*flow;
+    paint+=tint*((.052+.14*band)*lobe+.038*peak)*(.94+.56*flow)+skylight*.46;
+  }else if(finish==${surfaces.leather}.){
+    paint*=1.+grain.g*.28;
+    paint+=vec3(.94,.76,.6)*((.044*lobe+.068*peak)*(1.-grain.g)+.046*edge);
+  }else if(finish==${surfaces.satin}.){
+    paint*=1.+grain.r*.105;
+    paint+=(.38+.62*color)*(.104*lobe+.157*peak+.148*grazing)*(.97+.36*grain.b);
+  }else if(finish==${surfaces.cloth}.){
+    paint*=1.+grain.r*.164;
+    paint+=color*(.022*lobe+.091*grazing)*(.55+.45*sky);
+  }
+  return paint;
 }
-vec3 complexionLight(vec3 n,float facing){
-  // A diffuse portrait fill keeps the small planes of the nose and mouth
-  // from jumping between the costume's much stronger painted shadow bands.
-  float front=max(0.,dot(n,eye));
-  float tone=smoothstep(-.68,.84,facing*.80+front*.20);
-  vec3 shade=color*vec3(.765,.715,.740)+vec3(.008,.011,.015);
-  vec3 light=color*vec3(1.057,1.017,.976)+vec3(.012,.008,.004);
-  return mix(shade,light,tone);
+vec3 complexionLight(vec3 n,float facing,float grazing){
+  // Soft wrap for the cheeks, warm scattering at the terminator and a
+  // small, diffuse catchlight. Keep the painted lips and eyes separate.
+  float front=clamp(dot(n,eye),0.,1.);
+  float tone=smoothstep(-.75,.98,.76*facing+.23*front+.085*n.y);
+  vec3 shade=color*vec3(.665,.561,.641)+vec3(.028,.021,.039);
+  vec3 light=color*vec3(1.092,1.055,.993)+vec3(.024,.016,.013);
+  float glow=1.-smoothstep(.01,.56,abs(facing+.075));
+  float reflection=max(0.,dot(n,specDirection));
+  reflection*=reflection;
+  reflection*=reflection;
+  reflection*=reflection;
+  vec3 paint=mix(shade,light,tone)+color*vec3(.069,.022,.014)*glow;
+  paint+=vec3(.060,.048,.039)*reflection*reflection;
+  return paint+grazing*mix(vec3(.067,.067,.111),vec3(.13,.082,.045),tone);
 }
 void main(){
   if(material>7.5){
@@ -604,9 +678,9 @@ void main(){
   float hair=step(5.5,finish)*(1.-step(6.5,finish));
   bool faceDetail=finish==${surfaces.faceDetail}.;
   bool earth=finish==${surfaces.earth}.;
-  vec3 fabricGrain=vec3(0.);
-  if(material<.5 && finish>.5 && finish<3.5){
-    fabricGrain=texture2D(costumeSurface,grainUV*vec2(3.45,3.1)).rgb-.5;
+  vec4 fabricGrain=vec4(0.);
+  if(material<.5 && ((finish>.5 && finish<3.5) || (paintedActor && (hair>.5 || finish==${surfaces.satin}.)))){
+    fabricGrain=texture2D(costumeSurface,grainUV*vec2(3.45,3.1))-.5;
   }
   float mineralColor=.5;
   if(stoneReady && material>.5 && setting>.5 && !earth){
@@ -627,13 +701,13 @@ void main(){
   vec3 indirect=mix(bounce,mix(vec3(.57,.67,.77),vec3(.59,.675,.73),outdoor),sky);
   vec3 sunlight=mix(vec3(.54,.47,.39),vec3(.59,.493,.337),outdoor);
   // Key light and cool sky fill recover volume on cheeks and cloth folds.
-  float textileLight=dot(fabricGrain,vec3(cloth*.37,leather*.34,metal*.19));
+  float textileLight=dot(fabricGrain.rgb,vec3(cloth*.37,leather*.34,metal*.19));
   vec3 c=color*(indirect+sunlight*key)*(1.+mix(.64,.49,outdoor)*(mineralColor-.5)+textileLight);
   float angleToView=1.-clamp(dot(n,eye),0.,1.);
   float grazing=angleToView*angleToView;
   if(faceDetail)c=color*(.94+.07*key);
-  else if(paintedSkin)c=complexionLight(n,facing);
-  else if(paintedActor)c=illustratedLight(n,facing,grazing,metal,hair,textileLight);
+  else if(paintedSkin)c=complexionLight(n,facing,grazing);
+  else if(paintedActor)c=illustratedLight(n,facing,grazing,finish,fabricGrain);
   else if(finish>.5){
     float highlight=max(0.,dot(n,specDirection));
     float softLobe=highlight*highlight*highlight;

@@ -38,9 +38,9 @@ for(const weapon of classes){
   const state=finishThird(),run=state.run;
   const total=run.graces.length+run.gracePending;
   const before=growthHero(state),fusion=fusionFor(run,'basic');
-  assert.equal(promotionTalents(run),2);
+  assert.equal(promotionTalents(run),9);
   assert(chooseClass(state,weapon));
-  assert.equal(state.talents,2);
+  assert.equal(state.talents,9);
   assert(!chooseClass(state,weapon));
   assert.equal(promotionTalents(run),0);
   assert.equal(run.secret,undefined);
@@ -51,21 +51,23 @@ for(const weapon of classes){
   assert.equal(growthHero(state).damageMultiplier,before.damageMultiplier);
   assert.deepEqual(run.fruitPower,{love:4.2});
   assert.deepEqual([run.gracePending,run.bossGracePending,run.trainingRefundPending],[5,2,1]);
-  assert.equal(run.artTraining['calling:'+weapon],1);
+  assert.equal(run.artTraining['calling:'+weapon]??0,0);
   assert.equal(run.artTraining['link-orbit'],1);
   assert.equal(run.artTraining.focus,1);
-  assert.equal(fusionFor(run,'basic'),fusion);
+  assert(fusion);assert.equal(fusionFor(run,'basic'),null);
+  assert(!Object.keys(run.artTraining).some(k=>k.startsWith('aug:')));
   assert(!Object.keys(run.artTraining).some(k=>k.includes('sword')&&!k.includes('greatsword')));
   if(weapon==='scales')draftSpells(run);
   assert.equal(run.graces.length+run.gracePending+state.talents,total);
-  assert.equal(techniqueRank(run,0),3);
-  assert.equal(techniqueRank(run,1),1);
+  assert.equal(techniqueRank(run,0),0);
+  assert.equal(techniqueRank(run,1),0);
   assert.equal(techniqueRank(run,2),0);
   assert(selectSecret(run,secretChoices(weapon)[0].id));
   if(weapon==='wand'){
-    assert.equal(summonHost(run)+summonMight(run),3);
+    assert.equal(summonHost(run)+summonMight(run),0);
     const [host,might]=weaponDeck(run).filter(c=>c.summonFocus);
     assert(applyTrainingCard(run,might));
+    for(let i=1;i<4;i++)assert(applyTrainingCard(run,weaponDeck(run).find(c=>c.summonFocus)));
     assert(!applyTrainingCard(run,host));
     assert.equal(techniqueRank(run,0),4);
     assert.equal(weaponDeck(run).filter(c=>c.summonFocus).length,0);
@@ -84,8 +86,27 @@ for(const weapon of classes){
   assert.deepEqual(artReference(again.run).skills.map(skill=>skill.rank),ranks);
   assert.deepEqual(again.run.artTraining,run.artTraining);
   assert.deepEqual(again.run.graces,run.graces);
-  assert.equal(again.talents,2);
+  assert.equal(again.talents,9);
   assert.equal(again.run.gracePending,5);
+}
+
+// Purchased ranks count individually. A free awakening and automatic
+// unlocks must never generate currency or open a replacement draft.
+{
+  const state=finishThird(),run=state.run;
+  state.talents=17;
+  run.graces=['art-aug:ember-edge','art-aug:ember-edge','art-aug:ember-edge','love'];
+  run.artTraining={'aug:ember-edge':3,'aug:frost-edge':1};
+  run.gracePending=run.trainingRefundPending=run.bossGracePending=0;
+  assert.equal(promotionTalents(run),3);
+  assert(chooseClass(state,'bow'));
+  const saved=reload(reload(state));
+  assert.equal(saved.talents,20);
+  assert.equal(saved.run.gracePending,0);
+  assert.equal(saved.run.trainingRefundPending,0);
+  assert.deepEqual(saved.run.graces,['love']);
+  assert(!chooseClass(saved,'wand'));
+  assert.equal(saved.talents,20);
 }
 
 // A formerly independent technique and its replacement share all paid
