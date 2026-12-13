@@ -19,6 +19,38 @@ const rarityNames={gear:'장비',relic:'유물',supply:'보급품',buyback:'되�
 const supplyIcons={potion:'potion-heal',ward:'potion-ward',bread:'bread',reroll:'reroll'};
 const tradeStats=['attackBonus','maxHpBonus','defense','bladeReach'];
 
+// Both counters preview the very same two awakenings as combat. A piece
+// in the bag can be ready for a link without being worn yet.
+function linkStatus(item){
+  const {link}=item;
+  if(!link)return '';
+  const when=item.equippable===false?'착용 불가':!link.active?'2종 완성 시 자동 발동':
+    item.equipped?'자동 발동':'착용 시 자동 발동';
+  return link.label+' 각성 '+link.progress+'/2 · '+when;
+}
+function gearIdentity(el,item){
+  if(!item)return;
+  el.dataset.rarity=item.rar;
+  if(item.link)el.dataset.awakened=String(item.link.progress);
+  else delete el.dataset.awakened;
+}
+function showGearPower(root,item,forge=false){
+  const {power,link}=item;
+  if(!power)return;
+  const panel=element('div','trade-power');
+  gearIdentity(panel,item);
+  const title=element('div','trade-power-title');
+  title.append(element('strong','',power.name),element('small','','재발동 '+power.cooldown+'초'));
+  panel.append(title,element('span','',power.effect));
+  if(forge&&power.next)panel.append(element('small','trade-power-next',power.next));
+  if(link){
+    const bond=element('div','trade-bond');
+    bond.append(element('small','',linkStatus(item)),element('strong','',link.name+' · '),element('span','',link.effect));
+    panel.append(bond);
+  }
+  root.append(panel);
+}
+
 function tradePreview(changes){
   const numeric=changes.filter(change=>change.deltaText);
   const primary=numeric.filter(change=>tradeStats.includes(change.key));
@@ -63,7 +95,7 @@ export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,r
   shop.append(totals);
 
   const sorted=[...inventory].sort((a,b)=>Number(a.equipped)-Number(b.equipped));
-  const common=sorted.filter(item=>!item.equipped&&item.rar==='common');
+  const common=sorted.filter(item=>!item.equipped&&!item.engraved&&item.rar==='common');
   const views={
     stock:{label:'구매',title:'상인의 진열대',items:offers.filter(item=>item.kind!=='buyback'),empty:'진열대에 남은 물건이 없습니다.'},
     sell:{label:'판매',title:'내 가방',items:[...spoils,...sorted],empty:'팔 물건이 없습니다.'},
@@ -127,13 +159,21 @@ export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,r
     const identity=element('div','bazaar-item-identity');
     identity.append(element('small','bazaar-tag',tag),element('h3','',title));
     const heading=element('header','bazaar-detail-title');
+    gearIdentity(heading,item);
     heading.append(mark,identity);
     const copy=element('div','bazaar-detail-copy');
     const current=item&&inventory.find(gear=>gear.equipped&&gear.slot===item.slot);
     const restriction=item?.equippable===false?(item.equipRestriction||'현재 직업으로 착용 불가'):'';
     const comparable=item&&Array.isArray(changes)&&!restriction;
-    if(comparable&&item.power)copy.append(element('p','bazaar-description',item.power.line));
-    copy.append(comparable?tradePreview(changes):element('p','bazaar-description',description));
+    if(item)showGearPower(copy,item);
+    if(comparable){
+      copy.append(tradePreview(changes));
+      const trait=item.uniquePower||item.legendLine||item.imprintLine||item.patternLine;
+      if(trait)copy.append(element('small','trade-trait',trait));
+    }else copy.append(element('p','bazaar-description',item?.details||description));
+    if(activeShelf==='sell'&&(item?.engraved||item?.equipped)){
+      copy.prepend(element('small','trade-locked',item.engraved?'언약궤 각인 해제 후 판매 가능':'장비 해제 후 판매 가능'));
+    }
     if(restriction)copy.append(element('small','bazaar-tag',restriction));
     let fit;
     if(!restriction&&recommendedFamily&&activeShelf!=='sell'&&item?.family===recommendedFamily){
@@ -163,12 +203,13 @@ export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,r
       detail.append(confirm);
     }
   }
-  function goodsRow(icon,title,summary,price,rarity,handler,{greater,equipped,count,id}={}){
+  function goodsRow(icon,title,summary,price,rarity,handler,{greater,equipped,count,id,item}={}){
     const row=button('bazaar-row','',()=>handler(row));
     row.setAttribute('aria-pressed','false');
-    row.setAttribute('aria-label',[title,summary,price,count>1?'재고 '+count:null].filter(Boolean).join(' · '));
+    row.setAttribute('aria-label',[title,summary,price,count>1?'재고 '+count:null,item&&linkStatus(item)].filter(Boolean).join(' · '));
     row.title=title;
     row.dataset.rarity=rarity;
+    gearIdentity(row,item);
     if(id)row.dataset.offer=id;
     row.toggleAttribute('data-sold',price==='매진');
     row.toggleAttribute('data-greater',!!greater);
@@ -177,6 +218,7 @@ export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,r
     const copy=element('span','bazaar-row-copy');
     const meta=element('span','bazaar-row-meta');
     meta.append(element('span','bazaar-price',price));
+    if(item)meta.append(element('small','trade-grade',item.rarity));
     if(count>1)meta.append(element('span','bazaar-count','×'+count));
     copy.append(element('span','bazaar-row-name',title),meta);
     row.append(art,copy);
@@ -193,12 +235,12 @@ export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,r
   function sellRow(item){
     if(item.kind==='spoil')return spoilRow(item);
     const title=(item.greater?'✦ ':'')+itemName(item);
-    const price=item.equipped?'착용 중':item.saleValue+' 골드';
+    const price=item.engraved?'각인 중':item.equipped?'착용 중':item.saleValue+' 골드';
     return goodsRow(gearIcon(item.slot,weapon,item),title,item.slotName+' · '+item.rarity,price,item.rar,row=>{
       displayItem(row,gearIcon(item.slot,weapon,item),title,item.rarity+' · '+item.slotName,
-        item.equipped?item.description+' · 장비를 해제하면 판매할 수 있습니다.':item.description,
-        item.saleValue+' 골드에 판매',item.equipped?null:{fn:()=>onSell(item.id,activeShelf,pages[activeShelf])},item,null,item.source);
-    },{greater:item.greater,equipped:item.equipped});
+        item.description,item.saleValue+' 골드에 판매',item.equipped||item.engraved?null:
+          {fn:()=>onSell(item.id,activeShelf,pages[activeShelf])},item,null,item.source);
+    },{item,greater:item.greater,equipped:item.equipped});
   }
   function offerRow(offer){
     const rarity=offer.item?.rar||(offer.relic?'legend':offer.kind==='sealed'?'sealed':'supply');
@@ -211,7 +253,7 @@ export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,r
       displayItem(row,offerIcon(offer,weapon),name,offer.item?offer.item.rarity+' · '+offer.item.slotName:tag,description,
         sold?'매진':full?'생명 가득 참':gold<offer.cost?'골드 부족':offer.cost+(offer.kind==='buyback'?' 골드로 되사기':' 골드로 구매'),
         {disabled:sold||full||gold<offer.cost,fn:()=>onBuy(offer.id,offer.kind,pages[activeShelf])},offer.item,offer.comparison||offer.changes,offer.source||offer.item?.source);
-    },{greater:offer.item?.greater,count:offer.remaining,id:offer.id});
+    },{item:offer.item,greater:offer.item?.greater,count:offer.remaining,id:offer.id});
   }
   function changePage(direction){
     pages[activeShelf]+=direction;
@@ -395,12 +437,13 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
     for(const row of rows)row.setAttribute('aria-pressed',String(row===active));
     slot.replaceChildren(gearIcon(item.slot,weapon,item));
     delete slot.dataset.empty;
-    slot.dataset.rarity=item.rar;
+    gearIdentity(slot,item);
     slot.toggleAttribute('data-greater',item.greater);
     const title=element('header','workshop-piece');
+    gearIdentity(title,item);
     const copy=element('div','');
     copy.append(element('h3','',(item.greater?'✦ ':'')+itemName(item)),
-      element('small','',[item.rarity,item.slotName,item.equipped?'착용 중':'가방'].join(' · ')));
+      element('small','trade-grade',[item.rarity,item.slotName,item.equipped?'착용 중':'가방',item.engraved?'언약궤 각인':''].filter(Boolean).join(' · ')));
     if(item.source)copy.append(element('small','',item.source));
     title.append(copy);
     const choices=element('div','workshop-actions');
@@ -408,10 +451,10 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
     if(upgrade){
       const raise=button('workshop-upgrade','',()=>onUpgrade(item.id));
       raise.append(element('strong','',`+${upgrade.level} → +${upgrade.nextLevel} 강화 · ${upgrade.cost} 골드`),
-        element('small','',upgrade.lines.join(' · ')));
+        element('small','',upgrade.lines[0]));
       raise.disabled=gold<upgrade.cost;choices.append(raise);
     }
-    if(!item.equipped){
+    if(!item.equipped&&!item.engraved){
       const amount={common:1,rare:2,epic:4,set:5,legend:7,transcend:12,origin:18}[item.rar];
       let confirmed=false;
       const salvage=button('workshop-salvage',`분해 · 정금 ${amount}개`,()=>{
@@ -422,9 +465,15 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
       choices.append(salvage);
     }
     const affixes=element('div','workshop-affixes');
-    if(item.power){
-      affixes.append(element('p','workshop-imprint-current',item.power.line));
-      if(item.power.next)affixes.append(element('small','workshop-imprint-hint',item.power.next));
+    if(upgrade?.lines.length>1){
+      const delta=element('details','trade-trait');
+      delta.append(element('summary','','강화 시 추가 변화 '+(upgrade.lines.length-1)+'개'),
+        element('span','',upgrade.lines.slice(1).join(' · ')));
+      affixes.append(delta);
+    }
+    showGearPower(affixes,item,true);
+    for(const line of [item.uniquePower,item.legendLine,item.patternLine,item.setLine,item.familyLine]){
+      if(line)affixes.append(element('small','trade-trait',line));
     }
     const cost=2+(item.reforges||0);
     for(const [index,line] of item.affixLines.entries()){
@@ -432,7 +481,7 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
       const entry=element('div','workshop-affix');
       entry.append(element('span','',line));
       if(affix.greater)entry.dataset.greater='true';
-      else if(item.rar!=='set'){
+      else if(!affix.implicit&&item.rar!=='set'){
         const reroll=button('','재련 · '+cost,()=>onReforge(item.id,index));
         reroll.disabled=dust<cost;entry.append(reroll);
       }
@@ -458,21 +507,22 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
     const options=element('div','workshop-extra');
     options.append(affixes,engrave);
     detail.replaceChildren(title,choices,options);
+    detail.scrollTop=0;
   }
   for(const item of items){
     const row=button('workshop-rack-item','',()=>inspect(item,row));
-    row.dataset.rarity=item.rar;
+    gearIdentity(row,item);
     row.toggleAttribute('data-greater',item.greater);
-    row.setAttribute('aria-label',itemName(item)+(item.equipped?' · 착용 중':''));
-    row.title=itemName(item);
+    row.title=[itemName(item),item.rarity,item.equipped?'착용 중':'',linkStatus(item)].filter(Boolean).join(' · ');
+    row.setAttribute('aria-label',row.title);
     row.setAttribute('aria-pressed','false');
     row.append(gearIcon(item.slot,weapon,item));
     if(item.equipped)row.append(element('small','','착용'));
     rows.push(row);rack.append(row);
   }
-  const active=items.findIndex(item=>item.id===selected);
-  if(active>=0)inspect(items[active],rows[active]);
-  else detail.append(element('p','workshop-empty',items.length?'가방에서 장비를 골라 작업대에 올리세요.':'장비를 얻으면 이곳에서 강화할 수 있습니다.'));
+  const active=items.find(item=>item.id===selected)||items.find(item=>item.equipped&&item.power)||items.find(item=>item.power)||items[0];
+  if(active)inspect(active,rows[items.indexOf(active)]);
+  else detail.append(element('p','workshop-empty','장비를 얻으면 이곳에서 강화할 수 있습니다.'));
   const anvil=element('div','workshop-anvil');
   anvil.append(slot,detail);room.append(rack,anvil);
   const techniques=element('div','workshop-techniques');

@@ -1,3 +1,6 @@
+import {augmentSlots,heldInSlot,slotCapacity} from './augments.js';
+import {hasSpells,spellLabel} from './spellbook.js';
+
 // Slot powers are derived, never rolled into the save or copied by imprinting.
 // Each entry has a base cooldown, a heroic form and its legendary upgrade.
 export const grandRarities=['legend','transcend','origin'];
@@ -20,31 +23,53 @@ export function gearPower(item){
   return {slot,name,effect,cooldown,rank,grand,line,next};
 }
 
+const links={
+  weapon:['charge','달무리','관통 검기가 처음 적중한 자리에 폭발 1회'],
+  helm:['first','별의 표식','별빛에 맞은 적의 약점을 1.5초간 노출'],
+  armor:['basic','얼음 성벽','두 번째 냉각 파동이 0.8초간 피해 차단'],
+  belt:['second','생명의 샘','마나와 함께 최대 생명의 3% 회복'],
+  boots:['basic','땅울림','충격파에 맞은 일반 적을 0.8초간 기절시킴'],
+  shield:['charge','반전','방패로 막을 때 첫째와 둘째 고유기의 남은 재사용 시간 2초 단축']
+};
+// Both loot previews and equipped powers derive links from the current calling.
+// Two distinct awakenings are enough, regardless of either awakening's rank.
+export function gearLink(item,actor){
+  if(!item||!Object.hasOwn(links,item.slot))return null;
+  if(item.rar!=='epic'&&!grandRarities.includes(item.rar)&&!(item.rar==null&&typeof item.grand==='boolean'))return null;
+  const {slot}=item,[target,name,effect]=links[slot];
+  const progress=Math.min(slotCapacity,heldInSlot(actor,target).length);
+  const spells=actor&&hasSpells(actor),label=augmentSlots[target].label;
+  return {slot,target,label:spells?spellLabel(label):label,name,effect:spells?spellLabel(effect):effect,
+    active:progress===slotCapacity,progress};
+}
+
 // Only the player's own actions can start a power. Equipping a different piece
 // in the same slot mid-fight does not reset that slot's timer.
 export function createGearPowers({hero,now,active,skillReady,gracePower,recoverMana,refundDash,
     protect,nearestFoe,ring,effect,zone,shoot,frost,later}){
-  const ready={};
+  const timers=hero.gearTimers={};
   let labelReady=0;
   const tint=power=>power.grand?'#ffda86':'#cfbaff';
   function trigger(slot){
     const power=hero.powers?.[slot];
-    if(!power||!active()||now()<(ready[slot]??0))return null;
-    ready[slot]=now()+power.cooldown;
+    if(!power||!active()||now()<(timers[slot]?.readyAt??0))return null;
+    const linked=gearLink(power,hero)?.active===true;
+    timers[slot]={name:power.name,at:now(),readyAt:now()+power.cooldown,linked};
     if(now()>=labelReady&&now()>=(hero.reactionShown??0)){
       labelReady=now()+.65;
       effect('text',hero.x,hero.z+.35,1,.7,tint(power),{text:power.name,reaction:true,gearPower:slot});
     }
-    return power;
+    return {...power,linked};
   }
-  function launch(power,origin,angle,amount){
+  function launch(power,origin,angle,amount,onHit){
     const blade=power.slot==='weapon';
     const shot=shoot(origin,angle,'hero',blade?17:21,amount,blade?9:12,tint(power),
       blade?'crescent':'bolt',blade?.46:.29,blade?5:0);
     Object.assign(shot,{skill:true,gearEffect:true,maneuver:{gearEffect:true,slotPower:power.slot}});
+    if(onHit)shot.kitOnHit=onHit;
   }
-  function pulse(power,radius,scale,onContact){
-    zone(hero,radius,gracePower()*scale,.14,tint(power),null,false,undefined,
+  function pulse(power,radius,scale,onContact,origin=hero){
+    zone(origin,radius,gracePower()*scale,.14,tint(power),null,false,undefined,
       {gearEffect:true,slotPower:power.slot,onContact});
   }
   return {
@@ -53,18 +78,28 @@ export function createGearPowers({hero,now,active,skillReady,gracePower,recoverM
       const power=trigger('weapon');
       if(!power)return;
       const origin={x:hero.x,z:hero.z},amount=gracePower()*.44;
-      launch(power,origin,angle,amount);
-      if(power.grand)later(.17,()=>{if(active())launch(power,origin,angle,amount)});
+      // Both waves and all pierced foes share a single burst.
+      let burst=power.linked;
+      const contact=foe=>{
+        if(!burst)return;
+        burst=false;
+        pulse(power,1.9,.36,undefined,foe);
+      };
+      launch(power,origin,angle,amount,contact);
+      if(power.grand)later(.17,()=>{if(active())launch(power,origin,angle,amount,contact)});
     },
     skill(index){
       if(index===0&&hero.powers?.helm&&nearestFoe(null,11)){
         const power=trigger('helm');
         if(!power)return;
         const amount=gracePower()*.32;
+        const expose=power.linked?foe=>{
+          foe.exposedUntil=Math.max(foe.exposedUntil||0,now()+1.5);
+        }:undefined;
         const star=()=>{
           if(!active())return;
           const foe=nearestFoe(null,11);
-          if(foe)launch(power,{x:hero.x,z:hero.z},Math.atan2(foe.x-hero.x,foe.z-hero.z),amount);
+          if(foe)launch(power,{x:hero.x,z:hero.z},Math.atan2(foe.x-hero.x,foe.z-hero.z),amount,expose);
         };
         star();
         if(power.grand){later(.13,star);later(.26,star)}
@@ -73,6 +108,7 @@ export function createGearPowers({hero,now,active,skillReady,gracePower,recoverM
         if(!power)return;
         recoverMana(10);
         if(power.grand)skillReady[0]=Math.max(now(),skillReady[0]-1.2);
+        if(power.linked)hero.hp=Math.min(hero.maxHp,hero.hp+Math.ceil(hero.maxHp*.03));
         ring(hero,1.15,tint(power),.32,'hero');
       }
     },
@@ -80,9 +116,10 @@ export function createGearPowers({hero,now,active,skillReady,gracePower,recoverM
       const power=trigger('boots');
       if(!power)return;
       let refunded=false;
-      pulse(power,2.35,.45,power.grand?()=>{
-        if(!refunded){refunded=true;refundDash()}
-      }:undefined);
+      pulse(power,2.35,.45,foe=>{
+        if(power.linked&&!foe.boss)foe.kitStunUntil=Math.max(foe.kitStunUntil||0,now()+.8);
+        if(power.grand&&!refunded){refunded=true;refundDash()}
+      });
     },
     incoming(){
       const shield=hero.hp<=hero.maxHp*.4&&trigger('shield');
@@ -90,6 +127,7 @@ export function createGearPowers({hero,now,active,skillReady,gracePower,recoverM
         protect(1.2);
         ring(hero,1.65,tint(shield),.55,'hero');
         if(shield.grand)pulse(shield,3,.75);
+        if(shield.linked)for(let i=0;i<2;i++)skillReady[i]=Math.max(now(),skillReady[i]-2);
         return true;
       }
       const armor=trigger('armor');
@@ -98,6 +136,7 @@ export function createGearPowers({hero,now,active,skillReady,gracePower,recoverM
         later(.6,()=>{
           if(!active())return;
           frost(hero,3.6,1);
+          if(armor.linked)protect(.8);
           if(armor.grand)pulse(armor,3.6,.55);
         });
       }

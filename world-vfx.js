@@ -16,11 +16,11 @@ function paint(hex, coverage) {
 }
 const dust = {ephesus:'#ffd9a0', smyrna:'#e9c9ff', pergamum:'#ffc4a2', thyatira:'#ffb6d4', sardis:'#c4ddff',
   philadelphia:'#ccffd9', laodicea:'#b9fff0', inner:'#d4ccff', babylon:'#ffd27a', spirit:'#e2f2ff'};
-export const rarityLight = {rare:'#8fe6ff', epic:'#d39cff', set:'#9df07d', legend:'#ffb54a', transcend:'#ff5d5d', origin:'#a6f6ff'};
+export const rarityLight = {rare:'#8fe6ff', epic:'#bc74ff', set:'#9df07d', legend:'#ff9e36', transcend:'#ff5d5d', origin:'#a6f6ff'};
 const beamHeight = {rare:2.4, epic:3.6, set:4.4, legend:8, transcend:10, origin:12};
 const grand = rar => rar === 'legend' || rar === 'transcend' || rar === 'origin';
 const equipmentDrops=new Set(['gear','fieldGear','fieldSaddle']);
-const dropQuality=drop=>drop.type==='fieldSaddle'?'legend':drop.rar||drop.item?.rar;
+const dropQuality=drop=>drop.type==='fieldSaddle'?'legend':drop.rar||drop.gear?.rar||drop.item?.rar;
 const dropLight=drop=>equipmentDrops.has(drop.type)?rarityLight[dropQuality(drop)]:null;
 const seen = new WeakSet();
 const gatePaths = new WeakMap();
@@ -89,7 +89,7 @@ export function stepWorldFx(world, time, scene = {}) {
     spawn({x:d.x + (alongX ? s : 0), y:rand(.2, .8), z:d.z + (alongX ? 0 : s), vx:0, vy:rand(.4, .9), vz:0, life:rand(1, 1.6),
       size:rand(.1, .18), end:.04, sprite:'mote', color:'#fff1c8', to:'#ffd27a', k:.8, drag:.8, fadeIn:.25, flicker:.3});
   }
-  for (const drop of scene.drops || []) {
+  if(!hero?.reducedMotion)for (const drop of scene.drops || []) {
     const color=dropLight(drop);
     if (color&&chance(grand(dropQuality(drop))?14:6))
       sparkle(drop.x + rand(-.35, .35), rand(.2, .9), drop.z + rand(-.35, .35), color, {rise:rand(.6, 1.6)});
@@ -97,6 +97,7 @@ export function stepWorldFx(world, time, scene = {}) {
   for (const burst of scene.bursts || []) {
     if (seen.has(burst)) continue;
     seen.add(burst);
+    if(burst.rar&&hero?.reducedMotion)continue;
     const event = burst.style === 'event', color = rarityLight[burst.rar]||(event ? '#8ff0c4' : '#ffd683');
     if(burst.rar){
       for(let i=0;i<8*budget;i++){
@@ -187,7 +188,38 @@ export function drawHazardCues(sb, world, time, locked, inView, pass='all') {
     if(pass!=='outline'&&warning)sb.billboard(h.x, .77, h.z, .43, 'warn', lit(dangerGroundColor, strength));
   }
 }
-function drops(sb, list, t, inView) {
+// The item's silhouette, the crest on the front of its seal and the pair
+// of lights framing it stay readable at a distance and with motion off.
+const gearCrests={weapon:'cross',helm:'wardBloom',armor:'hex',belt:'plumb',boots:'eagleWing',shield:'wardPlate'};
+function gearSeal(sb,drop,legend,color,t,pulse,age){
+  const {x,z}=drop,[rx,,rz]=sb.right;
+  const crest=gearCrests[drop.slot||drop.gear?.slot||drop.item?.slot];
+  const accent=legend?'#ffe098':'#efd2ff',dist=legend?1.23:1;
+  const swell=Math.sin(Math.PI*clamp((age-(legend?.7:.44))/.68));
+  sb.decal(x,.17,z,legend?2.5:2.15,legend?'seal':'chargeGlyph',lit(color,.65+.32*swell),.525);
+  if(crest){
+    const px=x-rz*dist,pz=z+rx*dist,angle=Math.atan2(rz,-rx);
+    sb.decal(px,.18,pz,.86,'dot',paint(legend?'#422323':'#30154c',.94),angle,1.17);
+    sb.decal(px,.19,pz,.52,crest,lit(accent,1.3),angle,.72);
+  }
+  for(const side of [-1,1]){
+    const dx=rx*side,dz=rz*side;
+    const span=.63+.04*Math.sin(t*1.95)+.18*swell;
+    const px=x+dx*span,pz=z+dz*span;
+    const y=.94+.075*Math.sin(t*1.95)+.19*swell;
+    if(legend){
+      // Open a pair of gold wings as the falling star reaches the plinth.
+      sb.plane(px,y,pz,dx*span,.29,dz*span,0,.64,0,'eagleWing',lit(color,.94*pulse+.4*swell));
+      sb.billboard(px+dx*.39,y+.3,pz+dz*.39,.44,'spark8',lit(accent,.95*pulse),t*.6);
+    }else{
+      sb.billboard(px,y,pz,.46,'shard',lit('#b256ff',.88*pulse),-side*.31,1.28);
+      sb.billboard(px,y+.04,pz,.34,'spark4',lit(accent,pulse),t*.42);
+    }
+    if(budget>.65)sb.axial(px,legend?2.05:1.18,pz,dx*.17,1,dz*.17,legend?1.9:1,.18,'ray',lit(color,.49*pulse));
+  }
+}
+function drops(sb, list, t, inView, reduced) {
+  if(reduced)t=0;
   for (const drop of list || []) {
     const color=dropLight(drop);
     if (color) {
@@ -195,13 +227,14 @@ function drops(sb, list, t, inView) {
       if(inView&&!inView(drop.x,drop.z,1.3+h*.5,h*.5))continue;
       sb.decal(drop.x, .15, drop.z, 2, 'glow', lit(color, .38), 0);
       // Rarity beams: taller and brighter for better finds, with a turning seal at the foot.
-      const pulse = .85 + .15*Math.sin(t*3 + drop.x);
+      const pulse = .85 + .15*Math.sin(t*2 + drop.x);
+      const epic=rar==='epic',age=!reduced&&Number.isFinite(drop.arrivedAt)?t-drop.arrivedAt:99;
       sb.axial(drop.x, h*.5, drop.z, 0, 1, 0, h*.5, grand(rar) ? .75 : .55, 'ray', lit(color, .55*pulse));
       sb.axial(drop.x, h*.42, drop.z, 0, 1, 0, h*.42, .16, 'ray', lit('#ffffff', .45*pulse));
       sb.decal(drop.x, .16, drop.z, 1.35, 'halo', lit(color, .55), t*.9);
-      if (grand(rar)) {
-        // Legends: a double seal, orbiting sparks and a crown of rays; a fresh
-        // drop first falls as a star and lands with a ring of light.
+      if(epic||rar==='legend'&&drop.type!=='fieldSaddle'){
+        gearSeal(sb,drop,!epic,color,t,pulse,age);
+      }else if (grand(rar)) {
         sb.decal(drop.x, .17, drop.z, 2.2, 'seal', lit(color, .35), -t*.5);
         sb.decal(drop.x, .175, drop.z, 3.1, 'rune', lit('#ffe7a8', .28), t*.35);
         for (let i = 0; i < 6; i++) {
@@ -212,15 +245,17 @@ function drops(sb, list, t, inView) {
           const a = t*.6 + i*Math.PI/2;
           sb.axial(drop.x + Math.sin(a)*.5, h*.3, drop.z + Math.cos(a)*.5, 0, 1, 0, h*.3, .22, 'ray', lit('#ffd27a', .3*pulse));
         }
-        const age = Number.isFinite(drop.arrivedAt) ? t - drop.arrivedAt : 99;
-        if (age >= 0 && age < .7) {
-          const fall = 1 - age/.7, y = .4 + fall*fall*9;
-          sb.billboard(drop.x, y, drop.z, 1.4, 'spark8', lit('#ffffff', .95), t*3);
-          sb.axial(drop.x, y + 1.2, drop.z, 0, 1, 0, 1.4, .3, 'ray', lit('#ffe7a8', .7));
-        } else if (age >= .7 && age < 1.6) {
-          const k = (age - .7)/.9;
-          sb.decal(drop.x, .2, drop.z, 1.5 + k*5, 'halo', lit('#ffe7a8', .8*(1 - k)), 0);
-          sb.decal(drop.x, .19, drop.z, 1 + k*3.5, 'glow', lit('#fff6d8', .6*(1 - k)), 0);
+      }
+      if ((epic||grand(rar))&&age>=0&&age<1.6) {
+        const impact=epic?.44:.7,accent=epic?'#dfb6ff':'#ffe7a8';
+        if(age<impact){
+          const y=.78+(1-age/impact)**2*(epic?5:9);
+          sb.billboard(drop.x,y,drop.z,epic?.68:1.4,epic?'shard':'spark8',lit(accent,.95),epic?0:t*3);
+          sb.axial(drop.x,y+1.2,drop.z,0,1,0,1.4,.3,'ray',lit(color,.85));
+        }else{
+          const k=clamp((age-impact)/.9);
+          sb.decal(drop.x,.2,drop.z,1.5+k*(epic?2.5:5),epic?'chargeGlyph':'halo',lit(accent,.8*(1-k)),.525);
+          sb.decal(drop.x,.19,drop.z,1+k*3.5,'glow',lit(accent,.6*(1-k)),0);
         }
       }
       if(drop.greater){
@@ -251,7 +286,7 @@ function legendAura(sb, a, t) {
 }
 function auras(sb, actors, t, inView) {
   for (const a of actors || []) {
-    if (a.role === 'hero' && a.look && (!inView || inView(a.x, a.z, 2, 1))) legendAura(sb, a, t);
+    if (a.role === 'hero' && a.look && (!inView || inView(a.x, a.z, 2, 1))) legendAura(sb, a, a.reducedMotion?0:t);
     if (!(a.hp > 0) || a.ally || a.role === 'hero') continue;
     const r = (a.radius || .5)*(a.modelScale || 1);
     if(inView&&!inView(a.x,a.z,r*2.75+.5,.15))continue;
@@ -360,9 +395,9 @@ export function drawWorldSprites(sb, world, t, scene = {}) {
   }
   lamps(sb, world, t, inView);
   doors(sb, world, t, scene.locked, inView);
-  drops(sb, scene.drops, t, inView);
+  drops(sb, scene.drops, t, inView, scene.hero?.reducedMotion);
   auras(sb, scene.actors, t, inView);
   marks(sb, scene.marks, t, inView);
   const focus=scene.focus;
-  if(!focus||!scene.drops?.includes(focus)||dropLight(focus))focusRing(sb,focus,t);
+  if(!focus||!scene.drops?.includes(focus)||dropLight(focus))focusRing(sb,focus,scene.hero?.reducedMotion?0:t);
 }

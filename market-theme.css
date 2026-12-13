@@ -245,3 +245,53 @@
   #panelBody .village-service-options:has(>:nth-child(4)) {grid-template-columns:minmax(0,1fr)}
   #panelBody .village-service-options:has(>:nth-child(4)) .village-option-price {grid-column:auto}
 }
+
+/* A matched pair lights up two cut stones on the item. The detail panel
+   spells out the combat condition for readers and assistive technology. */
+#panelBody :is(.bazaar,.workshop) [data-rarity=rare] {--alloy:#9fdaf8}
+#panelBody :is(.bazaar,.workshop) [data-rarity=epic] {--alloy:#dab7ff}
+#panelBody :is(.bazaar,.workshop) [data-rarity=legend] {--alloy:#ffd27a}
+#panelBody :is(.bazaar,.workshop) [data-rarity=set] {--alloy:#92f5a1}
+#panelBody :is(.bazaar,.workshop) [data-rarity=transcend] {--alloy:#ff9d92}
+#panelBody :is(.bazaar,.workshop) [data-rarity=origin] {--alloy:#99faff}
+#panelBody :is(.trade-grade,.bazaar-detail-title .bazaar-tag,.trade-power-title strong) {color:var(--alloy,#efcca1)}
+#panelBody .bazaar-row .trade-grade {font-size:clamp(10px,2.45cqh,12px);line-height:1.2}
+#panelBody .bazaar-detail-title .bazaar-detail-mark {
+  border-color:color-mix(in srgb,var(--alloy,#d6b288) 55%,transparent);
+  background:radial-gradient(circle,color-mix(in srgb,var(--alloy,#d6b288) 22%,transparent),transparent 75%),#0c172a
+}
+#panelBody :is(.bazaar-row[data-awakened] .bazaar-row-art,.workshop-rack-item[data-awakened])::before {
+  content:"";position:absolute;top:2px;left:2px;z-index:1;pointer-events:none;
+  transform:rotate(45deg);transform-origin:top left;width:5px;height:5px;
+  margin-left:4px;background:var(--stone-a,#465066);border:1px solid #071121;
+  box-shadow:6px -6px var(--stone-b,#465066),6px -6px 0 1px #091523;
+}
+#panelBody [data-awakened="1"] {--stone-a:var(--trade-gold)}
+#panelBody [data-awakened="2"] {--stone-a:var(--trade-mint);--stone-b:var(--trade-mint)}
+#panelBody .trade-power {
+  display:grid;gap:3px;margin-block:2px 5px;padding:5px 7px;border-left:2px solid var(--alloy);
+  color:#f0e6d4;background:linear-gradient(120deg,color-mix(in srgb,var(--alloy) 10%,transparent),transparent),#101c32;
+  font-size:clamp(11px,2.85cqh,14px);line-height:1.38;word-break:keep-all;overflow-wrap:anywhere
+}
+#panelBody .trade-power-title {display:flex;justify-content:space-between;flex-wrap:wrap;gap:1px 4px;align-items:baseline}
+#panelBody .trade-power-title strong {font-family:var(--serif);font-size:1.1em}
+#panelBody .trade-power small {display:block;font-size:clamp(10px,2.6cqh,13px);color:#ced9e9}
+#panelBody .trade-bond {padding-top:3px;border-top:1px solid #9cafcd40}
+#panelBody .trade-bond small {color:#e4c395}
+#panelBody .trade-power[data-awakened="2"] .trade-bond :is(strong,small) {color:var(--trade-mint)}
+#panelBody :is(.trade-trait,.trade-locked) {display:block;line-height:1.4;color:#cdd8ed;font-size:clamp(11px,2.8cqh,14px);padding-block:2px}
+#panelBody .trade-locked {color:#ffc5a6}
+#panelBody .trade-trait summary {cursor:pointer;color:var(--trade-mint);padding-block:3px}
+#panelBody .bazaar-footer {flex-wrap:wrap}
+#panelBody .workshop-imprints:empty {display:none}
+@container (max-height:500px) {
+  #panelBody .workshop-detail {max-height:49cqh;overflow-y:auto}
+  #panelBody .workshop-extra {overflow:visible}
+  #panelBody .bazaar-row .trade-grade {display:none}
+  #panelBody .trade-power {padding:3px 5px;gap:2px}
+  #panelBody .bazaar-detail-copy:has(.trade-power) {max-height:34cqh}
+}
+@container (max-width:720px) {
+  #panelBody .bazaar-row .trade-grade {display:none}
+  #panelBody .workshop-imprint-list {grid-template-columns:minmax(0,1fr)}
+}

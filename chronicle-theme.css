@@ -51,10 +51,10 @@
 #panelBody .chronicle-entries [data-rarity=legend]{background:#57374c60;color:#ffe2aa;border-color:#eeaf6770}
 #panelBody .chronicle-entries [data-rarity=primordial]{background:#09414455;color:#b4f4ec;border-color:#86eade54}
 #panelBody .chronicle-entries .empty{color:#b9c3d3;border:none;background:none;padding:0 0 .35em}
-#game #panel[data-tone=chronicle]:has(.chronicle-book) #panelActions{
+#game #panel[data-tone=chronicle]:has(.chronicle-book,.journal-page) #panelActions{
   grid-template-columns:repeat(2,minmax(0,1fr));gap:6px
 }
-#game #panel[data-tone=chronicle]:has(.chronicle-book) #panelActions>button:last-child:nth-child(odd){grid-column:1/-1}
+#game #panel[data-tone=chronicle]:has(.chronicle-book,.journal-page) #panelActions>button:last-child:nth-child(odd){grid-column:1/-1}
 
 /* Trophy cabinet and archived runs */
 #panelBody .trophy-card,#panelBody .record-deck .record-card{
@@ -262,8 +262,80 @@
 }
 @container(max-width:530px){
   #game #panelBody .chronicle-book{grid-template-columns:minmax(0,1fr);background:#0f192b}
-  #game #panel[data-tone=chronicle]:has(.chronicle-book) #panelActions{grid-template-columns:minmax(0,1fr)}
+  #game #panel[data-tone=chronicle]:has(.chronicle-book,.journal-page) #panelActions{grid-template-columns:minmax(0,1fr)}
   #game #panel .encounter-options{grid-template-columns:minmax(0,1fr)}
   #game #panel .encounter-option{min-height:44px}
   #game #panel[data-tone=letter-archive] #panelActions{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* Archive, bestiary and successive journeys. */
+#panelBody .chronicle-page.journal-page{
+  white-space:normal;line-height:1.48;gap:.55em;border-radius:4px;overflow-wrap:anywhere;
+  background:radial-gradient(ellipse at 0 0,#21404c,transparent 74%),#131e36
+}
+#panelBody .journal-page progress{width:100%;height:9px;accent-color:var(--patina)}
+#panelBody .journal-page details{padding-inline:.8em;background:#0b172aad;border-left:2px solid var(--gilt)}
+#panelBody .journal-page summary{color:var(--parchment);cursor:pointer;min-height:40px;padding:.55em 0}
+#panelBody .journal-page p:last-child{color:var(--patina)}
+.journal-path{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45em}
+.journal-path>div{display:grid;gap:.3em;padding:.6em;border:1px solid #8397be52;background:#0b1628ac}
+.journal-path>div[aria-current]{background:#18404d;border-color:#85dcc4;box-shadow:inset 0 0 0 2px #081321}
+#panelBody .journal-path>div[aria-current] strong{color:var(--patina)}
+#panelBody .journal-page .chronicle-entries li{display:flex;align-items:center;gap:.5em;padding:.45em .75em}
+.journal-page .chronicle-entries li::before{
+  content:"";width:5px;aspect-ratio:1;flex:none;background:currentColor;transform:rotate(45deg)
+}
+#panelBody>p[role=status]:has(>strong){
+  padding:.62em .8em;margin-block:.5em;background:linear-gradient(105deg,#16494b9e,#091c3299);
+  border:1px solid #72cebf6b;border-left:3px solid var(--patina)
+}
+#panelBody>p[role=status]>strong{color:#bcfff0}
+#game #panel.conversing.resident-dialogue #panelActions>.choice{
+  background:linear-gradient(112deg,#22535b,#15263b);border-color:#88e1ca9e;text-align:center;color:#baffef;
+  box-shadow:inset 0 0 0 2px #091425,inset 0 -3px #7bdfcb77
+}
+#game #panel.conversing.resident-dialogue #panelActions>.choice::before{content:none}
+#game #panel.conversing.resident-dialogue #panelActions>.choice small{color:#e4f4fb}
+
+/* Supplemental controls and codex details */
+#game #panel .first-guide>button,#panelBody .prophecy-book .prophecy-page,
+#game #panelBody .scripture-selection-preview-mode{
+  min-height:36px;min-width:40px;border-radius:3px;color:#ffe6ad;border-color:#bd9d6994;
+  font-size:clamp(12px,2.9cqh,15px);background:var(--enamel)
+}
+#game #panel .first-guide>button{align-self:center}
+#panelBody .prophecy-book .prophecy-pager .prophecy-page{font-size:21px}
+#panelBody .secret-select:enabled{background:var(--leaf);box-shadow:var(--way-inlay)}
+#panelBody .secret-select:disabled{
+  opacity:1;color:#cfdeef;border-color:#9ab6d25c;text-shadow:none;box-shadow:none;background:#131e32
+}
+#panelBody .secret-select.secondary:disabled{color:var(--patina);background:#103138;border-color:#7debd893}
+#panel .kit-reference :is(.build-pair-choice,.build-sequence li,.form-condition,.build-milestones li,.build-skill-status,.form-conditions){
+  background:linear-gradient(125deg,#172c45,#111b31);border-color:#8499bf55;color:#e2ecfa;border-radius:3px
+}
+#panel .kit-reference :is(.build-pair-choice[data-status=equipped],.build-milestones li[data-learned=true]){
+  border-color:#89ddc499;box-shadow:inset 2px 0 var(--patina);background:linear-gradient(120deg,#184148,#102537)
+}
+#panel .kit-reference :is(.build-sequence li,.form-condition)[data-slot="1"]{background:#103640;border-color:#69dac658}
+#panel .kit-reference .build-pair-choice[data-status=locked]{border-style:dashed}
+#panelBody .kit-reference .build-pair-choice[data-status=locked] strong{color:#bfccdc}
+#panelBody .kit-reference :is(.build-pair-name,.build-milestones li,.form-condition-heading) small{
+  color:#c1cde4;font-size:max(10px,.9em)
+}
+#panelBody .kit-reference :is([data-status=equipped],[data-learned=true]) small{color:var(--patina)}
+#panel .kit-reference .build-training summary{
+  min-height:36px;cursor:pointer;padding:.64em .5em;color:var(--parchment);background:#10172d
+}
+#panel .kit-reference .build-training[open] summary{margin-bottom:.5em;color:var(--patina)}
+#panel .kit-reference :is(.technique-form-open,.technique-form-back){
+  color:#f4ddff;border-color:#baa0d079;background:linear-gradient(124deg,#3a2d52,#211d38)
+}
+#panel .kit-reference :is(.technique-command button,.technique-form-back,.build-pair-choice,.spellbook .build-tab){
+  min-height:36px;border-radius:3px
+}
+#panel .kit-reference :is(.technique-form-open,.technique-form-back,.build-pair-choice):is(:focus-visible,:hover){border-color:var(--patina)}
+@container(max-width:530px){
+  .journal-path{grid-template-columns:minmax(0,1fr)}
+  .journal-path>div{grid-template-columns:1fr auto;align-items:center}
+  .journal-path progress{grid-column:1/-1}
 }

@@ -19,7 +19,7 @@ import {makeWorld} from './world.js';
 import {pilgrimagePlan} from './room-archetypes.js';
 import {drawScenery} from './scenery.js';
 import {createFight} from './fight.js';
-import {fieldEnemies} from './field-enemies.js';
+import {journalPages} from './journal-pages.js';
 import {drawFx,drawDefenseShells,drawTelegraphs,drawHostileOutlines,combatLights,shadow,drawLoot,paintMap,mapDestination,stepFx,drawFxSprites,screenFlash,resetFx,resetCombatLights,captureBladePose} from './effects.js';
 import {stepAfterimages,drawAfterimages,resetAfterimages} from './afterimage.js';
 import {stepWorldFx,drawWorldSprites,drawHazardCues} from './world-vfx.js';
@@ -36,7 +36,8 @@ import {spoils} from './spoils.js';
 import {sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artName,artEffect,artUnlocked,weaponAspects,chooseAspect,callingCards,callingPath} from './arts.js';
 import {draftTrack,describeUpgrade,milestone,showAwakenings} from './build-progress.js';
-import {gearPower} from './gear-powers.js';
+import {gearPower,gearLink} from './gear-powers.js';
+import {updateGearHud} from './gear-hud.js';
 import {augmentPath,elements as augmentElements} from './augments.js';
 import {equipTechnique,selectedTechnique,techniqueChoices} from './techniques.js';
 import {summonFor,summonForm} from './summons.js';
@@ -235,7 +236,7 @@ function insignia(id){
   use.setAttribute('href','#ico-'+id);svg.append(use);return svg;
 }
 function panel(kicker,title,text,goBack,tone='default',topic=tone){
-  stopChestView();display('panel');$('panel').classList.remove('conversing','creating','resident-dialogue','record-manager','record-confirm');$('panel').dataset.tone=tone;delete $('panel').dataset.voice;back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
+  stopChestView();display('panel');$('panel').classList.remove('conversing','creating','resident-dialogue','record-manager','record-confirm');$('panel').dataset.tone=tone;$('panel').dataset.topic=topic||'';delete $('panel').dataset.voice;delete $('panel').dataset.prize;back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
   if(kicker)$('panelKicker').prepend(insignia(panelMarks[tone]||'star'));
   $('panelBody').textContent=text;$('panelActions').replaceChildren();document.querySelector('.panel-card').scrollTop=0;
   if(panelTip.dataset.topic!==topic){panelTip.hidden=true;delete panelTip.dataset.topic;firstGuide(topic,panelTip)}
@@ -274,66 +275,91 @@ function refreshTitle(){
   $('newGame').classList.toggle('primary',!records.length);$('newGame').classList.toggle('secondary',!!records.length);
   $('continueGame').title=records.length?'마지막 여정에서 다시 시작':'이어갈 기록이 없습니다';
 }
-function slotDescription(st){
-  const destination=st.run.church?churchNames[st.run.church]:'순례자의 쉼터';
-  return (st.pilgrim?.name?st.pilgrim.name+' · ':'')+destination+' · 정화 '+st.run.clearedChurches.length+'/7 · '+cycleLabel(st);
-}
 function pilgrimScenery(container){
   const sky=document.querySelector('#title .cover img')?.cloneNode();
   if(sky){sky.className='pilgrim-scenery';container.append(sky)}
+}
+// Always use the same numbered positions, portraits and church seals in the
+// three record views. Only the explicit final action can remove a record.
+function paintRecord(card,st,n,mode){
+  card.dataset.number=n;
+  card.dataset.state=st?'saved':'empty';
+  pilgrimScenery(card);
+  const line=(cls,text)=>{
+    const el=document.createElement('span');el.className=cls;el.textContent=text;card.append(el);return el;
+  };
+  line('record-index','기록 '+n);
+  if(!st){
+    if(mode==='new')line('record-plus','').setAttribute('aria-hidden','true');
+    else line('record-empty-mark','').append(insignia('slots'));
+    line('record-name','빈 기록');
+    line('record-cycle',mode==='new'?'새 여정 시작':'저장된 순례 없음');
+    return;
+  }
+  if(n===slot)line('record-latest','마지막 기록');
+  const run=st.run,cleared=run.clearedChurches;
+  if(st.pilgrim){
+    const portrait=document.createElement('img');portrait.alt='';portrait.className='record-portrait';
+    setPilgrimPortraitImage(portrait,st.pilgrim.gender,equipmentLook(st));card.append(portrait);
+  }
+  line('record-name',st.pilgrim?.name||'이름 없는 순례자');
+  line('record-calling',(labCallingNames[run.weapon]||'검사')+' · 레벨 '+(run.level||1));
+  const placeName=!run.visitingVillage&&churchNames[run.church]||'순례자의 쉼터';
+  line('record-location',placeName+' · 정화 '+cleared.length+'/7');
+  const seals=line('record-seals','');
+  seals.setAttribute('aria-hidden','true');
+  for(const id of CHURCH_IDS){
+    const jewel=document.createElement('i');
+    jewel.classList.toggle('lit',cleared.includes(id));
+    jewel.title=churchNames[id]+(cleared.includes(id)?' 정화 완료':' 미정화');seals.append(jewel);
+  }
+  line('record-cycle',cycleLabel(st));
+  if(mode==='manage')line('record-check','삭제 전 확인').prepend(insignia('chevron'));
+}
+function slotGrid(records,mode,pick){
+  records.forEach((st,i)=>{
+    const n=i+1,card=action('',()=>pick(n,st),'record-card');
+    card.disabled=mode==='new'?!!st:!st;
+    paintRecord(card,st,n,mode);
+  });
 }
 function selectSlot(fresh){
   const records=[1,2,3].map(n=>loadSlot(n));
   const hint=records.every(Boolean)?'모든 기록이 찼습니다. 기존 기록을 삭제하면 새 여정을 시작할 수 있습니다.':'새 여정을 담을 빈 기록을 고르세요.';
   panel('순례 기록',fresh?'새로 하기':'이어하기',fresh?hint:'이어서 걸을 여정을 고르세요.',startTitle,'slots');
-  records.forEach((st,i)=>{
-    const n=i+1,latest=st&&n===slot;
-    const choice=action('',()=>start(n,fresh),'record-card');
-    choice.disabled=fresh?!!st:!st;
-    pilgrimScenery(choice);
-    const line=(cls,text)=>{
-      const span=document.createElement('span');span.className=cls;span.textContent=text;choice.append(span);return span;
-    };
-    line('record-index','기록 '+n);
-    if(latest)line('record-latest','마지막 기록');
-    if(st){
-      if(st.pilgrim){
-        const portrait=document.createElement('img');portrait.alt='';portrait.className='record-portrait';
-        setPilgrimPortraitImage(portrait,st.pilgrim.gender,equipmentLook(st));choice.append(portrait);
-      }
-      line('record-name',st.pilgrim?.name||'이름 없는 순례자');
-      line('record-location',(churchNames[st.run.church]||'순례자의 쉼터')+' · 정화 '+st.run.clearedChurches.length+'/7');
-      line('record-cycle',cycleLabel(st));
-    }else{
-      line('record-plus','').setAttribute('aria-hidden','true');
-      line('record-name','빈 기록');
-    }
-  });
+  slotGrid(records,fresh?'new':'resume',n=>start(n,fresh));
   if(records.some(Boolean))action('기록 삭제',()=>manageRecords(()=>selectSlot(fresh)),'secondary');
 }
-function manageRecords(ret){
-  panel('순례 기록','기록 삭제','지울 기록을 고르세요.',ret,'journal');
+function manageRecords(ret,focusSlot){
+  const records=[1,2,3].map(n=>loadSlot(n)),any=records.some(Boolean);
+  panel('순례 기록','기록 삭제',any?'삭제할 기록을 고르세요. 다음 화면에서 한 번 더 확인합니다.':'아직 저장된 기록이 없습니다.',ret,'slots',null);
   $('panel').classList.add('record-manager');
-  const records=[1,2,3].map(n=>[n,loadSlot(n)]).filter(([,st])=>st);
-  if(!records.length){
-    $('panelBody').textContent='아직 저장된 기록이 없습니다.';
-    action('돌아가기',ret,'secondary');
-    return;
+  slotGrid(records,'manage',(n,st)=>confirmRecord(n,st,ret));
+  const close=action('돌아가기',ret,'secondary');
+  if(focusSlot){
+    const card=$('panelActions').querySelector('.record-card[data-number="'+focusSlot+'"]');
+    (card&&!card.disabled?card:close).focus({preventScroll:true});
   }
-  for(const [n,st] of records)action('기록 '+n,()=>{
-    panel('순례 기록',n+'번 기록을 지울까요?','이 기록에 담긴 순례와 성전 강화를 영구 삭제합니다.',()=>manageRecords(ret),'danger');
-    $('panel').classList.add('record-confirm');
-    const summary=document.createElement('strong');
-    summary.className='record-summary';summary.textContent=slotDescription(st);
-    $('panelBody').prepend(summary);
-    const cancel=action('취소',()=>manageRecords(ret),'secondary');
-    action('기록 '+n+' 삭제',()=>{
-      if(!deleteSlot(n)){toast('이 브라우저에서 기록을 지울 수 없습니다.');return}
-      if(n===slot){slot=[1,2,3].find(k=>loadSlot(k))||1;write('wao-active',String(slot))}
-      manageRecords(ret);toast('기록 '+n+'을 삭제했습니다.');
-    },'danger');
-    cancel.focus({preventScroll:true});
-  },'choice',slotDescription(st));
+}
+function confirmRecord(n,st,ret){
+  const cancel=()=>manageRecords(ret,n);
+  panel('순례 기록 · 삭제 확인',n+'번 기록을 지울까요?','',cancel,'slots',null);
+  $('panel').classList.add('record-confirm');
+  const card=document.createElement('div');card.className='record-card';
+  paintRecord(card,st,n,'confirm');
+  const note=document.createElement('div');note.className='record-loss';
+  const warning=document.createElement('strong');warning.textContent='삭제하면 복구할 수 없습니다.';
+  const what=document.createElement('p');what.textContent='이 기록의 순례 진행도와 장비, 성전 강화, 예언서가 모두 사라집니다.';
+  const other=document.createElement('span');other.textContent='다른 번호의 기록은 그대로 유지됩니다.';
+  note.append(warning,what,other);
+  $('panelBody').append(card,note);
+  const keep=action('취소',cancel,'secondary');
+  action('기록 '+n+' 삭제',()=>{
+    if(!deleteSlot(n)){toast('이 브라우저에서 기록을 지울 수 없습니다.');return}
+    if(n===slot){slot=[1,2,3].find(k=>loadSlot(k))||1;write('wao-active',String(slot))}
+    manageRecords(ret,n);toast('기록 '+n+'을 삭제했습니다.');
+  },'danger');
+  keep.focus({preventScroll:true});
 }
 function guide(ret){
   panel('현장 수첩','순례자의 조작법','',ret,'guide');
@@ -790,6 +816,7 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   const ambush=activeEvent?encounterBattle(q.event):null;
   const activeOrdeal=q.kind==='ordeal'&&activeEvent;
   const target=huntTarget(m,q);
+  legendArrivals.clear();
   const w=makeWorld({kind:q.kind,id:q.id,church,wrath,corruption:{hard:1,truth:2}[s.difficulty]||0,neighbors:ns,cleared:q.cleared,omen:ambush?.omen||q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,shapeIndex:q.shapeIndex,decorVariant:q.decorVariant,event:q.event,hiddenPassage:m.antipas?.host===q.id&&!m.antipas.discovered?m.antipas:null});
   restoreGroundPositions(q,w);
   w.sideMission=prepareHiddenMission(s,q,w);
@@ -1658,6 +1685,7 @@ const legendArrivals=new Map();
 function announceGearDrop(drop){
   const piece=drop.gear,power=gearPower(piece);
   const effect=power?' · '+power.name:'';
+  if(piece.rar==='epic'||isGrand(piece.rar))legendArrivals.set(drop.id,clock);
   if(!isGrand(piece.rar)){
     const grade={epic:'영웅',rare:'희귀',set:'세트'}[piece.rar]||'일반';
     collectBurst(drop,piece.rar==='rare'?'pickup':'event');
@@ -1666,7 +1694,6 @@ function announceGearDrop(drop){
     if(power)$('toast').classList.add('epic-toast');
     return;
   }
-  legendArrivals.set(drop.id,clock);
   sound('dropLegend');
   if(!reducedMotion.matches){lootSlow=Math.max(lootSlow,.45);shake=Math.max(shake,.2)}
   collectBurst(drop,'event');
@@ -1698,7 +1725,8 @@ function wearPickup(item){
   Object.assign(hero,heroStats());hero.hp=Math.min(hero.hp,hero.maxHp);save();
 }
 function comparePickup(item,done=returnWorld,goBack=done){
-  panel((item.greater?'✦ 정금 · ':'')+item.rarity+' · '+item.slotName,'장비 획득','',goBack,'loot');
+  panel((item.greater?'✦ 정금 · ':'')+item.rarity+' · '+item.slotName,item.power?item.rarity+' 장비 획득':'장비 획득','',goBack,'loot');
+  if(item.power)$('panel').dataset.prize=item.rar;
   if(item.equippable===false){
     lootBody(item.name,item.description,gearIcon(item.slot,r().weapon,item),item.equipRestriction+' · 판매 가능');
     action('가방에 보관',done);
@@ -1728,12 +1756,12 @@ function eventChoice(id,origin=hero){
 }
 function trainingStart(){
   const endurance=s.promises.includes('last_victory');
-  panel('수련장','어떤 수련을 할까요?',endurance?'인내의 시련은 힘이 다하거나 도중에 나오면 그 자리에서 마무리됩니다.':'',returnWorld,'default','endurance');
-  action('기본 수련',basicTraining,'choice');
-  action('실험실',labOpen,'choice','직업 · 기술 · 각성을 마음대로 골라 끝없이 나오는 적에게 시험 · 기록에는 남지 않음');
+  panel('수련장','수련 선택',endurance?'인내의 시련은 도중에 나오면 종료됩니다.':'실험실에서 바꾼 직업과 기술은 순례 기록에 남지 않습니다.',returnWorld,'default',endurance?'endurance':'training');
+  action('기본 수련',basicTraining,'choice','현재 장비로 공격과 대시 연습').prepend(insignia('sword'));
+  action('전투 실험실',labOpen,'choice','직업 · 기술 · 각성 · 전장을 자유롭게 선택').prepend(insignia('duel'));
   if(endurance)action('인내의 시련',()=>{
     trial={floor:0,remaining:480,hp:hero.maxHp};nextTrialRoom();
-  },'choice','8분 · 열 곳 돌파 · 완주 시 은사 카드 한 장 · 여정당 1회');
+  },'choice','8분 안에 열 곳 돌파 · 여정당 은사 한 장').prepend(insignia('fire'));
 }
 // 실험실: try any calling, skill, rank and awakening without touching the
 // save. The pilgrim cannot fall and never runs out of mana in here.
@@ -2326,30 +2354,11 @@ function journal(){
   $('panelBody').querySelector('.chronicle-page:last-child')?.prepend(milestoneButton);
   const letters=CHURCH_IDS.filter(id=>(s.readLetters||[]).includes(id)||r().clearedChurches.includes(id)||churchBlessings(s,id).length);
   if(letters.length)action('교회의 편지 다시 읽기',()=>letterArchive(letters),'secondary');
-  action('순례 일지',()=>{
-    const count=(s.totalKills||0)+(['defeat','complete'].includes(r().phase)?0:r().kills||0);
-    const records=(s.extracted||[]).map(id=>legends[id]?.[0]).filter(Boolean);
-    panel('순례 일지','기억에 남은 순례','누적 처치 '+count+' / 1000 · 달성 시 다음 여정부터 깊은 호흡 1단계'+(records.length?'\n추출한 전설 · '+records.join(' · '):''),journal);
-    const creatures=[...new Set([...(s.bestiary||[]),...(r().encountered||[])])],cards=[...new Set([...(s.collectedCards||[]),...(r().cardNames||[])])];
-    const bestiary=()=>{
-      const witnesses=Object.values(fieldEnemies).filter(foe=>foe.memory&&creatures.includes(foe.name));
-      const others=creatures.filter(name=>!witnesses.some(foe=>foe.name===name));
-      panel('순례 일지','만난 적',others.join(' · ')||(creatures.length?'':'길에서 만난 적을 기록합니다.'),journal);
-      for(const foe of witnesses){
-        const {place,reference,account,tactic}=foe.memory;
-        action(foe.name,()=>panel(place+' · '+reference,foe.name,account+'\n\n'+tactic,bestiary),'choice',place+' · '+reference);
-      }
-    };
-    action('만난 적 '+creatures.length+'종',bestiary,'choice');
-    const catalog=trophyCatalog(s);
-    action('보스 전리품 '+catalog.filter(t=>t.found).length+' / '+catalog.length,()=>trophyShelf(journal),'choice','보스마다 정해진 이름 붙은 전설 장비');
-    if(s.runRecords?.length)action('순례 기록 카드 '+s.runRecords.length+'장',()=>recordCards(journal),'choice','지난 여정의 빌드');
-    action('선택한 은사 '+cards.length+'종',()=>panel('순례 일지','선택한 은사',cards.join(' · ')||'첫 은사를 기다립니다.',journal),'choice');
-  },'secondary');
+  const pages=journalPages(s,{panel,action,journal,trophyShelf,recordCards});
+  action('순례 일지',pages.memories,'secondary');
   if(r().phase==='hub')action('무기의 측면',aspectPanel,'choice',names[r().weapon]+' · 누적 복으로 해금');
   if(canSetVows(r()))action('서원의 돌판',vowPanel,'choice','선택한 서원마다 정산 달란트 +25%');
-  action('순례 회차 · '+cycleLabel(s),()=>panel('순례자의 기록','순례 회차',
-    '지금 순례 · '+cycleLabel(s)+'\n'+cycleProgress(s)+'\n\n· 기본을 3번 클리어하면 하드, 하드를 5번 클리어하면 트루모드로 넘어갑니다.\n· 클리어할 때마다 적의 생명 +15%, 피해 +7%, 적 수와 종류가 늘고 보스 패턴이 빨라집니다.\n· 하드부터는 맵이 뒤틀리고 초월 장비가, 트루모드에서는 태초 장비가 나타납니다.\n· 회차가 오를수록 정산 달란트도 늘어납니다.',journal),'choice',cycleProgress(s));
+  action('순례 회차 · '+cycleLabel(s),pages.round,'choice',cycleProgress(s));
   if(r().phase==='complete')action(cycleInfo(s).round+'회차 순례 시작',()=>{restart();toast(cycleLabel(s)+' 순례를 시작합니다.')},'choice');
   action('기록 덮기',returnWorld,'secondary')
 }
@@ -2383,24 +2392,51 @@ function aspectPanel(){
   panel('순례자의 기록',names[r().weapon]+'의 측면','한 가지를 골라 다음 전투에 적용합니다.',journal,'arts','aspects');
   for(const form of weaponAspects(s)){
     const current=(r().aspects?.[r().weapon]||'origin')===form.id;
-    const b=action(form.name+(current?' · 사용 중':''),()=>{
+    const b=action(form.name,()=>{
       if(chooseAspect(s,form.id)){Object.assign(hero,heroStats());save();aspectPanel()}
-    },'choice',form.unlocked?form.description:'복 '+form.need+'개 획득 시 해금 · '+form.description);
+    },'choice',form.description);
+    b.dataset.status=current?'equipped':form.unlocked?'available':'locked';
+    b.setAttribute('aria-pressed',String(current));
+    const state=document.createElement('span');state.className='aspect-state';
+    state.textContent=current?'장착 중':form.unlocked?'장착하기':'복 '+form.need+'개로 해금';
+    b.prepend(form.unlocked?gearIcon('weapon',r().weapon):insignia('art-lock'));
+    b.append(state);
     b.disabled=current||!form.unlocked;
   }
 }
 function vowPanel(){
-  panel('마을 기록대','서원의 돌판','이번 여정에 적용할 서원을 고르세요. 첫 교회 출발 전에 바꿀 수 있습니다.',journal,'default','vows');
+  panel('마을 기록대','서원의 돌판','첫 교회에 출발하기 전까지 자유롭게 바꿀 수 있습니다.',journal,'default','vows');
+  const total=document.createElement('strong');total.className='vow-total';total.setAttribute('aria-live','polite');
+  $('panelBody').append(total);
+  const refresh=()=>{
+    const count=Object.keys(vows).filter(id=>r().vows?.[id]).length;
+    total.textContent='선택한 서원 '+count+' / '+Object.keys(vows).length+'　·　정산 달란트 +'+(count*25)+'%';
+  };
   for(const [id,[name,desc]] of Object.entries(vows)){
-    action((r().vows?.[id]?'선택됨 · ':'')+name,()=>{if(setVow(s,id)){save();vowPanel()}},'choice',desc+' · 정산 달란트 +25%');
+    const b=action(name,()=>{if(setVow(s,id)){save();sync();refresh()}},'choice',desc+' · 달란트 +25%');
+    const badge=document.createElement('span');badge.className='vow-badge';b.append(badge);
+    const sync=()=>{
+      const chosen=!!r().vows?.[id];
+      b.setAttribute('aria-pressed',String(chosen));badge.textContent=chosen?'선택 중':'선택';
+    };
+    sync();
   }
-  if(s.promises.includes('last_victory')){
+  refresh();
+  if(!s.promises.includes('last_victory'))return;
+  const line=document.createElement('section'),level=document.createElement('strong'),desc=document.createElement('small');
+  line.className='trial-level';level.setAttribute('aria-live','polite');
+  desc.textContent='단계마다 적 생명 +25% · 희귀 이상 장비 발견 확률 증가';
+  const controls=[-1,1].map(step=>{
+    const b=action(step<0?'−':'+',()=>{if(setTribulation(s,(r().tribulation||0)+step)){save();update()}},'secondary');
+    b.setAttribute('aria-label',step<0?'환난 단계 낮추기':'환난 단계 올리기');return b;
+  });
+  function update(){
     const tier=r().tribulation||0;
-    for(const [step,label] of [[-1,'단계 낮추기'],[1,'단계 올리기']]){
-      action('환난 '+tier+' · '+label,()=>{if(setTribulation(s,tier+step)){save();vowPanel()}},'secondary',
-        '단계마다 적 생명 +25% · 희귀 이상 장비 발견 확률 소폭 증가').disabled=tier+step<0||tier+step>10;
-    }
+    level.textContent='환난 '+tier+' / 10';
+    controls[0].disabled=tier<=0;
+    controls[1].disabled=tier>=10;
   }
+  line.append(controls[0],level,controls[1],desc);$('panelActions').append(line);update();
 }
 const isGimmickTraining=card=>card.utilityMechanic||card.transformation||card.formRefinement;
 function graceTier(choice,opening){
@@ -2509,7 +2545,7 @@ function abilityCard(choice,tier,build,select){
     const fuse=document.createElement('small');
     fuse.className='art-synergy ready art-fusion';
     fuse.textContent='융합 · '+card.fusion.partner+' + '+card.name+' → '+card.fusion.name;
-    fuse.title=card.fusion.effect;b.append(fuse);
+    const effect=document.createElement('span');effect.textContent=card.fusion.effect;fuse.append(effect);b.append(fuse);
   }
   describeUpgrade(b,card,r());
   if(card.resonance){
@@ -2551,7 +2587,7 @@ function graces(){
   const run=r();
   if(prepareGraceLot(run))save();
   const choices=graceOptions(s);if(!choices.length)return;
-  const build=recommendedBuild(run,gearStats(s).familyCounts);
+  const gear=gearStats(s),build=recommendedBuild(run,gear.familyCounts);
   const opening=run.firstRoomGracePending===true,refund=run.trainingRefundPending;
   const secret=currentSecret(run),missing=missingElements(run);
   const kicker=opening?'첫 전투방 정화':refund?'돌려받은 은사 · '+refund+'장 남음':
@@ -2562,6 +2598,9 @@ function graces(){
   for(const u of choices){
     const card=u.art||u;
     const goal=milestone(run,card);
+    const links=card.fusion?Object.values(gear.powers).map(piece=>gearLink(piece,run))
+      .filter(link=>link?.target===card.augmentSlot&&link.progress===1):[];
+    const chain=links.map(link=>link.name).join(' · ');
     if(hasSpells(run))for(const key of ['targetLabel','description','behavior','firstLine'])if(card[key])card[key]=spellLabel(card[key]);
     const tier=graceTier(u,opening);
     abilityCard(u,tier,build,()=>{
@@ -2582,12 +2621,17 @@ function graces(){
       const branch=card.augment&&missing.includes(card.element);
       const unlock=goal?.remaining===0?'융합 완성 · '+goal.name:card.fusion?'융합 · '+card.fusion.name:
         branch?secret.name+' · '+augmentElements[card.element].name+' 연계 개방':card.resonance;
-      toast(unlock||card.name+' · '+tier,unlock?2.9:1.8,abilityIcon(u,run.weapon).image);
+      toast((unlock||card.name+' · '+tier)+(chain?' · '+chain:''),chain?3.5:unlock?2.9:1.8,abilityIcon(u,run.weapon).image);
     });
+    const button=$('panelActions').lastElementChild;
+    if(chain){
+      const link=document.createElement('small');link.className='art-synergy new-link';
+      link.textContent='장비 연계 · '+chain;
+      button.append(link);
+    }
     if(card.augment&&missing.includes(card.element)){
-      const button=$('panelActions').lastElementChild;
-      button.dataset.secret='비전 · '+secret.name;
-      button.title+='\n'+secret.name+' · '+secret.nodes.find(([element])=>element===card.element)[1];
+      const effect=secret.nodes.find(([element])=>element===card.element)?.[1];
+      button.dataset.secret='비전 · '+secret.name+(effect?' · '+effect:'');
     }
   }
   const tools=document.createElement('div');tools.className='art-options';
@@ -2713,6 +2757,9 @@ function setupSigns(){
       n.classList.add('relic-label');
       if(physicalDrop(p))n.classList.add('ground-loot-label');
       if(p.rar)n.dataset.rarity=p.rar;
+      if(p.gear&&(p.rar==='epic'||isGrand(p.rar))){
+        const emblem=insignia(p.rar==='epic'?'star':'wing');emblem.classList.add('field-tier');n.prepend(emblem);
+      }
     }
     if(chest){
       const offer=chestOffer(s,here(),chestId(p));
@@ -2838,6 +2885,7 @@ function makeHudInstruments(){
 }
 function updateHudInstruments(h){
   const ui=instruments??=makeHudInstruments();
+  updateGearHud(hero,sim.elapsed,ui.portrait.parentElement);
   const gender=hero.gender||s.pilgrim?.gender,armor=hero.look?.armor;
   if(ui.gender!==gender||ui.armor!==armor||!ui.hero){
     setPilgrimPortraitImage(ui.portrait,gender,hero.look);
@@ -3260,8 +3308,8 @@ function redraw(dt){
         if(!o.id)continue;
       }
       if(isChest(o))drawChest(g,o,0);
-      else if(o.type==='gear')drawGear(g,o,clock);
-      else if(fieldDrop(o))drawFieldLoot(g,o,clock);
+      else if(o.type==='gear')drawGear(g,o,clock*motion);
+      else if(fieldDrop(o))drawFieldLoot(g,o,clock*motion);
       else drawLoot(g,o.x,o.z,o.id,clock);
     }
     for(const a of actors){

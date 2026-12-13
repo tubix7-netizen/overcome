@@ -6,7 +6,8 @@ import {roomRandom} from './pilgrimage-economy.js';
 import {gearFamilies,preferredFamily,familyStats,familyAmount,familyValue,familyFullPieces,fullChargeSeconds,bladeReach,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {baseMana} from './combat-builds.js';
 import {gearAppearance} from './gear-appearance.js';
-import {gearPower,grandRarities} from './gear-powers.js';
+import {gearPower,gearLink,grandRarities} from './gear-powers.js';
+import {hasSpells} from './spellbook.js';
 import {gearPattern,gearPatterns,mixBonuses,rollGearTitle,uniqueGear,uniqueGearDesign} from './unique-gear.js';
 import {chooseBase,chooseSet,gearBase,gearSetOf,gearSets} from './gear-catalog.js';
 import {ensureSpoils,sellSpoilStack,spoilEntries} from './spoils.js';
@@ -395,6 +396,7 @@ function present(run,i){
   const setId=gearSetOf(i);
   const reference=uniquePower?null:trophyLore[i.trophy]?.[1]||(setId?gearSets[setId].pieces[i.slot]?.[2]||setLore[i.slot]:legends[i.legend]?.[2]||gearBase(i)?.ref||gearMotif(i)[1]);
   const setText=setLine(run,i);
+  const legendLine=legends[i.legend]?legends[i.legend][0]+' · '+legends[i.legend][1]:'';
   const details=[uniquePower,patternLine,...lines,setText,familyLine(i),legends[i.legend]?.[1],
     legends[i.imprint]&&'각인 · '+legends[i.imprint][1]].filter(Boolean).join(' · ');
   return {...i,slotName:gearSlotNames[i.slot],rarity:setId?gearSets[setId].name+' 세트':rarity[i.rar][0],affixLines:lines,greater:i.aff.some(affix=>affix.greater===true),
@@ -403,7 +405,7 @@ function present(run,i){
     inscriptionSource:i.trophy?sourceNote(legends[i.legend]?.[2]):'',
     familySource:sourceNote(familyLore[i.family],true),
     imprintLine:legends[i.imprint]?'각인 · '+legends[i.imprint][0]+' — '+legends[i.imprint][1]:'',
-    power,patternLine,familyLine:familyLine(i),details,description:[power?.line,details].filter(Boolean).join(' · '),
+    power,link:gearLink(i,run),legendLine,patternLine,familyLine:familyLine(i),details,description:[power?.line,details].filter(Boolean).join(' · '),
     equipped:run.equipment[i.slot]===i.id,equippable,engraved:!!i.covenant,
     equipRestriction:equippable?'':weaponLabels[weaponCategory(i,run)]+' 계열 전용',saleValue:saleValue(i)};
 }
@@ -467,9 +469,10 @@ function gearChanges(state,before,after){
   if(before.cooldownReduction!==after.cooldownReduction){
     const cd=(stats,index)=>skillCooldownSeconds({...run,aspect:run.aspects?.[run.weapon],
       cooldownReduction:total(stats,'cooldownReduction')+.05*(fruit.love||0)},index);
-    for(const index of [0,1]){
+    const mage=hasSpells(run);
+    for(const index of mage?[0,1,2]:[0,1]){
       const from=cd(before,index),to=cd(after,index);
-      row('cooldown'+index,'고유기 '+(index+1)+' 재사용',from,to,n=>number(n)+'초',to<from);
+      row('cooldown'+index,(mage?'주문 ':'고유기 ')+(index+1)+' 재사용',from,to,n=>number(n)+'초',to<from);
     }
   }
   for(const [slot,label] of Object.entries(gearSlotNames)){
@@ -478,6 +481,9 @@ function gearChanges(state,before,after){
     const score=p=>p?p.rank+(p.grand?3:0):0;
     row('power-'+slot,label+' 능력',from,to,p=>p?p.name+' '+p.cooldown+'초':'없음',score(to)>score(from));
     changes.at(-1).effect=true;
+    const prior=from&&gearLink(from,run),next=to&&gearLink(to,run);
+    const link=next||prior;
+    if(link)effectRow('gear-link-'+slot,link.label+' · '+link.name,link.effect,!!prior?.active,!!next?.active);
   }
   for(const [id,[name,effect]] of Object.entries(legends)){
     const had=before.legendPowers.includes(id),has=after.legendPowers.includes(id);
@@ -685,9 +691,9 @@ export function shopOffers(state){
   const relic=room.relicSold?null:room.merchantRelics.find(id=>Object.hasOwn(relics,id)&&!run.items?.includes(id));
   if(relic)goods.push({id:'relic:'+relic,kind:'relic',name:relics[relic][0],description:relics[relic][1],source:sourceNote(relics[relic][2]),cost:260,remaining:1,relic});
   const buyback=(room.merchantBuyback||[]).map(({item,cost})=>{
-    const info=present(run,item);
+    const info=present(run,item),comparison=compareGear(state,item);
     return {id:'buyback:'+item.id,kind:'buyback',name:item.name,cost,item:info,source:info.source,
-      description:info.description,changes:compareGear(state,item),remaining:1};
+      description:info.description,changes:comparison.map(change=>change.text),comparison,remaining:1};
   });
   // Sealed bundles: the pilgrim picks the slot, the seal hides the quality until it is opened.
   const sealed=sealedSlots.map(slot=>({id:'sealed:'+slot,kind:'sealed',slot,name:'봉인된 '+gearSlotNames[slot],cost:sealedCost,

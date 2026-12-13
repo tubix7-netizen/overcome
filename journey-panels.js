@@ -87,6 +87,12 @@ function gearPlate(weapon,item,caption,acquired){
     const power=element('div','comparison-power');
     power.append(element('strong','',item.power.name+' · '+item.power.cooldown+'초'),element('span','',item.power.effect));
     if(item.power.next)power.append(element('small','',item.power.next));
+    if(item.link){
+      const link=item.link;
+      const title=element('strong','link-sigil',(link.active?'연계 발동':link.label+' 각성 '+link.progress+'/2')+' · '+link.name);
+      const note=element('span','link-effect',link.effect);
+      power.dataset.link=link.active?'active':'pending';power.append(title,note);
+    }
     plate.append(power);
   }
   if(acquired&&item?.patternLine)plate.append(element('small','comparison-pattern',item.patternLine));
@@ -116,7 +122,7 @@ export function showGearComparison(root,{weapon,current,item,changes=[],removing
     }
     table.append(head,body);section.append(table);
   }
-  const effects=changes.filter(change=>!numeric.includes(change)&&!change.key?.startsWith('power-')&&!(acquired&&change.key?.startsWith('pattern-')));
+  const effects=changes.filter(change=>!numeric.includes(change)&&!/^(?:power|gear-link)-/.test(change.key)&&!(acquired&&change.key?.startsWith('pattern-')));
   if(effects.length){
     const list=element('ul','comparison-effects');
     for(const change of effects)list.append(element('li',change.up?'gain':'loss',change.text));

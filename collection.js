@@ -39,41 +39,63 @@ export function drawCoins(g,coins){
   }
 }
 export function drawGear(g,drop,t){
-  const y=.68+Math.sin(t*2.5)*.12;
   const item=drop.gear??drop.item??drop,finish=uniqueGearDesign(item)?.finish;
-  const color=finish?.[2]||{legend:'#ffbe6a',epic:'#d6b3f2',rare:'#a7e9fa',set:'#b6e7a6',transcend:'#ff5d5d',origin:'#a6f6ff'}[drop.rar]||'#e4dfc2';
-  g.taper(drop.x,.052,drop.z,.41,.38,.069,'#463c42',8);
-  // Rarity beams and seals are light, drawn in world-vfx.js.
-  g.push();g.translate(drop.x,y,drop.z);g.rotateY(t*1.4);
+  const rar=drop.rar||item.rar,slot=drop.slot||item.slot,legend=rar==='legend',special=legend||rar==='epic';
+  const color=finish?.[2]||{legend:'#ffbe6a',epic:'#d6b3f2',rare:'#a7e9fa',set:'#b6e7a6',transcend:'#ff5d5d',origin:'#a6f6ff'}[rar]||'#e4dfc2';
+  const trim=finish?.[1]||(rar==='epic'?'#f6e5ff':'#ffe5b4'),dark=finish?.[0]||(rar==='epic'?'#584373':'#82605b');
+  const gem=legend?'#ffb439':'#c885fb';
+  g.push();
+  if(special){
+    // A diamond of amethyst or a brass sun. Face the field camera so a
+    // blade, a belt or a bow never disappears edge-on, even at rest.
+    const n=legend?10:4,size=legend?1.58:1.39;
+    g.translate(drop.x,0,drop.z);g.rotateY(.525);
+    g.taper(0,.054,0,.56,.51,.08,legend?'#714326':'#47325b',n);
+    g.taper(0,.106,0,.51,.49,.035,gem,n);
+    g.taper(0,.133,0,.44,.41,.032,legend?'#472b2b':'#30203e',n);
+    g.translate(0,.86+.075*Math.sin(t*1.95),0);
+    g.rotateY(.48*Math.sin(t*1.1));g.rotateX(-.49);
+    g.scale(size,size,size);
+  }else{
+    g.taper(drop.x,.052,drop.z,.41,.38,.069,'#463c42',8);
+    g.translate(drop.x,.68+Math.sin(t*2.5)*.12,drop.z);g.rotateY(t*1.4);
+  }
   const motif=gearRelicMotif(item);
   if(motif&&drawRelicModel(g,motif)){g.pop();return}
   const weapon=gearWeaponShape(item,drop.weapon);
-  const trim=finish?.[1]||'#ffe5b4',dark=finish?.[0]||'#82605b';
-  if(drop.slot==='helm'){
+  if(slot==='helm'){
     g.ball(0,.04,0,.20,.23,.165,color);
     g.box(0,-.055,.14,.31,.067,.105,dark);
     for(const side of [-1,1])g.box(side*.13,-.15,.06,.09,.17,.22,color);
-  }else if(drop.slot==='armor'){
+    if(special){
+      g.box(0,.02,.161,.35,.044,.05,trim);
+      g.taper(0,.238,0,.077,.008,.19,gem,4);
+    }
+  }else if(slot==='armor'){
     g.box(0,0,0,.29,.37,.14,color);
     for(const side of [-1,1])g.box(side*.175,.11,0,.12,.13,.17,color);
     g.box(0,-.10,.078,.29,.035,.03,trim);
-  }else if(drop.slot==='boots'){
+    if(special)for(const side of [-1,1])g.beam(side*.20,.155,.09,0,-.02,.09,.022,trim);
+  }else if(slot==='boots'){
     for(const x of [-.11,.11]){
       g.box(x,-.06,0,.13,.25,.14,color);
       g.box(x,-.18,.055,.14,.095,.25,dark);
       g.box(x,.066,0,.14,.043,.15,trim);
+      if(special)g.box(x,-.105,.08,.14,.04,.035,gem);
     }
-  }else if(drop.slot==='belt'){
+  }else if(slot==='belt'){
     g.box(0,0,0,.45,.10,.213,color);
     g.box(0,0,.122,.14,.145,.05,trim);g.box(0,0,.15,.068,.06,.026,dark);
-  }else if(drop.slot==='shield'){
+    if(special){g.rotateZ(Math.PI/4);g.box(0,0,.18,.064,.064,.036,gem)}
+  }else if(slot==='shield'){
     g.taper(0,-.22,0,.06,.19,.31,color,5);
     g.box(0,.08,0,.34,.14,.115,color);
     g.ball(0,0,.14,.072,.072,.031,trim);
-    if(drop.rar==='set'){
+    if(rar==='set'){
       g.beam(0,-.142,.142,0,.122,.142,.024,'#ffebbc');
       g.beam(-.126,.035,.143,.126,.035,.143,.023,'#ffebbc');
     }
+    if(special)for(const side of [-1,1])g.beam(side*.157,.145,.075,0,-.27,.12,.022,trim);
   }else if(weapon==='wand'){
     g.beam(0,-.24,0,0,.17,0,.031,dark);g.taper(0,.16,0,.05,.006,.15,color,5);
   }else if(weapon==='bow'){
@@ -86,6 +108,7 @@ export function drawGear(g,drop,t){
     const width=weapon==='greatsword'?.115:.062;
     g.box(0,.093,0,width,.31,.048,color);g.taper(0,.25,0,width*.55,0,.10,color,4);
     g.box(0,-.075,0,width+.13,.045,.065,trim);g.box(0,-.16,0,.047,.145,.045,dark);
+    if(special)g.box(0,.06,.026,.016,.26,.01,trim);
   }
   g.pop();
 }

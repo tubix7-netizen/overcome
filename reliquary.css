@@ -1,0 +1,142 @@
+/* A saved journey occupies the same leaf of the landscape in every view. */
+#game #panel[data-tone=slots] .record-card{
+  overflow:hidden;white-space:normal;gap:clamp(1px,.48cqh,4px);text-align:center;
+  height:clamp(155px,52cqh,365px);padding:0 6px clamp(10px,2.4cqh,22px);
+  text-shadow:0 2px 4px #02081b
+}
+#game #panel[data-tone=slots] .record-card[data-state=saved]::before{
+  background:linear-gradient(#030d1dc2,transparent 22%,#050e1d36 39%,#07101feb 67%,#060e1efc);
+}
+.record-card .record-portrait{height:89%;top:4%;filter:drop-shadow(0 5px 9px #04071495)}
+.record-card .record-calling{color:#a5e9d8;font-weight:600}
+.record-card .record-seals{display:flex;align-items:center;gap:.62em;padding:.26em 0}
+.record-card .record-seals i{display:block;width:clamp(5px,1.45cqh,8px);aspect-ratio:1;rotate:45deg;
+  background:#162238;border:1px solid #988467;box-shadow:0 0 0 1px #0007}
+.record-card .record-seals i.lit{background:linear-gradient(135deg,#fff4aa,#de8b3d);border-color:#fff0b8;box-shadow:0 0 7px #f2ae5c90}
+.record-card .record-empty-mark{position:absolute;top:40%;translate:0 -50%;display:grid;place-items:center;width:clamp(44px,10cqh,74px);
+  aspect-ratio:1;border-radius:50%;border:1px solid #ccb78988;background:#071528ad;box-shadow:0 0 0 3px #05102099,0 0 0 4px #dfc17a44}
+.record-empty-mark .icon{width:55%;height:55%}
+#game #panel[data-tone=slots] .record-card .record-name{max-width:100%;text-wrap:balance}
+#game #panel[data-tone=slots] .record-card[data-state=empty]:disabled{filter:saturate(.27);opacity:.6}
+#game #panel[data-tone=slots] .record-card[data-state=empty] .record-cycle{color:#dbdfeb}
+#game #panel[data-tone=slots]:is(.record-manager,.record-confirm) .panel-card{
+  background:radial-gradient(ellipse at 1% 2%,#69283e6b,transparent 64%),var(--way-page)
+}
+#game #panel[data-tone=slots]:is(.record-manager,.record-confirm) #panelTitle::before{margin-right:.46em;color:var(--rose);font-size:.88em}
+#game #panel[data-tone=slots].record-manager #panelActions>.record-card:enabled{
+  border-color:#d99b7b;box-shadow:inset 0 0 0 2px #391924,0 3px 12px #0005
+}
+#game #panel[data-tone=slots].record-manager #panelActions>.record-card:enabled:is(:focus-visible,:hover){
+  border-color:#ffd4ab;box-shadow:0 0 16px #d05b4561;outline-color:#ffb8a4
+}
+#game .record-check{
+  display:flex;align-items:center;gap:.24em;padding:.17em .7em;margin-top:1px;font-weight:700;
+  border:1px solid #dc8c7677;border-radius:2px;background:linear-gradient(120deg,#552b3a,#291a2b);color:#ffccac
+}
+#game .record-check .icon{height:.95em;width:.95em}
+#game #panel[data-tone=slots].record-manager #panelActions>.secondary{
+  justify-self:center;color:var(--patina);min-width:clamp(140px,25cqw,246px);min-height:36px;
+}
+#game #panel[data-tone=slots].record-confirm .panel-frame{width:min(100%,722px)}
+#game #panel[data-tone=slots].record-confirm .panel-card{
+  display:grid;grid-template-columns:minmax(0,38fr) minmax(0,62fr);column-gap:clamp(11px,2.8cqw,27px);align-items:center
+}
+#game #panel.record-confirm :is(.panel-top,#panelTitle){grid-column:1/-1}
+#game #panel[data-tone=slots].record-confirm #panelBody{display:contents}
+#game #panel.record-confirm #panelBody .record-card{grid-column:1;grid-row:3/span 2;pointer-events:none;align-self:stretch;
+  min-height:clamp(158px,52cqh,265px);margin-top:7px;border-color:#d89a75;height:auto}
+#game #panel.record-confirm .record-loss{grid-column:2;align-self:end;padding-block:12px;line-height:1.52}
+#game #panel.record-confirm .record-loss strong{display:block;color:#ffbba2;font:750 clamp(15px,3.8cqh,21px)/1.4 var(--serif)}
+#game #panel.record-confirm .record-loss p{margin:.6em 0;color:#f2e5d5;text-wrap:pretty}
+.record-loss span{color:#9ed7cb;font-size:.93em}
+#game #panel[data-tone=slots].record-confirm #panelActions{
+  grid-column:2;align-self:start;display:grid;grid-template-columns:1fr 1fr;gap:clamp(6px,1.25cqw,14px);margin:4px 0
+}
+#game #panel[data-tone=slots].record-confirm #panelActions>button{
+  width:100%;grid-column:auto;justify-self:stretch;min-height:clamp(38px,10cqh,52px);padding:5px 6px
+}
+#game #panel[data-tone=slots].record-confirm #panelActions>button.secondary{color:var(--patina);border-color:#84cbbc;
+  background:linear-gradient(145deg,#17404d,#0c1c2f)}
+#panel #panelTitle[tabindex]:focus{outline:none}
+@container (max-height:370px){
+  #game #panel[data-tone=slots] .record-card{gap:1px;padding-bottom:7px;font-size:10.5px}
+  #game #panel[data-tone=slots] .record-card .record-seals{padding:.16em 0}
+  #game #panel[data-tone=slots] .record-card .record-portrait{top:2%;height:81%}
+  #game #panel[data-tone=slots] .record-card .record-check{position:absolute;top:6px;right:6px;font-size:10px}
+  #game #panel.record-manager .record-latest{display:none}
+  #game #panel.record-confirm .record-loss{padding-block:4px}
+}
+@container (max-width:620px){
+  #game #panel[data-tone=slots] .record-card :is(.record-index,.record-latest){padding:2px 4px;font-size:9px;top:5px}
+  #game #panel[data-tone=slots] .record-index{left:5px}
+  #game #panel[data-tone=slots] .record-latest{right:5px}
+  #game #panel[data-tone=slots] .record-card .record-name{font-size:13px}
+  #game #panel.record-confirm .record-loss{font-size:12px}
+}
+/* The new drop takes on the item's accent, with the same link wording as the bag. */
+#game #panel[data-prize]{--prize:#efc27d;--glaze:#483225;--gleam:#ffe1a3}
+#game #panel[data-prize=epic]{--prize:#c6a5ff;--glaze:#302348;--gleam:#e0cbff}
+#game #panel[data-prize=origin]{--prize:#aafcff;--glaze:#123442;--gleam:#c5ffff}
+#game #panel[data-prize=transcend]{--prize:#ff9c91;--glaze:#452733;--gleam:#ffccb5}
+#game #panel[data-prize] .panel-frame{
+  border-color:var(--prize);box-shadow:0 0 0 3px #060c18,0 0 0 4px color-mix(in srgb,var(--prize) 48%,transparent),
+  0 0 34px color-mix(in srgb,var(--prize) 23%,transparent),0 12px 52px #0008
+}
+#game #panel[data-prize] #panelTitle{color:var(--gleam)}
+#game #panel[data-prize] .gear-acquired .comparison-item:last-child .comparison-icon{
+  isolation:isolate;position:relative;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--prize) 46%,transparent))
+}
+#game #panel[data-prize] .gear-acquired .comparison-item:last-child .comparison-icon::before{
+  content:"";position:absolute;inset:-19%;border-radius:50%;z-index:-1;
+  background:repeating-conic-gradient(from 9deg,var(--prize) 0deg 1deg,transparent 1.5deg 15deg);
+  mask-image:radial-gradient(circle,#0000 42%,#000b 46%,#0000 69%)
+}
+#panel .comparison-power .link-sigil{padding-top:.36em;border-top:1px solid #caadd242;color:#dac8a7}
+#panel .comparison-power[data-link=active] .link-sigil{color:var(--patina)}
+#panel .comparison-power .link-effect{color:#cbd8e5;line-height:1.33}
+#panel .comparison-power[data-link=active] .link-effect{color:#e0fbf6}
+#game .ground-loot-label .field-tier{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.2em;margin-right:.27em}
+#game .ground-loot-label[data-rarity=epic]{color:#ebd7ff;border-color:#c291ef;background:linear-gradient(120deg,#351e4ef0,#160e24e8)}
+#game .ground-loot-label[data-rarity=legend]{color:#ffe4ae;border-color:#edbe73;background:linear-gradient(120deg,#482913eb,#20162aed)}
+
+/* The village tablets share the edge and inlay of the save cards. */
+#game #panel:is([data-topic=training],[data-topic=endurance],[data-topic=aspects],[data-topic=vows]) #panelActions{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:clamp(7px,1.3cqw,16px);
+  width:min(100%,780px);margin-inline:auto;padding-top:1.6cqh
+}
+#game #panel:is([data-topic=aspects],[data-topic=endurance]) #panelActions{grid-template-columns:repeat(3,minmax(0,1fr));width:min(100%,920px)}
+#game #panel:is([data-topic=training],[data-topic=endurance],[data-topic=aspects],[data-topic=vows]) #panelActions>button.choice{
+  --stone:#e2bb7b;--halo:#8b581e42;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.3cqh;
+  text-align:center;word-break:keep-all;white-space:normal;width:100%;margin:0;min-width:0;
+  background:radial-gradient(ellipse at 50% 0%,var(--halo),transparent 75%),linear-gradient(155deg,#152b41,#071325);
+  color:var(--stone);font:700 clamp(14px,3.8cqh,24px)/1.3 var(--serif,serif);
+  padding:clamp(9px,3cqh,25px) 1.4cqw;border:1px solid color-mix(in srgb,var(--stone) 74%,#081320);border-radius:6px;
+  box-shadow:inset 0 0 0 3px #060f1c,inset 0 0 0 4px color-mix(in srgb,var(--stone) 32%,transparent),0 6px 12px #02071362
+}
+#game #panel:is([data-topic=training],[data-topic=endurance],[data-topic=aspects],[data-topic=vows]) #panelActions>.choice::before,
+#game #panel:is([data-topic=training],[data-topic=endurance],[data-topic=aspects],[data-topic=vows]) #panelActions>.choice::after{display:none}
+#game #panel:is([data-topic=training],[data-topic=endurance],[data-topic=aspects],[data-topic=vows]) #panelActions>.choice small{
+  color:#d6e2ea;margin:0;text-align:center;font:500 clamp(11px,2.8cqh,15px)/1.45 var(--sans);text-wrap:balance
+}
+#game #panel:is([data-topic=training],[data-topic=endurance],[data-topic=aspects]) #panelActions>.choice>:first-child{
+  width:clamp(32px,10.5cqh,66px);height:clamp(32px,10.5cqh,66px);color:var(--stone);margin:0;filter:drop-shadow(0 0 8px var(--halo))
+}
+#game #panel:is([data-topic=training],[data-topic=endurance]) #panelActions>button.choice{min-height:37cqh}
+#game #panel:is([data-topic=training],[data-topic=endurance]) #panelActions>button.choice:nth-child(2),
+#game #panel:is([data-topic=aspects],[data-topic=vows]) #panelActions>button.choice[aria-pressed=true]{
+  --stone:#9ef5dc;--halo:#287a776b;opacity:1;filter:none
+}
+#game #panel[data-topic=endurance] #panelActions>button.choice:nth-child(3){--stone:#ffb894;--halo:#9c383363}
+#game #panel[data-topic=aspects] #panelActions>button.choice[data-status=locked]{--stone:#b2bdce;--halo:#46516a48;opacity:.86;filter:none}
+#game #panelActions :is(.aspect-state,.vow-badge){
+  color:var(--stone);font:700 clamp(11px,2.65cqh,14px)/1.4 var(--sans);background:#071422b3;
+  border:1px solid color-mix(in srgb,var(--stone) 56%,transparent);border-radius:3px;padding:.22em .82em;margin-top:auto
+}
+#game #panelBody .vow-total{display:block;margin-top:.4em;color:var(--patina);font-variant-numeric:tabular-nums}
+#game #panelActions .trial-level{grid-column:1/-1;display:grid;align-items:center;justify-content:center;gap:5px 10px;grid-template-columns:42px 8em 42px;
+  text-align:center;background:linear-gradient(90deg,transparent,#201f29 20% 80%,transparent);padding-block:6px;color:#ffd8a3}
+#game #panelActions .trial-level button{padding:0;min-width:0;min-height:40px;width:100%;font-size:20px}
+#game #panelActions .trial-level small{grid-column:1/-1;justify-self:center;width:min(69cqw,500px);color:#cfd8e6;font-size:clamp(11px,2.65cqh,14px)}
+#game #panel[data-tone=arts] #panelActions .art-fusion span{display:block;margin-top:.24em;color:#d8ecea;line-height:1.34}
+#game #panel[data-tone=arts] #panelActions .art-card .new-link{color:#f7d596;border-color:#deb47366;font-weight:750}
+#game #panel[data-tone=arts] #panelActions .art-card[data-secret]::after{white-space:normal;text-wrap:balance;line-height:1.4}

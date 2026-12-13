@@ -165,49 +165,16 @@
 #game #panel.creating .creation-name input:focus{outline:1px solid var(--way-mint);box-shadow:var(--way-glow)}
 
 /* Only the explicit record management dialogs use the garnet palette. */
-#game #panel[data-tone=slots] #panelActions>button.secondary:enabled{
+#game #panel[data-tone=slots]:not(.record-confirm,.record-manager) #panelActions>button.secondary:enabled{
   min-height:40px;display:flex;gap:9px;align-items:center;justify-content:center;
   background:linear-gradient(145deg,#402936,#221b2b);border-color:#b97d749c;color:#ffcabd;
   font-size:clamp(13px,2.75cqh,15px);padding:5px 17px
 }
-#game #panel[data-tone=slots] #panelActions>button.secondary:enabled::before,
+#game #panel[data-tone=slots]:not(.record-confirm,.record-manager) #panelActions>button.secondary:enabled::before,
 #game #panel:is(.record-manager,.record-confirm) #panelTitle::before{
   content:"";display:inline-block;width:.93em;height:1.04em;vertical-align:-.04em;
   background:currentColor;clip-path:polygon(32% 0,68% 0,68% 11%,100% 11%,100% 22%,0 22%,0 11%,32% 11%,32% 0,0 0,0 31%,10% 31%,16% 100%,84% 100%,90% 31%,68% 31%,65% 82%,55% 82%,57% 31%,43% 31%,45% 82%,35% 82%,32% 31%,0 31%,0 0)
 }
-#game #panel.record-manager .panel-frame{width:min(710px,100%)}
-#game #panel.record-confirm .panel-frame{width:min(506px,100%)}
-#game #panel:is(.record-manager,.record-confirm) .panel-card{
-  padding:clamp(13px,4cqh,28px) clamp(16px,3.25cqw,36px);
-  background:radial-gradient(ellipse at 0 0,#5b273c57,transparent 58%),var(--way-page)
-}
-#game #panel:is(.record-manager,.record-confirm) #panelTitle::before{
-  color:#eea894;margin-right:.48em;font-size:.84em
-}
-#game #panel:is(.record-manager,.record-confirm) #panelTitle{margin:5px 0 10px}
-#game #panel:is(.record-manager,.record-confirm) #panelBody{color:#e4e6ef;font-size:clamp(13px,3.5cqh,17px)}
-#game #panel.record-manager #panelActions{display:grid;grid-template-columns:1fr;gap:8px}
-#game #panel.record-manager #panelActions>button.choice{
-  display:flex;align-items:center;gap:1em;width:100%;min-height:clamp(52px,12cqh,76px);text-align:left;
-  padding:.6em 1em .6em 2.2em;font:700 clamp(14px,3.6cqh,18px)/1.4 var(--serif);
-  border:1px solid #b2966bb0;border-radius:3px;color:#ffe3b1;white-space:nowrap;
-  background:linear-gradient(110deg,#2d3849,#111a2f 72%,#1c1a2e);
-  box-shadow:inset 0 0 0 2px #090f20,inset 0 0 0 3px #b69c7136
-}
-#game #panel.record-manager #panelActions>.choice::before{
-  content:"";position:absolute;display:block;border:none;left:.9em;top:50%;transform:translateY(-50%);
-  width:.75em;height:1.05em;clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%);
-  background:linear-gradient(120deg,#f5d195,#c28758);box-shadow:none
-}
-#game #panel.record-manager #panelActions>.choice::after{display:none}
-#game #panel.record-manager #panelActions>.choice small{
-  padding:0 0 0 1em;border-left:1px solid #d5b88875;white-space:normal;word-break:keep-all;
-  font:500 clamp(12px,3.1cqh,15px)/1.4 var(--sans);color:#e3e8ec;opacity:1
-}
-#game #panel.record-manager #panelActions>.choice:is(:hover,:focus-visible){
-  background:linear-gradient(108deg,#522d3b,#21182a);border-color:#f8ada0;color:#ffd7c6
-}
-#game #panel.record-confirm #panelActions{grid-template-columns:1fr 1fr;gap:12px;margin-top:clamp(14px,4cqh,28px)}
 #game #panel.record-confirm #panelActions>button{border-radius:3px;min-height:46px;font-size:clamp(14px,3.4cqh,17px)}
 #game #panel.record-confirm #panelActions>button.secondary:enabled{
   color:var(--way-mint);border-color:#80d1c5;background:linear-gradient(160deg,#18474e,#142836);box-shadow:var(--way-glow)
@@ -216,13 +183,6 @@
   color:#ffe3dd;border-color:#d67a72;background:linear-gradient(158deg,#783b42,#4b2332);
   box-shadow:inset 0 0 0 2px #281526,inset 0 0 0 3px #efc5ae38
 }
-#game #panel.record-confirm #panelBody .record-summary{
-  font:700 clamp(14px,3.7cqh,18px)/1.45 var(--serif);overflow-wrap:anywhere
-}
-#game #panel.record-manager #panelActions>button.secondary:only-child{
-  width:min(230px,100%);justify-self:center;min-height:44px
-}
-
 /* A miniature of the room and the equipped technique occupy one page of the pause spread. */
 #game #panel[data-tone=pause] .panel-frame{width:min(810px,100%)}
 #game #panel[data-tone=pause] .panel-card{
@@ -368,14 +328,13 @@
 #game #panel[data-tone=slots] .record-location{word-break:keep-all}
 #game #panel:is(.record-manager,.record-confirm) #panelKicker{color:#ffc4b3}
 #game #panel:is(.record-manager,.record-confirm) .panel-frame{border-color:#bc8270}
-#game #panel.record-manager #panelActions>.choice small{min-width:0;overflow-wrap:anywhere}
 @media(hover:hover){
   #game #panel[data-tone=pause] #panelActions>button.secondary:enabled:hover,
   #game #panel[data-tone=pause] .paused-secret:hover,
   #game #panel[data-tone=atlas] .atlas-routes button:enabled:hover{
     border-color:#98ddcd;color:#b6ffea;background:linear-gradient(145deg,#17484e,#132539)
   }
-  #game #panel[data-tone=slots] #panelActions>button.secondary:enabled:hover,
+  #game #panel[data-tone=slots]:not(.record-confirm,.record-manager) #panelActions>button.secondary:enabled:hover,
   #game #panel.record-confirm #panelActions>button.danger:hover{
     border-color:#ffae96;color:#ffefda;box-shadow:inset 0 0 0 2px #2a1828,0 0 12px #ee775433
   }
@@ -396,7 +355,6 @@
   }
   #game #panel:is([data-tone=slots],.record-manager,.record-confirm) #panelTitle{margin:1px 0 5px}
   #game #panel.record-manager #panelActions{gap:6px;margin-top:8px}
-  #game #panel.record-manager #panelActions>button.choice{min-height:48px;padding-block:.44em}
   #game #panel[data-tone=pause] .panel-card{padding-block:10px}
   #game #panel[data-tone=pause] #panelTitle{margin:1px 0 7px}
   #game #panel[data-tone=atlas] .panel-card{padding-block:8px}
@@ -417,7 +375,7 @@
   #game #panel:is(.record-manager,.record-confirm,[data-tone=slots]) .panel-card{padding-block:9px}
   #game #panel[data-tone=slots] #panelActions{gap:7px;margin-top:6px}
   #game #panel[data-tone=slots] .record-card{height:clamp(114px,46cqh,166px);padding-bottom:7px}
-  #game #panel[data-tone=slots] #panelActions>button.secondary:enabled{min-height:35px}
+  #game #panel[data-tone=slots]:not(.record-confirm,.record-manager) #panelActions>button.secondary:enabled{min-height:35px}
   #game #panel[data-tone=pause] #panelKicker{display:none}
   #game #panel[data-tone=pause] .paused-secret{padding-block:3px}
   #game #panel[data-tone=travel] .atlas-destination .atlas-court{height:25%}

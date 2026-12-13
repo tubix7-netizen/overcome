@@ -96,7 +96,7 @@
 }
 #panel .kit .augment-slot[data-complete] .augment-fusion-tag{color:var(--goal)}
 .kit .augment-description{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.36em .55em;font-size:.96em}
-.kit .growth-augment:first-child:nth-last-child(2),
+.kit .augment-description[data-cards="1"] .growth-augment,
 .kit .growth-empty,.kit .growth-fusion{grid-column:1/-1}
 .kit .growth-augment>strong{display:flex;align-items:center;gap:.4em;margin-bottom:.25em;font-size:.97em}
 .kit .growth-fusion{
@@ -230,4 +230,111 @@
 @container (max-width:460px){
   #panel .kit .technique-layout:not([data-forms]),#panel .kit .spellbook,.kit .augment-description{grid-template-columns:minmax(0,1fr)}
   #panel .kit .codex-tabs .build-tab{flex-wrap:wrap}
+}
+
+/* Heroic sockets carry a violet diamond. Grand pieces carry a double gold rim. */
+#panel .kit [data-tier=epic]{--tier:#d6aeff;--enamel:#392853}
+#panel .kit [data-tier=legend]{--tier:#ffda8b;--enamel:#473021}
+#panel .kit .kit-cell[data-rarity=transcend]{--tier:#ff9993;--enamel:#56232c}
+#panel .kit .kit-cell[data-rarity=origin]{--tier:#b8f8ff;--enamel:#154052}
+#panel .kit .kit-cell[data-tier]{
+  border-color:var(--tier);
+  background:
+    radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--tier) 17%,transparent),transparent 62%),
+    linear-gradient(155deg,var(--enamel),#10182b 82%)
+}
+#panel .kit .kit-cell[data-tier=epic]{
+  box-shadow:inset 0 0 0 2px #18172c,inset 0 -2px 12px #a35ff629
+}
+#panel .kit .kit-cell[data-tier=legend]{
+  box-shadow:inset 0 0 0 2px #1a1217,inset 0 0 0 3px #f9be6c78,inset 0 -5px 12px #bb702326
+}
+.kit-cell[data-tier]::before{
+  content:'';position:absolute;left:50%;top:1px;width:5px;height:5px;transform:translateX(-50%) rotate(45deg);
+  border:1px solid var(--tier);background:var(--enamel);pointer-events:none
+}
+.kit-cell[data-tier=legend]::before{
+  background:var(--tier);box-shadow:-4px 4px 0 -1px #d5984a,4px -4px 0 -1px #d5984a,0 0 6px #ffbe51
+}
+#panel .kit .kit-cell[data-tier][aria-pressed=true]{
+  outline-color:var(--held);box-shadow:inset 0 0 0 3px #0d1825,inset 0 0 18px #88efdb69
+}
+#panel .kit .kit-cell[data-linked] .kit-cell-label{color:var(--held);box-shadow:inset 0 -1px #86f7da88}
+#panel .kit .kit-swap-overview[data-tier]{
+  border-top:1px solid var(--tier);padding:.28em .3em;
+  background:linear-gradient(120deg,var(--enamel),transparent)
+}
+.kit .kit-swap-overview[data-tier] .kit-identity{color:var(--tier)}
+.kit .kit-layout{grid-template-columns:minmax(0,.92fr) minmax(0,1.15fr) minmax(0,1.21fr)}
+#panel .kit .kit-pack>:is(.kit-cell,.kit-empty-cell){height:clamp(85px,18.7cqh,118px)}
+#panel .kit .kit-pack .kit-cell{
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
+  padding:4px;align-items:center;gap:0
+}
+#panel .kit .kit-pack .kit-cell .reward-icon{
+  width:auto;max-width:94%;height:100%;max-height:62px;aspect-ratio:1
+}
+.kit .kit-caption{
+  display:grid;gap:2px;min-width:0;width:100%;font:650 clamp(10px,min(1.3cqw,2.55cqh),13px)/1.22 var(--sans);
+  color:#f2f5ff;text-align:center
+}
+.kit .kit-caption>span{
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden;word-break:keep-all;overflow-wrap:anywhere;letter-spacing:-.025em
+}
+.kit .kit-caption small{
+  color:var(--tier,var(--metal));font-size:max(9px,.88em);line-height:1.18;letter-spacing:-.035em
+}
+#panel .kit .kit-pack .kit-restriction-mark{bottom:auto;top:4px;right:4px}
+#panel .kit .kit-pack .kit-cell[data-restricted] .kit-engraved{top:23px}
+#panelBody .kit .kit-talent[data-tier]{
+  border-color:var(--tier);color:#ebecf5;background:linear-gradient(115deg,var(--enamel),#0d1b2e);
+  margin-bottom:0
+}
+#panelBody .kit .kit-talent strong{color:var(--tier);font-weight:750}
+.kit .kit-milestones{
+  display:flex;gap:.38em;align-items:center;flex-wrap:wrap;
+  margin-top:.4em;line-height:1.28;color:var(--muted);font-size:.88em
+}
+.kit .kit-milestones small{font-size:inherit}
+.kit .kit-milestones span{
+  padding:.19em .3em;white-space:nowrap;border:1px solid var(--rule);background:#090d1e88
+}
+.kit .kit-milestones [aria-current=step]{
+  border-color:var(--held);color:var(--held);background:#0e303c;font-weight:700
+}
+.kit .kit-milestones [aria-current=step]+span{color:var(--goal)}
+.kit .kit-synergy{
+  --link-ink:var(--goal);color:#c7cfdf;background:#0a1527;padding:.47em .62em;font-size:.92em;
+  line-height:1.4;border-left:2px solid var(--link-ink);margin-bottom:.55em
+}
+.kit .kit-synergy[data-active=true]{
+  --link-ink:var(--held);color:#d7f6f3;background:linear-gradient(120deg,#123843,#0e2231)
+}
+.kit .kit-synergy>div{display:flex;align-items:baseline;flex-wrap:wrap;gap:.08em .6em;justify-content:space-between}
+#panelBody .kit .kit-synergy b{color:var(--link-ink)}
+.kit .kit-synergy small{font-size:.96em;color:var(--link-ink)}
+#panelBody .kit .kit-legend-line{color:#f9d194;border-block:1px solid #ebc26e4d;padding-block:.32em}
+.kit .kit-link-count{float:right;color:var(--muted);font:600 .82em/1.6 var(--sans)}
+.kit .kit-augment-links{grid-column:1/-1;padding:.2em .6em;color:var(--goal);font-size:.94em}
+.kit :is(.kit-link-count,.kit-augment-links)[data-active=true]{color:var(--held)}
+#panel .kit .kit-swap-actions{
+  position:sticky;top:0;z-index:2;background:#111d31;box-shadow:0 0 0 4px #111d31
+}
+@container (min-height:421px){
+  #panel .kit .kit-inspect{max-height:clamp(270px,61cqh,465px);overflow:auto;scrollbar-width:thin}
+}
+@container (max-height:420px){
+  #panel .kit .kit-pack{min-height:134px;gap:3px;padding:3px}
+  #panel .kit .kit-pack>:is(.kit-cell,.kit-empty-cell){height:auto}
+  #panel .kit .kit-pack .kit-cell{padding:4px 2px 3px}
+  #panel .kit .kit-pack .kit-cell .reward-icon{max-height:46px}
+  .kit .kit-caption{gap:1px;line-height:1.14}
+  .kit .kit-milestones{gap:.25em}
+  .kit .kit-milestones span{padding:.13em .21em}
+}
+@container (max-width:660px){
+  .kit .kit-caption small{word-break:normal}
+  .kit .kit-pack{gap:3px;padding:3px}
+  .kit .kit-synergy{font-size:1em}
 }

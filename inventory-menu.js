@@ -4,6 +4,7 @@ import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,setSumm
 import {spellKeys,spellRoles,hasSpells,makeSpell,spellAt,spellLabel,spellGuide} from './spellbook.js';
 import {spoilEntries} from './spoils.js';
 import {gearFamilies,familyStatus,familyFullPieces,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
+import {gearPower,gearLink} from './gear-powers.js';
 import {artEffect,artName,artNames,artReference,artUnlocked,nextArtUnlock,weaponAspects,weaponDeck} from './arts.js';
 import {buildChoices,buildFormConditions,buildTechniques,buildTraining,equippedBuildTechniques,learnedSteps,recommendedBuild} from './build-guide.js';
 import {chargeDescription,combatLoadout,horseLoadout,maxMana,skillCost} from './combat-builds.js';
@@ -91,6 +92,31 @@ function inventorySkills(run,openSkills){
   return link;
 }
 function itemName(item){return item.name+(item.level>0?' +'+item.level:'');}
+function gearTier(power){return power.grand?'legend':'epic'}
+function gearSynergy(run,link,equipped,restricted=false){
+  const el=node('div','kit-synergy'),title=node('div');
+  const label=hasSpells(run)?spellLabel(link.label):link.label;
+  const state=restricted?'착용 불가':!link.active?'연계 대기':equipped?'연계 중':'장착 시 연계';
+  el.dataset.active=String(!restricted&&link.active);
+  title.append(node('b','',state+' · '+link.name),node('small','',label+' 각성 '+link.progress+'/'+slotCapacity));
+  const effect=hasSpells(run)?link.effect.replace('두 고유기','첫째와 둘째 주문'):link.effect;
+  el.append(title,node('span','',effect));
+  return el;
+}
+function gearTalent(run,item){
+  const power=item.power,el=node('div','kit-power kit-talent');
+  el.dataset.tier=gearTier(power);
+  const row=node('div','kit-milestones');
+  row.append(node('small','','재발동'));
+  for(const level of [0,3,maxGearLevel]){
+    const {rank,cooldown}=gearPower({slot:item.slot,rar:item.rar,level});
+    const step=node('span','',(level?'+'+level:'기본')+' '+cooldown+'초');
+    if(rank===power.rank)step.setAttribute('aria-current','step');
+    row.append(step);
+  }
+  el.append(node('strong','',power.name),node('span','',' · '+(hasSpells(run)?spellLabel(power.effect):power.effect)),row);
+  return el;
+}
 function canMoveItem(item,locked){
   return !!item&&!locked&&(item.equipped||item.equippable!==false);
 }
@@ -100,9 +126,16 @@ function gearCell(slot,item,worn,active,onSelect,locked,weapon){
   const restricted=item?.equippable===false&&!item.equipped;
   el.title=(worn?'착용 · ':'가방 · ')+label+' · '+name+(item?' · '+item.rarity:'');
   if(restricted)el.title+=' · '+(item.equipRestriction||'현재 직업으로 착용 불가');
-  el.setAttribute('aria-label',el.title);
   el.setAttribute('aria-pressed',String(active));
   el.dataset.rarity=item?.rar||'empty';
+  if(item?.power){
+    el.dataset.tier=gearTier(item.power);
+    el.title+=' · '+item.power.name;
+    if(item.link?.active&&!restricted){
+      el.dataset.linked='true';
+      el.title+=(worn?' · 연계 중 ':' · 장착 시 연계 ')+item.link.name;
+    }
+  }
   if(worn)el.dataset.slot=slot;
   if(item){el.dataset.item=item.id;el.draggable=canMoveItem(item,locked);}
   el.append(gearIcon(slot,weapon,item));
@@ -113,12 +146,18 @@ function gearCell(slot,item,worn,active,onSelect,locked,weapon){
     el.dataset.restricted='true';
   }
   if(worn)el.append(node('span','kit-cell-label',label));
+  else if(item){
+    const caption=node('span','kit-caption');
+    const grade=item.setName?'세트':item.rarity;
+    caption.append(node('span','',item.name.split(' · ')[0]),node('small','',grade+' · '+label));
+    el.append(caption);
+  }
   if(item?.level>0)el.append(node('small','kit-level','+'+item.level));
   if(item?.engraved){
     el.append(node('small','kit-engraved','✦'));
     el.title+=' · 장비 각인 (다음 여정에도 유지)';
-    el.setAttribute('aria-label',el.title);
   }
+  el.setAttribute('aria-label',el.title);
   return el;
 }
 
@@ -137,6 +176,7 @@ function inspect(state,items,item,filter,locked,move){
   const toggle=button('kit-equip',restricted?'착용 불가':item.equipped?'장착 해제':'장착하기',()=>move(item,!item.equipped));
   toggle.disabled=!canMoveItem(item,locked);
   const overview=node('div','kit-swap-overview');
+  if(item.power)overview.dataset.tier=gearTier(item.power);
   const identity=node('small','kit-meta kit-identity',item.rarity+' · '+item.slotName+' · '+(item.equipped?'착용 중':'배낭'));
   identity.append(rankPips(item.level||0,maxGearLevel,'강화'));
   overview.append(header,identity);
@@ -151,16 +191,18 @@ function inspect(state,items,item,filter,locked,move){
     const primary=['attackBonus','maxHpBonus','defense'];
     const full=changes.find(change=>change.familyFull);
     const power=changes.find(change=>change.key==='power-'+item.slot);
+    const link=changes.find(change=>change.key==='gear-link-'+item.slot);
     const previewLimit=3-Number(!!full)-Number(!!power);
     const previewRows=[...numeric.filter(change=>primary.includes(change.key)),...numeric.filter(change=>!primary.includes(change.key))].slice(0,previewLimit);
     const loss=numeric.find(change=>!change.up);
     if(loss&&previewRows.length===previewLimit&&previewRows.every(change=>change.up))previewRows[previewLimit-1]=loss;
     const summary=node('div','kit-swap-preview');
     const title=node('strong','',item.equipped?'해제 시':'장착 시');
-    if(changes.length>previewRows.length+Number(!!full)+Number(!!power))title.append(node('small','','상세 비교에서 전체 보기'));
+    if(changes.length>previewRows.length+Number(!!full)+Number(!!power)+Number(!!link))title.append(node('small','','상세 비교에서 전체 보기'));
     summary.append(title);
     if(full)summary.append(node('span',full.up?'gain':'loss',full.label+' '+(full.up?'활성':'해제')));
     if(power)summary.append(node('span',power.up?'gain':'loss',power.text));
+    if(link)summary.append(node('span',link.up?'gain':'loss',link.label+(link.up?' 연계 활성':' 연계 해제')));
     for(const change of previewRows){
       const row=node('span','kit-delta');
       row.append(node('span','',change.label),node('span','',change.beforeText+' → '+change.afterText),
@@ -184,10 +226,10 @@ function inspect(state,items,item,filter,locked,move){
     el.append(summary,comparison);
   }
   if(item.engraved)el.append(node('p','kit-kept','✦ 장비 각인 · 다음 여정에도 유지'));
-  if(item.power?.line){
-    el.append(node('p','kit-power kit-talent',item.power.line));
-    if(item.power.next)el.append(node('small','kit-meta',item.power.next));
-  }
+  if(item.power)el.append(gearTalent(state.run,item));
+  if(item.link)el.append(gearSynergy(state.run,item.link,item.equipped,restricted));
+  if(item.legendLine)el.append(node('p','kit-power kit-legend-line',item.legendLine));
+  if(item.inscriptionSource)el.append(node('small','kit-meta','각인 '+item.inscriptionSource));
   if(item.uniquePower)el.append(node('p','kit-power kit-unique-power',item.uniquePower));
   if(item.patternLine)el.append(node('p','kit-power kit-unique-power',item.patternLine));
   if(item.imprintLine)el.append(node('p','kit-power kit-unique-power',item.imprintLine));
@@ -198,10 +240,6 @@ function inspect(state,items,item,filter,locked,move){
   for(const line of item.affixLines)affixes.append(node('li','',line));
   el.append(affixes);
   if(item.familyLine)el.append(node('p','kit-power',item.familyLine),node('small','kit-meta','계열 '+item.familySource));
-  if(legends[item.legend]){
-    el.append(node('p','kit-power',legends[item.legend][1]));
-    if(item.inscriptionSource)el.append(node('small','kit-meta','각인 '+item.inscriptionSource));
-  }
   const preview=restricted?null:upgradePreview(state,item);
   if(preview){
     const forge=node('details','kit-compare');
@@ -272,6 +310,14 @@ export function showInventory(root,state,{locked,change,openSkills,swapPotion}){
 
   function read(){
     items=inventoryItems(state).sort((a,b)=>quality.indexOf(a.rar)-quality.indexOf(b.rar)||a.slot.localeCompare(b.slot));
+    const paired=items.filter(item=>item.equipped&&item.link);
+    worn.firstChild.textContent='착용 장비';
+    if(paired.length){
+      const count=paired.filter(item=>item.link.active).length;
+      const mark=node('small','kit-link-count','장비 연계 '+count+'/'+paired.length);
+      mark.dataset.active=String(count>0);
+      worn.firstChild.append(mark);
+    }
     paintWorn();
     const stats=gearStats(state);
     const sets=setSummaries(stats);
@@ -767,9 +813,10 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
 }
 
 // Keep the two individual awakenings visible alongside their joint effects.
-function augmentBoard(run,initial){
+function augmentBoard(run,initial,gear){
   const board=node('section','augment-board'),head=node('div','augment-head');
   const translate=hasSpells(run)?spellLabel:text=>text;
+  const links=Object.values(gear.powers||{}).map(power=>gearLink(power,run)).filter(Boolean);
   const grid=node('div','augment-grid');
   grid.setAttribute('role','group');grid.setAttribute('aria-label','각성을 확인할 도구');
   const description=node('div','augment-description');description.setAttribute('aria-live','polite');
@@ -794,6 +841,7 @@ function augmentBoard(run,initial){
     node('small','','한 칸에 두 각성을 모으면 융합 · 둘 다 3단계면 완성 효과 추가'));
   function inspect(index){
     const {slot,held,fused,bonus,label}=entries[index];
+    description.dataset.cards=String(held.length);
     entries.forEach(({cell},i)=>cell.setAttribute('aria-pressed',String(index===i)));
     const lines=[];
     if(!held.length)lines.push(node('p','growth-empty','은사 카드에서 '+label+' 각성을 고르면 여기에 새겨집니다.'));
@@ -815,6 +863,13 @@ function augmentBoard(run,initial){
     finish.append(node('strong','',(bonus?'융합 완성 · ':'완성 목표 · ')+goal.name),
       node('span','',translate(goal.effect)));
     lines.push(finish);
+    const paired=links.filter(link=>link.target===slot);
+    if(paired.length){
+      const names=paired.map(link=>gearSlotNames[link.slot]+' · '+link.name);
+      const row=node('small','kit-augment-links',(paired[0].active?'장비 연계 중':'장비 연계 대기')+'　'+names.join(' / '));
+      row.dataset.active=String(paired[0].active);
+      lines.push(row);
+    }
     description.replaceChildren(...lines);
   }
   inspect(Math.max(0,entries.findIndex(({slot,held})=>initial?slot===initial:held.length)));
@@ -831,7 +886,7 @@ function augmentBoard(run,initial){
 
 function skillDetails(state,hero,loadout,reference,gear,cooldowns,initial){
   const run=state.run,pane=node('div','build-pane');
-  pane.append(augmentBoard(run,initial));
+  pane.append(augmentBoard(run,initial,gear));
   if(hasSpells(run))return pane;
   const aspects=weaponAspects(state),aspect=aspects.find(a=>a.id===hero.aspect)||aspects[0];
   const summary=node('div','build-skill-status');
@@ -945,7 +1000,10 @@ function combatEffects(run,hero,reference,gear){
     effects.append(node('summary','kit-heading','착용 장비와 유물 효과'));
     effects.open=talents.length>0;
     for(const power of talents){
-      effects.append(node('h4','kit-relic-heading',gearSlotNames[power.slot]),node('p','kit-power kit-talent',power.line));
+      const talent=node('p','kit-power kit-talent',hasSpells(run)?spellLabel(power.line):power.line),link=gearLink(power,run);
+      talent.dataset.tier=gearTier(power);
+      effects.append(node('h4','kit-relic-heading',gearSlotNames[power.slot]),talent);
+      if(link)effects.append(gearSynergy(run,link,true));
     }
     for(const id of gear.gearPatterns){
       const {name,effect}=gearPatterns[id];
@@ -1012,7 +1070,7 @@ export function showSkillReference(root,state,hero,cooldowns=[],options={}){
   tabs.setAttribute('role','group');tabs.setAttribute('aria-label','기술과 빌드 메뉴');
   const views=hasSpells(run)?[
     ['주문서',()=>spellReference(run,groundHero(),cooldowns,options,()=>view(0),openAugments)],
-    ['각성',()=>augmentBoard(run,selection.augment)],['주문 수련',()=>spellReference(run,groundHero(),cooldowns,options,null,null,true)],
+    ['각성',()=>augmentBoard(run,selection.augment,gear)],['주문 수련',()=>spellReference(run,groundHero(),cooldowns,options,null,null,true)],
     ['추가 효과',()=>combatEffects(run,groundHero(),artReference(run),gear)]
   ]:[['장착 기술',()=>techniquePicker(state,hero,cooldowns,selection,options,openBuild,openAugments)],
     ['각성·수련',()=>{const actor=groundHero();return skillDetails(state,actor,combatLoadout(actor),artReference(run),gear,cooldowns,selection.augment)}],
