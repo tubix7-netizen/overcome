@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 160 160">
+  <defs>
+    <linearGradient id="sun" x1="0" y1="0" x2=".17" y2="1">
+      <stop stop-color="#fffad9"/>
+      <stop offset=".2" stop-color="#f2cc7c"/>
+      <stop offset=".5" stop-color="#9b602e"/>
+      <stop offset=".76" stop-color="#f9c86b"/>
+      <stop offset="1" stop-color="#a36536"/>
+    </linearGradient>
+    <linearGradient id="jade" x2=".5" y2="1">
+      <stop stop-color="#f6ffc8"/>
+      <stop offset=".31" stop-color="#99ffdd"/>
+      <stop offset=".7" stop-color="#188484"/>
+      <stop offset="1" stop-color="#153d50"/>
+    </linearGradient>
+    <g id="wing" stroke-linejoin="round">
+      <path fill="url(#sun)" stroke="#301c1c" stroke-width="1.8" d="M73 9Q58 7 37 1Q42 11 52 12L41 12Q48 19 58 19L53 22Q63 22 74 17L78 13Z"/>
+      <path fill="#573122" d="M70 13Q52 12 43 5Q50 13 70 13M71 15Q62 19 50 15Q60 20 71 15"/>
+      <path fill="#fff4b3" d="M41 3L70 10Q51 9 41 3"/>
+    </g>
+    <g id="pin" stroke="#23182a" stroke-width="1.7">
+      <path fill="url(#sun)" d="M2 80L12 67L20 80L12 93Z"/>
+      <path fill="url(#jade)" d="M6.5 80L12 73L16.5 80L12 87Z"/>
+      <path fill="#ffffdc" stroke="none" d="M12 74L10 80L7 80Z"/>
+    </g>
+    <g id="filigree">
+      <path fill="none" stroke="url(#sun)" stroke-width="2.5" d="M45 17Q20 31 12 59M12 102Q24 141 66 151"/>
+      <path fill="url(#sun)" stroke="#1f1819" d="M7 45Q19 51 12 65L6 70Q10 59 7 45M23 126Q38 132 47 142Q31 138 23 126M38 142L58 146L65 153Q52 152 38 142"/>
+      <path fill="#ffeda7" d="M18 99l4 5-1 6-4-6zM21 115l5 3 3 7-7-5zM29 28l2 3-3 6-4-2z"/>
+    </g>
+  </defs>
+  <circle cx="80" cy="80" r="68" fill="none" stroke="#140e20" stroke-width="7"/>
+  <circle cx="80" cy="80" r="68" fill="none" stroke="url(#sun)" stroke-width="4.3"/>
+  <circle cx="80" cy="80" r="64" fill="none" stroke="#ffe7ac" stroke-width="1.3"/>
+  <g>
+    <use xlink:href="#filigree"/>
+    <use xlink:href="#filigree" transform="translate(160 0) scale(-1 1)"/>
+    <use xlink:href="#pin"/>
+    <use xlink:href="#pin" transform="translate(160 0) scale(-1 1)"/>
+    <use xlink:href="#wing"/>
+    <use xlink:href="#wing" transform="translate(160 0) scale(-1 1)"/>
+  </g>
+  <path stroke="#362021" stroke-width="2" fill="url(#sun)" d="M80 1L87 8L98 12L87 16L80 24L73 16L62 12L73 8Z"/>
+  <path fill="url(#jade)" stroke="#06232b" stroke-width="2" d="M80 5L86 12L80 19L74 12Z"/>
+  <path fill="#fffedf" d="M80 6L81 10L84 11L81 12L80 15L79 12L76 11L79 10Z"/>
+  <path fill="url(#sun)" stroke="#251d20" d="M65 146L79 149L95 146L80 157Z"/>
+</svg>

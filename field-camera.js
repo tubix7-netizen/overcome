@@ -1,6 +1,6 @@
 // The orthographic size is the height of the frame in world units.
 export function fieldSize(kind, aspect, closeThreat = Infinity) {
-  const height = kind === 'village' ? 10.45 : kind === 'boss' ? 11.25 : closeThreat < 4.1 ? 9.42 : 9.95;
+  const height = kind === 'village' ? 10.45 : kind === 'boss' ? 11.25 : 9.42 + .53 * Math.max(0, Math.min(1, (closeThreat - 3.2) / 2.3));
   return height / 1.2 * Math.max(1, 1.55 / aspect);
 }
 
@@ -19,10 +19,15 @@ export function fieldFrame(hero, actors, kind, aspect) {
     back = Math.min(back, v); front = Math.max(front, v);
     count++;
   }
-  const lead = (hero.move || 0) * .52;
+  // Walking past a foe while swinging should not whip the camera back and
+  // forth as the character turns at the waist. Follow travel while aiming.
+  const dash=hero.dash||0;
+  const lead=(hero.move||0)*.52;
+  const lookX=dash>0||hero.mounted||hero.travelX==null?Math.sin(hero.angle)*lead:hero.travelX*.63;
+  const lookZ=dash>0||hero.mounted||hero.travelZ==null?Math.cos(hero.angle)*lead:hero.travelZ*.63;
   const frame = {
-    x: hero.x + Math.sin(hero.angle) * lead,
-    z: hero.z + Math.cos(hero.angle) * lead,
+    x: hero.x + lookX,
+    z: hero.z + lookZ,
     size: fieldSize(kind, aspect, closeThreat)
   };
   if (!count) return frame;

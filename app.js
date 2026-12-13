@@ -78,7 +78,9 @@ import {saddleLore,sourceNote,trophyLore} from './item-lore.js';
 import {encounterBattle} from './encounters.js';
 import {CAMPAIGN,CHURCH_IDS,pilgrimBuild,weaponLabels,horseNames,EVOLUTION} from './campaign.js?v=krv1961';
 import {scripture,scriptureAttribution} from './scripture.js';
-import {bindPointerControl,pressNearestControl,requestLandscape,scenePoint,stickMotion,followStick,fitStage,guardStageSelection} from './landscape.js';
+import {createImpactResponse,drawFocus,readFeel} from './battle-feel.js';
+import {openCombatSettings} from './combat-options.js';
+import {screenMovement,bindPointerControl,pressNearestControl,requestLandscape,scenePoint,stickMotion,followStick,fitStage,guardStageSelection} from './landscape.js';
 import {paintPilgrimArtwork,paintSpeakerArtwork,setPilgrimPortraitImage,speakerPortrait,updateBossPortrait,
   warmInitialPortraits,warmPilgrimPortrait,warmRegionPortraits} from './portrait.js';
 import {dialogueLine} from './dialogue-stage.js';
@@ -112,7 +114,9 @@ let arrivalTime=0;
 let enabled=read('wao-sound')!=='off',musicEnabled=read('wao-music')!=='off',hapticsEnabled=read('wao-haptics')!=='off';
 const storedVolume=(key,fallback)=>{const v=Number(read(key));return read(key)!==null&&Number.isFinite(v)?Math.max(0,Math.min(1,v)):fallback};
 let effectVolume=storedVolume('wao-sfx-volume',1),musicVolume=storedVolume('wao-music-volume',1);
-let timeToast=0,shake=0,shakeAngle=0,shakeAt=-1,impactPause=0,kick=0,lastHitStop=-1,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=[];
+const feel=readFeel(read('wao-combat-feel'));
+const impact=createImpactResponse(feel);
+let timeToast=0,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=[];
 let transition=0,transitionAction=null,captionEnd=0,captionNext=null;
 const churchEntrance=$('churchEntrance');
 let churchEntranceUntil=0;
@@ -205,6 +209,7 @@ function witnessDialogue(lines,then){
 function resetStick(){
   joy=[0,0];joyAnchor=null;
   $('joystick').hidden=true;
+  $('joystick').style.setProperty('--pull','0');
   $('stick').style.transform='translate(-50%,-50%)';
 }
 function resetInput(){
@@ -215,8 +220,8 @@ function resetInput(){
     try{if(element.hasPointerCapture?.(pointer))element.releasePointerCapture(pointer)}catch{}
     element.classList.remove('pressed');
   }
-  for(const button of $('controls').querySelectorAll('.tapped,.rejected'))button.classList.remove('tapped','rejected');
-  sim?.move(0,0);sim?.mobilityUp();sim?.cancelInput?.()
+  for(const button of $('controls').querySelectorAll('.tapped,.rejected,.pressed'))button.classList.remove('tapped','rejected','pressed');
+  sim?.move(0,0);sim?.mobilityUp();sim?.cancelInput?.();readCommands(0);impact.interrupt()
 }
 function display(next){
   if(next!==mode){resetInput();panelTip.hidden=true;delete panelTip.dataset.topic;fieldTip.hidden=true}
@@ -239,7 +244,7 @@ function action(txt,fn,cls='primary',desc=''){
   b.onclick=()=>{unlockSound();sound('interact');fn()};$('panelActions').append(b);return b
 }
 const panelMarks={
-  settings:'settings',guide:'book',slots:'slots',inventory:'slots',journal:'book',chronicle:'book',danger:'slots',pause:'pause',lab:'duel',
+  'combat-options':'settings',settings:'settings',guide:'book',slots:'slots',inventory:'slots',journal:'book',chronicle:'book',danger:'slots',pause:'pause',lab:'duel',
   'skill-reference':'book',arts:'sword',secret:'wing',loot:'wing',calling:'wing',travel:'route',atlas:'route',
   hunt:'duel',ordeal:'duel','church-letter':'book','letter-archive':'book',prophecy:'book','scripture-selection':'book',
   forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
@@ -442,7 +447,7 @@ function guide(ret){
   action('돌아가기',ret);
 }
 function settings(ret=startTitle){
-  panel('설정','소리와 진동','',ret,'settings');
+  panel('설정','소리와 조작','',ret,'settings');
   const controls=document.createElement('div');
   controls.className='field-settings';
   for(const [id,label,description,isOn,toggle,available] of [
@@ -486,6 +491,11 @@ function settings(ret=startTitle){
     show();field.append(name,slider,value);mix.append(field);
   }
   $('panelBody').append(controls,mix);
+  action('전투 조작',()=>openCombatSettings(feel,{
+    panel,action,body:$('panelBody'),ret:()=>settings(ret),
+    reduced:reducedMotion.matches,save:()=>write('wao-combat-feel',JSON.stringify(feel)),
+    tap:()=>{unlockSound();sound('interact')}
+  }));
   action('게임 방법',()=>guide(()=>settings(ret)),'secondary');
   if(ret===startTitle)action('기록 삭제',()=>manageRecords(()=>settings(ret)),'secondary');
 }
@@ -662,11 +672,11 @@ function scene(w,where,kind,pos,face=0,training=false){
   townRoute=null;villageTrail=null;game.dataset.interior=w.interior||'';
   game.dataset.place=where;game.dataset.church=w.church||'';
   world=w;place=where;practice=training;bossShot=0;epoch++;resetFx();resetCombatLights();resetAfterimages();doorGrace=.36;pendingPickup=null;pickupQueue=[];collectBursts=[];coins=[];shards=[];lootSlow=0;fieldChanged=false;hero=makeHero(pos||world.spawn);hero.angle=face;
-  let lastPausedSweep;
+  impact.reset();
   if(training){hero.hp=trial?.hp??hero.maxHp;hero.mana=undefined;hero.mountCharge=hero.mountUnlocked?100:0}
   if(w.practiceDrill)hero.artUnlocks={first:true,second:true};
   const campaignRoom=where==='church'&&!training;
-  sim=createFight({hero,room:world,wrath:campaignRoom&&r().clearedChurches.length>=3,
+  sim=createFight({hero,controls:feel,room:world,wrath:campaignRoom&&r().clearedChurches.length>=3,
     clearedChurches:campaignRoom?r().clearedChurches:[],rank:w.practiceDrill?0:r().clearedChurches.length,
     kind,church:training?w.church:r().church||'ephesus',region:r().church,
     difficulty:w.practiceDrill?'normal':s.difficulty||'normal',training,
@@ -706,47 +716,24 @@ function scene(w,where,kind,pos,face=0,training=false){
       const pan=cue.self?0:(.865*x-.502*z)/5.4;
       combatFeedback({...cue,pan,weapon:cue.weapon||(cue.self||cue.kind==='impact'?hero.weapon:undefined)});
       if(cue.kind==='parry'&&world.openingDrill&&sim?.hud().wave===1)world.openingParryUntil=clock+1.2;
-      const force=cue.strength||0;
+      if(!reducedMotion.matches)impact.cue(cue,clock);
+      if(cue.self&&['charge','skill','dash'].includes(cue.kind))lastHud=0;
       if(cue.kind==='skill'){
-        kick=Math.max(kick,.11+force*.16);
         if(cue.self&&cue.attack==='attack'&&openingArtPractice()){
           r().firstAttackArtUsed=true;
           if(fieldTip.dataset.topic==='firstArt')fieldTip.hidden=true;
           rememberCombatResources();save();
         }
       }
-      if(cue.kind==='evade'&&!reducedMotion.matches&&clock-lastHitStop>=.10){lastHitStop=clock;impactPause=Math.max(impactPause,.05)}
-      if(cue.kind!=='impact')return;
-      // A single follow-through per strike, even when a sweep hits a crowd.
-      const push=(cue.self?.093:.045)+force*(cue.boss?.216:.168);
-      if(push>=shake&&(clock-shakeAt>.054||push>shake+.028)){
-        shake=push;shakeAt=clock;
-        if(Number.isFinite(cue.angle))shakeAngle=cue.angle;
-      }
-      if(force>=.83)kick=Math.max(kick,.13+force*.20);
     },
     onHit(hit){
       if(hit.who==='hero'){
-        damageFlash=Math.max(damageFlash,.43+.36*(hit.weight||.4));
+        lastHud=0;damageFlash=Math.max(damageFlash,.43+.36*(hit.weight||.4));
         return;
       }
       if(hit.who!=='enemy')return;
       if(!practice){const q=here();if(q)q.maxHit=Math.max(q.maxHit||0,hit.damage)}
-      if(!['weapon','skill','deflect'].includes(hit.kind)||reducedMotion.matches||hit.tick)return;
-      const swept=hit.sweepId!==undefined,sameFrame=clock===lastHitStop;
-      // Keep the rest of a single sweep moving after its first contact.
-      if(swept&&hit.sweepId===lastPausedSweep&&!sameFrame)return;
-      const heavyHit=hit.critical||hit.chargeLevel===3||hit.heavy;
-      const finisher=hit.finisher===true;
-      // Put the pause on the contact beat. Long pauses are reserved for committed hits.
-      const stop=swept
-        ? (hit.killed&&heavyHit ? .10 : hit.killed ? .07 : heavyHit ? .075 : finisher ? .06 : hit.charged ? .045 : .032)
-        : (hit.killed&&heavyHit ? .110 : hit.killed ? .075 : heavyHit ? .085 : hit.charged||hit.kind!=='weapon' ? .052 : .036);
-      if(hit.kind==='weapon')kick=Math.max(kick,hit.killed ? .16 : finisher ? .12 : .07);
-      if(!sameFrame&&clock-lastHitStop<.10)return;
-      if(swept)lastPausedSweep=hit.sweepId;
-      impactPause=sameFrame?Math.max(impactPause,stop):stop;
-      lastHitStop=clock;
+      if(!reducedMotion.matches)impact.hit(hit,clock);
     },
     onKill(enemy,point){
       if(enemy.falseIncarnation){sound('vision');announce('부서진 형상','껍질만 남았다. 진짜 심장은 이곳에 없다.',3.5,{hero:'resolved',other:'anger'})}
@@ -775,7 +762,7 @@ function scene(w,where,kind,pos,face=0,training=false){
     onLose(){if(practice){trainingEnd(trial?'인내의 시련을 마칩니다.':'다시 준비할 시간이 필요합니다.');return}die(s);save();defeat()}
   });
   if(w.interior)hero.peaceful=true;
-  cam={x:hero.x,y:.95,z:hero.z,size:fieldSize(world.kind,game.clientWidth/Math.max(1,game.clientHeight))};lastHud=0;impactPause=0;kick=0;shake=0;lastHitStop=-1;captionEnd=0;captionNext=null;
+  cam={x:hero.x,y:.95,z:hero.z,size:fieldSize(world.kind,game.clientWidth/Math.max(1,game.clientHeight))};lastHud=0;captionEnd=0;captionNext=null;
   damageFlash=0;heartbeatAge=Infinity;
   startCoins();
   if(passageCharge)sim.restoreAttackCharge(passageCharge.charge);
@@ -1941,7 +1928,7 @@ function announceGearDrop(drop){
     return;
   }
   sound('dropLegend');
-  if(!reducedMotion.matches){lootSlow=Math.max(lootSlow,.45);shake=Math.max(shake,.2);shakeAt=clock}
+  if(!reducedMotion.matches){lootSlow=Math.max(lootSlow,.45);impact.cue({kind:'loot',angle:hero.angle},clock)}
   collectBurst(drop,'event');
   const banner=document.createElement('span');banner.className='legend-toast-mark';banner.textContent='✦';
   toast(({transcend:'초월 장비 출현 · ',origin:'태초 장비 출현 · '}[drop.gear?.rar]||'전설 장비 출현 · ')+(drop.gear?.name||'전설')+effect,3.4,banner);
@@ -3157,6 +3144,19 @@ function updateSigns(width,height){
     placed.push(mark);
   }
 }
+// Only write changed controls. The fast queue display should not require
+// recreating every spell description, portrait and gauge on each frame.
+const commandIds=['attack','mobility','skill1','skill2','skill3'];
+let commandMask=0;
+function readCommands(next=sim?.queuedControls||0){
+  const changed=next^commandMask;
+  if(!changed)return;
+  for(let i=0;i<commandIds.length;i++){
+    if(changed&(1<<i))$(commandIds[i]).dataset.queued=String(!!(next&(1<<i)));
+  }
+  commandMask=next;
+  lastHud=0;
+}
 function updateDashMeter(){
   const progress=sim.dashRefill;
   const button=$('mobility');
@@ -3272,6 +3272,8 @@ function updateHUD(){
     vital.setAttribute('aria-valuenow',String(Math.min(h.bossMax,Math.ceil(h.bossHp))));
     plate.classList.toggle('exposed',h.exposed);
   }
+  $('attack').dataset.chargeLevel=String(h.charge||0);
+  $('mobility').dataset.charges=String(h.dashCharges);
   $('mobilityLabel').textContent='대시 '+h.dashCharges;
   updateDashMeter();
   const mount=$('mount'),mounted=h.mountTime>0,ready=h.mountCharge>=100;
@@ -3399,7 +3401,7 @@ function inputVector(){
   const x=joy[0]+Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),
     y=joy[1]+Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'));
   // Screen-right / screen-down projected onto the level plane.
-  return [.865*x+.502*y,-.502*x+.865*y]
+  return screenMovement(x,y)
 }
 function nearestWithin(candidates,reach){
   let nearest=null,best=Infinity;
@@ -3510,12 +3512,8 @@ function logic(dt,frameTime=dt){
   }
   if(trial){trial.remaining-=dt;if(trial.remaining<=0){trainingEnd('시련의 시간이 끝났습니다.');return}}
   if(world?.lab&&hero){hero.hp=Math.max(hero.hp,hero.maxHp*.5);if(Number.isFinite(hero.maxMana))hero.mana=hero.maxMana}
-  if(impactPause>0){
-    const frozen=Math.min(impactPause,frameTime);
-    impactPause-=frozen;
-    if(frozen>=frameTime)return;
-    dt*=1-frozen/frameTime;
-  }
+  dt=impact.consume(dt,frameTime,reducedMotion.matches);
+  if(dt<=0)return;
   stepCollection(dt);if(!sim||mode!=='world'||transitionAction)return;
   if(!practice&&!pendingPickup){
     const opening=r().firstRoomGracePending===true&&!sim.locked;
@@ -3580,14 +3578,13 @@ function redraw(dt){
     }
   }
   const target=speaker||field;
-  const k=1-Math.exp(-dt*(bossShot>0?2.3:6.8));
+  const k=1-Math.exp(-dt*(bossShot>0?2.3:hero.dash>0?12:8.8));
   cam.x+=(target.x-cam.x)*k;cam.z+=(target.z-cam.z)*k;
   const shotSize=bossShot>0?(bossShot>2.6?7.2:6.6):field.size;
   cam.size+=(shotSize-cam.size)*(1-Math.exp(-dt*(bossShot>0?3:2.6)));
   const motion=reducedMotion.matches?0:1;
   hero.reducedMotion=!motion;
-  const sinceImpact=clock-shakeAt;
-  const j=motion*shake*Math.cos(sinceImpact*48)*Math.exp(-12*sinceImpact);
+  const reaction=impact.offset(clock,!motion);
   // At normal travel zoom a figure's tiny hardware and face planes share a
   // handful of pixels. The full meshes return for closer cameras and portraits.
   const fieldDetail=!bossShot&&height*2.2/cam.size*renderScales[renderLevel]<85?'field':undefined;
@@ -3625,7 +3622,7 @@ function redraw(dt){
     const lead=shell&&dist(hero,shell)<4.4&&dist(hero,shell)>1.25?shell:hero;
     stepCat(companion,world,lead,dt,{reduced:!motion,rest:!bag.follow||lead===shell});
   }
-  gl.render({...cam,x:cam.x+j*Math.sin(shakeAngle),z:cam.z+j*Math.cos(shakeAngle),size:cam.size-kick*motion,pixelScale:renderScales[renderLevel],setting:world.interior?2:place==='village'?1:world.wrath?3:2,outdoors:place==='village'&&!world.interior,region:world.church,corruption:place==='village'?0:world.corruption||0,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
+  gl.render({...cam,reducedMotion:!motion,x:cam.x+reaction.x,z:cam.z+reaction.z,size:cam.size-reaction.zoom,pixelScale:renderScales[renderLevel],setting:world.interior?2:place==='village'?1:world.wrath?3:2,outdoors:place==='village'&&!world.interior,region:world.church,corruption:place==='village'?0:world.corruption||0,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
     epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);if(!world.interior)drawScenery(g,world);
       if(world===village)drawFair(g,world,count);
     },g=>{
@@ -3703,9 +3700,9 @@ function redraw(dt){
       const frozen=foe&&a.frozenUntil>fightTime?Math.min(1,(a.frozenUntil-fightTime)*2):0;
       const burning=foe&&(a.kitBurn?.until>fightTime||a.scorchedUntil>fightTime)?.16+.08*Math.sin(clock*17+a.id):0;
       const chilled=foe&&a.chill>0?.22:0;
-      // The first frames of a hit go pure white, then the element color.
-      if(foe&&a.squash>.8){g.flash=1;setFlashTint(hitWhite)}
-      else if(struck>.05){g.flash=struck;setFlashTint(flashTints[a.hitElement]||flashTints.light)}
+      // Keep the silhouette and its shading readable on the contact frame.
+      if(foe&&a.squash>.8){g.flash=motion?.56+.20*struck:.16;setFlashTint(flashTints[a.hitElement]||hitWhite)}
+      else if(struck>.05){g.flash=struck*(motion?.65:.17);setFlashTint(flashTints[a.hitElement]||flashTints.light)}
       else if(frozen){g.flash=.55*frozen;setFlashTint(flashTints.ice)}
       else if(burning){g.flash=burning;setFlashTint(flashTints.fire)}
       else if(chilled){g.flash=chilled;setFlashTint(flashTints.frost)}
@@ -3737,10 +3734,11 @@ function redraw(dt){
       g.taper(shard.x,y+.16,shard.z,.12,.012,.17,'#c9f4ed',4);
     }
     drawCoins(g,coins);
-    drawFx(g,effects,clock,shieldShell)
+    drawFx(g,effects,clock,shieldShell,hero.reducedMotion)
   },null,shieldShell?g=>drawDefenseShells(g,effects):null,
     {sprites:b=>{
       drawWorldSprites(b,world,clock,scene);
+      if(!bossShot&&scene.locked&&feel.marker)drawFocus(b,sim.aimTarget,hero,scene.inView);
       drawFxSprites(b,effects,clock,hero,actors,scene.inView);
       drawEnemyLifecycleSprites(b,actors,fightTime,scene.inView,fxQuality,hero.reducedMotion);
       drawEnemyStatus(b,actors,fightTime,clock,scene.inView,hero.reducedMotion);
@@ -3850,7 +3848,7 @@ function loop(ts){
     }else if(mode==='world'){
       if(captionEnd>0){captionEnd-=dt;if(captionEnd<=0)advanceCaption()}
       const gameDt=lootSlow>0?dt*.3:dt;lootSlow=Math.max(0,lootSlow-dt);logic(gameDt,frameTime);if(mode==='world'){redraw(dt);lastHud-=dt;if(lastHud<=0){updateHUD();lastHud=.13}}
-      shake=Math.max(0,shake-dt);kick*=Math.exp(-11*dt)
+      if(mode==='world'&&sim)readCommands();
     }
   }
   updateDamageFeedback(dt);
@@ -3877,6 +3875,7 @@ function cueButton(button,state){
 function cast(i){
   if(world?.interior)return false;
   if(mode!=='world'||bossShot||transitionAction||!sim||pendingPickup)return false;
+  sim.move(...inputVector());
   if(sim.useSkill(i)){updateHUD();return true}
   const usable=hero.mounted||artUnlocked(world.practiceDrill?hero:r(),i);
   if(usable&&hero.mana<skillCost(hero,i))sound('noMana');
@@ -3972,7 +3971,7 @@ function beginStick(event){
 }
 function moveStick(event){
   if(!joyAnchor)return;
-  const point=inputPoint(event),reach=joyWidth*.39;
+  const point=inputPoint(event),reach=Math.max(1,joyWidth*.39*100/feel.sensitivity);
   // A floating base trails a thumb that overshoots the ring, so reversing
   // direction answers at once instead of first travelling back to the anchor.
   if(followStick(joyAnchor,point,reach)){
@@ -3981,6 +3980,9 @@ function moveStick(event){
     base.style.setProperty('--stick-y',joyAnchor.y+'px');
   }
   joy=stickMotion(joyAnchor,point,reach);
+  const dial=$('joystick').style;
+  dial.setProperty('--bearing',Math.atan2(joy[1],joy[0])+'rad');
+  dial.setProperty('--pull',String(Math.min(1,Math.hypot(...joy))));
   const [x,y]=joy.map(component=>component*joyWidth*.29);
   $('stick').style.transform=`translate(calc(-50% + ${x}px),calc(-50% + ${y}px))`;
 }
@@ -3994,12 +3996,13 @@ function press(which,owner){
     if(interactionPress)performInteraction(interactionPress);
     else if(world.interior){decorateHome();return true}
     else if(!sim.attackDown()){attackOwner=null;return false}
+    lastHud=0;
   }else if(which==='mobility'){
     if(mobilityOwner!==null)return false;
     mobilityOwner=owner;
     const dash=sim.mobilityDown();
     if(dash===false){mobilityOwner=null;return false}
-    if(dash===true)impactPause=0;
+    if(dash===true||dash==='queued')impact.interrupt();
     updateHUD();
   }
   return true;
@@ -4015,11 +4018,11 @@ function release(which,owner,completed=true){
       sim?.cancelAttack();
     }else if(passageCharge)passageCharge.released=true;
     else if(sim&&mode==='world'&&!object){
-      sim.move(...inputVector());return sim.attackUp();
+      sim.move(...inputVector());lastHud=0;return sim.attackUp();
     }
   }else if(mobilityOwner===owner){
     mobilityOwner=null;
-    if(sim&&mode==='world'){sim.move(...inputVector());sim.mobilityUp()}
+    if(sim&&mode==='world'){sim.move(...inputVector());sim.mobilityUp(completed)}
   }
 }
 const worldInput=()=>mode==='world'&&!!sim&&!bossShot&&!transition&&!pendingPickup;
@@ -4102,20 +4105,20 @@ document.addEventListener('keydown',e=>{
     if(advance){e.preventDefault();advance.click();return}
   }
   if(mode!=='world')return;
-  if(e.code==='Space'&&e.target.closest?.('button'))return;
+  if(e.code==='Space'&&e.target.closest?.('button')&&e.target.closest?.('#panel,#title'))return;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyJ','KeyK','KeyB','KeyE','Escape','ShiftLeft'].includes(e.code))e.preventDefault();
-  if(keys.has(e.code)||(e.repeat&&attackKey(e.code)))return;
+  if(keys.has(e.code)||e.repeat)return;
   keys.add(e.code);
-  if(attackKey(e.code))press('attack',e.code);
-  if(e.code==='ShiftLeft'||e.code==='KeyK')press('mobility',e.code);
+  if(attackKey(e.code)&&press('attack',e.code))$('attack').classList.add('pressed');
+  if((e.code==='ShiftLeft'||e.code==='KeyK')&&press('mobility',e.code))$('mobility').classList.add('pressed');
   if(e.code==='KeyE')pickupNearby();if(e.code==='KeyU')skillOnePress();if(e.code==='KeyL')cast(1);if(e.code==='KeyO'&&hasSpells(hero)&&!hero.mounted)cast(2);if(e.code==='KeyQ')potion();
   if(e.code==='KeyB')mountToggle();if(e.code==='KeyI')inventory();if(e.code==='KeyM')largeMap();
   if(e.code==='Escape')pause()
 });
 document.addEventListener('keyup',e=>{
   if(!keys.delete(e.code))return;
-  if(attackKey(e.code))release('attack',e.code);
-  if(e.code==='ShiftLeft'||e.code==='KeyK')release('mobility',e.code);
+  if(attackKey(e.code)&&attackOwner===e.code){$('attack').classList.remove('pressed');release('attack',e.code)}
+  if(mobilityOwner===e.code){$('mobility').classList.remove('pressed');release('mobility',e.code)}
   if(e.code==='KeyU')skillOneRelease();
 });
 window.addEventListener('blur',()=>{if(mode==='world')pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='world')pause()});

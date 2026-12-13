@@ -124,7 +124,7 @@ function wavesFor(kind, church, rank,difficulty,cycle=0) {
 }
 
 export function createFight({hero,room,rank=0,church='ephesus',kind='safe',training=false,region,difficulty='normal',
-  clearedChurches=[],wrath=false,onEncounter,onWin,onLose,onHit,onKill,onRevive,onCue}) {
+  clearedChurches=[],wrath=false,controls={},onEncounter,onWin,onLose,onHit,onKill,onRevive,onCue}) {
   const area=region||church;
   const trial=kind==='antipasTrial';
   const ordeal=kind==='ordeal'?encounterBattle({id:ordealEncounterId,committed:room.ordeal}):null;
@@ -176,6 +176,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   let dx=0,dz=0,time=0,wave=-1,spawnIn=.34,finishIn=null,locked=waves.length>0,dead=false;
   let activeBlade=null;
   const inputBuffer=[];
+  // One short, expendable dodge request. A held sprint never repeats it.
+  let pendingDash=null,steeringAt=-Infinity,steeringAngle=0;
+  let aimed=null;
   let combo=0,comboExpiry=0,attackMotion=null,heldStrike=null,chargeStart=null,chargeBase=0,chargeTier=0;
   let autoChain=null;
   let attackRecovery=0;
@@ -212,6 +215,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   hero.mounted=hero.mountTime>0;
   hero.attack=hero.hit=hero.charge=hero.dash=hero.windup=hero.move=0;
   hero.dashBlend=hero.poseTurn=0;
+  hero.travelX=hero.travelZ=hero.dashLand=hero.hitAngle=hero.hitWeight=0;
   hero.aegisUntil=0;hero.potionWardUntil=0;hero.utility=null;hero.combo=0;hero.strikeCharge=0;hero.strikeDash=false;
   hero.skillPose=0;hero.attackFinisher=false;hero.turn=0;
   hero.bladeGuard=hero.bladeGuardWeight=hero.bladeGuardFrom=0;
@@ -477,8 +481,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     effects.push(event);
     return event;
   }
-  function cue(kind,strength,p=hero,angle=p.angle||0,attack){
-    onCue?.({kind,strength:clamp(strength,0,1),x:p.x,z:p.z,angle,self:p===hero,weapon:p.weapon,attack,role:p.role,boss:!!p.boss});
+  function cue(kind,strength,p=hero,angle=p.angle||0,attack,details){
+    onCue?.({kind,strength:clamp(strength,0,1),x:p.x,z:p.z,angle,self:p===hero,weapon:p.weapon,attack,role:p.role,boss:!!p.boss,...details});
   }
   function ring(a,radius,color,seconds,side){effect('ring',a.x,a.z,radius,seconds,color,{side})}
   function reactionMark(e,label,color,sound){
@@ -538,6 +542,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       !waves.slice(wave+1).some(next=>next.includes(e.role));
     lastDeath={x:point.x,z:point.z};fallen.push(e);onKill?.(e,lastDeath);
     if(e.role==='nicolas'){sanctuary=null;for(const l of room.lights||[])l.extinguished=false}
+    if(!pit)cue('defeat',e.boss?1:.62,e,angle);
     if(pit){effect('fall',e.x,e.z,1.04,.6,TEAL,{angle,weight:.75});cue('fall',.72,e,angle)}
     if(!pit&&trait(e,'split'))for(const side of [-1,1]){
       const p={x:e.x+side*.55,z:e.z};
@@ -592,6 +597,22 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(d<best && (heading===null||Math.abs(delta(facing(hero,e),heading))<1.40) && freeLine(hero,e)){best=d;nearest=e}
     }
     return nearest;
+  }
+  function directedFoe(heading,range){
+    if(heading===null||controls.aim==='near')return nearestFoe(heading,range);
+    let best=Infinity,chosen=null;
+    for(const e of enemies){
+      if(e.hp<=0)continue;
+      const d=dist(hero,e);
+      if(d>=range)continue;
+      const offset=Math.abs(delta(facing(hero,e),heading));
+      if(offset>=1.4)continue;
+      // Minimise angle error inside the attack cone, with more tolerance for
+      // a nearby attacker. Keep tiny crowd movements from stealing the aim.
+      const cost=d+Math.min(5.4,d*.88)*offset*offset-(e===aimed?.target&&aimed.until>time?.30:0);
+      if(cost<best&&freeLine(hero,e)){best=cost;chosen=e}
+    }
+    return chosen;
   }
   // Which tool struck (평타, 모아치기, 공격 고유기, 유틸기) and what is engraved
   // on it: one element, or two that read as their fusion ('fire+frost').
@@ -774,6 +795,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }
       effect('impact',e.x,e.z,.52+weight*.72,.20+weight*.14,color,{
         angle,weight,critical,side:'hero',height,impactStyle,periodicHit,
+        combo:blade?.combo||hero.combo,direction:blade?.direction||0,killed:e.hp===0,tick:!!maneuver?.kitTick,
         targetBoss:!!e.boss,targetId:e.id,guarded:!!committed,weapon:hero.weapon,
         impactElement:maneuver?.impactElement??element,
         charge:maneuver?.level||0,finisher:!!blade?.finisher,look
@@ -781,7 +803,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     const heavy=charged&&(maneuver?.level||0)>=3;
     if(directHit){
-      cue('impact',weight,e,angle,blade?.finisher?'finisher':heavy?'heavy':undefined);
+      cue('impact',weight,e,angle,blade?.finisher?'finisher':heavy?'heavy':undefined,
+        {critical,weapon:hero.weapon,tick:!!maneuver?.kitTick,killed:e.hp===0,sweepId:blade?.sweepId,hitKind:kind,charge:maneuver?.level||0});
     }
     if(heavy&&kind==='weapon'&&bloom('joy')&&time>=joyReady){
       joyReady=time+.45;
@@ -798,7 +821,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const numbers=effects.filter(f=>f.target!==undefined);
       if(numbers.length>=12)effects.splice(effects.indexOf(numbers[0]),1);
       const lane=((e.numberLane??e.id)%3)-1;e.numberLane=(e.numberLane??e.id)+1;
-      effect('text',e.x+lane*.42,e.z-lane*.21,.6,critical||heavy?.78:.55,GOLD,{text:String(damage),critical,heavy,reflected,target:e.id,lift:(e.id%3)*.15});
+      effect('text',e.x+lane*.42,e.z-lane*.21,.6,critical||heavy?.78:.55,GOLD,{text:String(damage),critical,heavy,reflected,target:e.id,lift:(e.id%3)*.15,
+        healthHeight:e.boss?3.47*(e.modelScale||1):e.role==='wisp'?.86:e.role==='shade'?1.26:2.53,numberLane:lane});
     }
     // The echo can hit different targets. Apply the boss bonus separately at its own contact.
     if(allowEcho && item('echo'))echoes.push({x:e.x,z:e.z,at:time+.36,damage:Math.max(1,Math.round(baseDamage))*.52});
@@ -817,7 +841,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
           if(!e.cast?.signature){
             clearBossCast(e);
           }
-          ring(e,e.radius*1.8,TEAL,.50);
+          ring(e,e.radius*1.8,TEAL,.50);cue('shatter',.9,e,angle);
         }
       }
       if(e.phaseAnswered===undefined)updateBossStage(e);
@@ -828,9 +852,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     primeEdenFollowUp(maneuver?.edenPrimer,e);
     if(hero.weapon==='sword')swordFormHit(e,kind,maneuver);
-    onHit?.({who:'enemy',damage,x:e.x,z:e.z,critical,angle,weight,kind,charged,chargeLevel:maneuver?.level||0,
+    onHit?.({who:'enemy',damage,x:e.x,z:e.z,critical,angle,weight,kind,charged,boss:!!e.boss,passive:passive||!!maneuver?.gearEffect||!!maneuver?.shot?.familiar,chargeLevel:maneuver?.level||0,
       tick:!!maneuver?.kitTick,heavy:!!maneuver?.kitHeavy,
-      killed:e.hp===0,...(blade&&{sweepId:blade.sweepId,sweepAngle:blade.angle,finisher:!!blade.finisher})});
+      killed:e.hp===0,...(blade&&{sweepId:blade.sweepId,sweepAngle:blade.angle,direction:blade.direction,finisher:!!blade.finisher})});
   }
   function needsResponse(e){return e.phaseAnswered===false}
   function settleBossHealth(e){
@@ -967,10 +991,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       noteTechnique('제단 불의 향로 · 2.5초 무적',2.5);
     }
     const weight=clamp(.39+damage*.025,.42,1);
+    hero.hitAngle=angle;hero.hitWeight=weight;
     if(force>0){impulse(hero,angle,force);hero.stagger=Math.max(hero.stagger,.55)}
     effect('impact',hero.x,hero.z,.73+weight*.29,.31,RED,{angle,weight,side:'enemy',heroHit:true,
       projectile:!!projectile,height:(hero.y||0)+(hero.mounted?1.9:1.05)*(hero.modelScale||1)});
-    cue('impact',weight,hero,angle);
+    cue('impact',weight,hero,angle,undefined,{hurt:true});
     onHit?.({who:'hero',damage,x:hero.x,z:hero.z,angle,weight,kind:'weapon'});
     if(hero.hp===0 && blessings.revive())return true;
     if(hero.hp===0 && hero.reviveAvailable) {
@@ -1051,7 +1076,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const strikeHeading=()=>Math.hypot(dx,dz)>.26?Math.atan2(dx,dz):null;
   function runAction(action){
     if(action.chain)return beginBladeLink(action.chain);
-    if(action.skill!==undefined)return beginSkill(action.skill);
+    if(action.skill!==undefined)return beginSkill(action.skill,action.heading);
     beginStrike(action.level,action.strike??nextStrike(),false,action.releasedHeading);
     return true;
   }
@@ -1076,6 +1101,32 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   function strikeReach(level,dashAttack,imbue){
     return (bladeReach(hero.weapon,hero)+level*.44+(dashAttack?.48:0))*(imbue?.bladeReachScale??1);
   }
+  function selectStrikeAim(level,dashAttack,hitLevel,imbue,releasedHeading=null){
+    const bow=hero.weapon==='bow',mage=hero.weapon==='scales',summoner=hero.weapon==='wand',mounted=hero.mounted;
+    const receiver=mage&&!mounted&&level>=2?unarmedReceiverField():null;
+    const inputHeading=strikeHeading()??releasedHeading;
+    const range=bow&&!mounted&&level?3.4:bow||mage||mounted&&summoner?17:summoner&&level>=2?9.3+level:
+      imbue?Math.max(5.6,strikeReach(hitLevel,dashAttack,imbue)+.35):5.6;
+    let foe=receiver&&inputHeading===null?receiverAimTarget(receiver):null;
+    foe??=bow&&!mounted?bowAttackTarget(inputHeading,range):directedFoe(inputHeading,range);
+    if(!foe&&bow&&dashAttack&&!mounted&&!level)foe=bowAttackTarget(null,range);
+    if(!foe&&bow&&level>=2&&inputHeading!==null){
+      const dash=readyEagleDash(eagleWing());
+      if(dash){
+        const candidate=nearestFoe(null,range);
+        if(candidate&&eagleLane(dash,candidate))foe=candidate;
+      }
+    }
+    return {foe,inputHeading};
+  }
+  function previewAim(){
+    if(dead||!locked||controls.marker===false||!enemies.length)return null;
+    if(attackMotion?.resolve)return attackMotion.target?.hp>0?attackMotion.target:null;
+    const level=bell&&nextStrike()===4?3:chargeLevel();
+    const utility=hero.weapon==='sword'&&!hero.mounted?activeUtility('sword'):null;
+    const imbue=utility?.bladeReachScale?utility:null;
+    return selectStrikeAim(level,time<dashStrike,imbue&&level<3?0:level,imbue).foe;
+  }
   function beginStrike(level,strike,automatic=false,releasedHeading=null){
     const bow=hero.weapon==='bow',heavy=hero.weapon==='greatsword',mage=hero.weapon==='scales',summoner=hero.weapon==='wand',mounted=hero.mounted;
     const dashAttack=time<dashStrike,melee=!bow&&!mage&&!summoner;
@@ -1085,20 +1136,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const swordUtility=hero.weapon==='sword'&&!mounted?activeUtility('sword'):null;
     const imbue=swordUtility?.bladeReachScale?swordUtility:null;
     const hitLevel=imbue&&level<3?0:level;
-    const receiver=mage&&!mounted&&level>=2?unarmedReceiverField():null;
-    const inputHeading=strikeHeading()??(receiver?releasedHeading:null);
-    const range=bow&&!mounted&&level?3.4:bow||mage||mounted&&summoner?17:summoner&&level>=2?9.3+level:
-      imbue?Math.max(5.6,strikeReach(hitLevel,dashAttack,imbue)+.35):5.6;
-    let foe=receiver&&inputHeading===null?receiverAimTarget(receiver):null;
-    foe??=bow&&!mounted?bowAttackTarget(inputHeading,range):nearestFoe(inputHeading,range);
-    if(!foe&&bow&&dashAttack&&!mounted&&!level)foe=bowAttackTarget(null,range);
-    if(!foe&&bow&&level>=2&&inputHeading!==null){
-      const dash=readyEagleDash(eagleWing());
-      if(dash){
-        const candidate=nearestFoe(null,range);
-        if(candidate&&eagleLane(dash,candidate))foe=candidate;
-      }
-    }
+    const {foe,inputHeading}=selectStrikeAim(level,dashAttack,hitLevel,imbue,releasedHeading);
+    aimed=foe?{target:foe,until:time+.50}:null;
     const nextAim=foe?facing(hero,foe):inputHeading??hero.angle;
     // Steering and target selection are immediate. The model turns into
     // its new facing during anticipation and arrives in time for contact.
@@ -1143,6 +1182,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(mounted)resolveMountedStrike(level,foe,dashAttack);
       else resolveStrike(hitLevel,foe,dashAttack,timing?.bladeDuration,imbue,level);
     });
+    attackMotion.target=foe;
     if(foe&&(melee||(summoner&&level<2))&&!mounted&&dist(hero,foe)<=4&&freeLine(hero,foe,.35))
       attackMotion.approach={distance:clamp(dist(hero,foe)-(heavy?2.9:2.3),0,1.65),progress:0,
         angle:hero.angle,duration:wind*(finisher?.72:1)};
@@ -1167,7 +1207,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const angle=hero.angle;
     const weight=clamp((heavy?.62:.35)+level*.15+(dashAttack?.17:0)+(!level&&combo>2?.11:0),0,1);
     const finisher=Boolean(finisherDuration)||imbueFinale;
-    cue(level>=2&&!bow&&!mage&&!summoner?'slash':'swing',weight,hero,angle,finisher?'finisher':mage||summoner?'cast':undefined);
+    cue(level>=2&&!bow&&!mage&&!summoner?'slash':'swing',weight,hero,angle,finisher?'finisher':mage||summoner?'cast':undefined,{bell:bell&&combo===4});
     // 공명 마무리: the last blow of a string ripples ahead, and the ripple
     // changes shape with each rank.
     if((!level||bell)&&!bow&&combo===comboLength())resonate({x:hero.x+Math.sin(angle)*1.5,z:hero.z+Math.cos(angle)*1.5},amount);
@@ -1545,6 +1585,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
   }
   function moveHero(dt){
+    hero.dashLand=Math.max(0,hero.dashLand-dt/.16);
     stepAttack();
     guard=Math.max(0,guard-dt);hitLeft=Math.max(0,hitLeft-dt);
     hero.chill=Math.max(0,(hero.chill||0)-dt);
@@ -1560,7 +1601,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const rolling=hero.weapon==='bow'?rollingTrail()?.dash:null;
       if(rolling)rolling.distance=Math.max(rolling.distance,dist(rolling,hero));
       dashLeft-=step;
-      if(dashLeft<=0){gearPowers.dash();lanternPowers.dashEnd()}
+      if(dashLeft<=0){hero.dashLand=1;gearPowers.dash();lanternPowers.dashEnd()}
       const wing=eagleWing(),glide=wing?.eagleDash;
       if(glide&&glide.started===lastDashAt){
         glide.dx=hero.x-glide.x;glide.dz=hero.z-glide.z;
@@ -1581,7 +1622,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const speed = (running ? 8.9*(item('sandal')?1.12:1) : 6.20) * ridingSpeed * (1+Math.max(0,hero.speedBonus||0)+kit.moveBonus()) *
         (1+(wind?.speed||0)+spiritStride) * (hero.chill>0?.81:1) * (1-hero.stagger*.19);
       const traction=hero.chill>0?.40:1;
-      const response = 1 - Math.exp(-(magnitude > .015 ? 45 : 48) * dt * traction);
+      // A change of intent should turn the next step, including a 180° reversal.
+      // Chilled movement keeps its longer braking distance.
+      const reversing=velocityX*dx+velocityZ*dz<-.1;
+      const response=1-Math.exp(-(reversing?110:magnitude>.015?62:78)*dt*traction);
       velocityX += (dx * speed - velocityX) * response;
       velocityZ += (dz * speed - velocityZ) * response;
       const walkSpeed = Math.hypot(velocityX, velocityZ);
@@ -1595,7 +1639,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         // follows the rest of the live sweep. The finisher already waits.
         const steerDuringSweep=attackMotion?.blade&&!attackMotion.blade.finisher&&
           (time-attackMotion.contact)/quickStrikePhase>=1;
-        if((!attackMotion||hero.attackStage==='recover'||steerDuringSweep)&&!kit.spinning())hero.angle+=turn*(1-Math.exp(-22*dt));
+        if((!attackMotion||hero.attackStage==='recover'||steerDuringSweep)&&!kit.spinning())hero.angle+=turn*(1-Math.exp(-(Math.abs(turn)>1.68?31:24)*dt));
         if(moved&&hero.mounted&&time>=hoofReady){
           const behind={x:hero.x-Math.sin(hero.angle)*.55,z:hero.z-Math.cos(hero.angle)*.55};
           effect('hooves',behind.x,behind.z,.53,.32,saddleRank()?GOLD:'#caa28a',{angle:hero.angle});
@@ -1613,6 +1657,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     // Feet follow distance actually covered. Steering still responds when the
     // hero meets a wall, while the stride settles instead of walking in place.
     const blend=1-Math.exp(-18*dt);
+    const strideScale=hero.mounted||skillMotion||dashLeft>0||magnitude<.015?0:
+      clamp(groundSpeed/4.4,0,1)/Math.max(4.4,Math.hypot(velocityX,velocityZ));
+    hero.travelX+=(velocityX*strideScale-hero.travelX)*blend;
+    hero.travelZ+=(velocityZ*strideScale-hero.travelZ)*blend;
     hero.gaitMove=(hero.gaitMove??0)+ (clamp(groundSpeed/4.4,0,1)-(hero.gaitMove??0))*blend;
     hero.sprintBlend=(hero.sprintBlend??0)+ (Number(hero.sprint)-(hero.sprintBlend??0))*blend;
     if(hero.mounted){
@@ -2054,7 +2102,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       (hero.skillPose===index+1&&attackMotion?.resolve)||inputBuffer.some(action=>action.skill===index))return false;
     if(!hero.mounted&&!kit.canCast(index,selectedTechnique(hero,index)))return false;
     if(availableMana()<skillCost(hero,index))return false;
-    return requestAction({skill:index});
+    return requestAction({skill:index,heading:strikeHeading()});
   }
   const venoms=[],summonReady={};
   const summonHoldSeconds=.3;
@@ -2694,7 +2742,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }
     }
     if(target&&(heading===null||Math.abs(delta(facing(hero,target),heading))<1.4))return target;
-    return nearestFoe(heading,range);
+    return directedFoe(heading,range);
   }
   function beginBladeLink(chain){
     if(chain!==activeBladeChain()||!canUseArt(0))return false;
@@ -2717,12 +2765,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     });
     return true;
   }
-  function beginSkill(i){
+  function beginSkill(i,heading=null){
     const mounted=hero.mounted,technique=mounted?null:selectedTechnique(hero,i),cost=skillCost(hero,i,technique);
     if(!canUseArt(i)||time<skillReady[i]||availableMana()<cost)return false;
     if(!mounted&&!kit.canCast(i,technique))return false;
     const reach=technique?.element?14:i?8:18;
-    const target=nearestFoe(strikeHeading(),reach)||nearestFoe(null,reach);
+    const target=directedFoe(strikeHeading()??heading,reach)||nearestFoe(null,reach);
     if((!i||technique?.element)&&target){
       const aim=facing(hero,target);
       if(!hero.mounted)hero.poseTurn=delta(hero.angle+hero.poseTurn,aim);
@@ -2741,6 +2789,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       hero.mana=Math.max(0,manaBeforeCast-cost);
       resolveSkill(i,target?.hp>0?target:null,mounted,technique,manaBeforeCast);
     });
+    attackMotion.target=target;
     if(chain)attackMotion.openingChain=chain;
     return true;
   }
@@ -5423,6 +5472,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     room.updateProps?.(dt);
     if(dashLeft>0&&dashLeft<=dt){if(trainingRank(hero,'still'))frost(hero,2.3,1,{trail:'frostDash'})}
     if(dashCharges<dashCapacity() && time>=dashRecharge){dashCharges++;dashRecharge=time+dashRechargeTime()}
+    if(pendingDash){
+      if(time>pendingDash.until+1e-6||dead)pendingDash=null;
+      else if(dashCharges>0&&dashLeft<=.075)startDash(pendingDash.angle);
+    }
     if(antipas&&locked)stepCompanion(dt);
     stepAllies(dt);stepVenoms();stepSummonHold();stepLegends();
     kit.step(dt);stepCalling(dt);
@@ -5526,7 +5579,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     hero.mountCharge=0;hero.mountTime=mountDuration(hero);hero.mounted=true;
     recoverMana(maxMana(hero)*.36);
     for(let i=0;i<skillReady.length;i++)skillReady[i]=Math.min(skillReady[i],time+.22);
-    hoofReady=time;inputBuffer.length=0;cancelAttack();
+    hoofReady=time;pendingDash=null;inputBuffer.length=0;cancelAttack();
     protect(.42);
     flourish('hooves',hero,1.68,color,.68);
     ring(hero,2.15,color,.68);
@@ -5534,6 +5587,46 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     effect('kit',hero.x,hero.z,2.2,.6,color,{kit:'nova',side:'hero'});
     for(const e of enemies)if(e.hp>0&&!e.boss&&dist(e,hero)<3.4)impulse(e,facing(hero,e),4.2);
     cue('mount',.92,hero);cue('impact',.9,hero);
+    return true;
+  }
+
+  function startDash(heading){
+    pendingDash=null;
+    if(dashCharges===dashCapacity())dashRecharge=time+dashRechargeTime();
+    dashCharges--;hero.rushUntil=time+2;lastDashAt=time;
+    blessings.dash();
+    if(locked&&triggerPattern('embers',2)){
+      const {x,z}=hero;
+      zone(hero,1.9,gracePower()*.64,.4,FIRE,'fire',false,undefined,{gearEffect:true});
+      later(.4,()=>effect('kit',x,z,1.9,.5,FIRE,{kit:'flameRing',side:'hero',palette:'fire'}));
+    }
+    const mark=hero.weapon==='bow'?rollingTrail():null;
+    if(mark)mark.dash={x:hero.x,z:hero.z,distance:0,until:time+mark.dashWindow};
+    const wing=eagleWing();
+    if(wing&&chargeStart!==null)wing.eagleDash={x:hero.x,z:hero.z,dx:0,dz:0,started:time};
+    lanternPowers.dashStart();
+    if(item('dove'))frost(hero,2.1,1,{trail:'frostDash'});
+    const wake=Math.min(3,trainingRank(hero,'wake'));
+    if(wake){
+      // 발자취: the spot the hero dashes from bursts a moment later.
+      const left={x:hero.x,z:hero.z},radius=1.2+.3*wake,tint=wake>=2?'#ff9e60':'#fff3d2';
+      const power=(16+(+hero.attackBonus||0))*(hero.damageMultiplier||1)*[0,.8,1.1,1.6][wake];
+      zone(left,radius,power,.42,tint,wake>=2?'fire':null);
+      later(.42,()=>effect('kit',left.x,left.z,radius,.5,tint,{kit:wake>=3?'slam':wake>=2?'flameRing':'nova',side:'hero',palette:wake>=2?'fire':undefined}));
+    }
+
+    attackMotion=null;inputBuffer.length=0;hero.attack=0;hero.attackStage=null;hero.skillPose=0;hero.attackFinisher=false;
+    if(bell){comboExpiry=0;if(autoChain)heldStrike=1}
+    dashAngle=heading;hero.dashLand=0;
+    velocityX=velocityZ=0;dashLeft=.18;dashStrike=time+.61;
+    dashOrigin=majorGraceRank(hero,'rift')?{x:hero.x,z:hero.z,started:time}:null;
+    deflectUntil=time+.12;evadeUntil=time+.21;
+    if(!hero.mounted)hero.poseTurn=delta(hero.angle+hero.poseTurn,dashAngle);
+    guard=Math.max(guard,.245);hero.angle=dashAngle;cinderAt=0;hero.recoil=0;
+    hero.vx=hero.vz=0;cue('dash',.79,hero,dashAngle);
+    kit.onDash(dashAngle);
+    for(const e of enemies)if(!e.boss&&e.hp>0&&dist(e,hero)<1.12&&Math.abs(delta(facing(hero,e),dashAngle))<1.17)
+      impulse(e,dashAngle,3.8);
     return true;
   }
 
@@ -5553,20 +5646,30 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       accumulator=Math.min(.16,accumulator+dt);
       while(accumulator+1e-9>=fixedStep){step(fixedStep);accumulator-=fixedStep}
     },
-    move(x,z){const n=Math.max(1,Math.hypot(x,z));dx=x/n;dz=z/n},
+    move(x,z){
+      const n=Math.max(1,Math.hypot(x,z));dx=x/n;dz=z/n;
+      if(Math.hypot(dx,dz)>.18){steeringAt=time;steeringAngle=Math.atan2(dx,dz)}
+    },
     attackDown(){
       syncCombo();
       const strike=nextStrike();
       const eligible=canChargeStrike(strike)&&(!chargeStrike()||!hasBufferedStrike());
       const chain=!eligible&&chargeStrike()>1?{wait:autoChainDelay,committed:false}:null;
-      return restoreAttackCharge({weapon:hero.weapon,strike,progress:eligible?0:null,chain});
+      if(!restoreAttackCharge({weapon:hero.weapon,strike,progress:eligible?0:null,chain}))return false;
+      // Non-chargeable beats can start on contact. The same hold continues
+      // the existing chain, so releasing after that beat cannot spend it twice.
+      if(chain&&controls.instant!==false&&!inputBuffer.length&&time>=actionReadyAt()){
+        autoChain.committed=true;
+        beginStrike(0,strike,true);
+      }
+      return true;
     },
     attackUp(){
       syncCombo();
       if(dead||heldStrike===null)return false;
       const level=chargeLevel(),strike=heldStrike;
       const committed=autoChain?.committed;
-      const releasedHeading=hero.weapon==='scales'&&!hero.mounted&&level>=2?strikeHeading():null;
+      const releasedHeading=strikeHeading();
       cancelAttack();
       return !!committed||requestAction({level,strike,releasedHeading});
     },
@@ -5588,47 +5691,27 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     mobilityDown(){
       if(dead||heldRun!==null)return false;
       heldRun=time;
-      if(dashCharges<1||dashLeft>.075)return 'hold';
-      if(dashCharges===dashCapacity())dashRecharge=time+dashRechargeTime();
-      dashCharges--;hero.rushUntil=time+2;lastDashAt=time;
-      blessings.dash();
-      if(locked&&triggerPattern('embers',2)){
-        const {x,z}=hero;
-        zone(hero,1.9,gracePower()*.64,.4,FIRE,'fire',false,undefined,{gearEffect:true});
-        later(.4,()=>effect('kit',x,z,1.9,.5,FIRE,{kit:'flameRing',side:'hero',palette:'fire'}));
+      const heading=Math.hypot(dx,dz)>.035?Math.atan2(dx,dz):
+        time-steeringAt<.08?steeringAngle:hero.angle;
+      if(dashCharges<1||dashLeft>.075){
+        // A tap just before the charge returns keeps its original direction.
+        // Older taps remain sprint input only and never cause a surprise dash.
+        const wait=Math.max(dashLeft-.075,dashCharges?0:dashRecharge-time);
+        if(controls.buffer!==false&&wait<=.12){
+          pendingDash={angle:heading,until:time+.14};return 'queued';
+        }
+        return 'hold';
       }
-      const mark=hero.weapon==='bow'?rollingTrail():null;
-      if(mark)mark.dash={x:hero.x,z:hero.z,distance:0,until:time+mark.dashWindow};
-      const wing=eagleWing();
-      if(wing&&chargeStart!==null)wing.eagleDash={x:hero.x,z:hero.z,dx:0,dz:0,started:time};
-      lanternPowers.dashStart();
-      if(item('dove'))frost(hero,2.1,1,{trail:'frostDash'});
-      const wake=Math.min(3,trainingRank(hero,'wake'));
-      if(wake){
-        // 발자취: the spot the hero dashes from bursts a moment later.
-        const left={x:hero.x,z:hero.z},radius=1.2+.3*wake,tint=wake>=2?'#ff9e60':'#fff3d2';
-        const power=(16+(+hero.attackBonus||0))*(hero.damageMultiplier||1)*[0,.8,1.1,1.6][wake];
-        zone(left,radius,power,.42,tint,wake>=2?'fire':null);
-        later(.42,()=>effect('kit',left.x,left.z,radius,.5,tint,{kit:wake>=3?'slam':wake>=2?'flameRing':'nova',side:'hero',palette:wake>=2?'fire':undefined}));
-      }
-
-      attackMotion=null;inputBuffer.length=0;hero.attack=0;hero.attackStage=null;hero.skillPose=0;hero.attackFinisher=false;
-      if(bell){comboExpiry=0;if(autoChain)heldStrike=1}
-      dashAngle=Math.hypot(dx,dz)>.035?Math.atan2(dx,dz):hero.angle;
-      velocityX=velocityZ=0;dashLeft=.18;dashStrike=time+.61;
-      dashOrigin=majorGraceRank(hero,'rift')?{x:hero.x,z:hero.z,started:time}:null;
-      deflectUntil=time+.12;evadeUntil=time+.21;
-      if(!hero.mounted)hero.poseTurn=delta(hero.angle+hero.poseTurn,dashAngle);
-      guard=Math.max(guard,.245);hero.angle=dashAngle;cinderAt=0;hero.recoil=0;
-      hero.vx=hero.vz=0;cue('dash',.79,hero,dashAngle);
-      kit.onDash(dashAngle);
-      for(const e of enemies)if(!e.boss&&e.hp>0&&dist(e,hero)<1.12&&Math.abs(delta(facing(hero,e),dashAngle))<1.17)
-        impulse(e,dashAngle,3.8);
-      return true;
+      return startDash(heading);
     },
     restoreMana(amount){if(!dead)recoverMana(amount)},
     get dashRefill(){return dashCharges>=dashCapacity()?1:clamp(1-(dashRecharge-time)/dashRechargeTime(),0,1)},
-    mobilityUp(){heldRun=null},
+    mobilityUp(completed=true){heldRun=null;if(!completed)pendingDash=null},
+    get queuedControls(){
+      let mask=pendingDash?2:0;
+      for(const action of inputBuffer)mask|=action.skill===undefined?1:4<<action.skill;
+      return mask;
+    },
     cancelAttack,
     activateMount,
     toggleMount:activateMount,
@@ -5642,6 +5725,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }
     },
     cancelInput(){
+      pendingDash=null;steeringAt=-Infinity;aimed=null;
+      hero.travelX=hero.travelZ=hero.dashLand=0;
       dx=dz=velocityX=velocityZ=0;heldRun=null;summonHold=null;inputBuffer.length=0;
       cancelAttack();hero.move=hero.sprintBlend=hero.dashBlend=hero.poseTurn=0;delete hero.gaitMove;
       delete hero.strideLength;delete hero.strideWeight;
@@ -5662,6 +5747,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     get summonHoldProgress(){return summonHold&&!summonHold.fired?clamp((time-summonHold.start)/summonHoldSeconds,0,1):0},
     useSkill:index=>trySkill(index),
     get elapsed(){return time},
+    get aimTarget(){return previewAim()},
     get summonCapacity(){return {used:capacityUsed(),max:summonCapacity(hero)}},
     summonAction(id){
       if(capacityUsed()+summonCost(id)<=summonCapacity(hero))return '소환';

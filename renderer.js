@@ -122,7 +122,7 @@ class Builder{
   constructor(){
     this.m=new Float64Array(identity);this.stack=[this.m];this.depth=0;this.n=0;
     this.a=new Float32Array(16384);this.bytes=new Uint32Array(this.a.buffer);
-    this.shadows=[];this.silhouettes=[];this.inkRanges=[];this.inkStart=null;this.illustration=0;
+    this.castRanges=[];this.shadows=[];this.silhouettes=[];this.inkRanges=[];this.inkStart=null;this.illustration=0;
     this.indexing=false;this.indexCount=0;this.indices=null;this.combatOccluder=0;this.actorFade=0;
   }
   reserve(need){
@@ -140,7 +140,7 @@ class Builder{
   }
   get drawCount(){return this.indexing?this.indexCount:this.n/stride}
   reset(indexing=false){
-    this.n=0;this.depth=0;this.m=this.stack[0];this.m.set(identity);this.shadows.length=0;
+    this.n=0;this.depth=0;this.m=this.stack[0];this.m.set(identity);this.castRanges.length=0;this.shadows.length=0;
     this.inkRanges.length=0;this.inkStart=null;this.silhouettes.length=0;this.illustration=0;this.combatOccluder=0;this.actorFade=0;this.flash=0;
     this.indexing=indexing;this.indexCount=0;
   }
@@ -160,8 +160,9 @@ class Builder{
   }
   ink(draw){
     if(this.noInk||this.inkStart!==null)return draw();
-    this.inkStart=this.drawCount;
+    const start=this.inkStart=this.drawCount;
     try{return draw()}finally{
+      if(!this.actorFade&&this.drawCount>start)this.castRanges.push({start,n:this.drawCount-start});
       this.finishInkRange();
       this.inkStart=null;
     }
@@ -514,6 +515,183 @@ function createStoneSurface(gl){
   };
 }
 
+// Heights along the sunlight ray. The unchanging architecture is captured
+// just once per room, with a smaller tile following the fight on fast devices.
+// Two 16-bit moments in RGBA8 keep the edges filterable on WebGL 1 without
+// relying on depth-texture, floating point or texture-LOD extensions.
+function createSunAtlas(gl,main,fx){
+  const cast=compile(gl,`attribute vec3 aPos;
+uniform vec3 sunlight;
+uniform vec4 tile;
+varying highp float height;
+void main(){
+  vec2 base=aPos.xz-aPos.y*sunlight.xz/sunlight.y;
+  height=clamp(aPos.y/16.,0.,1.);
+  gl_Position=vec4((base-tile.xy)*tile.z*2.,.96-height*1.92,1.);
+}`,`precision highp float;
+varying float height;
+void main(){
+  vec2 x=vec2(height,height*height)*255.;
+  gl_FragColor=vec4(floor(x)/255.,fract(x));
+}`,['aPos']);
+  const light=gl.getUniformLocation(cast,'sunlight'),box=gl.getUniformLocation(cast,'tile');
+  function page(name,unit,index,size){
+    const map=gl.getUniformLocation(main,name+'Sun'),area=gl.getUniformLocation(main,name+'Box');
+    // All samplers need complete textures even if their branch is skipped.
+    gl.uniform1i(map,3);
+    return {map,area,unit,index,size,active:false,ready:false};
+  }
+  const fixed=page('fixed',gl.TEXTURE4,4,1024),moving=page('moving',gl.TEXTURE5,5,512);
+  function allocate(p){
+    // No atlas is allocated by UI thumbnails, the workshop or portrait views.
+    if(p.tried)return p.ready;
+    p.tried=true;
+    if(typeof gl.createRenderbuffer!=='function'||!gl.checkFramebufferStatus)return false;
+    const fb=gl.createFramebuffer(),depth=gl.createRenderbuffer(),tex=gl.createTexture(),s=p.size;
+    if(!fb||!depth||!tex){
+      if(fb)gl.deleteFramebuffer(fb);
+      if(depth)gl.deleteRenderbuffer(depth);
+      if(tex)gl.deleteTexture(tex);
+      return false;
+    }
+    gl.activeTexture(p.unit);gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,s,s,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindRenderbuffer(gl.RENDERBUFFER,depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,s,s);
+    gl.bindRenderbuffer(gl.RENDERBUFFER,null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+    const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    if(!ok){
+      gl.deleteFramebuffer(fb);gl.deleteRenderbuffer(depth);gl.deleteTexture(tex);return false;
+    }
+    p.fb=fb;p.ready=true;gl.uniform1i(p.map,p.index);
+    return true;
+  }
+  function capture(p,sun,x,z,extent,buf,paint){
+    const tile=extent/p.size;
+    x=Math.round(x/tile)*tile;z=Math.round(z/tile)*tile;
+    gl.uniform4f(p.area,x,z,1/extent,1/p.size);
+    gl.useProgram(cast);fx.attributes(1);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,p.fb);gl.viewport(0,0,p.size,p.size);
+    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.uniform3f(light,...sun);gl.uniform4f(box,x,z,1/extent,1/p.size);
+    gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.vertexAttribPointer(0,3,gl.FLOAT,false,stride*4,0);
+    paint();
+    p.active=true;
+  }
+  function pause(p){
+    if(!p.active)return;
+    gl.uniform4f(p.area,0,0,0,0);p.active=false;
+  }
+  return function prepare(cam,sun,changed,staticBuf,staticCount,liveBuf,actors,drawLive,cw,ch){
+    const outdoors=cam.outdoors,scene=cam.setting>.5;
+    const quality=cam.pixelScale??1;
+    const walls=scene&&staticCount&&allocate(fixed);
+    // During a crowd burst or on a reduced pixel budget, only priority figures
+    // cast long shadows. Every actor still gets its soft foot contact patch.
+    const ranges=actors.drawCount<=160000&&quality>.95?actors.castRanges:actors.silhouettes;
+    const figures=walls&&quality>=.86&&ranges.length&&allocate(moving);
+    if(!walls)pause(fixed);
+    if(!figures)pause(moving);
+    let rendered=false;
+    if(walls&&(changed||!fixed.active||fixed.sun!==sun)){
+      capture(fixed,sun,0,0,outdoors?60:44,staticBuf,()=>gl.drawArrays(gl.TRIANGLES,0,staticCount));
+      fixed.sun=sun;rendered=true;
+      gl.useProgram(main);
+    }
+    if(figures){
+      const extent=Math.max(16,Math.ceil((cam.size||13)*Math.max(2,1.43*cw/ch)));
+      capture(moving,sun,cam.x||0,cam.z||0,extent,liveBuf,()=>{
+        for(const {start,n} of ranges)if(n)drawLive(start,n);
+      });
+      rendered=true;
+    }
+    if(rendered){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cw,ch);
+      gl.useProgram(main);fx.attributes(4);
+    }
+  };
+}
+
+// A small seamless transmission plate for the overhead glass and orchard.
+// R is the lattice of a three-light window, G its glass colour, B leaf gaps
+// and A diffuse cloud cover. Mip maps soften the shafts on distant planes.
+let glassPixels;
+function glassPlate(){
+  if(glassPixels)return glassPixels;
+  const n=256,data=glassPixels=new Uint8Array(n*n*4),fog=new Float32Array(n*n);
+  const soft=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+  let seed=2357;
+  for(let k=4;k<=128;k*=2){
+    const a=new Float32Array(k*k);
+    for(let i=0;i<a.length;i++)a[i]=(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296-.5;
+    for(let j=0;j<n;j++){
+      const v=j*k/n,y=Math.floor(v),fy=soft(v-y),t=y*k,b=((y+1)%k)*k,w=Math.sqrt(4/k);
+      for(let i=0;i<n;i++){
+        const u=i*k/n,x=Math.floor(u),fx=soft(u-x),r=(x+1)%k;
+        fog[i+j*n]+=w*((1-fy)*(a[t+x]*(1-fx)+a[t+r]*fx)+fy*(a[b+x]*(1-fx)+a[b+r]*fx));
+      }
+    }
+    if(k===8)for(let i=0;i<fog.length;i++)data[i*4+3]=Math.round(255*soft(.5+fog[i]));
+  }
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+    const p=i+j*n,u=(i+.5)/n-.5,v=(j+.5)/n-.5,x=Math.abs(u),y=v+.06;
+    const lane=Math.round(6*x),z=Math.abs(x-lane/6),h=y-lane*.091;
+    const crown=soft((.16-Math.hypot(.086+z,Math.min(0,h)))*51);
+    const bar=soft((.071-z)*63);
+    const lozenge=Math.abs((z*6+h*8+12)%1-.5),cross=Math.abs((z*6-h*8+12)%1-.5);
+    const opening=lane<=1?crown*bar*soft((.435-v)*16):0;
+    const arch=Math.hypot(x,y+.254),petals=Math.hypot(Math.abs(x-Math.abs(y+.254))-.046,Math.min(x,Math.abs(y+.254))-.014);
+    const disk=soft((.108-arch)*82)*(.53+.47*soft((.03-petals)*122));
+    const lead=.67+.33*soft((Math.min(lozenge,cross)-.007)*16);
+    const row=Math.floor(h*8),tint=(row+lane*2+18)%3;
+    data[p*4]=Math.round(255*Math.max(opening*lead,disk));
+    data[p*4+1]=Math.round(255*(disk>.03?.18:tint===0?.29:tint===1?.87:.62));
+    data[p*4+2]=Math.round(255*soft(.45+fog[p]*1.85));
+  }
+  return data;
+}
+const glassTints={
+  village:[1.,.88,.58,.11],neutral:[1.,.87,.62,.03],ephesus:[1.,.78,.47,.08],
+  smyrna:[.51,.92,1.,-.12],pergamum:[1.,.61,.47,.14],thyatira:[1.,.59,.83,-.09],
+  sardis:[.81,1.,.61,.10],philadelphia:[1.,.81,.43,-.19],laodicea:[.52,1.,.89,.15],
+  inner:[.65,.81,1.,-.03],babylon:[1.,.43,.27,.16],spirit:[.65,.89,1.,.04]
+};
+function createDaylight(gl,program){
+  const plate=gl.getUniformLocation(program,'daylight');
+  const tint=gl.getUniformLocation(program,'skylightTint');
+  const detail=gl.getUniformLocation(program,'fullLight');
+  let loaded=false;
+  gl.uniform1i(plate,3);
+  return (cam,region)=>{
+    if(!(cam.setting>.5))return;
+    gl.uniform1i(detail,(cam.pixelScale??1)>.84?1:0);
+    if(!loaded){
+      const texture=gl.createTexture();
+      if(!texture)return;
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D,texture);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,256,256,0,gl.RGBA,gl.UNSIGNED_BYTE,glassPlate());
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(plate,6);loaded=true;
+    }
+    const glass=cam.outdoors?glassTints.village:cam.corruption===1?glassTints.babylon:cam.corruption===2?[.74,.48,1.,-.16]:
+      Object.hasOwn(glassTints,region)?glassTints[region]:glassTints.neutral;
+    gl.uniform4f(tint,...glass);
+  };
+}
+
 export function createRenderer(canvas){
   const gl=canvas.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'});if(!gl)throw Error('3D 그래픽을 시작하지 못했습니다. WebGL을 지원하는 브라우저에서 열어 주세요.');
   const program=gl.createProgram();
@@ -551,6 +729,37 @@ uniform float lampPower[8];
 uniform int lampCount;
 uniform vec3 coverActor[4];
 uniform int coverCount;
+uniform sampler2D fixedSun,movingSun;
+uniform vec4 fixedBox,movingBox;
+uniform vec4 skylightTint;
+uniform sampler2D daylight;
+uniform bool fullLight;
+// Variance near edges acts as fractional coverage. Bias increases on faces
+// nearly parallel to the light. A shadow below a raised bridge stays below it.
+float occluded(vec4 texel,float receiver){
+  vec2 moment=texel.xy+texel.zw/255.;
+  float gap=max(0.,moment.x-receiver);
+  float variance=max(0.,moment.y-moment.x*moment.x);
+  return gap*gap/(gap*gap+variance+.000018);
+}
+float staticShade(vec2 q,float y,float facing){
+  vec2 uv=(q-fixedBox.xy)*fixedBox.z+.5;
+  float bias=.008+.009*(1.-facing);
+  float height=max(0.,y)*.0625+bias;
+  if(!fullLight)return occluded(texture2D(fixedSun,uv),height);
+  vec2 d=vec2(.55,.27)*fixedBox.w;
+  vec4 s=texture2D(fixedSun,uv+d)+texture2D(fixedSun,uv-d)
+    +texture2D(fixedSun,uv+vec2(d.y,-d.x))+texture2D(fixedSun,uv+vec2(-d.y,d.x));
+  return occluded(s*.25,height);
+}
+float actorShade(vec2 q,float y){
+  vec2 uv=(q-movingBox.xy)*movingBox.z+.5;
+  vec2 rim=abs(uv-.5);
+  vec2 off=vec2(.42,.27)*movingBox.w;
+  vec4 s=texture2D(movingSun,uv+off)+texture2D(movingSun,uv-off);
+  return occluded(s*.5,max(0.,y)*.0625+.0025)*(1.-smoothstep(.43,.49,max(rim.x,rim.y)));
+}
+
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 // A continuous wash through warm key light, cool half-tones and reflected
@@ -788,6 +997,10 @@ void main(){
     }
   } else {c*=1.065;}
   if(setting>.5){
+    vec2 shaft=world.xz-world.y*keyDirection.xz/keyDirection.y;
+    float shade=fixedBox.z>0.?staticShade(shaft,world.y,key):0.;
+    if(material>.5&&movingBox.z>0.&&world.y<6.)shade=max(shade,actorShade(shaft,world.y)*.97);
+    c*=mix(vec3(1.),vec3(.54,.64,.76),shade*(material>.5?1.:.49));
     float warmth=0.,incandescent=0.,reflection=0.;
     for(int i=0;i<8;i++){
       if(i>=lampCount)break;
@@ -828,6 +1041,43 @@ void main(){
     c+=localLight*vec3(.112,.057,.020)+vec3(1.,.67,.38)*reflection/(1.+reflection);
     c=mix(c,sceneHaze,haze*(material>.5?.80:.29)*(1.-min(.85,warmth)));
     c+=incandescent*vec3(.24,.148,.073);
+    // Project one continuous piece of sky onto floors, ledges and walls.
+    // Integrate a short distance toward the eye: a column can split the
+    // sunlight and still show a veil of lit air on its shadowed side.
+    vec2 plate=vec2(dot(shaft,vec2(.075,.033)),dot(shaft,vec2(-.022,.053)))
+      +vec2(.5+skylightTint.w,.44+skylightTint.w*.38);
+    vec2 wind=vec2(sin(seconds*.06135923),cos(seconds*.07363108))*.036;
+    vec4 glass=texture2D(daylight,plate+.09*wind*outdoor);
+    vec4 flecks=texture2D(daylight,shaft*.125+wind);
+    float pool=mix(glass.r,.46*glass.b+.54*flecks.b,outdoor);
+    float focus=1.-smoothstep(.0,52.,dot(relative,relative));
+    float sun=pool*(1.-shade);
+    float beam=(.3+.7*key)*(1.-.44*warmth/(1.+warmth));
+    vec3 pane=skylightTint.rgb;
+    if(outdoor<.5)pane=mix(mix(pane,vec3(.52,.76,1.),.75),pane,glass.g);
+    float scatter=0.;
+    if(outdoor<.5&&fullLight){
+      vec2 ray=eye.xz/max(.36,eye.y)-keyDirection.xz/keyDirection.y;
+      vec2 drift=vec2(dot(ray,vec2(.075,.033)),dot(ray,vec2(-.022,.053)));
+      float glow=texture2D(daylight,plate+drift*.81,2.6).r;
+      float farGlow=texture2D(daylight,plate+drift*1.77,3.8).r;
+      scatter=.039*glow+.032*farGlow;
+    }
+    if(material>.5){
+      vec3 deep=mix(vec3(.78,.91,1.075),vec3(.84,.93,.99),outdoor);
+      c*=deep+mix(.18,.12,outdoor)*focus-.105*(1.-glass.a);
+      c*=1.+pane*(.80-.35*outdoor)*sun*beam;
+      c+=pane*(.055-.025*outdoor)*sun*beam+skylightTint.rgb*scatter;
+      // Glancing skylight off the polished high spots of the flagstones.
+      if(!earth&&world.y>-.08&&world.y<.12&&n.y>.75){
+        float glint=smoothstep(.48,.76,mineralColor+(.5-flecks.b)*.17);
+        c+=pane*glint*(sun*.045+localLight*.067+focus*.011);
+      }
+    }else if(!faceDetail){
+      c*=1.085+mix(.14,.09,outdoor)*pane*sun*beam;
+      c+=pane*scatter*.43;
+    }
+
     if(setting>2.5 && material>.5){
       // Peripheral masonry takes a cold plum shadow, with ember light at lamps.
       float distanceFade=smoothstep(2.5,11.,length(relative));
@@ -850,6 +1100,24 @@ void main(){
     impact/=1.+.5*max(impact.r,max(impact.g,impact.b));
     c+=impact*(.25+.68*color);
   }
+  // A second, cooler source grazes the silhouettes from behind. Hair catches
+  // the key in a softer ribbon; the broken specular edge stays on metal.
+  if(material<.5 && !faceDetail && (paintedActor || finish>.5 || world.y>.28)){
+    float violet=max(0.,dot(n,vec3(.641,.452,-.626)));
+    float glint=max(0.,dot(n,vec3(-.496,.723,-.48)));
+    float rim=1.-clamp(abs(dot(n,eye)),0.,1.);
+    float silk=rim*rim;
+    vec3 skyEdge=vec3(.26,.56,.81)*violet+vec3(1.,.713,.389)*glint;
+    c+=skyEdge*(.51+.32*metal+.19*hair)*silk*(1.-skin*.54);
+    c*=mix(vec3(.77,.83,.96),vec3(1.06,1.028,1.),smoothstep(-.49,.65,facing));
+    float reflected=2.*max(0.,dot(n,eye))*n.y-eye.y;
+    float horizon=1.-smoothstep(.015,.13,abs(reflected-.08));
+    c+=metal*(.33+.67*sqrt(color))*vec3(.31,.23,.13)*horizon;
+    c+=hair*vec3(.128,.084,.051)*smoothstep(.76,.97,dot(n,specDirection));
+  }
+  float intensity=dot(c,vec3(.252,.65,.098));
+  c=mix(vec3(intensity),c,1.09);
+  c=max(vec3(0.),c);
   float falloff=dot(ndc*vec2(.77,.9),ndc*vec2(.77,.9));
   c*=1.-mix(.19,.10,outdoor)*smoothstep(.19,1.14,falloff);
   c+=vec3(.011,.013,.021);
@@ -893,6 +1161,8 @@ void main(){
   const ghostTint=gl.getUniformLocation(program,'ghostTint'),ghostAlpha=gl.getUniformLocation(program,'ghostAlpha');
   const glowScale=gl.getUniformLocation(program,'glowScale');gl.uniform1f(glowScale,1);
   const fx=createFxPipeline(gl);
+  const sunlightAtlas=createSunAtlas(gl,program,fx);
+  const skylight=createDaylight(gl,program);
   const effectData=new Float32Array(shockLightLimit*4),effectTints=new Float32Array(shockLightLimit*4);
   function uploadEffects(input,center){
     if(!input?.length){gl.uniform1i(effectCount,0);return}
@@ -999,8 +1269,9 @@ void main(){
     gl.viewport(0,0,cw,ch);const clear=cam.clear||atmosphere.clear||[.043,.058,.079];gl.clearColor(clear[0],clear[1],clear[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const eye=cam.direction||[.58,1.06,1],forward=norm(...eye),right=norm(...cross([0,1,0],forward)),up=cross(forward,right);
     const center=[cam.x||0,cam.y||0,cam.z||0],sy=2/(cam.size||13),sx=sy*h/w;
-    const now=performance.now()/1000;
+    const now=cam.reducedMotion?0:performance.now()/1000;
     const sun=cam.outdoors?villageKey:chamberKey;
+    skylight(cam,region);
     gl.uniform1f(outdoors,cam.outdoors?1:0);gl.uniform3f(sceneFill,...atmosphere.fill);gl.uniform3f(sceneHaze,...atmosphere.haze);
     gl.uniform3f(keyUniform,...sun);
     gl.uniform1i(stoneReady,prepareStoneSurface()?1:0);
@@ -1042,26 +1313,31 @@ void main(){
       return Math.abs(dx*right[0]+dz*right[2])<=1/sx+radius &&
         Math.abs(dx*up[0]+dy*up[1]+dz*up[2])<=1/sy+radius;
     };
-    if(bakedId!==key){b.reset();staticScene(b);bakedCount=buffer(staticBuf,b,gl.STATIC_DRAW);bakedId=key}gl.uniform1f(setting,cam.setting??0);gl.uniform1f(seconds,now%512);gl.uniform1f(material,1);draw(staticBuf,bakedCount);
-    if(warningScene){
-      b.reset();warningScene(b);
-      if(b.n){
-        gl.uniform1f(material,5);
-        gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
-        draw(lightBuf,buffer(lightBuf,b,gl.DYNAMIC_DRAW));
-        gl.depthMask(true);gl.disable(gl.BLEND);
-      }
-    }
+    const changed=bakedId!==key;
+    if(changed){b.reset();staticScene(b);bakedCount=buffer(staticBuf,b,gl.STATIC_DRAW);bakedId=key}
     b.reset(!!liveIndices);actors(b);
-    drawShadows(b.shadows);
     const count=b.drawCount;
     if(count){
-      buffer(liveBuf,b,gl.DYNAMIC_DRAW);bind(liveBuf);
+      buffer(liveBuf,b,gl.DYNAMIC_DRAW);
       if(liveIndices){
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,liveIndices);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,b.indices.subarray(0,count),gl.DYNAMIC_DRAW);
       }
     }
+    sunlightAtlas(cam,sun,changed,staticBuf,bakedCount,liveBuf,b,drawLive,cw,ch);
+    gl.uniform1f(setting,cam.setting??0);gl.uniform1f(seconds,now%512);
+    gl.uniform1f(material,1);draw(staticBuf,bakedCount);
+    if(warningScene){
+      shadowBuild.reset();warningScene(shadowBuild);
+      if(shadowBuild.n){
+        gl.uniform1f(material,5);
+        gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+        draw(lightBuf,buffer(lightBuf,shadowBuild,gl.DYNAMIC_DRAW));
+        gl.depthMask(true);gl.disable(gl.BLEND);
+      }
+    }
+    drawShadows(b.shadows);
+    if(count)bind(liveBuf);
     if(b.silhouettes.length){
       gl.depthFunc(gl.GREATER);gl.depthMask(false);
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);

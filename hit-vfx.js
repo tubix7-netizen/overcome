@@ -67,168 +67,170 @@ export function drawHeroImpact(sb,hit,reduced=false,detail=true){
   if(!reduced)sb.billboard(...at(.31,0),1.24*power,'glow',light('#fe492e',.44*fade));
 }
 
-// The bright impact is immediate. The secondary fragments continue to
-// travel after it, with short glints on committed boss attacks.
-function drawBreak(sb,hit,age,tint,strength){
+// At arm's length a strike may point almost straight into the camera. Work
+// on the contact plane so even those strikes keep a readable edge. A brief
+// dark underprint separates the hot shape from the enemy's lit silhouette.
+const callingTints={
+  sword:['#fff5c7','#ffac4f'],greatsword:['#ffedb2','#ff782c'],
+  bow:['#edfffb','#56e5e7'],scales:['#fff1ff','#b37aff'],wand:['#fffbd2','#5ee4a1']
+};
+const HALF_PI=Math.PI*.5;
+function drawContact(sb,hit,tint,age,detail,contrast,reduced){
   const {at,angle}=impactPlane(sb,hit);
-  const held=hit.guarded,large=hit.targetBoss||hit.weapon==='greatsword';
-  const s=(large?1.22:1)*(.85+.24*clamp(hit.weight));
-  const rise=1-(1-age)**3,fade=clamp(age*14)*(1-age)**1.36*strength;
-  const edge=light(tint[0],fade),metal=light(held?'#ffe0a6':tint[1],.96*fade);
-  const sideCount=held?3:2;
-  for(const sign of [-1,1]){
-    const dir=sign*s;
-    for(let i=0;i<sideCount;i++){
-      const spread=.29+.21*i;
-      const x=s*(held?-.33-.24*rise:.15+.8*rise)*(1-.28*i);
-      const y=dir*(.12+rise*spread);
-      const a=angle-sign*((held?1.04:.83)-.30*i+rise*.47);
-      sb.billboard(...at(x,y),(.28-.055*i)*s*(1-age*.65),'shard',i?metal:edge,a,1.27);
+  const style=hit.impactStyle;
+  const guarded=hit.guarded,arrow=style==='pierce',spirit=style==='spirit'||style==='familiar';
+  const blade=style==='slash'||style==='counter',cleave=blade&&hit.weapon==='greatsword';
+  const heavy=!!(hit.critical||hit.finisher||hit.charge>=2||hit.killed);
+  const weight=clamp(hit.weight??.4);
+  const size=(.82+.24*weight+(heavy?.18:0)+(hit.targetBoss?.12:0))*(detail?1:.79);
+  const direction=hit.direction||([2,4].includes(hit.combo)?-1:1);
+  // The stroke appears complete at contact, then splits as the sparks
+  // overtake it. No per-frame randomness during a held impact frame.
+  const release=reduced?0:1-(1-age)**3;
+  const punch=1-clamp((age-.09)/.48),fade=contrast*(1-age)**1.38;
+  const hard=light(tint[0],fade),rim=light(tint[1],fade*.85),dim=light(tint[1],fade*.24);
+  const ink=packColor(.065*fade,.036*fade,.095*fade,.89*fade);
+  const cut=blade?direction*(cleave?.83:hit.finisher?1.07:1.31):0;
+  const along=Math.cos(cut),across=Math.sin(cut);
+  const mark=(i,j)=>at(size*(i*along-j*across),size*(j*along+i*across));
+  const center=at(0,0),k=detail&&!reduced&&hit.critical;
+  const accent=k?'spark8':arrow?'flare':spirit?'wardBloom':style==='shock'?'hex':'spark4';
+  if(detail&&!reduced){
+    sb.billboard(...center,size*1.55,'glow',light(tint[1],.23*fade));
+    if((heavy||cleave)&&punch>.02)
+      sb.billboard(...center,size*(1.5+.76*release),'burst',light(k?'#ffca63':tint[1],.78*punch),angle+cut);
+  }
+  if(blade||arrow){
+    // A blade sweeps across the target, a shaft pierces in the direction
+    // of travel. A parry sends the short edge back toward the attacker.
+    const half=(arrow?1.19:cleave?1.21:.99)*(.53+.47*punch);
+    const drift=release*(style==='counter'?-.48:arrow?.39:.22);
+    const bend=arrow?0:cleave?.15:.07;
+    const path=[mark(drift-half,bend),mark(drift-.09,-bend*.32),mark(drift+half*.42,-bend*.14),mark(drift+half,bend*.36)];
+    const width=(arrow?.098:cleave?.214:.152)*size*(.53+.47*punch);
+    if(detail)sb.ribbon(path,[.012,width*1.78,width*1.44,.008],ink,'groundStroke');
+    sb.ribbon(path,[.008,width,.71*width,.006],[dim,hard,rim,rim],'trail');
+    if(detail&&!reduced){
+      if(arrow){
+        const front=.12+.55*release,spread=.22+.46*release;
+        sb.billboard(...mark(front,0),size*.43,'ring',rim,angle,2.6*spread+.74);
+        for(const side of [-1,1])
+          sb.ribbon([mark(front-.4,side*spread),mark(front+.09,side*spread*.45),mark(front+.14,side*.10)],
+            [.01,.081,.018],[dim,rim,hard],'trail');
+      }else{
+        const gap=(cleave?.18:.084)+release*(cleave?.38:.19);
+        sb.ribbon([mark(-.67,gap),mark(-.04,gap*.71),mark(.37,gap*.85)],
+          [.01,cleave?.138:.066,.01],[dim,rim,hard],'trail');
+      }
     }
-    const off=dir*(.32+.44*rise);
-    const line=held?[at(-.24,0),at(-.34,off*.53),at(-.14,off)]
-      :[at(-.04,off*.25),at(s*.36*rise,off*.81),at(s*.65*rise,off*.95)];
-    sb.ribbon(line,[.025,.088,.014],[metal,edge,metal],'trail');
+  }else if(spirit){
+    const count=detail&&!reduced?5:2;
+    for(let i=0;i<count;i++){
+      const a=(i+.16)*2*Math.PI/count+release*.48,d=size*(.12+.51*release);
+      sb.billboard(...at(d*Math.cos(a),d*Math.sin(a)),size*(.27-.11*age),
+        style==='familiar'?'feather':'petal',i%2?rim:hard,angle+a-HALF_PI,1.68);
+    }
+  }else if(style==='shock'){
+    const gap=.22+.41*release;
+    for(const sign of [-1,1]){
+      const branch=[at(0,0),mark(sign*.13,sign*.35),mark(sign*.35,sign*.22),mark(sign*(.46+gap),sign*gap)];
+      if(detail)sb.ribbon(branch,[.13,.22,.14,.014],ink,'groundStroke');
+      sb.ribbon(branch,[.045,.13,.075,.018],[rim,hard,rim,dim],'trail');
+      if(detail&&!reduced)sb.billboard(...branch[3],size*.35,'shard',hard,angle-.4+age,.81);
+    }
+  }else if(style==='force'){
+    sb.billboard(...center,size*(.39+release*1.29),'ring',rim,angle,1.1);
+  }else{
+    // A plume or shards sit above the point of contact in world space.
+    const icy=style==='frost'||style==='water';
+    const count=detail&&!reduced?3:2;
+    for(let i=0;i<count;i++){
+      const side=(i-(count-1)*.5)*2/count;
+      const gap=side*(.21+.56*release)*size;
+      sb.billboard(center[0]+gap*sb.right[0],center[1]+(.33-.14*Math.abs(side))*release,center[2]+gap*sb.right[2],
+        size*(icy?.37:.60),icy?style==='water'?'drop':'shard':'flame',side?rim:hard,-side*(.51+age*.45),1.28);
+    }
   }
-}
-
-// Project the actual blow into the camera plane. The cut is transverse to
-// the swing, an arrow stays on its trajectory, and heavy sparks fan forward.
-function drawHitSpark(sb,hit,age,tint,detail,contrast,reduced){
-  const heavy=!!(hit.critical||hit.finisher||hit.charge>=2);
-  const R=(.73+.35*clamp(hit.weight??.4)+(heavy?.33:0))*(detail?1:.74);
-  const F=sb.forward,Rt=sb.right,Up=sb.up;
-  const a=hit.angle||0,dx=Math.sin(a),dz=Math.cos(a);
-  // Renderer.forward points toward the camera. Lift the spark just off the
-  // foe's front surface so a broad torso cannot hide the first impact frame.
-  const offset=hit.targetBoss?.77:(hit.height??1)>1.2?.56:.40;
-  const cx=hit.x+dx*.08+F[0]*offset,cy=(hit.height??1)+F[1]*offset,cz=hit.z+dz*.08+F[2]*offset;
-  const heading=Math.atan2(dx*Up[0]+dz*Up[2],dx*Rt[0]+dz*Rt[2]);
-  const dir=k=>[Rt[0]*Math.cos(k)+Up[0]*Math.sin(k),Rt[1]*Math.cos(k)+Up[1]*Math.sin(k),Rt[2]*Math.cos(k)+Up[2]*Math.sin(k)];
-  const style=hit.impactStyle,slash=style==='slash'||style==='counter',pierce=style==='pierce';
-  const th=heading+(slash?Math.PI*.5-(hit.finisher?.68:.23):0);
-  const fade=(1-age)**1.6*contrast,snap=1-clamp((age-.1)/.47);
-  const white=light(tint[0],1.27*fade),rim=light(tint[1],.74*fade);
-  sb.billboard(cx,cy,cz,R*(.35+.78*snap),pierce?'cross':'spark4',white,th);
+  sb.billboard(...center,size*(.52+.52*punch)*(reduced?.74:1),accent,hard,angle+cut);
   if(!detail||reduced)return;
-  sb.billboard(cx,cy,cz,R*1.6,'glow',light(tint[1],.32*fade));
-  sb.axial(cx,cy,cz,...dir(th),R*(.56+.42*snap)*(pierce?1.42:1),R*.074*(1-age),'streak',white,rim);
-  if(heavy){
-    sb.billboard(cx,cy,cz,R*(.54+1.85*age**.55),'ring',light(tint[0],.58*fade));
-    sb.axial(cx,cy,cz,...dir(th+1.32),R*(.42+.30*snap),R*.07*(1-age),'streak',white,rim);
+  // Guarded blows shed splinters backward from a curved shell. The crown
+  // collapses when poise is broken, so this reads differently from a crit.
+  if(guarded){
+    const d=.31+.49*release;
+    const shield=[at(-.09,-d),at(-.37,-.57*d),at(-.42,0),at(-.37,.57*d),at(-.09,d)];
+    sb.ribbon(shield,[.012,.14,.20,.14,.012],ink,'groundStroke');
+    sb.ribbon(shield,[.008,.063,.088,.063,.008],[dim,hard,rim,hard,dim],'trail');
   }
-  const n=heavy?7:pierce?3:4;
+  // Deterministically uneven slivers fly forward and drop. Their width
+  // shrinks before their length, leaving a few needle tips after the spark.
+  const n=guarded?5:arrow?4:heavy||cleave?7:spirit?2:4;
+  const seed=(Number(hit.targetId)||0)*.97+(hit.combo||0)*.78;
   for(let i=0;i<n;i++){
-    const spread=(i/(n-1)-.5)*(pierce?1.02:slash?3.6:5.4);
-    const d=dir(heading+spread),speed=.73+.19*(i%3);
-    const rad=R*(.16+speed*(1-(1-age)**3));
-    const fall=age*age*.38;
-    sb.axial(cx+d[0]*rad,cy+d[1]*rad-fall,cz+d[2]*rad,
-      d[0],d[1]-age*.34,d[2],R*(.13+.17*speed)*(1-age),R*.037,'streak',white,light(tint[1],0));
+    const jitter=Math.sin(seed+i*8.23);
+    const offset=((i+.5)/n-.5)*(arrow?1.84:blade?3.6:5.54)+jitter*.17;
+    const a=offset+(guarded?Math.PI:0);
+    const d=size*(.19+(.88+.21*jitter)*release);
+    const dx=Math.cos(a),dy=Math.sin(a);
+    const p=at(dx*d,dy*d);
+    p[1]-=age*age*.56;
+    const wide=i%3===0;
+    const span=(wide?.26:.127)*size*(1-age*.71);
+    sb.billboard(...p,span,wide?'shard':'lens',wide?rim:hard,
+      angle+a-(wide?HALF_PI:0),wide?1.19:1);
+    if((wide||heavy)&&age<.71){
+      const tail=(.34+.14*jitter)*size*(1-age);
+      const back=at(dx*(d-tail),dy*(d-tail));back[1]-=age*age*.35;
+      sb.ribbon([back,p],[.006,.048+.013*weight],[dim,wide?rim:hard],'trail');
+    }
+  }
+  if(k){
+    const gap=size*(.38+.46*release);
+    const sun=light('#ffb732',.98*fade);
+    // Two opposed golden facets bracket the hot core, with a narrow
+    // horizontal reflection that remains level as the character turns.
+    sb.billboard(...center,2.33*size,'lens',sun,0,.125*punch+.024);
+    for(const side of [-1,1]){
+      const point=at(0,0).map((v,i)=>v+sb.right[i]*gap*side);
+      sb.billboard(...point,.24*size,'shard',sun,0,1.44);
+    }
   }
 }
-
 export function drawMonsterImpact(sb,hit,detail,contrast=1,reduced=false){
   const age=clamp(hit.progress/.79);
   if(age>=1)return;
-  const {x,z,angle=0,height=.94,impactStyle:style}=hit;
+  const style=hit.impactStyle;
   const look=hit.look&&(lookTints[hit.look]||lookTints[hit.look.split('+')[0]]);
-  const tint=look||(style==='slash'&&tints[hit.impactElement])||tints[style]||tints.force;
-  if(!hit.periodicHit){
-    drawHitSpark(sb,hit,age,tint,detail,contrast,reduced);
-    if(detail&&!reduced&&(hit.critical||hit.finisher||hit.charge>=2||hit.guarded||hit.targetBoss&&hit.weight>.68))
-      drawBreak(sb,hit,age,tint,contrast);
+  const weapon=style==='slash'||style==='force'||style==='pierce'||style==='shock'||style==='spirit';
+  const tint=look||tints[hit.impactElement]||(weapon&&callingTints[hit.weapon])||tints[style]||tints.force;
+  if(hit.periodicHit||hit.tick){
+    if(!reduced){
+      const {at}=impactPlane(sb,hit);
+      sb.billboard(...at(0,.18*age),.42*(1-age),style==='fire'?'flame':'spark4',light(tint[1],.65*contrast*(1-age)));
+    }
+    return;
   }
-  detail=detail&&!reduced;
-  if(reduced&&hit.periodicHit)return;
-  const charge=clamp(hit.charge/3);
-  const finish=Number(!!hit.finisher);
-  const reach=(.95+.5*clamp(hit.weight)+.32*charge+.22*finish)*(1+.34*age);
-  const strength=contrast*(reduced?.85:1.1)*(1-age)**1.2*(hit.periodicHit?.46:1);
-  const edge=light(tint[0],strength*(.89+.12*charge));
-  const body=light(tint[1],strength*.79);
-  const after=light(tint[1],strength*.29);
-  const forwardX=Math.sin(angle),forwardZ=Math.cos(angle);
-  const camera=sb.forward||[0,0,0];
-  const offset=hit.targetBoss?.74:height>1.2?.44:.35;
-  // Coordinates are relative to the contact, with a horizontal axis beside
-  // the strike and a second axis along the strike. No motif is a floor decal.
-  const at=(across,up,along)=>[
-    x+reach*(forwardX*along+forwardZ*across)+offset*camera[0],
-    height+reach*up+offset*camera[1],
-    z+reach*(forwardZ*along-forwardX*across)+offset*camera[2]
-  ];
-  const axial=(across,up,along,side,rise,forward,length,width,sprite,head=edge,tail=body)=>{
-    sb.axial(...at(across,up,along),forwardX*forward+forwardZ*side,rise,forwardZ*forward-forwardX*side,
-      reach*length,reach*width,sprite,head,tail);
-  };
+  drawContact(sb,hit,tint,age,detail,contrast*(reduced?.69:1),reduced);
+}
 
-  switch(style){
-    case 'slash': {
-      const drop=.16+.35*finish+.10*charge;
-      sb.ribbon([at(-.60,drop,-.13),at(-.19,.10,.055),at(.24,-.07,.16),at(.65,-drop,.19)],
-        [.023,.21+.065*charge,.15,.025].map(width=>width*reach),[after,edge,body,after],'trail');
-      if(detail)
-        axial(.18,-.07,-.18,1,-drop,.30,.42,.073,'streak',body,after);
-      break;
-    }
-    case 'pierce':
-      axial(0,.015,.14,0,0,1,.64+.18*charge,.057,'streak');
-      if(detail){
-        axial(-.11,.13,.06,-.24,.19,1,.35,.042,'streak',body,after);
-        axial(.12,-.065,.11,.25,-.12,1,.32,.042,'streak',body,after);
-      }
-      sb.billboard(...at(0,.025,.13),reach*.21,'spark4',edge,age*.6);
-      break;
-    case 'shock': {
-      const bend=Math.sin(x*8.1+z*4.4)>0?1:-1;
-      const knee=at(bend*.13,.13,-.10);
-      sb.ribbon([at(0,-.21,-.54),knee,at(-bend*.16,.01,.20),at(bend*.10,.40,.47)],
-        reach*.10,[after,edge,edge,body],'trail');
-      if(detail){
-        sb.ribbon([knee,at(bend*.36,.16,.12),at(bend*.47,.34,.24)],reach*.052,[body,edge,after],'trail');
-        sb.ribbon([knee,at(-bend*.31,.22,.06),at(-bend*.44,.12,.38)],reach*.047,[edge,body,after],'trail');
-      }
-      break;
-    }
-    case 'fire':
-      axial(0,.23+age*.24,.09,.03,1,.16,.36,.22,'flame',body,edge);
-      if(detail){
-        for(const side of [-1,1])
-          sb.billboard(...at(side*(.14+age*.54),.40+age*.42,.22),reach*.19,'mote',body,side*age);
-      }
-      break;
-    case 'frost':
-    case 'water': {
-      const ice=style==='frost';
-      const sprite=ice?'shard':'drop';
-      for(const side of [-1,1])
-        sb.billboard(...at(side*(.16+.45*age),.13+age*.32,.12),reach*(ice?.30:.22),sprite,edge,side*(.74+age*.35));
-      if(detail)sb.billboard(...at(0,.23+age*.37,.13),reach*.25,sprite,body,-age*.45);
-      break;
-    }
-    case 'spirit':
-    case 'familiar': {
-      const familiar=style==='familiar';
-      const reachSide=familiar?.29:.36;
-      sb.billboard(...at(0,.06,.06),reach*.39,'orb',edge);
-      for(const side of [-1,1])
-        axial(side*reachSide*(.66+age),.09+age*.13,.09,side*.61,familiar?.67:.30,1,
-          .30,.14,familiar?'feather':'petal',detail?edge:body,after);
-      break;
-    }
-    case 'counter':
-      axial(0,.06,.09,.08,.18,1,.62,.084,'bolt');
-      axial(0,.07,.08,1,.02,-.11,.39,.069,'trail',edge,after);
-      if(detail)sb.billboard(...at(0,.08,.12),reach*.42,'spark6',body,-.14);
-      break;
-    default:
-      sb.billboard(...at(0,.14,.06),reach*.53,'spark4',edge,.21);
-      if(detail)axial(0,.02,.19,0,.17,1,.35,.13,'streak',body,after);
-      break;
+// Broken halves of a guard meet at the expiration of the real opening.
+// Use a fixed emblem when motion is reduced, without dropping its timing.
+function brokenGuard(sb,e,s,left,reduced){
+  const u=clamp(left/1.65),split=reduced?.6:Math.min(1,u*4);
+  const snap=reduced?0:clamp((u-.79)/.21)**2;
+  const edge=light('#9effed',.95),face=light('#ffe6a5',.94);
+  const ink=packColor(.021,.10,.16,.90);
+  const scale=Math.min(1.44,s);
+  const center=[e.x,1.12*s+(e.y||0),e.z].map((v,i)=>v+sb.forward[i]*Math.min(1.23,s*.66));
+  const point=(x,y)=>center.map((v,i)=>v+scale*(sb.right[i]*x+sb.up[i]*y));
+  for(const sign of [-1,1]){
+    const gap=.08*split+.12*snap;
+    const path=[point(sign*(.11+gap),.43),point(sign*(.37+gap),.31),
+      point(sign*(.30+gap),-.025),point(sign*gap,-.22)];
+    sb.ribbon(path,[.076,.194,.148,.041],ink,'groundStroke');
+    sb.ribbon(path,[.034,.101,.079,.021],[face,edge,edge,face],'trail');
+    if(snap>0)sb.billboard(...point(sign*(.55+gap),.36+snap*.22),.20*snap,'shard',face,-sign*.61);
   }
-  if(hit.critical)
-    sb.billboard(...at(0,.20,.16),reach*(.48+.14*age),'spark8',light('#fff3c8',.89*strength),.48+age*.25);
+  sb.billboard(...point(0,.10),scale*.27,'shard',face,-.28,1.55);
 }
 
 // Status that stays on a foe: burning flames, chill frost, a frozen ice
@@ -237,6 +239,7 @@ export function drawEnemyStatus(sb,actors,time,clock,inView,reduced=false){
   for(const e of actors){
     if(e.ally||e.role==='hero'||!(e.hp>0)||inView&&!inView(e.x,e.z,2))continue;
     const s=(e.modelScale||1)*(e.boss?1.3:1),low=e.role==='shade'||e.role==='wisp',h=(low?.7:1.1)*s;
+    if(e.poiseBreakUntil>time)brokenGuard(sb,e,s,e.poiseBreakUntil-time,reduced);
     const burning=e.kitBurn?.until>time||e.scorchedUntil>time;
     const frozen=e.frozenUntil>time?Math.min(1,(e.frozenUntil-time)*2.5):0;
     const chilled=!frozen&&e.chill>0;

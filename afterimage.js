@@ -4,7 +4,7 @@
 const ghosts = [];
 const enemyNext = new WeakMap();
 const LIMIT = 16;
-const tints = {sword:'#ffd27a', greatsword:'#ff8a4c', bow:'#8ff0e6', scales:'#b99cff', wand:'#8ff0e6'};
+const tints = {sword:'#ffd27a', greatsword:'#ff8a4c', bow:'#8ff0e6', scales:'#b99cff', wand:'#8de9ab'};
 let last = null, heroNext = 0, heroLast = null;
 
 function keep(actor, time, tint, life, alpha) {
@@ -15,7 +15,7 @@ function keep(actor, time, tint, life, alpha) {
 
 // A skill can leave a lingering copy of the hero, such as a decoy.
 export function holdGhost(pose, time, tint, life, alpha) {
-  ghosts.push({pose:{...pose}, born:time, life, tint, alpha});
+  ghosts.push({pose:{...pose}, born:time, life, tint, alpha, skill:true});
   if (ghosts.length > LIMIT) ghosts.shift();
 }
 
@@ -25,6 +25,13 @@ export function stepAfterimages(time, hero, actors = []) {
   if (last === null || time < last - 1e-6 || time - last > 2) { ghosts.length = 0; heroNext = 0; heroLast = null; }
   last = time;
   for (let i = ghosts.length - 1; i >= 0; i--) if (time - ghosts[i].born > ghosts[i].life) ghosts.splice(i, 1);
+  // Keep tactical doubles visible under reduced motion. Remove ambient
+  // afterimages immediately, including copies that were already fading.
+  if(hero?.reducedMotion){
+    for(let i=ghosts.length-1;i>=0;i--)if(!ghosts[i].skill)ghosts.splice(i,1);
+    heroNext=0;heroLast=null;
+    return;
+  }
   if (hero && hero.hp > 0) {
     const acting = hero.attackStage === 'gather' || hero.attackStage === 'strike' || hero.attackStage === 'recover';
     const dashing = hero.dash > 0;
@@ -35,10 +42,10 @@ export function stepAfterimages(time, hero, actors = []) {
     const moved = !heroLast || Math.hypot(hero.x - heroLast.x, hero.z - heroLast.z) > .22 ||
       Math.abs(Math.atan2(Math.sin(hero.angle - heroLast.angle), Math.cos(hero.angle - heroLast.angle))) > .6;
     if ((dashing || skill || heavy || windRun) && time >= heroNext && moved) {
-      const tint = dashing && !hero.mounted ? '#a6f2ec' : skill && hero.weapon === 'sword' && hero.skillPose === 2 ? '#cfe6ff' : tints[hero.weapon] || tints.sword;
+      const tint = dashing && hero.mounted ? '#ffe4b4' : skill && hero.weapon === 'sword' && hero.skillPose === 2 ? '#cfe6ff' : tints[hero.weapon] || tints.sword;
       const windOnly=windRun&&!dashing&&!skill&&!heavy;
-      keep(hero, time, tint, windOnly?.22:dashing?.3:.34, (windOnly?.23:dashing?.55:.45)*(hero.mounted?.6:1));
-      heroNext = time + (windOnly?.095:dashing?.03:.05);
+      keep(hero, time, tint, windOnly?.22:dashing?.235:.30, (windOnly?.23:dashing?.43:.41)*(hero.mounted?.6:1));
+      heroNext = time + (windOnly?.095:dashing?.050:.06);
       heroLast = {x:hero.x, z:hero.z, angle:hero.angle || 0};
     }
   }

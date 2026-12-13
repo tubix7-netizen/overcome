@@ -5,7 +5,7 @@ const {characterGeometry,characterMeshData,characterPaint}=workshop;
 const hiddenNone=[];
 const geometryCache=new Map(),paintCache=new Map(),lodCache=new WeakMap(),hemCache=new WeakMap();
 const coordinatesPerUnit=10000;
-const hairCache=new WeakMap();
+const hairCache=new WeakMap(),scarfCache=new WeakMap();
 
 function bytes(base64){
   const binary=atob(base64),result=new Uint8Array(binary.length);
@@ -128,9 +128,9 @@ export function drawWorkshopHead(g,actor,{role=actor.role,detail=actor.modelDeta
 }
 
 export function drawWorkshopOutfit(g,actor,layer,{role=actor.role,detail=actor.detail,
-  x=0,y=0,z=0,scale=1,hemSpread=0,tint=null}={}){
+  x=0,y=0,z=0,scale=1,hemSpread=0,tint=null,flutter=null}={}){
   const outfit=workshop.characterOutfits?.[workshopHeadId(actor,role)]?.[layer];
-  return drawParts(g,lod(outfit,detail),x,y,z,scale,hiddenNone,1,0,hemSpread,tint);
+  return drawParts(g,lod(outfit,detail),x,y,z,scale,hiddenNone,1,0,hemSpread,tint,0,flutter);
 }
 // Re-dye painted cloth in another color while keeping its folds and shading.
 const dyeCache=new Map();
@@ -162,7 +162,7 @@ function dyed(color,tint){
   return out;
 }
 
-function spreadHem(g,geometry,color,finish,spread){
+function spreadHem(g,geometry,color,finish,spread,flutter){
   const {positions,normals,indices}=geometry;
   let mesh=hemCache.get(geometry);
   if(!mesh){
@@ -178,15 +178,21 @@ function spreadHem(g,geometry,color,finish,spread){
   // Lower fabric follows the stride without widening the waist. Derive the
   // normals from the same deformation so the painted folds still catch light.
   const width=spread*.235;
+  const {side=0,drag=0,lift=0,bank=0,rake=0}=flutter||{};
   for(let i=0,j=0;i<positions.length;i+=3,j++){
-    const weight=mesh.weights[j],slope=mesh.slopes[j];
-    const sx=1+width*weight,sz=1+spread*weight;
-    mesh.positions[i]=positions[i]*sx;
-    mesh.positions[i+2]=positions[i+2]*sz;
-    const nx=normals[i]/sx,nz=normals[i+2]/sz;
-    mesh.normals[i]=nx;
-    mesh.normals[i+1]=normals[i+1]-slope*(width*positions[i]*nx+spread*positions[i+2]*nz);
-    mesh.normals[i+2]=nz;
+    const w=mesh.weights[j],slope=mesh.slopes[j],x=positions[i],z=positions[i+2];
+    const dx=width*x+side,dz=spread*z+drag,dy=lift+x*bank+z*rake;
+    mesh.positions[i]=x+w*dx;
+    mesh.positions[i+1]=positions[i+1]+w*dy;
+    mesh.positions[i+2]=z+w*dz;
+    // Solve Jᵀn' = n. Braking shifts the hem even with a fixed waistband.
+    const sx=1+w*width,sz=1+w*spread;
+    const fx=dx*slope/sx,fz=dz*slope/sz;
+    const ny=(normals[i+1]-fx*normals[i]-fz*normals[i+2])/
+      (1+dy*slope-w*(bank*fx+rake*fz));
+    mesh.normals[i]=(normals[i]-w*bank*ny)/sx;
+    mesh.normals[i+1]=ny;
+    mesh.normals[i+2]=(normals[i+2]-w*rake*ny)/sz;
   }
   g.mesh(mesh.positions,mesh.normals,indices,color,finish,positions);
 }
@@ -218,7 +224,37 @@ function bendHair(g,shape,color,sway,drift){
   g.mesh(p,n,indices,color,'hair',positions);
 }
 
-function drawParts(g,scan,x,y,z,scale,hide,blink,sway,hemSpread=0,tint=null,drift=0){
+// Only the loose tips of the two scarf tails move. Bake a sparse mask so
+// the fixed collar, clasp and shoulder seam incur no per-vertex work.
+// The normal follows the inverse transpose of the horizontal shear.
+function streamScarf(g,shape,color,flutter){
+  const {positions,normals,indices}=shape;
+  let bundle=scarfCache.get(shape);
+  if(!bundle){
+    const free=[];
+    for(let i=0;i<positions.length;i+=3){
+      const rear=positions[i+2]<-.125,front=positions[i+2]>.122;
+      if(!rear&&!front)continue;
+      const depth=(rear?.398:.352)-positions[i+1];
+      if(depth<=0)continue;
+      const rate=rear?4.65:3.28;
+      free.push(i,rate*depth*depth,-2*rate*depth,rear?-1:1);
+    }
+    bundle={p:new Float32Array(positions),n:new Float32Array(normals),free:new Float32Array(free)};
+    scarfCache.set(shape,bundle);
+  }
+  const {p,n,free}=bundle;
+  const {side,back}=flutter;
+  for(let j=0;j<free.length;j+=4){
+    const i=free[j],dir=free[j+3],drift=dir<0?back:.27*back;
+    p[i]=positions[i]+side*free[j+1];
+    p[i+2]=positions[i+2]+dir*drift*free[j+1];
+    n[i+1]=normals[i+1]-free[j+2]*(side*normals[i]+dir*drift*normals[i+2]);
+  }
+  g.mesh(p,n,indices,color,'cloth',positions);
+}
+
+function drawParts(g,scan,x,y,z,scale,hide,blink,sway,hemSpread=0,tint=null,drift=0,flutter=null){
   if(!scan?.length)return false;
   g.push();
   try{
@@ -229,7 +265,8 @@ function drawParts(g,scan,x,y,z,scale,hide,blink,sway,hemSpread=0,tint=null,drif
       const {layer,finish,geometry}=part,color=dyed(part.color,tint);
       const {positions,normals,indices,eyePivot}=geometry;
       if(hide.includes(layer))continue;
-      if(hemSpread){spreadHem(g,geometry,color,finish,hemSpread);continue}
+      if(hemSpread){spreadHem(g,geometry,color,finish,hemSpread,flutter);continue}
+      if(flutter?.back&&finish==='cloth'){streamScarf(g,geometry,color,flutter);continue}
       const draw=()=>g.mesh(positions,normals,indices,color,finish);
       if(layer==='long'&&(sway||drift)){bendHair(g,geometry,color,sway,drift);continue}
       const blinkEye=layer==='eye'&&closure<.99;

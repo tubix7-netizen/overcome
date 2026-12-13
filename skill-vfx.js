@@ -48,7 +48,7 @@ let budget = 1, impacts = 0, quiet = false;
 export function screenFlash() { return flash; }
 // A new room starts with no lingering sparks, trails or flash.
 export function resetFx() {
-  clearParticles(); trails.clear(); bladePose=null; edenPose=null; currentCut=null; last = null; flash = [0, 0, 0, 0];
+  clearWake(); clearParticles(); trails.clear(); bladePose=null; edenPose=null; currentCut=null; last = null; flash = [0, 0, 0, 0];
   hero$.tier = 0; hero$.stage = null; hero$.aegis = false; hero$.pose = 0;
 }
 function primaryBlade(f){
@@ -207,7 +207,7 @@ function begin(f) {
       break;
     }
     case 'trail': {
-      if (!Number.isFinite(f.toX)) break;
+      if (quiet||!Number.isFinite(f.toX)) break;
       const dx = f.toX - x, dz = f.toZ - z, d = Math.hypot(dx, dz) || 1, ux = dx/d, uz = dz/d;
       for (let i = 0; i < 3*budget; i++) {
         const side = rand(-.45, .45);
@@ -510,7 +510,7 @@ function trackShot(f, time, dt, reducedMotion) {
     tr = {id:f.id, pts:[], start:[f.x, f.z], gone:0};
     trails.set(f.id, tr);
     const pal = shotPalette(f);
-    if (f.side !== 'enemy') spawn({x:f.x, y, z:f.z, size:f.type === 'crescent' ? 1.8 : .9, end:.4, sprite:'glow', color:pal[3], k:1.2, life:.12, fadeIn:.01});
+    if (!reducedMotion&&f.side !== 'enemy') spawn({x:f.x, y, z:f.z, size:f.type === 'crescent' ? 1.8 : .9, end:.4, sprite:'glow', color:pal[3], k:1.2, life:.12, fadeIn:.01});
   }
   Object.assign(tr, {x:f.x, y, z:f.z, type:f.type, color:f.color, side:f.side, radius:f.radius || .25,
     angle:f.angle || 0, evolved:f.evolved, water:f.water, needle:f.needle, fragment:f.fragment,
@@ -545,6 +545,7 @@ function trackShot(f, time, dt, reducedMotion) {
   }
 }
 function finishShot(tr) {
+  if(tr.reducedMotion||quiet)return;
   const pal = shotPalette(tr);
   if (tr.side === 'enemy') { flare(tr.x, tr.y, tr.z, .7, RED, {life:.12}); return; }
   if (tr.type === 'crescent') {
@@ -564,6 +565,72 @@ function finishShot(tr) {
     flare(tr.x, tr.y, tr.z, .8 + tr.radius, pal, {life:.13});
     sparks(tr.x, tr.y, tr.z, 5, {color:pal[4], to:pal[2], speed:[1.5, 4], up:[.5, 2.5], size:[.05, .08]});
   }
+}
+
+// A dash is sampled after collision/slide resolution. Keep the most recent
+// short section of the actual path. A rebound or a room change cannot draw
+// a straight streak through a wall. No history in reduced motion.
+const wake={hero:null,prior:null,path:[]};
+function clearWake(){
+  wake.hero=null;wake.prior=null;wake.path.length=0;
+}
+function traceWake(hero,time){
+  if(!hero||quiet||!(hero.hp>0)||!Number.isFinite(hero.x+hero.z)){clearWake();return}
+  if(wake.hero!==hero){clearWake();wake.hero=hero}
+  const path=wake.path,p=wake.prior,active=hero.dash>0;
+  if(p?.t===time)return;
+  if(!p){wake.prior={x:hero.x,z:hero.z,t:time,active};return}
+  const dx=hero.x-p.x,dz=hero.z-p.z,d=Math.hypot(dx,dz),dt=time-p.t;
+  if(d>.35+dt*28||dt>.11||dt<0)path.length=0;
+  else if((active||p.active)&&d>.012){
+    const dxn=dx/d,dzn=dz/d,end=path.at(-1);
+    if(!p.active||end&&end.dx*dxn+end.dz*dzn<-.24)path.length=0;
+    if(!path.length)path.push({x:p.x,z:p.z,t:p.t,dx:dxn,dz:dzn,d:0});
+    const tail=path.at(-1);
+    if(tail.t===p.t){tail.dx=(tail.dx+dxn)/2;tail.dz=(tail.dz+dzn)/2}
+    path.push({x:hero.x,z:hero.z,t:time,dx:dxn,dz:dzn,d:tail.d+d});
+  }
+  while(path.length>26||path.length&&time-path[0].t>.238)path.shift();
+  p.t=time;p.active=active;p.x=hero.x;p.z=hero.z;
+}
+
+function drawWake(sb,hero){
+  const path=wake.path;
+  if(hero.reducedMotion||hero!==wake.hero||path.length<2)return;
+  const start=path[0],end=path.at(-1),length=end.d-start.d;
+  if(length<.12)return;
+  const pal=hero.mounted?GOLD:weaponLight[hero.weapon]||GOLD;
+  const full=budget>=.75,foot=hero.mounted?.62:.16;
+  const span=hero.mounted?.72:.45;
+  const fade=clamp(1-(last-end.t)/.175)*clamp(length/.89);
+  if(fade<.025)return;
+  const rows=[],stride=Math.max(1,Math.ceil((path.length-1)/(full?13:7)));
+  for(let i=0;i<path.length-1;i+=stride)rows.push(path[i]);
+  rows.push(end);
+  for(const side of [-1,1]){
+    const edge=[],inner=[],glint=[],soft=[];
+    for(const p of rows){
+      const u=(p.d-start.d)/length,arc=Math.sin(u*Math.PI),lift=arc*(side>0?.23:.31);
+      const opening=span*side*(1.18-.71*u+.27*arc);
+      const height=foot+.29+.27*u+lift;
+      const width=arc*(.24+u*.16);
+      edge.push([p.x+p.dz*opening,height,p.z-p.dx*opening]);
+      inner.push([p.x+p.dz*(opening-side*width*.66),height-width,p.z-p.dx*(opening-side*width*.66)]);
+      const light=fade*(.08+.92*u)*clamp((.238-last+p.t)*7);
+      glint.push(lit(pal[3],light*.83));soft.push(lit(pal[2],light*.21));
+    }
+    sb.band(edge,inner,glint,'slash',soft);
+    if(full&&rows.length>2){
+      sb.ribbon(edge,hero.mounted?.071:.054,glint,'trail');
+      const i=Math.floor(rows.length*.36);
+      const p=rows[i];
+      sb.billboard(...edge[i],.21,hero.weapon==='bow'?'feather':hero.weapon==='wand'?'petal':'shard',
+        lit(pal[3],fade*.77),Math.atan2(p.dx,p.dz)+side*.48,1.28);
+    }
+  }
+  // A low, soft reflection leaves the threatened floor markings visible.
+  sb.ribbon(rows.map(p=>[p.x,.14,p.z]),rows.map(p=>.08+.74*(p.d-start.d)/length),
+    rows.map(p=>lit(pal[2],.19*fade*(p.d-start.d)/length)),'trail','flat');
 }
 
 function heroFx(hero, time, dt) {
@@ -817,12 +884,13 @@ function drawFoes(sb, actors, t, inView, reduced) {
   }
 }
 export function stepFx(fx, time, hero, actors = [], quality = 1) {
+  if(!quiet&&hero?.reducedMotion){clearParticles();trails.clear()}
   quiet=!!hero?.reducedMotion;
   budget = quality; impacts = 0; currentCut=null;
   if(quiet)flash[3]=0;
   let bursts=0;
   if (last === null || time < last - 1e-6 || time - last > 2) {
-    clearParticles(); trails.clear(); bladePose=null; edenPose=null; last = time;
+    clearWake(); clearParticles(); trails.clear(); bladePose=null; edenPose=null; last = time;
     hero$.tier = 0; hero$.stage = null; hero$.aegis = false; hero$.pose = 0;
   }
   const dt = Math.min(.1, Math.max(0, time - last)); last = time;
@@ -850,6 +918,7 @@ export function stepFx(fx, time, hero, actors = [], quality = 1) {
     if (!tr.gone) { tr.gone = time; finishShot(tr); }
     if (time - tr.gone > .22) trails.delete(id);
   }
+  traceWake(hero,time);
   if (hero) heroFx(hero, time, dt);
   if (dt > 0) for (const a of actors) {
     if (!(a.hp > 0) || a === hero) continue;
@@ -1028,7 +1097,8 @@ function swordRibbon(sb,f,pal,reducedMotion){
   const heading=f.angle||0,entry=heading-q.direction*q.sweep*.5;
   const modelScale=f.modelScale||1;
   const h=(f.mounted?1.91:.81)*modelScale;
-  const width=(heavy?.69:.51)+force*.52+(f.dash?.14:0)+(finisher?.22:0);
+  const width=(heavy?.81:.59)+force*.52+(f.dash?.14:0)+(finisher?.22:0);
+  const rim=[],cuts=[],vein=[],detail=budget>=.75&&!reducedMotion;
   const outer=[],inner=[],hot=[],body=[],hem=[],pleat=[],gloss=[];
   for(let i=0;i<=steps;i++){
     const u=i/steps,path=tail+(head-tail)*u,a=entry+q.direction*q.sweep*path;
@@ -1045,6 +1115,15 @@ function swordRibbon(sb,f,pal,reducedMotion){
     const slope=.047+(finisher?.25:layered?.21+.11*twist:.062)*taper;
     outer.push(point(f.x,rise,f.z,f.radius,a));
     inner.push(point(f.x,rise-slope,f.z,f.radius-w,a));
+    if(detail){
+      // The return edge sweeps upward. Set the inner bevel back from the
+      // true contact curve so the whole blade reads at a grazing angle.
+      const notch=heavy?.09*(1+Math.sin(path*37)):.045;
+      const drift=(heavy?.12:.19)*q.direction*Math.sin(Math.PI*u);
+      rim.push(point(f.x,rise-slope*.18+drift,f.z,f.radius-w*(.59+notch),a));
+      cuts.push(point(f.x,rise-slope*.74+drift*.51,f.z,f.radius-w*(.97+notch),a));
+      vein.push(lit(pal[heavy?2:3],fade*taper*(.29+.26*u)));
+    }
     const strike=finisher?.12+.20*taper*clamp((path-.36)/.32)*(1-clamp((q.p-.33)/.30)):0;
     const brightness=fade*(1.02+.11*force+.08*Number(heavy)+strike)*(.23+.77*taper)*(.60+.55*u);
     hot.push(lit(edge,brightness));
@@ -1057,7 +1136,18 @@ function swordRibbon(sb,f,pal,reducedMotion){
       gloss.push(lit(pal[2],fade*taper*(.27+.08*twist)));
     }
   }
-  if(budget>=.75)sb.band(outer,inner,shade(pal[0],.39*fade),'trail');
+  if(budget>=.75)sb.band(outer,inner,shade(pal[0],.55*fade),'groundStroke');
+  if(detail){
+    sb.band(rim,cuts,vein,'slash');
+    sb.ribbon(outer,(heavy?.078:.054)+force*.035,hot,'trail');
+    const splinters=heavy||finisher?5:2;
+    for(let i=0;i<splinters;i++){
+      const u=(i+.72)/splinters,index=Math.round(steps*u);
+      const a=entry+q.direction*q.sweep*(tail+(head-tail)*u);
+      const light=clamp((.68-q.p)*2.7)*(.69+.15*(i%3));
+      if(light>.03)sb.billboard(...cuts[index],heavy?.24:.18,heavy?'shard':'spark4',lit(pal[3],light),a,1.24);
+    }
+  }
   sb.band(outer,inner,hot,'slash',body);
   if(!reducedMotion&&q.p<.46){
     const a=entry+q.direction*q.sweep*head;
@@ -1234,7 +1324,41 @@ function visibleShot(tr,time,window,inView){
   }
   return tail>0&&inView(tr.x,tr.z,padding+Math.sqrt(tail),tr.y);
 }
+// A pair of hairline streamers follows the recorded shot positions. Keep
+// the short fins of a bow shot, the balance of a spell and the vine of a
+// wand distinct even when all three adopt the same elemental palette.
+function drawFlight(sb,tr,pts,pal){
+  const n=pts.length;
+  if(n<2)return;
+  const bow=tr.type==='arrow',wand=tr.weapon==='wand',mage=tr.weapon==='scales';
+  if(!bow&&!wand&&!mage)return;
+  const dx=Math.sin(tr.angle),dz=Math.cos(tr.angle);
+  const length=Math.hypot(pts[0][0]-tr.x,pts[0][2]-tr.z);
+  const power=clamp(length/.93)*(.66+.34*clamp(tr.charge/3));
+  if(power<.16)return;
+  const stride=Math.max(1,Math.ceil((n-1)/6)),sample=[];
+  for(let i=0;i<n-1;i+=stride)sample.push(pts[i]);
+  sample.push(pts[n-1]);
+  const phase=Math.hypot(tr.x-tr.start[0],tr.z-tr.start[1])*1.33;
+  for(const sign of [-1,1]){
+    const edge=[],colors=[],widths=[];
+    for(const p of sample){
+      const f=clamp(Math.hypot(p[0]-tr.x,p[2]-tr.z)/length);
+      const bulge=Math.sin(f*Math.PI),twist=phase-5*f;
+      const bend=bow?.51*f**.78:mage?.31*Math.sin(twist):.37*Math.sin(3.2*f);
+      const flank=bend*power*sign,lift=mage?.31*Math.cos(twist)*power*sign:wand?(.13+.12*sign)*bulge:.11*bulge;
+      edge.push([p[0]+dz*flank,p[1]+lift,p[2]-dx*flank]);
+      colors.push(lit(pal[sign===1?2:3],power*(.38*bulge+.63*(1-f))));
+      widths.push(power*(.025+.076*bulge));
+    }
+    sb.ribbon(edge,widths,colors,'trail');
+    if(!bow)sb.billboard(...edge[Math.floor(edge.length*.5)],power*.20,wand?'petal':'shard',
+      lit(pal[3],.85*power),tr.angle+sign*(mage?phase:1.13),1.25);
+  }
+}
+
 function drawShots(sb, time, inView) {
+  let detailed=budget>=.75?5:1;
   for (const tr of trails.values()) {
     const gone = tr.gone ? clamp(1 - (time - tr.gone)/.22) : 1;
     if (gone <= 0) continue;
@@ -1256,6 +1380,9 @@ function drawShots(sb, time, inView) {
     if (!tr.gone&&pts.at(-1)?.[3]!==time) { pts.push([tr.x, tr.y, tr.z]); cols.push(lit(enemy ? RED[3] : pal[3], (enemy ? .8 : 1.2))); widths.push(width); }
     if (pts.length > 1 && tr.type !== 'crescent') sb.ribbon(pts, widths, cols, 'trail');
     if (tr.gone) continue;
+    if(!enemy&&!tr.reducedMotion&&tr.type!=='crescent'&&!tr.fragment&&detailed>0){
+      detailed--;drawFlight(sb,tr,pts,pal);
+    }
     if (tr.type === 'crescent') {
       // Afterimages trail the blade of light along its straight flight.
       const travelled = Math.hypot(tr.x - tr.start[0], tr.z - tr.start[1]), step = .42 + .5*tr.radius;
@@ -1636,6 +1763,7 @@ function drawHero(sb, hero, t, actors) {
   if(hero.hp>0&&actors?.some(a=>a!==hero&&!a.ally&&!a.peaceful&&a.hp>0))
     sb.decal(hero.x,.192,hero.z,hero.mounted?1.9:1.45,'halo',lit('#e9f6ff',.34),0);
   if(hero.hp>0){
+    drawWake(sb,hero);
     drawCalling(sb,hero);
     if(c>.025)drawChargeGlyph(sb,hero,c);
     drawWindup(sb,hero,c);
@@ -1651,7 +1779,8 @@ function drawHero(sb, hero, t, actors) {
 }
 
 function impactPriority(f){
-  return (f.periodicHit?0:1)+(f.critical?.66:0)+(f.finisher?.66:0)+
+  if(f.periodicHit||f.tick)return -.64-clamp(f.progress);
+  return 1+(f.critical?.66:0)+(f.finisher?.66:0)+
     clamp(f.weight)*.34+clamp(f.charge/3)*.55-clamp(f.progress)*2.75;
 }
 
@@ -1684,10 +1813,10 @@ export function drawFxSprites(sb, fx, t = 0, hero, actors, inView) {
     if(f.type==='impact'&&f.impactStyle){
       if(f.targetId!=null&&contacts?.get(f.targetId)!==f)continue;
       if(f.progress>=.79||inView&&!inView(f.x,f.z,1.65,f.height))continue;
-      const detail=f.targetBoss||contactCount<(budget>=.75?4:2);
+      const detail=f.targetBoss||!f.tick&&!f.periodicHit&&contactCount<(budget>=.75?4:2);
       if(contactCount<20||f.targetBoss||f.critical||f.impactStyle==='counter')
         drawMonsterImpact(sb,f,detail,detail?1:.65,hero?.reducedMotion);
-      contactCount++;
+      if(!f.tick&&!f.periodicHit)contactCount++;
       continue;
     }
     drawOne(sb, f, t, hero?.reducedMotion);

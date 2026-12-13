@@ -5,6 +5,9 @@ const sat=n=>Math.max(0,Math.min(1,n||0));
 const ease=t=>{const s=sat(t);return s*s*(3-2*s)};
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const timing=.26;
+// Follow the same displacement at 30, 60 and 120 Hz even across a stop
+// frame. Capped linear damping changes apparent weight on slower phones.
+const chase=(rate,dt)=>1-Math.exp(-rate*dt);
 const stoneRoles=new Set(['warden','balak','eighth_king','ten_kings','dragon']);
 const rangedKinds=new Set(['bolt','beam','fan','circle']);
 const invokeKinds=new Set(['rain','summon','shatter','guard','ripple','refuge']);
@@ -24,13 +27,13 @@ export function stepEnemyPose(a,dt){
   const stride=form(a)==='shade'?1.61:heavy(a)?1.55:1.94;
   const speed=walking?Math.abs(advance)/dt:0;
   const pace=sat(speed/1.85);
-  p.move+=(pace-p.move)*Math.min(1,dt*(pace>p.move?13:9));
+  p.move+=(pace-p.move)*chase(pace>p.move?15:10,dt);
   if(p.move<.002)p.move=0;
   const cycle=Math.min(rush?3.65:2.68,speed/(stride*Math.max(.55,pace)));
   p.phase=(p.phase+1+Math.sign(advance)*dt*cycle)%1;
   p.x=a.x;p.z=a.z;
-  p.rush+=((rush?1:0)-p.rush)*Math.min(1,dt*17);
-  p.stun+=((a.stunned?1:0)-p.stun)*Math.min(1,dt*14);
+  p.rush+=((rush?1:0)-p.rush)*chase(20,dt);
+  p.stun+=((a.stunned?1:0)-p.stun)*chase(16,dt);
   const held=sat(a.windup);
   if(held&&swing(a))p.overlap=held;
   if(!a.windLeft&&!swing(a))p.overlap=0;
@@ -47,7 +50,7 @@ export function stepEnemyPose(a,dt){
   const heading=a.angle+edge+(a.boss&&!locked&&a.releasedBeat!=='turningBlade'&&Number.isFinite(a.releasedAim)?
     wrap(a.releasedAim-a.angle)*tail:0);
   const error=wrap(heading-p.heading);
-  const turn=locked||held>.73||rush?1:Math.min(1,dt*(a.boss?13:18));
+  const turn=locked||held>.73||rush?1:chase(a.boss?15:21,dt);
   p.heading+=error*turn;
 }
 
@@ -64,13 +67,20 @@ export function impactPose(a){
     (1-ease(a.fall))*(a.reducedMotion?.44:1);
   // A short compression, a delayed recoil and a damped check back against
   // the incoming blow. The visual timer continues beyond the white flash.
-  const age=1-hit;
-  const peak=hit?(.16+.84*ease(age/.26))*(1-ease((age-.26)/.74)):0;
-  const settle=Math.sin(Math.PI*sat((.57-squash)/.57))*squash;
+  const age=1-hit,mass=heavy(a)||a.boss;
+  const apex=mass?.31:.205;
+  // The first held frame must already lean into the contact. Fast light
+  // targets whip away sooner than planted bosses. Small elemental ticks
+  // get a softer first frame to avoid repeated full-body judder.
+  const snap=.18+.24*ease((squash-.46)/.45)*weight;
+  const peak=hit?(snap+(1-snap)*ease(age/apex))*(1-ease((age-apex)/(1-apex))):0;
+  const check=mass?.49:.61;
+  const settle=Math.sin(Math.PI*sat((check-squash)/check))*squash;
   const lift=Math.max(peak,recoil*.64)*force;
-  const recoilDistance=lift-.50*settle*force;
+  const recoilDistance=lift-(mass?.33:.57)*settle*force;
+  const echo=Math.sin(Math.PI*sat((age-apex)/(1-apex)));
   return {weight:lift,side:Math.sin(direction)*recoilDistance,depth:Math.cos(direction)*recoilDistance,
-    rattle:(.33*peak-.94*settle)*force,
+    rattle:(.41*peak-.16*echo-.94*settle)*force,
     compression:(Math.max(0,1-age/.48)**2-.28*peak+.10*settle)*force};
 }
 

@@ -55,21 +55,66 @@ const glyphs=[
   [[.28,.52],[.09,.63],[.06,.81],[.17,.94],[.42,.94],[.53,.81],[.50,.65],[.28,.52],[.07,.39],[.03,.23],[.15,.07],[.43,.07],[.56,.22],[.53,.39],[.28,.52]],
   [[.09,.09],[.32,.07],[.48,.24],[.54,.50],[.54,.79],[.43,.94],[.16,.94],[.03,.79],[.03,.61],[.16,.49],[.41,.49],[.54,.59]]
 ];
-function billboardStroke(g,x1,y1,x2,y2,w,col){
+function billboardStroke(g,x1,y1,x2,y2,w,col,slant=0){
+  x1+=y1*slant;x2+=y2*slant;
   const dx=x2-x1,dy=y2-y1,h=Math.hypot(dx,dy)||1,px=-dy*w/h,py=dx*w/h;
   quad(g,[x1+px,y1+py,0],[x1-px,y1-py,0],[x2-px,y2-py,0],[x2+px,y2+py,0],col);
 }
-function digits(g,fx){
+// Two gold rays stay attached to critical totals, even after the hit spark
+// has died. Place them outside the digits, opposite the reflection glyph.
+function gild(g,x){
+  for(const [w,color] of [[.28,'#201b31'],[.20,'#ffb542']]){
+    for(const sign of [-1,1]){
+      tri(g,[x-w,.52,0],[x,.52+w*1.92*sign,0],[x+w,.52,0],color);
+    }
+    g.translate(0,0,.020);
+  }
+  billboardStroke(g,x-.28,.52,x+.28,.52,.031,'#fff3ad');
+  billboardStroke(g,x,.29,x,.75,.037,'#fff3ad');
+  g.translate(0,0,-.040);
+}
+// Reserve space for the largest frame of each number. The simulation
+// reuses a text object when it sums rapid ticks. Keep its chosen lane for
+// its lifetime so an older number fading out cannot shift the younger one.
+const numberPlacement=new WeakMap();
+function findLane(fx,text,slots){
+  const lane=fx.numberLane||0;
+  const height=Math.max(2.25,(fx.healthHeight||2.53)+.16);
+  const x=.865*fx.x-.502*fx.z,y=.737*height-.676*(.502*fx.x+.865*fx.z);
+  const w=(text.length*.78+(fx.critical?.59:0))*(fx.critical?.48:fx.heavy?.41:.27)+.09;
+  const h=fx.critical?.90:fx.heavy?.74:.53;
+  let chosen=numberPlacement.get(fx);
+  if(!chosen){
+    const sign=lane||((fx.target||0)%2?1:-1);
+    const near=slots.filter(b=>Math.abs(b.x-x)<4.2&&Math.abs(b.y-y)<2.7);
+    const fits=(dx,dy)=>near.every(b=>Math.abs(b.x-x-dx)>w+b.w||y+dy>b.y+b.h+.08||y+dy+h+.08<b.y);
+    const shifts=[0,.96*sign,-.96*sign,1.83*sign,-1.83*sign];
+    outer:for(const dy of [0,.75,1.43]){
+      for(const dx of shifts)if(fits(dx,dy)){chosen={dx,dy};break outer}
+    }
+    chosen??={dx:sign*1.56,dy:1.88};numberPlacement.set(fx,chosen);
+  }
+  slots.push({x:x+chosen.dx,y:y+chosen.dy,w,h});
+  return {x:chosen.dx,y:height+chosen.dy/.737};
+}
+function digits(g,fx,reduced,slots){
   const text=String(fx.text||''),p=clamp(fx.progress);
-  g.push();g.translate(fx.x,1.76+(fx.lift||0)+.88*p,fx.z);g.rotateY(.525);g.rotateX(-.40);
-  // Plain taps stay small so critical and full-charge numbers clearly stand out.
-  const big=fx.critical?.62:fx.heavy?.52:.38;
-  // Numbers punch in oversized and snap down to size, like a stamp.
-  const punch=Math.max(0,1-p*7);
-  const pop=punch*punch*(fx.critical?.75:fx.heavy?.6:.42)+Math.sin(Math.min(1,p*4)*Math.PI)*.06;
-  const scale=big*(1+pop);g.scale(scale,scale,scale);
+  const bold=fx.critical||fx.heavy;
+  const lane=findLane(fx,text,slots);
+  const rise=reduced?.10*p:.48*(1-(1-p)**2);
+  const pop=reduced?0:(1-clamp(p/.16))**2;
+  const big=fx.critical?.61:fx.heavy?.53:.39;
+  const exit=reduced?1:1-.26*clamp((p-.78)/.22)**2;
+  const size=big*(1+pop*(bold?.58:.29))*exit;
+  // Face the field camera and keep an italic pop level on a turning foe.
+  const drift=lane.x+(reduced||!bold?0:Math.sign(lane.x||fx.numberLane||1)*.14*(1-(1-p)**2));
+  g.push();g.translate(fx.x+.865*drift,lane.y+rise,fx.z-.502*drift);
+  g.rotateY(.525);g.rotateX(-.742);
+  g.scale(size,size,size);
   if(/^[0-9]+$/.test(text)){
-    g.translate(-(text.length*.78-.22)/2,0,0);
+    const slant=fx.critical?.15:fx.heavy?.084:0;
+    g.translate(-(text.length*.78-.22+slant+(fx.critical?.25:0))/2,0,0);
+    if(fx.critical)gild(g,text.length*.76+.23);
     if(fx.reflected){
       const arrow=[[-.72,.35],[-.47,.67],[-.21,.67],[-.40,.88]];
       for(let i=1;i<arrow.length;i++)billboardStroke(g,...arrow[i-1],...arrow[i],.075,'#75fff0');
@@ -77,10 +122,13 @@ function digits(g,fx){
     }
     for(const digit of text){
       const path=glyphs[Number(digit)];
-      const bold=fx.critical||fx.heavy;
-      for(let i=1;i<path.length;i++)billboardStroke(g,...path[i-1],...path[i],bold?.12:.095,'#201b31');
+      for(let i=1;i<path.length;i++)billboardStroke(g,...path[i-1],...path[i],bold?.131:.102,'#160f27',slant);
       g.translate(0,0,.027);
-      for(let i=1;i<path.length;i++)billboardStroke(g,...path[i-1],...path[i],bold?.075:.056,fx.reflected?'#a1fff0':fx.critical?'#ffd24a':fx.heavy?'#ffb45e':'#fff2da');
+      for(let i=1;i<path.length;i++){
+        const glint=path[i][1]+path[i-1][1]>1.22;
+        const color=fx.reflected?'#a1fff0':fx.critical?glint?'#fff1a1':'#ffba34':fx.heavy?glint?'#ffdf9a':'#ff9f4e':'#fff2da';
+        billboardStroke(g,...path[i-1],...path[i],bold?.081:.061,color,slant);
+      }
       g.translate(.76,0,-.027);
     }
   }else{
@@ -149,7 +197,7 @@ function spell(g,f){
   if(f.type==='aegis'){g.push();g.translate(f.x,0,f.z);drawAegisModel(g,f.radius,pal,p);g.pop()}
 }
 const isDanger=f=>f.type==='dangerLane'||f.type==='dangerZone';
-function oneFx(g,f,t){
+function oneFx(g,f,t,reduced,slots){
   const x=f.x,z=f.z,ang=f.angle||0,r=f.radius||.5,col=f.color||GOLD;
   if(!Number.isFinite(x)||!Number.isFinite(z))return;
   // Warnings and delayed-blast rings are drawn as floor light in telegraph.js.
@@ -199,7 +247,7 @@ function oneFx(g,f,t){
       break;
     case 'frost':if(!f.persistent)crystal(g,f);break;
     case 'fall':crystal(g,f,true);break;
-    case 'text':digits(g,f);break;
+    case 'text':digits(g,f,reduced,slots);break;
   }
 }
 function visibleEffects(fx){
@@ -214,8 +262,9 @@ function visibleEffects(fx){
   const slots=Math.max(0,86-warnings.length),n=Math.min(slots,attacks.length);
   return warnings.concat(attacks.slice(attacks.length-n),details.slice(Math.max(0,details.length-(slots-n))));
 }
-export function drawFx(g,fx,t=0,deferShell=false){
-  for(const f of visibleEffects(fx))if(!deferShell||f.type!=='aegis')oneFx(g,f,t);
+export function drawFx(g,fx,t=0,deferShell=false,reduced=false){
+  const slots=[];
+  for(const f of visibleEffects(fx))if(!deferShell||f.type!=='aegis')oneFx(g,f,t,reduced,slots);
 }
 export function drawDefenseShells(g,fx){
   for(const f of fx)if(f.type==='aegis'&&Number.isFinite(f.x)&&Number.isFinite(f.z)&&
@@ -292,7 +341,7 @@ export function combatLights(fx,hero,time=0){
       const swing={x:f.x+Math.sin(angle)*offset,z:f.z+Math.cos(angle)*offset};
       const intensity=(.34+.52*stroke.weight+.11*stroke.charge)*(1-p)**1.65;
       cast(f,swing,f.mounted?2.28:1.02,2.75+scale*.69,color,intensity*(lightBladeSwing(f)?.57:1));
-    }else if(f.type==='impact'&&!f.periodicHit&&!f.wall){
+    }else if(f.type==='impact'&&!f.periodicHit&&!f.tick&&!f.wall&&!hero?.reducedMotion){
       const weight=clamp(f.weight??.4),heavy=f.critical||f.finisher||f.charge>=3;
       const intensity=heavy?(.49+.21*weight)*(1-p)**2.5:(.13+.22*weight)*(1-p)**3.2;
       cast(f.targetId==null?f:'body'+f.targetId,f,f.height??1.04,heavy?3.5:2.25,f.critical?'#ffd27a':color,intensity);

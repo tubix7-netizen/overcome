@@ -5,22 +5,34 @@ export function scenePoint(bounds, clientX, clientY, turned) {
   return {x:clientX - bounds.left, y:clientY - bounds.top};
 }
 
+// Invert the field camera's ground projection, then restore the original
+// stick pressure. On a diagonal the screen path follows the thumb exactly.
+const axisLength=Math.hypot(1,.58);
+const flatten=1.06/Math.hypot(1,.58,1.06);
+export function screenMovement(x,y){
+  const amount=Math.min(1,Math.hypot(x,y));
+  if(!amount)return [0,0];
+  const forward=y/flatten;
+  const scale=amount/(axisLength*Math.hypot(x,forward));
+  return [(x+.58*forward)*scale,(forward-.58*x)*scale];
+}
+
 export function stickMotion(anchor, point, radius) {
   const dx=point.x-anchor.x, dy=point.y-anchor.y;
   const distance=Math.hypot(dx,dy);
-  const deadZone=Math.min(6,radius*.12);
+  const deadZone=Math.min(4.4,Math.max(2,radius*.085));
   if (distance<=deadZone) return [0,0];
   // Full speed arrives a little before the ring edge, and a gentle ease keeps
   // small nudges precise without making the walk feel sluggish.
-  const t=Math.min(1,(distance-deadZone)/Math.max(1,radius*.82-deadZone));
-  const strength=Math.min(1,.18+.82*Math.pow(t,.85));
+  const t=Math.min(1,(distance-deadZone)/Math.max(1,radius*.76-deadZone));
+  const strength=Math.min(1,.08+.92*Math.pow(t,.87));
   return [dx/distance*strength,dy/distance*strength];
 }
 
 // Drags the anchor behind the thumb once it passes the ring. Returns true when moved.
 export function followStick(anchor, point, radius) {
   const dx=point.x-anchor.x, dy=point.y-anchor.y, distance=Math.hypot(dx,dy);
-  const leash=radius*1.15;
+  const leash=radius*.86;
   if (distance<=leash) return false;
   const pull=(distance-leash)/distance;
   anchor.x+=dx*pull; anchor.y+=dy*pull;
@@ -32,6 +44,9 @@ export function followStick(anchor, point, radius) {
 // control still holding such a lost pointer would refuse every later tap.
 const livePointers=new Map();
 const controls=new Map();
+const rememberPointer=event=>livePointers.set(event.pointerId,{
+  at:performance.now(),x:event.clientX,y:event.clientY
+});
 let trackingPointers=false;
 function trackPointers(view){
   if(trackingPointers)return;
@@ -40,21 +55,36 @@ function trackPointers(view){
   const mice=new Set();
   const mark=event=>{
     if(event.pointerType&&event.pointerType!=='touch')mice.add(event.pointerId);
-    livePointers.set(event.pointerId,performance.now());
+    rememberPointer(event);
   };
   view.addEventListener('pointerdown',mark,{capture:true,passive:true});
   view.addEventListener('pointermove',event=>{if(livePointers.has(event.pointerId))mark(event)},{capture:true,passive:true});
   for(const type of ['pointerup','pointercancel'])
-    view.addEventListener(type,event=>livePointers.delete(event.pointerId),{capture:true,passive:true});
-  // The touch list is the ground truth: when fewer fingers remain than the
-  // pointers we still track, the quietest ones were lifted without an event.
+    view.addEventListener(type,event=>{livePointers.delete(event.pointerId);mice.delete(event.pointerId)},{capture:true,passive:true});
+  // A motionless thumb is often the one still holding the stick. On a
+  // missing pointerup, match touches by position instead of dropping the
+  // oldest contact. Touch identifiers and pointer IDs need not agree.
   const settle=event=>{
-    const remaining=(event.touches?.length??0)+[...livePointers.keys()].filter(id=>mice.has(id)).length;
-    if(livePointers.size<=remaining)return;
-    const quiet=[...livePointers].filter(([id])=>!mice.has(id)).sort((a,b)=>a[1]-b[1]).slice(0,livePointers.size-remaining);
-    for(const [pointer] of quiet){
+    if(!event.touches)return;
+    const candidates=[...livePointers].filter(([id])=>!mice.has(id));
+    if(candidates.length<=event.touches.length)return;
+    const points=Array.from(event.touches);
+    while(points.length&&candidates.length){
+      let best=Infinity,a=-1,b=-1;
+      for(const [i,touch] of points.entries()){
+        for(const [j,[,p]] of candidates.entries()){
+          const d=(p.x-touch.clientX)**2+(p.y-touch.clientY)**2;
+          if(d<best){best=d;a=i;b=j}
+        }
+      }
+      if(a<0)break;
+      candidates.splice(b,1);points.splice(a,1);
+    }
+    // Some WebViews only expose the contact count.
+    candidates.sort((a,b)=>a[1].at-b[1].at);
+    for(const [pointer] of candidates.slice(0,candidates.length-points.length)){
       livePointers.delete(pointer);
-      for(const control of controls.values())control.drop(pointer);
+      for(const control of controls.values())control.drop(pointer,event.type!=='touchcancel');
     }
   };
   view.addEventListener('touchend',settle,{capture:true,passive:true});
@@ -100,9 +130,9 @@ export function bindPointerControl(element, held, {enabled, start, move, end}) {
   function begin(event){
     if(event.cancelable)event.preventDefault();
     // A hold whose pointer the screen no longer reports was lost: let it go.
-    if(held.has(id)&&!livePointers.has(held.get(id)))finish({pointerId:held.get(id)},true);
+    if(held.has(id)&&(!livePointers.has(held.get(id))||held.get(id)===event.pointerId))finish({pointerId:held.get(id)},false);
     if(held.has(id))return;
-    livePointers.set(event.pointerId,performance.now());
+    rememberPointer(event);
     held.set(id,event.pointerId);
     // Capture can fail as the viewport turns. Window handlers still route this pointer.
     try{element.setPointerCapture?.(event.pointerId)}catch{}
@@ -125,7 +155,7 @@ export function bindPointerControl(element, held, {enabled, start, move, end}) {
     if(!completed)element.classList.remove('tapped','rejected');
     else if(typeof accepted==='boolean'&&!element.closest('[hidden]'))feedback(accepted);
   };
-  controls.set(id,{id,element,enabled,begin,drop:pointer=>finish({pointerId:pointer},true)});
+  controls.set(id,{id,element,enabled,begin,drop:(pointer,ok)=>finish({pointerId:pointer},ok)});
   view.addEventListener('pointerup',event=>finish(event,true),true);
   view.addEventListener('pointercancel',event=>finish(event,false),true);
   element.addEventListener('lostpointercapture',event=>finish(event,false));

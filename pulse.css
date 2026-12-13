@@ -1,0 +1,377 @@
+/* Field instruments use the landscape viewport, including the quarter-turn
+   layout. All press/release motion is on inner art, never on hit regions. */
+#game :is(#hud,#controls) {
+  --wings:url("art/flight-ring.svg") center/contain no-repeat;
+  --sun-edge:conic-gradient(from 35deg,#fff6cb,#885325 12%,#ffc56d 27%,#6a3a1c 35%,#c78535 43%,#ffe3a1 57%,#8b5832 66%,#fff2ab 77%,#eab36e 86%,#fff6cb);
+  --pale-edge:conic-gradient(#eeffec,#295965 18%,#8bffdf 33%,#194748 51%,#a9ffe3 69%,#467b7c 80%,#eeffec);
+  --inlay:inset 0 0 0 1px #10111c,inset 0 0 0 2px #fff1ba62,0 0 0 1px #080f18,0 3px 5px #020611a1;
+}
+
+/* A winged seal for the hero, a sibling seal for the weapon. The jewel at
+   the foot of the portrait retains its equipment and low-health signals. */
+#game #hud .hero-medallion::before,
+#game #controls #attack:not([data-interaction])::before {
+  inset:-10%;background:var(--wings);opacity:1;
+}
+#game #hud .hero-medallion {
+  background:var(--sun-edge);box-shadow:0 0 0 2px #0b111c,0 2px 6px #010613;
+}
+#game #hud .hero-medallion img {
+  inset:4%;width:92%;height:92%;
+  background:radial-gradient(ellipse at 50% 34%,#fff5d0,var(--beacon) 20%,var(--glass) 60%,#071627 86%);
+  box-shadow:0 0 0 2px #1e1720;
+}
+#game #hud .hero-status::before {
+  background:linear-gradient(90deg,#fdd891ac,transparent 92%) left top/88% 1px no-repeat,
+    linear-gradient(90deg,var(--beacon),transparent) left bottom/80% 1px no-repeat,
+    radial-gradient(ellipse at 15% 50%,var(--glass),transparent 56%),
+    linear-gradient(110deg,#070e1d 5%,#071124ea 62%,transparent 98%);
+}
+#game #hud #area {font-weight:800;letter-spacing:.01em}
+#game #hud :is(.hp-line,.mana-line) {
+  background:linear-gradient(157deg,#8c5834,#fbe4a1 21%,#895f42 56%,#e0ac5d 82%,#fff2c0);
+}
+#game #hud :is(.mana-meter,.health-meter) {
+  background:linear-gradient(#040917,#1f162b);
+  box-shadow:inset 0 1px 3px #020716;
+}
+#game #hud #hpFill {
+  background:linear-gradient(#ffe7ad,#ff9f70 13%,#ff5c5925 48%,#54082070 53%,#ff97804d),
+    linear-gradient(90deg,#881740,#ea3148 78%,#ff6747);
+}
+#game #hud #manaFill {
+  background:linear-gradient(#fbfff4,#8bffea 12%,#55e7fa40 42%,#004e6f80 56%,#85ffdf59),
+    linear-gradient(90deg,#185caa,#039990 74%,#1ad4af);
+}
+#game #hud :is(#hpFill,#manaFill) {
+  box-shadow:inset -1px 0 #fffad5,inset -6px 0 4px -4px #feffe1,3px 0 5px -1px #f6ffff73;
+}
+#game #hud :is(#hpText,#manaText) {
+  color:#fff;text-shadow:0 -1px 2px #061221,0 1px 2px #050c19,1px 0 1px #080c15,-1px 0 1px #080c15;
+}
+#game #hud .life-trail {background:linear-gradient(90deg,#ff5742,#ffe5a8)}
+#game #hud .hero-status:has(#criticalHp:not([hidden])) .hero-medallion::before {
+  filter:drop-shadow(0 0 3px #ff3452);
+}
+#game #hud #criticalHp {
+  background:linear-gradient(#ba352c,#851228);
+  color:#fff9e3;box-shadow:0 0 0 1px #250b14,0 1px 6px #0e0618;
+}
+#game #hud #combatLink {
+  color:#fffce1;border-color:var(--tint,#98ffde);
+  background:linear-gradient(90deg,#0b1b25,#103835 55%,#0b1b25);
+}
+#game #hud #combatLink::before,#game #hud #combatLink::after {
+  background:var(--tint,#98ffde);box-shadow:0 0 5px var(--tint,#98ffde);
+}
+
+/* Stage, stagger and warning use different shapes as well as colours. */
+#game #hud #bossPlate {
+  border-radius:3px;
+  background:var(--foil-line) center top/100% 1px no-repeat,
+    linear-gradient(90deg,var(--threat),transparent 16% 84%,var(--threat)) bottom/100% 1px no-repeat,
+    var(--field-silk),radial-gradient(ellipse at 50% -16%,var(--dusk),#120f1cf7 87%);
+}
+#game #hud #bossIdentity canvas {
+  outline-color:var(--threat);border-radius:50%;box-shadow:0 1px 5px #010717;
+}
+#game #hud #bossPhase {
+  color:var(--threat);background:#100d1fee;border-radius:3px;
+  box-shadow:inset 0 1px #eed59e1f,0 1px 2px #080616;
+}
+#game #hud #bossPhase::before {font-weight:820;text-shadow:0 1px #000}
+#game #hud #bossVital {
+  height:clamp(7px,1.56cqh,12px);border-radius:2px;
+  background:linear-gradient(#080717,#311225);
+  border-color:#080813;box-shadow:0 0 0 1px #d29c675e;
+}
+#game #hud #bossVital::after {
+  background:
+    linear-gradient(90deg,transparent calc(33.33% - 1px),#241221 33.33%,#ffe6aa99 calc(33.33% + 1px),transparent calc(33.33% + 2px),
+      transparent calc(66.67% - 1px),#241221 66.67%,#ffe6aa99 calc(66.67% + 1px),transparent calc(66.67% + 2px)),
+    linear-gradient(#fff2b630,transparent 50%,#18071b2b);
+}
+#game #hud #bossPlate:not(.exposed) #bossVital i {
+  background:linear-gradient(#ffd7af,#ff7958 15%,transparent 46%,#63063a5c 60%,#ff716587),
+    linear-gradient(90deg,#9d184c,#ef2b48 68%,#ff6046);
+  box-shadow:inset -2px 0 #ffffbf,inset -4px 0 6px -3px #ffdd81;
+}
+#game #hud #bossPlate.exposed #bossVital i {
+  background:linear-gradient(#deffe9,#10ad9a 55%,#0c706e 67%,#86ffce);
+}
+#game #hud #bossPlate:not(.exposed) .poise-track {
+  background:repeating-linear-gradient(108deg,transparent 0 calc(10% - 1px),#1a0d24a3 calc(10% - 1px) 10%),
+    linear-gradient(90deg,#efb769,#ffe7b6 var(--poise),#48313c var(--poise));
+}
+#game #hud #bossPlate.exposed .poise-track {
+  background:repeating-linear-gradient(122deg,#b9ffdf 0 4px,#51cab8 4px 7px);
+  box-shadow:0 0 5px #4af4bd;
+}
+#game #hud #bossPlate.exposed::before,
+#game #hud #bossPlate.exposed::after {
+  border-color:transparent;transform:translateY(-50%);box-shadow:none;
+  background:#b9ffdb;clip-path:var(--nav-star);width:13px;height:13px;
+}
+#game #hud #objective.boss-tell {
+  position:relative;border:1px solid #ffbd7f;border-radius:4px;
+  background:radial-gradient(ellipse at 50% -20%,#f98a5455,transparent 68%),
+    linear-gradient(90deg,#521028,#991c30 48%,#521028);
+  color:#fff9d9;font-weight:850;
+  box-shadow:inset 0 0 0 2px #38091c,0 0 0 1px #240814,0 1px 6px #4209138c;
+}
+@container (min-width:681px) {
+  #game #hud #objective.boss-tell {padding-inline:19px}
+  #game #hud #objective.boss-tell::before,
+  #game #hud #objective.boss-tell::after {
+    content:"";position:absolute;top:50%;width:9px;height:10px;
+    transform:translateY(-50%);background:#ffde96;
+    clip-path:polygon(0 0,22% 0,49% 50%,22% 100%,0 100%,26% 50%,0 0,51% 0,73% 0,100% 50%,73% 100%,51% 100%,77% 50%,51% 0);
+  }
+  #game #hud #objective.boss-tell::after {transform:translateY(-50%) scaleX(-1)}
+}
+
+/* The heading arc turns in game coordinates and grows with actual travel.
+   Keep it outside the thumb's contact patch at full deflection. */
+#game #controls #joystick {
+  border:1px solid #edcd91b8;
+  background:radial-gradient(circle,#0b203459 40%,#0b243299 51%,#12404880 62%,#040b1980 63%);
+  box-shadow:inset 0 0 0 2px #06121b83,inset 0 0 0 3px #fcdda936,0 2px 7px #09091d80;
+}
+#game #controls #joystick .stick-ring {
+  inset:7%;background:
+    repeating-conic-gradient(from -3deg,#fee6aa 0 6deg,transparent 6deg 90deg),
+    repeating-conic-gradient(from -1deg,#caffe69c 0 2deg,transparent 2deg 15deg);
+  -webkit-mask:radial-gradient(farthest-side,transparent 82%,#000 84%);
+  mask:radial-gradient(farthest-side,transparent 82%,#000 84%);
+}
+#game #controls #joystick::before,
+#game #controls #joystick::after {
+  content:"";position:absolute;pointer-events:none;
+  opacity:clamp(0,calc(var(--pull,0) * 1.7),1);
+  transform:rotate(var(--bearing,0rad));
+}
+#game #controls #joystick::before {
+  inset:-4%;border-radius:50%;
+  background:conic-gradient(from 36deg,transparent,#44cdbd96 22deg,#c1ffe0 48deg,#fffbca 54deg,#c1ffe0 60deg,#44cdbd96 86deg,transparent 108deg);
+  -webkit-mask:radial-gradient(farthest-side,transparent 89%,#000 92%);
+  mask:radial-gradient(farthest-side,transparent 89%,#000 92%);
+}
+#game #controls #joystick::after {
+  inset:-13%;background:linear-gradient(90deg,#95efcc 86%,#ffffd9);
+  clip-path:polygon(89% 41%,100% 50%,89% 59%,92% 50%);
+}
+#game #controls #stick {
+  background:radial-gradient(ellipse at 42% 31%,#3d8d94,#123645 64%,#0d1829) padding-box,var(--pale-edge) border-box;
+  box-shadow:inset 0 0 0 1px #071629,inset 0 0 8px #0d111d9c,0 2px 6px #0b0f18ab;
+}
+#game #controls #stick::before {
+  content:"";position:absolute;inset:8%;border-radius:50%;
+  border:1px solid #a6f5d28a;opacity:var(--pull,0);
+}
+#game #controls #stick::after {
+  inset:21%;transform:rotate(var(--bearing,0rad));
+  background:linear-gradient(90deg,#6fbaba,#a3efda 45%,#fff2b3 58%,#fffcd0);
+}
+
+/* Reserve ::after on attack and dash for the existing enlarged touch zones.
+   Marks live in the inner artwork so mana prices, summon prompts, keyboard
+   legends, awakening gems and combo hints can keep their own locations. */
+#game #controls #attack:not([data-interaction]) {
+  --past:#ffc569;--next:#fffde4;--future:#37445c;
+  --strike:#ffbb5d;--control-rim:#ffe5a2;
+  background:radial-gradient(ellipse at 48% 31%,#f4af49,#a54d21 35%,#4d2030 59%,#0e101d 83%) padding-box,
+    var(--sun-edge) border-box;
+  box-shadow:var(--inlay),0 4px 7px #080f27a6;
+}
+#game #controls #attack:not([data-interaction]) .command-art {
+  filter:saturate(1.13) brightness(1.16) drop-shadow(0 2px 2px #110e22df);
+}
+#game #controls :is(#attack,#mobility,#mount) .command-art {
+  box-shadow:inset 0 -13px 10px #0a14289c,inset 0 2px 2px #fff2cf25;
+}
+#game #controls #attackLabel,
+#game #controls #mobilityLabel {
+  text-shadow:0 -1px 1px #071426,0 1px 1px #010819,0 0 4px #030618;
+}
+#game #controls #attack:not([data-interaction])[data-charge-level="2"] {--strike:#ffe881}
+#game #controls #attack:not([data-interaction])[data-charge-level="3"] {--strike:#fffedf}
+#game #controls #attack .charge-rim {
+  pointer-events:none;inset:-8px;
+  background:conic-gradient(from 0deg,#ffa24d,var(--strike,#fff3b5) var(--charged,0deg),transparent var(--charged,0deg));
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px),#000 calc(100% - 1px),transparent);
+  mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px),#000 calc(100% - 1px),transparent);
+}
+#game #controls #attack:not([data-interaction]):has(.charge-rim.full) {
+  box-shadow:0 0 0 1px #fff3c4,0 0 14px 3px #ffac4fba,inset 0 0 12px #ffdfab;
+}
+#game #controls #attack:not([data-interaction]) .charge-rim.full {
+  background:conic-gradient(#fff8c5,#ffb84c,#fff7bf,#ffae47,#fff8c5);
+}
+#game #controls #attack:not([data-interaction])[data-beat="4"][data-finisher="4"] {
+  --next:#a1ffef;--past:#ffc874;
+  background:radial-gradient(ellipse at 50% 38%,#91ffe4,#267677 47%,#141d32 72%) padding-box,
+    var(--sun-edge) border-box;
+}
+#game #controls #attack:not([data-interaction])[data-beat="4"][data-finisher="4"]::before {
+  filter:brightness(1.22) drop-shadow(0 0 3px #5ae6cb);
+}
+#game #controls #attackChargeHint {
+  top:calc(100% + 8px);color:#f5e6c3;border-radius:7px 3px;
+  text-shadow:0 1px 1px #101423;box-shadow:0 1px 4px #02071f7f;
+}
+#game #controls #attack[data-beat="4"][data-finisher="4"].charge-ready #attackChargeHint {
+  color:#efffef;background:linear-gradient(#14655d,#113246);border-color:#8df4cf;
+  box-shadow:0 0 0 1px #071723,0 0 6px #67efd58c;
+}
+#game #controls #attack[data-finisher="4"] #attackChargeHint::before {
+  content:"";display:inline-block;vertical-align:-.17em;aspect-ratio:1;width:1.15em;margin-right:.25em;
+  background:url("art/sounding-bell.svg") center/contain no-repeat;
+}
+#game #controls #mobility {
+  /* Keep the long fourth-beat prompt below both thumbs, including at 320px. */
+  margin-bottom:calc(var(--label) + 4px);
+  --control-rim:#93ffe2;
+  background:radial-gradient(ellipse at 46% 34%,#418f89,#155057 37%,#0f2030 75%) padding-box,
+    var(--pale-edge) border-box;
+}
+#game #controls #mobility.refilling .dash-meter {
+  filter:drop-shadow(0 0 1px #083549);
+}
+#game #controls #mobility.refilling #dashRefill {stroke:#95ffe1;stroke-width:5}
+#game #controls #mobility[data-charges="0"] .command-art {
+  filter:grayscale(.78) brightness(.62);
+}
+#game #controls #mobility[data-charges="0"]:not([data-queued=true]) #mobilityLabel {
+  color:#c5d9f0;background:#0b1727cf;border-radius:3px;padding:1px 3px;
+}
+#game #controls .skill-button[data-dial=ready]:not([data-locked=true]) .skill-art {
+  box-shadow:inset 0 1px 4px #f8fdfa61,inset 0 -3px 5px #03142cb0;
+}
+#game #controls .skill-button[data-dial=ready]:not([data-blade-step="2"],[data-blade-step="3"]) .skill-meter {
+  opacity:1;
+}
+/* Stroke lengths are sampled from the live simulation on every update. */
+#game #controls .skill-button .skill-meter circle {transition:none}
+#game #controls .skill-button[data-dial=recharge] .skill-meter {
+  color:#a0ebfd;
+}
+#game #controls .skill-button[data-dial=active] .skill-meter circle {
+  stroke-width:5.2;
+}
+#game #controls .skill-button[data-dial=recharge][data-summon-kind=""]:not([data-cooldown=""])::after {
+  color:#fff7e5;background:#060e20e8;border-radius:5px;
+  font:780 clamp(12px,2.72cqh,17px)/1.24 var(--sans);font-variant-numeric:tabular-nums;
+}
+#game #controls .skill-button[data-locked=true] .skill-lock {
+  color:#ffeacc;filter:drop-shadow(0 1px 2px #000);
+}
+#game #controls .skill-button[data-insufficient-mana=true][data-cooldown=""][data-summon-kind=""] {
+  opacity:1;border-color:#8bb0db;
+}
+#game #controls .skill-button[data-insufficient-mana=true][data-cooldown=""][data-summon-kind=""]::after {
+  background:#0e2842f2;color:#d6f1ff;
+  box-shadow:0 0 0 1px #477cafad,0 2px 3px #08233b;
+}
+#game #controls .right-controls button:is(.pressed,:active):enabled:not(.rejected) {
+  border-color:var(--control-rim);filter:brightness(1.13);
+  box-shadow:inset 0 5px 9px #020614,inset 0 0 0 2px #091524,0 0 8px var(--control-rim);
+}
+#game #controls .right-controls button:is(.pressed,:active):enabled:not(.rejected)>:is(.command-art,.skill-art) {
+  box-shadow:inset 0 1px 6px #02071ccc,inset 0 -4px 5px #fff7c139;
+}
+#game #controls .right-controls button[data-queued=true]:not(.rejected) {
+  --control-rim:#8effdb;
+  border-color:#b6ffe3;outline:2px solid #81ffd2;outline-offset:1px;
+  box-shadow:inset 0 1px 4px #051728,0 0 9px #4be8b7;
+}
+#game #controls button[data-queued=true]:not(.rejected)>:is(.command-art,.skill-art)::after {
+  content:"";position:absolute;left:-10%;top:50%;transform:translateY(-50%);
+  width:clamp(13px,3.5cqh,18px);height:clamp(10px,2.8cqh,14px);pointer-events:none;
+  background:linear-gradient(90deg,#44ebb2,#fffbd1);
+  clip-path:polygon(0 0,22% 0,49% 50%,22% 100%,0 100%,26% 50%,0 0,51% 0,73% 0,100% 50%,73% 100%,51% 100%,77% 50%,51% 0);
+}
+#game #controls .right-controls button.rejected:not([data-queued=true]) {
+  border-color:#ffa397;outline:2px dashed #ffaaa0;outline-offset:1px;
+  box-shadow:0 0 6px #ff5c5280,inset 0 1px 6px #6d071c;
+}
+#game #controls .right-controls button:focus-visible {
+  outline:2px solid white;outline-offset:3px;
+}
+@media (prefers-reduced-motion:no-preference) {
+  #game #controls .right-controls button:is(.pressed,:active)>:is(.command-art,.skill-art) {
+    transition:transform 36ms ease-out;transform:translateY(1px) scale(.91);
+  }
+  #game #controls .right-controls button.tapped:not(.rejected)>:is(.command-art,.skill-art)::before {
+    content:"";position:absolute;inset:-4%;border:2px solid var(--control-rim);
+    border-radius:50%;pointer-events:none;animation:impact-ripple .15s ease-out both;
+  }
+  #game #controls .skill-button.denied:not(.ready-pop) {animation:none}
+  #game #controls .skill-button.denied .skill-art {animation:press-rebuff .18s ease-out}
+  #game #controls #attack[data-beat="4"][data-finisher="4"] #attackChargeHint::before {
+    animation:bell-ready .36s ease-out;
+  }
+  #game #controls #attack:not([data-interaction]) .charge-rim.full {
+    animation:charge-ready .23s ease-out;
+  }
+  @keyframes impact-ripple {
+    from {opacity:1;transform:scale(.81)}
+    to {opacity:0;transform:scale(1.22)}
+  }
+  @keyframes charge-ready {
+    from {filter:brightness(1.75);transform:scale(.92)}
+    48% {transform:scale(1.05)}
+    to {transform:scale(1)}
+  }
+  @keyframes press-rebuff {
+    25% {translate:-2px 0}
+    62% {translate:2px 0}
+  }
+  @keyframes bell-ready {
+    26% {transform:rotate(22deg)}
+    67% {transform:rotate(-10deg)}
+  }
+}
+
+/* The title has a third settings action for record management.
+   During play the only actions here are controls and the manual. */
+#game #panel[data-tone=settings][data-topic=settings] #panelActions {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,90px),1fr));
+  gap:clamp(5px,1.2cqw,10px);
+}
+#game #panel[data-tone=settings][data-topic=settings] #panelActions>button {
+  min-width:0;padding-inline:5px;word-break:keep-all;
+}
+#game #panel[data-tone=settings][data-topic=settings] #panelActions>.secondary:nth-child(2) {
+  background:var(--indigo);border-color:#ad9167;color:#ffe9bf;
+}
+#game #panel[data-tone=settings][data-topic=settings] #panelActions>.secondary:nth-child(3) {
+  color:#ffd1bc;border-color:#ba786a9c;background:linear-gradient(120deg,#482436,#271b29);
+}
+/* Use the native range input for touch and keyboard adjustment. Browser
+   vendors require separate pseudo-element rules for track and thumb. */
+#game #panel[data-tone=combat-options] .cf-mix input[type=range] {
+  -webkit-appearance:none;appearance:none;background:transparent;
+  border:0;min-width:0;padding:0;
+}
+#game #panel[data-tone=combat-options] .cf-mix input::-webkit-slider-runnable-track {
+  height:6px;border-radius:4px;background:var(--rail);
+  box-shadow:0 0 0 1px #080f1d,inset 0 1px 1px #0a2b3380;
+}
+#game #panel[data-tone=combat-options] .cf-mix input::-moz-range-track {
+  height:6px;border-radius:4px;background:var(--rail);
+  box-shadow:0 0 0 1px #080f1d,inset 0 1px 1px #0a2b3380;
+}
+#game #panel[data-tone=combat-options] .cf-mix input::-webkit-slider-thumb {
+  -webkit-appearance:none;appearance:none;
+  width:20px;height:20px;margin-top:-7px;
+  border:1px solid #e5ba7a;border-radius:50%;background:var(--knob);
+  box-shadow:0 0 0 1px #0a2130,0 2px 5px #01081b9c;
+}
+#game #panel[data-tone=combat-options] .cf-mix input::-moz-range-thumb {
+  width:18px;height:18px;
+  border:1px solid #e5ba7a;border-radius:50%;background:var(--knob);
+  box-shadow:0 0 0 1px #0a2130,0 2px 5px #01081b9c;
+}
+#game #panel[data-tone=combat-options] .cf-mix input:focus-visible {
+  outline:2px solid #ffe693;outline-offset:2px;
+}

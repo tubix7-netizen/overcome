@@ -1,4 +1,4 @@
-// Playback and mixing only. All audible material comes from the files credited in sfx/CREDITS.md.
+// Recorded ambience, effects and music, with original real-time accents and instrument tones.
 const variants={swing:['swing1','swing2','swing3'],hit:['hit1','hit2','hit3'],charge:['charge1'],chargeFull:['charge3'],
   step:['step1','step2','step3'],hoof:['hoof1','hoof2'],gallop:['gallop1','gallop2'],interact:['interact1','interact2']};
 const singleClips=['slash','heavy','hurt','warning','windup','dash','skill','block','fire','steam','shock','frost','fall','mount',
@@ -169,7 +169,8 @@ function createAudio(){
   const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;
   if(!Audio)return;
   try{
-    ctx=new Audio();
+    try{ctx=new Audio({latencyHint:'interactive'})}catch{ctx=new Audio()}
+    printed.clear();warmIndex=0;
     const context=ctx;
     effectTime.clear();resumePending=null;retryAt=0;
     master=ctx.createGain();master.gain.value=.79;
@@ -291,11 +292,97 @@ export function audioStep(){
   if(!ctx||!foreground()||!wanted())return;
   if(!running()){resumeAudio();return}
   syncMusic();
+  // Build at most one small sound each frame, normally while in the village.
+  if(effectsEnabled&&effectVolume&&warmIndex<warmList.length)printStroke(warmList[warmIndex++]);
   const now=performance.now();
   for(const [key,effect] of delayedEffects){
     if(now>effect.until){delayedEffects.delete(key);continue}
     if(playClip(key,...effect.args,false))delayedEffects.delete(key);
   }
+}
+
+// Each line is a tiny score for a single mono buffer. Millisecond onset and
+// length, start/end Hz, amplitude, optional attack in ms, optional band noise.
+// The initial impulse and the resonance share one voice, even on a crowd hit.
+// The low fundamentals have audible upper partials for small phone speakers.
+const strokes={
+  key:[[0,21,820,450,.62],[0,13,2100,1900,.45,.3,1]],
+  // Start of the player's stroke. The recorded swish follows the moving air.
+  sword:[[0,70,2850,600,.82,7,1],[1,95,1350,294,.29,6],[0,58,354,203,.24],[22,90,1930,1899,.065,3]],
+  greatsword:[[0,79,261,76,.47],[0,115,1230,254,.79,6,1],[4,91,438,114,.28,7],[12,89,2136,617,.5,8,1]],
+  bow:[[0,20,2660,1200,.84,.3,1],[0,72,925,361,.50],[2,98,449,390,.31],[8,84,799,783,.16],[12,126,3000,940,.55,12,1]],
+  scales:[[0,44,1830,720,.62,.5,1],[0,80,402,755,.46],[7,139,733,760,.21,4],[23,91,1130,1150,.12,5],[8,80,2410,2900,.43,10,1]],
+  wand:[[0,57,371,163,.43],[0,34,1570,390,.71,.8,1],[9,120,487,513,.27,5],[51,125,650,677,.17,5],[22,82,1050,730,.34,8,1]],
+  // The five contacts are separate from release, so even a distant arrow
+  // gives precise feedback when it lands. A miss has no impact sound.
+  edge:[[0,11,3390,2340,.55,.2,1],[0,37,680,158,.76],[2,105,205,96,.55],[5,48,1700,410,.71,1,1],[3,105,1254,1220,.12]],
+  cleave:[[0,24,1330,677,.82,.3,1],[0,47,417,111,.73],[2,138,149,63,.72],[17,119,270,144,.27],[5,78,1320,417,.66,2,1]],
+  shaft:[[0,13,3600,1700,.86,.2,1],[0,28,1170,439,.75],[1,77,389,136,.55],[2,72,826,714,.18],[1,60,1100,500,.57,1,1]],
+  spark:[[0,23,3400,1700,.81,.3,1],[0,39,851,180,.66],[3,99,185,91,.56],[7,101,1620,1490,.16],[18,116,899,970,.14]],
+  spirit:[[0,34,720,147,.61],[1,114,238,118,.57],[1,25,2100,970,.75,.3,1],[12,98,662,586,.22],[19,79,886,931,.1]],
+  hurt:[[0,39,408,94,.65],[0,34,1950,437,.72,.3,1],[4,157,175,60,.52],[24,74,450,148,.44,1,1]],
+  // Rare accents have deliberately different silhouettes. A crit ascends,
+  // a guard break shatters downward, a perfect dodge passes in two breaths.
+  critical:[[0,17,3570,1890,.98,.3,1],[0,22,1220,308,.58],[0,147,1186,1175,.31],[14,171,1759,1763,.17],[31,135,2320,2340,.08]],
+  weight:[[0,51,356,97,.62],[0,196,118,51,.71],[6,140,255,109,.35],[3,143,840,122,.9,2,1]],
+  shatter:[[0,47,803,270,.66],[0,132,233,80,.52],[0,65,2670,430,.96,1,1],[4,169,2070,1940,.24],[37,133,1675,1370,.15],[62,102,1120,1019,.19],[82,158,1581,635,.59,4,1]],
+  defeat:[[0,96,287,104,.44,3],[0,148,1960,170,.86,5,1],[23,161,723,980,.14,7],[39,160,1175,1469,.086,5]],
+  victory:[[0,129,284,64,.62],[0,320,138,58,.36],[1,239,1490,265,.9,5,1],[32,370,586,587,.2,14],[75,360,879,880,.15,15],[138,330,1173,1175,.1,14]],
+  block:[[0,13,3920,1670,.7,.3,1],[0,35,820,263,.56],[2,73,420,381,.36],[1,115,1446,1411,.18]],
+  parry:[[0,13,3960,1590,.99,.4,1],[0,54,995,191,.55],[2,124,270,133,.44],[1,252,889,880,.27],[6,212,2222,2216,.12],[14,283,1313,1320,.18],[14,97,1900,470,.55,6,1]],
+  rush:[[0,70,218,83,.48],[0,77,1390,215,.92,5,1],[9,101,472,119,.23,12],[21,110,2320,400,.58,8,1]],
+  evade:[[0,135,2640,430,.97,4,1],[2,77,837,302,.32,5],[43,169,455,850,.21,22],[66,149,326,1730,.95,19,1],[88,212,1008,1113,.12,13]],
+  // Only the fourth release of the bell technique owns this bronze chime.
+  bell:[[0,29,1250,770,.54,.5,1],[1,363,297,294,.33,3],[0,573,590,587,.48,2],[3,452,879,880,.2,4],[6,333,1191,1183,.10,3],[1,219,1542,1544,.14,2]],
+  charge:[[0,36,660,470,.34],[0,102,1475,1880,.72,4,1],[2,142,438,440,.28,3],[17,149,875,885,.14,3]]
+};
+const contacts={sword:'edge',greatsword:'cleave',bow:'shaft',scales:'spark',wand:'spirit'};
+const printed=new Map(),warmList=Object.keys(strokes);
+let warmIndex=0,variation=0;
+function printStroke(key){
+  if(printed.has(key))return printed.get(key);
+  if(!ctx?.createBuffer||!Object.hasOwn(strokes,key))return;
+  const layers=strokes[key],rate=24000,ms=rate/1000;
+  const length=Math.max(...layers.map(([at,len])=>at+len))*ms;
+  const buffer=ctx.createBuffer(1,length,rate);
+  if(!buffer?.getChannelData)return;
+  const data=buffer.getChannelData(0);
+  let rng=13;
+  for(const [at,duration,hz,target,level,rise=.48,air] of layers){
+    // Frequency settles early. The remaining decay rings at a stable pitch.
+    const n=duration*ms,start=at*ms,attack=rise*ms,bend=1-Math.exp(-6/n);
+    let phase=0,f=hz,hi=0,lo=0;
+    for(let i=1;i<n;i++){
+      const k=1-i/n,env=Math.min(1,i/attack)*k*k*k;
+      f+=(target-f)*bend;
+      let v;
+      if(air){
+        rng=(Math.imul(1664525,rng)+1013904223)>>>0;
+        // Sweep a soft band of noise, with no piercing white-noise tail.
+        const c=Math.min(.96,f*7/rate);
+        hi+=((rng/2147483648-1)-hi)*c;
+        lo+=(hi-lo)*(c*.27);
+        v=(hi-lo)*1.45;
+      }else{
+        phase+=f*(Math.PI*2/rate);
+        v=Math.sin(phase);
+      }
+      data[start+i]+=level*v*env;
+    }
+  }
+  let peak=.1;
+  for(let i=0;i<length;i++)peak=Math.max(peak,Math.abs(data[i]));
+  for(let i=0;i<length;i++)data[i]*=.93/peak;
+  printed.set(key,buffer);
+  return buffer;
+}
+function playStroke(key,volume,priority,pan=0,rate=1,delay=0){
+  if(!effectsEnabled||!effectVolume||!running())return false;
+  const buffer=printStroke(key);
+  if(!buffer)return false;
+  // Keep pitch variation out of the simulation's random stream.
+  const wobble=((variation++*7)%13-6)*.004;
+  return routeEffect(buffer,volume,{rate:rate*(1+wobble),pan,delay,priority,attack:.0002});
 }
 
 function playClip(cue,volume=.45,{rate=1,jitter=.035,delay=0,pan=0,priority=1,sampleLength}={},defer=true){
@@ -306,22 +393,28 @@ function playClip(cue,volume=.45,{rate=1,jitter=.035,delay=0,pan=0,priority=1,sa
     if(defer&&priority>=3&&names.length)delayedEffects.set(cue,{until:performance.now()+335,args:[volume,{rate,jitter,delay,pan,priority,sampleLength}]});
     return false;
   }
-  if(activeEffects.size>=20){
-    const weakest=[...activeEffects].find(voice=>voice.priority<priority);
-    if(!weakest)return false;
-    stopVoice(activeEffects,weakest);
-  }
   let index=Math.floor(Math.random()*ready.length);
   if(ready.length>1&&ready[index]===lastVariant.get(cue))index=(index+1)%ready.length;
   const key=ready[index],buffer=caches.get(key),speed=rate*(1+(Math.random()*2-1)*jitter);
   const lead=Math.min(clipLead[key]||0,(buffer.duration||0)*.5);
   volume*=clipLevel[key]||1;
   lastVariant.set(cue,key);
+  return routeEffect(buffer,volume,{rate:speed,lead,delay,pan,priority,sampleLength});
+}
+// Both recorded and procedural effects obey the same cap and mute controls.
+// Evict the least important voice first, then the oldest of equal priority.
+function routeEffect(buffer,volume,{rate:speed,lead=0,delay=0,pan=0,priority,sampleLength,attack=.004}){
+  if(activeEffects.size>=20){
+    let weakest;
+    for(const voice of activeEffects)if(voice.priority<priority&&(!weakest||voice.priority<weakest.priority))weakest=voice;
+    if(!weakest)return false;
+    stopVoice(activeEffects,weakest);
+  }
   const source=ctx.createBufferSource(),gain=ctx.createGain(),start=ctx.currentTime+delay;
   const span=Math.min(buffer.duration-lead,sampleLength??Infinity),end=start+span/speed;
   source.buffer=buffer;source.playbackRate.setValueAtTime(speed,start);
-  // A short gain envelope avoids clicks without changing the recorded material.
-  gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(volume,start+Math.min(.006,(end-start)*.25));
+  // Synthesized signals already include their sub-millisecond attack.
+  gain.gain.setValueAtTime(0,start);gain.gain.linearRampToValueAtTime(volume,start+Math.min(attack,(end-start)*.25));
   if(sampleLength){
     gain.gain.setValueAtTime(volume,end-Math.min(.008,(end-start)*.33));
     gain.gain.linearRampToValueAtTime(0,end);
@@ -349,80 +442,117 @@ const controlTone={attack:1.32,mobility:1.10,skill1:1.52,skill2:1.42,mount:1.06,
 export function controlFeedback(id,{haptic=true}={}){
   if(!Object.hasOwn(controlTone,id))return false;
   if(haptic)tapPulse();
-  if(!effectsEnabled||!running()||throttle('press:'+id,.065))return false;
-  // A short excerpt of the existing page click acknowledges the finger down.
-  // Leave the whole swing, spell or dash clip for the combat event itself.
-  return playClip('interact1',.16,{rate:controlTone[id],jitter:0,sampleLength:.045},false);
+  if(!effectsEnabled||!effectVolume||!running()||throttle('press:'+id,.065))return false;
+  // A short key tap acknowledges a press while recordings are still loading.
+  return playStroke('key',.13,2,0,controlTone[id]*.78)||playClip('interact1',.14,{rate:controlTone[id],jitter:0,sampleLength:.045},false);
 }
 function vibrate(kind,strength){
   if(!vibrationEnabled||!foreground()||!hapticsSupported()||navigator.userActivation?.hasBeenActive===false)return;
   const now=performance.now();
-  const pulse=kind==='press'?6:kind==='impact'&&strength>.75?[21,23,14]:kind==='fall'?[14,19,10]:
+  const pulse=kind==='press'?6:kind==='critical'?[15,15,10]:kind==='parry'?[9,13,15]:
+    kind==='evade'?[5,21,7]:kind==='shatter'?[18,12,9,12,5]:kind==='impact'&&strength>.75?[21,23,14]:kind==='fall'?[14,19,10]:
     kind==='shock'?[13,13,9]:kind==='block'?[7,11,6]:['impact','dash','mount'].includes(kind)?Math.round(9+strength*16):null;
-  const override=kind==='impact'&&strength>.78&&strength-lastVibrationStrength>.25;
+  const override=kind==='impact'&&strength>.78&&strength-lastVibrationStrength>.25||
+    ['evade','parry','shatter'].includes(kind)&&lastVibrationKind!==kind;
   const afterPress=lastVibrationKind==='press'&&kind!=='press';
   if(!pulse||(!override&&!afterPress&&now-lastVibration<(kind==='press'?46:strength>.78?47:86)))return;
   try{if(navigator.vibrate(pulse)!==false){lastVibration=now;lastVibrationStrength=strength;lastVibrationKind=kind}}catch{}
 }
 
-export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan=0,weapon,attack,role,boss=false}={}){
-  const force=Math.max(0,Math.min(1,Math.max(strength,weight)));
-  const finisher=attack==='finisher',finisherImpact=finisher&&kind==='impact';
-  const heavyImpact=kind==='impact'&&(force>.72||finisher||attack==='heavy');
-  vibrate(kind==='parry'||kind==='evade'?'block':kind,heavyImpact?Math.max(.79,force):force);
-  if(!effectsEnabled||!running())return;
-  const repeat=throttle('combat:'+kind+(self&&kind==='impact'?':hurt':''),kind==='impact'?.063:.10);
-  if(repeat&&!heavyImpact)return;
+export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan=0,weapon,attack,role,boss=false,
+  critical=false,tick=false,hurt=false,bell=false}={}){
+  const force=level(Math.max(strength,weight));
+  const finisher=attack==='finisher',heavy=kind==='impact'&&!tick&&(force>.72||finisher||attack==='heavy');
+  const accent=kind==='impact'&&critical&&!tick;
+  // Each status tick is deliberately softer and can't swallow the player's
+  // next strike. Offensive effects centred on the hero are never pain cues.
+  if(!tick)vibrate(accent?'critical':kind,heavy?Math.max(.79,force):force);
+  if(!effectsEnabled||!effectVolume||!running())return;
+  const lane=kind==='impact'?(tick?'tick':hurt?'hurt':self?'slam':'impact'):
+    kind==='defeat'&&boss?'victory':self?'player:'+kind:kind;
+  const repeat=throttle('combat:'+lane,tick?.14:kind==='impact'?.058:kind==='defeat'?.112:.092);
+  if(repeat&&!heavy&&!accent)return;
   const stereo=Number.isFinite(pan)?Math.max(-.78,Math.min(.78,pan)):0;
-  const play=(key,volume,rate=1,priority=2,delay=0)=>playClip(key,volume,{rate,priority,delay,pan:stereo});
+  // Never replay a missed combat sound after a download finishes. Caching
+  // warms in the background while the synthesized leading edge plays now.
+  const play=(key,volume,rate=1,priority=2,delay=0,sampleLength)=>
+    playClip(key,volume,{rate,priority,delay,pan:stereo,sampleLength},false);
+  const stamp=(id,volume,rate=1,priority=3,delay=0)=>playStroke(id,volume,priority,stereo,rate,delay);
   const weaponRate={sword:1,greatsword:.82,bow:1.13,scales:.94,wand:1.18}[weapon]||1;
+  const family=Object.hasOwn(contacts,weapon)?weapon:'sword';
   if(kind==='impact'){
     const solid=role==='warden'||role==='balak'||role==='ten_kings';
     const spectral=role==='wisp'||role==='abyss_lantern';
-    const pitch=(boss?.88:solid?.91:spectral?1.16:1)*(.82+weaponRate*.2);
-    if(!repeat)play(self?'hurt':'hit',self?.61+force*.25:.39+force*.39,self?.98:pitch,3);
-    if(!self&&!repeat&&!throttle('combat:contact-tail',.145)){
-      if(solid)play('block',.12+.1*force,.83,2,.022);
-      else if(spectral)play('vision',.10+force*.055,1.53,2,.025);
-      else if(boss&&!heavyImpact)play('heavy',.12+force*.12,.93,2,.018);
+    const material=boss?.88:solid?.91:spectral?1.16:1;
+    if(tick){
+      stamp(contacts[family],.16,1.16,1);
+      return;
     }
-    if(heavyImpact&&!throttle('combat:heavy',.085)){
-      play('heavy',.19+force*.29,finisherImpact?.84:.89,4,.012);
-      duck(finisherImpact?Math.max(.56,force):force);
+    if(self&&!hurt){
+      // A close-range cast can land on empty ground. Keep its wake and
+      // weight separate from the five direct weapon contact cues.
+      if(!repeat)stamp('rush',.19+.12*force,.83,2);
+    }else if(!repeat){
+      stamp(hurt?'hurt':contacts[family],(hurt?.53:.38)+force*.23,material,hurt?6:4);
+      play(hurt?'hurt':'hit',hurt?.48+force*.15:.26+force*.18,hurt?.98:material*(.82+weaponRate*.2),3,0,hurt?.4:.215);
+      if(!hurt&&!throttle('combat:contact-tail',.145)){
+        if(solid)play('block',.1+.09*force,.83,2,.022,.18);
+        else if(spectral)stamp('spirit',.17,1.35,2,.023);
+        else if(boss&&!heavy)stamp('weight',.22,.98,2,.015);
+      }
     }
+    if(heavy&&!throttle('combat:heavy',.10)){
+      stamp('weight',.30+force*.16,finisher?.88:.96,4,.004);
+      play('heavy',.13+force*.17,finisher?.86:.96,3,.015,.33);
+      if(!throttle('combat:duck',.22))duck(finisher?Math.max(.61,force):force*.76);
+    }
+    if(accent&&!throttle('combat:critical',.135))stamp('critical',.41,1,5,.006);
   }else if(kind==='swing'||kind==='slash'){
     const cast=attack==='cast'||attack==='mounted'&&(weapon==='wand'||weapon==='scales');
+    if(self)stamp(family,.26+force*.17,finisher?.89:1);
+    if(self&&bell)stamp('bell',.33,1,5,.009);
     if(self&&finisher){
-      play('slash',.39+force*.25,weaponRate*.93,4);
-      play('step',.25,weaponRate,2);
+      play('slash',.31+force*.19,weaponRate*.93,4,0,.44);
+      play('step',.18,weaponRate,2);
     }else{
-      play(cast?'skill':weapon==='bow'?'bow-release':kind,cast?.22+force*.28:.32+force*.34,weaponRate,kind==='slash'?4:2);
-      if(kind==='slash'&&weapon==='greatsword')play('heavy',.15,.81,2,.025);
+      play(cast?'skill':weapon==='bow'?'bow-release':kind,cast?.16+force*.13:.29+force*.24,weaponRate,kind==='slash'?4:2,0,cast?.34:.39);
+      if(kind==='slash'&&weapon==='greatsword')play('heavy',.13,.81,2,.025,.21);
     }
   }else if(kind==='charge'){
-    play(force>.8?'chargeFull':'charge',.38+force*.28,1+(force%1)*.12,3);
+    stamp('charge',.24+force*.12,force>.8?1.5:force>.5?1.25:1);
+    play(force>.8?'chargeFull':'charge',.30+force*.19,1+(force%1)*.12,3,0,force>.8?.58:.32);
+  }else if(kind==='dash'){
+    if(self)stamp('rush',.43);
+    play('dash',self?.42:.3,self?1.16:.91,3);
   }else if(kind==='evade'){
-    play('dash',.40,1.30,4);play('vision',.24,1.42,3,.028);
+    stamp('evade',.58,1,6);play('dash',.31,1.30,4);duck(.38);
   }else if(kind==='parry'){
-    play('block',.69,1.10,4);play('slash',.26,1.32,3,.037);duck(.55);
+    stamp('parry',.63,1,6);play('block',.39,1.11,4);play('slash',.16,1.32,3,.037,.28);duck(.55);
   }else if(kind==='block'){
-    play('block',.46+force*.22,self?.90:1.16,4);
+    stamp('block',.21+force*.24,self?.90:1.13);
+    play('block',.33+force*.19,self?.90:1.16,4);
+  }else if(kind==='defeat'){
+    stamp(boss?'victory':'defeat',boss?.63:.26,1,boss?6:2,.026);
+    if(boss)duck(.87);
+  }else if(kind==='shatter'){
+    stamp('shatter',.57,1,6);play('frost',.23,.93,3,.036,.33);duck(.52);
   }else if(kind==='skill'){
+    if(self)stamp(family,.37,attack==='utility'?1.18:.84,4);
     if(attack==='utility'){
       const accent={sword:['fire',1.25],greatsword:['block',.77],bow:['dash',1.14],scales:['vision',1.13],wand:['gift',1.34]}[weapon];
-      play('skill',.33+force*.17,weaponRate,3);
-      if(accent)play(accent[0],.38,accent[1],4,.018);
+      play('skill',.31+force*.17,weaponRate,3);
+      if(accent)play(accent[0],.33,accent[1],4,.018);
     }else{
-      play(weapon==='bow'?'bow-release':'skill',.49+force*.24,weaponRate,4);
+      play(weapon==='bow'?'bow-release':'skill',.46+force*.21,weaponRate,4);
       if(weapon==='bow')play('skill',.25,1.16,3,.025);
     }
   }else if(kind==='warning'||kind==='windup'){
     const rate=attack==='rush'?.76:attack==='bolt'?1.19:attack==='summon'?.88:1;
-    play(kind,force>.52?.42:.26,rate,force>.52?3:2);
+    play(kind,force>.52?.42:.26,rate,force>.52?4:2);
   }else if(kind==='mount'){
     play('mount',.60,.98,4);play('gallop',.32,.95,3,.077);duck(.46);
   }else{
-    play(kind,.35+force*.20,1,['fall','dash'].includes(kind)?3:2);
+    play(kind,.35+force*.20,1,kind==='fall'?3:2);
   }
 }
 const foregroundCues={

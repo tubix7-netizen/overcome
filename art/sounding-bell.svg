@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="ore" x2=".86" y2=".46">
+      <stop stop-color="#a14e23"/>
+      <stop offset=".45" stop-color="#ffe9a0"/>
+      <stop offset=".7" stop-color="#e2952d"/>
+      <stop offset="1" stop-color="#fff3c3"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#532515" stroke-width="1.5" fill="url(#ore)">
+    <circle cx="16" cy="26" r="4"/>
+    <path d="M14 6Q14 1 16 1Q18 1 18 6Q24 7 24 15Q24 19 28 22V25H4V22Q8 19 8 15Q8 7 14 6Z"/>
+  </g>
+  <path fill="#6f3c1f" d="M6 22L9 20H23L26 22Z"/>
+  <path fill="#fff6c7" d="M15 8Q10 10 10 18H13Q12 11 15 8Z"/>
+  <path fill="none" stroke="#ffe884" stroke-width="2.75" stroke-linecap="round" d="M7 4Q2 8 2 14M25 4Q30 8 30 14"/>
+</svg>
