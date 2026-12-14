@@ -1,38 +1,69 @@
-// Recorded ambience, effects and music, with original real-time accents and instrument tones.
-const variants={swing:['swing1','swing2','swing3'],hit:['hit1','hit2','hit3'],charge:['charge1'],chargeFull:['charge3'],
-  step:['step1','step2','step3'],hoof:['hoof1','hoof2'],gallop:['gallop1','gallop2'],interact:['interact1','interact2']};
-const singleClips=['slash','heavy','hurt','warning','windup','dash','skill','block','fire','steam','shock','frost','fall','mount',
-  'open','coin','pickup','gift','event','travel','horn','shore','vision','scribe','letter','break-wood','break-clay','bow-release'];
+// Recorded music, ambience and effects, with original real-time accents and instrument tones.
+const variants={swing:['swing1','swing2','swing3'],hit:['hit1','hit2','hit3'],thud:['thud1','thud2','thud3','thud4'],
+  heavy:['heavy1','heavy2','heavy3'],clash:['clash1','clash2','clash3','clash4'],metal:['metal1','metal2'],
+  swish:['swish1','swish2','swish3'],whoosh:['whoosh1','whoosh2','whoosh3'],gear:['gear1','gear2','gear3'],
+  spell:['spell1','spell2'],beast:['beast1','beast2'],doom:['doom1','doom2'],coin:['coin','coin2'],
+  charge:['charge1'],chargeFull:['charge3'],hoof:['hoof1','hoof2'],gallop:['gallop1','gallop2'],interact:['interact1','interact2'],
+  'step-dirt':['step-dirt1','step-dirt2','step-dirt3','step-dirt4'],'step-stone':['step-stone1','step-stone2','step-stone3','step-stone4'],
+  'step-wood':['step-wood1','step-wood2','step-wood3','step-wood4'],'run-stone':['run-stone1','run-stone2','run-stone3']};
+const singleClips=['slash','hurt','warning','windup','dash','skill','block','fire','steam','shock','frost','fall','mount',
+  'open','pickup','gift','event','travel','horn','shore','vision','scribe','letter','break-wood','break-clay','bow-release',
+  'whisper','victory','fanfare','loss','powerup','chime','book','page','unlock','neigh','woodthud'];
 const knownClips=new Set([...Object.values(variants).flat(),...singleClips]);
 const mp3Clips=new Set(['bow-release','break-wood','break-clay']);
-const locationMusic={menu:'refuge',village:'refuge',market:'refuge',camp:'camp',writing:'refuge',letter:'refuge',
-  vision:'refuge',ending:'refuge',shore:'explore',shrine:'explore',battle:'battle',boss:'boss'};
+const locationMusic={menu:'title',writing:'title',letter:'title',vision:'title',ending:'title',
+  village:'village',market:'village',camp:'camp',shore:'explore',shrine:'explore',battle:'battle',boss:'boss'};
 // Churches alternate between two exploration and two battle scores so seven pilgrimages do not share one loop;
 // the inner sanctuaries close with their own boss score.
 const exploreAlt=new Set(['smyrna','thyatira','philadelphia','inner','babylon','spirit']);
 const battleAlt=new Set(['pergamum','sardis','laodicea','babylon','spirit']);
 const finaleRegions=new Set(['inner','babylon','spirit']);
-const packedClip=url=>typeof url==='string'&&url.startsWith('data:application/gzip;base64,');
-const canExpandClips=()=>typeof globalThis.DecompressionStream==='function';
 function trackFor(scene,region){
   const base=locationMusic[scene]||locationMusic.menu;
-  let track=base;
-  if(scene==='shrine'&&exploreAlt.has(region))track='explore2';
-  else if(base==='battle'&&battleAlt.has(region))track='battle2';
-  else if(base==='boss'&&finaleRegions.has(region))track='finale';
-  // The single-file edition retains the original tracks for older browsers.
-  if(packedClip(globalThis.WAO_SFX?.[musicFile(track)])&&!canExpandClips())return base==='camp'?'refuge':base;
-  return track;
+  if(scene==='shrine'&&exploreAlt.has(region))return 'explore2';
+  if(base==='battle'&&battleAlt.has(region))return 'battle2';
+  if(base==='boss'&&finaleRegions.has(region))return 'finale';
+  return base;
 }
-// Newer recordings are mastered hotter, so their levels sit lower to match the original four.
-const musicLevels={refuge:.285,explore:.255,battle:.33,boss:.35,camp:.21,explore2:.17,battle2:.19,finale:.33};
-const m4aMusic=new Set(['music-camp','music-explore2','music-battle2','music-finale']);
+// Every score is a baked AAC loop: the opening plays once, then [loop start, end) repeats.
+// The single-file edition carries shorter, lighter encodes with their own loop points.
+const loopStarts={
+  web:{title:9.5666,village:12.6781,camp:2.6703,explore:8.6378,explore2:1.1,battle:.9,battle2:.9,boss:5.0852,finale:.9},
+  lite:{title:2.2,village:.8,camp:.9,explore:2,explore2:1.1,battle:.9,battle2:.9,boss:.8,finale:.9}};
+const liteEdition=()=>Boolean(globalThis.WAO_SFX);
+const loopStart=track=>(liteEdition()?loopStarts.lite:loopStarts.web)[track]??0;
+// The recordings are loudness-matched, so these mostly set each scene's place in the mix.
+const musicLevels={title:.36,village:.45,camp:.40,explore:.40,explore2:.62,battle:.40,battle2:.41,boss:.45,finale:.45};
+// A quiet bed of air under each place: birds and wind in the village, crickets and a fire at camp,
+// the hearth at home, surf on Patmos, wind through the church ruins and a low drone in the last sanctuaries.
+const ambienceLevels={village:.46,camp:.62,home:.6,shore:.55,ruins:.5,dark:.5};
+const churchScenes=new Set(['shrine','market','battle','boss']);
+function ambienceFor(scene,region){
+  if(scene==='village')return 'village';
+  if(scene==='camp')return region==='home'?'home':'camp';
+  if(scene==='shore')return 'shore';
+  if(churchScenes.has(scene))return finaleRegions.has(region)?'dark':'ruins';
+  return null;
+}
+// Reverb sends [stone hall, small room] for each place.
+function spaceFor(scene,region){
+  if(churchScenes.has(scene))return finaleRegions.has(region)?[.3,0]:[.22,0];
+  if(scene==='ending'||scene==='vision')return [.18,0];
+  if(scene==='camp')return region==='home'?[0,.17]:[0,.07];
+  if(scene==='village'||scene==='shore')return [0,.08];
+  return [0,0];
+}
+// Footsteps follow the ground: packed earth outdoors, floorboards at home, flagstones in the churches.
+function groundFor(scene,region){
+  if(scene==='camp'&&region==='home')return 'wood';
+  return scene==='village'||scene==='shore'||scene==='camp'?'dirt':'stone';
+}
 const caches=new Map(), requested=new Set(), loads=new Set(), failures=new Map(), loadOrder=[];
 const activeEffects=new Set(), activeMusic=new Set(), delayedEffects=new Map(), lastVariant=new Map(), effectTime=new Map();
-const positions=new Map();
-let ctx, master, effectBus, musicBus, musicFilter, music;
+const positions=new Map(), fadingBeds=new Set();
+let ctx, master, effectBus, musicBus, musicFilter, ambienceBus, music, ambience, sends=[];
 let muffle=0;
-let musicScene='menu', musicRegion='', musicLevel=0, musicTrack='refuge';
+let musicScene='menu', musicRegion='', musicLevel=0, musicTrack='title', ambienceBed=null, space=[0,0];
 let effectsEnabled=true,musicEnabled=true,vibrationEnabled=true,pageAway=false;
 let effectVolume=1,musicVolume=1;
 let retryAt=0,resumePending,lastVibration=-Infinity,lastVibrationStrength=0,lastVibrationKind;
@@ -41,52 +72,34 @@ const foreground=()=>!pageAway&&!hidden();
 const wanted=()=>effectsEnabled||musicEnabled;
 const running=()=>ctx?.state==='running'&&foreground();
 const musicFile=name=>'music-'+name;
+const ambienceFile=name=>'amb-'+name;
 const isMusic=name=>name.startsWith('music-');
+const isAmbience=name=>name.startsWith('amb-');
 const clipNames=cue=>variants[cue]||(knownClips.has(cue)?[cue]:[]);
+const loaded=cue=>clipNames(cue).some(name=>caches.has(name));
 
-// Measured edits to the licensed recordings, applied once after decoding.
-// Boss: the score falls to near silence from 20.6 s to 41.7 s, so that bridge is lifted out.
-// Battle: the first 33 s are a quiet prelude most fights never outlast, so the loop starts at the build.
-const musicEdits={'music-boss':{cut:[20.55,41.70]},'music-battle':{loopStart:32.7}};
 // Silence before the attack in a few clips made them land late (a vase broke half a second before it sounded).
 const clipLead={'break-clay':.49,'bow-release':.20,travel:.31,'break-wood':.045,open:.04,mount:.045,shore:.06,horn:.03,
   swing1:.018,swing2:.02,swing3:.028,slash:.035,warning:.04,skill:.028,fire:.03,
-  interact1:.028,hit1:.025,hit2:.024,hit3:.029,heavy:.015,block:.006,dash:.059,hurt:.029};
+  interact1:.028,hit1:.025,hit2:.024,hit3:.029,block:.006,dash:.059,hurt:.029};
 // Loudness matched from measurement: blows now sit above the swing that throws them, and variants agree.
 const clipLevel={hit1:1.85,hit2:2.25,hit3:1.5,swing1:1.12,swing2:.92,swing3:.92,interact1:1.12,interact2:.9,
-  heavy:1.12,block:.92,charge1:1.25};
-function shapeBuffer(name,buffer,context){
-  // Baked AAC loops: ease the last few milliseconds onto the first sample so the wrap cannot click.
-  if(m4aMusic.has(name)&&typeof buffer?.getChannelData==='function'){
-    const span=Math.min(buffer.length>>2,Math.round(.005*buffer.sampleRate));
-    for(let c=0;c<buffer.numberOfChannels;c++){
-      const data=buffer.getChannelData(c),gap=data[0]-data[buffer.length-1];
-      for(let i=1;i<=span;i++)data[buffer.length-span-1+i]+=gap*(i/span);
-    }
-    return buffer;
+  block:.92,charge1:1.25};
+function shapeBuffer(name,buffer){
+  // Baked AAC loops: ease the last few milliseconds onto the sample the loop returns to, so the wrap cannot click.
+  const from=isMusic(name)?loopStart(name.slice(6)):isAmbience(name)?0:null;
+  if(from===null||typeof buffer?.getChannelData!=='function')return buffer;
+  const head=Math.min(buffer.length-1,Math.round(from*buffer.sampleRate));
+  const span=Math.min(buffer.length>>2,Math.round(.005*buffer.sampleRate));
+  for(let c=0;c<buffer.numberOfChannels;c++){
+    const data=buffer.getChannelData(c),gap=data[head]-data[buffer.length-1];
+    for(let i=1;i<=span;i++)data[buffer.length-span-1+i]+=gap*(i/span);
   }
-  const edit=musicEdits[name];
-  if(!edit?.cut||typeof buffer?.getChannelData!=='function'||typeof context?.createBuffer!=='function')return buffer;
-  const rate=buffer.sampleRate,from=Math.round(edit.cut[0]*rate),to=Math.round(edit.cut[1]*rate),fade=Math.round(.09*rate);
-  if(from<fade||to<fade||to>=buffer.length)return buffer;
-  try{
-    const out=context.createBuffer(buffer.numberOfChannels,buffer.length-(to-from),rate);
-    for(let c=0;c<buffer.numberOfChannels;c++){
-      const src=buffer.getChannelData(c),dst=out.getChannelData(c);
-      dst.set(src.subarray(0,from-fade));
-      // Equal-power crossfade across the join keeps the beat from stumbling.
-      for(let i=0;i<fade;i++){
-        const t=i/fade;
-        dst[from-fade+i]=src[from-fade+i]*Math.cos(t*Math.PI/2)+src[to-fade+i]*Math.sin(t*Math.PI/2);
-      }
-      dst.set(src.subarray(to),from);
-    }
-    return out;
-  }catch{return buffer}
+  return buffer;
 }
 function fileURL(name){
   if(globalThis.WAO_SFX?.[name])return globalThis.WAO_SFX[name];
-  const extension=(isMusic(name)&&!m4aMusic.has(name))||mp3Clips.has(name)?'.mp3':'.m4a';
+  const extension=mp3Clips.has(name)?'.mp3':'.m4a';
   try{return new URL('./sfx/'+name+extension,import.meta.url).href}catch{return null}
 }
 function enqueue(names,urgent=false){
@@ -107,24 +120,21 @@ function pump(){
     const name=loadOrder.shift(),url=fileURL(name),target=ctx;
     requested.delete(name);
     if(!url)continue;
-    const packed=packedClip(url);
-    if(packed&&!canExpandClips()){failures.set(name,Infinity);continue}
     loads.add(name);
     fetch(url).then(response=>{
-      if(response.ok){
-        if(!packed)return response.arrayBuffer();
-        return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-      }
+      if(response.ok)return response.arrayBuffer();
       if(response.status===404||response.status===410)failures.set(name,Infinity);
       throw Error('Audio file is unavailable');
     }).then(data=>new Promise((resolve,reject)=>{
       const decoding=target.decodeAudioData(data,resolve,reject);
       decoding?.then?.(resolve,reject);
     })).then(buffer=>{
-      caches.set(name,shapeBuffer(name,buffer,target));failures.delete(name);
-      if(isMusic(name)){
-        const protectedFiles=[musicFile(musicTrack),musicFile(music?.track||'')];
-        const stale=[...caches.keys()].filter(key=>isMusic(key)&&!protectedFiles.includes(key));
+      caches.set(name,shapeBuffer(name,buffer));failures.delete(name);
+      // Long recordings are large once decoded: keep the current and the last one of each kind.
+      for(const [kind,keep] of [[isMusic,[musicFile(musicTrack),musicFile(music?.track||'')]],
+        [isAmbience,[ambienceFile(ambienceBed||''),ambienceFile(ambience?.bed||'')]]]){
+        if(!kind(name))continue;
+        const stale=[...caches.keys()].filter(key=>kind(key)&&!keep.includes(key));
         for(const key of stale.slice(0,-1))caches.delete(key);
       }
     }).catch(()=>{
@@ -150,8 +160,8 @@ function stopVoice(set,voice){
 function holdMusic(fade=false){
   if(!music)return;
   const voice=music,now=ctx.currentTime;
-  const loop=voice.end-voice.start;
-  positions.set(voice.track,voice.start+(voice.offset-voice.start+now-voice.at)%loop);
+  const loop=voice.end-voice.start,elapsed=voice.offset+Math.max(0,now-voice.at);
+  positions.set(voice.track,elapsed<voice.end?elapsed:voice.start+(elapsed-voice.start)%loop);
   music=null;
   if(!fade){stopVoice(activeMusic,voice);return}
   const gain=voice.gain.gain;
@@ -159,8 +169,24 @@ function holdMusic(fade=false){
   gain.setTargetAtTime(0,now,.19);
   voice.source.stop(now+.82);
 }
+function holdAmbience(fade=false){
+  const bed=ambience;
+  if(!bed)return;
+  ambience=null;
+  const now=ctx.currentTime,end=now+2.6;
+  if(fade){
+    const gain=bed.gain.gain;
+    if(gain.cancelAndHoldAtTime)gain.cancelAndHoldAtTime(now);else gain.cancelScheduledValues(now);
+    gain.setTargetAtTime(0,now,.55);
+  }
+  fadingBeds.add(bed);
+  for(const source of bed.sources)try{fade?source.stop(end):source.stop()}catch{}
+  bed.sources[0].onended=()=>{fadingBeds.delete(bed);for(const node of bed.nodes)node.disconnect()};
+  if(!fade)bed.sources[0].onended();
+}
 function stopOutput(){
-  holdMusic();
+  holdMusic();holdAmbience();
+  for(const bed of [...fadingBeds])bed.sources[0].onended?.();
   for(const voice of activeMusic)stopVoice(activeMusic,voice);
   for(const voice of activeEffects)stopVoice(activeEffects,voice);
   delayedEffects.clear();
@@ -176,20 +202,46 @@ function createAudio(){
     master=ctx.createGain();master.gain.value=.79;
     effectBus=ctx.createGain();effectBus.gain.value=effectsEnabled?effectVolume:0;
     musicBus=ctx.createGain();musicBus.gain.value=musicEnabled?musicVolume:0;
+    ambienceBus=ctx.createGain();ambienceBus.gain.value=effectsEnabled?effectVolume:0;
     const limiter=ctx.createDynamicsCompressor();
     Object.entries({threshold:-14,knee:11,ratio:4,attack:.004,release:.13}).forEach(([key,value])=>{limiter[key].value=value});
     // A low-pass on the score lets menus and near-death moments sound muffled without touching effects.
     musicFilter=ctx.createBiquadFilter?.()??null;
     if(musicFilter){musicFilter.type='lowpass';musicFilter.Q.value=.5;musicFilter.frequency.value=cutoff(muffle);musicBus.connect(musicFilter);musicFilter.connect(master)}
     else musicBus.connect(master);
-    effectBus.connect(master);master.connect(limiter);limiter.connect(ctx.destination);
+    effectBus.connect(master);ambienceBus.connect(master);master.connect(limiter);limiter.connect(ctx.destination);
+    // Effects ring in the place they happen: a long dark stone hall and a short bright room, blended per scene.
+    sends=[];
+    if(ctx.createConvolver&&ctx.createBuffer)for(const [seconds,damping,early] of [[2.3,1.25,true],[.5,.6,false]]){
+      const reverb=ctx.createConvolver(),send=ctx.createGain(),index=sends.length;
+      reverb.buffer=impulse(seconds,damping,early);send.gain.value=space[index];
+      effectBus.connect(send);send.connect(reverb);reverb.connect(master);sends.push(send);
+    }
     ctx.addEventListener?.('statechange',()=>{if(ctx===context&&ctx.state!=='running')stopOutput()});
     if(effectsEnabled)preloadEffects();
     if(musicEnabled)enqueue([musicFile(musicTrack)],true);
   }catch{ctx=null}
 }
+// A synthetic impulse: a few early reflections, then decorrelated noise whose top end dies first.
+function impulse(seconds,damping,early){
+  const rate=ctx.sampleRate,length=Math.max(1,Math.floor(rate*seconds)),buffer=ctx.createBuffer(2,length,rate);
+  for(let c=0;c<2;c++){
+    const data=buffer.getChannelData(c),delay=Math.floor(rate*(early?.019:.006));
+    let seed=c?0x9e3779b9:0x2545f491,lo=0;
+    for(let i=delay;i<length;i++){
+      seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;
+      const t=i/length,noise=(seed>>>0)/2147483648-1;
+      lo+=(noise-lo)*Math.max(.04,.9-.86*Math.min(1,t*damping));
+      data[i]=lo*Math.exp(-6.9*t);
+    }
+    if(early)for(const [ms,level] of [[11,.5],[23,.36],[37,.3],[52,.22],[71,.16]])data[Math.floor(rate*(ms+c*3.7)/1000)]+=level*(c?-1:1);
+  }
+  return buffer;
+}
 function preloadEffects(){
-  enqueue(['interact1','shore','horn','swing1','hit1','dash','warning','slash','heavy','coin','pickup','swing2','hit2','step1','block','skill','bow-release']);
+  enqueue(['interact1','shore','horn','swing1','thud1','hit1','dash','whoosh1','warning','slash','heavy1','clash1','coin','pickup',
+    'swing2','thud2','hit2','step-'+groundFor(musicScene,musicRegion)+'1','block','skill','bow-release']);
+  if(ambienceBed)enqueue([ambienceFile(ambienceBed)]);
 }
 function resumeAudio(gesture=false){
   if(!ctx||!wanted()||!foreground()||ctx.state==='running'||ctx.state==='closed')return;
@@ -213,8 +265,8 @@ export function enableSound(value){
   if(effectsEnabled===enabled)return;
   effectsEnabled=enabled;
   if(enabled&&ctx)preloadEffects();
-  else if(!enabled){for(const voice of activeEffects)stopVoice(activeEffects,voice);delayedEffects.clear()}
-  setBus(effectBus,enabled?effectVolume:0);
+  else if(!enabled){for(const voice of activeEffects)stopVoice(activeEffects,voice);delayedEffects.clear();if(ctx)holdAmbience(true)}
+  setBus(effectBus,enabled?effectVolume:0);setBus(ambienceBus,enabled?effectVolume:0);
 }
 export function enableMusic(value){
   const enabled=Boolean(value);
@@ -228,7 +280,7 @@ const level=value=>Number.isFinite(+value)?Math.max(0,Math.min(1,+value)):1;
 // Player mix: 0..1 multipliers on the effect and music buses (toggles still mute).
 export function setVolumes({effects=effectVolume,music=musicVolume}={}){
   effectVolume=level(effects);musicVolume=level(music);
-  setBus(effectBus,effectsEnabled?effectVolume:0);
+  setBus(effectBus,effectsEnabled?effectVolume:0);setBus(ambienceBus,effectsEnabled?effectVolume:0);
   setBus(musicBus,musicEnabled?musicVolume:0);
 }
 function resumePage(){if(foreground()){retryAt=0;resumeAudio();pump()}}
@@ -244,16 +296,23 @@ if(typeof window!=='undefined'){
 }
 
 function desiredVolume(){
-  const base=musicLevels[musicTrack];
+  const base=musicLevels[musicTrack]??.4;
   if(['battle','battle2','boss','finale'].includes(musicTrack))return base*(.90+.17*musicLevel);
-  if(musicScene==='shore'||musicScene==='camp')return base*.82;
-  return ['inner','spirit'].includes(musicRegion)&&musicTrack.startsWith('explore')?base*.91:base;
+  return musicScene==='shore'||musicScene==='camp'?base*.86:base;
 }
+// Combat thins the bed so blows stay in front.
+const ambienceVolume=()=>(ambienceLevels[ambienceBed]??0)*(musicScene==='battle'||musicScene==='boss'?.62:1);
 export function scoreScene(scene,{region='',intensity=0}={}){
   const next=trackFor(scene,region);
   const level=Number.isFinite(intensity)?Math.max(0,Math.min(1,intensity)):0;
   if(musicScene===scene&&musicRegion===region&&musicLevel===level)return;
   musicScene=scene;musicRegion=region;musicLevel=level;musicTrack=next;
+  ambienceBed=ambienceFor(scene,region);space=spaceFor(scene,region);
+  if(ctx){
+    sends.forEach((send,index)=>send.gain.setTargetAtTime(space[index],ctx.currentTime,.35));
+    if(ambience?.bed===ambienceBed)ambience.gain.gain.setTargetAtTime(ambienceVolume()*ambience.trim,ctx.currentTime,.5);
+    else if(ambienceBed&&effectsEnabled)enqueue([ambienceFile(ambienceBed)]);
+  }
   if(music?.track===next)music.gain.gain.setTargetAtTime(desiredVolume(),ctx.currentTime,.23);
   if(musicEnabled&&ctx&&music?.track!==next)enqueue([musicFile(next)],true);
 }
@@ -262,15 +321,37 @@ function syncMusic(){
   const key=musicFile(musicTrack),buffer=caches.get(key);
   if(!buffer){enqueue([key],true);return}
   holdMusic(true);
-  const baked=m4aMusic.has(key);
-  const at=ctx.currentTime,start=baked?0:Math.min(buffer.duration*.8,musicEdits[key]?.loopStart??.040),end=baked?buffer.duration:Math.max(start+.12,buffer.duration-.048);
-  const source=ctx.createBufferSource(),gain=ctx.createGain(),offset=Math.max(start,Math.min(end-.07,positions.get(musicTrack)??start));
+  // The first visit hears the opening; a return picks up where the loop was left.
+  const at=ctx.currentTime,end=buffer.duration,start=Math.min(end*.8,loopStart(musicTrack));
+  const source=ctx.createBufferSource(),gain=ctx.createGain(),offset=Math.max(0,Math.min(end-.07,positions.get(musicTrack)??0));
   source.buffer=buffer;source.loop=true;source.loopStart=start;source.loopEnd=end;
   source.connect(gain);gain.connect(musicBus);
   gain.gain.value=0;gain.gain.setTargetAtTime(desiredVolume(),at,.22);
   music={source,gain,track:musicTrack,start,end,offset,at};activeMusic.add(music);
   const voice=music;source.onended=()=>removeVoice(activeMusic,voice);
   source.start(at,offset);
+}
+function syncAmbience(){
+  const bed=effectsEnabled&&effectVolume?ambienceBed:null;
+  if(ambience?.bed===bed)return;
+  const buffer=bed&&caches.get(ambienceFile(bed));
+  if(bed&&!buffer){enqueue([ambienceFile(bed)]);return}
+  holdAmbience(true);
+  if(!bed)return;
+  // A mono bed (the lighter offline encode) is heard as two copies half a loop apart, one in each ear.
+  const lanes=buffer.numberOfChannels===1&&ctx.createStereoPanner?[[-.72,0],[.72,.5]]:[[0,0]],trim=lanes.length>1?.71:1;
+  const at=ctx.currentTime,gain=ctx.createGain(),sources=[],nodes=[gain],length=buffer.duration||1;
+  gain.gain.value=0;gain.gain.setTargetAtTime(ambienceVolume()*trim,at,.7);gain.connect(ambienceBus);
+  const entry=((variation++*.381966)%1)*length;
+  for(const [side,shift] of lanes){
+    const source=ctx.createBufferSource();
+    source.buffer=buffer;source.loop=true;
+    let output=source;
+    if(side){output=ctx.createStereoPanner();output.pan.value=side;source.connect(output);nodes.push(output)}
+    output.connect(gain);nodes.push(source);sources.push(source);
+    source.start(at,(entry+shift*length)%length);
+  }
+  ambience={bed,gain,sources,nodes,trim};
 }
 function duck(force){
   if(!music||!musicEnabled)return;
@@ -291,7 +372,7 @@ export function muffleMusic(amount=0){
 export function audioStep(){
   if(!ctx||!foreground()||!wanted())return;
   if(!running()){resumeAudio();return}
-  syncMusic();
+  syncMusic();syncAmbience();
   // Build at most one small sound each frame, normally while in the village.
   if(effectsEnabled&&effectVolume&&warmIndex<warmList.length)printStroke(warmList[warmIndex++]);
   const now=performance.now();
@@ -459,6 +540,9 @@ function vibrate(kind,strength){
   try{if(navigator.vibrate(pulse)!==false){lastVibration=now;lastVibrationStrength=strength;lastVibrationKind=kind}}catch{}
 }
 
+// Enemies whose last breath is a voice: beasts roar, spirits whisper as they leave.
+const beastRoles=new Set(['dragon','serpent']);
+const spiritRoles=new Set(['wisp','shade','sin','abyss_lantern','fallen_angel']);
 export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan=0,weapon,attack,role,boss=false,
   critical=false,tick=false,hurt=false,bell=false}={}){
   const force=level(Math.max(strength,weight));
@@ -478,11 +562,14 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan
   const play=(key,volume,rate=1,priority=2,delay=0,sampleLength)=>
     playClip(key,volume,{rate,priority,delay,pan:stereo,sampleLength},false);
   const stamp=(id,volume,rate=1,priority=3,delay=0)=>playStroke(id,volume,priority,stereo,rate,delay);
+  // Once the recorded layer is in memory the synthesized accent steps back and only sharpens the front.
+  const blend=cue=>loaded(cue)?.55:1;
   const weaponRate={sword:1,greatsword:.82,bow:1.13,scales:.94,wand:1.18}[weapon]||1;
   const family=Object.hasOwn(contacts,weapon)?weapon:'sword';
+  const magic=weapon==='wand'||weapon==='scales';
   if(kind==='impact'){
     const solid=role==='warden'||role==='balak'||role==='ten_kings';
-    const spectral=role==='wisp'||role==='abyss_lantern';
+    const spectral=spiritRoles.has(role);
     const material=boss?.88:solid?.91:spectral?1.16:1;
     if(tick){
       stamp(contacts[family],.16,1.16,1);
@@ -493,49 +580,67 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan
       // weight separate from the five direct weapon contact cues.
       if(!repeat)stamp('rush',.19+.12*force,.83,2);
     }else if(!repeat){
-      stamp(hurt?'hurt':contacts[family],(hurt?.53:.38)+force*.23,material,hurt?6:4);
-      play(hurt?'hurt':'hit',hurt?.48+force*.15:.26+force*.18,hurt?.98:material*(.82+weaponRate*.2),3,0,hurt?.4:.215);
+      stamp(hurt?'hurt':contacts[family],((hurt?.53:.38)+force*.23)*blend(hurt?'hurt':'thud'),material,hurt?6:4);
+      if(hurt){
+        play('hurt',.48+force*.15,.98,3,0,.4);
+        play('thud',.30+force*.2,.84,3,.004);
+      }else{
+        // The body of the blow, then the bright edge that names the weapon.
+        play('thud',(magic?.17:.30)+force*.22,material*(.88+weaponRate*.12),3);
+        play('hit',(magic?.13:.17)+force*.12,material*(.82+weaponRate*.2),2,.003,.215);
+      }
       if(!hurt&&!throttle('combat:contact-tail',.145)){
-        if(solid)play('block',.1+.09*force,.83,2,.022,.18);
+        if(solid)play('metal',.16+.12*force,.93,2,.01,.5);
         else if(spectral)stamp('spirit',.17,1.35,2,.023);
         else if(boss&&!heavy)stamp('weight',.22,.98,2,.015);
       }
     }
     if(heavy&&!throttle('combat:heavy',.10)){
-      stamp('weight',.30+force*.16,finisher?.88:.96,4,.004);
-      play('heavy',.13+force*.17,finisher?.86:.96,3,.015,.33);
+      stamp('weight',(.30+force*.16)*blend('heavy'),finisher?.88:.96,4,.004);
+      play('heavy',.30+force*.22,finisher?.88:.97,4,.008,.5);
       if(!throttle('combat:duck',.22))duck(finisher?Math.max(.61,force):force*.76);
     }
-    if(accent&&!throttle('combat:critical',.135))stamp('critical',.41,1,5,.006);
+    if(accent&&!throttle('combat:critical',.135)){
+      stamp('critical',.41,1,5,.006);
+      play('clash',.13,1.34,3,.012,.35);
+    }
   }else if(kind==='swing'||kind==='slash'){
-    const cast=attack==='cast'||attack==='mounted'&&(weapon==='wand'||weapon==='scales');
-    if(self)stamp(family,.26+force*.17,finisher?.89:1);
+    const cast=attack==='cast'||attack==='mounted'&&magic;
+    if(self)stamp(family,(.26+force*.17)*(loaded('swing')?.7:1),finisher?.89:1);
     if(self&&bell)stamp('bell',.33,1,5,.009);
     if(self&&finisher){
       play('slash',.31+force*.19,weaponRate*.93,4,0,.44);
-      play('step',.18,weaponRate,2);
+      play('swish',.22+force*.12,weaponRate*.9,3,.006);
+      play('step-'+groundFor(musicScene,musicRegion),.2,weaponRate,2);
     }else{
       play(cast?'skill':weapon==='bow'?'bow-release':kind,cast?.16+force*.13:.29+force*.24,weaponRate,kind==='slash'?4:2,0,cast?.34:.39);
-      if(kind==='slash'&&weapon==='greatsword')play('heavy',.13,.81,2,.025,.21);
+      if(cast&&self)play('spell',.1+force*.08,weaponRate*1.06,2,.01,.9);
+      if(kind==='slash'&&weapon==='greatsword'){play('heavy',.13,.81,2,.025,.21);play('swish',.2,.84,2)}
     }
   }else if(kind==='charge'){
     stamp('charge',.24+force*.12,force>.8?1.5:force>.5?1.25:1);
     play(force>.8?'chargeFull':'charge',.30+force*.19,1+(force%1)*.12,3,0,force>.8?.58:.32);
   }else if(kind==='dash'){
-    if(self)stamp('rush',.43);
-    play('dash',self?.42:.3,self?1.16:.91,3);
+    if(self){stamp('rush',.43*blend('whoosh'));play('gear',.2,1.05,2,.01)}
+    play('whoosh',self?.42:.28,self?1:.86,3);
+    play('dash',self?.22:.18,self?1.16:.91,2,.01);
   }else if(kind==='evade'){
-    stamp('evade',.58,1,6);play('dash',.31,1.30,4);duck(.38);
+    stamp('evade',.58*blend('whoosh'),1,6);play('whoosh',.46,1.12,4);play('gear',.22,1.1,3,.02);play('dash',.2,1.30,3,.03);duck(.38);
   }else if(kind==='parry'){
-    stamp('parry',.63,1,6);play('block',.39,1.11,4);play('slash',.16,1.32,3,.037,.28);duck(.55);
+    // Steel meets steel: a bright ring with the blade grinding off.
+    stamp('parry',.63*blend('clash'),1,6);play('clash',.55,1.04,5);play('slash',.13,1.32,3,.037,.28);duck(.55);
   }else if(kind==='block'){
-    stamp('block',.21+force*.24,self?.90:1.13);
-    play('block',.33+force*.19,self?.90:1.16,4);
+    stamp('block',(.21+force*.24)*blend('clash'),self?.90:1.13);
+    play('clash',.26+force*.2,self?.9:1.12,4,0,.5);
+    play('thud',.12+force*.1,.8,2,.004);
   }else if(kind==='defeat'){
     stamp(boss?'victory':'defeat',boss?.63:.26,1,boss?6:2,.026);
-    if(boss)duck(.87);
+    if(boss){play('doom',.5,.92,6,.02);duck(.87)}
+    else if(beastRoles.has(role))play('beast',.34,1.08,3,.03,1.6);
+    else if(spiritRoles.has(role))play('whisper',.2,1.12,2,.02,1.5);
+    else play('swish',.16,.72,2,.03);
   }else if(kind==='shatter'){
-    stamp('shatter',.57,1,6);play('frost',.23,.93,3,.036,.33);duck(.52);
+    stamp('shatter',.57,1,6);play('frost',.23,.93,3,.036,.33);play('clash',.2,.86,3,.01,.4);duck(.52);
   }else if(kind==='skill'){
     if(self)stamp(family,.37,attack==='utility'?1.18:.84,4);
     if(attack==='utility'){
@@ -545,33 +650,49 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan
     }else{
       play(weapon==='bow'?'bow-release':'skill',.46+force*.21,weaponRate,4);
       if(weapon==='bow')play('skill',.25,1.16,3,.025);
+      else if(magic)play('spell',.16+force*.1,weaponRate,3,.015,1);
     }
   }else if(kind==='warning'||kind==='windup'){
     const rate=attack==='rush'?.76:attack==='bolt'?1.19:attack==='summon'?.88:1;
     play(kind,force>.52?.42:.26,rate,force>.52?4:2);
+    // A boss gathering a great blow is felt in the floor first.
+    if(boss&&force>.52&&!throttle('combat:doom',2.4))play('doom',.26,1.08,3,.01,1.6);
   }else if(kind==='mount'){
-    play('mount',.60,.98,4);play('gallop',.32,.95,3,.077);duck(.46);
+    play('mount',.60,.98,4);play('gallop',.32,.95,3,.077);
+    if(!throttle('combat:neigh',9))play('neigh',.26,1,3,.2);
+    duck(.46);
+  }else if(kind==='fall'){
+    play('fall',.35+force*.20,1,3);play('thud',.2+force*.12,.7,2,.05);
   }else{
-    play(kind,.35+force*.20,1,kind==='fall'?3:2);
+    play(kind,.35+force*.20,1,2);
   }
 }
 const foregroundCues={
-  step:[['step',.19]],run:[['step',.27,1.17]],hoof:[['hoof',.31]],gallop:[['gallop',.34]],open:[['open',.45]],
+  step:[['step',.27]],run:[['step',.36]],hoof:[['hoof',.31]],gallop:[['gallop',.34]],open:[['open',.45]],
+  chest:[['unlock',.36],['open',.34,.94,.2]],
   coin:[['coin',.39]],pickup:[['pickup',.48]],gift:[['gift',.50]],event:[['event',.49]],travel:[['travel',.43]],
-  interact:[['interact',.40]],horn:[['horn',.61]],shore:[['shore',.48]],vision:[['vision',.52]],scribe:[['scribe',.39]],letter:[['letter',.43]],
+  interact:[['interact',.40]],horn:[['horn',.61]],shore:[['shore',.48]],vision:[['vision',.52]],
+  scribe:[['scribe',.39],['page',.2,1,.08]],letter:[['letter',.43],['book',.28,1,.03]],
   buy:[['coin',.35,1.14],['pickup',.22,1.13,.045]],sell:[['coin',.41,.88]],
   campStart:[['fire',.25,.81]],campHit:[['pickup',.27,1.16],['fire',.18,1.04,.04]],campFinish:[['gift',.45,.94]],
-  roomClear:[['pickup',.37,.89]],bossClear:[['event',.50,1],['vision',.28,1.04,.13]],
-  rareEvent:[['event',.51,.94]],dropRare:[['pickup',.48,1.14]],dropEpic:[['gift',.46,1.10]],
-  dropSet:[['event',.41,1.05]],dropLegend:[['event',.51,.87],['vision',.32,1.08,.095]],
-  heartbeat:[['heavy',.22,.56],['heavy',.12,.53,.15]],barrel:[['break-wood',.46]],vase:[['break-clay',.42]],
-  noMana:[['block',.21,.73]],ultimateReady:[['chargeFull',.42,.87]],
+  roomClear:[['fanfare',.3],['pickup',.2,.89,.05]],bossClear:[['victory',.56,1],['event',.24,1,.05]],
+  rareEvent:[['event',.51,.94],['chime',.2,1,.06]],dropRare:[['pickup',.48,1.14]],dropEpic:[['gift',.46,1.10],['chime',.14,1.08,.04]],
+  dropSet:[['event',.41,1.05],['chime',.18,1,.05]],dropLegend:[['event',.46,.87],['chime',.3,1,.04],['vision',.24,1.08,.095]],
+  heartbeat:[['thud',.30,.6],['thud',.19,.56,.15]],barrel:[['break-wood',.46],['woodthud',.26,1.05]],vase:[['break-clay',.42]],
+  noMana:[['block',.21,.73]],ultimateReady:[['powerup',.34],['chargeFull',.2,.87,.02]],
+  fallen:[['loss',.5]],
   fall:[['fall',.52]],dash:[['dash',.47]],hit:[['hit',.47]],swing:[['swing',.40]]
 };
-const essential=new Set(['gift','event','horn','shore','vision','dropRare','dropEpic','dropSet','dropLegend','bossClear','buy','campHit','campFinish','rareEvent','ultimateReady']);
+const essential=new Set(['gift','event','horn','shore','vision','dropRare','dropEpic','dropSet','dropLegend','bossClear','buy','campHit','campFinish','rareEvent','ultimateReady','chest','fallen']);
+// Walking and running pick the recording for the ground underfoot.
+function footing(clip,run){
+  if(clip!=='step')return [clip,1];
+  const ground=groundFor(musicScene,musicRegion);
+  return run&&ground==='stone'?['run-stone',1]:['step-'+ground,run?1.08:1];
+}
 export function sound(type){
   if(!effectsEnabled||!ctx||!foreground()||!Object.hasOwn(foregroundCues,type))return;
-  const urgent=essential.has(type);
+  const urgent=essential.has(type),run=type==='run';
   if(!running()){
     if(urgent)for(const [cue,volume,rate=1,delay=0] of foregroundCues[type]){
       delayedEffects.set(cue,{until:performance.now()+450,args:[volume,{rate,delay,priority:3}]});
@@ -581,8 +702,12 @@ export function sound(type){
   }
   const interval={step:.12,run:.10,interact:.095,coin:.08,hoof:.095,gallop:.095,noMana:.20}[type]??.07;
   if(throttle(type,interval))return;
-  for(const [clip,volume,rate=1,delay=0] of foregroundCues[type])playClip(clip,volume,{rate,delay,priority:urgent?3:1});
-  if(type==='bossClear')duck(.65);
+  for(const [cue,volume,rate=1,delay=0] of foregroundCues[type]){
+    const [clip,stride]=footing(cue,run);
+    playClip(clip,volume,{rate:rate*stride,delay,priority:urgent?3:1});
+  }
+  if(type==='bossClear')duck(.75);
+  if(type==='fallen')duck(.8);
 }
 
 // The three smith's bells use the existing effects volume and master limiter.
