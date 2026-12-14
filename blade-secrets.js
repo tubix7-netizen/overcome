@@ -10,7 +10,7 @@ export const bladeSecrets={
       description:'평타 1·2타가 닿은 곳에 6초간 장미를 심습니다(최대 셋). 3타나 공격 고유기로 한꺼번에 터뜨립니다.',
       nodes:[['fire','마지막 장미가 터진 자리에 세 번 타오르는 불길을 남깁니다.'],['light','유틸기로 발밑에 장미를 하나 더 심고 적을 끌어당깁니다.']]},
     {id:'fourth-bell',name:'네 번째 종',color:FROST,
-      description:'평타 3타 뒤 1.4초 안에 4타를 치면 최대 모아치기와 함께 적 둘레를 세 번 벱니다. 공격을 꾹 누르면 4타까지 이어집니다.',
+      description:'길게 누르면 4타에 최대 모아치기와 세 번 베기가 나갑니다. 3타 뒤 1.4초 안에 다시 눌러 모으면 단계마다 위력이 10% 늘어납니다. 검이 빗나가도 종이 닿은 표적에 모아치기 피해 50%와 적중 효과가 적용됩니다.',
       nodes:[['frost','첫 두 번의 칼날이 적을 얼리고 마지막 칼날이 얼음을 깨뜨립니다.'],['storm','종이 울리면 마지막 칼날에 벼락이 내립니다.']]}
   ],
   greatsword:[
@@ -182,7 +182,7 @@ export function bladeRuntime(ctx){
     return {
       onStrike({foe,angle,level}){
         if(hero.combo!==4||level!==3)return;
-        const lock=target(foe,5);
+        const lock=target(foe,5.6),contact=api.bellContact?.();
         let at=lock?point(lock):step(hero,angle,1.9);
         for(let i=0;i<3;i++)later(.06+i*.125,()=>{
           if(lock?.hp>0&&visible(hero,lock)&&dist(hero,lock)<6)at=point(lock);
@@ -190,6 +190,7 @@ export function bladeRuntime(ctx){
           const start=step(at,facingAngle,1.8);
           sweep(at,2.15,facingAngle,i===2?GOLD:FROST,i===1?-1:1);
           pulse('thrust',start,.58,FROST,{angle:facing(start,at),toX:at.x,toZ:at.z});
+          if(i===2&&lock?.hp>0&&dist(at,lock)<=2.15+size(lock)&&visible(at,lock))contact?.(lock);
           const freeze=i<2&&has('frost');
           circle(at,2.15,edge()*.29,FROST,{stun:freeze?.5:0,each:e=>{if(freeze)api.chill(e,1.5)}});
           if(i!==2)return;

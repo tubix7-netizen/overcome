@@ -4,6 +4,7 @@ import {artUnlocked,trainingRank} from './arts.js';
 import {createSpellcasting} from './spellcasting.js';
 import {createSecretEngine} from './secrets.js';
 import {createAugmentEngine} from './augment-kit.js';
+import {createLinkedArts} from './linked-arts.js';
 import {skillBalance} from './skill-balance.js';
 
 // Runtime for every attack and utility skill. The fight hands over its
@@ -1274,6 +1275,8 @@ export function createSkillKit(api){
 
   const castSpell=createSpellcasting({api,now,spawn,burst,visual,drop,area,line,hit,nearest,burn,slow,groundTarget,
     primeWeight:echo=>{buff.weightEcho=echo}});
+  const linked=createLinkedArts({api,now,spawn,burst,visual,drop,area,line,nearest,slow,shot,quickCut,
+    groundTarget,bankEdge,lavaPool,edenAttackElement});
   const casts={
     sword:{
       first:{origin:(A,r,ev)=>lightCrescent(A,r,ev),'flash-thrust':flashThrust,'host-blades':hostBlades},
@@ -1301,7 +1304,7 @@ export function createSkillKit(api){
   return {
     fx,
     primeFeather,
-    onDash:secret.onDash,
+    onDash(angle){secret.onDash(angle);if(!hero.mounted)linked.dash()},
     bladeLink,
     get bladeStock(){return stock},
     canCast(slot,technique){
@@ -1320,7 +1323,7 @@ export function createSkillKit(api){
         return true;
       }
       const group=casts[hero.weapon]?.[slot?'second':'first'];
-      const run=group?.[technique?.id||'origin']||group?.origin;
+      const run=linked.casts[technique?.id]||group?.[technique?.id||'origin']||group?.origin;
       if(!run)return false;
       const r=rankOf(slot),from={x:hero.x,z:hero.z},motion=buff.motion;
       const scaled=amount*skillBalance(hero.weapon,slot,technique?.id||'origin');
@@ -1541,6 +1544,7 @@ export function createSkillKit(api){
         quickCut(hero,angle,3.4,TAU,amount*.66,{tint:FIRE,id:'war-cry',slot:1});
         if(buff.cryRank>=3)bankEdge();
       }
+      if(!hero.mounted)linked.strike(level,angle);
       secret.onStrike({angle,amount,level,foe});
       if(!hero.mounted)augment.onStrike({angle,amount,level,foe});
       if(!hero.mounted)for(const entity of entities)if(entity.mirror)entity.strike(level);
@@ -1587,7 +1591,7 @@ export function createSkillKit(api){
       }
     },
     reset(){
-      buff.weightEcho=null;entities.length=0;fx.length=0;buff.motion=null;buff.stance=null;buff.parry=null;buff.shield=null;hero.y=0;
+      linked.reset();buff.weightEcho=null;entities.length=0;fx.length=0;buff.motion=null;buff.stance=null;buff.parry=null;buff.shield=null;hero.y=0;
     }
   };
 }

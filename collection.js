@@ -1,3 +1,4 @@
+import {potions} from './potions.js';
 import {spoils} from './spoils.js';
 import {cedarChest,chestBrass,vaultedLid,lidBrass,carvedChestStand} from './visual-meshes.js';
 // Short world-space bursts and coin flight follow the hero independently of combat effects.
@@ -164,8 +165,9 @@ export function drawFieldLoot(g,drop,t){
   if(drop.type==='fieldGear'){drawGear(g,drop,t);return}
   if(drop.type==='fieldSpoil'){drawSpoil(g,drop,t);return}
   const potion=drop.type==='fieldPotion',saddle=drop.type==='fieldSaddle',money=drop.type==='fieldGold',scripture=drop.type==='fieldScripture';
-  const pale=potion?(drop.potion==='ward'?'#ace8e2':'#fcaaa1'):cream;
-  const accent=potion?(drop.potion==='ward'?'#3c9da8':'#bc455b'):gold;
+  const tint=potion&&potions[drop.potion]?.color;
+  const pale=potion?tint?'#fff7da':(drop.potion==='ward'?'#ace8e2':'#fcaaa1'):cream;
+  const accent=potion?tint||(drop.potion==='ward'?'#3c9da8':'#bc455b'):gold;
   g.taper(drop.x,.049,drop.z,money?.28:.40,money?.25:.36,.063,'#40373d',8);
   g.push();g.translate(drop.x,(money?.30:.58)+.075*Math.sin(t*2.65+drop.x),drop.z);
   g.rotateY(scripture?.46+.54*Math.sin(t*1.28):t*1.48);

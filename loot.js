@@ -1,7 +1,7 @@
 import {claimFieldGear,ensureGear,gearQuality,rollFieldGear,validGearItem} from './equipment.js';
 import {preferredFamily} from './gear-builds.js';
 import {roomRandom} from './pilgrimage-economy.js';
-import {grantPotion,potions} from './potions.js';
+import {draughtIds,grantPotion,potions} from './potions.js';
 import {claimScriptureChapter,collectableScriptureIds,drawRelic,isScriptureChapter,relics,scriptureChapterIds,scriptureChapters} from './treasures.js';
 import {saddleLore} from './item-lore.js';
 import {grantSpoil,isSpoil,rollSpoil,spoils} from './spoils.js';
@@ -193,7 +193,15 @@ export function spawnEnemyLoot(state,room,enemy,point){
     const drops=queue(room,source,point,gearReward(state,random,{quality,family:marked?preferredFamily(run.weapon):undefined,uniqueChance:marked?0:.55,
       greater:greaterRoll(run,seed,source,quality)}));
     if(saddle)drops.push(...queue(room,source+':saddle',point,{type:'fieldSaddle'}));
-    if(elite)drops.push(...scatterSpoils(room,source,point,roomRandom(seed,source+' spoils'),mid?2:1,1));
+    if(elite){
+      drops.push(...scatterSpoils(room,source,point,roomRandom(seed,source+' spoils'),mid?2:1,1));
+      // An independent roll leaves equipment, saddle and ordinary spoils unchanged.
+      const flask=roomRandom(seed,source+' draught');
+      if(!run.vows?.fasting&&(mid||flask()<.35)){
+        const potion=draughtIds[Math.floor(flask()*draughtIds.length)];
+        drops.push(...queue(room,source+':flask',point,{type:'fieldPotion',potion}));
+      }
+    }
     return drops;
   }
   if(roll<.040&&!wisp)return queue(room,source,point,{type:'fieldGold',amount:1+Math.floor(random()*4)});

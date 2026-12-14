@@ -68,6 +68,22 @@ def main():
                 check(page,tone)
             check(page,"settings")
             page.locator("#quickLab").evaluate("e=>e.click()")
+            page.locator('button.lab-tab[data-page=gear]').tap()
+            assert page.locator('[data-gear] small').evaluate_all("""nodes=>
+                nodes.length === 20 && nodes.every(n=>n.offsetHeight>0 &&
+                  n.scrollHeight<=n.clientHeight+1 && n.scrollWidth<=n.clientWidth+1)"""), (w,h)
+            for key in ['tideBell','beacon','kilnTooth','tideBell']:
+                page.locator(f'[data-gear="{key}"]').tap()
+            assert page.locator('[data-gear][aria-pressed=true]').count()==2
+            page.locator('[data-gear="breakwater"]').tap()
+            assert page.locator('[data-gear][aria-pressed=true]').count()==3
+            page.locator('button.lab-tab[data-page=secret]').tap()
+            page.locator('.secret-card').last.tap()
+            page.locator('button.lab-tab[data-page=gear]').tap()
+            assert page.locator('[data-gear][aria-pressed=true]').count()==3
+            page.locator('#panelActions button').filter(has_text="모두 초기화").tap()
+            page.locator('button.lab-tab[data-page=gear]').tap()
+            assert page.locator('[data-gear][aria-pressed=true]').count()==0
             check(page,"lab")
             page.locator("#title:visible").wait_for()
             print(f"Panel close passed at {w}×{h}", flush=True)

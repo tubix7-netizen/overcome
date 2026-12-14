@@ -274,30 +274,47 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
   const resource=node('span','kit-resources');
   const potionSlot=node('div','kit-potion-slot');
   potionSlot.setAttribute('role','group');potionSlot.setAttribute('aria-label','물약 퀵슬롯');
-  const potionLabel=node('span','kit-potion-label','물약 퀵슬롯');
-  const potionName=node('small');potionLabel.append(potionName);potionSlot.append(potionLabel);
+  const shelf=node('div','flask-shelf'),grid=node('div','flask-grid');
+  shelf.hidden=true;shelf.id='flaskShelf';
+  shelf.append(node('small','flask-advice','물약을 눌러 장착하세요. 기름병 외에는 전투 중에만 쓰며 대기 시간 5초를 공유합니다.'),grid);
+  function openShelf(open){
+    layout.hidden=open;shelf.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
+    if(open)shelf.scrollTop=0;
+    else toggle.focus({preventScroll:true});
+  }
+  const toggle=button('flask-switch','',()=>openShelf(shelf.hidden));
+  toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',shelf.id);
+  potionSlot.append(toggle);
   const potionChoices=Object.entries(potions).map(([id,potion])=>{
-    const pick=button('kit-potion','',()=>{if(swapPotion(id))syncPotionSlot()});
+    const pick=button('kit-potion','',()=>{
+      if(swapPotion(id))syncPotionSlot();
+      openShelf(false);
+    });
     pick.dataset.potion=id;
     const qty=node('span','kit-potion-count');qty.setAttribute('aria-hidden','true');
-    pick.append(relicIcon('potion-'+id),qty);potionSlot.append(pick);
+    const caption=node('span','flask-copy');
+    caption.append(node('strong','',potion.name),node('small','',potionDescription(state.run,id)));
+    pick.append(relicIcon('potion-'+id),caption,qty);grid.append(pick);
     return {id,potion,pick,qty};
   });
   bar.append(resource,potionSlot);
-  if(openLegends)bar.append(button('kit-link kit-legends','전설 도감 ›',openLegends));
+  if(openLegends)bar.append(button('kit-link kit-legends','고유 장비 도감 ›',openLegends));
   bar.append(button('kit-link','기술도감 ›',()=>openSkills()));
   layout.append(worn,bag);
-  shell.append(bar,layout);
+  shell.append(bar,shelf,layout);
 
   function syncPotionSlot(){
     const equipped=selectedPotion(state);
-    potionName.textContent=potions[equipped].name;
+    const name=potions[equipped].name,count=potionCount(state.run,equipped);
+    toggle.replaceChildren(relicIcon('potion-'+equipped),node('span','',name+' ×'+count),node('small','','교체'));
+    toggle.setAttribute('aria-label','물약 교체 · '+name+' '+count+'개');
     for(const {id,potion,pick,qty} of potionChoices){
       const count=potionCount(state.run,id);
       pick.setAttribute('aria-pressed',String(id===equipped));
-      pick.setAttribute('aria-label',potion.name+' '+count+'개');
-      pick.title=potion.name+' · '+potionDescription(state.run,id)+' · '+sourceNote(supplyLore[id==='heal'?'potion':'ward']);
-      qty.textContent=String(count);
+      pick.setAttribute('aria-label',potion.name+' '+count+'개 · '+potionDescription(state.run,id));
+      const source=potion.tactical?'마을 보급소 · 정예 · 중간 보스':sourceNote(supplyLore[id==='heal'?'potion':'ward']);
+      pick.title=potion.name+' · '+potionDescription(state.run,id)+' · '+source;
+      qty.textContent='×'+count;
     }
   }
 

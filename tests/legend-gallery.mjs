@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {showLegends} from '../legend-gallery.js';
 import {uniqueGear,lanternLegends} from '../unique-gear.js';
+import {voyageGear} from '../voyage-gear.js';
 import {gearIcon} from '../reward-icons.js';
 import {equipmentWeapons} from '../gear-appearance.js';
 
@@ -24,7 +25,7 @@ for(const [n,unique] of old.entries()){
   assert.equal(legacy.style.backgroundPosition,(n%4*100/3)+'% '+(Math.floor(n/4)*50)+'%');
 }
 const drawings=new Set();
-for(const id of lanternLegends){
+for(const id of [...lanternLegends,...Object.keys(voyageGear)]){
   const {slot,rar}=uniqueGear[id];
   for(const weapon of slot==='weapon'?equipmentWeapons:['sword']){
     const shape=slot==='weapon'?weapon:slot;
@@ -41,7 +42,7 @@ for(const id of lanternLegends){
     drawings.add(svg);
   }
 }
-assert.equal(drawings.size,30);
+assert.equal(drawings.size,90);
 const legends=Object.keys(uniqueGear).filter(id=>uniqueGear[id].rar==='legend');
 const state={run:{weapon:'bow',equipment:{weapon:'w'},inventory:[
   {unique:'twinDawn',id:'w2',level:5,rar:'legend',slot:'weapon'},
@@ -53,24 +54,31 @@ for(const preview of [undefined,state]){
   const original=JSON.stringify(preview);
   const root=new Node();showLegends(root,preview);
   const cells=root.all('lg-cell');
-  assert.equal(cells.length,legends.length);assert.equal(legends.length,16);
-  assert.equal(root.all('lg-new').length,1);
+  assert.equal(cells.length,legends.length);assert.equal(legends.length,26);
+  assert.equal(root.all('lg-new').length,preview?0:1);
   if(preview){
-    assert.equal(cells[0].dataset.owned,'equipped');
+    const dawn=cells.find(cell=>cell.dataset.design==='twinDawn');
+    assert.equal(dawn.dataset.owned,'equipped');
     assert.equal(cells.filter(t=>t.dataset.owned==='bag').length,1);
-    assert(root.text.includes('2 / 16')&&root.text.includes('착용 중')&&root.text.includes(' +3'));
+    assert(root.text.includes('2 / 26')&&root.text.includes('착용 중')&&root.text.includes(' +3'));
     const toggle=root.all('lg-switch')[0];
-    toggle.onclick();assert.equal(cells[0].children[0].dataset.artKey,'twinDawn/bow');
+    toggle.onclick();assert.equal(dawn.children[0].dataset.artKey,'twinDawn/bow');
     assert.equal(root.all('lg-halo')[0].children[0].dataset.artKey,'twinDawn/bow');
-    toggle.onclick();assert.equal(cells[0].children[0].dataset.artKey,'twinDawn/sword');
+    toggle.onclick();assert.equal(dawn.children[0].dataset.artKey,'twinDawn/sword');
   }else assert(!root.all('lg-switch').length);
-  for(const cell of cells){
-    cell.onclick();
-    const spec=uniqueGear[cell.dataset.design];
-    assert(root.text.includes(spec.name)&&root.text.includes(spec.effect));
-    assert.equal(cells.filter(c=>c.attrs['aria-pressed']==='true').length,1);
-    assert.equal(root.all('lg-new').length,Number(lanternLegends.includes(cell.dataset.design)));
+  for(const [i,count] of [26,16].entries()){
+    root.all('lg-tab')[i].onclick();
+    const current=root.all('lg-cell');
+    assert.equal(current.length,count);
+    for(const cell of current){
+      cell.onclick();
+      const spec=uniqueGear[cell.dataset.design];
+      assert.equal(spec.rar,i?'epic':'legend');
+      assert(root.text.includes(spec.name)&&root.text.includes(spec.effect));
+      assert.equal(current.filter(c=>c.attrs['aria-pressed']==='true').length,1);
+      assert.equal(root.all('lg-new').length,Number(Object.hasOwn(voyageGear,cell.dataset.design)));
+    }
   }
   assert.equal(JSON.stringify(preview),original);
 }
-console.log('Legend gallery passed: 12 atlas positions, 30 new illustrations, 16 entries, class preview, equipped and carried pieces.');
+console.log('Legend gallery passed: 12 atlas positions, 90 SVG illustrations, 42 entries, class preview, equipped and carried pieces.');

@@ -109,3 +109,18 @@
   #game #panelBody .lg-halo>.gear-art{animation:lg-art-reveal .29s ease-out both}
   @keyframes lg-art-reveal{from{transform:scale(.84) rotate(-8deg);opacity:.4}to{transform:none;opacity:1}}
 }
+/* Keep the detail page fixed while browsing a longer equipment list. */
+#game #panelBody .lg-grid{
+  position:relative;max-height:clamp(146px,100cqh - 166px,435px);
+  overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;
+  scrollbar-color:#c3a573 #152232;padding:3px;
+}
+#game #panelBody .lg-tabs{display:flex;gap:3px}
+#game #panelBody .lg-tab{
+  font:700 clamp(12px,2.8cqh,15px)/1.1 var(--sans);color:#dfdbcf;
+  border:1px solid #736047;border-radius:5px;background:#0b1422;
+  min-width:42px;min-height:36px;white-space:nowrap;padding:4px
+}
+#game #panelBody .lg-tab[aria-pressed=true]{background:#654321;border-color:#ecc483;color:#ffecb6}
+#game #panelBody .lg-tab[data-rarity=epic][aria-pressed=true]{background:#423259;border-color:#c7b0ff;color:#eadbff}
+#game #panelBody .lg-controls{flex-wrap:wrap}

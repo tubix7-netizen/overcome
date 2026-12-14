@@ -1,6 +1,7 @@
 import {rareSites,rareId} from './rare-sites.js';
 import {activeSite,takeGift,turnSite} from './rare-gifts.js';
 import {showRarePanel} from './rare-panel.js';
+import {labPowers,labGear} from './lab-gear.js';
 import {showLegends} from './legend-gallery.js';
 import {favor,localFavor,deliver,changeCat,findShell} from './village-post.js';
 import {displayPost,displayPet,displayReward,displayQuill} from './post-view.js';
@@ -394,7 +395,7 @@ function guide(ret){
   notes.append(movement);
   for(const [heading,copy] of [
     ['이동과 대시','왼쪽 화면을 누르고 밀어 이동하세요. 이동기 버튼을 짧게 누르면 대시하고 길게 누르면 달립니다. 날아오는 탄환을 향해 대시하면 되받을 수 있습니다.'],
-    ['기본 공격과 모아치기','공격을 짧게 누르면 한 타가 나갑니다. 계속 누르면 검·큰 칼은 3타를, 재앙(완드)은 1타 뒤 2타를 모읍니다. 활·저울은 첫 타부터 모을 수 있습니다. 모으면서 이동할 수 있고, 문을 넘어도 충전이 이어집니다. 버튼을 놓으면 모아치기가 나갑니다. 고유기나 주문을 쓴 뒤 4초 안에 공격을 길게 누르면 한 번 더 빨리 모입니다. 검사의 ‘네 번째 종’을 장착하면 3타까지 평타로 치고 4타에 자동으로 최대 모아치기가 나갑니다.'],
+    ['기본 공격과 모아치기','공격을 짧게 누르면 한 타가 나갑니다. 계속 누르면 검·큰 칼은 3타를, 재앙(완드)은 1타 뒤 2타를 모읍니다. 활·저울은 첫 타부터 모을 수 있습니다. 모으면서 이동할 수 있고, 문을 넘어도 충전이 이어집니다. 버튼을 놓으면 모아치기가 나갑니다. 고유기나 주문을 쓴 뒤 4초 안에 공격을 길게 누르면 한 번 더 빨리 모입니다. 검사의 ‘네 번째 종’을 장착하면 3타까지 평타로 치고 4타에 자동으로 최대 모아치기가 나갑니다. 3타 뒤 1.4초 안에 공격을 다시 길게 눌러 모으면 4타가 최대 30% 더 강해집니다.'],
     ['비전과 속성 연계','첫 공격 고유기를 고른 뒤 직업 비전을 하나 선택합니다. 각성 카드로 비전에 표시된 속성을 얻으면 추가 동작이 열립니다. 어느 기술 칸에 새겨도 됩니다. 전투 밖에서는 기술도감의 비전 탭에서 자유롭게 교체하세요. 전직하면 새 직업의 비전을 다시 선택합니다.'],
     ['은사와 각성','레벨이 오르면 은사 카드 세 장 중 하나를 고릅니다. 카드의 중심은 각성입니다. 평타·모아치기·공격 고유기·유틸기에 각각 두 개까지 새겨지며, 같은 각성을 다시 고르면 최대 3단계까지 강해집니다. 한 도구에 각성 두 개가 모이면 두 속성이 섞인 융합 기술(예: 불+서리 → 증기 폭발)이 생깁니다. 두 각성을 모두 3단계로 키우면 융합할 때마다 추가 효과가 발동합니다. 같은 속성 각성을 서로 다른 두 도구에 새기면 공명 효과도 열립니다. 수호자를 쓰러뜨리면 대시·유틸기·최대 모아치기·정확한 회피에 동작을 더하는 수호자 은혜도 나옵니다.'],
 
@@ -2033,7 +2034,8 @@ function labHero(){
   for(const [id,rank] of Object.entries(L.augments))if(rank>0)training[augmentPath(id)]=rank;
   const firstPool=L.weapon==='wand'?[...new Set([L.first,...L.summons])]:[L.first];
   const learnedTechniques=[...firstPool,L.second].filter(id=>id!=='origin');
-  return {weapon:L.weapon,secret:L.secret,spells:L.spells,evolved:L.evolved,artUnlocks:{first:true,second:true,tempo:true},techniques:{first:L.first,second:L.second},
+  const trials=labPowers(L);
+  return {...(trials.length?{uniquePowers:trials}:{}),weapon:L.weapon,secret:L.secret,spells:L.spells,evolved:L.evolved,artUnlocks:{first:true,second:true,tempo:true},techniques:{first:L.first,second:L.second},
     learnedTechniques,artTraining:training,summonHost:[],labSummons:L.summons,swordAttackOrigin:true,swordUtilityOrigin:true,mounted:false,mountUnlocked:false,lab:true};
 }
 function labOpen(){
@@ -2045,7 +2047,7 @@ function labOpen(){
   const frame=make('div','workbench');
   frame.append(tabs,root);body.append(frame,tools);
   const active=L.tab;
-  for(const [id,label] of [['secret','비전'],['skill','기술'],['augment','각성'],['arena','전장']]){
+  for(const [id,label] of [['secret','비전'],['skill','기술'],['augment','각성'],['gear','장비'],['arena','전장']]){
     const tab=make('button','lab-tab',label);tab.type='button';tab.dataset.page=id;
     tab.setAttribute('aria-pressed',String(active===id));
     tab.onclick=()=>{L.tab=id;sound('interact');labOpen()};tabs.append(tab);
@@ -2078,6 +2080,7 @@ function labOpen(){
       sound('interact');labOpen();
     }}));
   }
+  if(active==='gear')labGear(L,{section,chip,make});
   if(active==='arena'){
     const courts=section('전장',L.evolved?arts[L.weapon].evolution:'마나가 계속 회복되며, 쓰러지지 않습니다.');
     for(const [i,id] of CHURCH_IDS.entries()){
@@ -2158,7 +2161,7 @@ function labOpen(){
     if(card){const row=section('직업 단련 · '+card.name,card.description);for(let k=0;k<=3;k++)chip(row,k?k+'단계':'없음',L.calling===k,()=>{L.calling=k})}
   }
   const info=make('div','lab-ready');
-  const summary=active==='arena'?pilgrimagePlan(L.arena,'normal',L.roomId).name:L.preset?'연계 각성 적용':'직접 구성';
+  const summary=active==='gear'?'고유 효과 '+labPowers(L).length+'개':active==='arena'?pilgrimagePlan(L.arena,'normal',L.roomId).name:L.preset?'연계 각성 적용':'직접 구성';
   info.append(make('strong','',secretProgress(labHero())),make('small','',churchNames[L.arena]+' · '+summary));
   $('panelActions').append(info);
   action('동작 보기',()=>{
@@ -2212,7 +2215,7 @@ function spellDraft(selected=null){
   const slot=run.spells.length;
   const learned=run.spells.map((_,i)=>spellKeys[i]+' · '+spellAt(run,i).name);
   const chosen=selected?makeSpell(selected,0):null;
-  const motifs={fire:'fire',water:'river',storm:'lightning',wind:'dash',earth:'branch',poison:'chalice',light:'light',frost:'frost',spirit:'echo'};
+  const motifs={fire:'fire',water:'river',storm:'lightning',wind:'dash',earth:'branch',poison:'chalice',light:'light',frost:'frost',spirit:'echo',moon:'light'};
   const next=chosen?chosen.label+'의 역할 선택':'속성 카드 선택';
   panel('저울의 주문서 · '+(slot+1)+' / 3',spellKeys[slot]+'  '+next,
     learned.join('   ✦   ')||'속성을 고른 뒤 공격·방어·제어 중 하나를 골라 주세요. 주문 선택은 무료입니다.',chosen?()=>spellDraft():null,'arts',null);
@@ -2348,7 +2351,7 @@ function rareChamber(object){
   });
 }
 function legendGallery(ret){
-  panel('순례자의 도감','전설 장비','',ret,'legend-gallery');
+  panel('순례자의 도감','고유 장비','',ret,'legend-gallery');
   showLegends($('panelBody'),s);
 }
 
@@ -2985,7 +2988,7 @@ function pauseScreen(){
   action('설정',()=>settings(pauseScreen),'secondary');
   action('게임 방법',()=>guide(pauseScreen),'secondary');
   action('기술도감',()=>skillReference(pauseScreen),'secondary');
-  action('전설 장비 도감',()=>legendGallery(pauseScreen),'secondary');
+  action('고유 장비 도감',()=>legendGallery(pauseScreen),'secondary');
   if(!practice&&!sim.locked&&!pendingPickup&&canWriteProphecy(s))action('예언서',()=>prophecyBook(pauseScreen),'secondary');
   if(place==='church'&&!practice)action('쉼터로 돌아가기',()=>confirmAbandon(pauseScreen),'secondary');
   if(world?.lab)action('실험실 설정으로',guestLab?labOpen:()=>{sim=null;fade(()=>{goVillage();labOpen()})},'secondary');
@@ -3372,7 +3375,7 @@ function updateHUD(){
     if(i)b.dataset.active=unlocked&&h.utilityTime>0?String(Math.ceil(h.utilityTime)):'';
   }
   const potionButton=$('potion'),slotId=selectedPotion(s),bottle=potions[slotId];
-  const wardActive=Number(h.potionWard)||0;
+  const wardActive=Number(h.potionCooldown)||0;
   if(potionButton.dataset.potion!==slotId||!potionButton.firstElementChild){
     potionButton.dataset.potion=slotId;
     potionButton.replaceChildren(relicIcon('potion-'+slotId),instruments.potionKey);
@@ -3381,7 +3384,7 @@ function updateHUD(){
   if(!openingVolley&&!practice&&stock&&fieldTip.hidden&&h.hp<h.maxHp*.6)firstGuide('supplies');
   potionButton.disabled=practice||!canUseQuickPotion(s,hero.hp,sim.locked,wardActive>0);
   potionButton.dataset.count=String(stock);
-  potionButton.dataset.active=slotId==='ward'&&wardActive>0?String(Math.ceil(wardActive)):'';
+  potionButton.dataset.active=slotId!=='heal'&&wardActive>0?String(Math.ceil(wardActive)):'';
   potionButton.setAttribute('aria-label',bottle.name+' '+stock+'개');
   potionButton.title=bottle.name+' · '+potionDescription(r(),slotId);
   const objective=$('objective');
@@ -3911,7 +3914,7 @@ function cast(i){
 function potion(){
   if(world?.interior)return false;
   if(mode!=='world'||practice||!sim||bossShot||transitionAction)return false;
-  const id=consumeQuickPotion(s,hero.hp,sim.locked,sim.hud().potionWard>0);
+  const id=consumeQuickPotion(s,hero.hp,sim.locked,sim.hud().potionCooldown>0);
   if(!id)return false;
   if(id==='heal')hero.hp=r().hp;
   sim.onPotion(id);save();updateHUD();sound('gift');

@@ -2,7 +2,7 @@ import {pilgrimBuild} from './campaign.js';
 import {weaponDeck,trainingRank,trainingUpgrades,maxSaddleRank,artUnlocked,artUnlockCard,nextArtUnlock,applyTrainingCard,generalCards,artName,artEffect} from './arts.js';
 import {baseMana} from './combat-builds.js';
 import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
-import {canUseQuickPotion,grantPotion,potionCount,selectedPotion} from './potions.js';
+import {canUseQuickPotion,grantPotion,potionCount,selectedPotion,potions,draughtIds} from './potions.js';
 import {discoverableTechniques,equipTechnique,learnOpeningTechnique,legacyTechniqueReplacement,migrateLegacyTechniques,openingTechniques,
   selectedTechnique,techniqueChoices,techniqueOwned,techniquePair,unlockTechnique} from './techniques.js';
 import {maxTechniqueRank,migratedTechniqueTrainingPath,normalizeTechniqueTraining} from './technique-training.js';
@@ -91,6 +91,7 @@ export function applyStartingGrowth(state){
   run.gold=nonnegative(run.gold);
   run.potions=nonnegative(run.potions);
   run.wardPotions=potionCount(run,'ward');
+  for(const id of draughtIds)run[potions[id].stock]=potionCount(run,id);
   if(!run.growthStarted){
     const hp=talentSteps.hp*rank(state,'hp');
     run.maxHp+=hp;
@@ -504,6 +505,6 @@ export function consumeQuickPotion(state,hp,inCombat,wardActive=false){
   if(!canUseQuickPotion(state,hp,inCombat,wardActive))return null;
   const id=selectedPotion(state);
   if(id==='heal')consumePotion(state,hp);
-  else state.run.wardPotions=potionCount(state.run,id)-1;
+  else state.run[potions[id].stock]=potionCount(state.run,id)-1;
   return id;
 }

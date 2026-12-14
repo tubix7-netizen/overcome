@@ -246,3 +246,21 @@
   .motion-title{font-size:15px}
   #game #panelBody .motion-row button{min-height:36px;font-size:13px}
 }
+
+#panelBody .lab[data-page=gear] .lab-row{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:7px
+}
+#panelBody .lab[data-page=gear] .lab-chip{
+  display:grid;grid-template-columns:clamp(32px,8.6cqh,51px) minmax(0,1fr);
+  align-items:center;align-content:start;gap:4px 9px;white-space:normal;word-break:keep-all;
+  text-align:left;padding:9px;letter-spacing:0
+}
+#panelBody .lab[data-page=gear] .reward-icon{grid-row:span 2;width:100%;height:auto;aspect-ratio:1}
+#panelBody .lab[data-page=gear] strong{font:800 clamp(13px,2.65cqh,16px)/1.4 var(--sans);color:#ffe1a0}
+#panelBody .lab[data-page=gear] [data-rarity=epic] strong{color:#dbc5ff}
+#panelBody .lab[data-page=gear] strong span{
+  float:right;color:#cbd8e6;font:600 11px/1.65 var(--sans);margin-left:.6em
+}
+#panelBody .lab[data-page=gear] .on strong span{color:#9dffed}
+#panelBody .lab[data-page=gear] small{display:block;grid-column:2;font:500 clamp(12px,2.35cqh,14px)/1.45 var(--sans);color:#deebef}
+@container(max-width:820px){#panel[data-tone=lab] .lab-tab .lab-count{display:none}}

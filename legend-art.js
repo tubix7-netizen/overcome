@@ -1,3 +1,4 @@
+import {voyageGear} from './voyage-gear.js';
 // Each drawing is a self-contained image. Gradients belong to its SVG document
 // and are safe to reuse on the same page, including the single-file edition.
 const ink='#281a29',bronze='#734525',lit='#fff5c5',gold='url(#g)',steel='url(#s)',jewel='url(#j)',pearl='url(#p)';
@@ -13,6 +14,10 @@ const palettes={
   mistSteps:['19274d','3658a6','80c8fd','e1ffff'],
   pearlWall:['151c39','303674','7584d3','bccbff']
 };
+for(const [id,{finish}] of Object.entries(voyageGear)){
+  const [metal,trim,accent]=finish.map(code=>code.slice(1));
+  palettes[id]=['16172c',metal,accent,trim];
+}
 function shades(colors){
   const gradient=(tag,id,colors,dir)=>'<'+tag+'Gradient id="'+id+'" '+dir+'>'+
     colors.map((c,i)=>'<stop offset="'+Math.round(100*i/(colors.length-1))+'%" stop-color="#'+c+'"/>').join('')+'</'+tag+'Gradient>';
@@ -33,7 +38,31 @@ const repeat=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
 const wheel=(n,s)=>repeat(n,i=>group('rotate('+360*i/n+')',s));
 const gleam=(x,y,k=1)=>at(x,y,fill('#fffbdf','M0-7Q.7-1 6 0Q.7 1 0 7Q-.7 1-6 0Q-.7-1 0-7'),k);
 const drop=(x,y,r)=>at(x,y,path(jewel,'M0-10Q13 3 0 9Q-13 3 0-10Z',lit,1.2)+line('#fff','M-3 1L-1-4',1.4),r);
+// Voyage seals share the same gold setting as the festival pieces.
+const seals={
+  tideBell:'M-8 5Q-5 2-5-4Q0-12 5-4Q5 2 8 5ZM-2 8H2',
+  kilnTooth:'M-7-7Q7-10 7-4L1 9-1-1Z',
+  starNet:'M0-10L2-3 10 0 2 3 0 10-2 3-10 0-2-3Z',
+  oliveStaff:'M-6 7L6-7M-1 1Q-8 0-6-6Q-1-5-1 1M0 4Q5-2 8 2Q6 7 0 4',
+  sundial:'M-5-8H5L-5 8H5ZM-9 0H-6M6 0H9',
+  beacon:'M-4 8L-2-6H2L4 8ZM-8-2L-5-3M5-3L8-2',
+  reefMail:'M0 9V-6M0 3Q-7 3-7-5M0-1Q6-1 6-7',
+  compass:'M-6 7L-3-3 6-7 3 3ZM-2-2L2 2',
+  cloudRunner:'M6-9L-6 0H0L-5 9 7-1H1Z',
+  harbor:'M-8 1Q0 15 8 1ZM0 0V-8L7-2Z',
+  foamBlade:'M-5 8Q-5-4 7-6Q1 1 8 1Q-2 1-5 8Z',
+  anchor:'M0-8V8M-7 0Q-7 5 0 8Q7 5 7 0M-4-5H4',
+  gull:'M-9-3Q-2-4 0 3Q2-4 9-3Q2 0 0 6Q-2 0-9-3Z',
+  rainReed:'M0-9Q12 6 0 8Q-12 6 0-9Z',
+  ebbScale:'M0 7V-7M-6-3H6M-9 2L-6-3-3 2ZM3 2L6-3 9 2Z',
+  chartHood:'M-8 4L-4-4 4 4 8-5M-6-4H-2M2 4H6',
+  sail:'M-7 3L2-8V3ZM5-3L8 3H5ZM-5 6H5',
+  rope:'M-5 6Q4 4 5-6M0 8Q9 4 7-3M-7 3Q-9-4 0-8',
+  embersoles:'M0 9Q-10 5-5-4L-2 1 2-9Q11 3 0 9Z',
+  breakwater:'M-7-4L0-7 7-4V1L0 8-7 1ZM-4-1L0 3 4-1'
+};
 function sigil(id){
+  if(Object.hasOwn(seals,id))return path(jewel,seals[id],lit,1.85);
   if(id==='twinDawn')return pair(at(4,0,path(jewel,'M0-10L4 0L0 10-4 0Z',lit,1.45)+gleam(0,-3,.6)));
   if(id==='quakingSun')return wheel(8,fill(lit,'M0-14L2-7H-2Z'))+dot(0,0,7,jewel,lit)+line(lit,'M2-7L-2 0H2L-2 7',1.7);
   if(id==='seaWing')return pair(path(jewel,'M1 7Q1-9 11-8L8-1 4 0 7 1Z',lit,1.4))+gleam(0,1);
@@ -137,7 +166,8 @@ export function legendArt(id,shape){
   const key=id+'/'+shape;
   if(!cache.has(key)){
     const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linecap="round" stroke-linejoin="round">'+
-      shades(palettes[id])+shapes[shape](id)+'</svg>';
+      shades(palettes[id])+shapes[shape](id)+
+      (Object.hasOwn(seals,id)&&voyageGear[id].slot!=='weapon'?center(shape==='boots'?68:50,shape==='helm'?52:50,id,shape==='boots'?.73:1):'')+'</svg>';
     cache.set(key,'url("data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)+'")');
   }
   const badge=document.createElement('span');

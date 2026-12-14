@@ -206,3 +206,14 @@
   #panel[data-tone="arts"] #panelActions .art-card-labels{min-height:auto;margin-bottom:1px}
   #panel[data-tone="arts"] .first-guide strong{display:none}
 }
+
+/* Let all four starter utilities fit alongside one another on phones. */
+#panel[data-tone=arts] #panelActions:has(>.opening-training:nth-child(4)){
+  grid-template-columns:repeat(4,minmax(0,1fr))
+}
+#panel[data-tone=arts] .art-card[data-technique=watch-seal]{--ink:#99ceff}
+@container (max-width:560px){
+  #panel[data-tone=arts] #panelActions:has(>.opening-training:nth-child(4)){
+    grid-template-columns:repeat(2,minmax(0,1fr))
+  }
+}

@@ -52,13 +52,16 @@ export function showVillageService(root,{kind,hp,maxHp,stats=[],options=[],recei
     const icon=element('span','village-option-icon');
     icon.append(relicIcon(option.icon||serviceMotifs[kind]));
     const copy=element('span','village-option-copy');
-    copy.append(element('strong','',option.label));
+    const title=element('strong','',option.label);
+    if(option.count!=null)title.append(element('span','flask-stock',' ×'+option.count));
+    copy.append(title);
     if(option.description)copy.append(element('small','',option.description));
     pick.append(icon,copy);
-    if(option.price!=null)pick.append(element('span','village-option-price',typeof option.price==='number'?option.price+' 골드':option.price));
+    if(option.price!=null)(kind==='supplies'?title:pick).append(element('span','village-option-price',typeof option.price==='number'?option.price+' 골드':option.price));
     choices.append(pick);
   }
   if(!options.length)choices.append(element('p','village-service-empty','지금 이용할 수 있는 서비스가 없습니다.'));
+  if(kind==='supplies')sidebar.append(element('small','flask-advice','가방에서 물약을 바꿀 수 있어요. 기름병 외에는 전투 중에만 쓰며 대기 시간 5초를 공유합니다.'));
   const layout=element('div','village-service-layout');
   layout.append(sidebar,choices);service.append(layout);
   if(receipt){

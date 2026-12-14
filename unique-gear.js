@@ -1,3 +1,4 @@
+import {voyageGear} from './voyage-gear.js';
 export const uniqueGear={
   lampblade:{name:'꺼지지 않는 등불검',slot:'weapon',rar:'legend',family:'kindler',
     effect:'공격 고유기 시전 후 4초 안에 첫 무기 공격이 적중하면 불꽃 파동을 일으킵니다.',
@@ -64,11 +65,12 @@ export const uniqueGear={
     aff:{spd:.08,rushSpeed:.18,frostStrike:.17},finish:['#5984ac','#f4fafc','#90e6ff']},
   pearlWall:{name:'진주성벽 방패',slot:'shield',shape:'shield',rar:'legend',family:'warder',
     effect:'피해를 받으면 1초 뒤 진주가 터져 주변 적에게 피해를 주고 최대 생명의 6%를 회복합니다. 재발동 9초.',
-    aff:{dr:.065,hp:35,manaRegen:.60},finish:['#484b83','#ffeed3','#e7dfff']}
+    aff:{dr:.065,hp:35,manaRegen:.60},finish:['#484b83','#ffeed3','#e7dfff']},
+  ...voyageGear
 };
 
-// These new weapons retain the same ability and adapt to each calling.
-export const lanternLegends=Object.keys(uniqueGear).filter(id=>uniqueGear[id].shape);
+// Keep the vault's original ordered pool stable across existing room seeds.
+export const lanternLegends=Object.keys(uniqueGear).filter(id=>uniqueGear[id].shape&&!Object.hasOwn(voyageGear,id));
 export function uniqueGearDesign(item){
   const id=item?.unique;
   const design=typeof id==='string'&&Object.hasOwn(uniqueGear,id)?uniqueGear[id]:null;

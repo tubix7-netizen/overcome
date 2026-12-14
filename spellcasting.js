@@ -3,8 +3,8 @@
 const point=({x,z})=>({x,z});
 const heading=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
 const range=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z);
-const impact={storm:'shock',earth:'force',wind:'slash',poison:'spirit',frost:'frost',fire:'fire',light:'pierce',spirit:'spirit',water:'force'};
-const flash={fire:'flameRing',water:'nova',storm:'thunder',wind:'roar',earth:'slam',poison:'echo',light:'nova',spirit:'echo',frost:'frostWave'};
+const impact={moon:'slash',storm:'shock',earth:'force',wind:'slash',poison:'spirit',frost:'frost',fire:'fire',light:'pierce',spirit:'spirit',water:'force'};
+const flash={moon:'ripple',fire:'flameRing',water:'nova',storm:'thunder',wind:'roar',earth:'slam',poison:'echo',light:'nova',spirit:'echo',frost:'frostWave'};
 export function createSpellcasting({api,now,spawn,burst,visual,drop,area,line,hit,nearest,burn,slow,groundTarget,primeWeight}){
   const {hero}=api;
   let sequence=[];
@@ -31,6 +31,7 @@ export function createSpellcasting({api,now,spawn,burst,visual,drop,area,line,hi
     let lastHeal=-1,water=0;
     function trait(type,e,center){
       switch(type){
+        case 'moon':if(!e.boss)e.kitRootUntil=Math.max(e.kitRootUntil||0,now()+.65);break;
         case 'fire':burn(e,A*.14,3,slot);break;
         case 'storm':e.kitShockUntil=now()+2;break;
         case 'water':if(water++<8)api.recoverMana(1);break;
@@ -85,6 +86,14 @@ export function createSpellcasting({api,now,spawn,burst,visual,drop,area,line,hi
           for(let i=0;i<3;i++)delay(.22*i,()=>{
             const p=point(aim.foe?.hp>0?aim.foe:at);
             fx('emberFall',p,1.85);delay(.28,()=>pulse(p,1.85,.74,'ripple'));
+          });
+          break;
+        case 'moon':
+          pulse(at,2.3,1.04);
+          delay(.8,()=>{
+            const end=api.step(at,heading(at,hero),range(at,hero),.16,true);
+            fx('beam',at,.8,{toX:end.x,toZ:end.z});
+            line(at,end,.84,A*1.25,{...proc,onHit:e=>trait(el,e,at)});
           });
           break;
         case 'water':

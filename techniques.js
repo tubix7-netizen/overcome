@@ -1,5 +1,6 @@
 import {spellAt,hasSpells} from './spellbook.js';
-// Every weapon carries three attack skills and three utility skills. Each one
+import {linkedArts} from './linked-arts.js';
+// The new options share the existing attack or utility slot. Each one
 // plays differently and grows through four plain, visible mastery steps.
 // `origin` is the weapon's base skill; its name and summary live in arts.js.
 // `instant` skills (dodges, guards, dashes) skip the casting wind-up.
@@ -154,6 +155,9 @@ const catalogue={
   }
 };
 
+for(const spec of linkedArts){
+  catalogue[spec.weapon][spec.slot?'second':'first'].push(skill(spec.id,spec));
+}
 export function techniquePair(){
   return [];
 }

@@ -1,3 +1,4 @@
+import {createVoyagePowers} from './voyage-gear.js';
 import {augmentSlots,heldInSlot,slotCapacity} from './augments.js';
 import {hasSpells,spellLabel} from './spellbook.js';
 
@@ -171,8 +172,11 @@ export function createLanternPowers({hero,now,active,skillReady,gracePower,recov
     hero.hp=Math.min(hero.maxHp,hero.hp+Math.ceil(hero.maxHp*fraction));
     ring(hero,1.16,tint,.46,'hero');
   }
+  const voyage=createVoyagePowers({hero,now,active,skillReady,gracePower,recoverMana,
+    nearestFoe,ring,zone,frost,later,offset,dart,heal,wears,trigger});
   return {
     strike(level,angle){
+      voyage.strike(level,angle);
       if(!active())return;
       if(wears('twinDawn')&&++dawnCount===3){
         dawnCount=0;
@@ -195,6 +199,7 @@ export function createLanternPowers({hero,now,active,skillReady,gracePower,recov
       }
     },
     skill(index){
+      voyage.skill(index);
       if(!active())return;
       if(index===0){
         if(trigger('wellCrown',4,hero,'#66f2ed','nova')){
@@ -227,16 +232,19 @@ export function createLanternPowers({hero,now,active,skillReady,gracePower,recov
       }
     },
     chargedHit(){
+      voyage.chargedHit();
       if(!trigger('ribbonOath',3,hero,'#ff8990','fusion'))return;
       skillReady[1]=Math.max(now(),skillReady[1]-1.5);
       recoverMana(6);
     },
     dashStart(){
+      voyage.dashStart();
       if(!trigger('mistSteps',3,hero,'#8ae1ff','nova'))return;
       frost(hero,2.45,1,{trail:'frostDash'});
       zone(hero,2.45,gracePower()*.64,.5,'#8ae1ff',null,false,undefined,passive('boots'));
     },
     dashEnd(){
+      voyage.dashEnd();
       if(!wears('seaWing')||!active())return;
       const foe=nearestFoe(null,9);
       if(!foe||!trigger('seaWing',2,hero,'#72e9dc','fusion'))return;
@@ -249,6 +257,7 @@ export function createLanternPowers({hero,now,active,skillReady,gracePower,recov
       return true;
     },
     wounded(){
+      voyage.wound();
       if(hero.hp<=0||!trigger('pearlWall',9,hero,'#e7dfff','nova'))return;
       const amount=gracePower()*.76;
       flourish('summonSeal',hero,1.24,'#e7dfff',1);

@@ -1,12 +1,21 @@
 const wardSeconds = 5;
 const wardReduction = 35;
+const draught=(stock,name,description,price,radius,color)=>({
+  tactical:true,stock,name,description,price,radius,color,duration:wardSeconds
+});
 
 export const potions = {
   heal: {name:'기름병', description:'최대 생명의 35% 회복', stock:'potions'},
   ward: {name:'포도주 부대', description:`전투 중 ${wardSeconds}초간 받는 피해 ${wardReduction}% 감소`,
-    stock:'wardPotions', duration:wardSeconds, damageScale:1-wardReduction/100}
+    stock:'wardPotions', duration:wardSeconds, damageScale:1-wardReduction/100},
+  dew:draught('dewFlasks','새벽 이슬','마나 35% 회복 · 기술 대기 시간 1.4초 단축',26,1.6,'#97ceff'),
+  stride:draught('strideFlasks','들꿀','냉각 해제 · 대시 1회 충전 · 0.8초 무적',23,1.8,'#ffcd6b'),
+  frost:draught('frostFlasks','서리수','주변 적 3초 냉각 · 일반 적 1.4초 속박',24,4.2,'#82edff'),
+  ember:draught('emberFlasks','불씨 기름','주변 일반 적에 불씨 · 4초 안에 처치 시 폭발',22,5,'#ff884b'),
+  gale:draught('galeFlasks','바람의 향유','주변 일반 탄환 제거 · 탄환당 마나 +4, 최대 20',26,4.4,'#94ffcd')
 };
 
+export const draughtIds=Object.keys(potions).filter(id=>potions[id].tactical);
 export function selectedPotion(state) {
   return Object.hasOwn(potions, state.potionSlot) ? state.potionSlot : 'heal';
 }

@@ -1,0 +1,54 @@
+/* The same seven bottles fit in the bag at every viewport size. */
+#game .flask-icon{display:block;aspect-ratio:1;filter:drop-shadow(0 1px 2px #05091d)}
+#game #panel .kit .flask-switch {
+  display:flex;align-items:center;gap:5px;min-height:44px;padding:3px 8px;
+  color:#fff1cb;background:linear-gradient(140deg,#264056,#111b2d);
+  border:1px solid #ad926a;border-radius:6px;font:750 clamp(11px,2.7cqh,15px)/1.15 var(--sans);
+  white-space:nowrap;letter-spacing:0;
+}
+#game #panel .kit .flask-switch .reward-icon {width:30px;height:30px}
+#game #panel .kit .flask-switch[aria-expanded=true]{background:#173d43;border-color:#86f0d1}
+#game #panel .kit .flask-switch small,#game #panel .flask-stock{color:#a3f8df}
+#game #panel .flask-shelf{overflow-y:auto;min-height:0;touch-action:pan-y;scrollbar-width:thin}
+#game #panel .flask-advice{display:block;color:#b8e8e9;font-size:clamp(11px,2.7cqh,14px);line-height:1.35;word-break:keep-all}
+#game #panel .flask-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:5px 2px}
+#game #panel .flask-grid .kit-potion{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;
+  text-align:left;letter-spacing:0;padding:6px 8px;min-height:56px;
+  background:linear-gradient(125deg,#21374d,#141e30);border:1px solid #556d84
+}
+#game #panel .flask-grid .kit-potion[aria-pressed=true]{background:linear-gradient(125deg,#214c4b,#112439);border-color:#8affd6}
+#game #panel .flask-grid .kit-potion-count{font-size:13px;color:#a3f8df}
+#game #panel .flask-copy {display:grid;gap:2px;line-height:1.25;word-break:keep-all}
+#game #panel .flask-copy strong{font-size:clamp(13px,3.2cqh,16px);color:#ffedbb}
+#game #panel .flask-copy small{color:#c5d6e2;font-size:clamp(11px,2.8cqh,14px)}
+#game #panel .kit-layout[hidden],#game #panel .flask-shelf[hidden]{display:none!important}
+#game #panel .village-service[data-service=supplies] .village-service-options{
+  grid-auto-rows:max-content;max-height:60cqh;overflow-y:auto;scrollbar-width:thin;align-content:start;touch-action:pan-y;
+}
+#game #panel .village-service[data-service=supplies] .village-service-side{align-content:start}
+#game #panel .village-service[data-service=supplies] .village-service-seal {min-height:0}
+#game #panel .village-service[data-service=supplies] .bazaar-illustration {max-height:19cqh;object-fit:contain}
+@container (max-width:730px){
+  #game #panel .flask-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container (max-height:420px){
+  #game #panel .village-service[data-service=supplies] .village-service-side{gap:4px}
+  #game #panel .kit .flask-switch{min-height:40px;padding-inline:5px}
+  #game #panel .kit .flask-switch .reward-icon{width:25px;height:25px}
+  #game #panel .kit-bar .kit-resources{min-width:52px;flex:1}
+}
+
+#game #panel .village-service[data-service=supplies] .village-service-option{
+  grid-template-columns:auto minmax(0,1fr);gap:6px;height:auto
+}
+#game #panel .village-service[data-service=supplies] .village-option-copy strong{
+  display:flex;align-items:baseline;gap:2px;flex-wrap:wrap;word-break:keep-all
+}
+#game #panel .village-service[data-service=supplies] .village-option-price{margin-left:auto}
+@container (max-height:420px){
+  #game #panel .village-service[data-service=supplies] .village-service-option {
+    padding-block:3px;min-height:44px
+  }
+  #game #panel .village-service[data-service=supplies] .village-option-copy small{line-height:1.18}
+}
