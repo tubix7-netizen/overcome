@@ -448,6 +448,12 @@ function guide(ret){
   }
   notebook.append(notes,keyboard);$('panelBody').append(notebook);
 }
+const audioCredits=[
+  '음악: "Agnus Dei X", "Jesu, Joy of Man\'s Desiring", "Lasting Hope", "Gregorian Chant", "Lord of the Land", "Five Armies", "Curse of the Scarab", "Final Battle of the Dark Wizards" Kevin MacLeod (incompetech.com) · Licensed under Creative Commons: By Attribution 4.0 License http://creativecommons.org/licenses/by/4.0/',
+  '음악: "Fantasy Choir 2" cesisco (OpenGameArt, CC0)',
+  '효과음·환경음: "Oculus Audio Pack 01" by Oculus VR, LLC (https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), licensed under CC BY 4.0. 잘라 내고 음량을 맞춰 사용했습니다.',
+  '효과음·환경음: MedicineStorm(칼날 부딪힘), PagDev(모닥불), Bashar3A(바람) (OpenGameArt, CC0) · 그 밖의 효과음은 Pixabay Content License'
+];
 function settings(ret=startTitle){
   panel('설정','소리와 조작','',ret,'settings');
   const controls=document.createElement('div');
@@ -492,7 +498,11 @@ function settings(ret=startTitle){
     slider.onchange=()=>{write(store,String(get()));unlockSound();if(id==='sfx')sound('interact')};
     show();field.append(name,slider,value);mix.append(field);
   }
-  $('panelBody').append(controls,mix);
+  // Attribution the licences ask for, kept beside the sliders that control these sounds.
+  const credits=document.createElement('details'),creditsTitle=document.createElement('summary');
+  credits.className='field-credits';creditsTitle.textContent='음원 출처';credits.append(creditsTitle);
+  for(const line of audioCredits){const p=document.createElement('p');p.textContent=line;credits.append(p)}
+  $('panelBody').append(controls,mix,credits);
   action('전투 조작',()=>openCombatSettings(feel,{
     panel,action,body:$('panelBody'),ret:()=>settings(ret),
     reduced:reducedMotion.matches,save:()=>write('wao-combat-feel',JSON.stringify(feel)),
@@ -762,7 +772,7 @@ function scene(w,where,kind,pos,face=0,training=false){
       save();sound('gift');toast(secondLife?'둘째 사망의 해를 면함 · 생명과 마나가 가득 찼습니다.':'부활의 소망 · 다시 일어섰습니다.');
     },
     onWin(result){if(practice){if(trial)nextTrialRoom();else trainingEnd('수련을 마쳤습니다.');return}wonRoom(result)},
-    onLose(){if(practice){trainingEnd(trial?'인내의 시련을 마칩니다.':'다시 준비할 시간이 필요합니다.');return}die(s);save();defeat()}
+    onLose(){if(practice){trainingEnd(trial?'인내의 시련을 마칩니다.':'다시 준비할 시간이 필요합니다.');return}die(s);save();sound('fallen');defeat()}
   });
   if(w.interior)hero.peaceful=true;
   cam={x:hero.x,y:.95,z:hero.z,size:fieldSize(world.kind,game.clientWidth/Math.max(1,game.clientHeight))};lastHud=0;captionEnd=0;captionNext=null;
@@ -1828,7 +1838,7 @@ function beginChest(o){
     if(!rewards)return;
     save();setupSigns();
     returnWorld();
-    sound('open');
+    sound('chest');
     if(reducedMotion.matches)showChestRewards(o,rewards);
     else{startPickup(o,rewards);updateActionHints()}
   }
@@ -3813,7 +3823,7 @@ function updateScore(){
   if(mode==='ending'||mode==='third-bell'){scoreScene(mode==='ending'?'ending':'boss',{region:r().church});return}
   // The diegetic score continues through bags, maps and other field menus.
   if(!world||!sim||mode==='title'){scoreScene('menu');return}
-  if(place==='village'||mode==='arrival'){scoreScene(world?.interior?'camp':'village');return}
+  if(place==='village'||mode==='arrival'){scoreScene(world?.interior?'camp':'village',{region:world?.interior?'home':''});return}
   const room=place==='church'?here():null;
   let track=room?.kind==='rest'?'camp':room?.kind==='shop'||room?.kind==='workshop'?'market':'shrine';
   let intensity;

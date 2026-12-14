@@ -37,17 +37,13 @@ def register_module(path):
     return name
 
 
-def resource(path, *, pack_music=False):
+def resource(path):
     if path.startswith(("#", "data:")):
         return path
     file = (ROOT / path.partition("?")[0]).resolve()
     if not file.is_relative_to(ROOT):
         raise ValueError(f"Resource outside game root: {path}")
     data = file.read_bytes()
-    if pack_music and len(data) >= 512 * 1024:
-        packed = gzip.compress(data, mtime=0)
-        if len(data) - len(packed) >= 12 * 1024:
-            return data_url(packed, "application/gzip")
     return data_url(data, mimetypes.guess_type(file)[0] or "application/octet-stream")
 
 
@@ -129,9 +125,12 @@ function unpackWAO(text,size){
 def build():
     entry = register_module(ROOT / "app.js")
     imports = json.dumps({"imports": modules}, separators=(",", ":"))
-    # The same recordings ship in the hosted and offline editions.
-    clips = {p.stem: resource(p.relative_to(ROOT).as_posix(),
-                              pack_music=p.stem.startswith("music-") and p.suffix == ".m4a")
+    # The offline edition carries lighter encodes of the long recordings
+    # (sfx/lite: music and ambience); every other clip is the hosted file.
+    def clip(p):
+        lite = ROOT / "sfx" / "lite" / p.name
+        return (lite if lite.is_file() else p).relative_to(ROOT).as_posix()
+    clips = {p.stem: resource(clip(p))
              for p in sorted((ROOT / "sfx").iterdir())
              if p.suffix in {".m4a", ".mp3"}}
     art = {'./' + p.relative_to(ROOT).as_posix(): resource(p.relative_to(ROOT).as_posix())

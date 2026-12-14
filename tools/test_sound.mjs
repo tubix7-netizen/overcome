@@ -17,6 +17,12 @@ globalThis.AudioContext=class {
   createDynamicsCompressor=audioNode;
   createBufferSource=audioNode;
   createStereoPanner=audioNode;
+  createConvolver=audioNode;
+  sampleRate=8000;
+  createBuffer(channels,length,rate){
+    const data=Array.from({length:channels},()=>new Float32Array(length));
+    return {numberOfChannels:channels,length,sampleRate:rate,duration:length/rate,getChannelData:c=>data[c]};
+  }
   async resume(){this.state='running'}
   async decodeAudioData(recorded){return recorded}
 };
@@ -26,7 +32,7 @@ globalThis.fetch=async url=>{
   await new Promise(resolve=>setImmediate(resolve));
   inFlight--;
   if(key==='swing3.m4a')return {ok:false,status:404};
-  return {ok:true,arrayBuffer:async()=>({duration:key.startsWith('music-')?48:.15,key})};
+  return {ok:true,arrayBuffer:async()=>({duration:key.startsWith('music-')||key.startsWith('amb-')?48:.15,key})};
 };
 
 const {unlockSound,sound,combatFeedback,scoreScene,audioStep,enableMusic,enableSound}=await import('../sound.js');
@@ -42,7 +48,12 @@ const activeRecording=name=>voices.findLast(v=>v.source.buffer.key===name);
 unlockSound();
 await ready();
 assert.equal(peak,3);
-assert(activeRecording('music-refuge.mp3').source.loop);
+const title=activeRecording('music-title.m4a');
+assert(title.source.loop);
+// The opening plays once on the first visit, then the loop returns to its measured start.
+assert.equal(title.offset,0);
+assert.equal(title.source.loopStart,9.5666);
+assert.equal(title.source.loopEnd,48);
 assert(requests.includes('dash.m4a'));
 for(let i=0;i<3;i++){combatFeedback({kind:'swing',weapon:'sword',pan:-.45});tick(.24)}
 await ready();
@@ -52,23 +63,33 @@ assert.equal(requests.filter(key=>key==='swing3.m4a').length,1);
 tick(.24);
 const windupVoices=voices.length;
 combatFeedback({kind:'swing',weapon:'sword',self:true,attack:'finisher'});
-const finishingSwing=voices.slice(windupVoices).map(voice=>voice.source.buffer.key);
+const finishingSwing=voices.slice(windupVoices).map(voice=>voice.source.buffer.key).filter(Boolean);
 assert(finishingSwing.includes('slash.m4a'));
-assert(finishingSwing.some(name=>name.startsWith('step')));
-assert(!finishingSwing.includes('heavy.m4a'),'a whiff does not play the finisher impact');
+assert(finishingSwing.some(name=>name.startsWith('step-')));
+assert(!finishingSwing.some(name=>name.startsWith('heavy')),'a whiff does not play the finisher impact');
 tick(.11);
 const contactVoices=voices.length;
 combatFeedback({kind:'impact',strength:.45,attack:'finisher'});
-const finishingContact=voices.slice(contactVoices).map(voice=>voice.source.buffer.key);
+const finishingContact=voices.slice(contactVoices).map(voice=>voice.source.buffer.key).filter(Boolean);
+assert(finishingContact.some(name=>name.startsWith('thud')),'a recorded body layer lands under the blow');
 assert(finishingContact.some(name=>name.startsWith('hit')));
-assert(finishingContact.includes('heavy.m4a'),'even a light target has a separate third-strike impact');
-const refuge=activeRecording('music-refuge.mp3');
+assert(finishingContact.some(name=>name.startsWith('heavy')),'even a light target has a separate third-strike impact');
 for(const track of ['shrine','battle','boss']){
   scoreScene(track,{region:'ephesus',intensity:.8});await ready();
-  assert(activeRecording('music-'+(track==='shrine'?'explore':track)+'.mp3').source.loop);
+  assert(activeRecording('music-'+(track==='shrine'?'explore':track)+'.m4a').source.loop);
   tick(1);
 }
-assert(Number.isFinite(refuge.source.shutoff));
+assert(Number.isFinite(title.source.shutoff));
+// Each place has its own bed of air under the score, and footsteps follow the ground.
+assert(activeRecording('amb-ruins.m4a')?.source.loop,'church ruins have wind');
+for(const [scene,region,bed,ground] of [['village','','amb-village.m4a','step-dirt'],['camp','home','amb-home.m4a','step-wood'],
+  ['camp','ephesus','amb-camp.m4a','step-dirt'],['shore','','amb-shore.m4a','step-dirt'],['shrine','inner','amb-dark.m4a','step-stone']]){
+  scoreScene(scene,{region});await ready();tick(.3);
+  assert(activeRecording(bed)?.source.loop,bed);
+  sound('step');await ready();tick(.3);sound('step');
+  assert(voices.at(-1).source.buffer.key.startsWith(ground),scene+' footsteps');
+  tick(3);
+}
 // Other churches and the inner sanctuaries draw their own scores, delivered as AAC.
 for(const [scene,region,file] of [['shrine','smyrna','music-explore2.m4a'],['battle','pergamum','music-battle2.m4a'],['boss','inner','music-finale.m4a'],['camp','ephesus','music-camp.m4a']]){
   scoreScene(scene,{region,intensity:.6});await ready();
@@ -76,15 +97,19 @@ for(const [scene,region,file] of [['shrine','smyrna','music-explore2.m4a'],['bat
   tick(1);
 }
 scoreScene('boss',{region:'ephesus',intensity:.8});await ready();tick(1);
-for(const [cue,clip] of [['buy','coin.m4a'],['campHit','pickup.m4a'],['bossClear','event.m4a'],['barrel','break-wood.mp3'],['vase','break-clay.mp3']]){
+for(const [cue,clip] of [['buy','coin.m4a'],['campHit','pickup.m4a'],['bossClear','victory.m4a'],['barrel','break-wood.mp3'],['vase','break-clay.mp3'],
+  ['chest','unlock.m4a'],['fallen','loss.m4a'],['ultimateReady','powerup.m4a']]){
   tick(.5);sound(cue);await ready();tick(.24);sound(cue);await ready();assert(activeRecording(clip),cue);
 }
-const boss=activeRecording('music-boss.mp3');
+const boss=activeRecording('music-boss.m4a'),bed=activeRecording('amb-ruins.m4a');
+assert.equal(boss.source.loopStart,5.0852);
 document.hidden=true;document.dispatchEvent(new Event('visibilitychange'));
 assert.equal(boss.source.shutoff,0);
+assert.equal(bed.source.shutoff,0);
 const muted=voices.length;sound('campHit');audioStep();assert.equal(voices.length,muted);
 document.hidden=false;document.dispatchEvent(new Event('visibilitychange'));
-enableSound(false);audioStep();assert(activeRecording('music-boss.mp3').offset>boss.offset);
+enableSound(false);audioStep();assert(activeRecording('music-boss.m4a').offset>boss.offset);
+assert.equal(activeRecording('amb-ruins.m4a'),bed,'muted effects keep the ambience silent');
 const onlyMusic=voices.length;sound('campHit');assert.equal(voices.length,onlyMusic);
-enableMusic(false);assert.equal(activeRecording('music-boss.mp3').source.shutoff,0);
-console.log('Recorded score, transitions, panorama, real SFX, missing clips, and foreground resume passed.');
+enableMusic(false);assert.equal(activeRecording('music-boss.m4a').source.shutoff,0);
+console.log('Recorded score and ambience, transitions, panorama, footsteps, real SFX, missing clips, and foreground resume passed.');
