@@ -371,6 +371,23 @@ const masterworkSeal=gearRelief(Array.from({length:3},(_,i)=>{
   return [[x-.11,0],[x,.19],[x+.11,0],[x,-.19],[x-.11,0]];
 }));
 
+// Open, faceted jewelry: the rim has real thickness and a visible center.
+function filigreeRing(sides,inner=.76){
+  const positions=[],normals=[],indices=[];
+  for(const [radius,z] of [[inner,-.10],[1,-.10],[1,.10],[inner,.10]]){
+    for(let i=0;i<sides;i++){
+      const angle=tau*i/sides;
+      positions.push(Math.sin(angle)*radius,Math.cos(angle)*radius,z);
+      normals.push(Math.sin(angle)*(radius===1?1:-1)*.61,Math.cos(angle)*(radius===1?1:-1)*.61,z>0?.79:-.79);
+    }
+  }
+  for(let j=0;j<4;j++)for(let i=0;i<sides;i++){
+    const a=j*sides+i,b=j*sides+(i+1)%sides,c=((j+1)%4)*sides+i,d=((j+1)%4)*sides+(i+1)%sides;
+    indices.push(a,b,c,b,d,c);
+  }
+  return {positions:Float32Array.from(positions),normals:Float32Array.from(normals),indices:Uint16Array.from(indices)};
+}
+const filigreeFrames=[filigreeRing(4),filigreeRing(6),filigreeRing(10),filigreeRing(12,.85)];
 function gearMark(g,p,piece,x,y,z,size){
   if(!piece)return;
   const family=gearKind(piece),inscription=piece.legend||piece.imprint;
@@ -378,6 +395,19 @@ function gearMark(g,p,piece,x,y,z,size){
     (p.gearPairs?.[family]>=2?familySeals[family]:null);
   const [,light]=metalOf(piece);
   if(seal)draw(g,seal,light,x,y,z,size,size,size,'metal');
+  if(piece.rar==='legend'||piece.rar==='transcend'||piece.rar==='origin'||piece.rar==='epic'){
+    const grand=piece.rar!=='epic',accent=accentOf(piece),id=piece.unique||piece.legend||piece.trophy||family;
+    let hash=0;for(const c of id)hash=(hash*31+c.charCodeAt(0))>>>0;
+    const scale=size*(grand?1.05:.78),n=grand?3+hash%3:2;
+    draw(g,filigreeFrames[hash%4],light,x,y,z+.009,scale*1.32,scale*1.52,scale*.64,'metal');
+    if(grand)draw(g,filigreeFrames[(hash+1)%4],metalOf(piece)[0],x,y,z+.005,scale*1.63,scale*1.77,scale*.68,'metal');
+    // Faceted relief with restrained self-lit accents, no additional sprite pass.
+    for(let i=0;i<n;i++){
+      const angle=(i/n)*tau+hash%5*.31;
+      draw(g,wandGem,light,x+Math.sin(angle)*scale*.88,y+Math.cos(angle)*scale*.88,z+.009,scale*7,scale*7,scale*4,'metal');
+    }
+    draw(g,wandGem,accent,x,y,z+.014,scale*12,scale*13,scale*5,grand?'jewel':'metal');
+  }
   if(piece.greater)draw(g,masterworkSeal,'#ffe5a4',x,y-(seal?size*.97:0),z+.002,size,size,size,'metal');
 }
 
@@ -1041,6 +1071,7 @@ function bootEquipment(g,p,base,s){
   }
   if(level)g.beam(-.044,base+.055,.112,.044,base+.078,.112,.018,accent);
   if(level===2)draw(g,shinPlate,light,0,base+.133,.119,.36,.32,.47,'metal');
+  if(grade>=3&&boot!=='set')node(g,[s*.075,base+.121,.04],()=>draw(g,plume,light,0,0,0,s*.40,.59,.63,'metal'),-.36,0,-s*.56);
   gearMark(g,p,p.bootPiece,s*.038,base+.064,.122,.030);
 }
 
@@ -1272,6 +1303,8 @@ const regaliaEdges={
   crown:[[0,.042],[.10,.138],[.17,.098],[.22,.119],[.68,.103],[.83,.081],[1,.002]],
   flame:[[0,.039],[.13,.123],[.23,.151],[.31,.103],[.58,.115],[.80,.082],[.92,.047],[1,.002]],
   leaf:[[0,.042],[.13,.131],[.24,.076],[.44,.089],[.71,.141],[.83,.123],[1,.002]],
+  spear:[[0,.038],[.07,.11],[.18,.058],[.32,.132],[.62,.146],[.84,.063],[1,.002]],
+  saw:[[0,.04],[.13,.119],[.24,.155],[.29,.087],[.40,.139],[.45,.082],[.57,.127],[.63,.085],[.80,.076],[1,.002]],
   fork:[[0,.039],[.16,.137],[.23,.106],[.66,.086],[.82,.044],[1,.002]]
 };
 function forgedEdge(name){
@@ -1293,12 +1326,12 @@ function radiantBlade(g,piece,pal,heavy,tip){
   const {kind,hue,core,trim,shadow}=pal;
   const curved=piece.unique==='lampblade';
   const fork=kind==='dawn'||kind==='star';
-  const profile=curved?'flame':fork?'fork':kind==='leaf'||kind==='tide'?'leaf':'crown';
-  const width=heavy?1.81:1.18;
+  const profile=curved?'flame':kind==='ember'?'saw':kind==='sun'?'spear':fork?'fork':kind==='leaf'||kind==='tide'?'leaf':'crown';
+  const width=(heavy?1.81:1.18)*(pal.heroic?.77:1);
   const shades=[trim,shadow,hue,core];
   regaliaBlades[profile].forEach((mesh,i)=>draw(g,mesh,shades[i],0,.061,0,width,tip-.061,1,i>1?'jewel':'metal'));
   const spikes=fork||kind==='frost'||kind==='sun';
-  if(spikes)for(const side of [-1,1]){
+  if(spikes&&!pal.heroic)for(const side of [-1,1]){
     const scale=side*width;
     const y=tip*(fork?.53:.15),length=tip*(fork?1.28:.88);
     draw(g,plume,trim,.057*scale,y,0,.72*scale,length,1.35,'metal');
@@ -1306,10 +1339,18 @@ function radiantBlade(g,piece,pal,heavy,tip){
   }
   draw(g,crest,trim,0,tip*.215,.007,width*.87,heavy?1.15:.91,1.27,'metal');
   draw(g,crest,hue,0,tip*.215,.007,width*.58,heavy?.94:.66,1.57,'jewel');
+  const group=kind==='star'||kind==='dawn'?0:kind==='tide'||kind==='leaf'?1:2;
+  const scale=(heavy?.17:.125)*(pal.heroic?.72:1);
+  for(const side of [-1,1]){
+    node(g,[side*width*.072,tip*.30,.044],()=>draw(g,filigreeFrames[group],trim,0,0,0,scale,scale*(group===1?1.48:1.16),scale*.62,'metal'),0,0,side*.26);
+    if(!pal.heroic)for(const f of [.40,.58]){
+      node(g,[side*width*.061,f*tip,.052],()=>draw(g,crest,f>.5?core:trim,0,0,0,.32,.36,.42,'metal'),0,0,side*.34);
+    }
+  }
 }
 
 function radiantGuard(g,pal,heavy){
-  const w=heavy?1.4:1;
+  const w=(heavy?1.4:1)*(pal.heroic?.72:1);
   for(const s of [-1,1]){
     node(g,[s*.073*w,.057,0],()=>{
       draw(g,plume,pal.trim,0,0,0,s*w,w,1.3,'metal');
@@ -1330,6 +1371,11 @@ function radiantCrown(g,pal,scales){
   }
   draw(g,crest,hue,0,y,0,1.35,1.28,1.58,'jewel');
   draw(g,crest,core,0,y,0,.73,.88,1.91,'jewel');
+  const scale=pal.heroic?.13:.165,style=kind==='star'?0:kind==='leaf'?1:kind==='ember'?2:3;
+  draw(g,filigreeFrames[style],trim,0,y,.015,scale,scale*1.15,scale*.68,'metal');
+  if(!pal.heroic)for(const side of [-1,1]){
+    node(g,[side*.13,y,.004],()=>draw(g,filigreeFrames[(style+1)%4],trim,0,0,0,.074,.105,.046,'metal'),0,0,side*.38);
+  }
 }
 
 function weapon(g,p,a,pose) {
@@ -1357,8 +1403,9 @@ function weapon(g,p,a,pose) {
       node(g,[0,0,0],()=>{
         if(legend){
           draw(g,bowCrest,legend.trim,0,0,0,1.06,1,1.15,'metal');
-          draw(g,bowCrest,legend.hue,0,.006,.01,1.38,.97,.93,'jewel');
-          node(g,[0,.224,.085],()=>{
+          draw(g,bowCrest,legend.hue,0,.006,.01,legend.heroic?1:1.38,.97,.93,'jewel');
+          draw(g,filigreeFrames[legend.kind==='star'?0:2],legend.trim,0,.31,.149,.063,.087,.053,'metal');
+          if(!legend.heroic)node(g,[0,.224,.085],()=>{
             draw(g,plume,legend.trim,0,0,0,1.14,1.12,1.53,'metal');
             draw(g,plume,legend.core,0,.015,0,.92,1,1.87,'jewel');
           },.34,-Math.PI/2);
@@ -2062,6 +2109,9 @@ function helm(g,piece,p){
       node(g,[0,.533,-.026],()=>draw(g,crestLock,accent,0,0,0,1,1.7,1.35,'metal'),-.70,0,0);
     }
   }
+  if(grade>=3&&piece.rar!=='set'){
+    for(const side of [-1,1])node(g,[side*.145,.454,.026],()=>draw(g,plume,light,0,0,0,side*.45,.44,.60,'metal'),-.22,0,-side*.48);
+  }
   if(grade>=2||level)draw(g,clasp,level===2?light:accent,0,.414,.158,.41+level*.13,.51+level*.12,.49,'metal');
   gearMark(g,p,piece,0,.438,.185,.031);
 }
@@ -2111,6 +2161,12 @@ function shieldOnBack(g,piece,p){
       for(const s of [-1,1])for(const y of [-1,1]){
         draw(g,sphere,light,s*w*.47,.066,y*h*.39,.023+level*.004,.016,.023+level*.004,'metal');
       }
+    }
+    if(grade>=3&&piece.rar!=='set'){
+      node(g,[0,.075,0],()=>{
+        draw(g,filigreeFrames[2],light,0,0,0,w*.81,h*.81,.11,'metal');
+        draw(g,filigreeFrames[1],accent,0,0,.009,w*.51,h*.51,.10,'jewel');
+      },Math.PI/2);
     }
     if(level===2)draw(g,sphere,accent,0,.086,0,.055,.022,.055,'metal');
     node(g,[0,.074,h*.31],()=>gearMark(g,p,piece,0,0,0,.067),-Math.PI/2);
@@ -2551,6 +2607,10 @@ function chestEquipment(g,p,piece,weapon){
   draw(g,clasp,p.dark,0,.39,.267,.60+grade*.07,.68,.32,'metal');
   draw(g,pilgrimPins[weapon]||pilgrimPins.sword,accent,0,.39,.278,.041,.046,.050,'metal');
   if(level)for(const s of [-1,1])draw(g,clasp,light,s*.131,.286,.215,.37+level*.11,.39,.52,'metal');
+  if(grade>=3&&piece.rar!=='set')for(const side of [-1,1]){
+    node(g,[side*.142,.407,.204],()=>draw(g,plume,light,0,0,0,side*.63,.63,.79,'metal'),.12,0,-side*.95);
+    draw(g,wandGem,accent,side*.153,.334,.23,.35,.56,.35,'jewel');
+  }
   gearMark(g,p,piece,0,.297,.251,.049);
 }
 

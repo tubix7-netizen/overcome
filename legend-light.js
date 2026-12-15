@@ -22,12 +22,17 @@ const motifs={
   tideBell:'tide',kilnTooth:'ember',starNet:'star',oliveStaff:'leaf',sundial:'dawn',
   flint:'frost',brazier:'ember',psalm:'dawn',hail:'frost',star:'star',reed:'leaf',kiln:'ember',spirit:'star',balm:'leaf'
 };
+const derived=new Map();
 export function legendPalette(piece){
   if(!piece)return null;
   if(piece.rar==='transcend'||piece.rar==='origin')return palette[piece.rar];
-  if(piece.rar!=='legend')return null;
+  if(piece.rar!=='legend'&&piece.rar!=='epic')return null;
   const id=piece.unique||piece.legend;
-  return palette[Object.hasOwn(motifs,id)?motifs[id]:'dawn'];
+  const base=palette[Object.hasOwn(motifs,id)?motifs[id]:piece.motif||'dawn']||palette.dawn;
+  if(piece.rar==='legend'&&Object.hasOwn(motifs,id))return base;
+  const key=[piece.rar,id,piece.motif,piece.metal,piece.trim,piece.accent].join(':');
+  if(!derived.has(key))derived.set(key,{...base,heroic:piece.rar==='epic',hue:piece.accent||base.hue,core:piece.rar==='epic'?piece.trim||base.trim:base.core,trim:piece.trim||base.trim,shadow:piece.metal||base.shadow});
+  return derived.get(key);
 }
 
 const lit=(hex,power)=>{
@@ -59,6 +64,12 @@ export function createLegendLight(){
     const charge=Math.max(0,Math.min(1,a.charge||0));
     const pulse=reduced?1:.92+.08*Math.cos(t*3.6);
     const strength=(a.showcase?.72:1)*pulse*(.95+(a.look.weapon.level||0)*.022+charge*.33+(striking?.23:0));
+    if(tone.heroic){
+      const p=tip.map((v,i)=>v+sb.forward[i]*.065*s);
+      sb.billboard(...p,.37*s,'glow',lit(hue,.38*strength));
+      sb.billboard(...p,.16*s,'spark4',lit(core,.48*strength));
+      trail.length=0;last=null;return;
+    }
     const glow=lit(hue,strength*.58),hot=lit(core,strength*.87);
     // A shallow bias keeps the lit inlay on the visible face of the jewel.
     const face=p=>p.map((v,i)=>v+sb.forward[i]*.078*s);

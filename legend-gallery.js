@@ -1,3 +1,4 @@
+import {covenantGear} from './covenant-gear.js';
 import {gearIcon} from './reward-icons.js';
 import {gearSlotNames} from './equipment.js';
 import {gearPower} from './gear-powers.js';
@@ -7,7 +8,7 @@ import {voyageGear} from './voyage-gear.js';
 import {uniqueGear,uniqueGearDesign} from './unique-gear.js';
 import {hasSpells,spellLabel} from './spellbook.js';
 
-const isNew=id=>Object.hasOwn(voyageGear,id);
+const isNew=id=>Object.hasOwn(voyageGear,id)||Object.hasOwn(covenantGear,id);
 const designs=Object.keys(uniqueGear).sort((a,b)=>Number(isNew(b))-Number(isNew(a)));
 function node(tag,cls,text){
   const el=document.createElement(tag);el.className=cls;

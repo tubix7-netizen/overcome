@@ -383,7 +383,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     gracePower,recoverMana,protect,nearestFoe,ring,effect,zone,shoot,frost,later,
     refundDash:()=>{dashCharges=Math.min(dashCapacity(),dashCharges+1)}});
   const lanternPowers=createLanternPowers({hero,skillReady,now:()=>time,active:()=>locked&&!dead,
-    gracePower,recoverMana,nearestFoe,ring,flourish,zone,shoot,frost,later,techniqueStep});
+    gracePower,recoverMana,nearestFoe,ring,flourish,zone,shoot,frost,later,techniqueStep,protect});
   function legendDamage(e){
     let scale=1;
     if(legendary('jaw')&&jawUntil>time)scale*=1+.04*jawStacks;

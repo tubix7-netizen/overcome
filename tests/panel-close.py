@@ -70,8 +70,17 @@ def main():
             page.locator("#quickLab").evaluate("e=>e.click()")
             page.locator('button.lab-tab[data-page=gear]').tap()
             assert page.locator('[data-gear] small').evaluate_all("""nodes=>
-                nodes.length === 20 && nodes.every(n=>n.offsetHeight>0 &&
+                nodes.length === 102 && nodes.every(n=>n.offsetHeight>0 &&
                   n.scrollHeight<=n.clientHeight+1 && n.scrollWidth<=n.clientWidth+1)"""), (w,h)
+            page.locator('[data-gear-filter="weapon"]').tap()
+            assert page.locator('[data-gear]').count()==27
+            page.locator('[data-gear-filter="all"]').tap()
+            page.locator('[data-trial-set="ruth"]').tap()
+            assert page.locator('[data-trial-set="ruth"][aria-pressed=true]').count()==1
+            page.locator('[data-trial-set="ruth"]').tap()
+            page.locator('[data-gear="covenantL1"]').tap()
+            assert page.locator('[data-gear="covenantL1"][aria-pressed=true]').count()==1
+            page.locator('[data-gear="covenantL1"]').tap()
             for key in ['tideBell','beacon','kilnTooth','tideBell']:
                 page.locator(f'[data-gear="{key}"]').tap()
             assert page.locator('[data-gear][aria-pressed=true]').count()==2

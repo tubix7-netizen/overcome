@@ -347,6 +347,7 @@ export function ensureGear(state){
   }else if(firstCheck)reconcileHealth(run);
   return run;
 }
+export function gearStatsForItems(items){return statSum({},items)}
 export function gearStats(state){return statSum(ensureGear(state));}
 // What the pilgrim visibly wears in the field and in the equipment preview.
 export function equipmentLook(state){

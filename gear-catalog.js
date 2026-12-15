@@ -131,7 +131,22 @@ export const gearSets={
     armor:['여리고를 돈 갑옷',{dr:.07,hp:24},'수 6:15'],
     shield:['일곱째 날의 방패',{dr:.06,hp:20},'수 6:15'],
     boots:['요단을 건넌 신',{spd:.06,dr:.02},'수 3:13']},
-    bonuses:[{pieces:2,stats:{dr:.05,hp:20}},{pieces:4,stats:{poisePower:.12,atk:.12,dr:.05}}]}
+    bonuses:[{pieces:2,stats:{dr:.05,hp:20}},{pieces:4,stats:{poisePower:.12,atk:.12,dr:.05}}]},
+  ruth:{name:'룻의 추수',ref:'룻 2:8',pieces:{
+    belt:['이삭의 매듭',{crit:.045,manaRegen:.4}],boots:['보리밭의 신',{spd:.075,ls:.008}],armor:['추수의 겉옷',{hp:32,dr:.06}]},
+    bonuses:[{pieces:2,stats:{hp:25,manaRegen:.50}},{pieces:3,stats:{ls:.012,skill:.12}}]},
+  esther:{name:'에스더의 용기',ref:'에 4:16',pieces:{
+    helm:['왕후의 관',{hp:28,cdr:.05}],armor:['용기의 예복',{dr:.06,skill:.10}],shield:['금홀의 방패',{dr:.055,manaCapacity:12}]},
+    bonuses:[{pieces:2,stats:{skill:.10,manaCapacity:10}},{pieces:3,stats:{cdr:.09,dr:.04}}]},
+  nehemiah:{name:'느헤미야의 성벽',ref:'느 4:17',pieces:{
+    weapon:['한 손의 칼',{atk:.14,finisher:.12}],armor:['성벽의 판갑',{hp:32,dr:.07}],shield:['재건의 방패',{dr:.06,poisePower:.08}]},
+    bonuses:[{pieces:2,stats:{finisher:.15,dr:.035}},{pieces:3,stats:{poisePower:.15,atk:.11}}]},
+  deborah:{name:'드보라의 노래',ref:'삿 5:12',pieces:{
+    weapon:['깨어나는 노래',{atk:.14,skill:.10}],helm:['노래의 관',{hp:22,manaCapacity:10}],belt:['승리의 띠',{cdr:.06,crit:.04}]},
+    bonuses:[{pieces:2,stats:{cdr:.07,manaRegen:.5}},{pieces:3,stats:{skill:.17,nova:.12}}]},
+  paul:{name:'바울의 순례',ref:'행 20:24',pieces:{
+    weapon:['달려갈 길',{atk:.13,evadeSkill:.075}],boots:['여정의 신',{spd:.08,rushSpeed:.14}],belt:['경주의 띠',{aspd:.08,crit:.04}]},
+    bonuses:[{pieces:2,stats:{spd:.06,rushSpeed:.14}},{pieces:3,stats:{evadeSkill:.12,aspd:.09}}]}
 };
 // Old saves carried only the Armor of God and stored no set id.
 export const gearSetOf=item=>item?.rar==='set'?(Object.hasOwn(gearSets,item.set)?item.set:'armorOfGod'):null;

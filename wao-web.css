@@ -5661,6 +5661,11 @@ html,body{touch-action:manipulation}
 #panelBody .lab[data-page=gear] .on strong span{color:#9dffed}
 #panelBody .lab[data-page=gear] small{display:block;grid-column:2;font:500 clamp(12px,2.35cqh,14px)/1.45 var(--sans);color:#deebef}
 @container(max-width:820px){#panel[data-tone=lab] .lab-tab .lab-count{display:none}}
+/* The equipment list can be narrowed without changing selected trials. */
+#panelBody .lab[data-page=gear] .lab-section:first-child .lab-row{grid-template-columns:repeat(auto-fit,minmax(65px,1fr))}
+#panelBody .lab[data-page=gear] .lab-section:first-child .lab-chip,
+#panelBody .lab[data-page=gear] .lab-chip[data-trial-set]{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:38px}
+#panelBody .lab[data-page=gear] .lab-chip[data-trial-set] small{font-size:11px}
 
 /* Market, village and roadside services. Use the game's own viewport,
    including phones on which the page is rotated to landscape. */

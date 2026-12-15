@@ -1,3 +1,4 @@
+import {covenantGear} from './covenant-gear.js';
 import {voyageGear} from './voyage-gear.js';
 // Each drawing is a self-contained image. Gradients belong to its SVG document
 // and are safe to reuse on the same page, including the single-file edition.
@@ -14,7 +15,7 @@ const palettes={
   mistSteps:['19274d','3658a6','80c8fd','e1ffff'],
   pearlWall:['151c39','303674','7584d3','bccbff']
 };
-for(const [id,{finish}] of Object.entries(voyageGear)){
+for(const [id,{finish}] of Object.entries({...voyageGear,...covenantGear})){
   const [metal,trim,accent]=finish.map(code=>code.slice(1));
   palettes[id]=['16172c',metal,accent,trim];
 }
@@ -62,6 +63,11 @@ const seals={
   breakwater:'M-7-4L0-7 7-4V1L0 8-7 1ZM-4-1L0 3 4-1'
 };
 function sigil(id){
+  const design=covenantGear[id];
+  if(design){
+    const n=2+(Number(id.match(/\d+$/)?.[0])||0)%7;
+    return wheel(n,path(jewel,'M0-13L3-5 0-1-3-5Z',lit,.8))+dot(0,0,5,pearl,lit,.8);
+  }
   if(Object.hasOwn(seals,id))return path(jewel,seals[id],lit,1.85);
   if(id==='twinDawn')return pair(at(4,0,path(jewel,'M0-10L4 0L0 10-4 0Z',lit,1.45)+gleam(0,-3,.6)));
   if(id==='quakingSun')return wheel(8,fill(lit,'M0-14L2-7H-2Z'))+dot(0,0,7,jewel,lit)+line(lit,'M2-7L-2 0H2L-2 7',1.7);
@@ -167,7 +173,7 @@ export function legendArt(id,shape){
   if(!cache.has(key)){
     const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linecap="round" stroke-linejoin="round">'+
       shades(palettes[id])+shapes[shape](id)+
-      (Object.hasOwn(seals,id)&&voyageGear[id].slot!=='weapon'?center(shape==='boots'?68:50,shape==='helm'?52:50,id,shape==='boots'?.73:1):'')+'</svg>';
+      ((Object.hasOwn(seals,id)||Object.hasOwn(covenantGear,id))&&shape!=='sword'&&shape!=='greatsword'&&shape!=='bow'&&shape!=='wand'&&shape!=='scales'?center(shape==='boots'?68:50,shape==='helm'?52:50,id,shape==='boots'?.73:1):'')+'</svg>';
     cache.set(key,'url("data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)+'")');
   }
   const badge=document.createElement('span');

@@ -1,5 +1,6 @@
 import {gearWeaponShape} from './biblical-loot.js';
 import {maxGearLevel} from './gear-builds.js';
+import {gearSetOf} from './gear-catalog.js';
 import {uniqueGearDesign} from './unique-gear.js';
 
 export const equipmentWeapons=['sword','greatsword','bow','wand','scales'];
@@ -47,12 +48,14 @@ export function gearAppearance(slot,currentWeapon,item){
   const legend=Object.hasOwn(legendAccent,item?.legend)?item.legend:null;
   const imprint=Object.hasOwn(legendAccent,item?.imprint)?item.imprint:null;
   const [grade,baseMetal,baseTrim]=rarityFinish[rar];
-  const [metal,trim,accent]=design?.finish||trophyFinish[trophy]||[baseMetal,baseTrim,
+  const set=gearSetOf(item);
+  const setFinishes={ruth:['#6d7441','#f6d592','#bde68d'],esther:['#79558c','#ffe4b4','#dcafff'],nehemiah:['#52616e','#d8e6ed','#a2d8ff'],deborah:['#984e47','#ffdb9f','#ffa76b'],paul:['#367b83','#d6f5ea','#69e7cf']};
+  const [metal,trim,accent]=design?.finish||setFinishes[set]||trophyFinish[trophy]||[baseMetal,baseTrim,
     rar==='set'?'#7ff09a':legendAccent[legend??imprint]||familyAccent[family]||baseTrim];
   const offeredWeapon=gearWeaponShape(item,currentWeapon);
   const validWeapon=[offeredWeapon,currentWeapon].find(weapon=>equipmentWeapons.includes(weapon));
   const motifWeapon=slot==='weapon'?validWeapon||'sword':null;
   const level=Math.min(maxGearLevel,Math.max(0,Math.floor(Number(item?.level)||0)));
-  return {rar,family,trophy,legend,imprint,grade,metal,trim,accent,motifWeapon,level,unique:design?item.unique:null,
+  return {rar,family,trophy,legend,imprint,set,motif:design?.motif,grade,metal,trim,accent,motifWeapon,level,unique:design?item.unique:null,
     greater:item?.greater===true||(Array.isArray(item?.aff)&&item.aff.some(affix=>affix?.greater===true))};
 }

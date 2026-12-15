@@ -1,3 +1,4 @@
+import {createCovenantPowers} from './covenant-gear.js';
 import {createVoyagePowers} from './voyage-gear.js';
 import {augmentSlots,heldInSlot,slotCapacity} from './augments.js';
 import {hasSpells,spellLabel} from './spellbook.js';
@@ -150,7 +151,7 @@ export function createGearPowers({hero,now,active,skillReady,gracePower,recoverM
 // power. Count player actions, never emitted projectiles or individual victims.
 // The clocks belong to this encounter so swapping equipment cannot reset them.
 export function createLanternPowers({hero,now,active,skillReady,gracePower,recoverMana,
-  nearestFoe,ring,flourish,zone,shoot,frost,later,techniqueStep}){
+  nearestFoe,ring,flourish,zone,shoot,frost,later,techniqueStep,protect}){
   const ready={};
   let dawnCount=0;
   const wears=id=>hero.uniquePowers?.includes(id);
@@ -174,8 +175,11 @@ export function createLanternPowers({hero,now,active,skillReady,gracePower,recov
   }
   const voyage=createVoyagePowers({hero,now,active,skillReady,gracePower,recoverMana,
     nearestFoe,ring,zone,frost,later,offset,dart,heal,wears,trigger});
+  const covenant=createCovenantPowers({hero,now,active,skillReady,gracePower,recoverMana,protect,
+    nearestFoe,ring,zone,frost,later,offset,dart,heal,trigger,linked:d=>d.rar==='legend'&&gearLink(d,hero)?.active===true});
   return {
     strike(level,angle){
+      covenant.event('attack',angle);
       voyage.strike(level,angle);
       if(!active())return;
       if(wears('twinDawn')&&++dawnCount===3){
@@ -199,6 +203,7 @@ export function createLanternPowers({hero,now,active,skillReady,gracePower,recov
       }
     },
     skill(index){
+      covenant.event(index===0?'first':'second');
       voyage.skill(index);
       if(!active())return;
       if(index===0){
@@ -232,18 +237,21 @@ export function createLanternPowers({hero,now,active,skillReady,gracePower,recov
       }
     },
     chargedHit(){
+      covenant.event('charge');
       voyage.chargedHit();
       if(!trigger('ribbonOath',3,hero,'#ff8990','fusion'))return;
       skillReady[1]=Math.max(now(),skillReady[1]-1.5);
       recoverMana(6);
     },
     dashStart(){
+      covenant.dashStart();
       voyage.dashStart();
       if(!trigger('mistSteps',3,hero,'#8ae1ff','nova'))return;
       frost(hero,2.45,1,{trail:'frostDash'});
       zone(hero,2.45,gracePower()*.64,.5,'#8ae1ff',null,false,undefined,passive('boots'));
     },
     dashEnd(){
+      covenant.event('dash');
       voyage.dashEnd();
       if(!wears('seaWing')||!active())return;
       const foe=nearestFoe(null,9);
@@ -257,6 +265,7 @@ export function createLanternPowers({hero,now,active,skillReady,gracePower,recov
       return true;
     },
     wounded(){
+      covenant.event('hurt');
       voyage.wound();
       if(hero.hp<=0||!trigger('pearlWall',9,hero,'#e7dfff','nova'))return;
       const amount=gracePower()*.76;

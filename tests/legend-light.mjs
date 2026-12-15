@@ -44,7 +44,7 @@ for(const weapon of equipmentWeapons){
   assert.equal(styles.size,looks.length);
   for(const rar of ['common','rare','epic','set','legend','transcend','origin']){
     const look={weapon:gearAppearance('weapon',weapon,{rar,slot:'weapon'})};
-    const active=['legend','transcend','origin'].includes(rar);
+    const active=['epic','legend','transcend','origin'].includes(rar);
     assert.equal(!!legendPalette(look.weapon),active);
     assert.equal(show({...hero,weapon,look}).length>0,active);
   }
