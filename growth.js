@@ -2,7 +2,7 @@ import {pilgrimBuild} from './campaign.js';
 import {weaponDeck,trainingRank,trainingUpgrades,maxSaddleRank,artUnlocked,artUnlockCard,nextArtUnlock,applyTrainingCard,generalCards,artName,artEffect} from './arts.js';
 import {baseMana,hopeHealth} from './combat-builds.js';
 import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
-import {canUseQuickPotion,grantPotion,potionCount,selectedPotion,potions,draughtIds} from './potions.js';
+import {canUseQuickPotion,grantPotion,oilHealing,potionCount,selectedPotion,potions,draughtIds} from './potions.js';
 import {discoverableTechniques,equipTechnique,learnOpeningTechnique,legacyTechniqueReplacement,migrateLegacyTechniques,openingTechniques,
   selectedTechnique,techniqueChoices,techniqueOwned,techniquePair,unlockTechnique} from './techniques.js';
 import {maxTechniqueRank,migratedTechniqueTrainingPath,normalizeTechniqueTraining} from './technique-training.js';
@@ -495,10 +495,10 @@ export function useRevive(state){
   const run=state.run;run.reviveUsed=true;run.hp=hopeHealth(run.maxHp);return true;
 }
 export function consumePotion(state,currentHp=state.run.hp){
-  const run=state.run;
-  if(run.vows?.fasting||!run.potions||currentHp<=0||currentHp>=run.maxHp)return 0;
-  const heal=Math.min(run.maxHp-currentHp,Math.ceil(run.maxHp*(run.items?.includes('pitcher')?.45:.35)));
-  run.potions--;run.hp=currentHp+heal;return heal;
+  const run=state.run,stock=potionCount(run,'heal');
+  if(run.vows?.fasting||!stock||!(currentHp>0&&currentHp<run.maxHp))return 0;
+  const heal=Math.min(run.maxHp-currentHp,oilHealing(run));
+  run.potions=stock-1;run.hp=currentHp+heal;return heal;
 }
 
 export function consumeQuickPotion(state,hp,inCombat,wardActive=false){

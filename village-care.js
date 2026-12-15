@@ -1,4 +1,4 @@
-import {draughtIds,grantPotion,potionCount,potionDescription,potions} from './potions.js';
+import {draughtIds,grantPotion,oilUpgrade,potionCount,potionDescription,potions} from './potions.js';
 
 export const villageStations={
   villageRest:{kind:'rest',title:'쉼터',action:'쉬기'},
@@ -25,9 +25,15 @@ export function villageServiceOptions(run,kind,{mana,maxMana}){
     price:'무료',disabled:!ready||(run.hp>=run.maxHp&&mana>=maxMana)}];
   if(kind==='supplies'){
     const fasting=!!run.vows?.fasting,received=run.villageReliefStage===progress(run);
+    const oil=oilUpgrade(run);
+    const gold=Number.isSafeInteger(run.gold)?Math.max(0,run.gold):0;
+    const reason=fasting?'금식의 서원 중':oil.maxed?'최대 강화':gold<oil.price?(oil.price-gold)+' 골드 부족':'';
+    // A stale tap cannot buy a second attempt. Every roll changes the quote.
+    const upgrade={id:'oilUpgrade/'+oil.rank+'/'+oil.misses,label:'기름병 강화',icon:'potion-heal',
+      oil,price:oil.price,count:potionCount(run,'heal'),reason,disabled:!ready||!!reason};
     const relief={id:'relief',label:'순례자 몫 받기',icon:'pitcher',price:received?'받음':'무료',disabled:!ready||fasting||received,
       description:fasting?'금식의 서원 중에는 받을 수 없습니다.':'기름병 1개 · 새로운 지역을 정화하면 다시 받을 수 있습니다.'};
-    return [relief,...supplies.map(({id,price,icon})=>({id,icon,label:potions[id].name,
+    return [upgrade,relief,...supplies.map(({id,price,icon})=>({id,icon,label:potions[id].name,
       price:price+' 골드',count:potionCount(run,id),description:fasting?'금식의 서원 중에는 살 수 없습니다.':potionDescription(run,id),
       disabled:!ready||fasting||!(run.gold>=price)}))];
   }
@@ -36,7 +42,7 @@ export function villageServiceOptions(run,kind,{mana,maxMana}){
   return [];
 }
 
-export function prepareInVillage(run,kind,id,resources){
+export function prepareInVillage(run,kind,id,resources,random=Math.random){
   const option=villageServiceOptions(run,kind,resources).find(choice=>choice.id===id&&!choice.disabled);
   if(!option)return '';
   if(kind==='rest'){
@@ -46,6 +52,22 @@ export function prepareInVillage(run,kind,id,resources){
   if(kind==='provisions'){
     run.villagePrayer=id;
     return option.label+' · 다음 전투를 준비했습니다.';
+  }
+  if(option.oil){
+    const {rank,misses,price,chance,next}=option.oil;
+    const success=chance===100||random()<chance/100;
+    run.gold-=price;
+    run.oilRank=rank+Number(success);
+    run.oilFailures=success?0:misses+1;
+    // Keep both the payment and its result through a retreat. Use entry
+    // funds first, then any gold earned since starting this church.
+    const entry=run.entryLoadout;
+    if(run.visitingVillage&&entry&&entry!==run){
+      entry.gold=Math.max(0,(entry.gold||0)-price);
+      entry.oilRank=run.oilRank;
+      entry.oilFailures=run.oilFailures;
+    }
+    return (success?'강화 성공 · '+run.oilRank+'강 · 생명 '+next+' 회복':'강화 실패 · '+rank+'강 유지')+' · −'+price+' 골드';
   }
   if(id==='relief'){
     run.villageReliefStage=progress(run);

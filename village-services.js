@@ -16,7 +16,37 @@ function button(cls,label,activate){
 }
 
 const serviceMotifs={rest:'heart',supplies:'pitcher',provisions:'lampstand'};
-export function showVillageService(root,{kind,hp,maxHp,stats=[],options=[],receipt,onChoose}){
+function oilWorkshop(option,receipt,onChoose){
+  const {oil,count,reason}=option;
+  const card=element('div','oil-workshop'),copy=element('div','oil-copy');
+  const name=element('strong','',option.label);
+  name.append(element('span','oil-rank',oil.rank+'강 / 최대 '+oil.limit+'강'));
+  const healing=element('span','oil-healing','생명 회복 '+oil.current);
+  if(!oil.maxed)healing.append(element('b','',' → '+oil.next));
+  const rule=oil.maxed?'이번 여정의 모든 기름병에 적용':
+    !oil.rank?'첫 강화는 반드시 성공합니다.':
+    oil.guaranteed?'2회 연속 실패로 이번 강화는 확정':
+    oil.misses?'1회 실패 · 한 번 더 실패하면 다음 강화 확정':'2회 연속 실패하면 다음 강화 확정';
+  copy.append(name,healing,element('small','',rule));
+  const action=button('oil-attempt',null,()=>{
+    if(action.disabled||!action.isConnected)return;
+    onChoose(option.id);
+  });
+  action.dataset.option='oilUpgrade';
+  action.disabled=option.disabled;
+  action.append(element('strong','',oil.maxed?'최대 강화':oil.price+' 골드로 강화'));
+  if(!oil.maxed)action.append(element('span','','성공률 '+oil.chance+'%'));
+  if(reason&&!oil.maxed)action.append(element('small','',reason));
+  action.setAttribute('aria-label',option.label+' · 보유 '+count+'병 · '+healing.textContent+' · '+
+    Array.from(action.children,node=>node.textContent).join(' · '));
+  card.append(relicIcon(option.icon),copy,action);
+  if(receipt){
+    const notice=element('div',oil.misses?'oil-result failed':'oil-result',receipt);
+    notice.setAttribute('role','status');card.append(notice);
+  }
+  return card;
+}
+export function showVillageService(root,{kind,hp,maxHp,stats=[],options=[],receipt,oilReceipt,onChoose}){
   const service=element('section','village-service');
   service.dataset.service=kind;
   const sidebar=element('div','village-service-side');
@@ -46,6 +76,7 @@ export function showVillageService(root,{kind,hp,maxHp,stats=[],options=[],recei
   choices.setAttribute('role','group');
   choices.setAttribute('aria-label','마을 서비스 선택');
   for(const option of options){
+    if(option.oil){choices.append(oilWorkshop(option,oilReceipt,onChoose));continue}
     const pick=button('village-service-option',null,()=>onChoose(option.id));
     pick.dataset.option=option.id;
     pick.disabled=!!option.disabled;
@@ -61,7 +92,7 @@ export function showVillageService(root,{kind,hp,maxHp,stats=[],options=[],recei
     choices.append(pick);
   }
   if(!options.length)choices.append(element('p','village-service-empty','지금 이용할 수 있는 서비스가 없습니다.'));
-  if(kind==='supplies')sidebar.append(element('small','flask-advice','가방에서 물약을 바꿀 수 있어요. 기름병 외에는 전투 중에만 쓰며 대기 시간 5초를 공유합니다.'));
+  if(kind==='supplies')sidebar.append(element('small','flask-advice','기름병 강화는 이번 여정에 적용됩니다. 실패하면 골드만 소모됩니다. 다른 물약은 전투 중에만 쓰며 대기 시간 5초를 공유합니다.'));
   const layout=element('div','village-service-layout');
   layout.append(sidebar,choices);service.append(layout);
   if(receipt){

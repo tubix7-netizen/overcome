@@ -1,6 +1,6 @@
 import {horseNames,pilgrimBuild,weaponLabels} from './campaign.js';
 import {legends,relics,drawRelic,stockRelicChest,claimRelicChest,scriptureBonuses} from './treasures.js';
-import {grantPotion,potions} from './potions.js';
+import {grantPotion,potionDescription,potions} from './potions.js';
 import {equipmentLore,familyLore,setLore,sourceNote,supplyLore,trophyFromName,trophyLore} from './item-lore.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {gearFamilies,preferredFamily,familyStats,familyAmount,familyValue,familyFullPieces,fullChargeSeconds,bladeReach,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
@@ -673,7 +673,7 @@ export function grantEventGear(state,room,quality,{defer=false,slot,greater=fals
 }
 
 const supplies=[
-  {id:'potion',kind:'supply',name:potions.heal.name,cost:95,limit:2,description:potions.heal.description},
+  {id:'potion',kind:'supply',name:potions.heal.name,cost:95,limit:2},
   {id:'ward',kind:'supply',name:potions.ward.name,cost:110,limit:1,description:potions.ward.description},
   {id:'bread',kind:'supply',name:'보리떡',cost:70,limit:1,description:'지금 생명 40 회복'},
   {id:'reroll',kind:'supply',name:'제비',cost:90,limit:1,description:'은혜 다시 뽑기 +1회'}
@@ -731,7 +731,8 @@ export function shopOffers(state){
   const sealed=sealedSlots.map(slot=>({id:'sealed:'+slot,kind:'sealed',slot,name:'봉인된 '+gearSlotNames[slot],cost:sealedCost,
     description:'희귀 이상 '+odds[3]+' · 영웅 이상 '+odds[2]+' (세트 포함)\n영웅·전설 등급은 고유 장비입니다.',
     remaining:Math.max(0,1-integer(room.merchantSupplies['sealed:'+slot]))}));
-  return [...goods,...sealed,...supplies.map(o=>({...o,source:sourceNote(supplyLore[o.id]),remaining:Math.max(0,o.limit-integer(room.merchantSupplies[o.id]))})),...buyback];
+  return [...goods,...sealed,...supplies.map(o=>({...o,description:o.id==='potion'?potionDescription(run,'heal'):o.description,
+    source:sourceNote(supplyLore[o.id]),remaining:Math.max(0,o.limit-integer(room.merchantSupplies[o.id]))})),...buyback];
 }
 export function buyOffer(state,id){
   const run=ensureGear(state),room=currentMerchant(run);

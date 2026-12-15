@@ -1,3 +1,5 @@
+import {pitcherBonus} from './potions.js';
+
 const starterScriptures=Object.freeze({male:'proverbs24',female:'matthew24'});
 export const starterScriptureId=gender=>starterScriptures[gender];
 
@@ -97,7 +99,7 @@ export const relics={
   clay:['기드온의 빈 항아리','벽에 부딪힌 적에게 주는 충돌 피해가 두 배가 됩니다.','삿 7:16, 19'],
   staff:['목자의 막대기','생명이 절반 이하일 때 빛 조각을 더 멀리서 흡수합니다. 소환 역량이 1 늘어납니다.','시 23:4'],
   pearl:['값진 진주','보물 창고를 열 때 골드 20을 추가로 얻습니다.','마 13:45–46'],
-  pitcher:['과부의 기름 그릇','기름병을 쓸 때 최대 생명의 10%를 더 회복합니다.','왕하 4:2–7'],
+  pitcher:['과부의 기름 그릇',`기름병 한 병의 생명 회복량이 ${pitcherBonus} 늘어납니다.`,'왕하 4:2–7'],
   plumb:['아모스가 본 다림줄','움직이지 않고 놓은 3단계 모아치기의 피해가 20% 증가합니다.','암 7:7–8'],
   hyssop:['유월절의 우슬초','서리 고리로 냉각된 적이 1초 더 느려집니다.','출 12:22'],
   sandal:['열두 제자의 신','대시 후 누른 채 달리는 속도가 12% 증가합니다.','막 6:8–9'],

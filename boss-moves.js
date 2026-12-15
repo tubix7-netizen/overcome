@@ -349,6 +349,87 @@ export function bossScore(role,area,weapon){
   return finales[key]?{...scores[key],finale:finales[key]}:scores[key];
 }
 
+// A fresh mark is taken at the start of this beat, never during the warning.
+// Cross back through the previous lane, escape both footprints, or stop
+// inside the open annulus. Each family teaches a different footwork pattern.
+const follow=(beat,tell,minimumWind=.84)=>({...beat,fresh:true,retarget:true,minimumWind,tell});
+const footprints=follow({...marks(1.46,center,1.08),echo:true},'지나온 자리도 폭발합니다 · 두 원을 벗어나세요',.92);
+const rings=follow({...hollow(2.56,4.04,1.17),core:1.10},'안팎이 함께 터집니다 · 두 붉은 원 사이에 서세요',.98);
+const row=follow(marks(1.34,[[-2.52,0],[0,0],[2.52,0]],1.08),'세 곳이 나란히 무너집니다 · 줄을 가로질러 피하세요');
+const cross=follow(beams(cardinal,6.3,.54,1.08,{at:'mark'}),'발밑에서 빛이 십자로 뻗습니다 · 대각선 틈으로');
+const oblique=follow({...cross,turn:pi/4},'빛줄기가 비스듬히 뻗습니다 · 네 갈래 사이로');
+const rails=follow(beams([0,pi,0,pi,0,pi],5.8,.53,1.08,{at:'mark',lanes:[-2.6,-2.6,0,0,2.6,2.6]}),
+  '세 줄이 길을 가릅니다 · 줄 사이로 한 걸음');
+const arc=follow(ripple(.94,4.22,.64,1.09,.81,{at:'mark',inward:true}),
+  '발밑으로 고리가 조입니다 · 밖으로 돌파하세요',.86);
+const rake=follow(turningBlade(4.18,.84,-2.74,1.12,.85,{}),'칼날이 돌아옵니다 · 지나간 칼날을 따라가세요',.88);
+const pursuit=follow(charge(5.28,.78,1.07),'다시 겨눈 돌진 · 붉은 길 옆으로');
+const crush=follow(leap(1.94,1.11),'다시 뛰어듭니다 · 새 착지점을 비우세요',.90);
+// Second phase, closing phase, then an extra reply for the final regions.
+const replies={
+  mb_false_apostle:[footprints,oblique],mb_lamp_keeper:[row,rings],
+  mb_ten_day_jailer:[rails,footprints],mb_slanderer:[oblique,row],
+  mb_throne_guard:[pursuit,rake],mb_idol_priest:[row,cross],
+  mb_deep_things:[rings,footprints],mb_jezebel_disciple:[footprints,rails],
+  mb_hollow_name:[rails,cross],mb_soiled_garment:[footprints,crush],
+  mb_door_shutter:[row,pursuit],mb_hour_of_trial:[rake,oblique],
+  mb_self_rich:[rings,row],mb_lukewarm:[cross,arc],
+  mb_double_mind:[footprints,rings],mb_merchant:[cross,rails],mb_locust:[pursuit,footprints],
+  nicolas:[row,footprints],congregation:[rails,rings],
+  balak:[rake,crush],balaam:[cross,footprints],jezebel:[footprints,rails],
+  sardis:[rings,cross],philadelphia:[rails,oblique],laodicea:[row,rings],
+  warden:[pursuit,row],false_sin:[footprints,cross],
+  harlot:[footprints,rings,oblique],eighth_king:[pursuit,rails,footprints],
+  dragon:[row,crush,cross],serpent:[footprints,pursuit,oblique],sin:[rings,rails,footprints]
+};
+const mirrorReplies={
+  sword:[pursuit,rake,footprints],greatsword:[crush,row,rings],bow:[rails,oblique,footprints],
+  scales:[cross,rings,oblique],wand:[footprints,arc,cross]
+};
+
+// The same enlarged geometry drives the floor outlines and damage. Preserve
+// all blue seals, the return shot, and the gaps between radial projectiles.
+function pressure(beat,k){
+  const b={...beat};
+  switch(b.kind){
+    case 'swing':
+      b.radius*=k;
+      b.halfAngle=Math.min(pi,b.halfAngle*(1+(k-1)*.65));
+      if(b.halfAngle===pi)b.minimumWind=Math.max(b.minimumWind||0,b.radius/5+.19);
+      break;
+    case 'turningBlade':b.radius*=k;b.bladeHalfAngle*=k;break;
+    case 'ripple':b.width*=k;break;
+    case 'beam':case 'rush':b.width*=k;break;
+    case 'bolt':
+      if(!b.counterOnly){b.shotRadius=.23*k;b.speed*=k}
+      break;
+    case 'rain':
+      // Keep a route through the crown, the paired rings and the side marks.
+      b.radius*=b.offsets.length>1?Math.min(k,1.10):k;
+      if(b.core)b.core*=k;
+      break;
+  }
+  return b;
+}
+export function bossSequence(e,pattern,difficulty){
+  const move=e.score[pattern],stage=e.stage||1;
+  const key=e.falseIncarnation?'false_sin':e.role==='warden'&&replies[e.church]?e.church:e.role;
+  const followups=e.role==='old_self'?mirrorReplies[e.weapon]||mirrorReplies.sword:replies[key];
+  const k=1.06+.035*(stage-1)+(difficulty==='truth'?.04:difficulty==='hard'?.02:0);
+  const beats=[...move.beats];
+  // Formations already overlap each other. Keep their widened tells, without
+  // forcing two different safe zones on the same player at the same time.
+  if(followups&&(stage>=2||beats.length===1)){
+    const index=e.phaseAnswered&&stage>=2?e.actions%followups.length:Number(stage>=3);
+    const extra=pattern==='finale'&&stage>=3?followups.slice(1):[followups[index]];
+    // A successful parry or a pair of refuges should immediately open the
+    // advertised counterattack window. Insert pressure before that challenge.
+    const gate=beats.findIndex(beat=>beat.counterOnly||beat.kind==='refuge');
+    beats.splice(gate<0?beats.length:gate,0,...extra);
+  }
+  return {...move,beats:beats.map(beat=>pressure(beat,k))};
+}
+
 function offsetPoint(origin,angle,right,forward){
   const dx=Math.sin(angle),dz=Math.cos(angle);
   return {x:origin.x+dz*right+dx*forward,z:origin.z-dx*right+dz*forward};
@@ -356,7 +437,7 @@ function offsetPoint(origin,angle,right,forward){
 
 // Compile world-space geometry once per tell. Release uses these same shapes,
 // including their wall-clipped ends and the bearing of the previous beat.
-export function bossShapes(beat,origin,mark,angle,bodyRadius,heroRadius,clipLane,walkable,freeLine){
+export function bossShapes(beat,origin,mark,angle,bodyRadius,heroRadius,clipLane,walkable,freeLine,previousMark){
   function lane(point,bearing,width,clearance){
     return {type:'dangerLane',...point,...clipLane(point,bearing,beat.range,width,clearance)};
   }
@@ -371,14 +452,21 @@ export function bossShapes(beat,origin,mark,angle,bodyRadius,heroRadius,clipLane
         halfAngle:pi,rippleDirection:beat.inward?-1:1}];
     case 'rush':
       return [lane(origin,angle,beat.width,bodyRadius)];
-    case 'rain':
-      return beat.offsets.map(([r,f])=>offsetPoint(mark,angle,r,f))
+    case 'rain':{
+      const zones=beat.offsets.map(([r,f])=>offsetPoint(mark,angle,r,f))
         .filter(p=>walkable(p.x,p.z,.075))
         .map(p=>({type:'dangerZone',...p,radius:beat.radius,halfAngle:pi,...beat.innerRadius&&{innerRadius:beat.innerRadius}}));
+      if(beat.core)zones.push({type:'dangerZone',...mark,radius:beat.core,halfAngle:pi});
+      if(beat.echo&&previousMark&&Math.hypot(previousMark.x-mark.x,previousMark.z-mark.z)>.45&&
+        walkable(previousMark.x,previousMark.z,.075)){
+        zones.push({type:'dangerZone',...previousMark,radius:beat.radius,halfAngle:pi});
+      }
+      return zones;
+    }
     case 'bolt':
       return beat.angles.map((a,i)=>{
         const point=offsetPoint(origin,angle,beat.lanes?.[i]??0,0);
-        return lane(point,angle+a,heroRadius+.23,.085);
+        return lane(point,angle+a,heroRadius+(beat.shotRadius??.23),.085);
       }).filter(p=>walkable(p.x,p.z,.085)&&p.range>0);
     case 'beam':
       return beat.angles.map((bearing,i)=>{
@@ -421,6 +509,9 @@ export function bossSealPoints(beat,mark,angle,walkable,freeLine){
 export function bossTell(e){
   const {beat,shapes,index,move,anchors}=e.cast;
   const label=move.beats.length>1?(index+1)+'/'+move.beats.length+'　':'';
+  if(beat.echo&&shapes.length===1)return label+'발밑이 폭발합니다 · 붉은 원 밖으로';
+  if(beat.fresh&&beat.lanes&&shapes.length<beat.lanes.length)return label+'붉은 선을 벗어나세요 · 줄 사이로 한 걸음';
+  if(beat.fresh&&beat.offsets?.length>1&&shapes.length<beat.offsets.length)return label+'표시된 원 바깥으로 이동하세요';
   if(beat.kind==='shatter'){
     const remaining=anchors.filter(a=>a.hp>0).length;
     if(!remaining)return label+'폭발을 막았습니다 · 보스의 빈틈을 노리세요';

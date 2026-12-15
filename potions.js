@@ -1,11 +1,34 @@
 const wardSeconds = 5;
 const wardReduction = 35;
+const oilBase=35,oilStep=10;
+export const pitcherBonus=10;
+// Each entry describes one attempt to move from the current rank to the next.
+const oilSteps=[
+  {price:30,chance:100},{price:50,chance:85},{price:75,chance:70},
+  {price:105,chance:55},{price:140,chance:40}
+];
+const cap=(n,max)=>Number.isSafeInteger(n)?Math.max(0,Math.min(n,max)):0;
+const oilRank=run=>cap(run.oilRank,oilSteps.length);
+const failures=(run,rank)=>rank>0&&rank<oilSteps.length?cap(run.oilFailures,2):0;
+export function normalizeOil(run){
+  run.oilRank=oilRank(run);
+  run.oilFailures=failures(run,run.oilRank);
+}
+export function oilHealing(run){
+  return oilBase+oilStep*oilRank(run)+(Array.isArray(run.items)&&run.items.includes('pitcher')?pitcherBonus:0);
+}
+export function oilUpgrade(run){
+  const rank=oilRank(run),misses=failures(run,rank),current=oilHealing(run);
+  const step=oilSteps[rank],guaranteed=misses===2;
+  return {rank,misses,current,limit:oilSteps.length,guaranteed,maxed:!step,
+    next:step?current+oilStep:null,price:step?.price??null,chance:guaranteed?100:step?.chance??null};
+}
 const draught=(stock,name,description,price,radius,color)=>({
   tactical:true,stock,name,description,price,radius,color,duration:wardSeconds
 });
 
 export const potions = {
-  heal: {name:'기름병', description:'최대 생명의 35% 회복', stock:'potions'},
+  heal: {name:'기름병', description:`생명 ${oilBase} 회복`, stock:'potions'},
   ward: {name:'포도주 부대', description:`전투 중 ${wardSeconds}초간 받는 피해 ${wardReduction}% 감소`,
     stock:'wardPotions', duration:wardSeconds, damageScale:1-wardReduction/100},
   dew:draught('dewFlasks','새벽 이슬','마나 35% 회복 · 기술 대기 시간 1.4초 단축',26,1.6,'#97ceff'),
@@ -32,7 +55,9 @@ export function potionCount(run, id) {
 }
 
 export function potionDescription(run, id) {
-  return id === 'heal' && run.items?.includes('pitcher') ? '최대 생명의 45% 회복' : potions[id].description;
+  if(id!=='heal')return potions[id].description;
+  const rank=oilRank(run);
+  return '생명 '+oilHealing(run)+' 회복'+(rank?' · '+rank+'강':'');
 }
 
 export function grantPotion(run, id) {

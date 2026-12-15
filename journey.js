@@ -6,7 +6,7 @@ import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION,
 import {artUnlocked,deepenTraining} from './arts.js';
 import {currentSecret} from './secrets.js';
 import { applyStartingGrowth, grantRoomGrowth, migrateSkillRework, promotionTalents, promoteSwordTraining, rollOmen, skillReworkVersion } from './growth.js';
-import { grantPotion, roomPotion } from './potions.js';
+import { grantPotion, normalizeOil, roomPotion } from './potions.js';
 import {ensureGear,grantEventGear,refreshEngravings,restoreEngravings} from './equipment.js';
 import {awardAntipasVictory} from './antipas-record.js';
 import {restoreTrophyCollection,sanitizeFieldLoot,trophyCatalog} from './loot.js';
@@ -114,7 +114,7 @@ function freshRun(state) {
   const maxHp = 100 + pilgrimBuild(state.pilgrim?.gender).health + 12 * state.upgradeLevel + sumGifts(state.promises,hpGifts);
   return {
     pilgrimBuild:state.pilgrim?.gender,hp: maxHp, maxHp, attackBonus: 2 * state.upgradeLevel + sumGifts(state.promises,powerGifts),
-    wings: false, weapon: 'sword', evolved: false, mounted: false, celestialSaddle:false,
+    wings: false, weapon: 'sword', evolved: false, mounted: false, celestialSaddle:false, oilRank:0, oilFailures:0,
     clearedChurches: [], clearedFinals: [], ending: null, church: null, map: null, phase: 'hub',
     extracted:[...(state.extracted||[])],artTraining:state.totalKills>=1000?{focus:1}:{},
     battleWins: 0, earnedTalents: 0, artUnlocks:{first:false,second:false},skillReworkVersion
@@ -762,6 +762,7 @@ export function normalizeState(raw) {
   state.cycle=clampInt(raw.cycle,0,9999);
   if(!Array.isArray(raw.covenant))state.covenant=[];
   const old=raw.run, run=state.run={...freshRun(state),...old};
+  normalizeOil(run);
   // Existing journeys already had access to both arts.
   if(!record(old.artUnlocks))delete run.artUnlocks;
   run.clearedChurches=[...new Set(old.clearedChurches.filter(id=>CHURCH_IDS.includes(id)))];
@@ -844,6 +845,7 @@ export function normalizeState(raw) {
   run.pilgrimBuild=old.pilgrimBuild;
   applyBuildHealth(run,state.pilgrim?.gender);
   if(run.entryLoadout){
+    normalizeOil(run.entryLoadout);
     run.entryLoadout.evolved=run.evolved&&run.entryLoadout.weapon===run.weapon;
     run.entryLoadout.secondLifeUsed=run.secondLifeUsed;
     setScriptureLoadout(state,undefined,run.entryLoadout);

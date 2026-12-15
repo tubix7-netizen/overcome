@@ -29,6 +29,24 @@ export const fieldEnemies={
   publican:{name:'금화 자루를 든 세리',visual:'seer',body:[64,3.4,0,0,1,1],moves:[],color:'#f2c26b',flee:true,escape:11},
   abyss_lantern:{name:'무저갱의 등불',visual:'wisp',body:[31,2.40,6,7.5,.93,1.67],moves:['circle','bolt'],color:'#c2aaff',ranged:true,fan:6}
 };
+// Only named field captains use these rotations. After a quick pair,
+// leave a normal recovery and a separate third beat before repeating.
+const captainMoves={
+  cinder_keeper:['rain','fan','bolt'],
+  chain_hound:['rush','swing','fan'],
+  spring_archer:['fan','bolt','rain'],
+  furnace_keeper:['rain','rush','swing'],
+  bell_keeper:['guard','fan','bolt'],
+  gate_lancer:['rush','swing','guard'],
+  steam_oracle:['rain','circle','fan'],
+  gilded_guard:['guard','rush','swing'],
+  abyss_lantern:['circle','bolt','fan']
+};
+export function eliteRotation(role,weapon){
+  if(role==='mirror_echo')return ['bow','scales','wand'].includes(weapon)
+    ?['fan','rain','bolt']:['rush','swing','circle'];
+  return captainMoves[role]||['rush','swing','guard'];
+}
 const squads={
   ephesus:{elite:'demetrius',captain:'cinder_keeper',members:['shade','wisp','wisp','seer'],base:[5,7,8],variance:2},
   smyrna:{captain:'chain_hound',members:['shade','shade','wisp','warden'],base:[6,7,7],variance:2},

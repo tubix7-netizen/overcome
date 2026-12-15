@@ -1476,7 +1476,8 @@ function handleMissionStation(object){
   else{sound('interact');toast(result,2.6)}
 }
 
-function villageService(station,receipt=''){
+let lastSupplyAction=-Infinity;
+function villageService(station,receipt='',oilReceipt=''){
   if(place!=='village'||practice||!sim)return;
   const {kind,title}=station,run=r(),tone='village-'+kind;
   run.hp=hero.hp;
@@ -1492,7 +1493,7 @@ function villageService(station,receipt=''){
       price:ready?'진화하기':training,disabled:!canEvolve(s),
       description:ready?description:training+' 보스에게서 이 복을 얻으면 진화할 수 있습니다.'});
   }
-  showVillageService($('panelBody'),{kind,hp:run.hp,maxHp:run.maxHp,stats,receipt,
+  showVillageService($('panelBody'),{kind,hp:run.hp,maxHp:run.maxHp,stats,receipt,oilReceipt,
     options,onChoose(id){
       if(mode!=='panel'||$('panel').dataset.tone!==tone||place!=='village'||run!==r())return;
       if(id==='evolve'&&kind==='provisions'&&evolveAtAltar(s)){
@@ -1501,11 +1502,15 @@ function villageService(station,receipt=''){
         toast(names[run.weapon]+' 진화 · '+arts[run.weapon].evolution,5);
         return;
       }
+      const oil=options.find(option=>option.id===id)?.oil;
+      // Rebuilding the list can put the upgrade button under a second tap.
+      if(oil&&performance.now()-lastSupplyAction<350)return;
       const result=prepareInVillage(run,kind,id,resources);
       if(!result)return;
+      if(kind==='supplies')lastSupplyAction=performance.now();
       unlockSound();sound(kind==='supplies'&&id!=='relief'?'buy':'gift');
       if(kind==='rest'){hero.hp=run.hp;hero.mana=run.mana}
-      save();villageService(station,result);
+      save();villageService(station,oil?'':result,oil?result:'');
     }});
 }
 
@@ -3569,7 +3574,7 @@ function updateHUD(){
     potionButton.disabled=practice||!canUseQuickPotion(s,hero.hp,sim.locked,wardActive>0);
     potionButton.dataset.count=String(stock);
     potionButton.dataset.active=slotId!=='heal'&&wardActive>0?String(Math.ceil(wardActive)):'';
-    potionButton.setAttribute('aria-label',bottle.name+' '+stock+'개');
+    potionButton.setAttribute('aria-label',bottle.name+' '+stock+'개 · '+potionDescription(r(),slotId));
     potionButton.title=bottle.name+' · '+potionDescription(r(),slotId);
   }
   const objective=$('objective');
