@@ -74,6 +74,7 @@ const callingTints={
   sword:['#fff5c7','#ffac4f'],greatsword:['#ffedb2','#ff782c'],
   bow:['#edfffb','#56e5e7'],scales:['#fff1ff','#b37aff'],wand:['#fffbd2','#5ee4a1']
 };
+const bellTints=['#efffff','#5deaff'];
 const HALF_PI=Math.PI*.5;
 function drawContact(sb,hit,tint,age,detail,contrast,reduced){
   const {at,angle}=impactPlane(sb,hit);
@@ -88,6 +89,7 @@ function drawContact(sb,hit,tint,age,detail,contrast,reduced){
   // overtake it. No per-frame randomness during a held impact frame.
   const release=reduced?0:1-(1-age)**3;
   const punch=1-clamp((age-.09)/.48),fade=contrast*(1-age)**1.38;
+  const full=hit.charge>=3&&!reduced&&detail;
   const hard=light(tint[0],fade),rim=light(tint[1],fade*.85),dim=light(tint[1],fade*.24);
   const ink=packColor(.065*fade,.036*fade,.095*fade,.89*fade);
   const cut=blade?direction*(cleave?.83:hit.finisher?1.07:1.31):0;
@@ -107,9 +109,9 @@ function drawContact(sb,hit,tint,age,detail,contrast,reduced){
     const drift=release*(style==='counter'?-.48:arrow?.39:.22);
     const bend=arrow?0:cleave?.15:.07;
     const path=[mark(drift-half,bend),mark(drift-.09,-bend*.32),mark(drift+half*.42,-bend*.14),mark(drift+half,bend*.36)];
-    const width=(arrow?.098:cleave?.214:.152)*size*(.53+.47*punch);
-    if(detail)sb.ribbon(path,[.012,width*1.78,width*1.44,.008],ink,'groundStroke');
-    sb.ribbon(path,[.008,width,.71*width,.006],[dim,hard,rim,rim],'trail');
+    const width=(arrow?.123:cleave?.236:.178)*size*(.53+.47*punch);
+    if(detail)sb.ribbon(path,[.012,width*1.86,width*1.53,.008],ink,'groundStroke');
+    sb.ribbon(path,[.008,width,.79*width,.006],[dim,hard,rim,rim],full?'groundStroke':'trail');
     if(detail&&!reduced){
       if(arrow){
         const front=.12+.55*release,spread=.22+.46*release;
@@ -153,6 +155,21 @@ function drawContact(sb,hit,tint,age,detail,contrast,reduced){
   }
   sb.billboard(...center,size*(.52+.52*punch)*(reduced?.74:1),accent,hard,angle+cut);
   if(!detail||reduced)return;
+  // Full charges punch two notched facets out of the contact, opening
+  // across a cut, downrange from an arrow or outward from a spell. Keep
+  // these short and deterministic through hit-stop, with no screen flash.
+  if(full&&age<.68&&!guarded){
+    const swell=1-(1-clamp(age/.38))**3;
+    const intensity=contrast*(1-age/.68)**1.21;
+    const edge=light(tint[1],1.28*intensity);
+    for(const side of [-1,1]){
+      const shift=blade?.13*side:arrow?.34:.04;
+      const gap=side*(.12+.45*swell),flare=side*(.23+.66*swell);
+      const facet=[mark(shift-.49*swell,gap),mark(shift+.05,flare),mark(shift+.66*swell,gap*.71)];
+      sb.ribbon(facet,[.019,.23,.008],ink,'groundStroke');
+      sb.ribbon(facet,[.009,.122,.006],[edge,light(tint[0],intensity),edge],'groundStroke');
+    }
+  }
   // Guarded blows shed splinters backward from a curved shell. The crown
   // collapses when poise is broken, so this reads differently from a crit.
   if(guarded){
@@ -201,7 +218,8 @@ export function drawMonsterImpact(sb,hit,detail,contrast=1,reduced=false){
   const style=hit.impactStyle;
   const look=hit.look&&(lookTints[hit.look]||lookTints[hit.look.split('+')[0]]);
   const weapon=style==='slash'||style==='force'||style==='pierce'||style==='shock'||style==='spirit';
-  const tint=look||tints[hit.impactElement]||(weapon&&callingTints[hit.weapon])||tints[style]||tints.force;
+  const bell=hit.weapon==='sword'&&hit.charge===3&&hit.combo===4;
+  const tint=look||tints[hit.impactElement]||(bell&&bellTints)||(weapon&&callingTints[hit.weapon])||tints[style]||tints.force;
   if(hit.periodicHit||hit.tick){
     if(!reduced){
       const {at}=impactPlane(sb,hit);

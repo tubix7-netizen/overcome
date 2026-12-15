@@ -139,7 +139,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const usualWaves=labWaves||training&&room.practiceDrill?labWaves||[['opening_archer'],['shade','shade'],['shade','seer']]:
     regional||wavesFor(kind,area,rank,difficulty,cycle);
   const fifthBoss=kind==='boss'&&!training&&!room.cleared&&isFifthChurch(area,clearedChurches);
-  const waves=fifthBoss?[...usualWaves,['false_sin']]:usualWaves;
+  const bellStage=training?room.bellStage:null;
+  const waves=bellStage?.waves||(fifthBoss?[...usualWaves,['false_sin']]:usualWaves);
   let incarnationPoint,antipas=null;
   const challenge=difficulty==='truth'?2.00:difficulty==='hard'?1.63:1.28;
   const innerPractice=area==='inner'&&difficulty==='normal';
@@ -217,7 +218,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   hero.attack=hero.hit=hero.charge=hero.dash=hero.windup=hero.move=0;
   hero.dashBlend=hero.poseTurn=0;
   hero.travelX=hero.travelZ=hero.dashLand=hero.hitAngle=hero.hitWeight=0;
-  hero.aegisUntil=0;hero.potionWardUntil=hero.draughtUntil=0;hero.utility=null;hero.combo=0;hero.strikeCharge=0;hero.strikeDash=false;
+  hero.aegisUntil=0;hero.potionWardUntil=hero.draughtUntil=0;hero.utility=null;hero.combo=0;hero.strikeCharge=0;hero.bellDraw=0;hero.strikeDash=false;
   hero.skillPose=0;hero.attackFinisher=false;hero.turn=0;
   hero.bladeGuard=hero.bladeGuardWeight=hero.bladeGuardFrom=0;
   initializeBody(hero,1.16,.35);
@@ -295,6 +296,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(hero.weapon==='wand'&&calling>=3&&locked&&(callingMend+=dt)>=3){
       callingMend=0;if(hero.hp>0&&hero.hp<hero.maxHp)hero.hp=Math.min(hero.maxHp,hero.hp+1);
     }
+  }
+  function rouseFamiliar(ally,duration,power,haste){
+    const active=ally.whipUntil>time;
+    ally.whipPower=Math.max(active?ally.whipPower||0:0,power);
+    ally.whipHaste=Math.max(active?ally.whipHaste||0:0,haste);
+    ally.whipUntil=Math.max(ally.whipUntil||0,time+duration);
   }
   function recoverMana(amount){
     const spring=hero.weapon==='scales'&&calling?1+.2*calling:1;
@@ -439,7 +446,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     guard=Math.max(guard,seconds);
     hero.aegisUntil=Math.max(hero.aegisUntil,time+seconds);
   }
-  const chargeProgress=()=>chargeStart===null?0:chargeBase+(time-chargeStart)/(fullChargeSeconds(hero)*kit.chargeScale());
+  // Re-pressing the fourth beat builds only the extra force of the bell.
+  // Keep its automatic release, charge investments and stage thresholds.
+  const chargeProgress=()=>chargeStart===null?0:chargeBase+(time-chargeStart)/(fullChargeSeconds(hero)*kit.chargeScale()*(bell&&heldStrike===4?.56:1));
   const chargeLevel=()=>tier(chargeProgress()*1.12);
   const chargePrimed=()=>time<chargePrimedUntil&&!hero.mounted;
   function prepareFinisher(){
@@ -1205,7 +1214,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     if(level>=2)recovery+=.035;
     const ready=Math.max(duration,wind+recovery);
-    hero.combo=combo;hero.strikeCharge=level;hero.strikeDash=dashAttack;hero.skillPose=0;
+    hero.combo=combo;hero.strikeCharge=level;hero.bellDraw=bellDraw;hero.strikeDash=dashAttack;hero.skillPose=0;
     hero.attackFinisher=finisher;
     hero.bladeGuardFrom=hero.bladeGuard===combo?hero.bladeGuardWeight:0;
     hero.bladeProgress=0;hero.bladeSweep=melee&&!mounted?groundBladeSweep(heavy,level,dashAttack):0;
@@ -1321,7 +1330,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         const spot={x:hero.x+Math.sin(angle)*1.6,z:hero.z+Math.cos(angle)*1.6};
         flourish('summonSeal',spot,1.5,rally.color,.4,{art:'wand',spiritCount:1,technique:'spirit-haste'});
         zone(spot,1.7,amount*.75,.05,rally.color);
-        for(const a of allies)if(a.summonId&&dist(a,hero)<9){a.whipUntil=Math.max(a.whipUntil||0,time+2.5);a.whipPower=Math.max(a.whipPower||0,1.3);a.whipHaste=Math.max(a.whipHaste||0,.4)}
+        for(const a of allies)if(a.summonId&&dist(a,hero)<9)rouseFamiliar(a,2.5,1.3,.4);
         noteTechnique('격려 · 근접 파동과 소환수 고무',.85);
       }
     }else if(bow&&level>=1){
@@ -1968,9 +1977,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(!single)weakest.kitSlot=kitSlot;
       weakest.hp=Math.min(weakest.maxHp,weakest.hp+weakest.maxHp*.5);
       weakest.ready=0;
-      weakest.whipUntil=Math.max(weakest.whipUntil||0,time+3);
-      weakest.whipPower=Math.max(weakest.whipPower||0,1.3);
-      weakest.whipHaste=Math.max(weakest.whipHaste||0,.4);
+      rouseFamiliar(weakest,3,1.3,.4);
       ring(weakest,.9,spec.color,.4,'hero');
       flourish('summonSeal',weakest,1.1,spec.color,.45,{art:'wand',spiritCount:1,technique:id});
       noteTechnique(spec.name+' · 가장 약한 아군 회복과 고무',1.25);
@@ -2105,9 +2112,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const power=(full?1.65:1.45)+.45*(buff-1),haste=(full?.75:.55)+.3*(buff-1);
     for(const a of allies){
       if(a.role!=='familiar'||dist(a,hero)>12)continue;
-      a.whipUntil=time+(full?8:6)*Math.min(1.8,.8+.2*buff+.2);
-      a.whipPower=Math.max(a.whipUntil>time&&a.whipPower||0,power);
-      a.whipHaste=haste;
+      rouseFamiliar(a,(full?8:6)*Math.min(1.8,1+.2*buff),power,haste);
       if(a.summonId&&a.maxHp)a.hp=Math.min(a.maxHp,a.hp+a.maxHp*(full?.22:.12)*buff);
       if(full)a.life=Math.min((a.maxLife||a.life)+3,a.life+3);
       a.ready=Math.min(a.ready,.05);
@@ -2298,7 +2303,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       // 숫양의 울음: the ram's call rouses every creature near it.
       a.bleatAt=time+8;a.attack=1;
       for(const o of allies)if(o.role==='familiar'&&o!==a&&dist(o,a)<=aura+1){
-        o.whipUntil=Math.max(o.whipUntil||0,time+3);o.whipPower=Math.max(o.whipUntil>time&&o.whipPower||0,1.3);o.whipHaste=Math.max(o.whipHaste||0,.35);
+        rouseFamiliar(o,3,1.3,.35);
         ring(o,.8,'#ffe39a',.4,'hero');
       }
       effect('kit',a.x,a.z,aura*.6,.5,'#ffe39a',{kit:'roar',side:'hero',palette:'lantern'});
@@ -5683,6 +5688,21 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
   }
   return {
+    // Only the daily trial has a bell. Resolve it in simulation time and mark
+    // its hits passive so they cannot refill their own meter or start a combo.
+    ringBell(){
+      if(!bellStage||dead||!locked||bellStage.meter<100||time<bellStage.readyAt||!enemies.some(e=>e.hp>0))return false;
+      bellStage.meter=0;bellStage.rings++;bellStage.readyAt=time+5;
+      hero.hp=Math.min(hero.maxHp,hero.hp+24);recoverMana(25);
+      for(let i=shots.length-1;i>=0;i--){
+        if(shots[i].side==='enemy'&&dist(shots[i],hero)<=5.5)shots.splice(i,1);
+      }
+      ring(hero,5.5,GOLD,.42,'hero');
+      ring(hero,4.1,TEAL,.32,'hero');
+      flourish('kit',hero,1.9,GOLD,.52,{kit:'nova'});
+      blast(hero,5.5,gracePower()*1.35,GOLD,.72,null,true,undefined,{gearEffect:true,slotPower:'bell',poiseBonus:14});
+      return true;
+    },
     update(dt){
       if(!Number.isFinite(dt)||dt<=0)return;
       // Bound catch-up after interruption. Small steps prevent clipping through narrow obstacles.

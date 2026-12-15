@@ -90,3 +90,24 @@ for(const mounted of [false,true])for(const gender of ['male','female']){
   assert(lift.wrists[1][1]>bolt.wrists[1][1]+.15);
   assert(lift.wrists[1][1]>drop.wrists[1][1]+.20);
 }
+
+// Read each charged release in the actual hand coordinates. All three
+// accents must cross the strike/recovery boundary without a pose jump.
+for(const weapon of ['bow','wand','scales']){
+  const hero={role:'hero',weapon,angle:0,x:0,z:0,attack:1,combo:1,strikeCharge:3};
+  const at=(attackStage,attackPhase,reducedMotion=false)=>sample({...hero,attackStage,attackPhase,reducedMotion},0);
+  const hit=at('strike',.90),quiet=at('strike',.90,true);
+  if(weapon==='bow'){
+    assert(hit.wrists[1][0]-hit.wrists[0][0]>.8);
+    assert(hit.wrists[1][2]<quiet.wrists[1][2]-.04);
+  }else if(weapon==='wand'){
+    assert(hit.wrists[1][0]>quiet.wrists[1][0]+.15);
+  }else{
+    assert(hit.wrists[0][1]>hit.wrists[1][1]+.1);
+    assert(hit.pans[0][2]<-.07&&at('recover',.35).pans[0][2]>.02);
+  }
+  for(const side of [0,1]){
+    const end=at('strike',1).wrists[side],start=at('recover',0).wrists[side];
+    assert(distance(end,start)<.001);
+  }
+}

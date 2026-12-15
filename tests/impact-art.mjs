@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {SpriteBatch} from '../sprite-batch.js';
 import {drawHeroImpact,drawEnemyStatus} from '../hit-vfx.js';
-import {drawFxSprites,stepFx,resetFx,combatLights,resetCombatLights,screenFlash} from '../effects.js';
+import {captureBladePose,drawFxSprites,stepFx,resetFx,combatLights,resetCombatLights,screenFlash} from '../effects.js';
 import {strokeShape,enemySlashPoint} from '../fx-shape.js';
 import {createFight} from '../fight.js';
 
@@ -39,6 +39,44 @@ for(const weapon of ['sword','greatsword','bow','scales','wand']){
   }
 }
 assert.equal(silhouettes.size,10);
+
+// A held load lights the actual tip, even before the attack stage starts.
+// Pausing cannot shift the ornaments or spawn a second edge.
+const holdLooks=new Set();
+function heldView(hero,quality,offset){
+  resetFx();stepFx([],2,hero,[hero],quality);
+  if(['sword','greatsword'].includes(hero.weapon)){
+    const pose={worldPoint:(x,y,z)=>[x+offset,y,z]};
+    captureBladePose(pose,hero,.12,1.2,1.75);
+  }
+  const draw=()=>{
+    b.reset();drawFxSprites(b,[],2,hero,[hero]);check();
+    return Buffer.from(b.words.slice(0,b.n*24).buffer);
+  };
+  const frame=draw();
+  assert.deepEqual(draw(),frame);
+  return frame;
+}
+for(const weapon of ['sword','greatsword','bow','scales','wand']){
+  const h={weapon,hp:100,charge:1,x:0,z:0,angle:0};
+  const full=heldView(h,1,0);
+  holdLooks.add(full.toString('base64'));
+  assert(b.n<=42);
+  const mobile=heldView(h,.5,0);
+  assert(b.n<=31&&mobile.length<full.length);
+  assert(heldView({...h,reducedMotion:true},1,0).length<mobile.length);
+  if(weapon==='sword'||weapon==='greatsword'){
+    assert.notDeepEqual(heldView(h,1,.5),full);
+    if(weapon==='sword')assert.notDeepEqual(heldView({...h,secret:'fourth-bell'},1,0),full);
+  }
+}
+assert.equal(holdLooks.size,5);
+const bell={type:'slash',secret:'fourth-bell',x:0,z:0,side:'hero',weapon:'sword',skill:1,
+  color:'#ffe08a',radius:2.15,angle:.24,progress:.31};
+const chime=render([bell],null);
+assert(chime<=104&&chime>render([{...bell,color:'#9fe6ff'}],null));
+assert(render([bell],null,[],.5)<chime);
+assert(render([bell],{reducedMotion:true})<chime);
 
 // Hit position is the side that was struck. Reversing the camera reverses
 // screen coordinates, never the source of the force in world space.

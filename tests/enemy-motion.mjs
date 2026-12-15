@@ -126,7 +126,39 @@ assert(first.side>.6&&tick.side>0&&tick.side<.25);
 assert(first.compression>1);
 assert(impactPose({...full,hitTime:.145,squash:.92}).side>first.side);
 assert(impactPose({...full,hitTime:0,squash:.33}).side<0);
+// A turning foe still travels along the incoming world-space bearing. The
+// effect is derived entirely from combat clocks, including during hit stop.
+for(const angle of [0,Math.PI/3,-Math.PI+.01,Math.PI+.01]){
+  const hit=impactPose({...full,angle});
+  const dx=hit.side*Math.cos(angle)+hit.depth*Math.sin(angle);
+  const dz=hit.depth*Math.cos(angle)-hit.side*Math.sin(angle);
+  assert(Math.abs(dx-first.side)<1e-6&&Math.abs(dz)<1e-6);
+}
+const tell=pattern=>posedEnemy({...dummy,role:'warden',pattern,windup:.64,windLeft:.3}).opponent;
+const rush=tell('rush'),swing=tell('swing'),spell=tell('rain');
+assert(rush.dip>spell.dip+.14&&rush.reach<swing.reach);
+assert(Math.abs(swing.turn)>Math.abs(rush.turn)+.4);
+assert.equal(rush.strike,0);
+assert.equal(spell.strike,0);
+const releasing=posedEnemy({...full,windup:.995,windLeft:.004});
+assert(releasing.reaction.weight<first.weight*.75,'the last tell frame must stay legible');
 for(const hz of [30,60,120]){
+  const contact=(time,options={})=>impactPose({...full,hitTime:Math.max(0,.17-time),
+    squash:Math.max(0,1-3.3*time),...options});
+  let fast=0,slow=0;
+  for(let frame=0;frame<=hz*.34;frame++){
+    const t=frame/hz;
+    const light=contact(t),heavy=contact(t,{role:'warden'});
+    const dot=contact(t,{squash:Math.max(0,.45-3.3*t)});
+    if(light.weight>contact(fast).weight)fast=t;
+    if(heavy.weight>contact(slow,{role:'warden'}).weight)slow=t;
+    assert(dot.weight<=light.weight*.3,'tick turned into a full flinch');
+    assert(contact(t,{reducedMotion:true}).side>=0,'reduced motion must not bounce back');
+    assert(light.side<=1&&light.side>=-.3,'unbounded recoil');
+  }
+  assert(fast<slow&&slow<=.07,'heavy bodies should take longer to reach maximum deflection');
+  assert(contact(.067).compression<0,'squash must release into a stretch');
+  assert.deepEqual(contact(.34),impactPose(dummy));
   const dt=1/hz,foe={...dummy,role:'warden',move:1};
   stepEnemyPose(foe,dt);
   for(let i=0;i<hz/10;i++){foe.z+=dt*2;stepEnemyPose(foe,dt)}

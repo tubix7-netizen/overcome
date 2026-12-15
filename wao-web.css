@@ -9390,3 +9390,118 @@ html,body{touch-action:manipulation}
 /* The compass decoration extends past the right border. Only the contents
    should scroll when a browser focuses a control near that border. */
 #game #panel:not(.conversing,.creating) .panel-frame{overflow:clip}
+
+/* A daily challenge hangs just below the gallery, clear of the title art. */
+#game #title #dailyBells{
+ position:absolute;right:max(20px,calc(var(--safe-right) + 12px),3cqw);
+ top:calc(max(18px,calc(var(--safe-top) + 8px),4.6cqh) + clamp(46px,10cqh,66px) + 9px);
+ display:flex;gap:.55em;align-items:center;padding:3px .87em 3px 4px;height:clamp(46px,10cqh,66px);
+ border:1px solid #ffdb89;border-radius:45px 8px 8px 45px;background:linear-gradient(115deg,#673544,#241931);
+ color:#ffebb7;font:800 clamp(14px,3.4cqh,21px)/1 var(--serif);letter-spacing:.015em;
+ box-shadow:inset 0 0 0 2px #191429,inset 0 0 0 3px #f5bb6a88,0 3px 12px #000a
+}
+#game #title #dailyBells .icon{
+ width:auto;aspect-ratio:1;height:100%;padding:3px;color:#ffdb89;border-radius:50%;border:1px solid;
+ box-shadow:0 0 6px #ffc35c66;background:radial-gradient(circle at 50% 70%,#985331,#3c2025);stroke-width:1.5
+}
+#game #title #dailyBells:is(:active,:hover){filter:brightness(1.24)}
+#game #panel[data-tone=bells] .panel-frame{width:min(1040px,100%)}
+#game #panel[data-tone=bells] .panel-card{
+ --bell-space:clamp(6px,1.7cqh,14px);padding:clamp(10px,3.1cqh,27px) clamp(13px,2.35cqw,32px);
+ background:radial-gradient(ellipse at 80% -20%,#663e4f88,transparent 70%),radial-gradient(ellipse at 0 25%,#173f48,transparent 70%),#0b1529
+}
+#game #panel[data-tone=bells] #panelTitle{
+ display:flex;gap:1em;align-items:center;margin:0 0 var(--bell-space);min-height:40px;
+ font-size:clamp(19px,min(3.3cqw,6.1cqh),33px)
+}
+#game #panel[data-tone=bells] .bell-date{font:600 clamp(12px,3cqh,16px)/1.4 var(--sans);letter-spacing:.01em;color:#abe6d9}
+#game #panel[data-tone=bells] #panelBody{
+ display:grid;gap:var(--bell-space);white-space:normal;color:#daeceb;line-height:1.45;
+ font-size:clamp(13px,min(1.74cqw,3.65cqh),18px);word-break:keep-all
+}
+#game #panel[data-tone=bells] :is(.bell-route,.bell-roles,.bell-draft,.bell-report){
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(5px,1cqw,15px);align-items:stretch
+}
+#game #panel[data-tone=bells] .bell-route{
+ padding:4px 0;background:linear-gradient(90deg,transparent,#102335cc 24%,#102335cc 75%,transparent);
+ border-block:1px solid #d4ab724a
+}
+#game #panel[data-tone=bells] .bell-route span{
+ position:relative;display:flex;justify-content:center;align-items:center;gap:.48em;color:#bfebdf;font-weight:700
+}
+#game #panel[data-tone=bells] .bell-route span:last-child{color:#ffcc94}
+#game #panel[data-tone=bells] .bell-route span+span::before{
+ content:"";position:absolute;left:-.6em;top:34%;width:.5em;height:.5em;transform:rotate(45deg);
+ border:solid #e2be77;border-width:2px 2px 0 0
+}
+#game #panel[data-tone=bells] .bell-route .icon{width:1.44em;height:1.44em;color:inherit;margin:0}
+#game #panel[data-tone=bells] .bell-roles{grid-template-columns:repeat(5,minmax(0,1fr))}
+#game #panel[data-tone=bells] :is(.bell-role,.bell-choice,.bell-report article){
+ position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.2em;
+ border:1px solid #7c918f88;border-radius:5px;box-shadow:inset 0 0 0 2px #071325;
+ background:linear-gradient(140deg,#233954,#101e34);padding:4px 4px 6px;text-align:center;
+ font:inherit;letter-spacing:normal;color:#edf3ee;touch-action:manipulation;min-width:0
+}
+#game #panel[data-tone=bells] .secret-picture{width:100%;max-height:clamp(46px,16cqh,123px);border-radius:2px}
+#game #panel[data-tone=bells] .bell-role:not([aria-pressed=true]) .secret-picture{filter:saturate(.7) brightness(.8)}
+#game #panel[data-tone=bells] :is(button.bell-role[aria-pressed=true],.bell-choice:is(:active,:focus-visible)){
+ background:linear-gradient(140deg,#296961,#112d3a);border-color:#ffda8d;box-shadow:inset 0 0 0 2px #081120,0 0 9px #f8c86344
+}
+#game #panel[data-tone=bells] .bell-role[aria-pressed=true]::after{
+ content:"✓";position:absolute;top:5px;right:5px;color:#291c18;background:#ffe6a1;font:bold 15px/22px var(--sans);
+ width:22px;border-radius:50%;text-shadow:none;box-shadow:0 2px 5px #000a
+}
+#game #panel[data-tone=bells] :is(.bell-role,.bell-choice,.bell-report,.bell-loadout) strong{
+ font:800 1.14em/1.24 var(--serif);color:#ffe3a9
+}
+#game #panel[data-tone=bells] #panelBody small{color:#bdcdd8;font-size:.91em}
+#game #panel[data-tone=bells] .bell-loadout{
+ display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1em;
+ padding:.47em 1.1em;background:linear-gradient(105deg,#081626da,#173642af);border:1px solid #69999959;border-radius:5px
+}
+#game #panel[data-tone=bells] .bell-hint{display:grid;gap:.16em;text-align:left}
+#game #panel[data-tone=bells] .bell-hint:first-child{text-align:right}
+#game #panel[data-tone=bells] .bell-hint span{color:#b8efe2;font-size:.94em}
+#game #panel[data-tone=bells] .bell-loadout .gear-art{width:3.15em;height:3.15em}
+#game #panel[data-tone=bells] #panelActions{
+ margin-top:var(--bell-space);display:flex;align-items:center;gap:1em;justify-content:center
+}
+#game #panel[data-tone=bells] #panelActions>button{min-height:44px;min-width:28%;width:auto;padding:.6em 1.1em;flex:none}
+#game #panel[data-tone=bells] #panelActions .bell-brief{
+ flex:1;font:500 clamp(12px,min(1.6cqw,3.3cqh),17px)/1.44 var(--sans);color:#d0e1ed;word-break:keep-all
+}
+#game #panel[data-tone=bells] :is(.bell-banner,.bell-rule){text-align:center;color:#ffe3a9;margin:0;font-weight:700}
+#game #panel[data-tone=bells] .bell-choice{justify-content:flex-start;gap:.4em;padding:.6em;cursor:pointer;background:radial-gradient(ellipse at 50% 5%,#6b51354a,transparent 76%),#111f36;border-color:#ddbb7b88}
+#game #panel[data-tone=bells] .bell-choice .gear-art{width:clamp(44px,15cqh,112px);aspect-ratio:1;height:auto}
+#game #panel[data-tone=bells] .bell-choice span{color:#95f3dc}
+#game #panel[data-tone=bells] .bell-choice b{margin-top:auto;width:100%;background:var(--way-metal);color:#2b1c12;padding:.54em;font-weight:850;border-radius:3px;text-shadow:none}
+#game #panel[data-tone=bells] .bell-report article{min-height:clamp(112px,30cqh,220px);gap:.48em}
+#game #panel[data-tone=bells] .bell-report b{font-size:1.65em;letter-spacing:.2em;color:#ffe399}
+#game #panel[data-tone=bells] .bell-rule{color:#b0e6db;font-weight:500}
+#game #controls #potion[data-potion=bell]{
+ padding:3px;border:1px solid #fdce87;opacity:1;filter:none;
+ background:conic-gradient(#fcd77c var(--bell),#30273c var(--bell))
+}
+#game #controls #potion[data-potion=bell] .icon{
+ display:block;margin:auto;width:100%;height:100%;padding:8%;border-radius:25%;color:#ffdc87;
+ background:radial-gradient(#6d4934,#241c39)
+}
+#game #controls #potion[data-potion=bell]:disabled .icon{color:#c3ccdf;background:#132338}
+#game #controls #potion[data-potion=bell]:enabled{box-shadow:0 0 12px #ffb743}
+#game #controls #potion[data-potion=bell]::after{width:max-content;min-width:32px;padding:2px 4px;color:#ffebbb;background:#182235;border-color:#dcc18d}
+@container(max-height:480px){
+ #game #panel[data-tone=bells] .panel-top,#game #panel[data-tone=bells] #panelKicker{display:none}
+ #game #panel[data-tone=bells] .bell-choice{gap:.27em;padding:.48em}
+}
+@container(max-height:350px){
+ #game #panel[data-tone=bells] .panel-card{--bell-space:5px}
+ #game #panel[data-tone=bells] .secret-picture{max-height:40px}
+ #game #panel[data-tone=bells] .bell-loadout{padding:.34em .52em;gap:.55em}
+ #game #panel[data-tone=bells] .bell-loadout .gear-art{width:2.6em;height:2.6em}
+ #game #panel[data-tone=bells] .bell-role{gap:1px;padding-bottom:3px}
+ #game #panel[data-tone=bells] #panelBody{font-size:12px}
+}
+@container(max-height:350px){
+ #game #panel[data-tone=bells] .bell-choice .gear-art{width:38px}
+ #game #panel[data-tone=bells] .bell-choice{gap:2px}
+}

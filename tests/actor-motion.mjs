@@ -16,6 +16,7 @@ import {distance,sample,practice} from './motion-rig.mjs';
       const expected=hero.bladeAngle+hero.bladeDirection*(hero.bladeProgress-.5)*hero.bladeSweep;
       const error=Math.atan2(tip[0]-grip[0],tip[2]-grip[2])-expected;
       assert(Math.abs(Math.atan2(Math.sin(error),Math.cos(error)))<.001);
+      if(hero.combo===4)assert.equal(hero.bellDraw,0);
       hits.set(hero.combo,hero.strikeCharge);
     }
     if(hero.combo===4&&hero.attackStage==='recover'){
@@ -134,4 +135,52 @@ for(const weapon of ['sword','greatsword','bow','wand','scales']){
     }
     last=g;
   }
+}
+
+// Both fourth-bell inputs share the same contact. A deliberate hold lifts
+// the guard before release, without snapping the boot or wrist back to idle.
+for(const gender of ['male','female']){
+  const {sim,hero}=practice('sword','fourth-bell');
+  hero.gender=gender;
+  const frame=()=>sample(hero,sim.elapsed);
+  for(let n=0;n<3;n++){
+    assert(sim.attackDown());assert(sim.attackUp());
+    for(let i=0;i<22;i++)sim.update(1/60);
+  }
+  const ready=frame();
+  assert(sim.attackDown());
+  for(let i=0;i<120&&hero.charge<1;i++)sim.update(1/60);
+  const loaded=frame();
+  assert(loaded.tip[1]>ready.tip[1]+.36);
+  assert(sim.attackUp());
+  assert.equal(hero.bellDraw,3);
+  const release=frame();
+  assert(distance(release.wrists[1],loaded.wrists[1])<.04);
+  assert(distance(release.feet[0],loaded.feet[0])<.02);
+  let apex=0,landed=false;
+  for(let i=0;i<32;i++){
+    sim.update(1/60);
+    const sole=frame().feet[0][1];
+    if(hero.attackStage==='strike')apex=Math.max(apex,sole);
+    if(hero.attackStage==='recover'&&sole<.125)landed=true;
+  }
+  assert(apex>(gender==='female'?.23:.28)&&landed);
+}
+
+// A full heavy cut sinks past the contact point before the return. The
+// edge clears the floor and the leading heel stays planted throughout.
+{
+  const {hero,sim}=practice('greatsword');
+  sim.attackDown();
+  for(let i=0;i<155&&hero.charge<1;i++)sim.update(1/60);
+  sim.attackUp();
+  const track=[];
+  for(let i=0;i<32;i++){
+    sim.update(1/60);
+    if(hero.attackStage!=='recover')continue;
+    const {feet,tip}=sample(hero,sim.elapsed);
+    track.push(tip[1]);
+    assert(feet[0][1]<.12&&tip[1]>.1);
+  }
+  assert(Math.min(...track)<track[0]-.16&&track.at(-1)>2);
 }

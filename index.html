@@ -9,8 +9,8 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="icon" href="./icons/icon-192.png">
-<link rel="stylesheet" href="./wao-web.css?v=db9ec5b718e6">
-<link rel="modulepreload" href="./wao-web.js?v=2e145fff5a59">
+<link rel="stylesheet" href="./wao-web.css?v=9e3073781051">
+<link rel="modulepreload" href="./wao-web.js?v=6a1b82556672">
 <link rel="modulepreload" href="./visual-meshes.js?v=01295414fbca">
 <link rel="modulepreload" href="./wao-character-paint-1.js?v=596c3d9693db">
 <link rel="modulepreload" href="./wao-character-paint-2.js?v=51f7da8281ed">
@@ -30,6 +30,10 @@
   <symbol id="ico-music" viewBox="0 0 24 24"><path d="M9 18V6l11-3v12M9 10l11-3"/><ellipse cx="5.8" cy="18" rx="3.2" ry="2.7"/><ellipse cx="16.8" cy="15" rx="3.2" ry="2.7"/></symbol>
   <symbol id="ico-sword" viewBox="0 0 24 24"><path d="m4 20 4-4m-2-3 5 5m-2-5L18 4l3-1-1 4-9 9m-8 4 1 1"/></symbol>
   <symbol id="ico-book" viewBox="0 0 24 24"><path d="M12 6c-2-2-6-3-10-2v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-4-1-8 0-10 2Zm0 0v15"/></symbol>
+  <symbol id="ico-bell" viewBox="0 0 32 32">
+    <path d="M13 7V5a3 3 0 0 1 6 0v2M5 23c6-5 0-16 11-16s5 11 11 16v2H5z" fill="currentColor" fill-opacity=".23"/>
+    <path d="M6.5 21h19M13 28q3 4 6 0M13 16l3-5 3 5-3 3zM2 14l3-5m25 5-3-5"/>
+  </symbol>
   <symbol id="ico-bag" viewBox="0 0 24 24"><path d="M8 5V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1M4 11l-1 8q0 2 3 2h12q3 0 3-2l-1-8M3 7q0-2 2-2h14q2 0 2 2v3l-7 3m-4 0-7-3ZM10 11h4v5h-4Z"/></symbol>
   <symbol id="ico-mail" viewBox="0 0 24 24"><path d="M2 5h20v14H2ZM2 5l10 9L22 5M2 19l7-7m6 0 7 7"/></symbol>
   <symbol id="ico-house" viewBox="0 0 24 24"><path d="m2 11 10-9 10 9M5 9v12h5v-7h4v7h5V9"/></symbol>
@@ -151,6 +155,7 @@
       </div>
     </nav>
   </div>
+  <button type="button" id="dailyBells"><svg class="icon" aria-hidden="true"><use href="#ico-bell"/></svg>세 종의 시련</button>
   <button id="quickGallery" type="button"><span>장비 도감</span></button>
   <div class="title-options">
     <button id="titleMusic" class="screen-action" aria-label="배경음" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#ico-music"/><path class="muted" d="M2 2l20 20"/></svg></button>
@@ -206,5 +211,5 @@
 document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();e.currentTarget.click();}});
 })();
 </script>
-<script type="module" src="./wao-web.js?v=2e145fff5a59"></script>
+<script type="module" src="./wao-web.js?v=6a1b82556672"></script>
 </body></html>

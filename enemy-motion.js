@@ -5,6 +5,9 @@ const sat=n=>Math.max(0,Math.min(1,n||0));
 const ease=t=>{const s=sat(t);return s*s*(3-2*s)};
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const timing=.26;
+// Strike flash and squash decay are emitted by the simulation on two
+// different clocks. Use them directly, so a hit stop holds every joint.
+const flashSeconds=.17,squashDecay=3.3;
 // Follow the same displacement at 30, 60 and 120 Hz even across a stop
 // frame. Capped linear damping changes apparent weight on slower phones.
 const chase=(rate,dt)=>1-Math.exp(-rate*dt);
@@ -64,34 +67,38 @@ export function stepEnemyPose(a,dt){
 const quiet={weight:0,side:0,depth:0,rattle:0,compression:0};
 export function impactPose(a){
   if(a.role==='hero'||a.ally||a.peaceful)return quiet;
-  const hit=sat(Math.max((a.hitTime||0)/.17,a.hit||0));
+  const hit=sat(Math.max((a.hitTime||0)/flashSeconds,a.hit||0));
   const squash=sat(a.squash),recoil=sat(a.recoil);
   if(!hit&&!squash&&!recoil)return quiet;
   const direction=(a.hitAngle??a.recoilAngle??(a.angle||0)+Math.PI)-(a.angle||0);
   const weight=sat(a.hitWeight??a.squashWeight??.68);
-  const planted=a.cast||a.windup>.1||swing(a)>.15;
-  const force=(.42+.58*weight)*(planted?.73:1)*(a.boss?.68:heavy(a)?.81:1)*
-    (1-ease(a.fall))*(a.reducedMotion?.44:1);
-  // A short compression, a delayed recoil and a damped check back against
-  // the incoming blow. The visual timer continues beyond the white flash.
   const age=1-hit,mass=heavy(a)||a.boss;
-  const apex=mass?.28:.15;
-  // The first held frame must already lean into the contact. Fast light
-  // targets whip away sooner than planted bosses. Small elemental ticks
-  // get a softer first frame to avoid repeated full-body judder.
-  const direct=ease((squash-.46)/.45)*weight;
-  const snap=.18+(mass?.38:.52)*direct;
-  const peak=hit?(snap+(1-snap)*ease(age/apex))*(1-ease((age-apex)/(1-apex))):0;
-  const check=mass?.49:.61;
-  // A tick may start at low squash. Gate the rebound by elapsed time
-  // so that it cannot pull a target toward a fresh hit.
-  const settle=Math.sin(Math.PI*sat((check-squash)/check))*squash*ease((age-.3)/.58);
+  // A burn tick starts at .45 instead of 1. Estimate the original squash
+  // throughout the flash, so that a tick never swells into a full hit.
+  const initialSquash=squash>0?squash+age*flashSeconds*squashDecay:0;
+  const direct=hit&&a.squash!=null?ease((initialSquash-.46)/.44):1;
+  const planted=a.cast||a.windup>.1||a.opponent?.strike>.15||swing(a)>.15;
+  const force=(.42+.58*weight)*(planted?.66:1)*(a.boss?.64:mass?.79:1)*
+    (1-ease(a.fall))*(a.reducedMotion?.40:1)*(.27+.73*direct);
+  // Give the shoulder the first impulse; the chest follows at 29 ms for
+  // light enemies and 61 ms for stone bodies. The feet remain planted.
+  const apex=mass?.36:.17;
+  const snap=.18+(mass?.30:.56)*weight;
+  const drive=ease(age/apex),returning=ease((age-apex)/(1-apex));
+  const peak=hit?(snap+(1-snap)*drive)*(1-returning):0;
   const lift=Math.max(peak,recoil*.64)*force;
-  const recoilDistance=lift-(mass?.38:.74)*settle*force;
-  const echo=Math.sin(Math.PI*sat((age-apex)/(1-apex)));
-  return {weight:lift,side:Math.sin(direction)*recoilDistance,depth:Math.cos(direction)*recoilDistance,
-    rattle:(.41*peak-.16*echo-.94*settle)*force,
-    compression:((1+.38*direct)*Math.max(0,1-age/.48)**2-.31*peak+.10*settle)*force};
+  // Reverse only after the impact has travelled through the body. Keep
+  // the counter-sway small on heavy foes and skip it in reduced motion.
+  const check=mass?.49:.64;
+  const settle=a.reducedMotion?0:Math.sin(Math.PI*sat((check-squash)/check))*squash*ease((age-.4)/.58);
+  const recoilDistance=lift-(mass?.32:.67)*settle*force;
+  const side=Math.sin(direction)*recoilDistance;
+  const depth=Math.cos(direction)*recoilDistance;
+  const stretch=drive*(1-returning);
+  return {weight:lift,side,depth,
+    rattle:((mass?.30:.48)*peak-.28*stretch-.72*settle)*force,
+    compression:((.69+.56*weight)*Math.max(0,1-age/(mass?.55:.38))**2-
+      (mass?.21:.38)*stretch+.19*settle)*force};
 }
 
 export function enemyGesture(a){
@@ -105,7 +112,8 @@ export function enemyGesture(a){
   const knockedOut=a.hp<=0||a.fall>0;
   const hold=1-ease((a.fall||0)*1.6);
   const strength=(a.reducedMotion?.70:1)*hold*(1-.65*(p?.stun||0));
-  const preparation=big?.17:invoke?.145:shot?.088:.119;
+  const charging=kind==='rush';
+  const preparation=charging?.115:big?.17:invoke?.145:shot?.088:.119;
   const seconds=(1-(p?.interrupted||wind))*Math.max(.3,a.windDuration||.7);
   // If a stun cancels the tell, the held pose can still be unwinding.
   // Never turn that leftover wind into a second, phantom strike.
@@ -113,7 +121,10 @@ export function enemyGesture(a){
   // extension to a fresh wind-up in one frame would snap the wrists.
   const drive=remaining?1:ease(1-seconds/preparation);
   const overlap=Math.min(.46,p?.overlap||0);
-  const load=ease((wind-overlap)/(.71-overlap));
+  // Get into the tell early enough to hold its silhouette. Invocations
+  // open upwards, while a rush sinks into the back leg before launch.
+  const ready=charging?.56:invoke?.60:shot?.67:.63;
+  const load=ease((wind-overlap)/Math.max(.25,ready-overlap));
   // The simulation holds the moving slice at .14 remaining for the
   // rotation. Start its follow-through only when the slice has passed.
   const age=spinning?0:kind==='turningBlade'&&remaining?
@@ -125,13 +136,14 @@ export function enemyGesture(a){
   const trail=ease(age/wrist)*(1-ease((age-wrist)/(timing-wrist)))*strength;
   const strike=(spinning?1:remaining?recover:p?.interrupted?0:drive*load)*strength;
   const gather=load*(1-drive)*strength;
-  const turn=side*((invoke?-.26:shot?-.36:-.63)*gather+
-    (invoke?.23:shot?.16:.29)*strike+(shot?.07:.42)*trail);
+  const turn=side*((charging?-.19:invoke?-.34:shot?-.44:-.76)*gather+
+    (invoke?.23:shot?.16:.29)*strike+(shot?.07:charging?.12:.42)*trail);
   const sag=Math.max(p?.stun||0,knockedOut?ease(a.fall):0);
   const power=Math.max(gather+strike,.85*rush);
-  const dip=(big?.11:.071)*gather+(invoke?.034:big?.094:.047)*strike+.10*sag;
+  const dip=(charging?.145:invoke?-.026:shot?.047:big?.13:.095)*gather+
+    (invoke?.034:big?.094:.047)*strike+.10*sag;
   const lean=(p?.pace||0)*(1-power)*(1-sag)*strength;
-  const reach=((shot?.066:invoke?.108:big?.25:.228)*strike-.096*gather-
+  const reach=((shot?.066:invoke?.108:big?.25:.228)*strike-(charging?.164:shot?.076:.121)*gather-
     (shot?.102:.047)*trail+.12*rush+.078*lean)*hold;
   return {gather,strike,trail,turn,side,kind,combo,big,invoke,shot,rush,power,dip,reach,sag,age,lean,
     preRelease:!remaining&&wind>0,progress:sat((wind-overlap)/(1-overlap))};

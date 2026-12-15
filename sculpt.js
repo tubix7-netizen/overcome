@@ -548,7 +548,11 @@ function swordStroke(a,segment) {
   const recoveryHeading=Math.atan2(Math.sin(turnSinceRelease),Math.cos(turnSinceRelease))*release;
   // Pass above the shoulder while circling from the third bell guard.
   const over=full&&combo===4&&gather?Math.sin(Math.PI*segment)**2:0;
-  const elevation=mix(cutValue(profile.edge,hands),1.32,over);
+  // Let a heavy cut run past the wrist, then catch its weight while
+  // returning to guard. Keep the horizontal sweep locked to the hit clock.
+  const catchEdge=recovering&&heavy&&!a.reducedMotion?
+    Math.sin(segment*tau)*(.055+.071*clamp(charge/3))*(combo===2?-1:1):0;
+  const elevation=mix(cutValue(profile.edge,hands),1.32,over)-catchEdge;
   const opposition=full?direction*mix(-.29,.25,hips):twist;
   // During anticipation keep the blade near the incoming guard. Only the
   // last part of the gather carries it to the live strike's initial angle.
@@ -644,7 +648,8 @@ function chainGuard(a,m,cycle){
   // Finish the third bell cut on the right. The following wind-up carries
   // the blade behind the shoulder for the full turn.
   if(bell&&strike===4&&weight)return {
-    weight,lead:-1,rotation:.18,heading:(a.angle||0)+1.75,elevation:.22,
+    weight,lead:-1,rotation:.18,heading:(a.angle||0)+1.75,
+    elevation:.22+(a.reducedMotion?0:.40*between(chargePose(a),.08,1)),
     pitch:-.9,elbow:-.65,yaw:.51,spread:.44,
     offPitch:-.52,offElbow:-.53,offYaw:-.07,offSpread:-.25,shoulder:[.014,.012,.019]
   };
@@ -779,22 +784,33 @@ function bladeFootwork(a,pose,move,dash){
   const rise=Math.sin(plant*Math.PI)*(1-readyWeight);
   const push=drive*activeWeight;
   const turnSinceStart=active?(a.bladeAngle??a.angle??0)-(a.angle??0):0;
-  const advance=(-.045+push*(heavy?.167:.144)-.025*held)*weight;
+  // Sink before take-off. On landing the supporting knee takes the
+  // weight a little after the heel, then springs back before the guard.
+  const force=active&&!a.reducedMotion ? .42+.58*charged : 0;
+  const brace=gather?Math.sin(Math.PI*phase)**2*force:0;
+  const land=recover?between(phase,.12,.50)*(1-between(phase,.50,.88))*force:0;
+  const plantDrive=heavy?(gather?0:recover?1-between(phase,.11,.73):between(phase,.06,.74))*force:0;
+  const extraLoad=turning?.086*brace+.111*land:
+    heavy?.043*brace+.046*plantDrive-.029*land:.031*brace+.022*land;
+  const advance=(-.045+push*(heavy?.167:.144)-.025*held-.052*brace+.055*plantDrive)*weight;
   const lateral=lead*mix(-.023,.052,push)*weight;
   const wind=turning?pose.sword.unwind:0;
   // Unweight the feet before turning. Draw the free knee in, then
   // extend the leading leg to catch the body as it faces forward.
   const airborne=turning?(recover?1-between(wind,.28,.91):gather?between(phase,.61,1):1):0;
   const spin=turning?pose.sword.pivot*(gather?between(phase,.61,1):1):0;
+  // Trace a shallow apex rather than holding a constant height until
+  // landing. Lift both boots with the pelvis to keep the knee bend.
+  const apex=turning&&a.attackStage==='strike'?.071*force*Math.sin(Math.PI*phase):0;
   return {
-    weight,lead,advance,lateral,crouch:(.075+(heavy?.075:.06)*push+.021*held-.078*airborne)*weight,
+    weight,lead,advance,lateral,crouch:(.075+(heavy?.075:.06)*push+.021*held+extraLoad-.078*airborne-apex)*weight,
     swayYaw:(-.08+.11*push+Math.sin(turnSinceStart)*.72*activeWeight)*weight,
     spin,
     front:.34+(heavy?.093:finisher?.105:.065)*activeWeight*plant-.268*airborne,
     rear:-.19-.023*activeWeight+.083*airborne,
     frontWidth:heavy?.214:.191,rearWidth:heavy?.20:.184,
-    frontLift:rise*(heavy?.079:.069)+airborne*.118,
-    rearLift:airborne*(.067+.15*Math.sin(clamp(drive/.95)*Math.PI)),
+    frontLift:rise*(heavy?.079:.069)+airborne*.118+apex,
+    rearLift:airborne*(.067+.15*Math.sin(clamp(drive/.95)*Math.PI))+apex,
     frontRock:-.18*rise, rearRock:mix(.018,heavy?.31:.23,push)
   };
 }
@@ -877,6 +893,30 @@ function heroGesture(a,phase){
     }
     if(scales)gesture.swing=weight*(a.reducedMotion?0:.32)*Math.sin(Math.PI*(drive*1.72+(recover?phase:0)));
   }
+  if(ranged&&!a.reducedMotion&&!a.mounted){
+    // The free elbow counters the release. The bow holds its sightline,
+    // while a heavy cast drives down and the wand follows a lateral arc.
+    const kick=gather?0:recover?1-between(phase,.06,.70):between(phase,0,.84);
+    const returnArc=recover?Math.sin(phase*Math.PI):0;
+    if(archery){
+      gesture.off.spread+=.18*kick;
+      gesture.off.elbow-=.12*returnArc;
+      gesture.hand.pitch+=.081*returnArc;
+    }else if(shock){
+      gesture.hand.spread-=.24*kick;
+      gesture.off.spread+=.21*kick;
+    }else if(scales){
+      gesture.hand.pitch+=(charging>=.66?.25:.078)*kick;
+      gesture.off.pitch-=(charging>=.66?.26:.095)*kick;
+      gesture.swing+=weight*(-.16*kick+.25*returnArc);
+    }else if(staff){
+      const flick=(counter?-1:1)*(.38*kick-.26*returnArc);
+      gesture.hand.yaw+=flick;
+      gesture.off.spread-=.22*kick;
+      gesture.roll-=weight*.97*flick;
+      gesture.tilt+=weight*(.32*kick-.44*returnArc);
+    }
+  }
   if(blade){
     // Keep the released edge on the casting line. The heavy blade drops
     // from an overhead guard. A short blade clears the flank in a low arc.
@@ -916,15 +956,22 @@ function actionTransfer(a,pose){
   const impact=impulse*(spring-.45*rebound);
   const accent=impulse*(active?between(p,.21,1):recover?1-between(p,0,.56):0);
   if(pose.sword){
+    // Keep the rib cage back while the knees load. The cape still
+    // travels outwards after the blade has started coming home.
+    const secondary=a.reducedMotion?0:impulse;
+    const coil=a.attackStage==='gather'?Math.sin(Math.PI*p)*secondary:0;
+    const springBack=recover?Math.sin(tau*p)*secondary:0;
+    const spin=pose.sword.spin;
+    const fan=spin?(active?between(p,.04,.85):recover?1-between(p,.10,.82):0)*secondary:0;
     // Most of the turn already comes from the pelvis. Let the chest and
     // shoulder trail it instead of multiplying the same arc three times.
     return {
-      pitch:-load*.088+release*.052-rebound*.073+.083*impact,
+      pitch:-load*.088+release*.052-rebound*.073+.083*impact-.072*coil+.055*springBack,
       roll:side*(load*.082-strike*.021-release*.071+rebound*.045-.037*impact),
-      yaw:side*(release*.071-load*.073+.045*impact),dip:load*.02+release*.015-rebound*.019+.024*accent,
-      reach:.025*strike+.015*release-.023*load+.066*impact,
+      yaw:side*(release*.071-load*.073+.045*impact+.095*springBack),dip:load*.02+release*.015-rebound*.019+.024*accent,
+      reach:.025*strike+.015*release-.023*load+.066*impact-.027*coil,
       shoulder:.021*strike-.012*load,rise:.014*load-.009*release,
-      trail:side*(release*.102-strike*.058+rebound*.073+.22*accent)
+      trail:side*(release*.102-strike*.058+rebound*.073+.22*accent+.21*fan-.09*springBack)
     };
   }
   const brace=bow||a.skillPose===2,step=brace?-.56:casting?.62:1;
@@ -1008,8 +1055,11 @@ function stroke(a) {
 function chargePose(a){
   const charge=clamp(a.charge);
   if(a.role!=='hero'||a.attackStage!=='gather'||!a.strikeCharge)return charge;
-  if(a.secret==='fourth-bell'&&a.weapon==='sword'&&a.combo===4)return charge;
-  return Math.max(charge,clamp(a.strikeCharge/3)*(1-ease(a.attackPhase)));
+  // Beat four always deals a full charge. The pose must blend out of
+  // the actual held stance, including an automatic beat with no hold.
+  const bell=a.secret==='fourth-bell'&&a.weapon==='sword'&&a.combo===4;
+  const held=bell?a.bellDraw:a.strikeCharge;
+  return Math.max(charge,clamp(held/3)*(1-ease(a.attackPhase)));
 }
 
 function footMotion(phase, m, side) {

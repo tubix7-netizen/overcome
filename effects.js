@@ -81,19 +81,33 @@ function findLane(fx,width,size,slots,view){
     // upward drift of the label after the initial bounce.
     top=view.y+view.halfHeight*.68-y-h-.38;
   }
+  // The left-hand combo and gear strip extends below the portrait on
+  // short phones. Ramp the ceiling back up across the middle, so camera
+  // motion cannot snap a number between rows. No DOM reads in this loop.
+  const ceiling=dx=>{
+    if(!view?.pixel)return top;
+    const unit=view.pixel,screenH=2*view.halfHeight/unit;
+    const edge=(x+dx-w-view.x+view.halfWidth)/unit;
+    const strip=sat(screenH*.82,306,465);
+    const pad=Math.max(0,sat(screenH*.30,103,165)-screenH*.16);
+    return top-unit*pad*clamp(1-(edge-strip)/40);
+  };
   let chosen=numberPlacement.get(fx);
-  const fits=(dx,dy)=>slots.every(b=>Math.abs(b.x-x-dx)>w+b.w||y+dy>b.y+b.h||y+dy+h<b.y);
-  if(!chosen||!fits(sat(chosen.dx,left,right),Math.min(chosen.dy,top))){
+  const fits=(dx,dy)=>{
+    dx=sat(dx,left,right);dy=Math.min(dy,ceiling(dx));
+    return slots.every(b=>Math.abs(b.x-x-dx)>w+b.w||y+dy>b.y+b.h||y+dy+h<b.y);
+  };
+  if(!chosen||!fits(chosen.dx,chosen.dy)){
     const sign=fx.numberLane||((fx.target||0)%2?1:-1);
     const gap=Math.min(w*2+.14,2.6);
     const shifts=[0,sign*gap,-sign*gap,sign*2.6,-sign*2.6];
     chosen=null;
     outer:for(const dy of [0,.93,1.34,1.92,2.43]){
-      for(const dx of shifts)if(fits(sat(dx,left,right),Math.min(dy,top))){chosen={dx,dy};break outer}
+      for(const dx of shifts)if(fits(dx,dy)){chosen={dx,dy};break outer}
     }
     chosen??={dx:sign*1.56,dy:1.88};numberPlacement.set(fx,chosen);
   }
-  const dx=sat(chosen.dx,left,right),dy=Math.min(chosen.dy,top);
+  const dx=sat(chosen.dx,left,right),dy=Math.min(chosen.dy,ceiling(dx));
   slots.push({x:x+dx,y:y+dy,w,h});
   return {x:dx,y:height+dy/.737};
 }
@@ -298,7 +312,10 @@ export function combatLights(fx,hero,time=0){
     const light=hero.attackStage==='gather'?t*t:hero.attackStage==='strike'?1-.34*t:.66*(1-t)**2;
     cast('calling',hero,(hero.y||0)+(hero.mounted?1.95:1.08),2.75,chargeLight[hero.weapon]||GOLD,light*.46);
   }
-  if(hero?.charge>.08)cast('charge',hero,hero.mounted?2.3:1.25,3.3,chargeLight[hero.weapon]||chargeLight.sword,.21+.51*hero.charge);
+  if(hero?.charge>.08){
+    const bell=hero.weapon==='sword'&&hero.secret==='fourth-bell'&&!hero.mounted;
+    cast('charge',hero,hero.mounted?2.3:1.25,3.3,bell?'#83eaff':chargeLight[hero.weapon]||chargeLight.sword,.21+.51*hero.charge);
+  }
   if(hero&&hero.aegisUntil>time)cast('aegis',hero,1.2,3.4,hero.weapon==='greatsword'?'#ff9e60':'#ffdc8f',.42);
   const utility=hero?.utility;
   if(utility?.until>time){
@@ -346,7 +363,8 @@ export function combatLights(fx,hero,time=0){
       const offset=scale*(blade?.72:.51);
       const swing={x:f.x+Math.sin(angle)*offset,z:f.z+Math.cos(angle)*offset};
       const intensity=(.34+.52*stroke.weight+.11*stroke.charge)*(1-p)**1.65;
-      cast(f,swing,f.mounted?2.28:1.02,2.75+scale*.69,color,intensity*(lightBladeSwing(f)?.57:1));
+      const bell=blade&&f.weapon==='sword'&&f.combo===4&&f.charge===3;
+      cast(f,swing,f.mounted?2.28:1.02,2.75+scale*.69,bell?'#83eaff':color,intensity*(lightBladeSwing(f)?.57:1));
     }else if(f.type==='impact'&&!f.periodicHit&&!f.tick&&!f.wall&&!hero?.reducedMotion){
       const weight=clamp(f.weight??.4),heavy=f.critical||f.finisher||f.charge>=3;
       const intensity=heavy?(.49+.21*weight)*(1-p)**2.5:(.13+.22*weight)*(1-p)**3.2;

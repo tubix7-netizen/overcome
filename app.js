@@ -51,6 +51,8 @@ import {ringFairBell,purr,sound,enableSound,enableMusic,setVolumes,muffleMusic,u
 import {arts,artNames,artName,artEffect,artUnlocked,weaponAspects,chooseAspect,callingCards,callingPath} from './arts.js';
 import {draftTrack,describeUpgrade,milestone,showAwakenings} from './build-progress.js';
 import {gearPower,gearLink} from './gear-powers.js';
+import {bellRoles,bellDate,bellRecords,bellKey,beginBells,freshBellStage,bellStats,chargeBell,clearBell,pickBell,finishBells} from './bell-trial.js';
+import {bellLobby,bellDraft,bellReport,bellControl} from './bell-menu.js';
 import {showFieldGuide,showLoadout,trialRack} from './journey-ui.js';
 import {updateGearHud} from './gear-hud.js';
 import {augmentPath,elements as augmentElements} from './augments.js';
@@ -268,6 +270,7 @@ function panel(kicker,title,text,goBack,tone='default',topic=tone){
   if(panelTip.dataset.topic!==topic){panelTip.hidden=true;delete panelTip.dataset.topic;firstGuide(topic,panelTip)}
 }
 function startTitle(){
+  bells=null;
   if(guestLab){guestLab=false;s=null;hero=null;practice=false;labSetup=null}
   trial=null;transition=0;transitionAction=null;$('sceneFade').style.opacity=0;display('title');visible('toast',false);sim=null;world=null;back=null;refreshTitle()}
 function initRender(){
@@ -609,7 +612,7 @@ function makeHero(pos){
   const stats=heroStats();
   return {role:'hero',modelScale:.78,...pos,...stats,angle:Math.PI,phase:0,hp:r().hp,weapon:r().weapon,mana:r().mana,summonHost:r().summonHost,
   mountCharge:r().mountCharge??(r().celestialSaddle?100:0),wings:r().wings,evolved:r().evolved,items:r().items||[],skillTier:1+(s.promises.length>=3)+(s.promises.length>=6),
-  ...(world?.lab?labHero(stats.look,stats):{})}}
+  ...(world?.lab||world?.bellStage?labHero(stats.look,stats):{}),...(world?.bellStage?bellStats(bells):{})}}
 // The summoner's creatures follow the run between rooms and the village.
 function rememberSummons(){
   if(!hero||practice||!sim?.summonHost)return;
@@ -641,7 +644,7 @@ function scene(w,where,kind,pos,face=0,training=false){
   game.dataset.place=where;game.dataset.church=w.church||'';
   world=w;place=where;practice=training;bossShot=0;epoch++;resetFx();resetCombatLights();resetAfterimages();doorGrace=.36;pendingPickup=null;pickupQueue=[];collectBursts=[];coins=[];shards=[];lootSlow=0;fieldChanged=false;hero=makeHero(pos||world.spawn);hero.angle=face;
   impact.reset();clash.reset();rhythm.reset();companion.world=null;
-  if(training){hero.hp=trial?.hp??hero.maxHp;hero.mana=undefined;hero.mountCharge=hero.mountUnlocked?100:0}
+  if(training){hero.hp=w.bellStage?bells.hp:trial?.hp??hero.maxHp;hero.mana=undefined;hero.mountCharge=hero.mountUnlocked?100:0}
   if(w.practiceDrill)hero.artUnlocks={first:true,second:true};
   const campaignRoom=where==='church'&&!training;
   sim=createFight({hero,controls:feel,room:world,wrath:campaignRoom&&r().clearedChurches.length>=3,
@@ -695,6 +698,7 @@ function scene(w,where,kind,pos,face=0,training=false){
       }
     },
     onHit(hit){
+      if(w.bellStage)chargeBell(w.bellStage,hit,sim.elapsed);
       if(hit.who==='hero'){
         lastHud=0;damageFlash=Math.max(damageFlash,.43+.36*(hit.weight||.4));
         return;
@@ -727,8 +731,8 @@ function scene(w,where,kind,pos,face=0,training=false){
       }else useRevive(s);
       save();sound('gift');toast(secondLife?'둘째 사망의 해를 면함 · 생명과 마나가 가득 찼습니다.':'부활의 소망 · 다시 일어섰습니다.');
     },
-    onWin(result){if(practice){if(trial)nextTrialRoom();else trainingEnd('수련을 마쳤습니다.');return}wonRoom(result)},
-    onLose(){if(practice){trainingEnd(trial?'인내의 시련을 마칩니다.':'다시 준비할 시간이 필요합니다.');return}die(s);save();sound('fallen');defeat()}
+    onWin(result){if(w.bellStage){endBellStage(true);return}if(practice){if(trial)nextTrialRoom();else trainingEnd('수련을 마쳤습니다.');return}wonRoom(result)},
+    onLose(){if(w.bellStage){endBellStage(false);return}if(practice){trainingEnd(trial?'인내의 시련을 마칩니다.':'다시 준비할 시간이 필요합니다.');return}die(s);save();sound('fallen');defeat()}
   });
   if(w.interior)hero.peaceful=true;
   cam={x:hero.x,y:.95,z:hero.z,size:fieldSize(world.kind,game.clientWidth/Math.max(1,game.clientHeight))};lastHud=0;captionEnd=0;captionNext=null;
@@ -2137,6 +2141,76 @@ function labStart(){
   w.practiceDrill=true;w.lab=true;
   fade(()=>{scene(w,'training','normal',w.spawn,Math.PI,true);fieldTip.hidden=true;visible('toast',false)},true);
 }
+// Timed by simulation steps, not by the wall clock. A course keeps its
+// starting date across midnight. No writing to a pilgrim slot, even on exit.
+let bells=null;
+function bellMenu(){
+  const date=bellDate(),board=bellRecords(read(bellKey),date);
+  panel('오늘의 도전','세 종의 시련','',startTitle,'bells',null);
+  const body=$('panelBody'),info=document.createElement('small');
+  info.className='bell-date';info.textContent=date.slice(5).replace('-','.')+' · 한국 자정 갱신';
+  $('panelTitle').append(info);
+  const go=action('도전 시작',()=>beginBellRun(go.dataset.weapon,date));
+  bellLobby(body,board,churchNames,insignia,weapon=>{
+    go.dataset.weapon=weapon;
+    go.textContent=bellRoles[weapon][0]+' · 도전 시작';
+  });
+  const tip=document.createElement('small');
+  tip.className='bell-brief';
+  tip.textContent='적중으로 종을 채우고 눌러서 회복하세요. 전장마다 돌파 · 종 울리기 · 피격 목표에 별 하나씩!';
+  $('panelActions').prepend(tip);
+}
+function beginBellRun(weapon,date=bellDate()){
+  if(transitionAction||!initRender())return;
+  setAudio();requestLandscape(true);
+  prepareIconArt('skill-motifs');
+  guestLab=true;s=newGame();ensureGear(s);
+  bells=beginBells(weapon,date);
+  const secret=secretChoices(weapon).find(item=>item.id===bellRoles[weapon][1]);
+  labSetup={...labDefaults(weapon),secret:secret.id,augments:labPreset(secret),trials:bells.trials};
+  enterBellStage();
+}
+function enterBellStage(){
+  const stage=freshBellStage(bells.route[bells.clears.length]);
+  const w=makeWorld({...stage,neighbors:[]});
+  w.bellStage=stage;
+  Object.assign(r(),labHero(),{church:w.church});
+  fade(()=>{
+    scene(w,'training',w.kind,w.spawn,Math.PI,true);
+    fieldTip.hidden=true;visible('toast',false);
+    ringFairBell(bells.clears.length);
+  });
+}
+function endBellStage(won){
+  const run=bells,stage=world.bellStage;
+  if(won)clearBell(run,stage,sim.elapsed,hero.hp);
+  const done=run.clears.length===3;
+  if(won&&!done){
+    sound('roomClear');
+    panel('세 종의 시련','다음 전장의 전설 장비','',null,'bells',null);
+    bellDraft($('panelBody'),run,id=>{
+      if(transitionAction||!pickBell(run,id))return;
+      sound('gift');enterBellStage();
+    });
+    action('도전 종료',()=>endBellStage(false),'secondary');
+    return;
+  }
+  const board=bellRecords(read(bellKey),bellDate());
+  const record=done&&finishBells(board,run);
+  let stored=false;
+  if(record){
+    const data=JSON.stringify(board);
+    write(bellKey,data);stored=read(bellKey)===data;
+  }
+  sound(done?'bossClear':'fallen');
+  panel('세 종의 시련',done?'세 전장을 돌파했습니다':'시련을 마쳤습니다','',startTitle,'bells',null);
+  bellReport($('panelBody'),run,done,stored,churchNames);
+  if(record&&!stored)toast('이 기기에 기록을 저장하지 못했습니다.');
+  if(done&&run.date!==board.date)toast('새 도전이 열려 어제 시작한 기록은 남기지 않습니다.');
+  action('다시 도전',()=>beginBellRun(run.weapon));
+  action('직업 선택',bellMenu,'secondary');
+}
+
 function nextTrialRoom(){
   if(trial.floor===10){
     const reward=!r().trialReward;
@@ -2457,6 +2531,11 @@ function trade(type,receipt='',selected,job='gear'){
 }
 function inventory(){
   if(mode!=='world'||!sim||bossShot>0||transitionAction||pendingPickup)return;
+  if(world.bellStage){
+    panel('세 종의 시련','장비 연계','',returnWorld,'loadout');
+    showLoadout($('panelBody'),hero);
+    return;
+  }
   const openPanel=()=>{
     const keys=keyWallet(s);
     panel(names[r().weapon]+' · 열쇠 다윗 '+keys.david+' / 빛나는 '+keys.shining,'순례자의 가방','',returnWorld,'inventory');
@@ -2918,7 +2997,7 @@ function confirmAbandon(backTo){
   action('쉼터로 돌아가기',()=>{if(abandonChurch(s)){save();goVillage()}},'danger');
 }
 function pauseScreen(){
-  const area=world?.lab?'전투 실험실':world?.interior?'내 집':place==='village'?'순례자의 쉼터':practice?'수련장':churchNames[r().church];
+  const area=world?.bellStage?'시련 '+(bells.clears.length+1)+'/3':world?.lab?'전투 실험실':world?.interior?'내 집':place==='village'?'순례자의 쉼터':practice?'수련장':churchNames[r().church];
   const room=place==='church'&&!practice?rooms[here()?.kind]:'';
   panel(area,'잠시 멈춤','',returnWorld,'pause');
   const plate=document.createElement('figure'),chart=document.createElement('canvas'),caption=document.createElement('figcaption');
@@ -2944,7 +3023,7 @@ function pauseScreen(){
     showLoadout($('panelBody'),hero,id);
   };
   const equipped=hero.uniquePowers?.length;
-  const rack=world?.lab&&equipped?trialRack(hero,openGear):null;
+  const rack=(world?.lab||world?.bellStage)&&equipped?trialRack(hero,openGear):null;
   plate.append(rack||chart,caption);$('panelBody').append(plate);
   const record=world?.lab?labHero():r();
   const inspect=document.createElement('button');
@@ -2969,6 +3048,11 @@ function pauseScreen(){
   shortcut('book','게임 방법',()=>guide(pauseScreen));
   shortcut('settings','설정',()=>settings(pauseScreen));
   if(place==='church'&&!practice)shortcut('house','쉼터로 돌아가기',()=>confirmAbandon(pauseScreen));
+  if(world?.bellStage)shortcut('route','시련 다시 시작',()=>{
+    panel('세 종의 시련','처음부터 도전할까요?','지금까지 고른 장비와 별은 초기화됩니다. 완주한 최고 기록은 유지됩니다.',pauseScreen,'danger');
+    action('계속하기',returnWorld);
+    action('다시 시작',()=>beginBellRun(bells.weapon),'danger');
+  });
   if(world?.lab)shortcut('hammer','실험실 설정으로',guestLab?labOpen:()=>{sim=null;fade(()=>{goVillage();labOpen()})});
   if(practice&&!guestLab)shortcut('house','수련 마치기',goVillage);
   shortcut('route','타이틀로',()=>{if(!practice){recordBroken();if(!sim?.locked)rememberCombatResources();save()}startTitle()});
@@ -3237,7 +3321,7 @@ function updateHUD(){
   if(!fieldTip.hidden&&clock>=guideUntil)fieldTip.hidden=true;
   const h=sim.hud(),q=here(),equipped=world.practiceDrill?hero:r();
   updateHudInstruments(h);
-  if(world.lab&&fieldTip.dataset.topic==='walking')fieldTip.hidden=true;
+  if((world.lab||world.bellStage)&&fieldTip.dataset.topic==='walking')fieldTip.hidden=true;
   const openingVolley=openingProjectileLesson(h);
   if(openingVolley){
     fieldTip.hidden=true;
@@ -3253,7 +3337,7 @@ function updateHUD(){
   $('attack').dataset.finisher=String(h.chargeStrike||0);
   if(chargeHint.textContent!==chargeCopy)chargeHint.textContent=chargeCopy;
   $('attack').classList.toggle('charge-ready',!chargeHint.hidden&&canCharge);
-  $('area').textContent=world?.interior?pilgrimName(s)+'의 집':place==='village'?'순례자의 마을':practice?(trial?'시련 '+trial.floor+'/10 · '+Math.ceil(trial.remaining)+'초':world?.lab?churchNames[world.church]+' · '+labCallingNames[hero.weapon]+(hero.evolved?'  ✦':''):'수련장'):churchNames[r().church]+' · '+(q?.kind==='normal'?world.court?.name||rooms.normal:rooms[q?.kind]);
+  $('area').textContent=world.bellStage?'시련 '+(bells.clears.length+1)+'/3 · '+churchNames[world.church]:world?.interior?pilgrimName(s)+'의 집':place==='village'?'순례자의 마을':practice?(trial?'시련 '+trial.floor+'/10 · '+Math.ceil(trial.remaining)+'초':world?.lab?churchNames[world.church]+' · '+labCallingNames[hero.weapon]+(hero.evolved?'  ✦':''):'수련장'):churchNames[r().church]+' · '+(q?.kind==='normal'?world.court?.name||rooms.normal:rooms[q?.kind]);
   const mana=Math.floor(h.mana),maxMana=h.maxMana;
   $('manaLine').hidden=!artUnlocked(equipped,0)&&!artUnlocked(equipped,1)&&!h.mountUnlocked;
   $('manaText').textContent=mana+' / '+maxMana;
@@ -3261,6 +3345,10 @@ function updateHUD(){
   $('manaMeter').setAttribute('aria-valuenow',String(mana));$('manaMeter').setAttribute('aria-valuemax',String(maxMana));
   $('status').textContent=h.wave?'파도 '+h.wave+' / '+h.waves+(q?.combo>1&&clock-q.lastKillTime<2.2?' · '+q.combo+'연속':''):
     (hero.evolved?'진화한 ':'')+names[hero.weapon]+' · '+(hero.mounted?'기마 강림':hero.wings?'독수리 날개':'도보');
+  if(world.bellStage){
+    const stage=world.bellStage;
+    $('status').textContent='종 '+stage.rings+'회 · 피격 '+stage.wounds+'/'+stage.limit;
+  }
   if(q?.kind==='antipasTrial'&&sim.locked)$('status').textContent='파도 '+Math.max(1,h.wave)+' / '+h.waves+' · 대피 '+h.rescuedGroups+' / 3';
   const plate=$('bossPlate'),vital=$('bossVital');
   plate.hidden=!h.bossName||h.bossHp<=0;
@@ -3354,17 +3442,20 @@ function updateHUD(){
   }
   const potionButton=$('potion'),slotId=selectedPotion(s),bottle=potions[slotId];
   const wardActive=Number(h.potionCooldown)||0;
-  if(potionButton.dataset.potion!==slotId||!potionButton.firstElementChild){
-    potionButton.dataset.potion=slotId;
-    potionButton.replaceChildren(relicIcon('potion-'+slotId),instruments.potionKey);
+  if(world.bellStage)bellControl(potionButton,instruments.potionKey,world.bellStage,insignia,sim.elapsed);
+  else{
+    if(potionButton.dataset.potion!==slotId||!potionButton.firstElementChild){
+      potionButton.dataset.potion=slotId;
+      potionButton.replaceChildren(relicIcon('potion-'+slotId),instruments.potionKey);
+    }
+    const stock=potionCount(r(),slotId);
+    if(!openingVolley&&!practice&&stock&&fieldTip.hidden&&h.hp<h.maxHp*.6)firstGuide('supplies');
+    potionButton.disabled=practice||!canUseQuickPotion(s,hero.hp,sim.locked,wardActive>0);
+    potionButton.dataset.count=String(stock);
+    potionButton.dataset.active=slotId!=='heal'&&wardActive>0?String(Math.ceil(wardActive)):'';
+    potionButton.setAttribute('aria-label',bottle.name+' '+stock+'개');
+    potionButton.title=bottle.name+' · '+potionDescription(r(),slotId);
   }
-  const stock=potionCount(r(),slotId);
-  if(!openingVolley&&!practice&&stock&&fieldTip.hidden&&h.hp<h.maxHp*.6)firstGuide('supplies');
-  potionButton.disabled=practice||!canUseQuickPotion(s,hero.hp,sim.locked,wardActive>0);
-  potionButton.dataset.count=String(stock);
-  potionButton.dataset.active=slotId!=='heal'&&wardActive>0?String(Math.ceil(wardActive)):'';
-  potionButton.setAttribute('aria-label',bottle.name+' '+stock+'개');
-  potionButton.title=bottle.name+' · '+potionDescription(r(),slotId);
   const objective=$('objective');
   const roomObjective=place==='church'&&!sim.locked&&!practice?specialRoomObjective(q):'';
   const combo=$('combatLink');
@@ -3394,6 +3485,7 @@ function updateHUD(){
   else if(sim.locked&&q?.kind==='antipasTrial')objective.textContent=h.wave<3?'두 파도를 막고 안디바를 기다리세요':
     h.rescueBlocked?'오른쪽 출구를 막는 적을 쓰러뜨리세요':h.rescuedGroups<3?'세 무리가 오른쪽 출구에 닿도록 길을 지키세요':'대피 완료 · 남은 공격을 막으세요';
   else if(sim.locked&&q?.kind==='ordeal')objective.textContent='파수의 시험 · '+h.wave+' / '+h.waves+' 파도';
+  else if(world.bellStage)objective.textContent=world.bellStage.meter>=100&&sim.elapsed>=world.bellStage.readyAt?'종 울리기 · 충격파와 회복':h.linkHint?'':commandFor(hero);
   else if(sim.locked&&world.lab)objective.textContent=h.linkHint?'':currentSecret(hero)?currentSecret(hero).name+' · '+commandFor(hero):labHints[hero.weapon];
   else if(sim.locked&&world.practiceDrill&&h.wave===1)objective.textContent='수련 · 탄환이 가까워지면 탄환 쪽으로 대시';
   else if(world.openingDrill&&!fieldTip.hidden&&fieldTip.dataset.topic==='combat')objective.textContent='';
@@ -3722,7 +3814,7 @@ function redraw(dt){
         const edenLinger=a.attackStage==='strike'?1:a.attackStage==='recover'?Math.max(0,1-a.attackPhase/.24):0;
         const spentEden=strikingBlade&&!heldEden&&edenLinger>0&&effects.find(f=>f.type==='slash'&&f.imbueFinale&&f.bladeReachScale&&f.progress<.58);
         const edenBlade=spentEden?{frost:spentEden.imbueElement==='frost',bladeReachScale:1+(spentEden.bladeReachScale-1)*edenLinger}:undefined;
-        const capture=a===hero&&(heldEden||strikingBlade);
+        const capture=a===hero&&(heldEden||strikingBlade||(a.charge>.025&&(a.weapon==='sword'||a.weapon==='greatsword')));
         g.silhouette(a===hero,()=>drawModel(g,capture?{...model,captureBlade:captureBladePose,edenBlade}:model,clock));
       }
       else drawModel(g,figure,clock);
@@ -3859,6 +3951,7 @@ function loop(ts){
 }
 $('titleMusic').onclick=toggleMusic;
 $('quickGallery').prepend(gearIcon('weapon','sword',{slot:'weapon',unique:'covenantL1',motifWeapon:'sword',rar:'legend'}));
+$('dailyBells').onclick=bellMenu;
 $('quickGallery').onclick=()=>legendGallery(startTitle);
 $('quickLab').onclick=()=>{
   setAudio();requestLandscape(true);
@@ -3892,6 +3985,10 @@ function cast(i){
   return false;
 }
 function potion(){
+  if(world?.bellStage){
+    if(mode!=='world'||transitionAction||!sim?.ringBell())return false;
+    ringFairBell(bells.clears.length);updateHUD();return true;
+  }
   if(world?.interior)return false;
   if(mode!=='world'||practice||!sim||bossShot||transitionAction)return false;
   const id=consumeQuickPotion(s,hero.hp,sim.locked,sim.hud().potionCooldown>0);

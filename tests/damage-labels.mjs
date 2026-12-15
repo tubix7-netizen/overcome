@@ -44,6 +44,15 @@ assert.equal(far.length,0);
 const [atTop]=sample([label('88',{x:-1.85,z:-3.2,critical:true})]);
 const [x,y,z]=atTop.anchor;
 assert(.737*y-.676*(.502*x+.865*z)+atTop.height<view.y+view.halfHeight);
+// A number on the far left stays below the extra line for gear/combos.
+// At the same projected depth on the opposite side, that space is free.
+function nearTop(side){
+  const [run]=sample([label('88',{x:side*4*.865-1.85,z:-side*4*.502-3.2,heavy:true})]);
+  const [x,y,z]=run.anchor;
+  return (view.y+view.halfHeight-(.737*y-.676*(.502*x+.865*z)+run.height))/view.pixel;
+}
+assert(nearTop(-1)>100);
+assert(nearTop(1)<nearTop(-1)-35);
 const crowd=sample(Array.from({length:12},(_,i)=>label('888',{target:i,x:(i%4-2)*1.3,z:Math.floor(i/4)-1})));
 assert.equal(crowd.length,12);
 assert(crowd.reduce((sum,run)=>sum+run.triangles,0)<2200);

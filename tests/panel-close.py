@@ -62,6 +62,11 @@ def main():
         for w,h in [(640,320),(812,375),(375,812),(1024,720)]:
             page.set_viewport_size({"width":w,"height":h})
             page.evaluate("() => dispatchEvent(new Event('resize'))")
+            page.locator("#dailyBells").tap()
+            for calling in ["sword", "greatsword", "wand", "scales", "bow"]:
+                page.locator(f".bell-role[data-calling={calling}]").tap()
+                assert page.locator("#panelActions .primary").get_attribute("data-weapon")==calling
+            check(page, "bells")
             page.locator("#quickGallery").tap()
             assert page.locator(".lg-owner").count() == 0
             page.locator(".lg-input").fill("여명의 심판자")

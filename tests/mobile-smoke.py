@@ -239,6 +239,23 @@ def smoke(page, root, url, offline):
     page.evaluate("framesQA(3)")
     assert attack.get_attribute("data-beat") != beat
     assert slot() == before, "Practice changed slot 1"
+    tap("#pause")
+    tap('#panelActions button:has-text("타이틀로")')
+    tap("#dailyBells")
+    tap('[data-calling="sword"]')
+    tap("#panelActions .primary")
+    page.evaluate("framesQA(10)")
+    page.locator("#controls.in-combat:visible").wait_for()
+    check_frame()
+    assert page.locator("#potion").get_attribute("data-potion") == "bell"
+    assert "시련 1/3" in page.locator("#area").inner_text()
+    tap("#bag")
+    assert "여명의 심판자" in page.locator(".worn-item").first.inner_text()
+    tap("#panelBack")
+    tap("#pause")
+    tap('#panelActions button:has-text("타이틀로")')
+    assert slot() == before, "Daily challenge changed slot 1"
+    print("Entered and exited daily challenge with saved journey intact", flush=True)
     assert not errors, errors
     if offline:
         assert not requests, requests
