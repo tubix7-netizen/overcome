@@ -36,6 +36,8 @@ def check(page, tone):
           }).map(el=>el.outerHTML.slice(0,100))
         }""")
     assert not overlap, (tone,overlap)
+    # An off-center ornament must never pan the entire frame on focus.
+    assert page.locator(".panel-frame").evaluate("f=>{f.scrollLeft=90;return f.scrollLeft===0}"),tone
     before = button.bounding_box()
     page.locator(".panel-card").evaluate("e=>e.scrollTop=e.scrollHeight")
     assert button.bounding_box() == before, tone
@@ -60,9 +62,25 @@ def main():
         for w,h in [(640,320),(812,375),(375,812),(1024,720)]:
             page.set_viewport_size({"width":w,"height":h})
             page.evaluate("() => dispatchEvent(new Event('resize'))")
+            page.locator("#quickGallery").tap()
+            assert page.locator(".lg-owner").count() == 0
+            page.locator(".lg-input").fill("여명의 심판자")
+            page.locator("[data-design=covenantL1]").tap()
+            check(page, "legend-gallery")
+            page.locator("#guide").tap()
+            page.locator(".book-tab").filter(has_text="장비").tap()
+            assert "네 번째 종" in page.locator(".book-page").inner_text()
+            page.locator(".book-tab").filter(has_text="키보드").tap()
+            assert page.locator(".book-keys dt").count() == 11
+            check(page,"guide")
             page.locator("#newGame").evaluate("e=>e.click()")
             check(page,"slots")
             page.locator("#settings").evaluate("e=>e.click()")
+            switch = page.get_by_role("switch", name="연계 안내")
+            switch.tap()
+            assert page.evaluate("localStorage.getItem('wao-gear-hints')") == "off"
+            switch.tap()
+            assert page.evaluate("localStorage.getItem('wao-gear-hints')") == "on"
             for label, tone in [("게임 방법","guide"),("전투 조작","combat-options"),("기록 삭제","slots")]:
                 page.locator("#panelActions button").filter(has_text=label).evaluate("e=>e.click()")
                 check(page,tone)
@@ -72,6 +90,14 @@ def main():
             assert page.locator('[data-gear] small').evaluate_all("""nodes=>
                 nodes.length === 102 && nodes.every(n=>n.offsetHeight>0 &&
                   n.scrollHeight<=n.clientHeight+1 && n.scrollWidth<=n.clientWidth+1)"""), (w,h)
+            page.locator('[data-gear-shelf="epic"]').tap()
+            assert page.locator('[data-gear]').count()==46
+            page.locator('[data-gear-shelf="all"]').tap()
+            search = page.locator('.trial-search')
+            search.fill('밀물 의종')
+            assert page.locator('[data-gear]').count()==1
+            assert page.locator('[data-gear="tideBell"]').count()==1
+            search.fill('')
             page.locator('[data-gear-filter="weapon"]').tap()
             assert page.locator('[data-gear]').count()==27
             page.locator('[data-gear-filter="all"]').tap()
@@ -86,6 +112,8 @@ def main():
             assert page.locator('[data-gear][aria-pressed=true]').count()==2
             page.locator('[data-gear="breakwater"]').tap()
             assert page.locator('[data-gear][aria-pressed=true]').count()==3
+            page.locator('[data-gear-shelf="picked"]').tap()
+            assert page.locator('[data-gear]').count()==3
             page.locator('button.lab-tab[data-page=secret]').tap()
             page.locator('.secret-card').last.tap()
             page.locator('button.lab-tab[data-page=gear]').tap()

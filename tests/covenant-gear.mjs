@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {covenantGear,createCovenantPowers} from '../covenant-gear.js';
+import {covenantGear,covenantHint,covenantStatus,createCovenantPowers} from '../covenant-gear.js';
 import {gearSets} from '../gear-catalog.js';
 import {uniqueGear} from '../unique-gear.js';
 import {newGame,normalizeState} from '../journey.js';
@@ -51,24 +51,46 @@ for(const set of newSets){
  assert.deepEqual(gearStatsForItems(items).setCounts,{[set]:3});
 }
 function sandbox(id,link=false){
- let t=0,procs=0,ready=0,output=0;
+ let t=0,procs=0,ready={},output=0;
  const hero={x:0,z:0,uniquePowers:[id]},target={x:0,z:2};
  const api=createCovenantPowers({hero,now:()=>t,active:()=>true,skillReady:[99,99],gracePower:()=>100,
   recoverMana:n=>output+=n,protect:n=>output+=n,nearestFoe:()=>target,ring:()=>{},zone:(p,r,d,delay,c,a,b,group,options)=>{output+=d;assert(options.gearEffect);options.onContact?.(target)},
   frost:()=>output++,later:(n,fn)=>fn(),offset:(angle,r)=>({x:Math.sin(angle)*r,z:Math.cos(angle)*r}),
-  dart:(o,b,n)=>{output+=n},heal:n=>output+=n,linked:()=>link,trigger:(_,s)=>{if(t<ready)return false;ready=t+s;procs++;return true}});
+  dart:(o,b,n)=>{output+=n},heal:n=>output+=n,linked:()=>link,trigger:(key,s)=>{if(t<ready[key])return false;ready[key]=t+s;procs++;return true}});
  return {hero,act(action,dt=.5){t+=dt;api.event(action)},get procs(){return procs},get output(){return output}};
 }
 for(const id of ids){
  const d=covenantGear[id],a=sandbox(id),b=sandbox(id,true),expired=sandbox(id);
- for(const action of d.sequence){a.act(action);b.act(action);expired.act(action,4.2)}
+ assert.equal(covenantStatus(a.hero,id).step,0);
+ for(const [i,action] of d.sequence.entries()){
+  a.act(action);b.act(action);expired.act(action,4.2);
+  const status=covenantStatus(a.hero,id);
+  assert.equal(status.step,(i+1)%d.sequence.length);
+  assert.equal(status.next,d.sequence[status.step]);
+  assert.equal(covenantHint(a.hero).id,id);
+  assert.equal(covenantHint(a.hero).n,i+1);
+  if(status.step)assert.equal(status.remaining,4);
+ }
  assert.equal(a.procs,1,id);assert(a.output>0,id);assert(b.output>=a.output,id);
  assert.equal(expired.procs,0,id);
  for(const action of d.sequence)a.act(action);
  assert.equal(a.procs,1,id);
- const unarmed=sandbox(id);unarmed.act(d.sequence[0]);unarmed.hero.uniquePowers=[];unarmed.act('attack');unarmed.hero.uniquePowers=[id];
+ const unarmed=sandbox(id);unarmed.act(d.sequence[0]);unarmed.hero.uniquePowers=[];
+ assert.equal(covenantHint(unarmed.hero),undefined);
+ assert.equal(covenantStatus(unarmed.hero,id),null);
+ unarmed.act('attack');unarmed.hero.uniquePowers=[id];
  for(const action of d.sequence.slice(1))unarmed.act(action);
  assert.equal(unarmed.procs,0,id);
+}
+// Simultaneous procs share a single headline in either equipment order.
+for(const order of [['covenantL1','covenantH18'],['covenantH18','covenantL1']]){
+ const a=sandbox('covenantL1');
+ a.hero.uniquePowers=order;
+ a.act('attack');a.act('attack');a.act('charge');
+ assert.equal(covenantHint(a.hero).id,'covenantL1');
+ a.act('first');
+ assert.equal(covenantHint(a.hero).count,2);
+ assert.equal(covenantHint(a.hero).id,'covenantL1');
 }
 // Exercise the real fight pipeline with a fourth-bell charge, then skill 1.
 const hero={x:0,z:0,hp:100,maxHp:100,weapon:'sword',secret:'fourth-bell',uniquePowers:['covenantL1'],mana:100,maxMana:200};
@@ -78,6 +100,14 @@ let triggered=false;
 function tick(n){for(let i=0;i<n;i++){sim.update(1/60);triggered ||= sim.fx.some(f=>f.gearUnique==='covenantL1')}}
 tick(30);Object.assign(sim.actors[1],{hp:10000,maxHp:10000,x:0,z:1.65,anchor:true});
 assert(sim.attackDown());tick(108);sim.attackUp();tick(24);
+assert.equal(covenantStatus(hero,'covenantL1').next,'first');
+assert.equal(covenantHint(hero).n,1);
 assert(sim.useSkill(0));tick(35);
 assert(triggered,'real fourth bell -> first skill');
+assert(covenantStatus(hero,'covenantL1').cooldown>0);
+assert.equal(covenantHint(hero).n,2);
+tick(100);
+assert.equal(covenantHint(hero),undefined);
+tick(220);
+assert.equal(covenantStatus(hero,'covenantL1').cooldown,0);
 console.log('60 new designs: all drop, equip, forge, save, preview and proc; 5 sets and fourth-bell integration passed.');

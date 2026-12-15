@@ -1,0 +1,185 @@
+/* Journey navigation. Keep the painted cover and compass corners visible. */
+#game #title #quickGallery{
+  position:absolute;right:max(20px,calc(var(--safe-right) + 12px),3cqw);top:max(18px,calc(var(--safe-top) + 8px),4.6cqh);
+  display:flex;align-items:center;gap:.55em;height:clamp(46px,10cqh,66px);padding:3px 1.1em 3px 4px;
+  color:#fff2d0;font:800 clamp(14px,3.4cqh,21px)/1.1 var(--serif);letter-spacing:.04em;
+  border:1px solid #f4cf91;border-radius:45px 8px 8px 45px;
+  background:linear-gradient(115deg,#164950,#0a1d33 85%);
+  box-shadow:inset 0 0 0 2px #061327,inset 0 0 0 3px #cdba8d77,0 3px 12px #0009;
+}
+#game #title #quickGallery::after{content:"";width:.38em;height:.38em;background:#ffd392;transform:rotate(45deg)}
+#game #title #quickGallery .gear-art{height:100%;width:auto;aspect-ratio:1;border-radius:50%;border:1px solid #ffe1ae;box-shadow:0 0 9px #44dddd80}
+#game #title .title-tools button{min-height:clamp(42px,10cqh,60px);font-size:clamp(12px,min(1.66cqw,3.6cqh),18px)}
+#game #title .title-options button,#game #hud .navigation button{min-width:44px;min-height:44px}
+#game #hud .navigation button svg{width:51%;height:51%}
+#game #hud .gear-flash{font:750 clamp(12px,2.6cqh,16px)/1.38 var(--sans);text-shadow:0 1px 3px #040915}
+#game #hud .gear-flash[data-next]{--shine:#8df9df;color:#baffec}
+#game #hud .gear-flash[data-next] svg{color:var(--shine)}
+#game #panel :is(.book-tabs,.book-list,.worn-gear,.book-page,#panelBody,#panelActions){
+  scrollbar-width:thin;scrollbar-color:#80b8b4 #08142488;overscroll-behavior:contain
+}
+#game #panel :is(.book-tab,.book-entry,.book-page,.field-switch,.pause-chart,.paused-secret,#panelActions button):focus-visible{
+  outline:2px solid #a6ffed;outline-offset:-3px
+}
+#game #panel:is([data-tone=guide],[data-tone=loadout]) .panel-frame{width:min(100%,1060px)}
+#game #panel:is([data-tone=guide],[data-tone=loadout]) .panel-card{
+  display:flex;flex-direction:column;height:min(92cqh,660px);max-height:100%;
+  padding:clamp(10px,3cqh,26px) clamp(14px,2.6cqw,34px);overflow:hidden
+}
+#game #panel:is([data-tone=guide],[data-tone=loadout]) #panelTitle{margin:0 0 clamp(8px,2.2cqh,18px)}
+#game #panel:is([data-tone=guide],[data-tone=loadout]) #panelBody{flex:1 1 0;min-height:0;white-space:normal;overflow:hidden}
+#game #panel .field-book{
+  display:grid;height:100%;grid-template-columns:minmax(144px,29%) 1fr;grid-template-rows:auto minmax(0,1fr);
+  gap:clamp(6px,1.5cqh,14px) clamp(8px,1.4cqw,20px);text-align:left
+}
+#game #panel .book-tabs{display:flex;gap:clamp(4px,.8cqw,12px);grid-column:1/-1}
+#game #panel :is(.book-tab,.book-entry){
+  display:flex;align-items:center;justify-content:center;gap:.42em;min-height:clamp(42px,9.5cqh,56px);
+  padding:.28em .36em;line-height:1.25;border-radius:4px;
+  border:1px solid #65818c96;background:#152b40;color:#cfdae3;
+  font:700 clamp(13px,min(1.9cqw,3.6cqh),18px)/1.32 var(--sans);touch-action:manipulation
+}
+#game #panel .book-tab{flex:1 1 0;white-space:nowrap}
+#game #panel .book-tab[aria-pressed=true]{border-color:#f7daa5;background:var(--way-metal);color:#211914;text-shadow:none;box-shadow:var(--way-inlay)}
+#game #panel .field-book .icon,#game #panel[data-tone=pause] #panelActions .icon{
+  width:1.3em;height:1.3em;flex:none;color:#90e3d5;margin:0;stroke-width:1.7
+}
+#game #panel .book-tab[aria-pressed=true] .icon{color:inherit}
+#game #panel :is(.book-list,.book-page,.worn-gear){overflow:auto;min-height:0;touch-action:pan-y}
+#game #panel .book-list{padding-right:3px}
+#game #panel .book-entry{
+  width:100%;justify-content:space-between;text-align:left;margin-bottom:5px;
+  border-color:transparent;border-left:3px solid #49818877;background:#13283e;padding:.4em .7em;
+  font-size:clamp(12px,min(1.74cqw,3.5cqh),17px);word-break:keep-all;overflow-wrap:anywhere
+}
+#game #panel .book-entry[aria-pressed=true]{color:#adffed;background:linear-gradient(100deg,#185059,#113344);border-color:#7cdbc688;border-left-color:#a2f8dc}
+#game #panel .book-entry[aria-pressed=true]::after{content:"";width:.44em;height:.44em;transform:rotate(45deg);border:solid currentColor;border-width:2px 2px 0 0;flex:none}
+#game #panel .book-page,#game #panel .worn-item{
+  padding:clamp(11px,2.5cqh,22px) clamp(14px,2cqw,26px);border:1px solid #d4b27980;border-radius:5px;
+  color:#e1e9ed;background:radial-gradient(ellipse at 4% 0,#1d3a45,transparent 84%),#0c192b;
+  box-shadow:inset 0 0 0 2px #051025;font:500 clamp(14px,3.65cqh,19px)/1.72 var(--sans);
+  word-break:keep-all;overflow-wrap:anywhere;text-align:left
+}
+#game #panel :is(.book-page,.worn-item) h3{display:flex;align-items:center;gap:.52em;font:800 1.24em/1.36 var(--serif);color:#ffdf9e;margin:0}
+#game #panel .book-page h3{padding-bottom:.44em;border-bottom:1px solid #c3b59166}
+#game #panel :is(.book-page,.worn-item) p{margin:.64em 0 0;color:inherit;font:inherit}
+#game #panel .book-demo{display:flex;align-items:center;gap:.7em;margin:.6em 0;color:#a0f6df;font-weight:800}
+#game #panel .book-demo .gear-art{width:2.65em;height:2.65em}
+#game #panel .book-list[hidden]+.book-page{grid-column:1/-1}
+#game #panel .book-keys{margin:0;display:grid;grid-template-columns:repeat(2,1fr);column-gap:4cqw;font-size:.93em}
+#game #panel .book-keys div{display:flex;justify-content:space-between;align-items:center;padding:.38em 0;gap:4px;border-bottom:1px solid #90e3d530}
+#game #panel .book-keys dd{display:flex;gap:.3em;margin:0}
+#game #panel .book-keys kbd{font:bold .96em monospace;color:#fff2cc;background:#192e47;border:1px solid #c7ac76;border-bottom-width:3px;border-radius:5px;padding:.22em .52em}
+/* Inspecting combinations during a fight */
+#game #panel .worn-gear{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:10px;max-height:100%;padding-right:3px}
+#game #panel .worn-item{--grade:#ffda91;font-size:clamp(13px,3cqh,17px);line-height:1.45;display:flex;flex-direction:column;padding:clamp(11px,2.3cqh,18px)}
+#game #panel .worn-item[data-rarity=epic]{--grade:#d5b2ff;border-color:#b896e780;background:linear-gradient(140deg,#2a2749,#0c192d)}
+#game #panel .worn-item header{display:flex;align-items:center;gap:.72em}
+#game #panel .worn-item h3{color:var(--grade);font-size:1.12em}
+#game #panel .worn-item .gear-art{width:3.35em;height:3.35em;flex:none;border:1px solid var(--grade);border-radius:4px}
+#game #panel .worn-grade{font-size:.92em;color:var(--grade)}
+#game #panel .worn-clock{margin-left:auto;font:800 .96em/1.4 var(--sans);color:#affbe2;text-align:right}
+#game #panel .worn-clock.cooling{color:#ffbe97}
+#game #panel .worn-pattern{padding:0;display:flex;gap:5px;flex-wrap:wrap;list-style:none;margin:.8em 0 0}
+#game #panel .worn-pattern li{color:#bacad8;border-radius:4px;padding:.28em .6em;background:#0a1121;border:1px solid #476076}
+#game #panel .worn-pattern li.done{color:#b3f2ea}
+#game #panel .worn-pattern li[aria-current]{border-color:#89d3c3;color:#acffea;background:#16464b;font-weight:800}
+#game #panel .worn-item p{margin-bottom:.7em}
+#game #panel .worn-link{margin-top:auto;padding-top:.48em;border-top:1px solid #67888c66;font-size:.92em;color:#bccee2}
+#game #panel .worn-link.linked{color:#89efd0}
+
+/* Pause and preferences */
+#game #panel[data-tone=pause] .panel-frame{width:min(930px,100%)}
+#game #panel[data-tone=pause] .panel-card{column-gap:clamp(10px,2cqw,22px);padding-inline:clamp(13px,2.8cqw,32px)}
+#game #panel[data-tone=pause] #panelActions>button.secondary:enabled{
+  display:flex;align-items:center;justify-content:flex-start;gap:.65em;padding:.4em .7em;min-height:44px;
+  font:700 clamp(13px,min(1.76cqw,3.6cqh),18px)/1.3 var(--sans);text-align:left;letter-spacing:0
+}
+#game #panel[data-tone=pause] #panelActions>button.secondary:enabled:last-child:nth-child(odd){justify-content:center}
+#game #panel[data-tone=pause] #panelActions>button.pause-combos.secondary{
+  border-color:#7de7ca;background:linear-gradient(135deg,#1a5254,#103440);color:#c1fff1
+}
+#game #panel[data-tone=pause] .pause-chart figcaption{align-items:center;flex-wrap:nowrap;gap:4px;padding:6px 2px 1px}
+#game #panel[data-tone=pause] .pause-chart figcaption strong{font-size:1.05em;word-break:keep-all}
+#game #panel[data-tone=pause] .pause-vitals{display:flex;align-items:center;gap:.9em}
+#game #panel[data-tone=pause] .pause-vitals span{
+  --ink:#fa8573;color:#ffdbd1;white-space:nowrap;font-weight:700;padding-bottom:5px;
+  background:linear-gradient(to right,var(--ink) var(--ratio),#465360 var(--ratio)) left bottom/100% 3px no-repeat
+}
+#game #panel[data-tone=pause] .pause-vitals span+span{--ink:#71dfed;color:#b7f7fc}
+#game #panel[data-tone=pause] #panelBody{display:flex;flex-direction:column;align-self:stretch}
+#game #panel[data-tone=pause] .pause-chart{flex:1;display:flex;flex-direction:column}
+#game #panel[data-tone=pause] .pause-chart canvas{flex:1;min-height:clamp(75px,23cqh,154px)}
+#game #panel[data-tone=pause] .paused-secret{width:100%}
+#game #panel[data-tone=settings] .panel-frame{width:min(96cqw,945px)}
+#game #panel[data-tone=settings] .panel-card{padding-inline:clamp(14px,2.5cqw,28px)}
+#game #panel[data-tone=settings] .field-settings{grid-template-columns:repeat(4,minmax(0,1fr))}
+#game #panel[data-tone=settings] .field-switch{
+  display:grid;grid-template-columns:1fr auto;grid-template-rows:1fr auto;gap:5px;
+  padding:clamp(7px,1.3cqw,13px);min-height:clamp(72px,17cqh,115px)
+}
+#game #panel[data-tone=settings] .field-switch-copy{grid-column:1/-1;align-self:start;gap:4px}
+#game #panel[data-tone=settings] .field-switch-copy strong{font-size:clamp(14px,3.4cqh,18px)}
+#game #panel[data-tone=settings] .field-switch-copy small{font-size:clamp(11px,2.85cqh,15px);line-height:1.4;word-break:keep-all}
+#game #panel[data-tone=settings] .field-switch-state{font-weight:700}
+#game #panel[data-tone=settings] .field-volume-row{min-height:44px}
+#game #panel[data-tone=settings] .field-credits summary{min-height:36px;cursor:pointer}
+#game #panel[data-tone=settings] .field-credits[open]{max-height:30cqh;overflow:auto}
+@container (max-height:480px){
+  #game #panel:is([data-tone=guide],[data-tone=pause],[data-tone=settings],[data-tone=loadout]) .panel-top{min-height:0}
+  #game #panel:is([data-tone=guide],[data-tone=pause],[data-tone=settings],[data-tone=loadout]) #panelKicker{display:none}
+  #game #panel:is([data-tone=guide],[data-tone=pause],[data-tone=settings],[data-tone=loadout]) #panelTitle{
+    margin-top:0;min-height:40px;display:flex;align-items:center;margin-bottom:8px
+  }
+  #game #panel[data-tone=settings] .panel-card{padding-block:10px}
+  #game #panel[data-tone=settings] .field-switch{padding:6px 8px;gap:4px}
+  #game #panel[data-tone=settings] .field-switch-copy{gap:2px}
+  #game #panel[data-tone=settings] .field-credits summary{min-height:32px;padding-block:6px}
+  #game #panel[data-tone=settings] #panelActions{margin-top:8px}
+  #game #panel[data-tone=pause] #panelActions{grid-auto-rows:minmax(44px,1fr);gap:5px}
+}
+@container (max-width:700px){
+  #game #panel[data-tone=pause] #panelActions>button.secondary:enabled{font-size:12px;gap:.42em;padding-inline:.58em}
+  #game #panel[data-tone=pause] .pause-chart figcaption{font-size:11px}
+  #game #panel .book-tab .icon{display:none}
+  #game #panel .book-keys{font-size:12px}
+  #game #panel .book-keys kbd{padding:.27em .33em}
+}
+@container (max-width:600px){
+  #game #panel[data-tone=pause] .pause-chart figcaption{flex-wrap:wrap}
+  #game #panel[data-tone=pause] .pause-vitals{width:100%;justify-content:space-between}
+  #game #panel[data-tone=settings] .field-switch-copy small{font-size:10px}
+}
+@media(hover:hover){
+  #game #panel .field-book button:hover,#game #title #quickGallery:hover{filter:brightness(1.22)}
+}
+#game #panel .field-book button:active,#game #title #quickGallery:active{filter:brightness(1.24)}
+@container (max-height:350px){
+  #game #panel[data-tone=settings] .field-switch-copy small{display:none}
+  #game #panel[data-tone=settings] .field-switch{min-height:62px}
+  #game #panel[data-tone=pause] .pause-chart canvas{flex:1 1 82px;min-height:64px;height:64px}
+  #game #panel[data-tone=pause] .pause-chart{min-height:0}
+  #game #panel[data-tone=pause] #panelActions{gap:4px}
+}
+#game #hud .hit-chain:not([hidden])~.gear-flash{left:clamp(103px,26cqh,168px);top:calc(100% + 11px)}
+#game #panel .trial-rack{display:grid;flex:1;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:5px}
+#game #panel .trial-worn{
+  --rim:#f4c279;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  min-width:0;gap:4px;padding:5px 2px;border:1px solid #bf995777;border-radius:4px;
+  background:radial-gradient(ellipse at 50% 15%,#604a23aa,transparent 80%),#0a1728;
+  color:#ffe1a6;font:750 clamp(11px,2.85cqh,16px)/1.32 var(--sans);touch-action:manipulation
+}
+#game #panel .trial-worn[data-rarity=epic]{--rim:#cfa8ff;background:radial-gradient(ellipse at 50% 15%,#64449599,transparent 80%),#0a1728;border-color:#c7a4f480;color:#e0c6ff}
+#game #panel .trial-worn .gear-art{width:clamp(38px,14cqh,88px);aspect-ratio:1;height:auto;border-radius:8px;filter:drop-shadow(0 1px 4px #0007)}
+#game #panel .trial-worn span:not(.gear-art){width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#game #panel .trial-worn small{font-size:1em;color:#a5f5e0}
+#game #panel .trial-worn:is(:focus-visible,:active,:hover){border-color:var(--rim);filter:brightness(1.15)}
+#game #panel .trial-rack.dense .trial-worn{gap:2px;padding:2px}
+#game #panel .trial-rack.dense .gear-art{width:clamp(29px,9cqh,64px)}
+@container (max-height:450px){
+  #game #panel .trial-rack.dense .trial-worn span:not(.gear-art){display:none}
+}
+
+/* The compass decoration extends past the right border. Only the contents
+   should scroll when a browser focuses a control near that border. */
+#game #panel:not(.conversing,.creating) .panel-frame{overflow:clip}

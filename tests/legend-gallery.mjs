@@ -51,7 +51,7 @@ const state={run:{weapon:'bow',equipment:{weapon:'w'},inventory:[
   {unique:'ribbonOath',id:'a',level:5,rar:'legend',slot:'belt'},
   {unique:'wellCrown',id:'bad',level:5,rar:'legend',slot:'shield'}
 ]}};
-for(const preview of [undefined,state]){
+for(const preview of [undefined,null,state]){
   const original=JSON.stringify(preview);
   const root=new Node();showLegends(root,preview);
   const cells=root.all('lg-cell');
@@ -66,7 +66,13 @@ for(const preview of [undefined,state]){
     toggle.onclick();assert.equal(dawn.children[0].dataset.artKey,'twinDawn/bow');
     assert.equal(root.all('lg-halo')[0].children[0].dataset.artKey,'twinDawn/bow');
     toggle.onclick();assert.equal(dawn.children[0].dataset.artKey,'twinDawn/sword');
-  }else assert(!root.all('lg-switch').length);
+    assert(root.all('lg-power')[0].text.includes('재발동 4초'));
+  }else{
+    assert(!root.all('lg-switch').length);
+    assert(!root.all('lg-owner').length);
+    assert(!root.text.includes('미보유'));
+    assert(root.all('lg-link')[0].text.includes('각성 2개'));
+  }
   for(const [i,count] of [56,46].entries()){
     root.all('lg-tab')[i].onclick();
     const current=root.all('lg-cell');
@@ -80,6 +86,37 @@ for(const preview of [undefined,state]){
       assert.equal(root.all('lg-new').length,Number(Object.hasOwn(voyageGear,cell.dataset.design)||Object.hasOwn(covenantGear,cell.dataset.design)));
     }
   }
+  const search=root.all('lg-input')[0],slot=root.all('lg-slot')[0],owner=root.all('lg-owner')[0];
+  const query=s=>{search.value=s;search.oninput()};
+  const ids=()=>root.all('lg-cell').map(cell=>cell.dataset.design);
+  const choose=(control,value)=>{control.value=value;control.onchange()};
+  // Korean IME input is normalized without replacing the search field.
+  query('생명의 가 지'.normalize('NFD'));
+  assert.equal(search,root.all('lg-input')[0]);
+  assert.deepEqual(ids(),['covenantL4']);
+  assert.equal(root.all('lg-tab')[0].attrs['aria-pressed'],'true');
+  assert(root.all('lg-link')[0].text.includes('달무리'));
+  query('달무리');
+  assert.deepEqual(ids().sort(),legends.filter(id=>uniqueGear[id].slot==='weapon').sort());
+  choose(slot,'armor');
+  assert.equal(ids().length,0);
+  root.all('lg-reset')[0].onclick();
+  assert.equal(search.value,'');assert.equal(slot.value,'all');
+  assert.equal(ids().length,legends.length);
+  if(preview){
+    choose(owner,'held');
+    assert.deepEqual(ids().sort(),['ribbonOath','twinDawn']);
+    choose(owner,'equipped');
+    assert.deepEqual(ids(),['twinDawn']);
+    choose(owner,'none');
+    assert.equal(ids().length,legends.length-2);
+    choose(slot,'weapon');
+    assert(ids().length>1&&ids().every(id=>id!=='twinDawn'&&uniqueGear[id].slot==='weapon'));
+    const detail=root.all('lg-detail')[0];
+    detail.scrollTop=85;
+    root.all('lg-cell')[1].onclick();
+    assert.equal(detail.scrollTop,0);
+  }
   assert.equal(JSON.stringify(preview),original);
 }
-console.log('Legend gallery passed: 12 atlas positions, 190 SVG illustrations, 102 entries, class preview, equipped and carried pieces.');
+console.log('Legend gallery passed: 12 atlas positions, 190 SVG illustrations, 102 entries, class preview, search, awakening, ownership and title filters.');

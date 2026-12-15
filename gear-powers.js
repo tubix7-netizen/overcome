@@ -175,7 +175,7 @@ export function createLanternPowers({hero,now,active,skillReady,gracePower,recov
   }
   const voyage=createVoyagePowers({hero,now,active,skillReady,gracePower,recoverMana,
     nearestFoe,ring,zone,frost,later,offset,dart,heal,wears,trigger});
-  const covenant=createCovenantPowers({hero,now,active,skillReady,gracePower,recoverMana,protect,
+  const covenant=createCovenantPowers({hero,now,ready,active,skillReady,gracePower,recoverMana,protect,
     nearestFoe,ring,zone,frost,later,offset,dart,heal,trigger,linked:d=>d.rar==='legend'&&gearLink(d,hero)?.active===true});
   return {
     strike(level,angle){

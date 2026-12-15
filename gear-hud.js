@@ -1,3 +1,4 @@
+import {covenantGear,covenantHint} from './covenant-gear.js';
 // At most one brief reading below the location and vitals. Timers belong to
 // the simulation, so pausing or switching rooms cannot leave a stale glow.
 const seals={
@@ -23,7 +24,7 @@ function makeReading(face){
   return ui;
 }
 
-export function updateGearHud(hero,elapsed,face){
+export function updateGearHud(hero,elapsed,face,showHints=true){
   let hit,power;
   for(const slot in hero.gearTimers){
     const timer=hero.gearTimers[slot],piece=hero.powers?.[slot];
@@ -31,6 +32,10 @@ export function updateGearHud(hero,elapsed,face){
     if(!hit||timer.at>hit.at||(timer.at===hit.at&&timer.linked&&!hit.linked)){
       hit=timer;power=piece;
     }
+  }
+  const hint=showHints?covenantHint(hero):null;
+  if(hint&&(!hit||hint.at>=hit.at)){
+    hit=hint;power=covenantGear[hint.id];
   }
   let ui=faces.get(face);
   if(ui?.hit===hit)return;
@@ -43,8 +48,12 @@ export function updateGearHud(hero,elapsed,face){
   ui??=makeReading(face);
   ui.hit=hit;
   ui.path.setAttribute('d',seals[power.slot]);
-  ui.name.textContent=hit.name;
-  ui.bar.toggleAttribute('data-grand',power.grand);
+  const next=hit===hint&&power.sequence[hint.n];
+  const labels={attack:'공격',charge:'모아치기 Ⅱ+',first:'첫째 기술',second:'둘째 기술',dash:'대시',hurt:'피격'};
+  const fired=hit.count>1?' 외 '+(hit.count-1)+'개 발동':' 발동';
+  ui.name.textContent=hit===hint?power.name+(next?'  '+hit.n+'/'+power.sequence.length+'  › '+labels[next]:fired):hit.name;
+  ui.bar.toggleAttribute('data-next',!!next);
+  ui.bar.toggleAttribute('data-grand',power.grand||power.rar==='legend');
   face.toggleAttribute('data-gear-link',hit.linked);
   ui.bar.hidden=false;
 }

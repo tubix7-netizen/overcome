@@ -38,7 +38,7 @@ const colors=[
  ['#514080','#e9dcff','#b996ff','star'],['#366b4b','#edfdb8','#8ff684','leaf'],
  ['#927035','#fff0ba','#ffcf52','dawn']
 ];
-const labels={attack:'무기 공격',charge:'2단계 이상 모아치기 적중',first:'첫째 기술',second:'둘째 기술',dash:'대시 완료',hurt:'피격'};
+export const covenantActions={attack:'무기 공격',charge:'2단계 이상 모아치기 적중',first:'첫째 기술',second:'둘째 기술',dash:'대시 완료',hurt:'피격'};
 const payoffs={
  cross:['교차하는 빛의 검기','양옆에서 교차하는 관통 검기 2개'],eruption:['세 갈래 균열','전방 세 지점에 균열 (적마다 1회 피해)'],
  stars:['별의 추적','가까운 적을 향해 별빛 3발을 순차 발사'],garden:['생명의 꽃','적 주변 꽃 폭발 및 생명·마나 회복'],
@@ -59,14 +59,48 @@ for(const [index,[slot,shape,legend,epic,family,palette,sequence,payoff]] of row
   const [metal,trim,accent,motif]=colors[palette],id='covenant'+(grand?'L':'H')+(index+1);
   const soften=hex=>'#'+[1,3,5].map((start,i)=>Math.round(parseInt(hex.slice(start,start+2),16)*.58+[112,123,146][i]*.42).toString(16).padStart(2,'0')).join('');
   const finish=grand?[metal,trim,accent]:[soften(metal),soften(trim),soften(accent)];
-  const effect='4초 간격 안에 '+sequence.map(action=>labels[action]).join(' → ')+' · '+payoffs[payoff][1]+
+  const effect='4초 간격 안에 '+sequence.map(action=>covenantActions[action]).join(' → ')+' · '+payoffs[payoff][1]+
    ' · 재발동 '+cooldown+'초'+(grand?' · 해당 부위 각성 연계 완성 시 위력 강화':' (영웅 위력)');
   covenantGear[id]={name:grand?legend:epic,slot,shape,rar,family,sequence,payoff,cooldown,motif,finish,
-   effect,aff:Object.fromEntries(Object.entries(affixes[slot]).slice(0,grand?3:2).map(([k,v])=>[k,Number((v*(grand?1:.76)).toFixed(4))]))};
+   result:payoffs[payoff][1],effect,aff:Object.fromEntries(Object.entries(affixes[slot]).slice(0,grand?3:2).map(([k,v])=>[k,Number((v*(grand?1:.76)).toFixed(4))]))};
  }
 }
-export function createCovenantPowers({hero,now,active,skillReady,gracePower,recoverMana,protect,nearestFoe,ring,zone,frost,later,offset,dart,heal,trigger,linked}){
+// One view of the encounter clocks. No extra timer runs while paused, and
+// none of this UI state travels with a save or a newly created encounter.
+const encounters=new WeakMap();
+export function covenantStatus(hero,id){
+ const state=encounters.get(hero),gear=covenantGear[id];
+ if(!gear||!hero?.uniquePowers?.includes(id))return null;
+ const time=state?.now()??0,entry=state?.progress.get(id);
+ const remaining=entry?4-(time-entry.at):-1;
+ const step=remaining>=0?entry.n:0;
+ const cooldown=Math.max(0,(state?.ready[id]||0)-time);
+ return {step,next:gear.sequence[step],remaining:Math.max(0,remaining),cooldown};
+}
+// When several pieces activate on the same action, give the legendary
+// weapon the headline, while counting every additional effect.
+function priority(id){
+ const gear=covenantGear[id];
+ return (gear.rar==='legend'?2:0)+(gear.slot==='weapon'?1:0);
+}
+// Return a stable event reference. The HUD need only repaint on a change.
+export function covenantHint(hero){
+ const state=encounters.get(hero);
+ if(!state||!hero.uniquePowers?.length)return;
+ const time=state.now(),cast=state.cast;
+ if(cast&&time-cast.at<1.45&&hero.uniquePowers.includes(cast.id))return cast;
+ let latest;
+ for(const id of hero.uniquePowers){
+  const step=state.progress.get(id);
+  if(!step||time-step.at>4||state.ready[id]>time)continue;
+  if(!latest||step.at>latest.at||(step.at===latest.at&&priority(id)>priority(latest.id)))latest=step;
+ }
+ return latest;
+}
+
+export function createCovenantPowers({hero,now,ready={},active,skillReady,gracePower,recoverMana,protect,nearestFoe,ring,zone,frost,later,offset,dart,heal,trigger,linked}){
  const progress=new Map();let departure={x:hero.x,z:hero.z},lastCharge=-Infinity;
+ const state={now,ready,progress};encounters.set(hero,state);
  const pos=p=>({x:p.x,z:p.z});
  function resolve(id,d,angle){
   const grand=d.rar==='legend',amp=(grand?1:.62)*(linked(d)?1.24:1),color=d.finish[2],
@@ -105,8 +139,13 @@ export function createCovenantPowers({hero,now,active,skillReady,gracePower,reco
    else continue;
    if(n===seq.length){
     progress.delete(id);
-    if(trigger(id,d.cooldown,hero,d.finish[2],d.payoff==='garden'?'fusion':'nova'))resolve(id,d,angle);
-   }else progress.set(id,{n,at:now()});
+    if(trigger(id,d.cooldown,hero,d.finish[2],d.payoff==='garden'?'fusion':'nova')){
+     const at=now(),other=state.cast?.at===at?state.cast:null;
+     const first=other&&priority(other.id)>priority(id)?other:{id,n,at};
+     state.cast={...first,count:1+(other?.count||0)};
+     resolve(id,d,angle);
+    }
+   }else progress.set(id,{id,n,at:now()});
   }
  }
  return {event,dashStart(){departure=pos(hero)}};

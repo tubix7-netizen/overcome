@@ -372,7 +372,7 @@ function affixLines(i){return i.aff.map(({k,tier,low,high,greater,implicit},inde
   const range=tier&&Number.isFinite(low)&&Number.isFinite(high)?' 〔'+tier+'등급 '+fmt(low)+'–'+fmt(high)+'〕':'';
   return (greater?'✦ 정금 · ':implicit?'기본 · ':'')+attributes[k][0]+' +'+fmt(i.aff[index].v)+range;
 });}
-function bonusText(bonus){
+export function bonusText(bonus){
   if(bonus.text)return bonus.text;
   return Object.entries(bonus.stats).map(([k,v])=>attributes[k][0]+' +'+affixAmount(k,v)).join(' · ');
 }

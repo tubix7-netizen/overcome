@@ -24,6 +24,25 @@ import {augmentSlots,elements,heldAugments,heldInSlot,fusionFor,fusionBonuses,fu
 
 const packPageSize=6;
 const quality=['origin','transcend','legend','set','epic','rare','common'];
+const packFilters={all:'전체',wear:'착용 가능',link:'연계',unique:'고유',origin:'태초',transcend:'초월',legend:'전설',set:'세트',epic:'영웅',rare:'희귀',common:'일반'};
+const packSorts={rarity:'등급순',recent:'최신순',level:'강화순',name:'이름순'};
+function matchesGear(item,filter){
+  switch(filter){
+    case 'all':return true;
+    case 'wear':return item.equippable!==false;
+    case 'link':return item.equippable!==false&&item.link?.active;
+    case 'unique':return !!item.uniquePower;
+    case 'set':return item.rar==='set'||!!item.setName;
+    default:return item.rar===filter;
+  }
+}
+function orderPack(pack,sort){
+  // Only the filtered copy is sorted. The saved inventory order records acquisitions.
+  if(sort==='recent')return pack.reverse();
+  if(sort==='name')return pack.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
+  return pack.sort((a,b)=>(sort==='level'?(b.level||0)-(a.level||0):0)||
+    quality.indexOf(a.rar)-quality.indexOf(b.rar)||a.slot.localeCompare(b.slot));
+}
 function node(tag,className='',text=''){
   const el=document.createElement(tag);
   if(className)el.className=className;
@@ -34,6 +53,19 @@ function button(className,text,click){
   const el=node('button',className,text);
   el.type='button';
   el.onclick=click;
+  return el;
+}
+function packSelect(kind,label,options,value,change){
+  const el=node('select','kit-select');
+  el.dataset.pack=kind;
+  el.setAttribute('aria-label',label);
+  for(const [key,text] of Object.entries(options)){
+    const option=node('option','',text);
+    option.value=key;
+    el.append(option);
+  }
+  el.value=String(value);
+  el.onchange=()=>change(el.value);
   return el;
 }
 function section(title){
@@ -185,7 +217,13 @@ function inspect(state,items,item,filter,locked,move){
   if(restricted){
     actions.dataset.restricted='true';
     el.append(node('p','kit-restriction',(item.equipRestriction||'현재 직업으로 착용 불가')+' · 판매 가능'));
-  }else{
+  }
+  if(item.uniquePower){
+    const unique=node('p','kit-power kit-unique-power kit-signature');
+    unique.append(node('strong','','고유 효과'),item.uniquePower);
+    el.append(unique);
+  }
+  if(!restricted){
     const changes=compareGear(state,item,{remove:item.equipped});
     const numeric=changes.filter(change=>change.deltaText);
     const primary=['attackBonus','maxHpBonus','defense'];
@@ -218,6 +256,7 @@ function inspect(state,items,item,filter,locked,move){
       comparison.hidden=!comparison.hidden;
       compare.textContent=comparison.hidden?'상세 비교':'비교 닫기';
       compare.setAttribute('aria-expanded',String(!comparison.hidden));
+      el.scrollTop=0;
     });
     compare.setAttribute('aria-expanded','false');
     compare.setAttribute('aria-controls',comparison.id);
@@ -230,11 +269,10 @@ function inspect(state,items,item,filter,locked,move){
   if(item.link)el.append(gearSynergy(state.run,item.link,item.equipped,restricted));
   if(item.legendLine)el.append(node('p','kit-power kit-legend-line',item.legendLine));
   if(item.inscriptionSource)el.append(node('small','kit-meta','각인 '+item.inscriptionSource));
-  if(item.uniquePower)el.append(node('p','kit-power kit-unique-power',item.uniquePower));
   if(item.patternLine)el.append(node('p','kit-power kit-unique-power',item.patternLine));
   if(item.imprintLine)el.append(node('p','kit-power kit-unique-power',item.imprintLine));
   if(item.setLine)el.append(node('p','kit-power kit-set-line',item.setLine));
-  if(item.source)el.append(node('small','kit-meta',item.source));
+  if(item.source&&!item.uniquePower)el.append(node('small','kit-meta',item.source));
   if(locked&&!restricted)el.append(node('p','kit-muted','전투가 끝나면 장비를 바꿀 수 있습니다.'));
   const affixes=node('ul','kit-lines');
   for(const line of item.affixLines)affixes.append(node('li','',line));
@@ -253,9 +291,11 @@ function inspect(state,items,item,filter,locked,move){
 
 export function showInventory(root,state,{locked,change,openSkills,openLegends,swapPotion}){
   let items,selectedId,slotFilter=null,dragged=null;
-  let details,bagPage=0;
+  let details,bagPage=0,packFilter='all',packSort='rarity';
   const shell=node('div','kit'),bar=node('div','kit-bar'),layout=node('div','kit-layout');
   const worn=section('착용 장비'),bag=section('배낭');
+  bag.setAttribute('aria-label','배낭');
+  const effects=button('kit-link kit-effects','착용 효과',()=>select(null,null));
   worn.classList.add('kit-wardrobe');bag.classList.add('kit-bag');
   const sockets=node('div','kit-sockets'),setCount=node('p','kit-set');
   const portrait=button('kit-portrait','',()=>{
@@ -328,12 +368,12 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
   }
 
   function read(){
-    items=inventoryItems(state).sort((a,b)=>quality.indexOf(a.rar)-quality.indexOf(b.rar)||a.slot.localeCompare(b.slot));
+    items=inventoryItems(state);
     const paired=items.filter(item=>item.equipped&&item.link);
-    worn.firstChild.textContent='착용 장비';
+    worn.firstChild.replaceChildren(effects);
     if(paired.length){
       const count=paired.filter(item=>item.link.active).length;
-      const mark=node('small','kit-link-count','장비 연계 '+count+'/'+paired.length);
+      const mark=node('small','kit-link-count','연계 '+count+'/'+paired.length);
       mark.dataset.active=String(count>0);
       worn.firstChild.append(mark);
     }
@@ -365,14 +405,31 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
     read();
     selectedId=item.id;
     if(slotFilter&&slotFilter!==item.slot)slotFilter=null;
+    if(!wear&&!matchesGear(item,packFilter))packFilter='all';
     render(true);
   }
+  function browse(kind,value){
+    if(kind==='slot'){
+      slotFilter=value||null;
+      selectedId=items.find(item=>item.slot===slotFilter&&item.equipped)?.id;
+    }else if(kind==='filter')packFilter=value;
+    else if(kind==='sort')packSort=value;
+    bagPage=kind==='page'?Number(value):0;
+    render(false);
+    bag.querySelector('[data-pack="'+kind+'"]')?.focus({preventScroll:true});
+  }
   function render(focus){
-    const selected=items.find(i=>i.id===selectedId);
-    const packed=items.filter(i=>!i.equipped&&(!slotFilter||i.slot===slotFilter));
+    const eligible=items.filter(i=>!i.equipped&&matchesGear(i,packFilter));
+    const packed=orderPack(eligible.filter(i=>!slotFilter||i.slot===slotFilter),packSort);
+    const index=packed.findIndex(i=>i.id===selectedId);
+    if(focus&&index>=0)bagPage=Math.floor(index/packPageSize);
     const pages=Math.max(1,Math.ceil(packed.length/packPageSize));
     bagPage=Math.min(bagPage,pages-1);
     const start=bagPage*packPageSize,visiblePack=packed.slice(start,start+packPageSize);
+    const selected=items.find(i=>i.id===selectedId&&(i.equipped||visiblePack.includes(i)))||
+      items.find(i=>i.equipped&&i.slot===slotFilter);
+    selectedId=selected?.id;
+    effects.setAttribute('aria-pressed',String(!selected&&!slotFilter));
     const run=state.run;
     const loot=spoilEntries(run,gearStats(state).goldBonus);
     const lootCount=loot.reduce((n,entry)=>n+entry.count,0),lootWorth=loot.reduce((n,entry)=>n+entry.total,0);
@@ -389,16 +446,28 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
       if(active)target=cell;
     }
     const bagHeader=node('div','kit-bag-head');
-    bagHeader.append(node('h3','kit-heading',(slotFilter?gearSlotNames[slotFilter]+' · ':'')+'배낭 '+packed.length));
-    if(slotFilter)bagHeader.append(button('kit-link','전체 보기',()=>select(selected,null)));
-    else if(selected)bagHeader.append(button('kit-link','착용 효과',()=>select(null,null)));
+    const slots={'':'배낭 '+eligible.length};
+    for(const [slot,label] of Object.entries(gearSlotNames))slots[slot]=label+' '+eligible.filter(i=>i.slot===slot).length;
+    bagHeader.append(
+      packSelect('slot','배낭 부위',slots,slotFilter||'',value=>browse('slot',value)),
+      packSelect('filter','장비 분류',packFilters,packFilter,value=>browse('filter',value)),
+      packSelect('sort','장비 정렬',packSorts,packSort,value=>browse('sort',value))
+    );
     const grid=node('div','kit-pack');
     for(const item of visiblePack){
       const cell=gearCell(item.slot,item,false,item===selected,()=>select(item,slotFilter),locked(),run.weapon);
       grid.append(cell);
       if(item===selected)target=cell;
     }
-    for(let count=visiblePack.length;count<packPageSize;count++){
+    if(!packed.length){
+      const empty=node('div','kit-no-gear');
+      if(slotFilter||packFilter!=='all'){
+        empty.append(node('span','','조건에 맞는 장비가 없습니다.'),button('kit-link','전체 보기',()=>{
+          packFilter='all';browse('slot','');
+        }));
+      }else empty.textContent='여정에서 얻은 장비가 여기에 보관됩니다.';
+      grid.append(empty);
+    }else for(let count=visiblePack.length;count<packPageSize;count++){
       const empty=node('span','kit-empty-cell');
       empty.setAttribute('aria-hidden','true');grid.append(empty);
     }
@@ -414,9 +483,9 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
         control.disabled=bagPage+step<0||bagPage+step>=pages;
         return control;
       };
-      const count=node('span','',String(bagPage+1)+' / '+pages);
-      count.setAttribute('aria-live','polite');
-      pager.append(pageButton(-1,'이전 배낭 페이지','‹'),count,pageButton(1,'다음 배낭 페이지','›'));
+      const pageOptions=Object.fromEntries(Array.from({length:pages},(_,i)=>[i,(i+1)+' / '+pages]));
+      const count=packSelect('page','배낭 페이지 이동',pageOptions,bagPage,value=>browse('page',value));
+      pager.append(pageButton(-1,'이전 배낭 페이지','‹ 이전'),count,pageButton(1,'다음 배낭 페이지','다음 ›'));
       bag.append(pager);
     }
     const next=inspect(state,items,selected,slotFilter,locked(),move);
@@ -470,8 +539,7 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
     if(to){event.preventDefault();move(dragged,to!==bag);}
     dragged=null;clearDrop();
   };
-  read();
-  function open(){root.replaceChildren(shell);render(false);}
+  function open(){read();root.replaceChildren(shell);render(false);}
   open();
   return open;
 }
