@@ -558,8 +558,8 @@ function finishShot(tr) {
     }
     flare(tr.x, tr.y, tr.z, 1.2 + tr.radius*1.6, pal, {sprite:'spark8', life:.22});
     sparks(tr.x, tr.y, tr.z, 8 + tr.radius*10, {sprite:'spark4', mode:'b', color:pal[4], to:pal[2], speed:[1, 4], up:[0, 2.5], gravity:-3, life:[.3, .55], size:[.18, .32], spin:5});
-  } else if(tr.art==='bow'){
-    sparks(tr.x,tr.y,tr.z,4,{sprite:'drop',mode:'b',color:pal[4],to:pal[2],speed:[.8,2.8],
+  } else if(tr.art==='bow'||tr.type==='arrow'){
+    sparks(tr.x,tr.y,tr.z,2,{sprite:'drop',mode:'b',color:pal[4],to:pal[2],speed:[.8,2.8],
       up:[1.1,2.4],size:[.09,.16],life:[.14,.28],k:.85});
   } else {
     flare(tr.x, tr.y, tr.z, .8 + tr.radius, pal, {life:.13});
@@ -942,7 +942,7 @@ export function stepFx(fx, time, hero, actors = [], quality = 1) {
       // where many hits and awakenings overlap, especially on the three echoes.
       const hit=typeof f.kit==='string'&&f.kit.startsWith('hit');
       if(hit&&quiet)continue;
-      const scale=hit?(bursts++<3?.6:.18):f.secret==='fourth-bell'?.24:1;
+      const scale=hit?(bursts++<3?(f.kit==='hitPierce'?.14:f.kit==='hitLook'?.33:.39):.10):f.secret==='fourth-bell'?.24:1;
       stepSkillFx(f,dt,time,budget*scale*(quiet?.32:1));
       continue;
     }
@@ -1946,29 +1946,45 @@ function drawHero(sb, hero, t, actors) {
 }
 
 function impactPriority(f){
-  if(f.periodicHit||f.tick)return -.64-clamp(f.progress);
-  return 1+(f.critical?.66:0)+(f.finisher?.66:0)+
-    clamp(f.weight)*.34+clamp(f.charge/3)*.55-clamp(f.progress)*2.75;
+  const age=clamp(f.progress);
+  if(f.periodicHit)return -3-age;
+  if(f.tick)return -.64-age;
+  // Resolve simultaneous contacts by strength, without letting an old
+  // charged critical hide the next swing as the mark closes.
+  const strength=(f.critical?.66:0)+(f.finisher?.66:0)+clamp(f.weight)*.34+clamp(f.charge/3)*.55;
+  return 1+Math.min(1.25,strength)-age*3.75;
 }
 
-export function drawFxSprites(sb, fx, t = 0, hero, actors, inView) {
+// In the game this batch runs after bloom and before danger outlines and
+// damage numerals. A standalone preview can still render both in one call.
+export function drawContacts(sb,events,hero,inView){
+  const reduced=!!hero?.reducedMotion;
+  let contacts,hurt;
+  for(const f of events||[]){
+    if(f.type!=='impact'||!Number.isFinite(f.x)||!Number.isFinite(f.z))continue;
+    const owner=f.impactOwner||f;
+    if(inView&&!inView(owner.x,owner.z,1.85,f.height))continue;
+    if(f.heroHit){hurt=f;continue}
+    if(!f.impactStyle||f.progress>=.79)continue;
+    contacts??=new Map();
+    const key=f.targetId??f,prior=contacts.get(key);
+    if(!prior||impactPriority(prior)<=impactPriority(f))contacts.set(key,f);
+  }
+  let count=0;
+  if(contacts)for(const f of contacts.values()){
+    const direct=!f.tick&&!f.periodicHit;
+    const detail=direct&&(f.targetBoss||count<(budget>=.75?4:2));
+    if(count<20||f.targetBoss||f.critical||f.impactStyle==='counter')
+      drawMonsterImpact(sb,f,detail,detail?1:.78,reduced);
+    if(direct)count++;
+  }
+  if(hurt)drawHeroImpact(sb,hurt,reduced,budget>=.75);
+}
+
+export function drawFxSprites(sb, fx, t = 0, hero, actors, inView, deferContacts=false) {
   const reduced=!!hero?.reducedMotion;
   drawFoes(sb, actors, t, inView,reduced);
-  // Several attacks can touch the same model on the same simulation beat.
-  // Keep only its strongest fresh contact, so a burn cannot bury a finisher.
   const events=Array.isArray(fx)?fx:[];
-  let contacts;
-  for(const f of events){
-    if(f.type!=='impact'||!Number.isFinite(f.x)||!Number.isFinite(f.z))continue;
-    if(f.heroHit){
-      if(!inView||inView(f.x,f.z,1.65,f.height))drawHeroImpact(sb,f,reduced,budget>=.75);
-    }else if(f.targetId!=null&&f.impactStyle&&f.progress<.79){
-      contacts??=new Map();
-      const prior=contacts.get(f.targetId);
-      if(!prior||impactPriority(prior)<impactPriority(f))contacts.set(f.targetId,f);
-    }
-  }
-  let contactCount=0;
   for (const f of events) {
     if (f.shot || !Number.isFinite(f.x) || !Number.isFinite(f.z)) continue;
     if(f.type==='text'&&f.text==='완벽 회피'){
@@ -1980,19 +1996,11 @@ export function drawFxSprites(sb, fx, t = 0, hero, actors, inView) {
       drawSkillFx(sb, f, t);
       continue;
     }
-    if(f.type==='impact'&&f.heroHit)continue;
-    if(f.type==='impact'&&f.impactStyle){
-      if(f.targetId!=null&&contacts?.get(f.targetId)!==f)continue;
-      if(f.progress>=.79||inView&&!inView(f.x,f.z,1.65,f.height))continue;
-      const detail=f.targetBoss||!f.tick&&!f.periodicHit&&contactCount<(budget>=.75?4:2);
-      if(contactCount<20||f.targetBoss||f.critical||f.impactStyle==='counter')
-        drawMonsterImpact(sb,f,detail,detail?1:.65,hero?.reducedMotion);
-      if(!f.tick&&!f.periodicHit)contactCount++;
-      continue;
-    }
+    if(f.type==='impact'&&(f.heroHit||f.impactStyle))continue;
     drawOne(sb, f, t, hero?.reducedMotion);
   }
   if (last !== null) drawShots(sb, last, inView);
   if (hero) drawHero(sb, hero, t, actors);
   drawParticles(sb,inView);
+  if(!deferContacts)drawContacts(sb,events,hero,inView);
 }

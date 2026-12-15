@@ -34,7 +34,7 @@ import {drawScenery} from './scenery.js';
 import {createFight} from './fight.js';
 import {closeMotion,openMotion} from './motion-stage.js';
 import {journalPages} from './journal-pages.js';
-import {drawFx,drawDefenseShells,drawTelegraphs,drawHostileOutlines,combatLights,shadow,drawLoot,paintMap,mapDestination,stepFx,drawFxSprites,screenFlash,resetFx,resetCombatLights,captureBladePose} from './effects.js';
+import {drawFx,drawDefenseShells,drawTelegraphs,drawHostileOutlines,combatLights,shadow,drawLoot,paintMap,mapDestination,stepFx,drawFxSprites,drawContacts,screenFlash,resetFx,resetCombatLights,captureBladePose} from './effects.js';
 import {stepAfterimages,drawAfterimages,resetAfterimages} from './afterimage.js';
 import {stepWorldFx,drawWorldSprites,drawHazardCues} from './world-vfx.js';
 import {enemyLifecycle,drawEnemyLifecycleSprites} from './enemy-lifecycle.js';
@@ -3891,16 +3891,16 @@ function redraw(dt){
       const church=a===hero?a.church:a.church||world.church;
       const modelDetail=a===hero&&!bossShot?'field':undefined;
       const figure=detail||modelDetail||church!==a.church||!motion?{...a,church,detail,modelDetail,reducedMotion:!motion}:a;
-      // Struck foes flash in the color of what hit them (white, fire, frost,
-      // lightning, spirit) and fade with the squash; frozen foes stay icy.
+      // Leave the hit mark in front of a shaded silhouette. The small tint
+      // follows the initial compression, then falls away before the rebound.
       const foe=a!==hero&&!a.ally&&a.hp>0;
-      const struck=foe&&a.squash>0?Math.min(1,a.squash*1.25)**1.4*(.62+.38*Math.min(1,a.squashWeight??.5)):0;
+      const struck=foe&&a.squash>0?Math.min(1,a.squash)**3*(.65+.35*Math.min(1,a.hitWeight??a.squashWeight??.5)):0;
+      const pulse=struck*(motion?(a.boss?.14:.20):.055);
       const frozen=foe&&a.frozenUntil>fightTime?Math.min(1,(a.frozenUntil-fightTime)*2):0;
-      const burning=foe&&(a.kitBurn?.until>fightTime||a.scorchedUntil>fightTime)?.16+.08*Math.sin(clock*17+a.id):0;
+      const burning=foe&&(a.kitBurn?.until>fightTime||a.scorchedUntil>fightTime)?.16+(motion?.08*Math.sin(clock*17+a.id):0):0;
       const chilled=foe&&a.chill>0?.22:0;
-      // Keep the silhouette and its shading readable on the contact frame.
-      if(foe&&a.squash>.8){g.flash=motion?.56+.20*struck:.16;setFlashTint(flashTints[a.hitElement]||hitWhite)}
-      else if(struck>.05){g.flash=struck*(motion?.65:.17);setFlashTint(flashTints[a.hitElement]||flashTints.light)}
+      // A weak hit must not briefly erase a stronger status colour.
+      if(pulse>Math.max(.01,.55*frozen,burning,chilled)){g.flash=pulse;setFlashTint(flashTints[a.hitElement]||flashTints.light)}
       else if(frozen){g.flash=.55*frozen;setFlashTint(flashTints.ice)}
       else if(burning){g.flash=burning;setFlashTint(flashTints.fire)}
       else if(chilled){g.flash=chilled;setFlashTint(flashTints.frost)}
@@ -3937,19 +3937,19 @@ function redraw(dt){
     {sprites:b=>{
       drawWorldSprites(b,world,clock,scene);
       if(!bossShot&&scene.locked&&feel.marker)drawFocus(b,sim.aimTarget,hero,scene.inView);
-      drawFxSprites(b,effects,clock,hero,actors,scene.inView);
+      drawFxSprites(b,effects,clock,hero,actors,scene.inView,true);
       drawEnemyLifecycleSprites(b,actors,fightTime,scene.inView,fxQuality,hero.reducedMotion);
       if(motion&&!bossShot)clash.draw(b,clock,scene.inView,fxQuality);
       drawEnemyStatus(b,actors,fightTime,clock,scene.inView,hero.reducedMotion);
       drawHazardCues(b,world,fightTime,scene.locked,scene.inView,'fill');
       hostileOutlines=drawTelegraphs(b,effects,clock,scene.inView,true);
     },prioritySprites:b=>{
+      drawContacts(b,effects,hero,scene.inView);
       if(hazardCues)drawHazardCues(b,world,fightTime,scene.locked,scene.inView,'outline');
       drawHostileOutlines(b,hostileOutlines);
     },coverActors,legendTime:fightTime,quality:fxQuality,contactLight:scene.locked?1:0,
     ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns(width,height)
 }
-const hitWhite=[255,255,255];
 const flashTints={light:[255,236,170],fire:[255,140,60],frost:[160,225,255],ice:[200,238,255],shock:[225,195,255],spirit:[190,255,210],
   wind:[205,255,235],steam:[240,248,252],plasma:[255,150,225]};
 function updateDamageFeedback(dt){

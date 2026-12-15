@@ -8,7 +8,7 @@ import {drawFaultModel} from './earth-model.js';
 import {huntTarget} from './hunt.js';
 import {specialRoomMark} from './direction.js';
 import {TAU,GOLD,CREAM,CYAN,RED,clamp,sat,splitmix,palettes,colors,point,strokeShape,strikePhase,lightBladeSwing,enemySlashPoint} from './fx-shape.js';
-export {drawFxSprites,stepFx,screenFlash,resetFx,captureBladePose} from './skill-vfx.js';
+export {drawFxSprites,drawContacts,stepFx,screenFlash,resetFx,captureBladePose} from './skill-vfx.js';
 export {drawTelegraphs,drawHostileOutlines} from './telegraph.js';
 // World-space combat cues share the movement plane and the actual hit radii.
 // Opaque geometry here carries the readable silhouettes: warnings, numbers,
@@ -311,10 +311,10 @@ export function combatLights(fx,hero,time=0){
   if(lightTime!==null&&time<lightTime-1e-6)lightMemory.clear();
   const dt=lightTime===null||time<lightTime?0:Math.min(.1,time-lightTime);lightTime=time;
   const targets=new Map();
-  const cast=(key,point,y,radius,color,intensity)=>{
+  const cast=(key,point,y,radius,color,intensity,contact=false)=>{
     if(!(intensity>.04)||!Number.isFinite(point.x)||!Number.isFinite(point.z))return;
     const previous=targets.get(key);
-    if(!previous||previous.intensity<intensity)targets.set(key,{x:point.x,y,z:point.z,radius,color,intensity});
+    if(!previous||previous.intensity<intensity)targets.set(key,{x:point.x,y,z:point.z,radius,color,intensity,contact});
   };
   if(hero?.skillPose&&hero.attackStage&&!hero.reducedMotion){
     const t=clamp(hero.attackPhase);
@@ -373,11 +373,15 @@ export function combatLights(fx,hero,time=0){
       const swing={x:f.x+Math.sin(angle)*offset,z:f.z+Math.cos(angle)*offset};
       const intensity=(.34+.52*stroke.weight+.11*stroke.charge)*(1-p)**1.65;
       const bell=blade&&f.weapon==='sword'&&f.combo===4&&f.charge===3;
-      cast(f,swing,f.mounted?2.28:1.02,2.75+scale*.69,bell?'#83eaff':color,intensity*(lightBladeSwing(f)?.57:1));
+      // Follow the moving edge without relighting the full reach of a hit.
+      const radius=blade?1.85+scale*.48:2.75+scale*.69;
+      cast(f,swing,f.mounted?2.28:1.02,radius,bell?'#83eaff':color,intensity*(lightBladeSwing(f)?.42:blade?.72:1));
     }else if(f.type==='impact'&&!f.periodicHit&&!f.tick&&!f.wall&&!hero?.reducedMotion){
       const weight=clamp(f.weight??.4),heavy=f.critical||f.finisher||f.charge>=3;
-      const intensity=heavy?(.49+.21*weight)*(1-p)**2.5:(.13+.22*weight)*(1-p)**3.2;
-      cast(f.targetId==null?f:'body'+f.targetId,f,f.height??1.04,heavy?3.5:2.25,f.critical?'#ffd27a':color,intensity);
+      const narrow=f.impactStyle==='pierce'||f.weapon==='bow';
+      const radius=(heavy?2.05:1.5)*(narrow?.78:1);
+      const intensity=(heavy?.16+.11*weight:.08+.07*weight)*(narrow?.8:1)*(1-p)**3.2;
+      cast(f.targetId==null?f:'body'+f.targetId,f,f.height??1.04,radius,f.critical?'#ffd27a':color,intensity,true);
     }else if(f.type==='block'){
       cast(f,f,.88,2.15,color,.28*(1-p)**3);
     }else if(f.type==='vanish'&&scale>1.4){
@@ -391,8 +395,11 @@ export function combatLights(fx,hero,time=0){
   }
   const lights=[];
   for(const [key,light] of lightMemory){
+    if(light.contact&&hero?.reducedMotion){lightMemory.delete(key);continue}
     if(!targets.has(key))light.target=0;
-    const rate=light.target>light.shown?28:8;
+    // Dispel contact light quickly between rapid hits. Passive light and
+    // incoming damage keep their slower release.
+    const rate=light.target>light.shown?28:light.contact?22:8;
     light.shown+=(light.target-light.shown)*(dt?1-Math.exp(-rate*dt):1);
     if(light.target===0&&light.shown<.03){lightMemory.delete(key);continue}
     lights.push({x:light.x,y:light.y,z:light.z,radius:light.radius,color:light.color,intensity:light.shown});
