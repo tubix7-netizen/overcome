@@ -1,3 +1,4 @@
+import {drawNumeral,damagePose,digitStep as advance} from './damage-type.js';
 import {dangerGroundColor,playerGroundColor} from './ground-cues.js';
 import {skillLight} from './skill-fx.js';
 import {chartedRooms,doorKind,explored,pathToObjective,pathToService} from './service-route.js';
@@ -43,18 +44,6 @@ export function shadow(g,a,opacity=1){
     arc(g,a.x,.101,a.z,a.mounted?1.16:.445,.032,a.angle-.71,a.angle+.71,a.mounted?GOLD:CYAN,8);
   }
 }
-const glyphs=[
-  [[.14,.95],[.42,.95],[.55,.8],[.55,.21],[.42,.06],[.14,.06],[.03,.21],[.03,.8],[.14,.95]],
-  [[.08,.76],[.31,.96],[.31,.06]],
-  [[.03,.78],[.14,.95],[.43,.95],[.56,.79],[.52,.61],[.03,.09],[.57,.09]],
-  [[.04,.93],[.48,.93],[.52,.81],[.31,.54],[.46,.49],[.56,.36],[.52,.17],[.37,.06],[.13,.07],[.02,.18]],
-  [[.41,.06],[.41,.95],[.02,.32],[.58,.32]],
-  [[.55,.94],[.11,.94],[.07,.54],[.38,.57],[.55,.44],[.55,.23],[.42,.07],[.15,.07],[.02,.17]],
-  [[.48,.92],[.26,.94],[.09,.79],[.04,.52],[.04,.21],[.16,.07],[.43,.07],[.55,.22],[.55,.39],[.42,.53],[.17,.53],[.04,.40]],
-  [[.02,.93],[.56,.93],[.44,.67],[.25,.41],[.17,.07]],
-  [[.28,.52],[.09,.63],[.06,.81],[.17,.94],[.42,.94],[.53,.81],[.50,.65],[.28,.52],[.07,.39],[.03,.23],[.15,.07],[.43,.07],[.56,.22],[.53,.39],[.28,.52]],
-  [[.09,.09],[.32,.07],[.48,.24],[.54,.50],[.54,.79],[.43,.94],[.16,.94],[.03,.79],[.03,.61],[.16,.49],[.41,.49],[.54,.59]]
-];
 function billboardStroke(g,x1,y1,x2,y2,w,col,slant=0){
   x1+=y1*slant;x2+=y2*slant;
   const dx=x2-x1,dy=y2-y1,h=Math.hypot(dx,dy)||1,px=-dy*w/h,py=dx*w/h;
@@ -79,11 +68,10 @@ function gild(g,x){
 // reuses a text object when it sums rapid ticks. Keep its chosen lane for
 // its lifetime so an older number fading out cannot shift the younger one.
 const numberPlacement=new WeakMap();
-const advance=.86;
 function findLane(fx,width,size,slots,view){
   const height=Math.max(2.25,(fx.healthHeight||2.53)+.16);
   const x=.865*fx.x-.502*fx.z,y=.737*height-.676*(.502*fx.x+.865*fx.z);
-  const w=width*size*.5+.08,h=size*1.14+.14;
+  const w=width*size*.5+.13,h=size*1.19+.14;
   let left=-Infinity,right=Infinity,top=Infinity;
   if(view){
     if(Math.abs(x-view.x)>view.halfWidth+.35||Math.abs(y-view.y)>view.halfHeight+2.75)return;
@@ -114,24 +102,23 @@ function digits(g,fx,reduced,slots){
   const numeric=/^[0-9]+$/.test(text);
   if(numeric)g=g.damageLabels||g;
   const bold=fx.critical||fx.heavy;
-  const base=fx.critical?.66:fx.heavy?.57:.46;
-  const size=Math.max(base,Math.min(base*1.33,(g.viewport?.pixel||0)*(fx.critical?28:fx.heavy?24:19)));
-  const slant=fx.critical?.14:fx.heavy?.10:.052;
-  const width=numeric?text.length*advance+slant+(fx.critical?.72:0)+(fx.reflected?.78:0):1.65;
-  const lane=findLane(fx,width,size*(reduced?1:bold?1.36:1.22),slots,g.viewport);
+  const base=fx.critical?.70:fx.heavy?.61:.50;
+  const size=Math.max(base,Math.min(base*1.38,(g.viewport?.pixel||0)*(fx.critical?30:fx.heavy?26:21)));
+  const style=fx.reflected?'reflected':fx.critical?'critical':fx.heavy?'heavy':'basic';
+  const width=numeric?text.length*advance+(bold?.18:.10)+(fx.critical?.82:0)+(fx.reflected?.82:0):1.65;
+  const lane=findLane(fx,width,size*(reduced?1:bold?1.31:1.24),slots,g.viewport);
   if(!lane)return;
-  // A quick outward punch, one small recoil, then a steady reading window.
-  const age=p*(fx.duration||(bold?.78:.55));
-  const pop=reduced?0:Math.cos((age-.044)*26)*Math.exp(-Math.max(0,age-.044)*17)*clamp(1-age/.31);
-  const rise=reduced?0:.51*(1-(1-p)**2);
-  const exit=reduced?1:1-.28*clamp((p-.81)/.19)**2;
-  const punch=pop*(bold?.39:.25);
-  g.push();g.translate(fx.x+.865*lane.x,lane.y+rise,fx.z-.502*lane.x);
+  const age=p*(fx.duration||(bold?.82:.64));
+  const side=fx.numberLane||((fx.target||0)%2?1:-1);
+  const pose=damagePose(age,p,bold,reduced||!numeric,side);
+  const shift=lane.x+pose.dx;
+  g.push();g.translate(fx.x+.865*shift,lane.y+pose.dy,fx.z-.502*shift);
   g.rotateY(.525);g.rotateX(-.742);
-  g.scale(size*exit*(1+punch*.78),size*exit*(1+punch),size);
+  if(pose.tilt)g.rotateZ(pose.tilt);
+  g.scale(size*pose.x,size*pose.y,size);
   if(numeric){
-    g.translate(-width/2+.14+(fx.reflected?.78:0),0,0);
-    if(fx.critical)gild(g,text.length*advance+.24);
+    g.translate(-width/2+.06+(fx.reflected?.82:0),0,0);
+    if(fx.critical)gild(g,text.length*advance+.4);
     if(fx.reflected){
       const arrow=[[-.72,.35],[-.47,.67],[-.21,.67],[-.40,.88]];
       for(const [weight,tint] of [[.14,'#100e20'],[.083,'#75fff0']]){
@@ -139,18 +126,13 @@ function digits(g,fx,reduced,slots){
         billboardStroke(g,-.21,.67,-.40,.46,weight,tint);
       }
     }
-    // Draw the complete keyline first, so a neighbouring digit cannot nick a stem.
-    for(const outline of [true,false]){
-      if(!outline)g.translate(-advance*text.length,0,.027);
-      for(const digit of text){
-        const path=glyphs[Number(digit)];
-        for(let i=1;i<path.length;i++){
-          const glint=path[i][1]+path[i-1][1]>1.22;
-          const color=outline?'#100d21':fx.reflected?'#a1fff0':fx.critical?glint?'#fff6ac':'#ffc033':fx.heavy?glint?'#ffe5ac':'#ffac50':'#fff9e8';
-          billboardStroke(g,...path[i-1],...path[i],outline?.183:bold?.108:.101,color,slant);
-        }
-        g.translate(advance,0,0);
-      }
+    // A slight ripple travels across the total and settles before reading.
+    let previous=0;
+    for(let i=0;i<text.length;i++){
+      const offset=reduced?0:.10*Math.sin(age*37-i*.84)*clamp(1-age/.21);
+      g.translate(i?advance:0,offset-previous,0);
+      drawNumeral(g,style,text[i]);
+      previous=offset;
     }
   }else{
     // A sharply flared crown marks boss enrage above the weapon silhouette.

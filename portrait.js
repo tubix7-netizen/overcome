@@ -1,6 +1,7 @@
 import {createRenderer} from './renderer.js';
 import {drawModel} from './models.js';
 import {hexColor, packColor} from './sprite-batch.js';
+import {legendPalette} from './legend-light.js';
 import {armorAppearanceFamily} from './gear-appearance.js';
 import {getWarmPortraitImage, warmPortraitImage} from './portrait-image-cache.js';
 import {paintPortraitGear} from './portrait-gear-art.js';
@@ -303,9 +304,24 @@ function shade(hex, k) {
   const c = hexColor(hex);
   return [c[0]*k, c[1]*k, c[2]*k];
 }
+// Keep the weapon to one side of the portrait on a narrow canvas. Both
+// views share one pose so turning the preview also turns the weapon.
+const showcase={
+  sword:{yaw:.16,offset:-.07,elevation:-.50},
+  greatsword:{yaw:.19,offset:-.07,elevation:-.39},
+  bow:{yaw:-.61,offset:-.08,armYaw:-.30,spread:-.23,pitch:.10,roll:.37},
+  wand:{yaw:.54,offset:.10,armYaw:.10,spread:.34,pitch:.12,roll:-.53},
+  scales:{yaw:.47,offset:.16,armYaw:.10,spread:.27,pitch:.12,roll:-.68}
+};
 export function paintEquipmentPreview(target,actor,back){
   if(!target)return false;
   const model={role:'hero',reducedMotion:true,peaceful:!actor.look?.weapon,...actor};
+  const pose=legendPalette(model.look?.weapon)&&showcase[model.weapon];
+  if(pose){
+    model.showcase=pose;
+    const yaw=pose.yaw+(back?Math.PI:0);
+    return paintModelPortrait(target,model,'#c9b48a',0,[1.10,2.74,yaw,back?-pose.offset:pose.offset],true);
+  }
   const yaw=back?Math.PI-.48:-.56;
   const view=model.weapon==='greatsword'&&back?[1.18,2.86,yaw]:[1.07,2.50,yaw];
   return paintModelPortrait(target,model,'#c9b48a',0,view,true);
@@ -314,10 +330,10 @@ export function paintEquipmentPreview(target,actor,back){
 function paintModelPortrait(target,actor,tone,t,view,whole=false){
   const r = ensure();
   if (!r) return false;
-  const [cy, size, yaw] = view;
+  const [cy, size, yaw, cx=0] = view;
   const model = {phase:0, move:0, attack:0, hit:0, dash:0, windup:0, charge:0, x:0, z:0, modelScale:1, ...actor, angle:yaw};
   const glow = hexColor(tone);
-  r.render({x:0, y:cy, z:0, size, direction:[.22, .18, 1], setting:0, clear:whole?[.09,.095,.12]:shade(tone,.16)},whole?'equipment-preview':'portrait',g=>{
+  r.render({x:cx, y:cy, z:0, size, direction:[.22, .18, 1], setting:0, clear:whole?[.09,.095,.12]:shade(tone,.16)},whole?'equipment-preview':'portrait',g=>{
     if(whole){
       g.taper(0,-.066,0,.66,.66,.112,'#463b3e',16);
       g.taper(0,-.014,0,.65,.667,.024,'#786049',16);

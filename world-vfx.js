@@ -267,7 +267,7 @@ function drops(sb, list, t, inView, reduced) {
   }
 }
 // A pilgrim wearing legendary pieces glows: a gold pool at the feet, motes
-// rising around the body and a gleam on a legendary weapon.
+// rising around the body with the weapon itself lit from the animated model.
 function legendAura(sb, a, t) {
   const pieces = Object.values(a.look || {}).filter(piece => grand(piece?.rar));
   if (!pieces.length) return;
@@ -278,10 +278,6 @@ function legendAura(sb, a, t) {
   for (let i = 0; i < 2 + n*2; i++) {
     const k = (t*.45 + i*.37) % 1, ang = i*2.39 + t*.3;
     sb.billboard(a.x + Math.sin(ang)*.42, .2 + k*2.1, a.z + Math.cos(ang)*.42, .16*(1 - k*.6), 'spark8', lit('#fff0c0', .7*(1 - k)), t + i);
-  }
-  if (grand(a.look?.weapon?.rar)) {
-    const hand = (a.angle || 0) + .7;
-    sb.billboard(a.x + Math.sin(hand)*.38, 1.05 + .05*Math.sin(t*4), a.z + Math.cos(hand)*.38, .55*pulse, 'spark8', lit(color, .8), t*1.3);
   }
 }
 function auras(sb, actors, t, inView) {

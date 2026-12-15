@@ -842,14 +842,14 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const previous=effects.find(f=>f.target===e.id&&f.reflected===reflected&&f.critical===critical&&f.duration-f.life<.13);
     if(previous){
       previous.text=String(Number(previous.text)+damage);
-      if(heavy){previous.heavy=true;previous.duration=.78}
-      previous.life=previous.duration;
+      if(heavy){previous.heavy=true;previous.duration=.82}
+      previous.life=previous.duration;previous.progress=0;
     }
     else{
       const numbers=effects.filter(f=>f.target!==undefined);
       if(numbers.length>=12)effects.splice(effects.indexOf(numbers[0]),1);
       const lane=((e.numberLane??e.id)%3)-1;e.numberLane=(e.numberLane??e.id)+1;
-      effect('text',e.x+lane*.42,e.z-lane*.21,.6,critical||heavy?.78:.55,GOLD,{text:String(damage),critical,heavy,reflected,target:e.id,lift:(e.id%3)*.15,
+      effect('text',e.x+lane*.42,e.z-lane*.21,.6,critical||heavy?.82:.64,GOLD,{text:String(damage),critical,heavy,reflected,target:e.id,lift:(e.id%3)*.15,
         healthHeight:e.boss?3.47*(e.modelScale||1):e.role==='wisp'?.86:e.role==='shade'?1.26:2.53,numberLane:lane});
     }
     // The echo can hit different targets. Apply the boss bonus separately at its own contact.

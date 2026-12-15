@@ -2,6 +2,7 @@
 // Combat light is drawn as textured sprites, bloomed through a small blurred
 // target and composited over the frame; afterimages reuse actor meshes.
 import {paintAtlas,ATLAS_SIZE} from './vfx-atlas.js';
+import {createLegendLight} from './legend-light.js';
 import {SpriteBatch} from './sprite-batch.js';
 const identity=[1,0,0,0,1,0,0,0,1,0,0,0];
 const palette=new Map(), primitives=new Map();
@@ -85,7 +86,7 @@ function turnedProfile(bottom,top,sides){
 // Each vertex uploads position, packed RGB + actor transition, packed normal + finish and
 // a pair of signed short coordinates in undeformed mesh space.
 const stride=6;
-const surfaces={plain:0,cloth:1,metal:2,leather:3,skin:4,stone:5,hair:6,faceDetail:7,earth:8,satin:9};
+const surfaces={plain:0,cloth:1,metal:2,leather:3,skin:4,stone:5,hair:6,faceDetail:7,earth:8,satin:9,jewel:10};
 const illustrationFlag=16,combatOccluderFlag=32;
 const texturedCoordinates=new WeakMap();
 function packedColor(r,g,b){
@@ -381,7 +382,7 @@ function createFxPipeline(gl){
   const spriteProgram=compile(gl,`attribute vec3 aPos;attribute vec2 aUv;attribute vec4 aCol;
 uniform mat4 view;varying vec2 uv;varying vec4 col;
 void main(){gl_Position=view*vec4(aPos,1.);uv=aUv;col=aCol;}`,`precision mediump float;
-uniform sampler2D atlas;uniform float glowPass;varying vec2 uv;varying vec4 col;
+uniform sampler2D atlas;uniform float glowPass,overlap;varying vec2 uv;varying vec4 col;
 void main(){
   vec4 t=texture2D(atlas,uv);
   vec3 c=col.rgb*2.;
@@ -390,9 +391,17 @@ void main(){
   float a=col.a*t.b;
   // Painted sprites (smoke, debris) darken the frame but add nothing to the glow.
   if(glowPass>.5){rgb*=.5*(1.-step(.002,col.a));a=0.;}
+  else if(overlap>0. && col.a<.002){
+    // Only combat light uses soft coverage. Several simultaneous hits
+    // keep their hue instead of adding up to an opaque white disc.
+    float intensity=max(rgb.r,max(rgb.g,rgb.b));
+    rgb/=1.+overlap*(.3+.6*intensity);
+    a=overlap*.88*max(rgb.r,max(rgb.g,rgb.b));
+  }
   gl_FragColor=vec4(rgb,a);
 }`,['aPos','aUv','aCol']);
   const spriteView=gl.getUniformLocation(spriteProgram,'view'),glowPass=gl.getUniformLocation(spriteProgram,'glowPass');
+  const coverage=gl.getUniformLocation(spriteProgram,'overlap');
   const atlasUniform=gl.getUniformLocation(spriteProgram,'atlas');
   const quadVertex=`attribute vec2 aPos;varying vec2 uv;void main(){uv=aPos*.5+.5;gl_Position=vec4(aPos,0.,1.);}`;
   const blurProgram=compile(gl,quadVertex,`precision mediump float;
@@ -439,13 +448,13 @@ void main(){
     gl.vertexAttribPointer(2,4,gl.UNSIGNED_BYTE,true,24,20);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlas);gl.uniform1i(atlasUniform,0);
   }
-  function sprites(view,right,up,forward,paintSprites){
+  function sprites(view,right,up,forward,paintSprites,overlap=0){
     batch.reset();batch.setCamera(right,up,forward);paintSprites(batch);
     if(!batch.n)return 0;
     gl.useProgram(spriteProgram);attributes(3);
     gl.bindBuffer(gl.ARRAY_BUFFER,spriteBuf);
     gl.bufferData(gl.ARRAY_BUFFER,batch.data.subarray(0,batch.n*24),gl.DYNAMIC_DRAW);
-    bindSprites();gl.uniformMatrix4fv(spriteView,false,view);gl.uniform1f(glowPass,0);
+    bindSprites();gl.uniformMatrix4fv(spriteView,false,view);gl.uniform1f(glowPass,0);gl.uniform1f(coverage,overlap);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
     gl.drawElements(gl.TRIANGLES,batch.n*6,gl.UNSIGNED_SHORT,0);
     gl.depthMask(true);gl.disable(gl.BLEND);
@@ -485,7 +494,7 @@ void main(){
     gl.bindTexture(gl.TEXTURE_2D,from.tex);gl.uniform2f(blurDir,dx/from.w,dy/from.h);
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
-  function finishGlow(cw,ch,strength,flash){
+  function finishGlow(cw,ch,strength,flash,overlap){
     const t=targets;
     gl.disable(gl.BLEND);
     gl.useProgram(blurProgram);
@@ -498,9 +507,9 @@ void main(){
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,t.far.tex);gl.uniform1i(farUniform,1);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t.near.tex);gl.uniform1i(nearUniform,0);
     const k=typeof strength==='number'?strength:1;
-    gl.uniform2f(gainUniform,.7*k,.62*k);
+    gl.uniform2f(gainUniform,(.7-.29*overlap)*k,(.62-.21*overlap)*k);
     const f=flash||[0,0,0,0];gl.uniform4f(flashUniform,f[0]||0,f[1]||0,f[2]||0,f[3]||0);
-    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+    gl.enable(gl.BLEND);gl.blendFunc(overlap>0?gl.ONE_MINUS_DST_COLOR:gl.ONE,gl.ONE);
     gl.drawArrays(gl.TRIANGLES,0,3);
     gl.disable(gl.BLEND);
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);
@@ -1165,6 +1174,8 @@ void main(){
     c+=metal*(.33+.67*sqrt(color))*vec3(.31,.23,.13)*horizon;
     c+=hair*vec3(.128,.084,.051)*smoothstep(.76,.97,dot(n,specDirection));
   }
+  // The inlay is self-lit, even on the shaded side of the weapon.
+  if(finish==${surfaces.jewel}.)c=max(c,color*(.89+.21*abs(dot(n,eye))));
   float intensity=dot(c,vec3(.252,.65,.098));
   c=mix(vec3(intensity),c,1.09);
   c=max(vec3(0.),c);
@@ -1232,6 +1243,7 @@ void main(){
   const b=new Builder(),shadowBuild=new Builder(),ghostBuild=new Builder();ghostBuild.noInk=true;
   const totals=new Builder();
   b.damageLabels=totals;
+  const legend=createLegendLight();
   const staticBuf=gl.createBuffer(),liveBuf=gl.createBuffer(),lightBuf=gl.createBuffer(),shadowBuf=gl.createBuffer();
   // Large encounters can exceed 65,535 vertices. Keep the existing stream
   // on older WebGL contexts that cannot address the full indexed batch.
@@ -1384,7 +1396,11 @@ void main(){
     }
     totals.reset();
     totals.viewport={x:dot(right,center),y:dot(up,center),halfWidth:1/sx,halfHeight:1/sy,pixel:2/(sy*h)};
-    b.reset(!!liveIndices);actors(b);
+    legend.begin();
+    b.reset(!!liveIndices);b.legendSocket=legend.capture;
+    actors(b);
+    b.legendSocket=null;
+    if(!legend.active)legend.clear();
     const count=b.drawCount;
     if(count){
       buffer(liveBuf,b,gl.DYNAMIC_DRAW);
@@ -1436,7 +1452,12 @@ void main(){
         gl.depthMask(true);gl.disable(gl.BLEND);
       }
     }
-    const spriteCount=extra.sprites?fx.sprites(mat,right,up,forward,extra.sprites):0;
+    const sprites=legend.active?batch=>{
+      legend.draw(batch,extra.legendTime??now,key,extra.quality);
+      extra.sprites?.(batch);
+    }:extra.sprites;
+    const overlap=extra.contactLight||0;
+    const spriteCount=sprites?fx.sprites(mat,right,up,forward,sprites,overlap):0;
     if(extra.bloom&&(spriteCount||visibleGhosts.length||lightCount)){
       // Glow layer: the same light, stored at half strength for headroom.
       fx.beginGlow(cw,ch);
@@ -1446,7 +1467,7 @@ void main(){
       if(visibleGhosts.length)drawGhosts();
       gl.uniform1f(glowScale,1);
       if(spriteCount)fx.glowSprites(spriteCount);
-      fx.finishGlow(cw,ch,extra.bloom,extra.flash);
+      fx.finishGlow(cw,ch,extra.bloom,extra.flash,overlap);
       gl.enable(gl.DEPTH_TEST);gl.useProgram(program);fx.attributes(4);
     }
     // Keep impact boundaries legible even when the light buffer blooms over the floor.

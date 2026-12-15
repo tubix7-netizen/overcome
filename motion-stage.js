@@ -218,7 +218,7 @@ export function openMotion(root,setup,gender,caption,reduce){
     if(dirty||w!==stage.clientWidth||h!==stage.clientHeight){
       w=stage.clientWidth;h=stage.clientHeight;dirty=false;
       const actor={...clip.at(frame),gender,detail:'portrait',modelDetail:'portrait',
-        peaceful:kind==='idle',reducedMotion:reduce&&kind==='idle'};
+        peaceful:kind==='idle'&&!setup.look?.weapon,reducedMotion:reduce&&kind==='idle'};
       if(kind!=='idle'){
         seek.max=clip.end;seek.value=frame;
         const stamp=(frame*step).toFixed(2)+'초';
@@ -232,7 +232,7 @@ export function openMotion(root,setup,gender,caption,reduce){
       renderer.render(camera,'motion-stage',pedestal,g=>{
         drawModel(g,actor,clock*step+.7);
         g.contactShadow(actor.x,actor.z,.47,.39,actor.angle,.58/(1+actor.y));
-      });
+      },null,null,{legendTime:frame*step+(kind==='idle'?clock*step:0),bloom:.52});
     }
     request=requestAnimationFrame(render);
   }

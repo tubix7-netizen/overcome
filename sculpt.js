@@ -5,6 +5,7 @@ import {pilgrimBlade,pilgrimBladeBevel,pilgrimBootUpper,pilgrimBootSole,pilgrimS
 import {pilgrimHeads,courierFringe,scholarFringe,scholarBraid,guardianVisorField,guardianPlateField} from './visual-meshes.js';
 import {drawWorkshopHead,drawWorkshopOutfit,hasWorkshopHead,workshopSkin} from './wao-character-runtime.js';
 import {armorAppearanceFamily as armorKind} from './gear-appearance.js';
+import {legendPalette} from './legend-light.js';
 import {drawEdenBlade,edenTipOffset} from './blade-model.js';
 // Closed, smooth-shaded surfaces for the common combat actors. The loft rings
 // follow anatomical landmarks so the geometry can deform between joint poses.
@@ -1264,11 +1265,79 @@ function drawNamedBlade(g,kind,width,length,metal,bright,badge){
   }
 }
 
+// Separate, closed inlays let the edges catch the key light on either face.
+// Each profile runs from the guard to the existing tip. The cut, reach and
+// hand animation therefore continue to use the same physical landmarks.
+const regaliaEdges={
+  crown:[[0,.042],[.10,.138],[.17,.098],[.22,.119],[.68,.103],[.83,.081],[1,.002]],
+  flame:[[0,.039],[.13,.123],[.23,.151],[.31,.103],[.58,.115],[.80,.082],[.92,.047],[1,.002]],
+  leaf:[[0,.042],[.13,.131],[.24,.076],[.44,.089],[.71,.141],[.83,.123],[1,.002]],
+  fork:[[0,.039],[.16,.137],[.23,.106],[.66,.086],[.82,.044],[1,.002]]
+};
+function forgedEdge(name){
+  const bands=[[1,.037],[.83,.046],[.58,.062],[.24,.079]];
+  return bands.map(([width,depth])=>loft(regaliaEdges[name].map(([y,w])=>{
+    const z=name==='flame'?.155*y*y:0;
+    return [y,w*width,depth*(y===1?.04:y>.8?.66:1),z];
+  }),4));
+}
+const regaliaBlades=Object.fromEntries(Object.keys(regaliaEdges).map(k=>[k,forgedEdge(k)]));
+// Curved, tapering plumes are reused on the guard, bow limbs and scepter.
+const plume=loft([[0,.012,.009],[.060,.045,.028,0,.027],[.140,.048,.022,0,.074],
+  [.237,.024,.013,0,.120],[.322,.002,.002,0,.137]],4);
+const crest=loft([[-.137,.002,.002],[-.011,.083,.067],[.047,.062,.056],[.155,.002,.002]],5);
+const bowCrest=loft([[.07,.019,.012,.013],[.224,.066,.046,.082],[.34,.061,.052,.127],
+  [.474,.045,.042,.04],[.547,.039,.042,-.079],[.61,.027,.025,-.126],[.704,.002,.002,-.093]],5);
+
+function radiantBlade(g,piece,pal,heavy,tip){
+  const {kind,hue,core,trim,shadow}=pal;
+  const curved=piece.unique==='lampblade';
+  const fork=kind==='dawn'||kind==='star';
+  const profile=curved?'flame':fork?'fork':kind==='leaf'||kind==='tide'?'leaf':'crown';
+  const width=heavy?1.81:1.18;
+  const shades=[trim,shadow,hue,core];
+  regaliaBlades[profile].forEach((mesh,i)=>draw(g,mesh,shades[i],0,.061,0,width,tip-.061,1,i>1?'jewel':'metal'));
+  const spikes=fork||kind==='frost'||kind==='sun';
+  if(spikes)for(const side of [-1,1]){
+    const scale=side*width;
+    const y=tip*(fork?.53:.15),length=tip*(fork?1.28:.88);
+    draw(g,plume,trim,.057*scale,y,0,.72*scale,length,1.35,'metal');
+    draw(g,plume,hue,.057*scale,y,0,.65*scale,length*.96,1.95,'jewel');
+  }
+  draw(g,crest,trim,0,tip*.215,.007,width*.87,heavy?1.15:.91,1.27,'metal');
+  draw(g,crest,hue,0,tip*.215,.007,width*.58,heavy?.94:.66,1.57,'jewel');
+}
+
+function radiantGuard(g,pal,heavy){
+  const w=heavy?1.4:1;
+  for(const s of [-1,1]){
+    node(g,[s*.073*w,.057,0],()=>{
+      draw(g,plume,pal.trim,0,0,0,s*w,w,1.3,'metal');
+      draw(g,plume,pal.hue,0,.047,0,s*w*.82,w*.87,1.5,'jewel');
+    },0,0,-s*.48);
+  }
+}
+
+function radiantCrown(g,pal,scales){
+  const {hue,trim,core,kind}=pal;
+  const y=scales?.491:.545;
+  const petal=kind==='leaf'||kind==='tide';
+  for(const s of [-1,1]){
+    draw(g,plume,trim,s*.045,.338,0,s*(petal?1.42:1.20),1.19,1.25,'metal');
+    node(g,[s*.118,.389,.006],()=>{
+      draw(g,plume,hue,0,0,0,s*.68,.72,1.6,'jewel');
+    },0,0,-s*(petal?.54:.26));
+  }
+  draw(g,crest,hue,0,y,0,1.35,1.28,1.58,'jewel');
+  draw(g,crest,core,0,y,0,.73,.88,1.91,'jewel');
+}
+
 function weapon(g,p,a,pose) {
   const evolved=a.evolved, edge=evolved?'#f4d6a4':'#cfe2dd';
   const piece=a.look?.weapon, family=gearKind(piece), grade=gradeOf(piece);
   const [metal,bright]=metalOf(piece), badge=accentOf(piece),level=adornment(piece);
   const named=piece?.unique==='lampblade'||piece?.unique==='splitEdge';
+  const legend=a.role==='hero'&&piece?legendPalette(piece):null;
   if(a.weapon==='bow'){
     // The bow's charged shock spreads the hands apart. Only a shot
     // with fingers at the nock can pull the string back.
@@ -1286,6 +1355,14 @@ function weapon(g,p,a,pose) {
       family==='warder'||family==='set'?bowLimb:bowBranch;
     for(const side of [-1,1]){
       node(g,[0,0,0],()=>{
+        if(legend){
+          draw(g,bowCrest,legend.trim,0,0,0,1.06,1,1.15,'metal');
+          draw(g,bowCrest,legend.hue,0,.006,.01,1.38,.97,.93,'jewel');
+          node(g,[0,.224,.085],()=>{
+            draw(g,plume,legend.trim,0,0,0,1.14,1.12,1.53,'metal');
+            draw(g,plume,legend.core,0,.015,0,.92,1,1.87,'jewel');
+          },.34,-Math.PI/2);
+        }
         draw(g,branch,piece?metal:p.mantle,0,0,0,1+grade*.14,1,1+grade*.2,piece?'metal':undefined);
         if(piece){
           draw(g,bevel,badge,0,.176,.036,.044+grade*.006,.42,.038,'leather');
@@ -1307,6 +1384,7 @@ function weapon(g,p,a,pose) {
       draw(g,wandGem,bright,0,s*.102,.042,.42,.48,.51,'metal');
     }
     weaponMarks(g,p,piece,a.weapon,.087,.062,.025);
+    if(legend)g.legendSocket?.(a,[0,0,.055],[0,.704,-.093],[0,-.704,-.093]);
     if(a.role==='hero'||a.opponent?pose.gesture?.arrow&&drawDistance>.16:drawDistance>.04){
       g.beam(0,.004,-.11-drawDistance,0,.004,.34,.008,edge);
       g.beam(-.017,.004,.333,0,.004,.391,.007,edge);
@@ -1336,14 +1414,27 @@ function weapon(g,p,a,pose) {
         g.beam(x,.365,0,x-.088,panY,z,.006,piece?bright:p.goldLight);
         g.beam(x,.365,0,x+.088,panY,z,.006,piece?bright:p.goldLight);
         draw(g,mantle,pan,x,panY+.008,z,.113+grade*.013,.53,.109);
+        if(legend){
+          draw(g,crest,legend.hue,x,panY+.062,z,.87,.67,1.06,'jewel');
+          draw(g,crest,legend.core,x,panY+.057,z,.43,.56,1.35,'jewel');
+        }
         if(piece)draw(g,bevel,badge,x,panY+.007,z,.113+grade*.013,.17+level*.09,.109,'metal');
         if(level===2)draw(g,wandGem,bright,x,panY-.038,z,.27,.36,.27,'metal');
+      }
+      if(legend){
+        const x=span-.037,z=.215*Math.sin(swing);
+        radiantCrown(g,legend,true);
+        g.legendSocket?.(a,[0,.491,0],[x,panY+.062,z],[-x,panY+.062,z]);
       }
       if(piece?.unique==='lampblade')draw(g,wandGem,badge,0,.446,0,.48,.56,.56,'metal');
       if(piece?.unique==='splitEdge')for(const s of [-1,1]){
         draw(g,wandGem,bright,s*.043,.428,0,.36,.53,.37,'metal');
       }
     } else {
+      if(legend){
+        radiantCrown(g,legend,false);
+        g.legendSocket?.(a,[0,.285,0],[0,.545,0],[.216,.718,0]);
+      }
       const col=badge||(evolved?'#b9f9d1':'#b6c8e2');
       draw(g,mantle,piece?bright:p.goldLight,0,.348,0,.065,.50,.063);
       if(family==='wayfarer'||family==='scout'){
@@ -1388,27 +1479,32 @@ function weapon(g,p,a,pose) {
   const activeEden=a.utility?.kind==='sword'&&a.utility.bladeReachScale?a.utility:null;
   const imbue=a.weapon==='sword'&&(a.edenBlade??activeEden);
   const tip=length*(named?.962:.942);
+  const endY=imbue ? .061+(tip-.061)*(imbue.bladeReachScale??1) : tip;
+  const endX=imbue?edenTipOffset(imbue.frost)*width:0;
+  const endZ=!imbue&&piece?.unique==='lampblade' ? .155 : 0;
+  a.captureBlade?.(g,a,.061,endY,endZ,endX);
   if(imbue){
-    const imbuedTip=.061+(tip-.061)*(imbue.bladeReachScale??1);
-    a.captureBlade?.(g,a,.061,imbuedTip,0,edenTipOffset(imbue.frost)*width);
-    drawEdenBlade(g,width,imbuedTip,imbue.frost,a.reducedMotion?0:(a.phase||0)*tau);
-  }
-  else if(named){
-    a.captureBlade?.(g,a,.061,tip,piece.unique==='lampblade'?.155:0);
+    drawEdenBlade(g,width,endY,imbue.frost,a.reducedMotion?0:(a.phase||0)*tau);
+  }else if(legend){
+    radiantBlade(g,piece,legend,heavy,tip);
+  }else if(named){
     drawNamedBlade(g,piece.unique,width,length,metal,bright,badge);
-  }
-  else{
-    a.captureBlade?.(g,a,.061,tip,0);
+  }else{
     const tint=piece?.trophy==='sin'?[metal,bright]:bladeTints[piece?.rar];
     draw(g,pilgrimBlade,tint?.[0]||(evolved?'#b78960':'#708a9b'),0,0,0,width,length,1.23,'metal');
     draw(g,pilgrimBladeBevel,tint?.[1]||edge,0,0,0,width,length,1.23,'metal');
+  }
+  if(legend){
+    radiantGuard(g,legend,heavy);
+    const guardScale=heavy?1.4:1;
+    g.legendSocket?.(a,[0,.061,0],[endX,endY,endZ],[.343*guardScale,.057+.222*guardScale,0]);
   }
   if(level||piece?.trophy==='sin'||family==='set'){
     const inset=piece?.trophy==='sin'||family==='set';
     g.beam(0,.16*length,.030,0,(inset?.82:.54)*length,.025,.015+level*.006,inset?bright:badge);
     if(level===2)draw(g,wandGem,bright,0,.222,.04,.44,.52,.4,'metal');
   }
-  weaponMarks(g,p,piece,a.weapon,.252*length,.041,heavy?.043:.031);
+  weaponMarks(g,p,piece,a.weapon,.252*length,legend ? .084 : .041,heavy?.043:.031);
   draw(g,bevel,p.dark,0,.046,0,.046,.32,.049,'metal');
   draw(g,clasp,badge||(evolved?'#f9eaab':p.goldLight),0,.052,.052,.36+grade*.13,.43+grade*.09,.40,'metal');
 }
@@ -1596,6 +1692,10 @@ function arm(g,p,a,s,m,cycle,pose,dash,gait,flinch){
     spread+=s*(.26*gait.land+.084*Math.abs(gait.bank));
     elbow-=.15*gait.settle;
   }
+  // In the equipment preview keep the glowing crown clear of the face.
+  if(equipped&&a.showcase&&(bow||caster)){
+    yaw+=a.showcase.armYaw;up+=a.showcase.pitch;spread+=a.showcase.spread;
+  }
   const guard=pose.guard, carry=pose.carry;
   let shoulderX=0,shoulderY=0,shoulderZ=0;
   for(const hold of [carry,guard]){
@@ -1733,6 +1833,7 @@ function arm(g,p,a,s,m,cycle,pose,dash,gait,flinch){
           const bladeRoll=caster?.13+(action?.roll??-(pose.transfer?.trail||0)*1.5):bow?.14-.21*pose.power:.14+pose.sweep*.33-.77*pose.follow;
           node(g,hero?[s*.003,-.045,.029]:[0,-.043,.033],()=>{
             steerBlade(g,pose.grips?.edge??bladeHeading(pose.sword??action?.edge,bladeHeading(guard,carry)));
+            if(a.showcase?.roll)g.rotateZ(a.showcase.roll);
             weapon(g,p,a,pose);
           },bladeTilt-up-elbow,-yaw*.24,s*bladeRoll);
         }
@@ -2636,6 +2737,7 @@ export function drawAdventurer(g,a,t){
   pose.kick=a.role==='hero'&&!a.mounted?clamp(a.kickPose||0):0;
   const poseCycle=Math.cos(phase*tau-.28);
   pose.carry=readyBlade(a,m,poseCycle);
+  if(pose.carry&&a.showcase)pose.carry.elevation=a.showcase.elevation;
   pose.guard=chainGuard(a,m,poseCycle);
   const guardWeight=(pose.guard?.weight||0)*(1-pose.power);
   const finisher=pose.finisher;

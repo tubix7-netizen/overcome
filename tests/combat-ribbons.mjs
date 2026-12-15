@@ -89,7 +89,7 @@ resetCombatLights();assert.equal(combatLights([base],a,1).length,0);
 const labels=[false,true,false].map((critical,i)=>({type:'text',text:['25','22','90'][i],x:1,z:2,progress:.06,critical,heavy:i===2,healthHeight:3.47,target:3}));
 function anchors(events){
   let open=false;const result=[];
-  const g={tri(){},push(){open=true},pop(){},rotateY(){},rotateX(){},scale(){},
+  const g={tri(){},mesh(){},rotateZ(){},push(){open=true},pop(){},rotateY(){},rotateX(){},scale(){},
     translate(...p){if(open)result.push(p);open=false}};
   drawFx(g,events);
   return result;

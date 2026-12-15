@@ -1,7 +1,7 @@
 import {rareSites,rareId} from './rare-sites.js';
 import {activeSite,takeGift,turnSite} from './rare-gifts.js';
 import {showRarePanel} from './rare-panel.js';
-import {labPowers,labGear} from './lab-gear.js';
+import {labPowers,labWeaponLook,labGear} from './lab-gear.js';
 import {showLegends} from './legend-gallery.js';
 import {favor,localFavor,deliver,changeCat,findShell} from './village-post.js';
 import {displayPost,displayPet,displayReward,displayQuill} from './post-view.js';
@@ -652,9 +652,11 @@ function heroStats(){
     critChance:Math.min(.8,gear.critChance+chapter.critChance+.05*(fruit.gentle||0)),
     scriptureBossDamage:chapter.bossDamage,scriptureChargeDamage:chapter.chargeDamage,scriptureProjectileDefense:chapter.projectileDefense};
 }
-function makeHero(pos){return {role:'hero',modelScale:.78,...pos,...heroStats(),angle:Math.PI,phase:0,hp:r().hp,weapon:r().weapon,mana:r().mana,summonHost:r().summonHost,
+function makeHero(pos){
+  const stats=heroStats();
+  return {role:'hero',modelScale:.78,...pos,...stats,angle:Math.PI,phase:0,hp:r().hp,weapon:r().weapon,mana:r().mana,summonHost:r().summonHost,
   mountCharge:r().mountCharge??(r().celestialSaddle?100:0),wings:r().wings,evolved:r().evolved,items:r().items||[],skillTier:1+(s.promises.length>=3)+(s.promises.length>=6),
-  ...(world?.lab?labHero():{})}}
+  ...(world?.lab?labHero(stats.look):{})}}
 // The summoner's creatures follow the run between rooms and the village.
 function rememberSummons(){
   if(!hero||practice||!sim?.summonHost)return;
@@ -2023,7 +2025,7 @@ function labDefaults(weapon){
   const selected=secretChoices(weapon)[0];
   return {weapon,secret:selected.id,preset:true,tab:'secret',arena:labSetup?.arena||'ephesus',roomId:labSetup?.roomId??1,layoutEdition:labSetup?.layoutEdition??0,evolved:false,spells:weapon==='scales'?[{element:'fire',role:0},{element:'frost',role:1},{element:'storm',role:2}]:undefined,thirdRank:0,first:'origin',second:'origin',summons:weapon==='wand'?['origin']:[],firstRank:0,secondRank:0,calling:0,augments:labPreset(selected)};
 }
-function labHero(){
+function labHero(look){
   const L=labSetup;if(!L)return {};
   const training={[`mastery:${L.weapon}:0`]:L.firstRank,[`mastery:${L.weapon}:1`]:L.secondRank,[callingPath(L.weapon)]:L.calling};
   if(L.weapon==='scales')training['mastery:scales:2']=L.thirdRank;
@@ -2035,7 +2037,8 @@ function labHero(){
   const firstPool=L.weapon==='wand'?[...new Set([L.first,...L.summons])]:[L.first];
   const learnedTechniques=[...firstPool,L.second].filter(id=>id!=='origin');
   const trials=labPowers(L);
-  return {...(trials.length?{uniquePowers:trials}:{}),weapon:L.weapon,secret:L.secret,spells:L.spells,evolved:L.evolved,artUnlocks:{first:true,second:true,tempo:true},techniques:{first:L.first,second:L.second},
+  return {...(trials.length?{uniquePowers:trials}:{}),...(look?{look:labWeaponLook(L,look)}:{}),
+    weapon:L.weapon,secret:L.secret,spells:L.spells,evolved:L.evolved,artUnlocks:{first:true,second:true,tempo:true},techniques:{first:L.first,second:L.second},
     learnedTechniques,artTraining:training,summonHost:[],labSummons:L.summons,swordAttackOrigin:true,swordUtilityOrigin:true,mounted:false,mountUnlocked:false,lab:true};
 }
 function labOpen(){
@@ -2165,7 +2168,7 @@ function labOpen(){
   info.append(make('strong','',secretProgress(labHero())),make('small','',churchNames[L.arena]+' · '+summary));
   $('panelActions').append(info);
   action('동작 보기',()=>{
-    const setup=labHero();
+    const setup=labHero(equipmentLook(s));
     panel('전투 실험실','동작 보기','',labOpen,'motion',null);
     openMotion($('panelBody'),setup,s.pilgrim?.gender||'male',
       labCallingNames[L.weapon]+' · '+currentSecret(L).name,reducedMotion.matches);
@@ -3772,7 +3775,7 @@ function redraw(dt){
     },prioritySprites:b=>{
       if(hazardCues)drawHazardCues(b,world,fightTime,scene.locked,scene.inView,'outline');
       drawHostileOutlines(b,hostileOutlines);
-    },coverActors,
+    },coverActors,legendTime:fightTime,quality:fxQuality,contactLight:scene.locked?1:0,
     ghosts:b=>drawAfterimages(b,drawModel),bloom:true,flash:motion?screenFlash():null});updateSigns(width,height)
 }
 const hitWhite=[255,255,255];
