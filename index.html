@@ -9,8 +9,8 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="icon" href="./icons/icon-192.png">
-<link rel="stylesheet" href="./wao-web.css?v=7750060f37f9">
-<link rel="modulepreload" href="./wao-web.js?v=195733f7b8ce">
+<link rel="stylesheet" href="./wao-web.css?v=5c8305468bcc">
+<link rel="modulepreload" href="./wao-web.js?v=edfff4a3718a">
 <link rel="modulepreload" href="./visual-meshes.js?v=01295414fbca">
 <link rel="modulepreload" href="./wao-character-paint-1.js?v=596c3d9693db">
 <link rel="modulepreload" href="./wao-character-paint-2.js?v=51f7da8281ed">
@@ -18,6 +18,12 @@
 </head>
 <body>
 <svg class="definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="tm-lab" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#fff4ce" d="M1 1h2v1h-2zM13 1h2v1h-2zM1 2h3v1h-3zM12 2h2v1h-2zM3 3h1v1h-1zM11 3h2v1h-2zM4 4h1v1h-1zM10 4h2v1h-2zM5 5h1v1h-1zM9 5h2v1h-2zM6 6h1v1h-1zM8 6h2v1h-2zM7 7h2v1h-2zM2 8h1v1h-1zM6 8h2v1h-2zM13 8h1v1h-1zM3 9h1v1h-1zM5 9h2v1h-2zM12 9h1v1h-1zM4 10h1v1h-1zM11 10h1v1h-1zM5 11h1v1h-1zM10 11h1v1h-1zM6 12h1v1h-1zM9 12h1v1h-1zM1 13h1v1h-1zM14 13h1v1h-1z"/><path fill="#ffc375" d="M14 2h1v1h-1zM2 3h1v1h-1zM4 3h1v1h-1zM13 3h1v1h-1zM3 4h1v1h-1zM5 4h1v1h-1zM12 4h1v1h-1zM4 5h1v1h-1zM6 5h1v1h-1zM11 5h1v1h-1zM5 6h1v1h-1zM7 6h1v1h-1zM10 6h1v1h-1zM9 7h1v1h-1zM8 8h2v1h-2zM2 9h1v1h-1zM7 9h1v1h-1zM9 9h2v1h-2zM13 9h1v1h-1zM5 10h2v1h-2zM10 10h1v1h-1zM12 10h1v1h-1zM3 10h1v2h-1zM6 11h1v1h-1zM9 11h1v1h-1zM2 12h1v2h-1zM13 12h1v2h-1zM1 14h1v1h-1zM14 14h1v1h-1z"/><path fill="#c37450" d="M8 9h1v1h-1zM9 10h1v1h-1zM4 11h1v1h-1zM11 11h2v1h-2zM3 12h1v1h-1zM12 12h1v1h-1z"/><path fill="#775372" d="M6 7h1v1h-1z"/></symbol>
+  <symbol id="tm-gallery" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#fff4ce" d="M4 2h2v1h-2zM10 2h2v1h-2zM3 3h1v1h-1zM6 3h1v1h-1zM9 3h1v1h-1zM12 3h1v1h-1zM2 4h1v1h-1zM13 4h1v1h-1zM5 5h1v1h-1zM5 6h2v1h-2zM6 7h1v1h-1zM6 9h2v1h-2zM7 10h1v1h-1zM4 12h1v1h-1zM7 12h1v1h-1z"/><path fill="#ffc375" d="M5 1h1v1h-1zM10 1h1v1h-1zM3 2h1v1h-1zM6 2h1v1h-1zM9 2h1v1h-1zM12 2h1v1h-1zM2 3h1v1h-1zM4 3h2v1h-2zM10 3h2v1h-2zM13 3h1v1h-1zM1 4h1v1h-1zM3 4h3v1h-3zM7 4h2v1h-2zM10 4h3v1h-3zM14 4h1v1h-1zM1 5h2v1h-2zM6 5h6v1h-6zM13 5h2v1h-2zM4 5h1v2h-1zM7 6h5v1h-5zM4 7h2v1h-2zM7 7h4v1h-4zM5 8h3v1h-3zM9 8h2v1h-2zM5 9h1v1h-1zM5 10h2v1h-2zM8 9h2v2h-2zM4 11h1v1h-1zM11 11h1v1h-1zM5 12h2v1h-2zM8 12h4v1h-4zM3 12h1v2h-1zM7 13h2v1h-2z"/><path fill="#c37450" d="M6 1h1v1h-1zM9 1h1v1h-1zM7 2h2v2h-2zM6 4h1v1h-1zM9 4h1v1h-1zM3 5h1v1h-1zM12 5h1v1h-1zM1 6h2v1h-2zM13 6h2v1h-2zM4 8h1v1h-1zM8 8h1v1h-1zM11 7h1v2h-1zM10 9h1v2h-1zM5 11h6v1h-6zM12 12h1v1h-1zM4 13h3v1h-3zM9 13h4v1h-4zM6 14h4v1h-4z"/><path fill="#775372" d="M3 6h1v2h-1zM12 6h1v2h-1zM4 9h1v2h-1zM11 9h1v2h-1z"/></symbol>
+  <symbol id="tm-bells" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#fff4ce" d="M7 1h2v1h-2zM6 3h2v1h-2zM5 4h2v1h-2zM5 5h1v1h-1zM4 6h2v1h-2zM4 7h1v2h-1zM2 11h6v1h-6zM7 13h2v1h-2z"/><path fill="#ffc375" d="M6 2h1v1h-1zM9 2h1v1h-1zM5 3h1v1h-1zM8 3h3v1h-3zM7 4h4v1h-4zM4 4h1v2h-1zM6 5h5v1h-5zM6 6h6v1h-6zM3 6h1v3h-1zM5 7h6v2h-6zM3 9h7v1h-7zM2 10h10v1h-10zM8 11h6v1h-6zM1 11h1v2h-1zM6 13h1v1h-1zM9 13h1v1h-1zM7 14h2v1h-2z"/><path fill="#c37450" d="M11 4h1v2h-1zM12 6h1v1h-1zM11 7h2v2h-2zM10 9h3v1h-3zM12 10h2v1h-2zM14 11h1v1h-1zM2 12h13v1h-13z"/></symbol>
+  <symbol id="tm-guide" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#fff4ce" d="M3 2h3v1h-3zM10 2h3v1h-3zM2 3h5v2h-5zM9 3h5v2h-5zM2 5h1v1h-1zM5 5h2v1h-2zM9 5h2v1h-2zM13 5h1v1h-1zM2 6h3v1h-3zM6 6h1v1h-1zM9 6h1v1h-1zM11 6h3v1h-3zM2 7h1v1h-1zM5 7h2v1h-2zM9 7h2v1h-2zM13 7h1v1h-1zM2 8h3v1h-3zM6 8h1v1h-1zM9 8h1v1h-1zM11 8h3v1h-3zM2 9h5v2h-5zM9 9h5v2h-5z"/><path fill="#ffc375" d="M5 6h1v1h-1zM10 6h1v1h-1zM5 8h1v1h-1zM10 8h1v1h-1zM8 4h1v7h-1zM1 4h1v8h-1zM14 4h1v8h-1zM7 11h2v2h-2z"/><path fill="#c37450" d="M3 5h2v1h-2zM11 5h2v1h-2zM3 7h2v1h-2zM11 7h2v1h-2zM7 4h1v7h-1zM2 11h5v1h-5zM9 11h5v1h-5zM1 12h6v1h-6zM9 12h6v1h-6zM6 13h4v1h-4z"/></symbol>
+  <symbol id="tm-start" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" d="M4 2h2v1h2v1h1v1h2v1h1v1h2v2h-2v1h-1v1H9v1H8v1H6v1H4z"/></symbol>
+  <symbol id="tm-new" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" d="M7 2h2v5h5v2H9v5H7V9H2V7h5z"/></symbol>
   <symbol id="ico-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM15 8q4 4 0 8M18 5q7 7 0 14"/></symbol>
   <symbol id="ico-haptics" viewBox="0 0 24 24"><path d="M7 3h10v18H7zM4 8q-2 4 0 8M20 8q2 4 0 8M11 18h2"/></symbol>
   <symbol id="ico-star" viewBox="0 0 24 24"><path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5zM5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></symbol>
@@ -93,39 +99,16 @@
 <canvas id="gameCanvas" aria-label="3D 순례 세계"></canvas>
 <div id="vitalsFx" aria-hidden="true" hidden></div>
 <section id="title" aria-label="타이틀">
-  <div class="cover" aria-hidden="true">
-    <img src="art/city-of-light.webp" alt="" width="1881" height="836" decoding="async" fetchpriority="high">
-    <img hidden src="art/valley.webp" alt="">
-    <canvas hidden width="940" height="596"></canvas>
-    <div class="sunbreak"></div>
-  </div>
-  <div class="title-vignette"></div><div class="sparks" aria-hidden="true"></div>
+  <div class="cover" aria-hidden="true"><canvas width="540" height="270"></canvas></div>
+  <div class="title-vignette" aria-hidden="true"></div>
   <div class="title-content">
     <h1 class="title-logo" aria-label="이기는 자 · We Are Overcomers">
-      <svg class="crown" viewBox="0 0 300 76" aria-hidden="true">
-        <defs>
-          <linearGradient id="leaf" x2="0" y2="1">
-            <stop stop-color="#fff8ce"/><stop offset=".42" stop-color="#efc580"/>
-            <stop offset=".78" stop-color="#c78e49"/><stop offset="1" stop-color="#fadd97"/>
-          </linearGradient>
-          <g id="plume" fill="url(#leaf)">
-            <path d="M140 44C119 11 93 38 11 9c63 35 96 10 129 35ZM136 44c-31-14-43-1-89-15 41 22 65 4 89 15ZM137 47c-28-9-39 5-67-5 27 17 42-1 67 5ZM140 49c-24-2-29 12-53 3 27 15 32-1 53-3ZM139 52c-10 1-15 11-34 7 18 10 27-3 34-7Z"/>
-            <path d="M127 16l1.6 3.4L132 21l-3.4 1.6L127 26l-1.6-3.4L122 21l3.4-1.6ZM138 8l1.5 3 3.5 2-3.5 1.5L138 18l-1.5-3.5L133 13l3.5-2ZM118 26l1.2 2.8L122 30l-2.8 1.2L118 34l-1.2-2.8L114 30l2.8-1.2Z"/>
-            <path fill="none" stroke="#d0a965" stroke-width=".8" d="M127 34a24 24 0 0 1 23-15m-35 5a42 42 0 0 1 33-17M134 57l16 12"/>
-          </g>
-        </defs>
-        <use href="#plume"/><use href="#plume" transform="translate(300) scale(-1 1)"/>
-        <path fill="url(#leaf)" d="M150 0l2 5-2 6-2-6Zm0 13 4 15 15 4-15 2-4 42-4-42-15-2 15-4Z"/>
-        <path fill="#fffde4" d="M150 21l1 9 10 2-10 1-1 22-1-22-10-1 10-2Z"/>
+      <svg class="seven" viewBox="0 0 132 24" aria-hidden="true" fill="currentColor">
+        <path d="M65 0h2v6h2v3h3v1h6v2h-6v1h-3v2h-2v9h-2v-9h-2v-2h-3v-1h-6v-2h6V9h3V6h2z"/>
+        <path d="M42 9h2v3h3v2h-3v3h-2v-3h-3v-2h3zM88 9h2v3h3v2h-3v3h-2v-3h-3v-2h3zM24 13h2v2h2v2h-2v2h-2v-2h-2v-2h2zM106 13h2v2h2v2h-2v2h-2v-2h-2v-2h2zM7 19h3v3H7zM122 19h3v3h-3z"/>
       </svg>
       <svg class="lettering" viewBox="0 0 727 212" aria-hidden="true">
-        <defs>
-          <linearGradient id="script" gradientUnits="userSpaceOnUse" x2="13" y2="199">
-            <stop stop-color="#edd3a4"/><stop offset=".22" stop-color="#ffffef"/><stop offset=".52" stop-color="#fff1c9"/>
-            <stop offset=".8" stop-color="#e5b06b"/><stop offset="1" stop-color="#be8040"/>
-          </linearGradient>
-        </defs>
-        <g fill="url(#script)" fill-rule="evenodd" transform="translate(25) skewX(-8)">
+        <g fill="currentColor" fill-rule="evenodd" transform="translate(25) skewX(-8)">
           <!-- 이 -->
           <path d="M21 69C51 28 99 44 95 95c-3 39-31 72-61 61C4 146-3 86 18 68l-4 10Zm10 9C14 108 41 162 64 123 80 97 80 33 36 76l7-11Z"/>
           <path d="M89 18l9-1-9-4c21 1 48-11 58 10l-6 34-3 74-4 43-5-16-3 38-5 14-3-29-3 8-2-64 3-81c2-17-14-19-27-26Z"/>
@@ -147,21 +130,23 @@
       <span lang="en">We Are Overcomers</span>
     </h1>
     <nav class="title-nav" aria-label="메인 메뉴">
-      <button id="continueGame" class="play primary" hidden><span>이어하기</span></button>
-      <button id="newGame" class="play primary"><span>새로 하기</span></button>
-      <div class="title-tools">
-        <button id="quickLab"><svg class="icon" aria-hidden="true"><use href="#ico-duel"/></svg>전투 실험실</button>
-        <button id="guide"><svg class="icon" aria-hidden="true"><use href="#ico-book"/></svg>게임 방법</button>
-      </div>
+      <button id="continueGame" class="play primary" hidden><svg aria-hidden="true"><use href="#tm-start"/></svg>이어하기</button>
+      <button id="newGame" class="play primary"><svg aria-hidden="true"><use href="#tm-start"/></svg><svg aria-hidden="true"><use href="#tm-new"/></svg>새로 하기</button>
     </nav>
   </div>
-  <button type="button" id="dailyBells"><svg class="icon" aria-hidden="true"><use href="#ico-bell"/></svg>시련 · 성소</button>
-  <button id="quickGallery" type="button"><span>장비 도감</span></button>
-  <div class="title-options">
-    <button id="titleMusic" class="screen-action" aria-label="배경음" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#ico-music"/><path class="muted" d="M2 2l20 20"/></svg></button>
-    <button id="settings" class="screen-action" aria-label="설정" title="설정"><svg class="icon" aria-hidden="true"><use href="#ico-settings"/></svg></button>
-    <button id="fullscreen" class="screen-action" aria-label="전체 화면" title="전체 화면"><svg class="icon" aria-hidden="true"><use href="#ico-full"/></svg></button>
-  </div>
+  <footer class="title-footer">
+    <nav class="title-tools" aria-label="도전과 도움말">
+      <button id="quickLab"><svg aria-hidden="true"><use href="#tm-lab"/></svg>전투 실험실</button>
+      <button id="dailyBells"><svg aria-hidden="true"><use href="#tm-bells"/></svg>시련 · 성소</button>
+      <button id="quickGallery"><svg aria-hidden="true"><use href="#tm-gallery"/></svg>장비 도감</button>
+      <button id="guide"><svg aria-hidden="true"><use href="#tm-guide"/></svg>게임 방법</button>
+    </nav>
+    <div class="title-options">
+      <button id="titleMusic" class="screen-action" aria-label="배경음" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#ico-music"/><path class="muted" d="M2 2l20 20"/></svg></button>
+      <button id="settings" class="screen-action" aria-label="설정" title="설정"><svg class="icon" aria-hidden="true"><use href="#ico-settings"/></svg></button>
+      <button id="fullscreen" class="screen-action" aria-label="전체 화면" title="전체 화면"><svg class="icon" aria-hidden="true"><use href="#ico-full"/></svg></button>
+    </div>
+  </footer>
 </section>
 <section id="hud" hidden aria-label="순례 상태">
 <div class="hero-status"><div class="location-line"><small class="location-gem" aria-hidden="true">◆</small><strong id="area"></strong></div>
@@ -211,5 +196,5 @@
 document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();e.currentTarget.click();}});
 })();
 </script>
-<script type="module" src="./wao-web.js?v=195733f7b8ce"></script>
+<script type="module" src="./wao-web.js?v=edfff4a3718a"></script>
 </body></html>

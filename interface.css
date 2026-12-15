@@ -1,16 +1,4 @@
-/* Journey navigation. Keep the painted cover and compass corners visible. */
-#game #title #quickGallery{
-  position:absolute;right:max(20px,calc(var(--safe-right) + 12px),3cqw);top:max(18px,calc(var(--safe-top) + 8px),4.6cqh);
-  display:flex;align-items:center;gap:.55em;height:clamp(46px,10cqh,66px);padding:3px 1.1em 3px 4px;
-  color:#fff2d0;font:800 clamp(14px,3.4cqh,21px)/1.1 var(--serif);letter-spacing:.04em;
-  border:1px solid #f4cf91;border-radius:45px 8px 8px 45px;
-  background:linear-gradient(115deg,#164950,#0a1d33 85%);
-  box-shadow:inset 0 0 0 2px #061327,inset 0 0 0 3px #cdba8d77,0 3px 12px #0009;
-}
-#game #title #quickGallery::after{content:"";width:.38em;height:.38em;background:#ffd392;transform:rotate(45deg)}
-#game #title #quickGallery .gear-art{height:100%;width:auto;aspect-ratio:1;border-radius:50%;border:1px solid #ffe1ae;box-shadow:0 0 9px #44dddd80}
-#game #title .title-tools button{min-height:clamp(42px,10cqh,60px);font-size:clamp(12px,min(1.66cqw,3.6cqh),18px)}
-#game #title .title-options button,#game #hud .navigation button{min-width:44px;min-height:44px}
+#game #hud .navigation button{min-width:44px;min-height:44px}
 #game #hud .navigation button svg{width:51%;height:51%}
 #game #hud .gear-flash{font:750 clamp(12px,2.6cqh,16px)/1.38 var(--sans);text-shadow:0 1px 3px #040915}
 #game #hud .gear-flash[data-next]{--shine:#8df9df;color:#baffec}
@@ -151,9 +139,9 @@
   #game #panel[data-tone=settings] .field-switch-copy small{font-size:10px}
 }
 @media(hover:hover){
-  #game #panel .field-book button:hover,#game #title #quickGallery:hover{filter:brightness(1.22)}
+  #game #panel .field-book button:hover{filter:brightness(1.22)}
 }
-#game #panel .field-book button:active,#game #title #quickGallery:active{filter:brightness(1.24)}
+#game #panel .field-book button:active{filter:brightness(1.24)}
 @container (max-height:350px){
   #game #panel[data-tone=settings] .field-switch-copy small{display:none}
   #game #panel[data-tone=settings] .field-switch{min-height:62px}

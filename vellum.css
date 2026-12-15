@@ -9,100 +9,6 @@
   --indigo:linear-gradient(154deg,#263b51,#101f33 62%,#091527);
   --intaglio:inset 0 0 0 1px #5a351e,inset 0 0 0 3px #fff0c795,inset 0 -6px 6px #8140124d,0 3px 7px #03071680;
 }
-#game #title .title-content{
-  --folio-width:clamp(214px,min(38cqw,78cqh),720px);
-  width:var(--folio-width);
-  left:max(24.5%,calc(var(--safe-left) + var(--folio-width) * .58 + 6px));
-  top:calc(50% + (var(--safe-top) - var(--safe-bottom)) / 2);
-}
-#game #title .title-logo{width:94%;margin-inline:auto}
-#game #title .title-content::after{
-  content:"";position:absolute;z-index:-2;pointer-events:none;
-  inset:max(-10cqh,-104px) -8% max(-8.5cqh,-94px);
-  background:var(--olive-gate) center/100% 100% no-repeat;
-  filter:drop-shadow(0 8px 18px #020a15a1)
-}
-#game #title .title-content::before{
-  width:101%;top:38%;opacity:.22;
-  mask-image:radial-gradient(circle,transparent 11%,#000 59%,transparent 70%)
-}
-#game #title:not([hidden])::after{
-  content:"";position:absolute;pointer-events:none;inset:clamp(3px,.9cqh,10px);
-  border:clamp(24px,6.5cqh,61px) solid transparent;border-image:var(--olive-edge) 64 stretch;
-  opacity:.8
-}
-#game #title .title-logo span{color:#fae5c0;letter-spacing:.208em}
-#game #title .title-logo span::before,#game #title .title-logo span::after{
-  background:linear-gradient(90deg,transparent,#83d3bb 63%,#f9d587);
-  height:2px;clip-path:polygon(0 30%,100% 0,100% 100%,0 70%)
-}
-#game #title .title-nav{margin-top:clamp(13px,6cqh,66px)}
-#game #title .title-nav:has(#continueGame:not([hidden])){margin-top:clamp(9px,3.8cqh,46px)}
-#game #title .play{
-  --way-metal:var(--cut-gold);
-  --shoulder:calc(var(--cut) * 1.4);
-  --shape:polygon(0 50%,var(--cut) 14%,var(--shoulder) 0,calc(100% - var(--shoulder)) 0,
-    calc(100% - var(--cut)) 14%,100% 50%,calc(100% - var(--cut)) 86%,calc(100% - var(--shoulder)) 100%,
-    var(--shoulder) 100%,var(--cut) 86%);
-  letter-spacing:.13em
-}
-#game #title .play.primary::after{box-shadow:inset 0 3px 2px #fff6d75c,inset 0 -5px 5px #98501742}
-#game #title .play.secondary{background:linear-gradient(90deg,#678f8b,#b0f4d9 45%,#658f88)}
-#game #title .play.secondary::after{background:var(--lagoon);border-color:#b5ebd546}
-#game #title .play span::before,#game #title .play span::after{
-  width:1em;height:1em;transform:none;outline:none;opacity:.95;
-  clip-path:polygon(50% 0,62% 37%,100% 50%,62% 63%,50% 100%,38% 63%,0 50%,38% 37%)
-}
-#game #title .title-tools button{
-  --facet:clamp(6px,1.65cqh,11px);
-  background:linear-gradient(120deg,#d5ad70,#95784e 57%,#eed7a1);
-  clip-path:polygon(var(--facet) 0,calc(100% - var(--facet)) 0,100% var(--facet),
-    100% calc(100% - var(--facet)),calc(100% - var(--facet)) 100%,var(--facet) 100%,0 calc(100% - var(--facet)),0 var(--facet))
-}
-#game #title .title-tools button::before{background:var(--indigo);box-shadow:var(--carving)}
-#game #title .title-tools .icon{color:#abe5cf;filter:none}
-#game #title .title-options{
-  isolation:isolate;gap:clamp(8px,1cqw,16px);
-  right:max(20px,calc(var(--safe-right) + 12px),3cqw);
-  bottom:max(19px,calc(var(--safe-bottom) + 9px),4.6cqh)
-}
-#game #title .title-options::before{
-  content:"";position:absolute;z-index:-1;inset:-6px -8px;pointer-events:none;
-  background:linear-gradient(170deg,#102b37e0,#061020ee);border:1px solid #eab7739c;
-  border-radius:100px;box-shadow:var(--carving),0 5px 13px #02061170
-}
-#game #title .title-options button{box-shadow:var(--carving);background:var(--indigo)}
-#game #title #titleMusic[aria-pressed=true]{background:var(--lagoon);box-shadow:var(--way-glow)}
-#game #title button:focus-visible{filter:brightness(1.33);text-decoration:underline;text-underline-offset:.15em}
-@container(max-width:620px){
-  #game #title .title-logo span{letter-spacing:.135em}
-  #game #title .title-nav{width:max(89%,200px)}
-  #game #title .title-options{gap:5px}
-}
-@container(max-width:468px){
-  #game #title .title-options{flex-direction:column;right:max(18px,calc(var(--safe-right) + 9px))}
-}
-@container(max-height:380px){
-  #game #title .title-content{top:50%}
-  #game #title .title-logo{width:89%}
-  #game #title .title-nav:has(#continueGame:not([hidden])){margin-top:9px;gap:5px}
-}
-@container(max-height:325px){
-  #game #title .title-nav{margin-top:9px;gap:5px}
-  #game #title .title-content::after{inset-block:-8.5cqh}
-}
-@container(max-height:285px){
-  #game #title .title-logo{width:75%}
-  #game #title .play.primary{height:36px}
-  #game #title .title-content::after{inset-block:-7.5cqh}
-}
-@container(max-height:240px){
-  #game #title .title-logo .crown{display:none}
-  #game #title .title-logo{width:min(72%,57cqh)}
-  #game #title .title-logo span{display:none}
-  #game #title .title-content::after{inset-block:-10cqh}
-}
-
 /* Let the binding stay still as long pages scroll underneath.
    Scope the binding to menus: combat, loot and field maps have separate frames. */
 #game #panel:is(.conversing,.creating,[data-tone=slots],[data-tone=journal],[data-tone=letter-archive],
@@ -361,8 +267,7 @@
   }
 }
 @media(prefers-reduced-motion:reduce){
-  #game #title :is(.sunbreak,.sparks i),#game #title .play.primary::after,
   #game #panel.conversing .talker,#game #panel[data-tone^=post] .post-icon{animation:none}
-  #game #title button,#game #panel :is(.record-card,.record-plus,.field-switch,.lab-chip,.court-preview,.talker){transition:none}
-  #game #title button:enabled:is(:hover,:active),#game #panel[data-tone=slots] .record-card:enabled:is(:hover,:focus-visible){transform:none}
+  #game #panel :is(.record-card,.record-plus,.field-switch,.lab-chip,.court-preview,.talker){transition:none}
+  #game #panel[data-tone=slots] .record-card:enabled:is(:hover,:focus-visible){transform:none}
 }

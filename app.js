@@ -309,8 +309,11 @@ function refreshTitle(){
   $('continueGame').title=records.length?'마지막 여정에서 다시 시작':'이어갈 기록이 없습니다';
 }
 function pilgrimScenery(container){
-  const sky=document.querySelector('#title .cover img')?.cloneNode();
-  if(sky){sky.className='pilgrim-scenery';container.append(sky)}
+  const scene=document.querySelector('#title .cover canvas');
+  const sky=document.createElement('canvas');
+  sky.width=scene.width;sky.height=scene.height;
+  sky.getContext('2d').drawImage(scene,0,0);
+  sky.className='pilgrim-scenery';container.append(sky);
 }
 // Always use the same numbered positions, portraits and church seals in the
 // three record views. Only the explicit final action can remove a record.
@@ -4074,7 +4077,6 @@ function loop(ts){
   requestAnimationFrame(loop)
 }
 $('titleMusic').onclick=toggleMusic;
-$('quickGallery').prepend(gearIcon('weapon','sword',{slot:'weapon',unique:'covenantL1',motifWeapon:'sword',rar:'legend'}));
 $('dailyBells').onclick=()=>bellMenu();
 $('quickGallery').onclick=()=>legendGallery(startTitle);
 $('quickLab').onclick=()=>{

@@ -130,6 +130,22 @@ def smoke(page, root, url, offline):
             polling=100,
         )
         assert page.evaluate("innerWidth > innerHeight")
+        assert page.evaluate("""() => {
+          const canvas = document.querySelector("#title .cover canvas");
+          const c = canvas.getContext("2d");
+          const pixel = (x,y) => c.getImageData(x,y,1,1).data;
+          const dusk = pixel(2,2), sun = pixel(Math.round(canvas.width*.778),112);
+          if (sun[0] < 240 || dusk[0] > 100 || !dusk[3]) return false;
+          // Reduced motion still paints the entire scene, without ticking.
+          const image = canvas.toDataURL();
+          framesQA(5);
+          return image === canvas.toDataURL() &&
+            [...document.querySelectorAll("#title button:not([hidden])")].every(b => {
+              const r = b.getBoundingClientRect();
+              return b.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
+            });
+        }"""), "Expected static pixel art and accessible title controls"
+
 
     def tap(selector):
         target = page.locator(selector)
@@ -166,6 +182,8 @@ def smoke(page, root, url, offline):
     page.wait_for_load_state("networkidle")
     print("Title requests", dict(Counter(kind for kind, _ in requests)), flush=True)
     tap("#newGame")
+    assert not page.locator(".title-footer").is_visible()
+    assert page.locator(".record-card .pilgrim-scenery").count() == 3
     tap('.record-card[data-number="1"][data-state="empty"]')
     tap("#skip")
     tap(".figure-choice:nth-child(2)")
