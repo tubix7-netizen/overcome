@@ -38,7 +38,7 @@
 .atlas-ledger span{display:flex;align-items:center;gap:.38em;white-space:nowrap}
 .atlas-ledger span+span{border-left:1px solid #ae905f70;margin-left:1em;padding-left:1em}
 .atlas-ledger svg{width:1.4em;height:1.4em;fill:none;stroke:#e0bb79;stroke-width:1.65;stroke-linejoin:round}
-#panelBody .atlas-ledger b{color:#f8d89f;font:600 1.1em/1 Georgia,serif}
+#panelBody .atlas-ledger b{color:#f8d89f;font:600 1.1em/1 var(--sans)}
 .travel-map .atlas-sea{
   left:9%;top:66%;transform:translate(-50%,-50%) rotate(-13deg);letter-spacing:.28em;color:#c1dece;
   font:italic clamp(10px,1.4cqw,16px)/1 var(--serif);text-shadow:0 1px 2px #000
@@ -86,11 +86,16 @@
   border-radius:50%;border:2px solid #ffda86;box-shadow:0 0 0 1px #50330f,0 0 0 4px #ffe8a171,0 0 13px 4px #fff2a8
 }
 .travel-pin[data-status="sealed"] .atlas-city{filter:grayscale(1);opacity:.7}
-.travel-pin:is([data-status="active"],[data-status="revisit"],[data-status="cleared"]) .atlas-city::after{
+.travel-pin:is([data-status="active"],[data-status="revisit"]) .atlas-city::after{
   content:"✓";position:absolute;right:-.18em;top:-.04em;border-radius:50%;display:grid;place-items:center;
   width:1.2em;height:1.2em;font:800 .78em/1 var(--sans);background:#115957;color:#fff5c5;box-shadow:0 0 0 1px #fff3af
 }
 .travel-pin[data-status="active"] .atlas-city::after{content:"◆"}
+.travel-pin[data-status="revisit"] .atlas-city[data-remaining]::after{
+  content:"복 " attr(data-remaining);width:auto;height:1.38em;padding:0 .35em;white-space:nowrap;
+  top:-.1em;right:-1.44em;border-radius:.7em;font-size:max(10px,.76em);
+  color:#402009;background:#ffe198;box-shadow:0 0 0 1px #76431a,0 1px 3px #38231288
+}
 @media(hover:hover){
   .travel-pin:hover .atlas-city{transform:scale(1.13) translateY(-6%)}
   #panelBody .travel-pin:hover .church-name{text-decoration:none;color:#0c595c}
@@ -135,7 +140,7 @@
   display:flex;align-items:center;gap:.6em;width:100%;margin-top:.54em;color:#95d6ca;font-weight:650
 }
 .atlas-chance::after{content:"";flex:auto;order:1;height:1px;background:linear-gradient(90deg,#68bbaf8c,#68bbaf11)}
-#panelBody .atlas-chance b{order:2;font:700 1.25em/1 Georgia,serif;color:#9af0db}
+#panelBody .atlas-chance b{order:2;font:700 1.25em/1 var(--sans);color:#9af0db}
 #panelBody .atlas-destination .atlas-gifts{
   display:grid;align-content:start;gap:.45em;overflow:auto;overscroll-behavior:contain;min-height:0;
   margin:0 0 auto;padding:0 0 .13em;color:#ffdb99;font:650 clamp(11px,2.9cqh,18px)/1.35 var(--serif)

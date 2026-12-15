@@ -52,6 +52,8 @@ import {arts,artNames,artName,artEffect,artUnlocked,weaponAspects,chooseAspect,c
 import {draftTrack,describeUpgrade,milestone,showAwakenings} from './build-progress.js';
 import {gearPower,gearLink} from './gear-powers.js';
 import {bellRoles,bellDate,bellRecords,bellKey,beginBells,freshBellStage,bellStats,chargeBell,clearBell,pickBell,finishBells} from './bell-trial.js';
+import {showLabScore} from './lab-score.js';
+import {createLabMeter} from './lab-meter.js';
 import {bellLobby,bellDraft,bellReport,bellControl} from './bell-menu.js';
 import {showFieldGuide,showLoadout,trialRack} from './journey-ui.js';
 import {updateGearHud} from './gear-hud.js';
@@ -251,7 +253,7 @@ function action(txt,fn,cls='primary',desc=''){
   b.onclick=()=>{unlockSound();sound('interact');fn()};$('panelActions').append(b);return b
 }
 const panelMarks={
-  'combat-options':'settings',settings:'settings',guide:'book',slots:'slots',inventory:'slots',journal:'book',chronicle:'book',danger:'slots',pause:'pause',lab:'duel',
+  'combat-options':'settings',settings:'settings',guide:'book',slots:'slots',inventory:'slots',journal:'book',chronicle:'book',danger:'slots',pause:'pause',lab:'duel','lab-score':'duel',
   'skill-reference':'book',arts:'sword',secret:'wing',loot:'wing',calling:'wing',travel:'route',atlas:'route',
   hunt:'duel',ordeal:'duel','church-letter':'book','letter-archive':'book',prophecy:'book','scripture-selection':'book',
   forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
@@ -270,7 +272,7 @@ function panel(kicker,title,text,goBack,tone='default',topic=tone){
   if(panelTip.dataset.topic!==topic){panelTip.hidden=true;delete panelTip.dataset.topic;firstGuide(topic,panelTip)}
 }
 function startTitle(){
-  bells=null;
+  bells=null;lastMeasures={};
   if(guestLab){guestLab=false;s=null;hero=null;practice=false;labSetup=null}
   trial=null;transition=0;transitionAction=null;$('sceneFade').style.opacity=0;display('title');visible('toast',false);sim=null;world=null;back=null;refreshTitle()}
 function initRender(){
@@ -1107,7 +1109,7 @@ function openTravel(){
   const run=r();
   const stops=Object.fromEntries(CHURCH_IDS.map(id=>{
     const cleared=run.clearedChurches.includes(id);
-    const state=run.map&&run.church===id?'active':allowed.includes(id)?(cleared?'revisit':'open'):cleared?'cleared':'sealed';
+    const state=run.map&&run.church===id?'active':allowed.includes(id)?(cleared?'revisit':'open'):'sealed';
     const gifts=PROMISES[id].map(gift=>({...gift,owned:s.promises.includes(gift.id)}));
     return [id,{state,gifts,chance:blessingChance(s,id)}];
   }));
@@ -1968,7 +1970,7 @@ function trainingStart(){
 }
 // 실험실: try any calling, skill, rank and awakening without touching the
 // save. The pilgrim cannot fall and never runs out of mana in here.
-let labSetup=null;
+let labSetup=null,lastMeasures={};
 const labWeapons=['sword','greatsword','bow','scales','wand'];
 const labCallingNames={sword:'검사',greatsword:'전사',bow:'궁수',scales:'마법사',wand:'소환술사'};
 const labHints={
@@ -2130,13 +2132,27 @@ function labOpen(){
     openMotion($('panelBody'),setup,s.pilgrim?.gender||'male',
       labCallingNames[L.weapon]+' · '+currentSecret(L).name,reducedMotion.matches);
   },'secondary motion-open');
+  action('피해 측정',openMeter,'secondary meter-open');
   action('실험 시작',labStart);
   action('모두 초기화',()=>{labSetup=labDefaults(L.weapon);labOpen()},'secondary');
   labWorkshop({root,tabs,tools,rail,info,setup:L,hero:labHero(),refresh:labOpen});
 }
-function labStart(){
-  if(!initRender())return;
-  const w=makeWorld({kind:'normal',id:labSetup.roomId,church:labSetup.arena,layoutEdition:labSetup.layoutEdition,neighbors:[]});
+function backToLab(){
+  if(!guestLab&&world?.lab){
+    sim=null;fade(()=>{goVillage();labOpen()});
+  }else labOpen();
+}
+function openMeter(score=null){
+  panel('전투 실험실','피해 측정','',backToLab,'lab-score',null);
+  showLabScore($('panelBody'),{weapon:labSetup.weapon,secret:currentSecret(labHero()).name,
+    previous:lastMeasures,score,start:labStart});
+  if(score)lastMeasures[score.targets]=score;
+}
+function labStart(targets=0){
+  if(transitionAction||!initRender())return;
+  const w=targets?makeWorld({kind:'normal',id:1,church:'ephesus',layoutEdition:0,layoutSeed:31,neighbors:[]}):
+    makeWorld({kind:'normal',id:labSetup.roomId,church:labSetup.arena,layoutEdition:labSetup.layoutEdition,neighbors:[]});
+  if(targets)w.labMeter=createLabMeter(targets,labSetup.weapon,currentSecret(labHero()).name);
   if(guestLab)Object.assign(r(),labHero());
   w.practiceDrill=true;w.lab=true;
   fade(()=>{scene(w,'training','normal',w.spawn,Math.PI,true);fieldTip.hidden=true;visible('toast',false)},true);
@@ -2150,7 +2166,10 @@ function bellMenu(){
   const body=$('panelBody'),info=document.createElement('small');
   info.className='bell-date';info.textContent=date.slice(5).replace('-','.')+' · 한국 자정 갱신';
   $('panelTitle').append(info);
-  const go=action('도전 시작',()=>beginBellRun(go.dataset.weapon,date));
+  const go=action('도전 시작',()=>{
+    if(date!==bellDate()){bellMenu();toast('오늘의 전장이 바뀌었습니다.');return}
+    beginBellRun(go.dataset.weapon,date);
+  });
   bellLobby(body,board,churchNames,insignia,weapon=>{
     go.dataset.weapon=weapon;
     go.textContent=bellRoles[weapon][0]+' · 도전 시작';
@@ -2188,14 +2207,18 @@ function endBellStage(won){
   if(won&&!done){
     sound('roomClear');
     panel('세 종의 시련','다음 전장의 전설 장비','',null,'bells',null);
+    const hint=document.createElement('small');
+    hint.className='bell-date';hint.textContent='4초 안에 다음 기술로 연계';
+    $('panelTitle').append(hint);
     bellDraft($('panelBody'),run,id=>{
       if(transitionAction||!pickBell(run,id))return;
       sound('gift');enterBellStage();
-    });
+    },churchNames);
     action('도전 종료',()=>endBellStage(false),'secondary');
     return;
   }
   const board=bellRecords(read(bellKey),bellDate());
+  const best=board.date===run.date?board.best[run.weapon]:null;
   const record=done&&finishBells(board,run);
   let stored=false;
   if(record){
@@ -2204,7 +2227,7 @@ function endBellStage(won){
   }
   sound(done?'bossClear':'fallen');
   panel('세 종의 시련',done?'세 전장을 돌파했습니다':'시련을 마쳤습니다','',startTitle,'bells',null);
-  bellReport($('panelBody'),run,done,stored,churchNames);
+  bellReport($('panelBody'),run,done,stored,churchNames,{stage,elapsed:sim.elapsed,best});
   if(record&&!stored)toast('이 기기에 기록을 저장하지 못했습니다.');
   if(done&&run.date!==board.date)toast('새 도전이 열려 어제 시작한 기록은 남기지 않습니다.');
   action('다시 도전',()=>beginBellRun(run.weapon));
@@ -3053,7 +3076,7 @@ function pauseScreen(){
     action('계속하기',returnWorld);
     action('다시 시작',()=>beginBellRun(bells.weapon),'danger');
   });
-  if(world?.lab)shortcut('hammer','실험실 설정으로',guestLab?labOpen:()=>{sim=null;fade(()=>{goVillage();labOpen()})});
+  if(world?.lab)shortcut('hammer','실험실 설정으로',backToLab);
   if(practice&&!guestLab)shortcut('house','수련 마치기',goVillage);
   shortcut('route','타이틀로',()=>{if(!practice){recordBroken();if(!sim?.locked)rememberCombatResources();save()}startTitle()});
 }
@@ -3345,6 +3368,12 @@ function updateHUD(){
   $('manaMeter').setAttribute('aria-valuenow',String(mana));$('manaMeter').setAttribute('aria-valuemax',String(maxMana));
   $('status').textContent=h.wave?'파도 '+h.wave+' / '+h.waves+(q?.combo>1&&clock-q.lastKillTime<2.2?' · '+q.combo+'연속':''):
     (hero.evolved?'진화한 ':'')+names[hero.weapon]+' · '+(hero.mounted?'기마 강림':hero.wings?'독수리 날개':'도보');
+  if(world.labMeter){
+    const meter=world.labMeter;
+    const timer=meter.started===null?'대기':Math.ceil(meter.remaining(sim.elapsed))+'초';
+    $('area').textContent='피해 측정 · '+timer+' · 표적 '+meter.score.targets;
+    $('status').textContent='피해 '+meter.score.total+' · '+meter.score.hits+'회 적중';
+  }
   if(world.bellStage){
     const stage=world.bellStage;
     $('status').textContent='종 '+stage.rings+'회 · 피격 '+stage.wounds+'/'+stage.limit;
@@ -3486,6 +3515,7 @@ function updateHUD(){
     h.rescueBlocked?'오른쪽 출구를 막는 적을 쓰러뜨리세요':h.rescuedGroups<3?'세 무리가 오른쪽 출구에 닿도록 길을 지키세요':'대피 완료 · 남은 공격을 막으세요';
   else if(sim.locked&&q?.kind==='ordeal')objective.textContent='파수의 시험 · '+h.wave+' / '+h.waves+' 파도';
   else if(world.bellStage)objective.textContent=world.bellStage.meter>=100&&sim.elapsed>=world.bellStage.readyAt?'종 울리기 · 충격파와 회복':h.linkHint?'':commandFor(hero);
+  else if(world.labMeter?.started===null)objective.textContent='첫 적중부터 20초 동안 측정';
   else if(sim.locked&&world.lab)objective.textContent=h.linkHint?'':currentSecret(hero)?currentSecret(hero).name+' · '+commandFor(hero):labHints[hero.weapon];
   else if(sim.locked&&world.practiceDrill&&h.wave===1)objective.textContent='수련 · 탄환이 가까워지면 탄환 쪽으로 대시';
   else if(world.openingDrill&&!fieldTip.hidden&&fieldTip.dataset.topic==='combat')objective.textContent='';
@@ -3608,7 +3638,7 @@ function logic(dt,frameTime=dt){
     return;
   }
   if(trial){trial.remaining-=dt;if(trial.remaining<=0){trainingEnd('시련의 시간이 끝났습니다.');return}}
-  if(world?.lab&&hero){hero.hp=Math.max(hero.hp,hero.maxHp*.5);if(Number.isFinite(hero.maxMana))hero.mana=hero.maxMana}
+  if(world?.lab&&hero){hero.hp=Math.max(hero.hp,hero.maxHp*.5);hero.mana=maxMana(hero)}
   dt=impact.consume(dt,frameTime,reducedMotion.matches);
   if(dt<=0)return;
   stepCollection(dt);if(!sim||mode!=='world'||transitionAction)return;
@@ -3625,6 +3655,7 @@ function logic(dt,frameTime=dt){
     if(released)sim.attackUp();
   }
   sim.update(dt);if(!sim||mode!=='world'||transitionAction)return;
+  if(world.labMeter?.done){openMeter(world.labMeter.score);return}
   if(world.sideMission){
     const spilled=spillMissionWater(here(),world.sideMission,hero,sim.elapsed);
     if(spilled){save();setupSigns();toast(spilled,2.6)}

@@ -7,7 +7,7 @@ import {sound} from './sound.js';
 
 const weaponRows=['sword','greatsword','bow','scales','wand'];
 const prompts={
-  'jordan-crossing':'대시 → 공격','thorn-wreath':'평타 두 번 → 3타 또는 고유기','fourth-bell':'길게 → 자동 4타 · 3타 뒤 다시 길게 → 강화',
+  'jordan-crossing':'대시 → 공격','thorn-wreath':'평타 두 번 → 3타 또는 고유기','fourth-bell':'길게 → 4타 모으기 → 놓기',
   'rift-return':'모아치기 → 대시','twin-anvils':'공격 고유기 → 평타 또는 모아치기','watch-gate':'유틸기 → 평타 → 모아치기',
   'bow-sunwheel':'평타 명중 → 대시 또는 유틸기','bow-polaris':'모아치기 → 평타 두 번','bow-twin-moons':'평타 → 2m 이동 → 평타 2회',
   'dawn-prism':'주문 → 평타','sky-clock':'평타 명중 → 대시','living-whorl':'2단계 이상 모아치기 → 주문',

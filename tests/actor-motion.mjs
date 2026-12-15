@@ -9,14 +9,15 @@ import {distance,sample,practice} from './motion-rig.mjs';
   const hits=new Map();
   let prev,frames=0;
   assert(sim.attackDown());
-  for(let i=0;i<115;i++){
+  for(let i=0;i<165;i++){
+    if(i===109){assert.equal(hero.combo,3);assert.equal(hero.charge,1);assert(sim.attackUp())}
     sim.update(1/60);
     const {grip,tip}=sample(hero,sim.elapsed);
     if(hero.attackStage==='strike'){
       const expected=hero.bladeAngle+hero.bladeDirection*(hero.bladeProgress-.5)*hero.bladeSweep;
       const error=Math.atan2(tip[0]-grip[0],tip[2]-grip[2])-expected;
       assert(Math.abs(Math.atan2(Math.sin(error),Math.cos(error)))<.001);
-      if(hero.combo===4)assert.equal(hero.bellDraw,0);
+      if(hero.combo===4)assert.equal(hero.bellDraw,3);
       hits.set(hero.combo,hero.strikeCharge);
     }
     if(hero.combo===4&&hero.attackStage==='recover'){

@@ -42,6 +42,10 @@
  border:solid #e2be77;border-width:2px 2px 0 0
 }
 #game #panel[data-tone=bells] .bell-route .icon{width:1.44em;height:1.44em;color:inherit;margin:0}
+#game #panel[data-tone=bells] #panelBody .bell-route span small{
+ font-weight:500;white-space:nowrap;color:#c3d9e2;padding:0 .45em;border-left:1px solid #96c7cd55
+}
+#game #panel[data-tone=bells] .bell-role small{font-variant-numeric:tabular-nums;white-space:nowrap}
 #game #panel[data-tone=bells] .bell-roles{grid-template-columns:repeat(5,minmax(0,1fr))}
 #game #panel[data-tone=bells] :is(.bell-role,.bell-choice,.bell-report article){
  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.2em;
@@ -78,13 +82,37 @@
  flex:1;font:500 clamp(12px,min(1.6cqw,3.3cqh),17px)/1.44 var(--sans);color:#d0e1ed;word-break:keep-all
 }
 #game #panel[data-tone=bells] :is(.bell-banner,.bell-rule){text-align:center;color:#ffe3a9;margin:0;font-weight:700}
-#game #panel[data-tone=bells] .bell-choice{justify-content:flex-start;gap:.4em;padding:.6em;cursor:pointer;background:radial-gradient(ellipse at 50% 5%,#6b51354a,transparent 76%),#111f36;border-color:#ddbb7b88}
-#game #panel[data-tone=bells] .bell-choice .gear-art{width:clamp(44px,15cqh,112px);aspect-ratio:1;height:auto}
+#game #panel[data-tone=bells] button.bell-choice{justify-content:flex-start;gap:.4em;padding:.6em;cursor:pointer;background:radial-gradient(ellipse at 50% 5%,#6b51354a,transparent 76%),#111f36;border-color:#ddbb7b88}
 #game #panel[data-tone=bells] .bell-choice span{color:#95f3dc}
 #game #panel[data-tone=bells] .bell-choice b{margin-top:auto;width:100%;background:var(--way-metal);color:#2b1c12;padding:.54em;font-weight:850;border-radius:3px;text-shadow:none}
 #game #panel[data-tone=bells] .bell-report article{min-height:clamp(112px,30cqh,220px);gap:.48em}
 #game #panel[data-tone=bells] .bell-report b{font-size:1.65em;letter-spacing:.2em;color:#ffe399}
 #game #panel[data-tone=bells] .bell-rule{color:#b0e6db;font-weight:500}
+#game #panel[data-tone=bells] .bell-summary{
+ display:flex;justify-content:center;flex-wrap:wrap;gap:.2em .83em;align-items:center
+}
+#game #panel[data-tone=bells] .bell-summary .bell-stars{margin-left:.4em;letter-spacing:.05em}
+#game #panel[data-tone=bells] :is(.bell-next,.bell-best){
+ color:#9cf2dd;border-left:1px solid #648487;padding-left:.83em
+}
+#game #panel[data-tone=bells] .bell-best{margin-left:.83em}
+#game #panel[data-tone=bells] .bell-gear{
+ display:grid;grid-template-columns:auto 1fr;column-gap:.6em;align-items:end;
+ width:100%;text-align:left;border-bottom:1px solid #af956457;padding-bottom:.5em
+}
+#game #panel[data-tone=bells] .bell-choice .gear-art{
+ grid-row:1/3;align-self:center;aspect-ratio:1;height:auto;width:clamp(35px,min(8cqw,12cqh),92px);border-radius:3px;
+ background-color:#091424;box-shadow:0 0 0 1px #cbb6818a
+}
+#game #panel[data-tone=bells] .bell-choice .bell-gear small{align-self:start;margin-top:.2em}
+#game #panel[data-tone=bells] .bell-choice .bell-order{font-weight:700;text-wrap:balance}
+#game #panel[data-tone=bells] #panelBody .bell-choice .bell-payoff{font-size:1em;color:#d5e6ed;text-wrap:balance}
+#game #panel[data-tone=bells] .bell-choice:focus-visible,#game #panel[data-tone=bells] .bell-role:focus-visible{outline:2px solid #9cf3df;outline-offset:-3px}
+#game #panel[data-tone=bells] .bell-report .bell-lost{background:linear-gradient(155deg,#482435,#221b2a);border-color:#dc987a99}
+#game #panel[data-tone=bells] .bell-report .bell-lost b{font-size:1.2em;color:#ffc5aa}
+#game #panel[data-tone=bells] .bell-report .bell-pending{background:#0a1725;color:#96b3c8}
+#game #panel[data-tone=bells] #panelBody .bell-report .met{color:#a4ecda}
+#game #panel[data-tone=bells] #panelBody .bell-report .miss{color:#ffba9e}
 #game #controls #potion[data-potion=bell]{
  padding:3px;border:1px solid #fdce87;opacity:1;filter:none;
  background:conic-gradient(#fcd77c var(--bell),#30273c var(--bell))
@@ -98,17 +126,29 @@
 #game #controls #potion[data-potion=bell]::after{width:max-content;min-width:32px;padding:2px 4px;color:#ffebbb;background:#182235;border-color:#dcc18d}
 @container(max-height:480px){
  #game #panel[data-tone=bells] .panel-top,#game #panel[data-tone=bells] #panelKicker{display:none}
- #game #panel[data-tone=bells] .bell-choice{gap:.27em;padding:.48em}
+ #game #panel[data-tone=bells] button.bell-choice{gap:.27em;padding:.48em}
 }
-@container(max-height:350px){
+@container(max-height:365px){
  #game #panel[data-tone=bells] .panel-card{--bell-space:5px}
  #game #panel[data-tone=bells] .secret-picture{max-height:40px}
  #game #panel[data-tone=bells] .bell-loadout{padding:.34em .52em;gap:.55em}
  #game #panel[data-tone=bells] .bell-loadout .gear-art{width:2.6em;height:2.6em}
- #game #panel[data-tone=bells] .bell-role{gap:1px;padding-bottom:3px}
+ #game #panel[data-tone=bells] button.bell-role{gap:1px;padding-bottom:3px}
  #game #panel[data-tone=bells] #panelBody{font-size:12px}
 }
-@container(max-height:350px){
- #game #panel[data-tone=bells] .bell-choice .gear-art{width:38px}
- #game #panel[data-tone=bells] .bell-choice{gap:2px}
+@container(max-width:740px){
+ #game #panel[data-tone=bells] .bell-route .icon{display:none}
+ #game #panel[data-tone=bells] .bell-route span{gap:.27em}
+ #game #panel[data-tone=bells] #panelBody .bell-route span small{padding:0 0 0 .34em}
+ #game #panel[data-tone=bells] .bell-gear strong{font-size:1.03em}
+ #game #panel[data-tone=bells] .bell-gear{column-gap:.34em}
+ #game #panel[data-tone=bells] .bell-choice .gear-art{width:34px}
+ #game #panel[data-tone=bells] .bell-summary{gap:.2em .5em}
+}
+@container(max-height:400px){
+ #game #panel[data-tone=bells] button.bell-choice{gap:.28em;line-height:1.32}
+ #game #panel[data-tone=bells] .bell-choice b{padding:.42em}
+ #game #panel[data-tone=bells] .bell-choice .bell-gear{padding-bottom:.34em}
+ #game #panel[data-tone=bells] .bell-choice .bell-gear small{margin-top:.03em}
+ #game #panel[data-tone=bells] .bell-hint span{line-height:1.2}
 }

@@ -3,6 +3,7 @@ import {covenantGear} from './covenant-gear.js';
 import {secretChoices} from './secrets.js';
 import {secretPicture,commandFor} from './secret-menu.js';
 import {gearIcon} from './reward-icons.js';
+import {gearSlotNames} from './equipment.js';
 
 function node(tag,cls,text=''){
   const el=document.createElement(tag);
@@ -17,18 +18,24 @@ function art(id,weapon){
   const {slot,rar}=covenantGear[id];
   return gearIcon(slot,weapon,{unique:id,slot,rar,motifWeapon:weapon});
 }
-const stars=n=>'★'.repeat(n)+'☆'.repeat(3-n);
 const names=['첫째 종','둘째 종','마지막 종'];
-const moves={charge:'모아치기 Ⅱ 이상 적중',attack:'공격',hurt:'피격',dash:'대시',first:'첫째 기술',second:'둘째 기술'};
-const sequence=gear=>gear.sequence.map(action=>moves[action]).join(' → ');
+const moves={charge:'모아치기 Ⅱ+ 적중',attack:'공격',hurt:'피격',dash:'대시',first:'첫째 기술',second:'둘째 기술'};
+const sequence=(gear,weapon)=>gear.sequence.map(action=>weapon==='scales'?moves[action].replace('기술','주문'):moves[action]).join(' → ');
 const score=result=>'★ '+result.stars+'/9 · '+result.seconds+'초';
+const target=limit=>limit?'피격 '+limit+'회 이하':'무피격';
+function stars(n){
+  const medal=node('b','bell-stars','★'.repeat(n)+'☆'.repeat(3-n));
+  medal.setAttribute('role','img');medal.setAttribute('aria-label','별 '+n+'개');
+  return medal;
+}
 export function bellLobby(root,board,churchNames,insignia,select){
   const route=node('div','bell-route');
   for(const [i,stage] of bellCourse(board.date).entries()){
     const room=node('span','',churchNames[stage.church]+(i===2?' · 보스':''));
-    room.prepend(insignia('bell'));route.append(room);
+    room.prepend(insignia('bell'));room.append(node('small','',target(stage.limit)));route.append(room);
   }
   const row=node('div','bell-roles'),note=node('div','bell-loadout');
+  note.setAttribute('aria-live','polite');
   for(const [weapon,[title,secret,id]] of Object.entries(bellRoles)){
     const index=secretChoices(weapon).findIndex(item=>item.id===secret);
     const btn=button('bell-role',()=>{
@@ -36,7 +43,7 @@ export function bellLobby(root,board,churchNames,insignia,select){
       for(const item of row.children)item.setAttribute('aria-pressed',String(item===btn));
       const gear=covenantGear[id],desc=node('div','bell-hint'),power=node('div','bell-hint');
       desc.append(node('strong','',secretChoices(weapon)[index].name),node('span','',commandFor({weapon,secret})));
-      power.append(node('strong','',gear.name),node('span','',sequence(gear)));
+      power.append(node('strong','',gear.name),node('span','',sequence(gear,weapon)));
       note.replaceChildren(desc,art(id,weapon),power);
     });
     btn.dataset.calling=weapon;
@@ -46,30 +53,56 @@ export function bellLobby(root,board,churchNames,insignia,select){
   root.append(route,row,note);
   row.firstChild.click();
 }
-export function bellDraft(root,run,choose){
-  const result=run.clears.at(-1);
-  root.append(node('div','bell-banner',names[run.clears.length-1]+'  '+stars(result.stars)+'　·　'+result.seconds+'초　·　다음 전장 생명 '+run.hp+'/180'));
+export function bellDraft(root,run,choose,churchNames={}){
+  const result=run.clears.at(-1),next=run.route[run.clears.length];
+  const banner=node('div','bell-banner bell-summary');
+  const stage=node('span','',names[run.clears.length-1]);
+  stage.append(stars(result.stars));
+  const nextName=churchNames[next.church]||names[run.clears.length];
+  banner.append(stage,node('span','',result.seconds+'초 · 종 '+result.rings+'회 · 피격 '+result.wounds+'회'),
+    node('span','bell-next',(next.kind==='boss'?'보스 ':'다음 ')+nextName+' · 생명 '+run.hp+'/180'));
+  root.append(banner);
   const deck=node('div','bell-draft');
   for(const id of bellOffers(run)){
     const gear=covenantGear[id],card=button('bell-choice',()=>choose(id));
     card.dataset.bellGear=id;
-    card.append(art(id,run.weapon),node('strong','',gear.name),node('span','',sequence(gear)),node('small','',gear.result),node('b','','장착하고 출발'));
+    const title=node('div','bell-gear');
+    title.append(art(id,run.weapon),node('strong','',gear.name),
+      node('small','',gearSlotNames[gear.slot]+' · 재발동 '+gear.cooldown+'초'));
+    card.append(title,node('span','bell-order',sequence(gear,run.weapon)),node('small','bell-payoff',gear.result),
+      node('b','','장착하고 출발'));
     deck.append(card);
   }
   root.append(deck);
 }
-export function bellReport(root,run,won,record,churchNames){
-  const line=node('div','bell-banner',bellRoles[run.weapon][0]+'　·　'+(won?score(bellResult(run)):'돌파 '+run.clears.length+'/3　·　★ '+bellResult(run).stars+'/9')+(record?'　✦ 오늘 최고 기록':''));
+export function bellReport(root,run,won,record,churchNames,{stage,elapsed=0,best}={}){
+  // A voluntary stop happens on a cleared floor, before entering the next room.
+  const stopped=!won&&stage?.finished;
+  const summary=won?score(bellResult(run)):'돌파 '+run.clears.length+'/3  ·  ★ '+bellResult(run).stars+'/9';
+  const line=node('div','bell-banner',bellRoles[run.weapon][0]+'　·　'+summary);
+  if(record)line.append(node('span','bell-best','✦ 오늘 최고 기록'));
+  else if(best)line.append(node('span','bell-best','오늘 최고 '+score(best)));
   const stages=node('div','bell-report');
   for(const [i,room] of run.route.entries()){
     const card=node('article',''),clear=run.clears[i];
-    card.append(node('strong','',churchNames[room.church]),node('b','',stars(clear?.stars||0)));
+    card.append(node('strong','',churchNames[room.church]+(room.kind==='boss'?' · 보스':'')));
     if(clear){
-      card.append(node('span','',clear.seconds+'초 · 종 '+clear.rings+'회'),node('small','', '피격 '+clear.wounds+'회 / 목표 '+clear.limit+'회 이하'));
-    }else card.append(node('span','',i===run.clears.length?'도전 종료':'미도전'));
+      card.append(stars(clear.stars),node('span','',clear.seconds+'초 · 종 '+clear.rings+'회'),
+        node('small',clear.wounds<=clear.limit?'met':'miss','피격 '+clear.wounds+'회 / 목표 '+target(clear.limit)));
+    }else if(!stopped&&i===run.clears.length){
+      card.classList.add('bell-lost');card.append(node('b','','도전 실패'));
+      if(stage)card.append(node('span','',Math.ceil(elapsed)+'초 · 종 '+stage.rings+'회'),
+        node('small','','피격 '+stage.wounds+'회 / 목표 '+target(room.limit)));
+    }else{
+      card.classList.add('bell-pending');
+      card.append(node('span','','미도전'),node('small','','목표 '+target(room.limit)));
+    }
     stages.append(card);
   }
-  root.append(line,stages,node('p','bell-rule',won?'완주 기록은 별이 많을수록, 같은 별이면 시간이 짧을수록 높아요.':'종을 울리면 주변의 탄이 사라지고 생명 24와 마나 25를 회복해요.'));
+  const tip=won?'완주 기록은 별이 많을수록, 같은 별이면 시간이 짧을수록 높아요.':
+    stopped?'장비 선택에서 도전을 마쳤어요. 세 전장을 모두 돌파하면 기록이 남습니다.':
+    '종을 울리면 주변의 탄이 사라지고 생명 24와 마나 25를 회복해요.';
+  root.append(line,stages,node('p','bell-rule',tip));
 }
 export function bellControl(button,key,stage,insignia,time){
   if(button.dataset.potion!=='bell'){

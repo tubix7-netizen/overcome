@@ -64,72 +64,74 @@ function gild(g,x){
   billboardStroke(g,x,.29,x,.75,.037,'#fff3ad');
   g.translate(0,0,-.040);
 }
-// Reserve space for the largest frame of each number. The simulation
-// reuses a text object when it sums rapid ticks. Keep its chosen lane for
-// its lifetime so an older number fading out cannot shift the younger one.
-const numberPlacement=new WeakMap();
-function findLane(fx,width,size,slots,view){
-  const height=Math.max(2.25,(fx.healthHeight||2.53)+.16);
-  const x=.865*fx.x-.502*fx.z,y=.737*height-.676*(.502*fx.x+.865*fx.z);
-  const w=width*size*.5+.13,h=size*1.19+.14;
-  let left=-Infinity,right=Infinity,top=Infinity;
-  if(view){
-    if(Math.abs(x-view.x)>view.halfWidth+.35||Math.abs(y-view.y)>view.halfHeight+2.75)return;
-    const edge=Math.max(0,view.halfWidth-w-.08);
-    left=view.x-edge-x;right=view.x+edge-x;
-    // Leave room for the objective, map and life gauges, including the
-    // upward drift of the label after the initial bounce.
-    top=view.y+view.halfHeight*.68-y-h-.38;
-  }
-  // The left-hand combo and gear strip extends below the portrait on
-  // short phones. Ramp the ceiling back up across the middle, so camera
-  // motion cannot snap a number between rows. No DOM reads in this loop.
-  const ceiling=dx=>{
-    if(!view?.pixel)return top;
-    const unit=view.pixel,screenH=2*view.halfHeight/unit;
-    const edge=(x+dx-w-view.x+view.halfWidth)/unit;
-    const strip=sat(screenH*.82,306,465);
-    const pad=Math.max(0,sat(screenH*.30,103,165)-screenH*.16);
-    return top-unit*pad*clamp(1-(edge-strip)/40);
-  };
-  let chosen=numberPlacement.get(fx);
-  const fits=(dx,dy)=>{
-    dx=sat(dx,left,right);dy=Math.min(dy,ceiling(dx));
-    return slots.every(b=>Math.abs(b.x-x-dx)>w+b.w||y+dy>b.y+b.h||y+dy+h<b.y);
-  };
-  if(!chosen||!fits(chosen.dx,chosen.dy)){
-    const sign=fx.numberLane||((fx.target||0)%2?1:-1);
-    const gap=Math.min(w*2+.14,2.6);
-    const shifts=[0,sign*gap,-sign*gap,sign*2.6,-sign*2.6];
-    chosen=null;
-    outer:for(const dy of [0,.93,1.34,1.92,2.43]){
-      for(const dx of shifts)if(fits(dx,dy)){chosen={dx,dy};break outer}
-    }
-    chosen??={dx:sign*1.56,dy:1.88};numberPlacement.set(fx,chosen);
-  }
-  const dx=sat(chosen.dx,left,right),dy=Math.min(chosen.dy,ceiling(dx));
-  slots.push({x:x+dx,y:y+dy,w,h});
-  return {x:dx,y:height+dy/.737};
-}
-function digits(g,fx,reduced,slots){
+// Project the same point used for the target's health bar. Numbers follow
+// recoil, including the last part of the fall after a killing blow. The HUD
+// is not a collision surface: only clip at the physical edge of the screen.
+function queueDigits(g,fx,reduced,slots){
   const text=String(fx.text||''),p=clamp(fx.progress);
   const numeric=/^[0-9]+$/.test(text);
   if(numeric)g=g.damageLabels||g;
+  const owner=fx.numberOwner||fx,view=g.viewport;
+  const height=(fx.healthHeight??2.53)+.18;
+  const x=.865*owner.x-.502*owner.z,y=.737*height-.676*(.502*owner.x+.865*owner.z);
+  if(view&&(Math.abs(x-view.x)>view.halfWidth+.35||Math.abs(y-view.y)>view.halfHeight+2.75))return;
   const bold=fx.critical||fx.heavy;
   const base=fx.critical?.70:fx.heavy?.61:.50;
-  const size=Math.max(base,Math.min(base*1.38,(g.viewport?.pixel||0)*(fx.critical?30:fx.heavy?26:21)));
-  const style=fx.reflected?'reflected':fx.critical?'critical':fx.heavy?'heavy':'basic';
+  const size=Math.max(base,Math.min(base*1.38,(view?.pixel||0)*(fx.critical?30:fx.heavy?26:21)));
   const width=numeric?text.length*advance+(bold?.18:.10)+(fx.critical?.82:0)+(fx.reflected?.82:0):1.65;
-  const lane=findLane(fx,width,size*(reduced?1:bold?1.31:1.24),slots,g.viewport);
-  if(!lane)return;
   const age=p*(fx.duration||(bold?.82:.64));
-  const side=fx.numberLane||((fx.target||0)%2?1:-1);
-  const pose=damagePose(age,p,bold,reduced||!numeric,side);
-  const shift=lane.x+pose.dx;
-  g.push();g.translate(fx.x+.865*shift,lane.y+pose.dy,fx.z-.502*shift);
+  const pose=damagePose(age,p,bold,reduced||!numeric,(fx.target||0)%2?1:-1);
+  slots.push({g,fx,owner,text,numeric,bold,age,pose,width,size,height,x,y});
+}
+function layoutDigits(slots){
+  // Keep the newest hit in the bottom row. Earlier hits stack directly
+  // above it. Combining rapid ticks can refresh an older event in place.
+  if(slots.length>1)slots.sort((a,b)=>Number(a.numeric)-Number(b.numeric)||
+    (a.fx.duration&&b.fx.duration?Math.round(b.age*1000)-Math.round(a.age*1000):0));
+  for(let i=slots.length-1;i>=0;i--){
+    const a=slots[i],view=a.g.viewport;
+    let rank=0,fit=Infinity;
+    // Give adjacent enemies their own columns before moving a hit up.
+    // Clamp the horizontal impact bounce so it cannot force a row change.
+    if(a.numeric)for(let j=0;j<slots.length;j++){
+      const b=slots[j];
+      if(!b.numeric)continue;
+      if(a.fx.target===b.fx.target){if(j>i)rank++;continue}
+      if(Math.abs(a.y-b.y)<1.15)fit=Math.min(fit,(Math.abs(a.x-b.x)-.08)/a.width);
+    }
+    const scale=a.size*(rank?Math.max(.72,1-.14*rank):1);
+    a.sx=Math.min(scale*a.pose.x,Math.max(a.size*.62,fit));
+    a.sy=Math.min(scale,Math.max(a.size*.76,fit))*a.pose.y;
+    a.w=a.width*a.sx*.5+.035;
+    a.h=a.sy*(a.numeric?1.13:1.55);
+    const margin=view?Math.max(0,view.halfWidth-a.w-.06):Infinity;
+    a.dx=view?sat(a.x-view.x,-margin,margin)+view.x-a.x:0;
+    const top=view?view.y+view.halfHeight-a.h-.05:Infinity;
+    const base=a.y+a.pose.dy*.19;
+    a.bottom=Math.min(top,base);
+    for(let j=slots.length-1;j>i;j--){
+      const b=slots[j];
+      if(b.hidden||Math.abs(b.x+b.dx-a.x-a.dx)>=a.w+b.w)continue;
+      const gap=.10*Math.max(a.sy,b.sy)+.03;
+      if(a.bottom+a.h+gap<=b.bottom||a.bottom>=b.bottom+b.h+gap)continue;
+      // A cluster may need one extra row. Keep other targets' totals
+      // close to their own anchor even in a dense crowd.
+      const next=b.bottom+b.h+gap;
+      if(a.numeric&&b.fx.target===a.fx.target){
+        // Discard an older row if there is no space above the newest hit.
+        if(next>top){a.hidden=true;break}
+        a.bottom=next;
+      }else if(next-base<=1.20&&next<=top)a.bottom=next;
+    }
+  }
+}
+function digits(row,reduced){
+  const {g,fx,owner,text,numeric,bold,age,pose,width,size,height,dx}=row;
+  const style=fx.reflected?'reflected':fx.critical?'critical':fx.heavy?'heavy':'basic';
+  g.push();g.translate(owner.x+.865*dx,height+(row.bottom-row.y)/.737,owner.z-.502*dx);
   g.rotateY(.525);g.rotateX(-.742);
   if(pose.tilt)g.rotateZ(pose.tilt);
-  g.scale(size*pose.x,size*pose.y,size);
+  g.scale(row.sx,row.sy,size);
   if(numeric){
     g.translate(-width/2+.06+(fx.reflected?.82:0),0,0);
     if(fx.critical)gild(g,text.length*advance+.4);
@@ -264,7 +266,7 @@ function oneFx(g,f,t,reduced,slots){
       break;
     case 'frost':if(!f.persistent)crystal(g,f);break;
     case 'fall':crystal(g,f,true);break;
-    case 'text':digits(g,f,reduced,slots);break;
+    case 'text':queueDigits(g,f,reduced,slots);break;
   }
 }
 function visibleEffects(fx){
@@ -285,6 +287,8 @@ function visibleEffects(fx){
 export function drawFx(g,fx,t=0,deferShell=false,reduced=false){
   const slots=[];
   for(const f of visibleEffects(fx))if(!deferShell||f.type!=='aegis')oneFx(g,f,t,reduced,slots);
+  layoutDigits(slots);
+  for(const row of slots)if(!row.hidden)digits(row,reduced);
 }
 export function drawDefenseShells(g,fx){
   for(const f of fx)if(f.type==='aegis'&&Number.isFinite(f.x)&&Number.isFinite(f.z)&&

@@ -241,6 +241,36 @@ def smoke(page, root, url, offline):
     assert slot() == before, "Practice changed slot 1"
     tap("#pause")
     tap('#panelActions button:has-text("타이틀로")')
+    # On a touchscreen the entire sword string should need only one press.
+    tap("#quickLab")
+    page.locator(".secret-card").filter(has_text="네 번째 종").tap()
+    tap(".meter-open")
+    tap('.score-target[data-targets="3"]')
+    page.evaluate("framesQA(12)")
+    assert "대기" in page.locator("#area").inner_text()
+    box = attack.bounding_box()
+    touch = page.context.new_cdp_session(page)
+    touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [
+        {"x": box["x"] + box["width"]/2, "y": box["y"] + box["height"]/2}
+    ]})
+    try:
+        for frames in [50, 16]:
+            page.evaluate("framesQA(" + str(frames) + ")")
+            assert attack.get_attribute("data-beat") == "4"
+            assert attack.get_attribute("data-charge-level") == "3"
+            assert "놓기" in page.locator("#attackChargeHint").inner_text()
+    finally:
+        touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        touch.detach()
+    page.evaluate("framesQA(6)")
+    check_frame()
+    assert attack.get_attribute("data-charge-level") == "0"
+    assert attack.get_attribute("data-beat") == "1"
+    assert "표적 3" in page.locator("#area").inner_text()
+    tap("#pause")
+    tap('#panelActions button:has-text("타이틀로")')
+    assert slot() == before, "Damage meter changed slot 1"
+    print("Touch hold, fourth bell release and practice save isolation passed", flush=True)
     tap("#dailyBells")
     tap('[data-calling="sword"]')
     tap("#panelActions .primary")

@@ -120,7 +120,7 @@ for(const secret of ['fourth-bell',undefined]){
   const step=n=>{while(n--){tick(1/60);sim.update(1/60)}};
   step(27);
   Object.assign(sim.actors[1],{hp:10000,maxHp:10000,x:0,z:1.7,anchor:true,kitStunUntil:30});
-  assert(sim.attackDown());step(210);sim.attackUp();step(40);
+  assert(sim.attackDown());step(210);assert.equal(chimes.length,0);sim.attackUp();step(40);
   assert.deepEqual(chimes,secret?[[4,'slash',true]]:[]);
 }
 assert.equal(swings.size,5);assert.equal(contacts.size,5);

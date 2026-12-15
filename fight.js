@@ -135,7 +135,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const cycleHealth=1+.15*cycle,cycleDamage=1+.07*cycle,cyclePace=1-.022*Math.min(12,cycle);
   const regional=trial?antipasTrialStages.map(stage=>stage.foes):kind==='ordeal'?ordeal?.waves??[]:fieldWaves(room,area,kind,rank,difficulty,wrath,cycle);
   // 실험실: an endless parade of sturdy foes to try skills on.
-  const labWaves=room.lab?Array.from({length:40},(_,i)=>[['shade','seer','shade','wisp'],['warden','shade','shade'],['seer','seer','wisp','wisp','shade']][i%3]):null;
+  const meter=training&&room.lab?room.labMeter:null;
+  const labWaves=meter?[Array(meter.score.targets).fill('shade')]:room.lab?Array.from({length:40},(_,i)=>[['shade','seer','shade','wisp'],['warden','shade','shade'],['seer','seer','wisp','wisp','shade']][i%3]):null;
   const usualWaves=labWaves||training&&room.practiceDrill?labWaves||[['opening_archer'],['shade','shade'],['shade','seer']]:
     regional||wavesFor(kind,area,rank,difficulty,cycle);
   const fifthBoss=kind==='boss'&&!training&&!room.cleared&&isFifthChurch(area,clearedChurches);
@@ -175,7 +176,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const fixedStep=1/60;
   let accumulator=0;
   let velocityX=0, velocityZ=0;
-  let dx=0,dz=0,time=0,wave=-1,spawnIn=.34,finishIn=null,locked=waves.length>0,dead=false;
+  let dx=0,dz=0,time=0,wave=-1,spawnIn=meter?0:.34,finishIn=null,locked=waves.length>0,dead=false;
   let activeBlade=null;
   const inputBuffer=[];
   // One short, expendable dodge request. A held sprint never repeats it.
@@ -455,10 +456,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(hero.mounted||hero.weapon!=='greatsword')return;
     combo=2;comboExpiry=time+1.55;dashStrike=0;
     // A held attack can already be waiting while the second art lands.
-    if(autoChain&&!autoChain.done)heldStrike=3;
+    if(autoChain)heldStrike=3;
   }
-  // The bell owns the last beat of the sword string. A tap and an automatic
-  // swing both resolve that beat through the normal full-charge hit pipeline.
+  // Holding the sword reserves the fourth beat for release, like a regular
+  // third-beat draw. Tapping still pays out the base full-charge bell.
   const usesBell=()=>hero.weapon==='sword'&&hero.secret==='fourth-bell'&&!hero.mounted;
   let bell=usesBell();
   function syncCombo(){
@@ -471,7 +472,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const comboLength=()=>bell?4:comboLengths[hero.weapon]??3;
   const chargeStrike=()=>bell?4:chargeStrikes[hero.weapon]??0;
   const nextStrike=()=>time<comboExpiry&&time>=dashStrike?combo%comboLength()+1:1;
-  const canChargeStrike=strike=>!bell&&(chargeStrike()===0||strike===chargeStrike());
+  const canChargeStrike=strike=>chargeStrike()===0||strike===chargeStrike();
   function cancelAttack(){
     heldStrike=null;autoChain=null;chargeStart=null;chargeBase=0;chargeTier=0;hero.charge=0;
   }
@@ -488,7 +489,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(chain){
       if(chargeStrike()<2||progress!==null||!Number.isFinite(chain.wait)||chain.wait<0||typeof chain.committed!=='boolean')return false;
       autoChain={ready:time+chain.wait,committed:chain.committed};
-    }else if(canChargeStrike(strike)||bell&&strike===4){
+    }else if(canChargeStrike(strike)){
       if(!Number.isFinite(progress)||progress<0||progress>1)return false;
       startCharge(progress);
     }else if(progress!==null)return false;
@@ -779,6 +780,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const baseDamage=points*multiplier*(e.boss?bossPower:1);
     const scriptureBossPower=e.boss?1+scriptureRate(hero.scriptureBossDamage):1;
     const damage=Math.max(1,Math.round(baseDamage*scriptureBossPower));
+    meter?.record(time,damage,kind,charged,critical,maneuver);
     if(critical&&bloom('gentle')&&!e.boss)e.exposedUntil=Math.max(e.exposedUntil||0,time+1);
     if(critical&&kind==='weapon'&&trainingRank(hero,'brand'))zone(e,1.5,points*.32,.25,FIRE,'fire');
     if(critical&&item('linen'))healingCredit++;
@@ -857,9 +859,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     else{
       const numbers=effects.filter(f=>f.target!==undefined);
       if(numbers.length>=12)effects.splice(effects.indexOf(numbers[0]),1);
-      const lane=((e.numberLane??e.id)%3)-1;e.numberLane=(e.numberLane??e.id)+1;
-      effect('text',e.x+lane*.42,e.z-lane*.21,.6,critical||heavy?.82:.64,GOLD,{text:String(damage),critical,heavy,reflected,target:e.id,lift:(e.id%3)*.15,
-        healthHeight:e.boss?3.47*(e.modelScale||1):e.role==='wisp'?.86:e.role==='shade'?1.26:2.53,numberLane:lane});
+      // Follow knockback and the final fall for the short lifetime of this
+      // number. Keep the contact coordinates for effects without an actor.
+      effect('text',e.x,e.z,.6,critical||heavy?.82:.64,GOLD,{text:String(damage),critical,heavy,reflected,target:e.id,numberOwner:e,
+        healthHeight:e.boss?3.47*(e.modelScale||1):e.role==='wisp'?.86:e.role==='shade'?1.26:2.53});
     }
     // The echo can hit different targets. Apply the boss bonus separately at its own contact.
     if(allowEcho && item('echo'))echoes.push({x:e.x,z:e.z,at:time+.36,damage:Math.max(1,Math.round(baseDamage))*.52});
@@ -1166,7 +1169,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   function previewAim(){
     if(dead||!locked||controls.marker===false||!enemies.length)return null;
     if(attackMotion?.resolve)return attackMotion.target?.hp>0?attackMotion.target:null;
-    const level=bell&&nextStrike()===4?3:chargeLevel();
+    const level=bell&&(heldStrike??nextStrike())===4?3:chargeLevel();
     const utility=hero.weapon==='sword'&&!hero.mounted?activeUtility('sword'):null;
     const imbue=utility?.bladeReachScale?utility:null;
     return selectStrikeAim(level,time<dashStrike,imbue).foe;
@@ -1175,7 +1178,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const bow=hero.weapon==='bow',heavy=hero.weapon==='greatsword',mage=hero.weapon==='scales',summoner=hero.weapon==='wand',mounted=hero.mounted;
     const dashAttack=time<dashStrike,melee=!bow&&!mage&&!summoner;
     // Resolve after the input buffer has assigned the actual beat. No
-    // separate charge or second press is needed to ring the fourth bell.
+    // extra input is needed between the third beat and its held draw.
     const bellDraw=bell&&strike===4?level:0;
     if(bell)level=strike===4?3:0;
     const swordUtility=hero.weapon==='sword'&&!mounted?activeUtility('sword'):null;
@@ -1194,7 +1197,6 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(heavy&&!mounted&&level>=2&&activeBladeChain()?.taps===1)bladeChain=null;
     // A strike already queued before the hold can supply this beat too.
     if(autoChain&&heldStrike===combo)heldStrike=combo%comboLength()+1;
-    if(bell&&automatic&&combo===4)autoChain.done=true;
     const timing=melee&&!mounted&&!level&&!dashAttack?(heavy?greatswordCombo:swordCombo)[bell&&combo===3?0:combo-1]:null;
     const finisher=Boolean(timing?.bladeDuration);
     const haste=1+Math.max(0,hero.attackSpeed||0)+kit.attackHaste()+(hero.rushUntil>time?hero.rushSpeed||0:0)+(item('locks')&&hero.hp<=hero.maxHp*.5?.30:0);
@@ -1223,6 +1225,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     beginMotion(wind,duration,ready,()=>{
       // Mobility can leave a strike animation, while its commitment stays active.
       attackRecovery=Math.max(time+recovery,attackMotion.ready);
+      // Count a released weapon before it can hit. A close bow shock and
+      // a summoner's lash resolve here, while arrows and sweeps land later.
+      lanternPowers.weaponRelease(hero.angle);
       if(mounted)resolveMountedStrike(level,foe,dashAttack);
       else resolveStrike(level,foe,dashAttack,timing?.bladeDuration,imbue,bellDraw);
     });
@@ -1246,8 +1251,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const chargePower=scriptureChargePower(level);
     const imbueFinale=!!imbue&&level===3;
     const imbuePower=imbueFinale?imbue.finisherPower:imbue?.basicPower??1;
+    // Drawing a sword's last beat keeps the combo bonuses. The bell still
+    // gets the third-beat bonus on its tap and resonates only on beat four.
+    const keepsComboBonus=!level||hero.weapon==='sword';
+    const comboPower=keepsComboBonus&&combo===(mage?4:3)?1.28:1;
     const amount=(weaponDamage+(+hero.attackBonus||0))*(hero.damageMultiplier||1)*(hero.evolved?1.18:1)*ridingDamage()*imbuePower*kit.basicPower()*
-      strikeScale[level]*chargePower*(1+bellDraw*.10)*(level>=2?1+.25*Math.min(3,trainingRank(hero,'focus')):1)*(!level&&combo===(mage?4:3)?1.28:1)*(dashAttack?1.36*(item('trumpet')?1.4:1):1)*(level===3&&hero.move<.05&&item('plumb')?1.2:1);
+      strikeScale[level]*chargePower*(1+bellDraw*.10)*(level>=2?1+.25*Math.min(3,trainingRank(hero,'focus')):1)*comboPower*(dashAttack?1.36*(item('trumpet')?1.4:1):1)*(level===3&&hero.move<.05&&item('plumb')?1.2:1);
     const angle=hero.angle;
     const weight=clamp((heavy?.62:.35)+level*.15+(dashAttack?.17:0)+(!level&&combo>2?.11:0),0,1);
     const finisher=Boolean(finisherDuration)||imbueFinale||bell&&combo===4;
@@ -1257,7 +1266,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     cue(level>=2&&!bow&&!mage&&!summoner?'slash':'swing',weight,hero,angle,finisher?'finisher':mage||summoner?'cast':undefined,{bell:bell&&combo===4});
     // 공명 마무리: the last blow of a string ripples ahead, and the ripple
     // changes shape with each rank.
-    if((!level||bell)&&!bow&&combo===comboLength())resonate({x:hero.x+Math.sin(angle)*1.5,z:hero.z+Math.cos(angle)*1.5},amount);
+    if(keepsComboBonus&&!bow&&combo===comboLength())resonate({x:hero.x+Math.sin(angle)*1.5,z:hero.z+Math.cos(angle)*1.5},amount);
     // 깊은 호흡 shows on every charged release: each rank adds a layer, and a
     // full charge reaches one layer further.
     const breath=Math.min(3,trainingRank(hero,'focus'));
@@ -1622,7 +1631,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     hero.kickPose=hero.kickUntil>time?Math.sin(clamp((hero.kickUntil-time)/.36,0,1)*Math.PI):0;
     while(inputBuffer.length&&canRunAction(inputBuffer[0]))runAction(inputBuffer.shift());
-    if(autoChain&&!autoChain.done&&!inputBuffer.length&&time>=Math.max(autoChain.ready,actionReadyAt())){
+    if(autoChain&&!inputBuffer.length&&time>=Math.max(autoChain.ready,actionReadyAt())){
       if(canChargeStrike(heldStrike)){
         // Carry the last part of the preceding swing into the draw.
         // A quick tap that ends before this handoff still spends one beat.
@@ -4408,6 +4417,13 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   }
   function spawnWave(){
     wave++;
+    if(meter){
+      for(const offset of meter.score.targets===1?[0]:[0,-1.16,1.16]){
+        const target=makeEnemy('shade',{x:room.spawn.x+offset,z:room.spawn.z-1.65});
+        enemies.push(Object.assign(target,{anchor:true,hp:1e7,maxHp:1e7}));
+      }
+      return;
+    }
     if(wave>0&&item('ramHorn'))for(let i=0;i<skillReady.length;i++)skillReady[i]-=1;
     const supplied=room.enemySpawns?.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.z)&&walkable(p.x,p.z,.50))||[];
     const fallback=[];
@@ -4939,6 +4955,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   function stepEnemy(e,dt){
     if(e.profile?.flee){stepPublican(e,dt);return}
     if(e.anchor){
+      if(meter){
+        e.chill=Math.max(0,(e.chill||0)-dt);
+        e.stagger=Math.max(0,(e.stagger||0)-dt);
+      }
       e.hitTime=Math.max(0,e.hitTime-dt);
       e.hit=e.hitTime/.17;
       return;
@@ -5505,6 +5525,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     syncCombo();
     if(dead)return;
     time+=dt;
+    if(meter?.advance(time))return;
     const dew=unique('dewHood')&&hero.mana<=maxMana(hero)*.50?1.4:0;
     recoverMana(dt*((locked?1.85:4.0)*(1+kit.manaRegen())+Math.max(0,hero.manaRegen||0)+dew));
     if(hasMount()&&!hero.mounted&&hero.mountCharge<100)hero.mountCharge=Math.min(100,hero.mountCharge+dt*100/mountCooldown(hero));
@@ -5721,8 +5742,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const pending=bell?inputBuffer.reduce((n,a)=>n+Number(a.skill===undefined),0):0;
       const drawnBell=bell&&next+pending===4;
       const strike=drawnBell?4:next;
-      // Holding from beat one still rings automatically. A fresh press
-      // on beat four reserves it, even if the hold outlasts the combo.
+      // A continuous hold reaches this same charge through autoChain. The
+      // release keeps its beat even if the combo window has since elapsed.
       const eligible=drawnBell||canChargeStrike(strike)&&(!chargeStrike()||!hasBufferedStrike());
       const chain=!eligible&&chargeStrike()>1?{wait:autoChainDelay,committed:false}:null;
       if(!restoreAttackCharge({weapon:hero.weapon,strike,progress:eligible?0:null,chain}))return false;
@@ -5745,13 +5766,6 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     },
     takeAttackCharge(){
       if(dead||heldStrike===null)return null;
-      if(autoChain?.done){
-        // A crossing during the final wind-up can carry the unspent bell.
-        // Once its contact has fired, a held button cannot ring it again.
-        const pending=hero.combo===4&&hero.strikeCharge===3&&attackMotion?.resolve;
-        cancelAttack();
-        return pending?{weapon:hero.weapon,strike:4,progress:null,chain:{wait:0,committed:false}}:null;
-      }
       const hold={weapon:hero.weapon,strike:heldStrike,progress:chargeStart===null?null:clamp(chargeProgress(),0,1)};
       if(autoChain)hold.chain={wait:Math.max(0,autoChain.ready-time,actionReadyAt()-time),committed:autoChain.committed};
       cancelAttack();
@@ -5875,7 +5889,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       return {bladeStep,bladeStock,linkHint,secretTint:bladeStep?'':secretTint,bossTell:tell?bossTell(tell):'',stage:boss?.stage||1,poise:Math.floor(boss?.poise||0),lamp:!!sanctuary,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,
       antipasJoined:!!antipas,companionName:antipas?.name||'',rescuedGroups:rescue?.rescuedGroups||0,rescueBlocked:rescue?.blocked||false,
       waves:waves.length,skillCooldowns:skillReady.map((ready,i)=>Math.max(0,ready-time,(hero.skillPose===i+1&&attackMotion?.resolve)?.12:0)),dashCharges,charge:chargeLevel(),
-      chargePrimed:chargePrimed(),nextStrike:heldStrike??nextStrike(),chargeStrike:chargeStrike(),charging:chargeStart!==null,autoChaining:!!autoChain&&!autoChain.done,
+      chargePrimed:chargePrimed(),nextStrike:heldStrike??nextStrike(),chargeStrike:chargeStrike(),charging:chargeStart!==null,autoChaining:!!autoChain,
       mana:availableMana(),maxMana:maxMana(hero),mountUnlocked:hasMount(),mountCharge:hero.mountCharge,mountTime:hero.mountTime,mountDuration:mountDuration(hero),mountCooldown:mountCooldown(hero),
       skillCosts:loadout.skillCosts,skillNames:loadout.artNames,skillDescriptions:loadout.artDescriptions,mountName:loadout.mountName,mountDescription:loadout.mountDescription,
       potionCooldown:Math.max(0,hero.draughtUntil-time,hero.potionWardUntil-time),

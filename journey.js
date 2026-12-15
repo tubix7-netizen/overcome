@@ -316,9 +316,9 @@ export function availableAreas(state) {
   const run = state.run;
   if (run.phase !== 'hub') return [];
   const churches = CHURCH_IDS.filter(id => !run.clearedChurches.includes(id));
-  const revisits = run.clearedChurches.filter(id => remainingBlessings(state,id).length);
-  // Let a promoted pilgrim pursue a missing blessing without advancing the story.
-  if (churches.length) return run.weapon==='sword' ? churches : [...churches,...revisits];
+  // Keep story destinations first. Even a fully blessed church can be replayed.
+  const revisits = run.clearedChurches.filter(id => CHURCH_IDS.includes(id));
+  if (churches.length) return [...churches,...revisits];
   const next = FINAL_IDS.find(id => !run.clearedFinals.includes(id));
   return next ? [next,...revisits] : revisits;
 }

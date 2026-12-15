@@ -14,7 +14,7 @@ const routes={
     route('flame-host','불꽃 천군','붙어서 몰아치기','kindler',['host-blades','origin'],['second','focus','surge'],
       [1,0,'3단계 화염베기'],'화염검으로 리치를 늘리고 천군의 검을 두른 채 적 사이에서 싸우세요. 마무리는 3단계 화염베기입니다.'),
     route('thread-seal','귀환 발도','검기를 꺾고 세 갈래로 반격','watchman',['dawn-thread','watch-seal'],['first','second','focus'],
-      [0,'옆으로 대시',1,'최대 모아치기'],'검기가 돌아올 길에 적이 놓이도록 옆으로 대시하세요. 인장을 켜고 4초 안에 최대 모아치기를 놓으세요. 네 번째 종의 자동 4타로도 검기가 갈라집니다.')
+      [0,'옆으로 대시',1,'최대 모아치기'],'검기가 돌아올 길에 적이 놓이도록 옆으로 대시하세요. 인장을 켜고 4초 안에 최대 모아치기를 놓으세요. 네 번째 종의 4타로도 검기가 갈라집니다.')
   ],
   greatsword:[
     route('pillar-hold','열화 연참','돌진 후 검기를 모아 일격','watchman',['origin','origin'],['first','second','tempo'],

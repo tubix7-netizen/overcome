@@ -77,7 +77,7 @@ for(const manual of [false,true]){
     for(let i=0;i<3;i++){assert(sim.attackDown());assert(sim.attackUp());tick(22)}
     hold();
   }else{
-    assert(sim.attackDown());tick(115);assert(sim.attackUp());
+    assert(sim.attackDown());tick(115);assert.equal(sim.hud().charge,3);assert(sim.attackUp());tick(30);
   }
   assert.equal(hero.utility,null);
   assert(hits.some(h=>h.kind==='skill'));

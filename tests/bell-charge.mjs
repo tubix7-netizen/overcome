@@ -30,7 +30,15 @@ function finish(options,style='manual'){
     assert.match(attackPrompt(h),/30%/);
     assert.equal(charged().length,0);
   }
-  if(style==='auto')tick(1.85);
+  if(style==='auto'){
+    tick(3.6);
+    assert.equal(sim.hud().charge,3);
+    assert.equal(sim.hud().nextStrike,4);
+    assert.equal(sim.hud().autoChaining,false);
+    assert.equal(cues.filter(c=>c.bell).length,0);
+    assert.equal(charged().length,0);
+    assert.match(attackPrompt(sim.hud()),/30%.*놓기/);
+  }
   assert(sim.attackUp());tick(1);
   assert.equal(cues.filter(c=>c.bell).length,1);
   assert.equal(charged().length,1);
@@ -52,12 +60,72 @@ for(const rate of [30,60,120])for(const instant of [true,false]){
   const auto=finish(options,'auto'),tapped=finish(options,'tap'),held=finish(options),rapid=finish(options,'rapid');
   const damage=x=>x.charged()[0].damage;
   assert(damage(held)>damage(tapped)*1.2);
-  assert(damage(rapid)>damage(auto)*1.2);
+  assert.equal(damage(rapid),damage(auto));
+  assert.equal(damage(held),damage(auto));
   const built={...options,extra:{artTraining:{focus:3},scriptureChargeDamage:.22,finisher:.17}};
   for(const style of ['tap','auto','manual']){
     const close=finish(built,style),far=finish({...built,range:5.45},style);
-    assert(damage(close)>damage(auto)*2);
-    assert(damage(far)>damage(auto)&&damage(far)<damage(close)*.65);
+    assert(damage(close)>damage(tapped)*2);
+    assert(damage(far)>damage(tapped)&&damage(far)<damage(close)*.65);
+  }
+}
+// A room change creates a fresh fight while the same pointer is still down.
+function crossRoom(from,options){
+  const hold=from.sim.takeAttackCharge();
+  assert(hold);
+  from.sim.cancelInput();
+  assert.equal(from.sim.attackUp(),false);
+  assert.equal(from.sim.takeAttackCharge(),null);
+  const to=duel(options);
+  assert(to.sim.restoreAttackCharge(hold));
+  assert.equal(to.sim.hud().nextStrike,hold.strike);
+  assert.equal(to.sim.hud().autoChaining,!!hold.chain);
+  if(hold.progress!==null)assert.equal(to.hero.charge,hold.progress);
+  return to;
+}
+for(const rate of [30,60,120])for(const instant of [true,false]){
+  const options={rate,instant};
+  // Leave on contact, including the brief recovery before the fourth draw.
+  for(const beat of [1,3]){
+    const start=duel(options);
+    assert(start.sim.attackDown());
+    for(let i=0;i<rate*2&&start.hits.length<beat;i++)start.tick(1/rate);
+    assert.equal(start.hits.length,beat);
+    assert(start.sim.hud().autoChaining);
+    const mid=crossRoom(start,options);
+    for(let i=0;i<rate*2&&mid.hero.charge<.4;i++)mid.tick(1/rate);
+    assert(mid.hero.charge>=.4&&mid.hero.charge<1);
+    assert.equal(mid.hits.length,3-beat);
+    assert.equal(mid.charged().length,0);
+    const end=crossRoom(mid,options);
+    end.tick(2);
+    assert.equal(end.sim.hud().charge,3);
+    assert.equal(end.hits.length,0);
+    assert(end.sim.attackUp());
+    assert.equal(end.sim.attackUp(),false);
+    end.tick(1);
+    assert.equal(end.hero.bellDraw,3);
+    assert.equal(end.charged().length,1);
+    assert.equal(end.cues.filter(c=>c.bell).length,1);
+  }
+  // A cancelled pointer or a cleared input state may be followed by a stale up.
+  for(const cancel of ['cancelAttack','cancelInput'])for(const progress of [0,.4,1]){
+    const {sim,tick,hero,hits,cues,tap}=duel(options);
+    assert(sim.attackDown());
+    for(let i=0;i<rate*3&&(hits.length<3||hero.charge<progress);i++)tick(1/rate);
+    assert.equal(hits.length,3);
+    assert.equal(sim.hud().autoChaining,progress===0);
+    assert(hero.charge>=progress);
+    sim[cancel]();
+    assert.equal(sim.attackUp(),false);
+    assert.equal(sim.takeAttackCharge(),null);
+    tick(2);
+    assert.equal(hits.length,3);
+    assert.equal(hero.charge,0);
+    tap();tick(.5);
+    assert.equal(hits.length,4);
+    assert.equal(hits.at(-1).chargeLevel,0);
+    assert(!cues.some(c=>c.bell));
   }
 }
 {

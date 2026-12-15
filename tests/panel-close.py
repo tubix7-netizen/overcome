@@ -126,6 +126,9 @@ def main():
             page.locator('#panelActions button').filter(has_text="모두 초기화").tap()
             page.locator('button.lab-tab[data-page=gear]').tap()
             assert page.locator('[data-gear][aria-pressed=true]').count()==0
+            page.locator(".meter-open").tap()
+            assert page.locator(".score-target").count()==2
+            check(page,"lab-score")
             check(page,"lab")
             page.locator("#title:visible").wait_for()
             print(f"Panel close passed at {w}×{h}", flush=True)

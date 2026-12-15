@@ -135,8 +135,13 @@ export function createCovenantPowers({hero,now,ready={},active,skillReady,graceP
    const d=covenantGear[id],seq=d.sequence,previous=progress.get(id);
    let n=previous&&now()-previous.at<=4?previous.n:0;
    if(action===seq[n])n++;
-   else if(action===seq[0])n=1;
-   else continue;
+   else if(action===seq[0]){
+    // A fourth attack still ends in three consecutive attacks. Retain
+    // the repeated opening steps until their finisher lands or times out.
+    const matched=n;
+    n=1;
+    while(n<matched&&seq[n]===action)n++;
+   }else continue;
    if(n===seq.length){
     progress.delete(id);
     if(trigger(id,d.cooldown,hero,d.finish[2],d.payoff==='garden'?'fusion':'nova')){

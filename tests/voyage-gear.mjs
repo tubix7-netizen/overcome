@@ -52,7 +52,7 @@ function duel(id){
   const foe=sim.actors[1];
   Object.assign(foe,{hp:10000,maxHp:10000,x:0,z:1.75,anchor:true,kitStunUntil:0});
   function act(a){
-    if(a==='C'){assert(sim.attackDown());tick(108);sim.attackUp();tick(3)}
+    if(a==='C'){assert(sim.attackDown());tick(108);assert.equal(sim.hud().charge,3);assert(sim.attackUp());tick(31)}
     if(a==='A'){assert(sim.attackDown());tick(1);assert(sim.attackUp());tick(27)}
     if(a==='D'){sim.move(0,1);assert(sim.mobilityDown());sim.mobilityUp();sim.move(0,0);tick(61)}
     if(a==='1'||a==='2'){assert(sim.useSkill(Number(a)-1));tick(38)}

@@ -178,8 +178,8 @@ export function createLanternPowers({hero,now,active,skillReady,gracePower,recov
   const covenant=createCovenantPowers({hero,now,ready,active,skillReady,gracePower,recoverMana,protect,
     nearestFoe,ring,zone,frost,later,offset,dart,heal,trigger,linked:d=>d.rar==='legend'&&gearLink(d,hero)?.active===true});
   return {
+    weaponRelease(angle){covenant.event('attack',angle)},
     strike(level,angle){
-      covenant.event('attack',angle);
       voyage.strike(level,angle);
       if(!active())return;
       if(wears('twinDawn')&&++dawnCount===3){
@@ -203,7 +203,7 @@ export function createLanternPowers({hero,now,active,skillReady,gracePower,recov
       }
     },
     skill(index){
-      covenant.event(index===0?'first':'second');
+      if(index===0||index===1)covenant.event(index===0?'first':'second');
       voyage.skill(index);
       if(!active())return;
       if(index===0){

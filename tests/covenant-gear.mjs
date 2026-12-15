@@ -92,6 +92,49 @@ for(const order of [['covenantL1','covenantH18'],['covenantH18','covenantL1']]){
  assert.equal(covenantHint(a.hero).count,2);
  assert.equal(covenantHint(a.hero).id,'covenantL1');
 }
+// A release may deal damage immediately (close bow, staff), later in a
+// sweep, or only once a projectile arrives. It still counts as one attack.
+function encounter(weapon,id,z,focus=0){
+ const hero={x:0,z:0,hp:100,maxHp:100,weapon,uniquePowers:[id,'covenantH18'],artTraining:{focus},
+  secret:weapon==='sword'?'fourth-bell':undefined,mana:100,maxMana:200,
+  spells:weapon==='scales'?['fire','frost','storm'].map((element,role)=>({element,role})):undefined,
+  artUnlocks:{first:true,second:true,tempo:true}};
+ const hits=[];
+ const sim=createFight({hero,room:{canWalk:()=>true,practiceDrill:true},kind:'normal',training:true,
+  onHit:h=>{if(h.who==='enemy')hits.push(h)}});
+ const tick=n=>{for(let i=0;i<n;i++)sim.update(1/60)};
+ tick(30);
+ Object.assign(sim.actors[1],{hp:10000,maxHp:10000,x:0,z,anchor:true,kitStunUntil:100});
+ return {hero,sim,tick,hits};
+}
+function furnace(weapon,taps,z,id='covenantL2',focus=0){
+ const {hero,sim,tick,hits}=encounter(weapon,id,z,focus);
+ for(let i=0;i<taps;i++){assert(sim.attackDown());sim.attackUp();tick(26)}
+ assert(sim.attackDown());tick(72);
+ assert.equal(covenantStatus(hero,id).cooldown,0,'a hold alone must not count as contact');
+ assert.equal(covenantStatus(hero,id).step,Math.min(taps,3));
+ assert(sim.attackUp());tick(65);
+ assert(covenantStatus(hero,id).cooldown>0,weapon+' '+z);
+ assert.equal(hits.filter(h=>h.passive).length,1,'three fissures share a hit list');
+ assert.equal(covenantStatus(hero,'covenantH18').next,'first');
+ assert(sim.useSkill(0));tick(25);
+ assert(covenantStatus(hero,'covenantH18').cooldown>0,'extra weapon attacks retain the two-hit opener');
+ return hits.find(h=>h.kind==='weapon'&&h.chargeLevel===3).damage;
+}
+for(const id of ['covenantL2','covenantH2']){
+ const base=furnace('sword',3,1.65,id);
+ assert(furnace('sword',3,1.65,id,3)>base,'the fourth beat keeps focus bonuses');
+}
+for(const [weapon,taps,z] of [['greatsword',2,1.65],['bow',2,1.65],['bow',2,4],['bow',3,4],['scales',3,1.65],['wand',3,1.65]]){
+ furnace(weapon,taps,z);
+}
+{
+ const id='covenantL16',{hero,sim,tick}=encounter('scales',id,1.65);
+ assert(sim.useSkill(2));tick(45);
+ assert.equal(covenantStatus(hero,id).step,0,'third spell is not the second');
+ assert(sim.useSkill(1));tick(45);
+ assert.equal(covenantStatus(hero,id).next,'charge');
+}
 // Exercise the real fight pipeline with a fourth-bell charge, then skill 1.
 const hero={x:0,z:0,hp:100,maxHp:100,weapon:'sword',secret:'fourth-bell',uniquePowers:['covenantL1'],mana:100,maxMana:200};
 const room={canWalk:()=>true,practiceDrill:true,hazards:[]};
@@ -99,7 +142,7 @@ const sim=createFight({hero,room,kind:'normal',training:true});
 let triggered=false;
 function tick(n){for(let i=0;i<n;i++){sim.update(1/60);triggered ||= sim.fx.some(f=>f.gearUnique==='covenantL1')}}
 tick(30);Object.assign(sim.actors[1],{hp:10000,maxHp:10000,x:0,z:1.65,anchor:true});
-assert(sim.attackDown());tick(108);sim.attackUp();tick(24);
+assert(sim.attackDown());tick(108);assert.equal(sim.hud().charge,3);assert(!triggered);sim.attackUp();tick(24);
 assert.equal(covenantStatus(hero,'covenantL1').next,'first');
 assert.equal(covenantHint(hero).n,1);
 assert(sim.useSkill(0));tick(35);

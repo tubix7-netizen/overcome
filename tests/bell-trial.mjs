@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {bellDate,bellCourse,bellRoles,beginBells,bellOffers,pickBell,clearBell,freshBellStage,
   chargeBell,bellRecords,finishBells,bellStats} from '../bell-trial.js';
 import {covenantGear} from '../covenant-gear.js';
+import {bellReport} from '../bell-menu.js';
 import {secretChoices} from '../secrets.js';
 import {createFight} from '../fight.js';
 
@@ -34,6 +35,7 @@ for(let d=0;d<63;d++){
           for(const id of offers)assert(!run.trials[covenantGear[id].slot]);
           assert(!pickBell(run,'covenantL1'));
           assert(pickBell(run,offers[first]));
+          assert.deepEqual(bellOffers(run),[]);
           assert(!pickBell(run,offers[0]));
         }
       }
@@ -52,6 +54,48 @@ assert(!finishBells(board,run));
 assert.deepEqual(bellRecords(JSON.stringify(board),day),board);
 assert.deepEqual(bellRecords(JSON.stringify(board),'2026-12-16').best,{});
 assert.deepEqual(bellRecords('{"date":"2026-12-15","best":{"sword":{"stars":999,"seconds":1}}}',day).best,{});
+// A run crossing midnight must leave the next day's board untouched.
+const tomorrow=bellRecords(null,'2026-12-16');
+assert(!finishBells(tomorrow,run));
+assert.deepEqual(tomorrow.best,{});
+// A simultaneous knockout never counts as a clear or grants a draft.
+const attempt=beginBells('bow',day),firstStage=freshBellStage(attempt.route[0]);
+clearBell(attempt,firstStage,13.1,0);
+assert.equal(attempt.clears.length,0);
+assert.deepEqual(bellOffers(attempt),[]);
+clearBell(attempt,firstStage,13.1,151);
+assert.equal(attempt.hp,180);
+assert.equal(attempt.clears[0].stars,2);
+assert(!finishBells(board,attempt));
+assert(!board.best.bow);
+
+// Ending a draft is different from entering the next room and dying there.
+class Node {
+  children=[];textContent='';
+  classList={add:cls=>{this.className+=' '+cls}};
+  append(...children){this.children.push(...children)}
+  setAttribute(){}
+  get text(){return this.textContent+this.children.map(child=>child.text).join(' ')}
+}
+const previousDocument=globalThis.document;
+try{
+  globalThis.document={createElement:()=>new Node()};
+  const churches=Object.fromEntries(attempt.route.map(({church})=>[church,church]));
+  const stopped=new Node(),failed=new Node(),best={stars:7,seconds:81};
+  bellReport(stopped,attempt,false,false,churches,{stage:firstStage,best});
+  assert.doesNotMatch(stopped.text,/도전 실패/);
+  assert.equal(stopped.text.match(/미도전/g).length,2);
+  assert.match(stopped.text,/오늘 최고 ★ 7\/9 · 81초/);
+  const secondStage=freshBellStage(attempt.route[1]);
+  secondStage.wounds=4;secondStage.rings=1;
+  bellReport(failed,attempt,false,false,churches,{stage:secondStage,elapsed:17.1,best});
+  assert.match(failed.text,/도전 실패 18초 · 종 1회 피격 4회/);
+  assert.match(failed.text,/보스 미도전/);
+  assert.equal(attempt.clears.length,1);
+}finally{
+  if(previousDocument===undefined)delete globalThis.document;
+  else globalThis.document=previousDocument;
+}
 
 const state=freshBellStage(run.route[0]);
 const direct={who:'enemy',damage:1};

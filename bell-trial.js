@@ -59,14 +59,15 @@ export function bellStats(run){
 }
 export function bellOffers(run){
   const previous=run.route[run.clears.length-1];
-  if(!previous||run.clears.length===3)return [];
+  // Each draft starts with the weapon and one pick per earlier draft.
+  if(!previous||previous.kind==='boss'||Object.keys(run.trials).length!==run.clears.length)return [];
   // The second draft can also offer a helm if none was taken earlier.
   return previous.offers.map(id=>run.trials[covenantGear[id].slot]?
     'covenantL'+(21+Number(id.slice("covenantL".length))%5):id);
 }
 export function pickBell(run,id){
   const slot=covenantGear[id]?.slot;
-  if(!slot||run.trials[slot]||Object.keys(run.trials).length!==run.clears.length||!bellOffers(run).includes(id))return false;
+  if(!slot||run.trials[slot]||!bellOffers(run).includes(id))return false;
   run.trials[slot]=id;
   return true;
 }
