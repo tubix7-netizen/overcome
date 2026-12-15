@@ -54,7 +54,9 @@ import {gearPower,gearLink} from './gear-powers.js';
 import {bellRoles,bellDate,bellRecords,bellKey,beginBells,freshBellStage,bellStats,chargeBell,clearBell,pickBell,finishBells} from './bell-trial.js';
 import {showLabScore} from './lab-score.js';
 import {createLabMeter} from './lab-meter.js';
-import {bellLobby,bellDraft,bellReport,bellControl} from './bell-menu.js';
+import {bellLobby,bellDraft,bellReport,bellControl,trialTabs,sanctuaryLobby,sanctuaryDraft,sanctuaryReport,showBlessings} from './bell-menu.js';
+import {beginSanctuaries,clearSanctuary,chooseBlessing,sanctuaryKey,sanctuaryRecords,recordSanctuaries,
+  sanctuaryStats,sanctuaryTime,sanctuaryTotal} from './sanctuary-run.js';
 import {showFieldGuide,showLoadout,trialRack} from './journey-ui.js';
 import {updateGearHud} from './gear-hud.js';
 import {augmentPath,elements as augmentElements} from './augments.js';
@@ -614,7 +616,7 @@ function makeHero(pos){
   const stats=heroStats();
   return {role:'hero',modelScale:.78,...pos,...stats,angle:Math.PI,phase:0,hp:r().hp,weapon:r().weapon,mana:r().mana,summonHost:r().summonHost,
   mountCharge:r().mountCharge??(r().celestialSaddle?100:0),wings:r().wings,evolved:r().evolved,items:r().items||[],skillTier:1+(s.promises.length>=3)+(s.promises.length>=6),
-  ...(world?.lab||world?.bellStage?labHero(stats.look,stats):{}),...(world?.bellStage?bellStats(bells):{})}}
+  ...(world?.lab||world?.bellStage?labHero(stats.look,stats):{}),...(world?.bellStage?(bells.sanctuary?sanctuaryStats(bells):bellStats(bells)):{})}}
 // The summoner's creatures follow the run between rooms and the village.
 function rememberSummons(){
   if(!hero||practice||!sim?.summonHost)return;
@@ -647,10 +649,16 @@ function scene(w,where,kind,pos,face=0,training=false){
   world=w;place=where;practice=training;bossShot=0;epoch++;resetFx();resetCombatLights();resetAfterimages();doorGrace=.36;pendingPickup=null;pickupQueue=[];collectBursts=[];coins=[];shards=[];lootSlow=0;fieldChanged=false;hero=makeHero(pos||world.spawn);hero.angle=face;
   impact.reset();clash.reset();rhythm.reset();companion.world=null;
   if(training){hero.hp=w.bellStage?bells.hp:trial?.hp??hero.maxHp;hero.mana=undefined;hero.mountCharge=hero.mountUnlocked?100:0}
+  if(training&&trial){
+    if(trial.reviveUsed)hero.reviveAvailable=false;
+    if(trial.secondLifeUsed)hero.secondLifeUsed=true;
+  }
   if(w.practiceDrill)hero.artUnlocks={first:true,second:true};
   const campaignRoom=where==='church'&&!training;
+  // Decode the opening ability before the first choice covers the field.
+  if(campaignRoom&&!artUnlocked(r(),0))prepareIconArt('skills-'+hero.weapon);
   sim=createFight({hero,controls:feel,room:world,wrath:campaignRoom&&r().clearedChurches.length>=3,
-    clearedChurches:campaignRoom?r().clearedChurches:[],rank:w.practiceDrill?0:r().clearedChurches.length,
+    clearedChurches:campaignRoom?r().clearedChurches:[],rank:w.bellStage?.rank??(w.practiceDrill?0:r().clearedChurches.length),
     kind,church:training?w.church:r().church||'ephesus',region:r().church,
     difficulty:w.practiceDrill?'normal':s.difficulty||'normal',training,
     onEncounter(event){
@@ -725,7 +733,11 @@ function scene(w,where,kind,pos,face=0,training=false){
       shards.push({x:point.x,z:point.z,key:enemy.rewardKey,value,age:0});
     },
     onRevive({secondLife}){
-      if(practice)return;
+      if(practice){
+        if(trial)trial[secondLife?'secondLifeUsed':'reviveUsed']=true;
+        if(w.bellStage&&secondLife){sound('gift');toast('축복으로 다시 일어섰습니다. 생명과 마나가 가득 찼습니다.')}
+        return;
+      }
       if(secondLife){
         r().secondLifeUsed=true;
         if(r().entryLoadout)r().entryLoadout.secondLifeUsed=true;
@@ -1270,6 +1282,9 @@ function ensureDrops(){
   }
   return out
 }
+function roomStats(q){
+  return '처치 '+(q?.shardClaims?.length||0)+' · 최대 일격 '+(q?.maxHit||0)+' · 최고 '+(q?.bestCombo||0)+'연속';
+}
 function wonRoom(result={}){
   const {at}=result;
   const q=here(),had=r().wings,seal=bossSealStatus(s);
@@ -1314,8 +1329,8 @@ function wonRoom(result={}){
   const openedArts=sealedArts.filter(index=>artUnlocked(r(),index));
   if(openedArts.length){
     firstGuide(openedArts.includes(0)?'firstArt':'utility');
-    toast(notice+' '+openedArts.map(index=>artName(r(),index)).join(' · ')+' 해금',4);
-  }else toast(notice+'　처치 '+(q.shardClaims?.length||0)+' · 최대 일격 '+(q.maxHit||0),2.3);
+    toast(notice+' '+openedArts.map(index=>artName(r(),index)).join(' · ')+' 해금　'+roomStats(q),4);
+  }else toast(notice+'　'+roomStats(q),3);
   if(r().firstRoomGracePending===true)graces();
 }
 function recordBroken(){
@@ -2160,12 +2175,27 @@ function labStart(targets=0){
 // Timed by simulation steps, not by the wall clock. A course keeps its
 // starting date across midnight. No writing to a pilgrim slot, even on exit.
 let bells=null;
-function bellMenu(){
-  const date=bellDate(),board=bellRecords(read(bellKey),date);
-  panel('오늘의 도전','세 종의 시련','',startTitle,'bells',null);
-  const body=$('panelBody'),info=document.createElement('small');
-  info.className='bell-date';info.textContent=date.slice(5).replace('-','.')+' · 한국 자정 갱신';
-  $('panelTitle').append(info);
+function bellLabel(){
+  return (bells.sanctuary?'성소 ':'시련 ')+((world.bellStage.round??bells.clears.length)+1)+'/'+bells.route.length;
+}
+function bellMenu(rush=false){
+  const date=bellDate();
+  panel('도전 모드','','',startTitle,'bells',null);
+  const body=$('panelBody');
+  trialTabs($('panelTitle'),rush,bellMenu,rush?'보스 연전 · 직업별 최단 시간':date.slice(5).replace('-','.')+' · 한국 자정 갱신');
+  if(rush){
+    const go=action('연전 시작',()=>beginBellRun(go.dataset.weapon,date,go.dataset.secret));
+    sanctuaryLobby(body,sanctuaryRecords(read(sanctuaryKey)),(weapon,secret)=>{
+      go.dataset.weapon=weapon;go.dataset.secret=secret;
+      go.textContent=bellRoles[weapon][0]+' · 연전 시작';
+    },bells?.weapon);
+    const tip=document.createElement('small');
+    tip.className='bell-brief';
+    tip.textContent='생명과 축복을 이어 보스 7연전에 도전하세요. 종을 울리면 생명 24를 회복합니다.';
+    $('panelActions').prepend(tip);
+    return;
+  }
+  const board=bellRecords(read(bellKey),date);
   const go=action('도전 시작',()=>{
     if(date!==bellDate()){bellMenu();toast('오늘의 전장이 바뀌었습니다.');return}
     beginBellRun(go.dataset.weapon,date);
@@ -2179,13 +2209,13 @@ function bellMenu(){
   tip.textContent='적중으로 종을 채우고 눌러서 회복하세요. 전장마다 돌파 · 종 울리기 · 피격 목표에 별 하나씩!';
   $('panelActions').prepend(tip);
 }
-function beginBellRun(weapon,date=bellDate()){
+function beginBellRun(weapon,date=bellDate(),secretId){
   if(transitionAction||!initRender())return;
   setAudio();requestLandscape(true);
   prepareIconArt('skill-motifs');
   guestLab=true;s=newGame();ensureGear(s);
-  bells=beginBells(weapon,date);
-  const secret=secretChoices(weapon).find(item=>item.id===bellRoles[weapon][1]);
+  bells=secretId?beginSanctuaries(weapon,secretId):beginBells(weapon,date);
+  const secret=secretChoices(weapon).find(item=>item.id===(bells.secret||bellRoles[weapon][1]));
   labSetup={...labDefaults(weapon),secret:secret.id,augments:labPreset(secret),trials:bells.trials};
   enterBellStage();
 }
@@ -2197,10 +2227,46 @@ function enterBellStage(){
   fade(()=>{
     scene(w,'training',w.kind,w.spawn,Math.PI,true);
     fieldTip.hidden=true;visible('toast',false);
-    ringFairBell(bells.clears.length);
+    ringFairBell(bells.clears.length%3);
   });
 }
+function endSanctuary(run,stage,won){
+  if(won&&!clearSanctuary(run,stage,sim.elapsed,hero))return;
+  const n=run.clears.length,done=n===run.route.length;
+  if(won&&!done){
+    sound('roomClear');
+    panel('일곱 성소','축복 선택','',null,'bells',null);
+    const info=document.createElement('small');
+    info.className='bell-date';
+    info.textContent='생명 '+run.hp+'/'+run.maxHp+' · 누적 '+sanctuaryTime(sanctuaryTotal(run).ms);
+    $('panelTitle').append(info);
+    sanctuaryDraft($('panelBody'),run,id=>{
+      if(transitionAction||!chooseBlessing(run,id))return;
+      sound('gift');enterBellStage();
+    });
+    const tip=document.createElement('small');
+    tip.className='bell-brief';
+    tip.textContent='다음 상대　'+CAMPAIGN[run.route[n].church].foe;
+    $('panelActions').append(tip);
+    action('도전 종료',()=>{if(!transitionAction)endSanctuary(run,stage,false)},'secondary');
+    return;
+  }
+  const board=sanctuaryRecords(read(sanctuaryKey)),best=board[run.weapon];
+  const record=done&&recordSanctuaries(board,run);
+  let stored=false;
+  if(record){
+    const data=JSON.stringify(board);
+    write(sanctuaryKey,data);stored=read(sanctuaryKey)===data;
+  }
+  sound(done?'bossClear':'fallen');
+  panel('일곱 성소',done?'일곱 성소를 돌파했습니다':n?'성소 '+n+'곳 돌파':'첫 성소에서 쓰러졌습니다','',startTitle,'bells',null);
+  sanctuaryReport($('panelBody'),run,stage,sim.elapsed,best,stored);
+  if(record&&!stored)toast('이 기기에 기록을 저장하지 못했습니다.');
+  action('다시 도전',()=>beginBellRun(run.weapon,undefined,run.secret));
+  action('직업 선택',()=>bellMenu(true),'secondary');
+}
 function endBellStage(won){
+  if(bells.sanctuary)return endSanctuary(bells,world.bellStage,won);
   const run=bells,stage=world.bellStage;
   if(won)clearBell(run,stage,sim.elapsed,hero.hp);
   const done=run.clears.length===3;
@@ -2555,8 +2621,9 @@ function trade(type,receipt='',selected,job='gear'){
 function inventory(){
   if(mode!=='world'||!sim||bossShot>0||transitionAction||pendingPickup)return;
   if(world.bellStage){
-    panel('세 종의 시련','장비 연계','',returnWorld,'loadout');
+    panel(bells.sanctuary?'일곱 성소':'세 종의 시련',bells.sanctuary?'장비와 축복':'장비 연계','',returnWorld,'loadout');
     showLoadout($('panelBody'),hero);
+    if(bells.sanctuary)showBlessings($('panelBody'),bells,hero);
     return;
   }
   const openPanel=()=>{
@@ -2940,7 +3007,7 @@ function graces(){
   const gear=gearStats(s),build=recommendedBuild(run,gear.familyCounts);
   const opening=run.firstRoomGracePending===true,refund=run.trainingRefundPending;
   const secret=currentSecret(run),missing=missingElements(run);
-  const kicker=opening?'첫 전투방 정화':refund?'돌려받은 은사 · '+refund+'장 남음':
+  const kicker=opening?'첫 전투방 정화 · '+roomStats(here()):refund?'돌려받은 은사 · '+refund+'장 남음':
     run.bossGracePending?'수호자 격파 · 남은 선택 '+run.gracePending:'순례 레벨 '+run.level;
   panel(kicker,opening?'첫 공격 고유기':refund?'돌려받은 은사':'은사 선택',
     opening?'하나를 골라 장착하세요. 다른 기술은 순례 중에 얻을 수 있습니다.':'',null,'arts',opening?'opening-grace':refund?'training-refund':'arts');
@@ -3020,7 +3087,7 @@ function confirmAbandon(backTo){
   action('쉼터로 돌아가기',()=>{if(abandonChurch(s)){save();goVillage()}},'danger');
 }
 function pauseScreen(){
-  const area=world?.bellStage?'시련 '+(bells.clears.length+1)+'/3':world?.lab?'전투 실험실':world?.interior?'내 집':place==='village'?'순례자의 쉼터':practice?'수련장':churchNames[r().church];
+  const area=world?.bellStage?bellLabel():world?.lab?'전투 실험실':world?.interior?'내 집':place==='village'?'순례자의 쉼터':practice?'수련장':churchNames[r().church];
   const room=place==='church'&&!practice?rooms[here()?.kind]:'';
   panel(area,'잠시 멈춤','',returnWorld,'pause');
   const plate=document.createElement('figure'),chart=document.createElement('canvas'),caption=document.createElement('figcaption');
@@ -3042,8 +3109,9 @@ function pauseScreen(){
   }
   caption.append(position,vitals);
   const openGear=id=>{
-    panel('착용 중인 고유 장비','장비 연계','',pauseScreen,'loadout');
+    panel('착용 중인 고유 장비',bells?.sanctuary?'장비와 축복':'장비 연계','',pauseScreen,'loadout');
     showLoadout($('panelBody'),hero,id);
+    if(bells?.sanctuary)showBlessings($('panelBody'),bells,hero);
   };
   const equipped=hero.uniquePowers?.length;
   const rack=(world?.lab||world?.bellStage)&&equipped?trialRack(hero,openGear):null;
@@ -3063,7 +3131,7 @@ function pauseScreen(){
     button.prepend(insignia(icon));
     return button;
   }
-  if(equipped)shortcut('duel','장비 연계',()=>openGear()).classList.add('pause-combos');
+  if(equipped)shortcut('duel',bells?.sanctuary?'장비와 축복':'장비 연계',()=>openGear()).classList.add('pause-combos');
   shortcut('bag','고유 장비 도감',()=>legendGallery(pauseScreen));
   shortcut('sword','기술도감',()=>skillReference(pauseScreen));
   if(!practice)postActions(pauseScreen);
@@ -3071,10 +3139,11 @@ function pauseScreen(){
   shortcut('book','게임 방법',()=>guide(pauseScreen));
   shortcut('settings','설정',()=>settings(pauseScreen));
   if(place==='church'&&!practice)shortcut('house','쉼터로 돌아가기',()=>confirmAbandon(pauseScreen));
-  if(world?.bellStage)shortcut('route','시련 다시 시작',()=>{
-    panel('세 종의 시련','처음부터 도전할까요?','지금까지 고른 장비와 별은 초기화됩니다. 완주한 최고 기록은 유지됩니다.',pauseScreen,'danger');
+  if(world?.bellStage)shortcut('route',bells.sanctuary?'연전 다시 시작':'시련 다시 시작',()=>{
+    const reset=bells.sanctuary?'이번 연전에서 고른 축복과 진행 상황이 초기화됩니다.':'지금까지 고른 장비와 별은 초기화됩니다.';
+    panel(bells.sanctuary?'일곱 성소':'세 종의 시련','처음부터 도전할까요?',reset+' 완주한 최고 기록은 유지됩니다.',pauseScreen,'danger');
     action('계속하기',returnWorld);
-    action('다시 시작',()=>beginBellRun(bells.weapon),'danger');
+    action('다시 시작',()=>beginBellRun(bells.weapon,undefined,bells.secret),'danger');
   });
   if(world?.lab)shortcut('hammer','실험실 설정으로',backToLab);
   if(practice&&!guestLab)shortcut('house','수련 마치기',goVillage);
@@ -3360,13 +3429,15 @@ function updateHUD(){
   $('attack').dataset.finisher=String(h.chargeStrike||0);
   if(chargeHint.textContent!==chargeCopy)chargeHint.textContent=chargeCopy;
   $('attack').classList.toggle('charge-ready',!chargeHint.hidden&&canCharge);
-  $('area').textContent=world.bellStage?'시련 '+(bells.clears.length+1)+'/3 · '+churchNames[world.church]:world?.interior?pilgrimName(s)+'의 집':place==='village'?'순례자의 마을':practice?(trial?'시련 '+trial.floor+'/10 · '+Math.ceil(trial.remaining)+'초':world?.lab?churchNames[world.church]+' · '+labCallingNames[hero.weapon]+(hero.evolved?'  ✦':''):'수련장'):churchNames[r().church]+' · '+(q?.kind==='normal'?world.court?.name||rooms.normal:rooms[q?.kind]);
+  $('area').textContent=world.bellStage?bellLabel()+' · '+churchNames[world.church]:world?.interior?pilgrimName(s)+'의 집':place==='village'?'순례자의 마을':practice?(trial?'시련 '+trial.floor+'/10 · '+Math.ceil(trial.remaining)+'초':world?.lab?churchNames[world.church]+' · '+labCallingNames[hero.weapon]+(hero.evolved?'  ✦':''):'수련장'):churchNames[r().church]+' · '+(q?.kind==='normal'?world.court?.name||rooms.normal:rooms[q?.kind]);
   const mana=Math.floor(h.mana),maxMana=h.maxMana;
   $('manaLine').hidden=!artUnlocked(equipped,0)&&!artUnlocked(equipped,1)&&!h.mountUnlocked;
   $('manaText').textContent=mana+' / '+maxMana;
   $('manaFill').style.width=100*mana/maxMana+'%';
   $('manaMeter').setAttribute('aria-valuenow',String(mana));$('manaMeter').setAttribute('aria-valuemax',String(maxMana));
-  $('status').textContent=h.wave?'파도 '+h.wave+' / '+h.waves+(q?.combo>1&&clock-q.lastKillTime<2.2?' · '+q.combo+'연속':''):
+  const kills=!practice&&place==='church'&&sim.locked&&q?(q.shardClaims?.length||0)+shards.length:null;
+  const waveText=kills===null?'파도 '+h.wave+' / '+h.waves:h.wave+'/'+h.waves+' · '+kills+'처치';
+  $('status').textContent=h.wave?waveText+(q?.combo>1&&clock-q.lastKillTime<2.2?' · '+q.combo+'연속':''):
     (hero.evolved?'진화한 ':'')+names[hero.weapon]+' · '+(hero.mounted?'기마 강림':hero.wings?'독수리 날개':'도보');
   if(world.labMeter){
     const meter=world.labMeter;
@@ -3376,7 +3447,9 @@ function updateHUD(){
   }
   if(world.bellStage){
     const stage=world.bellStage;
-    $('status').textContent='종 '+stage.rings+'회 · 피격 '+stage.wounds+'/'+stage.limit;
+    $('status').textContent=bells.sanctuary?
+      sanctuaryTime(sanctuaryTotal(bells).ms+sim.elapsed*1000)+' · 피격 '+stage.wounds+'회':
+      '종 '+stage.rings+'회 · 피격 '+stage.wounds+'/'+stage.limit;
   }
   if(q?.kind==='antipasTrial'&&sim.locked)$('status').textContent='파도 '+Math.max(1,h.wave)+' / '+h.waves+' · 대피 '+h.rescuedGroups+' / 3';
   const plate=$('bossPlate'),vital=$('bossVital');
@@ -3982,7 +4055,7 @@ function loop(ts){
 }
 $('titleMusic').onclick=toggleMusic;
 $('quickGallery').prepend(gearIcon('weapon','sword',{slot:'weapon',unique:'covenantL1',motifWeapon:'sword',rar:'legend'}));
-$('dailyBells').onclick=bellMenu;
+$('dailyBells').onclick=()=>bellMenu();
 $('quickGallery').onclick=()=>legendGallery(startTitle);
 $('quickLab').onclick=()=>{
   setAudio();requestLandscape(true);
@@ -4018,7 +4091,7 @@ function cast(i){
 function potion(){
   if(world?.bellStage){
     if(mode!=='world'||transitionAction||!sim?.ringBell())return false;
-    ringFairBell(bells.clears.length);updateHUD();return true;
+    ringFairBell(bells.clears.length%3);updateHUD();return true;
   }
   if(world?.interior)return false;
   if(mode!=='world'||practice||!sim||bossShot||transitionAction)return false;
@@ -4236,6 +4309,13 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Escape'&&['film','arrival','ending','third-bell'].includes(mode)){e.preventDefault();skipStory();return}
   if(e.repeat&&e.code==='Escape')return;
   if(mode==='panel'&&e.code==='Escape'&&back){e.preventDefault();if(!e.repeat)back();return}
+  if(mode==='panel'&&back===returnWorld&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&
+      !e.target.closest?.('input,textarea,select,[contenteditable=true]')){
+    const tone=$('panel').dataset.tone;
+    if((e.code==='KeyI'&&['inventory','loadout'].includes(tone))||(e.code==='KeyM'&&['atlas','hearth'].includes(tone))){
+      e.preventDefault();back();return;
+    }
+  }
   if(mode==='panel'&&!e.repeat&&['Enter','Space'].includes(e.code)&&!e.target.closest?.('button,input,textarea,select,a')){
     const advance=dialogueTapAction();
     if(advance){e.preventDefault();advance.click();return}

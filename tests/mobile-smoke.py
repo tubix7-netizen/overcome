@@ -190,7 +190,12 @@ def smoke(page, root, url, offline):
     resume(1)
     assert json.loads(slot())["pilgrim"] == state["pilgrim"]
     assert page.locator("#game").get_attribute("data-place") == "village"
-    print("Created and resumed the village save", flush=True)
+    for key, tone in [("i", "inventory"), ("m", "atlas")]:
+        page.keyboard.press(key)
+        assert page.locator("#panel").is_visible() and page.locator("#panel").get_attribute("data-tone") == tone
+        page.keyboard.press(key)
+        assert page.locator("#hud").is_visible()
+    print("Created and resumed the village save and toggled both shortcuts", flush=True)
 
     fixture = subprocess.run(
         ["node", "--input-type=module", "-e", OBSERVATORY],
@@ -286,6 +291,32 @@ def smoke(page, root, url, offline):
     tap('#panelActions button:has-text("타이틀로")')
     assert slot() == before, "Daily challenge changed slot 1"
     print("Entered and exited daily challenge with saved journey intact", flush=True)
+    day = page.evaluate("localStorage.getItem('wao.bells.v1')")
+    tap("#dailyBells")
+    tap('[data-course="sanctuaries"]')
+    tap('[data-calling="bow"]')
+    tap('[data-secret="bow-twin-moons"]')
+    tap("#panelActions .primary")
+    page.evaluate("framesQA(12)")
+    check_frame()
+    assert "성소 1/7" in page.locator("#area").inner_text()
+    assert "undefined" not in page.locator("#status").inner_text()
+    page.keyboard.press("i")
+    assert page.locator(".worn-item").count() == 1
+    page.keyboard.press("i")
+    tap("#pause")
+    command = page.locator(".paused-secret").inner_text()
+    assert "2m" in command
+    tap('#panelActions button:has-text("연전 다시 시작")')
+    tap('#panelActions button:has-text("다시 시작")')
+    page.evaluate("framesQA(12)")
+    check_frame()
+    tap("#pause")
+    assert page.locator(".paused-secret").inner_text() == command
+    tap('#panelActions button:has-text("타이틀로")')
+    assert slot() == before and day == page.evaluate("localStorage.getItem('wao.bells.v1')")
+    assert page.evaluate("localStorage.getItem('wao.sanctuaries.v1')") is None
+    print("Sanctuary retry kept the selected secret and left both other modes untouched", flush=True)
     assert not errors, errors
     if offline:
         assert not requests, requests

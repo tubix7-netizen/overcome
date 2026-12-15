@@ -1,6 +1,6 @@
 import {pilgrimBuild} from './campaign.js';
 import {weaponDeck,trainingRank,trainingUpgrades,maxSaddleRank,artUnlocked,artUnlockCard,nextArtUnlock,applyTrainingCard,generalCards,artName,artEffect} from './arts.js';
-import {baseMana} from './combat-builds.js';
+import {baseMana,hopeHealth} from './combat-builds.js';
 import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
 import {canUseQuickPotion,grantPotion,potionCount,selectedPotion,potions,draughtIds} from './potions.js';
 import {discoverableTechniques,equipTechnique,learnOpeningTechnique,legacyTechniqueReplacement,migrateLegacyTechniques,openingTechniques,
@@ -492,7 +492,7 @@ export function growthHero(state){
 }
 export function useRevive(state){
   if(!growthHero(state).reviveAvailable)return false;
-  const run=state.run;run.reviveUsed=true;run.hp=Math.max(1,Math.ceil(run.maxHp*.8));return true;
+  const run=state.run;run.reviveUsed=true;run.hp=hopeHealth(run.maxHp);return true;
 }
 export function consumePotion(state,currentHp=state.run.hp){
   const run=state.run;

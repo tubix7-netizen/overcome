@@ -2,7 +2,7 @@
 // Weapons change shape with a promotion, including the ten heroic designs.
 export const voyageGear={
   tideBell:{name:'밀물의 종',slot:'weapon',shape:'sword',rar:'legend',family:'cantor',
-    effect:'2단계 이상 모아치기 후 3초 안에 첫 기술을 쓰면 앞뒤로 파도가 퍼져 적을 냉각합니다.',
+    effect:'2단계 이상 모아치기 후 3초 안에 기술을 쓰면 앞뒤로 파도가 퍼져 적을 냉각합니다. 기술 종류와 관계없이 모아치기당 한 번 발동합니다.',
     aff:{atk:.15,finisher:.14,manaCapacity:10},finish:['#166384','#d2fafb','#62edf5']},
   kilnTooth:{name:'가마의 송곳니',slot:'weapon',shape:'greatsword',rar:'legend',family:'kindler',
     effect:'최대 모아치기를 내지른 자리에 불씨를 남깁니다. 3초 안에 대시하면 불씨와 착지점이 차례로 터집니다.',

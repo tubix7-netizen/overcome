@@ -14,6 +14,7 @@ const horseArts={
 const mountedCosts=[14,10];
 
 export const horseLoadout=weapon=>horseArts[weapon];
+export const hopeHealth=maxHp=>Math.max(1,Math.ceil(maxHp*.8));
 export const baseMana=level=>70+Math.min(40,Math.max(0,(level||1)-1)*4);
 export const maxMana=actor=>Math.max(1,(Number(actor.maxMana)||baseMana(1))+(Number(actor.manaCapacity)||0)+12*Math.min(3,trainingRank(actor,'wellspring')));
 // The ultimate rides for a few seconds, then rests on a plain cooldown.
@@ -23,9 +24,9 @@ export const mountCooldown=actor=>40-4*Math.min(3,trainingRank(actor,'saddle'));
 const chargeStyles={
   sword:{names:['강화 베기','넓은 베기','최대 범위 베기'],description:'검에 불꽃을 두른 동안에도 모을수록 사거리와 베는 각도가 넓어집니다. 3단계는 몸 주위를 거의 한 바퀴 가릅니다. 공격 고유기를 끝까지 수련하면 기술마다 다른 마무리가 붙습니다.'},
   greatsword:{names:['강화 베기','대지 강타','천지 강타'],description:'평타를 맞힐 때마다 검기를 하나씩 모읍니다(최대 3개). 2단계 이상 모아치기로 충격파를 터뜨리며 모은 검기를 모두 날립니다. 3단계는 검기가 더 멀리 닿습니다. 고유기 두 번째 베기 도중 공격을 꾹 누르면 곧바로 모아치기를 준비합니다.'},
-  bow:{names:['시위 튕기기','깃바람','독수리의 포효'],description:'시위를 튕겨 1단계는 앞을, 2단계부터는 주위를 밀어냅니다. 밀어낸 적이 없으면 화살을 쏩니다. 2단계부터 관통하고 3단계는 깃 둘을 새깁니다. 3단계는 일반 적을 1초 기절시키고 깃 둘을 새깁니다. 기본 사격은 깃 하나, 대시 직후 첫 사격은 둘을 새깁니다. 3초 안에 셋을 모으면 피해가 최대 125% 늘고 1.3초간 속사가 빨라집니다.'},
+  bow:{names:['시위 튕기기','깃바람','독수리의 포효'],description:'시위를 튕겨 1단계는 앞을, 2단계부터는 주위를 밀어냅니다. 밀어낸 적이 없으면 화살을 쏩니다. 2·3단계 화살은 적을 관통하고 위력이 각각 15%·30% 늘어납니다. 3단계는 깃 둘을 새기며, 밀려난 일반 적은 1초간 기절합니다. 기본 사격은 깃 하나, 대시 직후 첫 사격은 둘을 새깁니다. 3초 안에 셋을 모으면 피해가 최대 125% 늘고 1.3초간 속사가 빨라집니다.'},
   scales:{names:['강화 사격','저울의 추','심판의 추'],description:'2단계부터 탄환 대신 겨눈 자리에 무거운 추를 떨어뜨립니다. 추가 주변 적을 끌어모읍니다. 주문을 쓴 뒤 4초 안에 추를 떨구면 그 주문의 속성 효과도 한 번 옮깁니다. 3단계 추는 더 넓게 떨어지고, 맞은 적은 3초 동안 받는 피해가 25% 늘어납니다(달아 보니 부족함).'},
-  wand:{names:['지휘의 지팡이','초달 · 총공격','빛나는 초달 · 총공격'],description:'소환술사의 지팡이는 가까이에서 휘둘러 치며, 맞히거나 겨눈 적을 가리켜 지휘합니다. 지휘받은 적에게 소환수가 몰려가고 25% 더 세게 칩니다. 모아치기는 총공격 명령입니다: 곁의 소환수가 모두 그 적을 한꺼번에 치고, 그 뒤로도 40% 더 세게 칩니다. 2단계는 지팡이가 빛나는 채찍(초달, 잠 13:24)이 되어 앞을 길게 휘감습니다. 맞은 적은 4초 동안 느려지고 소환수에게 25% 더 아프게 맞으며, 곁의 소환수는 고무되어 더 빠르고 세게 싸웁니다. 3단계는 더 길고 넓게 휘감고, 소환수가 3초 더 머뭅니다.'}
+  wand:{names:['지휘의 지팡이','초달 · 총공격','빛나는 초달 · 총공격'],description:'소환술사의 지팡이는 가까이에서 휘둘러 치며, 맞히거나 겨눈 적을 가리켜 지휘합니다. 지휘받은 적에게 소환수가 몰려가고 25% 더 세게 칩니다. 2단계 이상 모아치기로 총공격을 명령하면 곁의 전투 소환수가 한꺼번에 그 적을 치고, 지휘 보너스가 40%로 늘어납니다. 2단계는 지팡이가 빛나는 채찍(초달, 잠 13:24)이 되어 앞을 길게 휘감습니다. 맞은 적은 4초 동안 느려지고 소환수에게 받는 피해가 지휘 보너스에 더해 25% 늘어납니다. 곁의 소환수는 고무되어 더 빠르고 세게 싸웁니다. 3단계는 더 길고 넓게 휘감고, 소환수가 3초 더 머뭅니다.'}
 };
 export const chargeName=(weapon,level,mounted=false)=>mounted?'기마 모아치기':chargeStyles[weapon]?.names[level-1]||'모아치기';
 export const chargeDescription=weapon=>chargeStyles[weapon]?.description||null;

@@ -1,15 +1,11 @@
 import {churchDesigns} from './church-environment.js';
 import {churchCourt} from './church-geometry.js';
 
-// The chart uses the same coordinates for the coast, pilgrimage trail and
+// The chart uses the same coordinates for the coast and
 // button anchors. All seven cities remain independently selectable.
 const cities=[
   ['ephesus',35,75],['smyrna',30,43],['pergamum',42,14],['thyatira',70,26],
   ['sardis',55,47],['philadelphia',81,58],['laodicea',66,82]
-];
-const bends=[
-  [401,360,248,351],[277,194,420,177],[531,43,538,180],
-  [676,254,568,193],[652,248,724,383],[787,448,639,414]
 ];
 function drawCoast(canvas){
   const c=canvas.getContext('2d');
@@ -139,13 +135,6 @@ function sailingShip(){
     </g>`);
   svg.classList.add('atlas-ship');return svg;
 }
-function chartRoute(){
-  const svg=svgNode(bends.map(([a,b,c,d],i)=>{
-    const [,x,y]=cities[i],[,u,v]=cities[i+1];
-    return `<path d="M${x*10} ${y*6.2}C${a} ${b} ${c} ${d} ${u*10} ${v*6.2}"/>`;
-  }).join(''),'0 0 1000 620');
-  svg.classList.add('pilgrim-trail');svg.setAttribute('preserveAspectRatio','none');return svg;
-}
 // Individual skylines are the landmarks, so city names need no box or pin.
 const buildings={
   ephesus:'M5 19L22 8 39 19ZM8 20h28v3H8ZM10 24h4v9h-4ZM20 24h4v9h-4ZM30 24h4v9h-4ZM6 33h32v4H6Z',
@@ -165,7 +154,7 @@ const engravings={
   philadelphia:'M10 18v13m24 -13v13M17 10h10M4 6h36',
   laodicea:'M6 20h32M19 15q2 -6 3 -7l3 7M3 37h38'
 };
-function landmark(id){
+export function landmark(id){
   const svg=svgNode(`<ellipse cx="22" cy="36" rx="20" ry="3" fill="#553d26" opacity=".36"/>
     <path d="${buildings[id]}" stroke-width="2.1" stroke-linejoin="round" stroke="currentColor" fill="#f5dc9c" fill-rule="evenodd"/><path d="${engravings[id]}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`,'0 0 44 44');
   const icon=element('span','atlas-city');
@@ -204,8 +193,7 @@ export function travelMap(campaign,stops,enter,cleared,wrath){
   const coast=document.createElement('canvas');coast.width=1500;coast.height=930;
   coast.setAttribute('aria-hidden','true');map.append(coast);
   drawCoast(coast);
-  const trail=chartRoute();
-  map.append(trail,compassRose(),sailingShip(),element('span','atlas-sea','에게해'));
+  map.append(compassRose(),sailingShip(),element('span','atlas-sea','에게해'));
 
   const ledger=element('div','atlas-ledger');
   const gifts=cities.reduce((n,[id])=>n+stops[id].gifts.filter(gift=>gift.owned).length,0);
@@ -240,7 +228,6 @@ export function travelMap(campaign,stops,enter,cleared,wrath){
     const {state,gifts,chance}=stops[id],area=campaign[id];
     const index=cities.findIndex(([key])=>key===id);
     pins.forEach((pin,key)=>pin.setAttribute('aria-pressed',String(key===id)));
-    Array.from(trail.children).forEach((segment,i)=>segment.classList.toggle('lit',i===index||i+1===index));
     scene.style.backgroundPosition=(wrath?'100%':'0%')+' '+(100*index/(cities.length-1))+'%';
     preview.replaceChildren(scene,courtBadge(id));
     title.textContent=area.name;

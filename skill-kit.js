@@ -5,7 +5,7 @@ import {createSpellcasting} from './spellcasting.js';
 import {createSecretEngine} from './secrets.js';
 import {createAugmentEngine} from './augment-kit.js';
 import {createLinkedArts} from './linked-arts.js';
-import {skillBalance} from './skill-balance.js';
+import {skillBalance,wingSpread} from './skill-balance.js';
 
 // Runtime for every attack and utility skill. The fight hands over its
 // primitives (damage, shots, movement, effects); skills keep their own state
@@ -1255,7 +1255,7 @@ export function createSkillKit(api){
       burst('slam',at.x,at.z,radius,.5,VIOLET);
       burst('nova',at.x,at.z,radius*1.3,.45,tint);
       let contact=null;
-      area(at,radius,amount*(full?1.55:1.15),{id:'charge',tint,impact:'force',push:.3,heavy:full,chargeLevel:level,charged:true,poise:full?16:8,
+      area(at,radius,amount*(full?1.40:1.12),{id:'charge',tint,impact:'force',push:.3,heavy:full,chargeLevel:level,charged:true,poise:full?16:8,
         onHit:e=>{
           if(e.hp<=0)return;
           if(!contact||e===foe)contact=e;
@@ -1316,7 +1316,7 @@ export function createSkillKit(api){
     cast(slot,technique,{amount,evolved,onUtilityArrive}){
       if(hero.weapon==='scales'&&technique?.element){
         if(slot<2)augment.onCast(slot,amount,{x:hero.x,z:hero.z});
-        castSpell(slot,technique,amount,rankOf(slot));
+        castSpell(slot,technique,amount*skillBalance(hero.weapon,slot,technique.id),rankOf(slot));
         secret.onCast(slot,amount,{x:hero.x,z:hero.z},technique);
         if(trainingRank(hero,'surge'))buff.surgeUntil=now()+3;
         if(slot===1){augment.onArrive(amount,{x:hero.x,z:hero.z});onUtilityArrive?.()}
@@ -1549,7 +1549,8 @@ export function createSkillKit(api){
       if(!hero.mounted)augment.onStrike({angle,amount,level,foe});
       if(!hero.mounted)for(const entity of entities)if(entity.mirror)entity.strike(level);
       if(hero.weapon==='bow'&&!level&&buff.eagleUntil>now()){
-        for(const off of [-.16,.16]){
+        const spread=wingSpread(hero,foe);
+        for(const off of [-spread,spread]){
           const s=api.shoot(hero,angle+off,'hero',17,amount*.55,14,WHITE,'arrow',.26);
           s.art='bow';
         }

@@ -264,8 +264,8 @@ export function createLanternPowers({hero,now,active,skillReady,gracePower,recov
       ring(hero,1.48,'#ffc374',.4,'hero');
       return true;
     },
-    wounded(){
-      covenant.event('hurt');
+    wounded(grace){
+      covenant.wounded(grace);
       voyage.wound();
       if(hero.hp<=0||!trigger('pearlWall',9,hero,'#e7dfff','nova'))return;
       const amount=gracePower()*.76;

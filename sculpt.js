@@ -725,6 +725,17 @@ function attackFootwork(a,move,dash){
     arc,high:high*(cast?1:.74),toe:toe*(brace?.35:1),turn:brace?-.11:a.weapon==='bow'?.19:-.12};
 }
 
+// Offsets from the common travelling pose. The catch is the fraction of
+// dashLand spent loading the leading foot. Keep the heavy blade low, fold
+// the bow over the opposite shoulder and let the two casters step lightly.
+const dashStances={
+  sword:      {lean: .04,dip: .008,turn: .23,roll:-.085,step: .040,width: .004,lift: .010,catchAt:.27},
+  greatsword: {lean: .07,dip: .062,turn: .12,roll: .061,step:-.046,width: .068,lift:-.080,catchAt:.44},
+  bow:        {lean:-.10,dip:-.021,turn:-.24,roll: .149,step:-.016,width:-.014,lift: .060,catchAt:.34},
+  scales:     {lean:-.35,dip:-.072,turn:-.10,roll: .093,step:-.125,width: .037,lift:-.021,catchAt:.39},
+  wand:       {lean:-.21,dip:-.052,turn: .19,roll:-.102,step:-.077,width:-.025,lift: .038,catchAt:.30}
+};
+
 // The animation can face a locked target while the actual motion points
 // elsewhere. Project the filtered world velocity into the displayed basis.
 // Components smoothly pass through zero on a reversal (no 180° yaw jump).
@@ -735,12 +746,14 @@ function footDrive(a,m,dash,power){
   const side=(x*c-z*s)*amount/Math.max(.15,speed);
   const forward=mix(1,(x*s+z*c)/Math.max(.15,speed),amount);
   const catching=clamp(a.dashLand);
-  const land=(1-between(1-catching,.18,1))*between(1-catching,0,.30);
+  const stance=(dash||catching)&&!a.peaceful&&!a.unarmed&&!a.reducedMotion?dashStances[a.weapon]:null;
+  const load=stance?mix(stance.catchAt,.30,power):.30;
+  const land=(1-between(1-catching,.18,1))*between(1-catching,0,load);
   const easeIn=clamp((a.move||0)-m,-1,1)*(1-dash)*(1-power)*(.89-.42*amount);
   const action=(a.reducedMotion?.33:1)*(1-.62*power);
   // Keep the push off separate from the last frames of dash recovery.
   const push=easeIn*action*(1-clamp(catching*3))*(1-between(dash,0,.15));
-  return {side,forward,bank:side*m*(1-dash)*action,
+  return {side,forward,bank:side*m*(1-dash)*action,stance,slip:stance?dash*(1-power):0,
     push,launch:easeIn*action,land:land*action,settle:Math.sin(Math.PI*catching)*action};
 }
 
@@ -1180,7 +1193,8 @@ function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted,gait,skirt) {
     foot.z*=weight;
   }
   const hipX=s*(.143+.041*m);
-  const dashLift=gait?(s<0?.035:skirt?.166:.225)*gait.dashDrive:.13*dash;
+  const dashLift=gait?(s<0?.035:skirt?.166:.225)*gait.dashDrive+
+    (s>0&&gait.stance?gait.slip*gait.stance.lift*(skirt?.64:1):0):.13*dash;
   const blade=gait?.bladeFeet, bladeLead=s===blade?.lead;
   let footX=mounted?s*.49:blade?mix(hipX,s*(bladeLead?blade.frontWidth:blade.rearWidth),blade.weight)-blade.lateral:hipX;
   const step=gait?.attackStep;
@@ -1205,11 +1219,13 @@ function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted,gait,skirt) {
     const shift=s*foot.z*gait.side*(1-dash);
     const lateral=shift>=0?.67*shift:.076*Math.tanh(shift/.15);
     footX+=s*(lateral+Math.abs(gait.side)*m*.072+gait.land*.053);
+    if(gait.stance)footX+=s*gait.stance.width*(gait.slip+gait.land*.64);
     if(step)footX=mix(footX,s*step.width,step.weight);
   }
+  const dashStep=(gait?.dashDrive??dash)*.32+(gait?.stance?gait.stance.step*gait.slip:0);
   const walkZ=mix(foot.z*(gait?.forward??1)+(s<0?.18:-.14)*(1-m)+
     s*(.18+pose.follow*.2)*pose.power*(blade||pose.opponent||step?0:1)-
-    s*(gait?.dashDrive??dash)*.32-s*(gait?.land||0)*.096+pivotStep*.64,guardLead?.39:-.19,guardWeight);
+    s*dashStep-s*(gait?.land||0)*.096+pivotStep*.64,guardLead?.39:-.19,guardWeight);
   let z=mounted?-.16:blade?mix(walkZ,bladeLead?blade.front:blade.rear,blade.weight)-blade.advance:
     stance?mix(walkZ,leading?.19+(step?.length??.365)*stance.step:(step?.rear??-.265),stance.weight):walkZ;
   let bootYaw=s*.12+pose.sweep*.23*(1-(blade?.weight||0))+(gait?.bank||0)*.27+
@@ -2884,7 +2900,8 @@ export function drawAdventurer(g,a,t){
   // weapon in a single moving frame, including the transition to release.
   const coil=isFootHero&&!a.reducedMotion?between(charge,.62,1)*(1-pose.power):0;
   const bend=.046*coil+(.114*charge+.062*pose.power)*legTravel+(bladeFeet?.crouch??(finisher?.crouch||0));
-  const crouch=bend+.145*wind+.115*dash+.1*fall+(mounted?.10:.33)*pickup+.048*stepLoad+.045*guardWeight+
+  const dodge=gait?.stance;
+  const crouch=bend+.145*wind+.115*dash+(dodge?dodge.dip*gait.slip:0)+.1*fall+(mounted?.10:.33)*pickup+.048*stepLoad+.045*guardWeight+
     (action?.dip||0)*(mounted?.25:1)+(gait?.land||0)*.101+Math.abs(gait?.launch||0)*.054+
     (a.role==='hero'?flinch.weight*.066:0);
   const hipBob=gait?footfall*mix(.031,.049,gait.drive)+.012*breath-legStride*legTravel*.054:footfall*.065+.010*Math.sin(t*2.8)*(1-m);
@@ -2901,7 +2918,7 @@ export function drawAdventurer(g,a,t){
   const lungeX=bladeFeet?bladeFeet.lateral*Math.cos(stanceHeading)+bladeFeet.advance*Math.sin(stanceHeading):0;
   const lungeZ=bladeFeet?bladeFeet.advance*Math.cos(stanceHeading)-bladeFeet.lateral*Math.sin(stanceHeading):0;
   const travelPitch=gait?stride*mix(.105,.29,gait.run)*mix(.35,1,gait.forward)+gait.dashDrive*.55+
-    gait.launch*.23+gait.push*.11+gait.land*.16-gait.settle*.051:
+    gait.launch*.23+gait.push*.11+gait.land*.16-gait.settle*.051+(dodge?dodge.lean*gait.slip:0):
     (m*.24+dash*.62)*.78+(enemy?.lean||0)*.115;
   const impactPitch=a.role==='hero'?flinch.depth*.34+flinch.weight*.045:flinch.depth*.44+flinch.weight*.06+
     (enemy?.sag||0)*.32-(enemy?.gather||0)*.28;
@@ -2918,9 +2935,10 @@ export function drawAdventurer(g,a,t){
     (enemy?flinch.compression*.048:hit*.082)-footfall*.051-pose.follow*.046,0,.19);
   const carryWeight=(pose.carry?.weight||0)*(1-guardWeight)*(1-pose.power);
   const carryTwist=(pose.carry?.rotation||0)*carryWeight;
-  const shoulderTurn=(gait?-step*stride*mix(.13,.22,gait.run)*(1-.72*brace)*(1-.42*carryWeight)+shift*.023+guardYaw+carryTwist:0)+(action?.yaw||0);
+  const shoulderTurn=(gait?-step*stride*mix(.13,.22,gait.run)*(1-.72*brace)*(1-.42*carryWeight)+shift*.023+guardYaw+carryTwist:0)+
+    (dodge?dodge.turn*gait.slip:0)+(action?.yaw||0);
   const shoulderRoll=.065*coil+(gait?stride*cycles*mix(.065,.095,gait.run)*(1-.28*carryWeight)-shift*.029
-    -.18*gait.bank+.063*gait.land-.093*dash:.10*cycles*m)+(action?.roll||0);
+    -.18*gait.bank+.063*gait.land-.093*dash:.10*cycles*m)+(dodge?dodge.roll*gait.slip:0)+(action?.roll||0);
   if(gait){
     // Head counter-rotates with the hips and shoulders to keep the eyes forward.
     gait.headPitch=travelPitch*.40+footfall*.027+(action?.pitch||0)*.63+.062*flinch.rattle;

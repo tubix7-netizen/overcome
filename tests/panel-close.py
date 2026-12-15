@@ -27,7 +27,7 @@ def check(page, tone):
       }
       return true
     }"""), tone
-    overlap = page.locator("#panelActions button, #panelBody button, .first-guide button").evaluate_all("""nodes=>{
+    overlap = page.locator("#panelActions button, #panelBody button, #panelTitle button, .first-guide button").evaluate_all("""nodes=>{
           const r=document.getElementById('panelBack').getBoundingClientRect();
           return nodes.filter(el=>{
             const t=el.getBoundingClientRect();
@@ -66,6 +66,19 @@ def main():
             for calling in ["sword", "greatsword", "wand", "scales", "bow"]:
                 page.locator(f".bell-role[data-calling={calling}]").tap()
                 assert page.locator("#panelActions .primary").get_attribute("data-weapon")==calling
+            check(page, "bells")
+            page.locator("#dailyBells").tap()
+            page.locator('[data-course="sanctuaries"]').tap()
+            for calling in ["sword", "greatsword", "wand", "scales", "bow"]:
+                page.locator(f".bell-role[data-calling={calling}]").tap()
+                options = page.locator(".rush-secret")
+                assert options.count() == 3
+                for option in options.all():
+                    option.tap()
+                    assert option.get_attribute("aria-pressed") == "true"
+                    play = page.locator("#panelActions .primary")
+                    assert play.get_attribute("data-weapon") == calling
+                    assert play.get_attribute("data-secret") == option.get_attribute("data-secret")
             check(page, "bells")
             page.locator("#quickGallery").tap()
             assert page.locator(".lg-owner").count() == 0

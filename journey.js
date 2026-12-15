@@ -9,7 +9,7 @@ import { applyStartingGrowth, grantRoomGrowth, migrateSkillRework, promotionTale
 import { grantPotion, roomPotion } from './potions.js';
 import {ensureGear,grantEventGear,refreshEngravings,restoreEngravings} from './equipment.js';
 import {awardAntipasVictory} from './antipas-record.js';
-import {sanitizeFieldLoot,trophyCatalog} from './loot.js';
+import {restoreTrophyCollection,sanitizeFieldLoot,trophyCatalog} from './loot.js';
 import {drawRelic,relics,claimScriptureChapter,preferredScriptures,scriptureBonuses,scriptureChapterIds,scriptureSelection,starterScriptureId} from './treasures.js';
 import {awardScriptureMilestones} from './scripture-milestones.js';
 import {roomRandom} from './pilgrimage-economy.js';
@@ -26,8 +26,8 @@ import {normalizeWaterworksTurns,turnWaterworks,waterworksProgress,waterworksRew
 import {chestSpawnVersion,grantCombatChestKeys,normalizeChestKeys,refundChurchChestKeys,renewChestKeyMilestones} from './chest-keys.js';
 export { PROMISES };
 
-const hpGifts = {second_life:12,fruit:10,crown:15,white_robe:12,pillar:18,new_person:15};
-const powerGifts = {seal:3,throne:5};
+export const hpGifts = {second_life:12,fruit:10,crown:15,white_robe:12,pillar:18,new_person:15};
+export const powerGifts = {seal:3,throne:5};
 const allGifts = new Set(Object.values(PROMISES).flat().map(g => g.id));
 const sumGifts = (promises, values) => promises.reduce((n,id) => n+(values[id] || 0),0);
 const validPhases = new Set(['hub','map','combat','reward','class','complete','defeat']);
@@ -86,6 +86,8 @@ export function recordCycleClear(state){
   state.unlockedDifficulty=DIFFICULTIES[Math.max(DIFFICULTIES.indexOf(state.difficulty),DIFFICULTIES.indexOf(state.unlockedDifficulty))];
   return advanced?tier:null;
 }
+// A victory keeps all milestones already earned before the last battle.
+const journeyMerit=run=>run.battleWins+2*run.clearedChurches.length;
 function bankJourney(state,base){
   refreshEngravings(state);
   const run=state.run,count=Object.keys(vows).filter(id=>run.vows?.[id]).length;
@@ -345,6 +347,9 @@ export function startChurch(state, church, random = Math.random, scriptureLoadou
   if (!availableAreas(state).includes(church)) return false;
   const seed=Math.floor(random()*0x100000000)>>>0;
   run.entryLoadout=JSON.parse(JSON.stringify(run));
+  // A new map may reuse a room id. Its merchant must not reuse sold stock.
+  // Loading the current map skips startChurch and keeps its original stock.
+  run.gearVendors={};
   run.church=church;
   run.map=makeMap(run.clearedChurches.length,seed===run.lastChurchSeed?(seed+1)>>>0:seed,church);
   if(church==='pergamum'&&!antipasComplete(state))initializeAntipas(run.map);
@@ -356,9 +361,11 @@ export function startChurch(state, church, random = Math.random, scriptureLoadou
 
 export function abandonChurch(state){
   const run=state.run;
-  if(!run.map||!run.entryLoadout)return false;
+  if(!run.map||!run.entryLoadout||!['map','combat','reward'].includes(run.phase))return false;
   refundChurchChestKeys(state);
   state.run={...run.entryLoadout,mounted:false,celestialSaddle:ownsSaddle(run.entryLoadout),lastChurchSeed:run.map.seed,church:null,map:null,phase:'hub',visitingVillage:false};
+  // Hope is once per journey, even when restoring a pre-revival loadout.
+  if(run.reviveUsed)state.run.reviveUsed=true;
   setScriptureLoadout(state);
   return true;
 }
@@ -577,7 +584,7 @@ export function claimPromise(state, id) {
     run.ending = state.difficulty === 'truth' ? 'true' : 'standard';
     run.endingSeen = false;
     // Later cycles pay more talents for the harder road.
-    bankJourney(state,Math.round((run.battleWins+10)*(1+.15*clampInt(state.cycle,0,20))));
+    bankJourney(state,Math.round((journeyMerit(run)+10)*(1+.15*clampInt(state.cycle,0,20))));
     run.cycleAdvance=recordCycleClear(state);
   } else {
     run.phase = isChurch && readyForClass(run) ? 'class' : 'hub';
@@ -640,7 +647,7 @@ export function die(state) {
   state.deaths=(state.deaths||0)+1;
   run.hp = 0;
   setScriptureLoadout(state);
-  bankJourney(state,run.battleWins+2*run.clearedChurches.length);
+  bankJourney(state,journeyMerit(run));
   run.phase = 'defeat';
   return run.earnedTalents;
 }
@@ -840,6 +847,7 @@ export function normalizeState(raw) {
     run.entryLoadout.pilgrimBuild=old.entryLoadout?.pilgrimBuild;
     applyBuildHealth(run.entryLoadout,state.pilgrim?.gender);
   }
+  restoreTrophyCollection(state);
   normalizeChestKeys(state);
   awardScriptureMilestones(state);
   normalizePost(state);

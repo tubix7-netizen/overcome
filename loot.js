@@ -1,4 +1,4 @@
-import {claimFieldGear,ensureGear,gearQuality,rollFieldGear,validGearItem} from './equipment.js';
+import {claimFieldGear,ensureGear,gearQuality,isGrand,rollFieldGear,validGearItem} from './equipment.js';
 import {preferredFamily} from './gear-builds.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {draughtIds,grantPotion,potions} from './potions.js';
@@ -38,6 +38,23 @@ const trophies={
   serpent:['belt','scout','star'],
   sin:['weapon','wayfarer','spirit']
 };
+// Some older rolls produced a named item without logging it. Recover only
+// verified pieces and retain any misses earned after that drop.
+export function restoreTrophyCollection(state){
+  const run=state.run,found=new Set(state.trophies);
+  function remember(item){
+    const id=item?.trophy;
+    if(typeof id!=='string'||found.has(id)||!Object.hasOwn(trophies,id))return;
+    if(trophies[id][0]===item.slot&&isGrand(item.rar)&&validGearItem(item))found.add(id);
+  }
+  for(const bag of [run.inventory,run.entryLoadout?.inventory])if(Array.isArray(bag))bag.forEach(remember);
+  for(const entry of state.covenant)remember(entry?.item);
+  for(const room of run.map?.rooms||[]){
+    for(const drop of room.fieldLoot||[])remember(drop.gear);
+    if(Array.isArray(room.merchantBuyback))for(const entry of room.merchantBuyback)remember(entry?.item);
+  }
+  state.trophies=[...found];
+}
 // Preserve space for equipment even when a full room of loose spoils has
 // already reached the ordinary save limits.
 const sourceLimit=128,dropLimit=56,gearReserve=12;
@@ -165,13 +182,16 @@ export function spawnEnemyLoot(state,room,enemy,point){
     const chance=Math.min(1,.22+.16*pity+.03*(run.tribulation||0));
     const named=random()<chance;
     const quality=named?'legend':gearQuality('boss',random(),run.tribulation);
+    const prize=queue(room,source,point,gearReward(state,random,{quality,family,slot,legend,trophy:trophyId,
+      greater:greaterRoll(run,seed,source,quality)}));
+    if(!prize.length)return [];
+    // Ordinary rolls can also ascend into a named piece. The shelf and
+    // missed-drop counter must agree with the actual item left on the ground.
     state.trophyPity??={};
-    if(named){
+    if(prize[0].gear.trophy===trophyId){
       state.trophyPity[trophyId]=0;
       state.trophies=[...new Set([...(Array.isArray(state.trophies)?state.trophies:[]),trophyId])];
     }else state.trophyPity[trophyId]=pity+1;
-    const prize=queue(room,source,point,gearReward(state,random,{quality,family,slot,legend,trophy:trophyId,
-      greater:greaterRoll(run,seed,source,quality)}));
     return [...prize,...scatterSpoils(room,source,point,roomRandom(seed,source+' spoils'),3,2)];
   }
 

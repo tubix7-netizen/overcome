@@ -43,14 +43,10 @@
   left:9%;top:66%;transform:translate(-50%,-50%) rotate(-13deg);letter-spacing:.28em;color:#c1dece;
   font:italic clamp(10px,1.4cqw,16px)/1 var(--serif);text-shadow:0 1px 2px #000
 }
-.compass-rose,.atlas-ship,.pilgrim-trail{position:absolute;pointer-events:none}
+.compass-rose,.atlas-ship{position:absolute;pointer-events:none}
 .compass-rose{left:11.4%;top:19.5%;width:18.7%;transform:translate(-50%,-54%);filter:drop-shadow(0 1px 2px #07111e)}
 .atlas-ship{left:5%;bottom:7%;width:12%;transform:rotate(-9deg)}
-.pilgrim-trail{inset:0;width:100%;height:100%;stroke-linecap:round;stroke-width:4;fill:none;stroke:#774226;stroke-dasharray:4 10}
-.pilgrim-trail .lit{stroke:#0c575d;stroke-width:6;stroke-dasharray:9 10;filter:drop-shadow(0 0 2px #fff9bb)}
 @media(prefers-reduced-motion:no-preference){
-  .pilgrim-trail .lit{animation:trace-pilgrimage 6s linear infinite}
-  @keyframes trace-pilgrimage{to{stroke-dashoffset:-95}}
   .atlas-ship{animation:ship-bob 7s ease-in-out infinite}
   @keyframes ship-bob{50%{translate:2px -3px;rotate:6deg}}
 }

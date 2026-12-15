@@ -1,3 +1,7 @@
+import {sanctuaryGift,sanctuaryOffers,sanctuaryTime,sanctuaryTotal} from './sanctuary-run.js';
+import {landmark} from './travel.js';
+import {blessingIcon} from './blessing-art.js';
+import {CAMPAIGN} from './campaign.js';
 import {bellRoles,bellOffers,bellResult,bellCourse} from './bell-trial.js';
 import {covenantGear} from './covenant-gear.js';
 import {secretChoices} from './secrets.js';
@@ -118,5 +122,93 @@ export function bellControl(button,key,stage,insignia,time){
     button.style.setProperty('--bell',stage.meter+'%');
     button.setAttribute('aria-label',ready?'종 울리기':stage.meter===100?'종 재사용까지 '+caption:'종 충전 '+caption);
     button.title='종 울리기 · 주변 충격파와 탄 제거 · 생명 24, 마나 25 회복';
+  }
+}
+
+export function trialTabs(title,rush,open,caption){
+  const group=node('span','trial-tabs');
+  for(const [id,label] of [['daily','세 종의 시련'],['sanctuaries','일곱 성소']]){
+    const active=(id==='sanctuaries')===rush;
+    const tab=button('trial-tab',()=>{if(!active)open(!rush)});
+    tab.dataset.course=id;tab.textContent=label;
+    tab.setAttribute('aria-pressed',String(active));group.append(tab);
+  }
+  title.replaceChildren(group,node('small','bell-date',caption));
+}
+export function sanctuaryLobby(root,board,select,initial){
+  const row=node('div','bell-roles'),secrets=node('div','rush-secrets');
+  secrets.setAttribute('aria-label','비전 선택');
+  const press=(group,chosen)=>{
+    for(const item of group.children)item.setAttribute('aria-pressed',String(item===chosen));
+  };
+  for(const [weapon,[title,standard]] of Object.entries(bellRoles)){
+    const best=board[weapon],choices=secretChoices(weapon);
+    const preferred=best?.secret||standard;
+    const role=button('bell-role',()=>{
+      press(row,role);
+      secrets.replaceChildren();
+      for(const [index,{id,name}] of choices.entries()){
+        const card=button('rush-secret',()=>{
+          select(weapon,id);press(secrets,card);
+          role.firstChild.replaceWith(secretPicture(weapon,index));
+        });
+        card.dataset.secret=id;
+        card.append(node('strong','',name),node('small','',commandFor({weapon,secret:id})));
+        if(id===best?.secret)card.classList.add('rush-fastest');
+        secrets.append(card);
+      }
+      secrets.querySelector('[data-secret="'+preferred+'"]').click();
+    });
+    role.dataset.calling=weapon;
+    role.append(secretPicture(weapon,choices.findIndex(c=>c.id===preferred)),node('strong','',title),
+      node('small','',best?'최고 '+sanctuaryTime(best.ms):'기록 없음'));
+    row.append(role);
+  }
+  root.append(row,secrets);
+  (row.querySelector('[data-calling="'+initial+'"]')||row.firstChild).click();
+}
+function sanctuaryRoute(run,failed=false){
+  const track=node('div','rush-track');
+  for(const [index,{church}] of run.route.entries()){
+    const result=run.clears[index],next=index===run.clears.length;
+    const step=node('span',result?'cleared':next?failed?'lost':'next':'pending');
+    step.append(landmark(church),node('strong','',CAMPAIGN[church].name),
+      node('small','',result?sanctuaryTime(result.ms):next?failed?'실패':'다음':(index+1)+'관'));
+    if(result&&!result.wounds)step.classList.add('flawless');
+    track.append(step);
+  }
+  return track;
+}
+export function sanctuaryDraft(root,run,choose){
+  const cards=node('div','rush-pair');
+  for(const gift of sanctuaryOffers(run)){
+    const card=button('bell-choice',()=>choose(gift.id));
+    card.dataset.blessing=gift.id;
+    card.append(blessingIcon(gift.id),node('strong','',gift.label),node('span','',gift.effect),node('b','','축복 받고 출발'));
+    cards.append(card);
+  }
+  root.append(sanctuaryRoute(run),cards);
+}
+export function sanctuaryReport(root,run,stage,elapsed,best,stored){
+  const won=run.clears.length===run.route.length,failed=!won&&!stage.finished;
+  const score=sanctuaryTotal(run),name=secretChoices(run.weapon).find(c=>c.id===run.secret).name;
+  const time=score.ms+(failed?elapsed*1000:0),hits=score.wounds+(failed?stage.wounds:0);
+  const line=node('div','bell-banner bell-summary');
+  line.append(node('span','',bellRoles[run.weapon][0]+' · '+name),
+    node('span','',sanctuaryTime(time)+' · 피격 '+hits+'회 · 무피격 돌파 '+score.perfect+'곳'));
+  if(stored||best)line.append(node('span','bell-next',stored?'직업 최고 기록 갱신':'직업 최고 '+sanctuaryTime(best.ms)));
+  const tip=won?'완주 시간이 같으면 피격이 적은 기록이 남습니다.':failed?
+    '공격을 맞혀 종을 채우세요. 종을 울리면 가까운 탄이 사라지고 생명이 24 회복됩니다.':
+    '축복 선택에서 도전을 마쳤습니다. 일곱 성소를 모두 돌파하면 기록이 남습니다.';
+  root.append(line,sanctuaryRoute(run,failed),node('p','bell-rule',tip));
+}
+export function showBlessings(root,run,hero){
+  const cards=root.querySelector('.worn-gear');
+  for(const id of run.blessings){
+    const gift=sanctuaryGift(id),card=node('article','worn-item'),bar=node('header',''),info=node('div','worn-info');
+    const used=id==='second_life'&&hero.secondLifeUsed;
+    info.append(node('small','worn-grade',used?'성소의 축복 · 사용함':'성소의 축복'),node('h3','',gift.label));
+    bar.append(blessingIcon(id),info);
+    card.append(bar,node('p','',gift.effect));cards.append(card);
   }
 }

@@ -83,13 +83,16 @@ const gearOdds={
   mid:[.007,.033,.18,1],
   boss:[.0025,.0030,.26,1],
   treasure:[.0006,.0008,.012,.10],
+  // A 320-gold bundle is a targeted purchase. Keep set pieces possible.
+  sealed:[.001,.01,.10,.42],
   vendor:[.0002,.00025,.005,.06],
   hunt:[0,.0025,.028,.18]
 };
+const lootMultiplier=tribulation=>1+Math.min(1.2,.15*integer(tribulation));
 export function gearQuality(source,roll,tribulation=0){
   const odds=gearOdds[source]||gearOdds.field;
   // Each tribulation tier makes rare results noticeably likelier (up to 2.2x), so harder vows pay in loot.
-  const rollAtDifficulty=roll/(1+Math.min(1.2,.15*(tribulation||0)));
+  const rollAtDifficulty=roll/lootMultiplier(tribulation);
   return ['set','legend','epic','rare'].find((quality,index)=>rollAtDifficulty<odds[index])||'common';
 }
 function itemId(run){return 'gear-'+(++run.gearSerial);}
@@ -724,8 +727,9 @@ export function shopOffers(state){
       description:info.description,changes:comparison.map(change=>change.text),comparison,remaining:1};
   });
   // Sealed bundles: the pilgrim picks the slot, the seal hides the quality until it is opened.
+  const odds=gearOdds.sealed.map(rate=>Number((100*rate*lootMultiplier(run.tribulation)).toFixed(1))+'%');
   const sealed=sealedSlots.map(slot=>({id:'sealed:'+slot,kind:'sealed',slot,name:'봉인된 '+gearSlotNames[slot],cost:sealedCost,
-    description:'열어 보기 전까지 등급을 알 수 없습니다. 영웅 또는 전설 등급이 나오면 고유 장비를 얻습니다.',
+    description:'희귀 이상 '+odds[3]+' · 영웅 이상 '+odds[2]+' (세트 포함)\n영웅·전설 등급은 고유 장비입니다.',
     remaining:Math.max(0,1-integer(room.merchantSupplies['sealed:'+slot]))}));
   return [...goods,...sealed,...supplies.map(o=>({...o,source:sourceNote(supplyLore[o.id]),remaining:Math.max(0,o.limit-integer(room.merchantSupplies[o.id]))})),...buyback];
 }
@@ -736,7 +740,7 @@ export function buyOffer(state,id){
   if(!offer?.remaining || run.gold<offer.cost || (id==='bread'&&run.hp>=run.maxHp))return false;
   if(offer.kind==='sealed'){
     const random=roomRandom((room.layoutSeed??run.map.seed)+integer(run.gearSerial),'sealed '+offer.slot);
-    const quality=gearQuality('treasure',random(),run.tribulation);
+    const quality=gearQuality('sealed',random(),run.tribulation);
     const made=rollFieldGear(state,random,{quality,slot:offer.slot,greater:quality!=='common'&&random()<.08,uniqueChance:1});
     run.inventory.push(made);
     room.merchantSupplies[offer.id]=1;

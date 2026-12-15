@@ -599,9 +599,10 @@ function drawWake(sb,hero){
   if(hero.reducedMotion||hero!==wake.hero||path.length<2)return;
   const start=path[0],end=path.at(-1),length=end.d-start.d;
   if(length<.12)return;
-  const pal=hero.mounted?GOLD:weaponLight[hero.weapon]||GOLD;
+  const weapon=hero.mounted?null:hero.weapon,pal=hero.mounted?GOLD:heldPalette(hero);
   const full=budget>=.75,foot=hero.mounted?.62:.16;
   const span=hero.mounted?.72:.45;
+  const accent=weapon==='bow'?'feather':weapon==='wand'?'petal':weapon==='scales'?'plumb':'shard';
   const fade=clamp(1-(last-end.t)/.175)*clamp(length/.89);
   if(fade<.025)return;
   const rows=[],stride=Math.max(1,Math.ceil((path.length-1)/(full?13:7)));
@@ -610,10 +611,24 @@ function drawWake(sb,hero){
   for(const side of [-1,1]){
     const edge=[],inner=[],glint=[],soft=[];
     for(const p of rows){
-      const u=(p.d-start.d)/length,arc=Math.sin(u*Math.PI),lift=arc*(side>0?.23:.31);
-      const opening=span*side*(1.18-.71*u+.27*arc);
-      const height=foot+.29+.27*u+lift;
-      const width=arc*(.24+u*.16);
+      // Shape the existing two strips by distance along the resolved path.
+      // Low detail uses the same silhouettes with fewer samples.
+      const u=(p.d-start.d)/length,arc=Math.sin(u*Math.PI);
+      let opening,height,width;
+      switch(weapon){
+        case 'sword': // crossing cuts
+          opening=side*(.63-.94*u);height=.43+.30*u+arc*(.24+.15*side);width=arc*(.14+.16*u);break;
+        case 'greatsword': // a broad, low wedge
+          opening=side*(.72-.42*u+.12*arc);height=.48+.13*u+.14*arc;width=arc*(.33+.12*u);break;
+        case 'bow': // swept flight feathers
+          opening=side*(.55-.33*u+.31*arc);height=1.13-.44*u+.21*arc;width=arc*(.33-.14*u);break;
+        case 'scales': // counterbalanced pans
+          opening=side*(.48-.18*u);height=.78+side*.24*Math.sin(TAU*u);width=.22*arc;break;
+        case 'wand': // petals rising around each other
+          opening=side*.39*Math.cos(Math.PI*u);height=.67+.19*u+side*.30*arc;width=.18*arc;break;
+        default:
+          opening=span*side*(1.18-.71*u+.27*arc);height=foot+.29+.27*u+arc*(side>0?.23:.31);width=arc*(.24+u*.16);
+      }
       edge.push([p.x+p.dz*opening,height,p.z-p.dx*opening]);
       inner.push([p.x+p.dz*(opening-side*width*.66),height-width,p.z-p.dx*(opening-side*width*.66)]);
       const light=fade*(.08+.92*u)*clamp((.238-last+p.t)*7);
@@ -624,13 +639,33 @@ function drawWake(sb,hero){
       sb.ribbon(edge,hero.mounted?.071:.054,glint,'trail');
       const i=Math.floor(rows.length*.36);
       const p=rows[i];
-      sb.billboard(...edge[i],.21,hero.weapon==='bow'?'feather':hero.weapon==='wand'?'petal':'shard',
+      sb.billboard(...edge[i],.21,accent,
         lit(pal[3],fade*.77),Math.atan2(p.dx,p.dz)+side*.48,1.28);
     }
   }
   // A low, soft reflection leaves the threatened floor markings visible.
   sb.ribbon(rows.map(p=>[p.x,.14,p.z]),rows.map(p=>.08+.74*(p.d-start.d)/length),
     rows.map(p=>lit(pal[2],.19*fade*(p.d-start.d)/length)),'trail','flat');
+}
+
+// The clash stays at the avoided blow. These small mint feathers follow
+// the escaping hero below the damage labels, even after leaving the rush.
+function drawEvade(sb,hero,progress){
+  const p=clamp(progress);
+  if(p>=1||sb.limit-sb.n<2)return;
+  const detail=!hero.reducedMotion&&budget>=.75&&sb.limit-sb.n>=6;
+  const open=hero.reducedMotion?1:1-(1-clamp(p*2.65))**3;
+  const fade=clamp((1-p)*2.4),mint=lit('#70ffe2',fade),tip=lit('#dbfff4',fade*.83);
+  const span=(hero.mounted?.68:.46)+open*.24,y=(hero.mounted?1.25:.74)+open*.30;
+  const right=sb.right;
+  for(const side of [-1,1]){
+    const x=hero.x+side*right[0]*span,z=hero.z+side*right[2]*span;
+    sb.billboard(x,y,z,.37,'feather',mint,-.35-side*(.44+.31*open),1.43);
+    if(detail){
+      sb.billboard(x,y-.19,z,.26,'feather',mint,-.35-side*1.22,1.36);
+      sb.billboard(x+side*right[0]*.18,y+.19,z+side*right[2]*.18,.26,'spark4',tip);
+    }
+  }
 }
 
 function heldPalette(hero){
@@ -1704,7 +1739,7 @@ function drawOne(sb, f, t, reducedMotion) {
 }
 
 // The same three notches fill in the held glyph and fold into the release.
-// The fourth bell has a short automatic wind-up and never enters hold mode.
+// Both a tapped and a held fourth bell get the four-point crest.
 function drawWindup(sb,hero,charge){
   const bow=hero.weapon==='bow',wand=hero.weapon==='wand',mage=hero.weapon==='scales';
   const bell=!hero.skillPose&&hero.weapon==='sword'&&!hero.mounted&&
@@ -1936,6 +1971,10 @@ export function drawFxSprites(sb, fx, t = 0, hero, actors, inView) {
   let contactCount=0;
   for (const f of events) {
     if (f.shot || !Number.isFinite(f.x) || !Number.isFinite(f.z)) continue;
+    if(f.type==='text'&&f.text==='완벽 회피'){
+      if(hero?.hp>0&&(!inView||inView(hero.x,hero.z,1.2,1)))drawEvade(sb,hero,f.progress);
+      continue;
+    }
     if (f.kit) {
       if(f.secret==='fourth-bell'&&f.kit==='thrust')continue;
       drawSkillFx(sb, f, t);

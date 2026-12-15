@@ -266,7 +266,12 @@ function oneFx(g,f,t,reduced,slots){
       break;
     case 'frost':if(!f.persistent)crystal(g,f);break;
     case 'fall':crystal(g,f,true);break;
-    case 'text':queueDigits(g,f,reduced,slots);break;
+    case 'text':
+      // A crown means the boss changed phases. Gear, healing and dodge
+      // messages must not show the same red warning on the player.
+      if(f.bossPhase||/^[0-9]+$/.test(f.text))
+        queueDigits(g,f,reduced,slots);
+      break;
   }
 }
 function visibleEffects(fx){
@@ -274,7 +279,7 @@ function visibleEffects(fx){
   if(fx.length<=86)return fx;
   const warnings=[],attacks=[],totals=[],details=[];
   for(const f of fx){
-    if(isDanger(f)||f.interruptible||f.type==='sanctuary'||f.side==='enemy'&&(f.type==='bolt'||f.type==='arrow'))warnings.push(f);
+    if(isDanger(f)||f.bossPhase||f.interruptible||f.type==='sanctuary'||f.side==='enemy'&&(f.type==='bolt'||f.type==='arrow'))warnings.push(f);
     else if(f.type==='text'&&f.target!==undefined)totals.push(f);
     else if(brightSkills.has(f.type)||f.type==='slash')attacks.push(f);
     else details.push(f);

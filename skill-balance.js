@@ -10,6 +10,16 @@ const balance={
   wand:{first:{}}
 };
 export function skillBalance(weapon,slot,id){
+  // The spellbook can run three damaging slots together, plus a trine.
+  if(weapon==='scales'&&id?.startsWith('spell-'))return .75;
   const group=balance[weapon]?.[slot?'second':'first'];
   return group?.[id]??1;
+}
+
+// A fixed fan used to send both side arrows past a lone enemy beyond 4 m.
+// Keep the close spread and narrow it toward the chosen target at range.
+export function wingSpread(hero,foe){
+  if(!foe)return .16;
+  const distance=Math.hypot(foe.x-hero.x,foe.z-hero.z);
+  return Math.min(.16,((foe.hurtRadius??.4)+.08)/Math.max(.1,distance));
 }

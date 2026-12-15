@@ -79,6 +79,17 @@ export function fieldWaves(room,area,kind,rank,difficulty,wrath=false,cycle=0){
   if(standard){
     const opening=room.openingDrill===true&&difficulty==='normal'&&rank===0;
     if(opening)plans[0]=['opening_archer','shade','shade'];
+    // A seed could fill every slot with wardens or shooters right after the
+    // parry lesson. Keep each captain, reward slot and random draw intact.
+    if(difficulty==='normal'&&cycle===0){
+      for(const plan of plans){
+        const remaining={warden:opening?0:rank<3?1:3,seer:opening?1:rank<3?2:3};
+        for(let i=0;i<plan.length;i++){
+          const role=plan[i];
+          if(role in remaining&&remaining[role]--<=0)plan[i]='shade';
+        }
+      }
+    }
     if(roll(100)<5)plans[Math.max(roll(span),opening?1:0)].push('publican');
     // A marked door promises the captain's gear. Defeat the last wave's
     // champion to earn it, even when extra waves are added on repeat journeys.

@@ -44,7 +44,7 @@ const payoffs={
  stars:['별의 추적','가까운 적을 향해 별빛 3발을 순차 발사'],garden:['생명의 꽃','적 주변 꽃 폭발 및 생명·마나 회복'],
  orbit:['궤도의 메아리','주변에서 적을 향해 관통 투사체 3발 발사'],echo:['시간의 화음','두 기술의 재사용 시간 단축 및 충격파'],
  well:['살아나는 샘','마나 회복 및 주변 냉각 파동'],judgment:['침묵의 심판','가까운 적에게 약점 노출과 일반 적 기절을 주는 충격파'],
- sanctuary:['반석의 보호','생명 회복 및 방어 보호막'],frost:['얼어붙은 물결','냉각 뒤 얼음 폭발'],
+ sanctuary:['반석의 보호','생명 회복 및 피격 무적 이후 추가 피해 차단'],frost:['얼어붙은 물결','냉각 뒤 얼음 폭발'],
  rewind:['모래의 역행','첫째 기술 재사용 시간 단축 및 마나 회복'],trail:['벼락의 발자국','대시 출발점과 도착점에 연쇄 벼락 (적마다 1회 피해)']
 };
 const affixes={
@@ -99,7 +99,7 @@ export function covenantHint(hero){
 }
 
 export function createCovenantPowers({hero,now,ready={},active,skillReady,gracePower,recoverMana,protect,nearestFoe,ring,zone,frost,later,offset,dart,heal,trigger,linked}){
- const progress=new Map();let departure={x:hero.x,z:hero.z},lastCharge=-Infinity;
+ const progress=new Map();let departure={x:hero.x,z:hero.z},lastCharge=-Infinity,hitGraceUntil=0;
  const state={now,ready,progress};encounters.set(hero,state);
  const pos=p=>({x:p.x,z:p.z});
  function resolve(id,d,angle){
@@ -119,7 +119,13 @@ export function createCovenantPowers({hero,now,ready={},active,skillReady,graceP
    case 'echo':trim(0,1.1);trim(1,1.1);burst(origin,2.7,.62);break;
    case 'well':recoverMana(12*amp);frost(origin,2.7,1);burst(origin,2.7,.44);break;
    case 'judgment':burst(aim,2.2,.82,.18,e=>{e.exposedUntil=Math.max(e.exposedUntil||0,now()+1.65*amp);if(!e.boss)e.kitStunUntil=Math.max(e.kitStunUntil||0,now()+.68*amp)});break;
-   case 'sanctuary':heal(.065*amp,color);protect(.55*amp);ring(origin,1.8,color,.4,'hero');break;
+   case 'sanctuary':{
+    // The shield can finish on the hit itself or on a later second skill.
+    // Extend only the unspent hit grace. Overlapping wards still use max().
+    heal(.065*amp,color);
+    protect(Math.max(0,hitGraceUntil-now())+.55*amp);
+    ring(origin,1.8,color,.4,'hero');break;
+   }
    case 'frost':frost(origin,2.8,1);burst(origin,2.8,.77,.42);break;
    case 'rewind':trim(0,2.1);recoverMana(9*amp);break;
    case 'trail':{const group=new Set();burst(departure,2,.78,.12,undefined,group);burst(origin,2.3,.78,.30,undefined,group);break;}
@@ -153,5 +159,5 @@ export function createCovenantPowers({hero,now,ready={},active,skillReady,graceP
    }else progress.set(id,{id,n,at:now()});
   }
  }
- return {event,dashStart(){departure=pos(hero)}};
+ return {event,dashStart(){departure=pos(hero)},wounded(grace=0){hitGraceUntil=now()+grace;event('hurt')}};
 }

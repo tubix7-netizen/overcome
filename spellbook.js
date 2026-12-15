@@ -70,7 +70,8 @@ export function chooseSpell(run,element,role){
   return true;
 }
 export const spellGuide='서로 다른 세 주문을 5초 안에 이으면 마지막 속성으로 삼중주가 폭발합니다. 순서에 따라 앞선 두 속성의 효과도 이어집니다.';
-export const spellEvolution='서로 다른 세 칸의 주문을 모두 쓰면 새벽별 세 개가 떨어지고 마나가 30 회복되며 모든 주문이 다시 준비됩니다.';
+export const spellEvolutionCooldown=8;
+export const spellEvolution=`세 별의 합일 · 주문 세 칸을 모두 쓰면 새벽별 셋이 떨어지고 마나가 30 회복되며 모든 주문이 다시 준비됩니다. ${spellEvolutionCooldown}초 뒤부터 새로 쓴 주문을 셉니다.`;
 export function spellLabel(text){
   return text.replaceAll('공격 고유기','첫째 주문(U)').replaceAll('유틸기','둘째 주문(L)').replaceAll('두 고유기','세 주문')
     .replaceAll('고유기','주문').replace(/(주문(?:\([UL]\))?)를/g,'$1을').replace(/(주문(?:\([UL]\))?)가/g,'$1이')

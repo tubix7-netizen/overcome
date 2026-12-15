@@ -4479,14 +4479,10 @@ html,body{touch-action:manipulation}
   left:9%;top:66%;transform:translate(-50%,-50%) rotate(-13deg);letter-spacing:.28em;color:#c1dece;
   font:italic clamp(10px,1.4cqw,16px)/1 var(--serif);text-shadow:0 1px 2px #000
 }
-.compass-rose,.atlas-ship,.pilgrim-trail{position:absolute;pointer-events:none}
+.compass-rose,.atlas-ship{position:absolute;pointer-events:none}
 .compass-rose{left:11.4%;top:19.5%;width:18.7%;transform:translate(-50%,-54%);filter:drop-shadow(0 1px 2px #07111e)}
 .atlas-ship{left:5%;bottom:7%;width:12%;transform:rotate(-9deg)}
-.pilgrim-trail{inset:0;width:100%;height:100%;stroke-linecap:round;stroke-width:4;fill:none;stroke:#774226;stroke-dasharray:4 10}
-.pilgrim-trail .lit{stroke:#0c575d;stroke-width:6;stroke-dasharray:9 10;filter:drop-shadow(0 0 2px #fff9bb)}
 @media(prefers-reduced-motion:no-preference){
-  .pilgrim-trail .lit{animation:trace-pilgrimage 6s linear infinite}
-  @keyframes trace-pilgrimage{to{stroke-dashoffset:-95}}
   .atlas-ship{animation:ship-bob 7s ease-in-out infinite}
   @keyframes ship-bob{50%{translate:2px -3px;rotate:6deg}}
 }
@@ -9549,6 +9545,67 @@ html,body{touch-action:manipulation}
  #game #panel[data-tone=bells] .bell-choice .bell-gear{padding-bottom:.34em}
  #game #panel[data-tone=bells] .bell-choice .bell-gear small{margin-top:.03em}
  #game #panel[data-tone=bells] .bell-hint span{line-height:1.2}
+}
+
+/* Both courses share the five class portraits and one close control. */
+#game #panel[data-tone=bells] .trial-tabs{
+ display:flex;gap:3px;background:#071426;padding:3px;border-radius:8px;border:1px solid #62767d
+}
+#game #panel[data-tone=bells] button.trial-tab{
+ padding:0 .92em;border-radius:5px;border:1px solid transparent;color:#c0ddd9;background:transparent;
+ font:800 clamp(16px,min(2.5cqw,4.4cqh),25px)/1.2 var(--serif);min-height:44px;white-space:nowrap
+}
+#game #panel[data-tone=bells] button.trial-tab[aria-pressed=true]{
+ background:var(--way-metal);color:#251710;text-shadow:none;border-color:#ffda8d
+}
+#game #panel[data-tone=bells] .rush-secrets,#game #panel[data-tone=bells] .rush-pair{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(6px,1cqw,14px)
+}
+#game #panel[data-tone=bells] button.rush-secret{
+ border:1px solid #54707d;border-radius:5px;background:#101f36;display:grid;align-content:center;
+ justify-items:center;font:inherit;gap:.27em;padding:.58em .32em;min-height:48px;
+ text-wrap:balance;word-break:keep-all;color:#ffdf9e;line-height:1.32
+}
+#game #panel[data-tone=bells] .rush-secret strong{font:800 1.1em/1.2 var(--serif)}
+#game #panel[data-tone=bells] button.rush-secret[aria-pressed=true]{
+ border-color:#f4d08e;background:linear-gradient(150deg,#184950,#142b38);box-shadow:inset 0 -3px #84e5cb
+}
+#game #panel[data-tone=bells] #panelBody button.rush-secret[aria-pressed=true] small{color:#aef2da}
+#game #panel[data-tone=bells] .rush-fastest strong::before{content:'최고 · ';color:#96efd4;font-size:.8em}
+#game #panel[data-tone=bells] .rush-track{
+ display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;border-block:1px solid #a5906955;
+ padding-block:.4em;--city:clamp(29px,10cqh,72px);font-variant-numeric:tabular-nums
+}
+#game #panel[data-tone=bells] .rush-track>span{display:grid;justify-items:center;color:#ffdd9e;white-space:nowrap}
+#game #panel[data-tone=bells] .rush-track .pending{filter:grayscale(.7);opacity:.62}
+#game #panel[data-tone=bells] .rush-track .next{background:linear-gradient(transparent,#3b9e9144);border-bottom:2px solid #9ae9da}
+#game #panel[data-tone=bells] #panelBody .rush-track :is(.next,.flawless) small{color:#98fde1;font-weight:bold}
+#game #panel[data-tone=bells] #panelBody .rush-track .lost small{color:#ffb59b}
+#game #panel[data-tone=bells] .rush-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+#game #panel[data-tone=bells] .rush-pair button.bell-choice{
+ display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr auto;
+ align-items:center;text-align:left;column-gap:.8em;row-gap:.28em;line-height:1.38
+}
+#game #panel[data-tone=bells] .rush-pair button.bell-choice:first-child{
+ background:linear-gradient(145deg,#16414a,#101e34);border-color:#82d8be80
+}
+#game #panel[data-tone=bells] .rush-pair button.bell-choice span{color:#d9e7ec;text-wrap:pretty}
+#game #panel[data-tone=bells] .rush-pair button.bell-choice b{grid-column:1/-1;text-align:center}
+#game #panel[data-tone=bells] .rush-pair button.bell-choice:first-child b{background:linear-gradient(#b8f4e2,#79cbbf)}
+#game #panel[data-tone=bells] .rush-pair .blessing-seal,#game .worn-item .blessing-seal{
+ grid-row:1/3;width:clamp(42px,min(7cqw,14cqh),94px);aspect-ratio:1;color:#ffdb92
+}
+#game #panel[data-tone=bells] .rush-pair button:first-child .blessing-seal{color:#a0ffdf}
+@container(max-height:400px){
+ #game #panel[data-tone=bells] #panelTitle{gap:.62em}
+ #game #panel[data-tone=bells] .rush-track{--city:26px;padding-block:.15em;line-height:1.25}
+ #game #panel[data-tone=bells] .rush-pair button.bell-choice{line-height:1.25;column-gap:.45em;row-gap:.22em}
+ #game #panel[data-tone=bells] .rush-pair .blessing-seal{width:35px}
+ #game #panel[data-tone=bells] button.rush-secret{padding:.41em .17em}
+}
+@container(max-width:600px){
+ #game #panel[data-tone=bells] .rush-track{font-size:11px}
+ #game #panel[data-tone=bells] button.trial-tab{padding:0 .48em}
 }
 
 /* Preserve the current loadout summary as a fifth cell on small phones. */

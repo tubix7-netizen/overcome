@@ -1,10 +1,11 @@
 // Each fight owns its timers. Only the extra life is spent for the whole pilgrimage.
+import {spellEvolutionCooldown} from './spellbook.js';
 const GOLD='#ffda86',WHITE='#f4fcff',MINT='#a5ffd6',DAWN='#d6baff',EMBER='#ff905a';
 const point=({x,z})=>({x,z});
 export function churchPowers({hero,skillReady,now,active,gracePower,recoverMana,protect,nearestFoe,
     ring,flourish,effect,cue,zone,shoot,summon,later,techniqueStep,onRevive}){
   const has=id=>hero.churchPowers?.includes(id);
-  let fruitAt=0,robeAt=0,starAt=0,casts=0;
+  let fruitAt=0,robeAt=0,starAt=0,convergenceAt=0,casts=0;
   const spells=new Set();
   const flare=(name,color,at=hero)=>{
     ring(at,1.45,color,.43,'hero');
@@ -72,10 +73,13 @@ export function churchPowers({hero,skillReady,now,active,gracePower,recoverMana,
           star(foe,GOLD,gracePower()*1.6);
         }
       }
-      if(!hero.evolved||hero.weapon!=='scales'||mounted)return;
+      // The free second sequence can still perform a trine, but it cannot
+      // refund itself or bank any progress toward the next convergence.
+      if(!hero.evolved||hero.weapon!=='scales'||mounted||now()<convergenceAt)return;
       spells.add(slot);
       if(spells.size<3)return;
       spells.clear();
+      convergenceAt=now()+spellEvolutionCooldown;
       recoverMana(30);
       skillReady.fill(now());
       flare('세 별의 합일',DAWN);
@@ -102,7 +106,7 @@ export function churchPowers({hero,skillReady,now,active,gracePower,recoverMana,
       }
       if(!hero.evolved||hero.mounted)return;
       if(hero.weapon==='wand'&&level>=2){
-        summon(2,1.5,.55,{familiarArt:true,ready:.08,lifeScale:.65});
+        summon(2,1,.35,{familiarArt:true,ready:.08,lifeScale:.65,escort:true});
         flourish('summonSeal',hero,1.9,MINT,.65,{art:'wand',spiritCount:2});
       }
       if(hero.weapon==='greatsword'&&(level||combo===3)){
