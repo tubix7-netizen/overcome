@@ -16,6 +16,7 @@ function trial(weapon,targets,style,{range=1.65,trained=false,gear=false,rank=2,
   const artTraining=trained?{focus:3,['mastery:'+weapon+':0']:rank,['mastery:'+weapon+':1']:rank,
     ...(weapon==='wand'?{'summon:might':rank-host,'summon:host':host}:{}),
     ...(weapon==='scales'?{'mastery:scales:2':rank}:{})}:{};
+  if(trained&&weapon==='bow'&&style==='quick'){delete artTraining.focus;artTraining.flurry=3}
   const selected=school===undefined?secret:school;
   const spawn={x:0,z:0},labMeter=createLabMeter(targets,weapon,selected);
   const room={lab:true,practiceDrill:true,canWalk:()=>true,spawn,labMeter};
@@ -111,7 +112,14 @@ for(const w of callings)for(const n of [1,3]){
     const count=t=>t.casts.reduce((a,b)=>a+b,0);
     assert(count(final)>count(master)&&count(final)<2*count(master),'a bonus trine cannot keep refunding itself');
   }
-  distribution[n].push([rotation,...investments]);
+  // A charged bow trades damage for space. Check its gear and mark links
+  // above, then compare the archer's sustained fire at equal training cost.
+  if(w==='bow'){
+    const sustained=[quick,...[trained,geared,mastered,evolved].map(stats=>trial(w,n,'quick',stats))];
+    assert(sustained[1].dps>quick.dps&&sustained.at(-1).dps>sustained[3].dps);
+    console.log('Sustained bow x '+n,sustained.map(row=>row.dps).join(' / '));
+    distribution[n].push(sustained);
+  }else distribution[n].push([rotation,...investments]);
 }
 // A broad regression guard for runaway stacking, not a DPS target.
 for(const group of Object.values(distribution)){
@@ -149,12 +157,12 @@ for(const n of [1,3]){
   console.log('Host / swarm / frogs / hail / archangel x '+n,armies.join(' / '));
 }
 
-// Long shots should reward a full draw, Eagle Wing and the two normal
+// Long shots should reward kiting, Eagle Wing and the two normal
 // follow-ups that complete Polaris. Close releases still use the shockwave.
 for(const range of [7,10]){
   const run=(style,options={})=>trial('bow',1,style,{range,...options});
   const [tap,quick,full,rotation,volley]=['tap','quick','full','rotation','volley'].map(s=>run(s));
-  assert(quick.dps>tap.dps&&full.dps>tap.dps&&volley.dps>rotation.dps);
+  assert(quick.dps>tap.dps&&tap.dps>full.dps*1.7&&volley.dps>rotation.dps);
   const mobile=run('volley',{...evolved,dash:true});
   assert(mobile.dashes>1&&mobile.dps>run('volley',{...mastered,dash:true}).dps);
   console.log(range+' m bow, tap / quick / full / rotation / Polaris / evolved mobile',

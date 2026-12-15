@@ -22,6 +22,8 @@ export function createRhythm(){
 }
 
 export function attackPrompt(h){
+  if(h.attackMode==='rapid')return h.autoChaining?'연타 중 · '+h.nextStrike+'타':'길게 · 평타 연속';
+  if(h.attackMode==='draw'&&!h.charging)return '길게 · 바로 모으기';
   if(h.chargeStrike===4){
     if(h.charging)return h.charge?'4타 +'+h.charge*10+'% · 놓기':h.chargePrimed?'4타 · 쾌속 충전':'4타 · 강화 중';
     if(h.nextStrike===4)return h.autoChaining?'4타 · 모으기':'4타 · 길게 강화';

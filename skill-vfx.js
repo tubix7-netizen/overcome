@@ -1,6 +1,7 @@
 import {spawn, stepParticles, drawParticles, clearParticles} from './particles.js';
 import {packColor, hexColor} from './sprite-batch.js';
-import {TAU, clamp, sat, splitmix, palettes, lightPalette, point, strokeShape, strikePhase, lightBladeSwing, enemySlashPoint} from './fx-shape.js';
+import {TAU, clamp, sat, splitmix, palettes, lightPalette, point, strokeShape, strikePhase, lightBladeSwing, enemySlashPoint, shotHeight} from './fx-shape.js';
+import {awakenedPalette,drawMantle,drawAwakenedEdge,drawAwakenedHead,drawCrescentTip,drawBlinkCut,drawStarPull} from './awakened-vfx.js';
 import {emitUtility,drawUtility,drawUtilityCast,drawUtilityContact} from './utility-vfx.js';
 import {playerGroundColor, dangerGroundColor, drawPlayerRim, drawDangerRim} from './ground-cues.js';
 import {drawMonsterImpact,drawHeroImpact} from './hit-vfx.js';
@@ -500,8 +501,7 @@ function persistent(f, dt) {
 }
 
 // Projectiles -------------------------------------------------------------------
-const shotHeight = f => f.type === 'crescent' ? 1.08 : .96;
-const shotPalette=f=>(f.type==='crescent'&&edenPalette(f))||(f.art==='sword'?DAWN:
+const shotPalette=f=>(f.type==='crescent'&&edenPalette(f))||awakenedPalette(f)||(f.art==='sword'?DAWN:
   f.side==='hero'&&!f.art&&f.type==='bolt'&&weaponLight[f.weapon]||lightPalette(f));
 function trackShot(f, time, dt, reducedMotion) {
   let tr = trails.get(f.id);
@@ -514,7 +514,9 @@ function trackShot(f, time, dt, reducedMotion) {
   }
   Object.assign(tr, {x:f.x, y, z:f.z, type:f.type, color:f.color, side:f.side, radius:f.radius || .25,
     angle:f.angle || 0, evolved:f.evolved, water:f.water, needle:f.needle, fragment:f.fragment,
-    weapon:f.weapon,charge:f.charge,art:f.art,imbueElement:f.imbueElement,reducedMotion,seen:time});
+    weapon:f.weapon,charge:f.charge,art:f.art,imbueElement:f.imbueElement,reducedMotion,seen:time,
+    awakened:f.awakened,riding:f.riding,lifeBlade:f.lifeBlade,returning:f.returning,
+    bowFlight:f.bowFlight,hostVolley:f.hostVolley,wingBolt:f.wingBolt});
   const end = tr.pts[tr.pts.length-1];
   if (!end || Math.hypot(f.x-end[0], f.z-end[2]) > .1) { tr.pts.push([f.x, y, f.z, time]); if (tr.pts.length > 26) tr.pts.shift(); }
   if (!(dt > 0)||reducedMotion) return;
@@ -1207,6 +1209,7 @@ function swordRibbon(sb,f,pal,reducedMotion){
     }
   }
   sb.band(outer,inner,hot,'slash',body);
+  if(f.awakened||f.mounted)drawAwakenedEdge(sb,f,outer,inner,fade,detail);
   if(!reducedMotion&&q.p<.46){
     const a=entry+q.direction*q.sweep*head;
     sb.axial(...outer[steps],Math.cos(a)*q.direction,finisher?-.26:.08,-Math.sin(a)*q.direction,
@@ -1257,6 +1260,8 @@ function slashBand(sb, f) {
   sb.band(outer, inner, dim, 'slash');
   sb.band(outer, inner, glow, 'slash');
   sb.band(edge, edgeIn, hot, 'trail');
+  if(!enemy&&(f.awakened||f.mounted)&&(f.weapon==='wand'||f.weapon==='greatsword'||f.weapon==='sword'))
+    drawAwakenedEdge(sb,f,outer,inner,fade,budget>=.75&&!quiet);
   if (strong && !enemy && !quiet && budget>=.75) {
     const filament = [], filamentIn = [], shine = [];
     for(let i=0;i<=steps;i++){
@@ -1436,7 +1441,10 @@ function drawShots(sb, time, inView) {
     const artArrow=tr.type==='arrow'&&tr.art==='bow';
     const chargedArrow=tr.type==='arrow'&&!artArrow&&tr.charge>=2;
     const brightArrow=tr.type==='arrow'&&(tr.water||tr.evolved||chargedArrow);
-    const pal=chargedBolt?weaponLight[tr.weapon]:shotPalette(tr),enemy=tr.side==='enemy';
+    const enemy=tr.side==='enemy';
+    const special=!enemy&&!tr.fragment&&((tr.type==='arrow'&&!tr.water&&tr.weapon==='bow')||
+      (tr.type==='bolt'&&(tr.weapon==='scales'||tr.weapon==='wand')))&&awakenedPalette(tr);
+    const pal=special||(chargedBolt?weaponLight[tr.weapon]:shotPalette(tr));
     const window = tr.type === 'crescent' ? .2 : enemy ? .12 : tr.reducedMotion?.08:chargedBolt||brightArrow?.18:.135;
     if(inView&&!visibleShot(tr,time,window,inView))continue;
     const pts = [], cols = [], widths = [];
@@ -1450,7 +1458,8 @@ function drawShots(sb, time, inView) {
     if (!tr.gone&&pts.at(-1)?.[3]!==time) { pts.push([tr.x, tr.y, tr.z]); cols.push(lit(enemy ? RED[3] : pal[3], (enemy ? .8 : 1.2))); widths.push(width); }
     if (pts.length > 1 && tr.type !== 'crescent') sb.ribbon(pts, widths, cols, 'trail');
     if (tr.gone) continue;
-    if(!enemy&&!tr.reducedMotion&&tr.type!=='crescent'&&!tr.fragment&&detailed>0){
+    const detail=!tr.reducedMotion&&detailed>0;
+    if(!enemy&&detail&&tr.type!=='crescent'&&!tr.fragment&&!(special&&(tr.wingBolt||tr.hostVolley))){
       detailed--;drawFlight(sb,tr,pts,pal);
     }
     if (tr.type === 'crescent') {
@@ -1463,12 +1472,15 @@ function drawShots(sb, time, inView) {
         crescentHead(sb, tr, tr.x - Math.sin(tr.angle)*k*step, tr.z - Math.cos(tr.angle)*k*step, .42*Math.pow(.62, k-1), 1 - .06*k);
       }
       crescentHead(sb, tr, tr.x, tr.z, 1, 1);
+      if(!infused)drawCrescentTip(sb,tr,detail);
       if(infused)edenShotWake(sb,tr,infused,travelled);
       sb.billboard(tr.x, 1.1, tr.z, 2.6*tr.radius + .6, 'glow', lit(pal[2], .32));
     } else if (enemy) {
       sb.billboard(tr.x, tr.y, tr.z, 1.05, 'glow', lit(DREAD[2], .8));
       sb.billboard(tr.x, tr.y, tr.z, .9, 'spark6', lit(DREAD[3], .9), time*9 + tr.id);
       sb.billboard(tr.x, tr.y, tr.z, .42, 'orb', lit(DREAD[4], 1));
+    } else if (special) {
+      drawAwakenedHead(sb,tr,pal,detail);
     } else if (tr.type === 'arrow') {
       const fx = Math.sin(tr.angle), fz = Math.cos(tr.angle);
       if(artArrow){
@@ -1573,6 +1585,7 @@ function drawOne(sb, f, t, reducedMotion) {
   const pal = lightPalette(f), x = f.x, z = f.z, r = f.radius || 1, p = clamp(f.progress);
   const floor = groundTint(f,pal[2]);
   switch (f.type) {
+    case 'blinkCut':drawBlinkCut(sb,f,budget,reducedMotion);break;
     case 'utilityCast':
     case 'utilityBlock': drawUtilityCast(sb,f); break;
     case 'utilityContact': drawUtilityContact(sb,f); break;
@@ -1595,13 +1608,14 @@ function drawOne(sb, f, t, reducedMotion) {
       if(f.secret==='fourth-bell')bellSweep(sb,f,reducedMotion);
       else if(primaryBlade(f)||f.weapon==='sword'&&edenPalette(f)){
         const bladePal=f.combo===4&&f.weapon==='sword'&&f.charge===3?BELL:f.weapon==='greatsword'&&pal===GOLD?FIRE:pal;
-        swordRibbon(sb,f,bladePal,reducedMotion);
+        swordRibbon(sb,f,bladePal===BELL?BELL:awakenedPalette(f)||bladePal,reducedMotion);
       }
       else slashBand(sb, f);
       break;
     case 'shock': if(f.trail==='rift')dashLightning(sb,f);else lightning(sb,f,t);break;
     case 'starfall': {
       const remaining = strikePhase(f, .73), after = Math.max(0, -remaining);
+      if(f.technique==='night-star')drawStarPull(sb,f,remaining,budget,reducedMotion);
       const open = clamp(p*4), close = clamp(1 - after*3.2);
       const k = open*close;
       if (k > .01) sb.decal(x, .165, z, r*2.35, 'seal', lit(floor, .49*k), t*.7);
@@ -1930,6 +1944,7 @@ function drawHero(sb, hero, t, actors) {
   if(hero.hp>0&&actors?.some(a=>a!==hero&&!a.ally&&!a.peaceful&&a.hp>0))
     sb.decal(hero.x,.192,hero.z,hero.mounted?1.9:1.45,'halo',lit('#e9f6ff',.34),0);
   if(hero.hp>0){
+    drawMantle(sb,hero,t,budget);
     drawWake(sb,hero);
     drawCalling(sb,hero);
     if(c>.025)drawChargeGlyph(sb,hero,c,t);

@@ -763,6 +763,17 @@ export function createSkillKit(api){
     if(stacks<3){primeFeather(e,stacks);return}
     e.featherUntil=0;
     if(counts)api.resonate(e,arrow.damage);
+    // A normal shot cashing in the third feather fans out to nearby foes.
+    // The primary target, reflected arrows and skill volleys cannot double-dip.
+    if(counts&&!arrow.charged&&!arrow.skill&&!arrow.followUp&&arrow.bowFlight!=='ricochet'){
+      const side=enemies.filter(o=>o!==e&&o.hp>0&&dist(e,o)<=2.65&&api.freeLine(e,o))
+        .sort((a,b)=>dist(e,a)-dist(e,b)).slice(0,2);
+      for(const o of side){
+        const a=facing(e,o);
+        burst('fan',e.x,e.z,dist(e,o),.26,TEAL,{angle:a,spread:.32});
+        hit(o,arrow.damage*1.6,a,.03,{id:'feather-break',tint:TEAL,impact:'pierce',tick:true});
+      }
+    }
     burst('snap',e.x,e.z,1.1,.33,WHITE);
     api.recoverMana(2);
     buff.galeUntil=now()+1.3;

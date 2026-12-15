@@ -1441,6 +1441,7 @@ const bead=bossLoft([[-1,.04,.04],[-.61,.81,.81],[0,1,1],[.61,.81,.81],[1,.04,.0
 const insectWing=bossLoft([[0,.005,.004],[.04,.018,.007],[.082,.029,.006],[.13,.021,.005],[.15,.002,.002]],6);
 function flySwarm(g,a,t){
   const seed=offset(a),strike=arc(clamp(a.attack)),locust=a.upgraded;
+  if(a.hostStage)hostPinions(g,a,t,.68+.07*Math.sin(t*5+seed),-.16,.18,.51);
   for(let i=0;i<(locust?6:4);i++){
     const k=seed+i*2.31,lift=.57+.13*Math.sin(t*5+k)+i*.047;
     const x=(.25-.10*strike)*Math.sin(t*3.1+k),z=.22*Math.cos(t*2.7+k*1.3)+.10*strike;
@@ -1463,6 +1464,7 @@ function frog(g,a,t){
   node(g,0,.124+.31*jump+.13*stride,.067*jump,()=>{
     node(g,0,0,0,()=>{
       shaped(g,frogSkin,green,'skin');
+      if(a.hostStage)hostPinions(g,a,t,.094,-.092,.088,.38);
       bossPiece(g,bead,'#ebe3a0',0,-.012,.089,.158,.086+.007*Math.sin(t*5),.145,'skin');
       g.beam(-.085,.083,.23,0,.076,.248,.006,'#304539');
       g.beam(0,.076,.248,.085,.083,.23,.006,'#304539');
@@ -1512,6 +1514,7 @@ function sheep(g,a,t){
       bossPiece(g,bead,wool,side*.115,.418+(i===0?.056:0),i*.143,.114,.116,.126);
     }
     bossPiece(g,bead,wool,0,.502,0,.128,.098,.184);
+    if(a.hostStage)hostPinions(g,a,t,.48,-.070,.14,.48);
     bossPiece(g,bead,wool,.039*Math.sin(t*5),.386,-.236,.068,.074,.096);
     bossPiece(g,lanternBezel,ram?'#e7b05d':'#589e9e',0,.398,.209,.99,1,.92,'metal');
     bossPiece(g,courtJewel,'#ffcb66',0,.329,.31,.70,.78,.80,'metal');
@@ -1534,6 +1537,7 @@ function hailCloud(g,a,t){
     for(const [x,y,z,r] of [[0,0,0,.42],[.34,-.04,.05,.3],[-.33,-.03,-.04,.32],[.1,.14,-.18,.3],[-.12,.1,.2,.28]])
       g.ball(x,y+.058*Math.sin(t*3+x*6+z*7),z,r,r*(.7+.15*cast),r,a.upgraded?'#baa7bd':'#c9d6e4');
     g.ball(0,-.18,0,.5,.12,.4,a.upgraded?'#6a4a48':'#8ea2b8');
+    if(a.hostStage)hostPinions(g,a,t,.05,0,.41,.57);
     if(a.upgraded)for(let i=0;i<3;i++)g.ball(Math.sin(t*3+i*2)*.3,-.2,Math.cos(t*3+i*2)*.25,.07,.05,.07,'#ff8a3c');
   });
   const drop=(t*2.3)%1;
@@ -1552,6 +1556,27 @@ const hostHelm=bossLoft([[-.058,.099,.104],[-.043,.104,.111],[.014,.106,.11],
   [.071,.073,.084],[.09,.032,.032],[.094,.003,.003]],10);
 const hostFeather=bossLoft([[0,.024,.015],[.18,.066,.023],[.52,.072,.019,-.04,.045],
   [.78,.047,.014,-.06,.085],[1,.003,.003,-.115,.12]],7);
+// A second fan of feathers is attached to each creature's own moving
+// shoulder, including the rider, the leaping frog and the floating cloud.
+const jadePlumes=['#20b39c','#fff2ac','#65f3d8'];
+const emberPlumes=['#d74524','#eb6035','#ff9941','#fff4bd','#ffb63b'];
+function hostPinions(g,a,t,y,z,root,span){
+  const mounted=a.hostStage===2,plumes=mounted?emberPlumes:jadePlumes;
+  const phase=t*4.3+offset(a),strike=a.reducedMotion?0:arc(clamp(a.attack));
+  const length=span*(mounted?1.22:1)*(1+.18*strike);
+  for(const side of [-1,1]){
+    node(g,side*root,y,z,()=>{
+      g.scale(side,1,1);
+      for(let i=0;i<plumes.length;i++){
+        const u=i/(plumes.length-1),lag=.12*Math.sin(phase-.32*i);
+        const tilt=-1.59+u*(mounted?1.08:.78)+lag-.21*strike;
+        node(g,u*length*.17,.04*u,-.016*i,()=>
+          bossPiece(g,hostFeather,plumes[i],0,0,0,length*1.93,length*(.66+.34*u),1.32,i?'jewel':'satin'),
+          -.32+lag,.06,tilt);
+      }
+    },-.07,side*.065,side*.15*Math.sin(phase));
+  }
+}
 function hostHead(g,y,scale,trim,plume){
   node(g,0,y,.013,()=>{
     g.scale(scale,scale,scale);
@@ -1570,6 +1595,7 @@ function heavenlyRider(g,a,t,lift){
   node(g,0,lift+.18,0,()=>{
     g.translate(0,-.18,0);
     shaped(g,hostChest,'#e4b760','metal');
+    if(a.hostStage)hostPinions(g,a,t,.414,-.083,.088,.60);
     bossPiece(g,lanternBezel,'#fff1ac',0,.262,0,.86,.67,.76,'metal');
     bossPiece(g,courtJewel,IVORY,0,.391,.109,.64,.73,.33,'metal');
     hostHead(g,.59,1,'#f9d476','#f4613a');
@@ -1641,6 +1667,7 @@ function archangelFigure(g,a,t){
     bossPiece(g,lanternBezel,'#d6a640',0,.518,0,1.14,1.26,1,'metal');
     bossPiece(g,courtJewel,glow,0,.673,.141,1.05,1.39,.71,'metal');
     hostHead(g,.914,1.16,'#e9b969',blade);
+    if(a.hostStage)hostPinions(g,a,t,.80,-.162,.17,.83);
     node(g,0,1.12,-.044,()=>bossPiece(g,lanternBezel,glow,0,0,0,1.51,.39,1.51,'metal'),.21+.048*flap);
     for(const side of [-1,1]){
       bossPiece(g,courtArmor,'#f8c764',side*.19,.70,0,.64,.72,.60,'metal');
@@ -1668,6 +1695,7 @@ function familiar(g,a,t){
   const phase=t*8.4+offset(a),flap=Math.sin(phase),strike=arc(clamp(a.attack)),lift=.77+.10*Math.sin(phase*.5)-.105*strike;
   node(g,0,lift,0,()=>{
     shaped(g,familiarBody,'#69847e','cloth');
+    if(a.hostStage)hostPinions(g,a,t,.066,-.085,.063,.57);
     g.ball(0,-.032,.039,.103,.085,.133,'#dfd8b5');
     g.ball(0,.092,.124,.101,.090,.108,'#ebe4ca');
     shaped(g,familiarBeak,'#b68d55','metal');

@@ -7,7 +7,7 @@ import {drawArrowModel} from './spell-model.js';
 import {drawFaultModel} from './earth-model.js';
 import {huntTarget} from './hunt.js';
 import {specialRoomMark} from './direction.js';
-import {TAU,GOLD,CREAM,CYAN,RED,clamp,sat,splitmix,palettes,colors,point,strokeShape,strikePhase,lightBladeSwing,enemySlashPoint} from './fx-shape.js';
+import {TAU,GOLD,CREAM,CYAN,RED,clamp,sat,splitmix,palettes,colors,point,strokeShape,strikePhase,lightBladeSwing,enemySlashPoint,shotHeight} from './fx-shape.js';
 export {drawFxSprites,drawContacts,stepFx,screenFlash,resetFx,captureBladePose} from './skill-vfx.js';
 export {drawTelegraphs,drawHostileOutlines} from './telegraph.js';
 // World-space combat cues share the movement plane and the actual hit radii.
@@ -228,7 +228,7 @@ function oneFx(g,f,t,reduced,slots){
     case 'arrow':{
       // Hero bolts are pure light; enemy bolts keep a solid, readable dart.
       if(f.type==='bolt'&&f.side!=='enemy')break;
-      g.push();g.translate(x,.96,z);g.rotateY(ang);
+      g.push();g.translate(x,shotHeight(f),z);g.rotateY(ang);
       if(f.type==='arrow'&&f.water&&f.side==='hero'){
         g.rotateX(-Math.PI/2-Math.atan(.12/Math.hypot(1,.29)));g.rotateZ(Math.atan(.29));
         drawArrowModel(g,.18,colors(f));
@@ -347,7 +347,7 @@ export function combatLights(fx,hero,time=0){
     const color=f.color||GOLD,scale=f.radius||1;
     if(f.shot){
       if(f.type==='crescent')cast('shot'+f.id,f,1.1,2.6+scale*1.6,color,.62+scale*.3);
-      else if(f.type==='bolt')cast('shot'+f.id,f,1,2.2,color,.32);
+      else if(f.type==='bolt')cast('shot'+f.id,f,shotHeight(f),2.2,color,.32);
       continue;
     }
     if(f.persistent){

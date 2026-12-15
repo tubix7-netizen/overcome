@@ -3033,6 +3033,7 @@ const horsePad=loft([
   [.161,.290,.077,.012],[.292,.211,.051,-.019]
 ],10);
 const tack={
+  sword:{hide:'#93abc2',light:'#d5e5ed',mane:'#335678',blanket:'#18456b',trim:'#b5f4ff'},
   greatsword:{hide:'#9c5244',light:'#b6745d',mane:'#443044',blanket:'#963e3d',trim:'#e2b279'},
   wand:{hide:'#918a64',light:'#b8b38b',mane:'#625b48',blanket:'#426d64',trim:'#e8d0a2'},
   scales:{hide:'#303140',light:'#484a5d',mane:'#221f2c',blanket:'#5a4774',trim:'#c4a7cd'},
@@ -3064,6 +3065,7 @@ function horseLeg(g,p,side,front,m,gait,dash,bob){
 
 export function drawMountedAdventurer(g,a,t){
   const p=tack[a.weapon]||tack.bow;
+  const silver=a.weapon==='sword';
   const motion=clamp(a.gaitMove??a.move), dash=clamp(a.dash), turn=clamp(a.turn,-1,1);
   const gait=(a.phase||0)%1;
   const wave=Math.sin(gait*tau), weight=clamp(.87*motion+.21*dash);
@@ -3098,6 +3100,7 @@ export function drawMountedAdventurer(g,a,t){
         }
         g.beam(-.154,-.113,.114,.154,-.113,.114,.018,p.blanket);
         node(g,[0,.098,.187],()=>draw(g,armorInlay,p.trim,0,0,0,.47,.57,1,'metal'),.18);
+        if(silver)draw(g,armorInlay,'#257fba',0,.096,.207,.27,.36,.75,'metal');
       },-1.18+spring*.16*calm,-turn*.18);
     },.44-wave*weight*.11*calm,-turn*.13);
     node(g,[0,.10,-.745],()=>{
@@ -3116,6 +3119,19 @@ export function drawMountedAdventurer(g,a,t){
       g.beam(s*.32,.295,-.18,s*.48,-.182,-.253,.036,'#54434b');
       g.beam(s*.48,-.184,-.226,s*.48,-.198,-.092,.023,p.trim);
       g.beam(s*.16,.82,1.012,s*.26,.49,.30,.020,p.trim);
+      // Three swept silver plumes on each rear saddle plate flare out
+      // as the rider lands a cut and settle with the recovery.
+      if(silver){
+        const flare=a.reducedMotion||!a.attackStage||a.attackStage==='gather'?0:
+          a.attackStage==='strike'?1:1-ease(a.attackPhase);
+        node(g,[s*.34,.17,-.36],()=>{
+          for(let i=0;i<3;i++){
+            node(g,[s*.017*i,.06-.072*i,0],()=>{
+              draw(g,horseHair,['#e5faff','#71c6ed','#c7e9ff'][i],0,0,0,.94,1.19-i*.14,.65,'metal');
+            },-.98-i*.31,-s*(.36+.12*i),-s*.56);
+          }
+        },.09*spring*calm,-s*(.18+.48*flare),-s*.12);
+      }
     }
     // The rider yields at the hips just behind the saddle's rise. Counter
     // the horse's pitch so the head and aiming hand remain steady.

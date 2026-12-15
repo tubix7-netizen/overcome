@@ -10,6 +10,7 @@ import {summonHost,summonMight,summonMasteryCards} from './summons.js';
 export const arts={
   sword:{
     names:['빛살 참격','에덴의 화염검'],
+    evolution:'생명나무의 검 · 평타 3타와 최대 모아치기에 검기가 나갔다 돌아옵니다. 돌아오는 검기에 맞은 적이 있으면 마나 3을 회복합니다.',
     icons:['M3 18 18 4l3-1-1 4L6 20m-2-7 6 6M3 8l7-5','M4 20 17 7l4-4-2 7L8 21m-2-7 5 5m-7 3 3-3M14 5l1-3m6 13 2-2'],
     effects:['빛의 검기로 일직선의 적을 꿰뚫습니다. 수련하면 평타 3타에도 검기가 실립니다.',
       '8초 동안 검에 불꽃을 둘러 리치가 30% 늘고, 기본 공격이 적을 불태웁니다. 3단계 모아치기를 쓰면 남은 불꽃을 모두 쏟아 거대한 화염베기를 냅니다.'],
@@ -19,28 +20,28 @@ export const arts={
     icons:['M3 20h6l3-6-2-2 5-9-1 7 4 1-5 9h8','M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5z M9 14l3-7 3 7-3 3z'],
     effects:['땅을 내리쳐 균열을 엽니다. 고유기를 두 번 더 누르면 뒤집어 베기와 관통하는 일섬이 이어집니다. 추가 마나는 들지 않습니다.',
       '이동 방향이나 가까운 적에게 무적 돌진합니다. 도착하면 검기 1개를 얻고 6초간 불기둥을 세웁니다. 기둥 곁에서는 적이 타고 받는 피해가 30% 줄어듭니다.'],
-    evolution:'화염 십자참 · 평타 3타나 모아치기에 두 갈래 불의 검기가 교차해 적을 관통합니다.',
+    evolution:'화염 십자참 · 평타 1·2타로 적을 검 앞으로 모으고, 3타나 모아치기로 불의 검기 두 줄을 교차시킵니다.',
   },
   bow:{
     names:['소나기 화살','독수리의 날개'], evolved:['백석의 부채살','솟아오르는 날개'],
     icons:['M4 20 20 4m-5 0h5v5M4 17l6-13M6 4h4l1 4M7 20l13-6m-4-1 4 1v4','M3 8h11c4 0 4-5 1-5M2 12h17c4 0 4 5 1 5M4 16h8c4 0 4 5 1 5'],
     effects:['일곱 발을 부채꼴로 쏘며 물러납니다. 가운데 세 발은 깃을 하나씩 새깁니다. 3초 안에 깃 셋이 모이면 강하게 터지고 속사가 빨라집니다.',
       '이동 방향으로 도약하며 피해를 피하고 대시를 1회 채웁니다. 착지한 뒤 3초간 기본 공격마다 두 발을 더 쏩니다.'],
-    evolution:'백석의 잔영 · 대시한 자리에 남은 잔영이 가까운 적을 향해 관통 화살 세 발을 연사합니다.',
+    evolution:'백석의 잔영 · 평타의 중심 화살이 다른 적에게 한 번 튕겨 깃을 새깁니다. 대시한 자리에 남은 잔영이 관통 화살 세 발을 쏩니다.',
   },
   scales:{
     names:['심판의 사슬','선지자의 다림줄'], evolved:['새벽별의 사슬','두 겹의 다림줄'],
     icons:['M9 12l-2 2a3 3 0 0 0 4 4l3-3a3 3 0 0 0 0-4M15 12l2-2a3 3 0 0 0-4-4l-3 3a3 3 0 0 0 0 4M4 4l3 3m10 10 3 3','M12 3v18m-5 0h10M4 7h16M6 7l-4 7h8L6 7m12 0-4 7h8l-4-7'],
     effects:['가까운 적에게 번개를 쏘아 최대 다섯 명까지 건너뛰며 감전시킵니다.',
       '8초 동안 큰 인장을 펼칩니다. 인장 안의 적은 40% 느려지고 번개 피해를 20% 더 받습니다.'],
-    evolution:spellEvolution,
+    evolution:'평타가 주변 적에게 번개로 이어집니다. 다른 적이 없으면 마나 3을 회복합니다. '+spellEvolution,
   },
   wand:{
     names:['천군의 부름','광야의 구름기둥'], evolved:['불말의 천군','머무르는 구름기둥'],
     icons:['M4 19c0-4 1-8 5-10-1 4 2 4 2 7 0 3-4 4-7 3z M13 14c0-4 1-9 5-12-1 4 3 5 3 8 0 3-4 5-8 4z','M12 2l8 4v6c0 5-5 8-8 10-3-2-8-5-8-10V6z M12 7v9m-4-4h8'],
     effects:['천군을 부릅니다(역량 5). 수련하면 불말을 탄 기마병이 됩니다(왕하 6:17). 탭으로 종류를 바꾸고 꾹 눌러 소환합니다. 역량이 모자라면 다른 종류와 교대합니다. 전투 밖에서는 기술도감에서 한 마리씩 귀환시킬 수 있습니다.',
       '발밑에 7초 동안 구름 장막을 펼칩니다. 장막 안에서는 받는 피해가 35% 줄고 소환수가 50% 빠르게 공격합니다.'],
-    evolution:'수호의 행렬 · 역량이 2 늘고 2단계 이상 모아치기마다 호위령 둘을 새로 부릅니다. 호위령은 역량을 쓰지 않고 다른 정령과 함께 싸웁니다.',
+    evolution:'수호의 행렬 · 소환수에 비취색 날개가 돋습니다. 평타 2타로 지휘하면 빛살을 쏘고 양은 동료를 치유합니다. 역량 +2, 2단계 이상 모아치기로 호위령 둘을 부릅니다.',
   }
 };
 export const utilityMotifs={
@@ -138,8 +139,11 @@ function forecast(target,behavior,behaviorIcon,before,after,targetLabel=targetLa
 
 // Plain, general cards that work with every skill.
 export const generalCards={
+  flurry:{name:'연속 타격',maxRank:3,target:'basic',targetLabel:'평타',icon:'dash',
+    description:'평타를 1.65초 안에 이어 맞히면 3회까지 중첩됩니다. 한 단계마다 중첩당 평타 피해 +4%, 평타 속도 +2%. 모아치기를 쓰면 풀립니다.',
+    value:rank=>'+'+rank*12+'% · +'+rank*6+'%',behavior:'최대 평타 피해 · 속도'},
   focus:{name:'깊은 호흡',maxRank:3,target:'basic',targetLabel:'모아치기',icon:'focus',
-    description:'2·3단계 모아치기의 위력이 25% 오릅니다.',value:rank=>'+'+rank*25+'%',behavior:'모아치기 위력'},
+    description:'2·3단계 모아치기의 위력이 15% 오릅니다.',value:rank=>'+'+rank*15+'%',behavior:'모아치기 위력'},
   tempo:{name:'속행',maxRank:3,target:'shared',icon:'tempo',
     description:'두 고유기의 재사용 대기 시간이 10% 줄어듭니다.',value:rank=>'−'+rank*10+'%',behavior:'고유기 재사용 대기'},
   surge:{name:'연타 각성',maxRank:3,target:'basic',targetLabel:'기본 공격',icon:'dash',
@@ -231,7 +235,7 @@ export function weaponDeck(run,includeMastered=false){
     if(!includeMastered||prior)cards.push({path,name:'직업 단련 · '+calling.name,rank,maxRank:3,description:calling.description+' ('+calling.reference+')',general:true,
       ...forecast('shared',calling.behavior,calling.icon,calling.value(prior),calling.value(rank))});
   }
-  if((run.celestialSaddle||run.mountUnlocked)&&run.weapon&&run.weapon!=='sword'){
+  if((run.celestialSaddle||run.mountUnlocked)&&run.weapon){
     const prior=trainingRank(run,'saddle'),rank=includeMastered?prior:prior+1;
     cards.push({path:'saddle',name:'기마 수련',rank,maxRank:maxSaddleRank,description:'기마 강림이 1초 더 이어지고 재사용 대기 시간이 4초 줄어듭니다.',
       ...forecast('shared','기마 강림 지속',('saddle'),shown(7+prior,'초'),shown(7+rank,'초'))});

@@ -35,6 +35,14 @@ export function lightPalette(f) {
   return pal === palettes.red ? palettes.fire : pal;
 }
 export function point(x, y, z, r, a) { return [x+Math.sin(a)*r, y, z+Math.cos(a)*r]; }
+// Use the same launch height for the solid arrow, trail and moving light.
+export function shotHeight(f){
+  if(f.type==='crescent')return 1.08;
+  if(!f.riding||f.hostVolley)return .96;
+  const u=clamp(f.travel/3.4);
+  const rise=f.bowFlight==='homing'?(f.arc||0)*1.32*Math.sin(Math.PI*u):0;
+  return .96+.94*(1-u)+rise;
+}
 export function strokeShape(f) {
   const p = clamp(f.progress), hero = f.side === 'hero', weight = clamp(f.weight ?? .54);
   const charge = sat(f.charge ?? 0, 0, 3), reach = sat(f.radius || .5, .5, 7);

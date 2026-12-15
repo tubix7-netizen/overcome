@@ -10,6 +10,19 @@ export function openCombatSettings(options,{panel,action,body,ret,reduced,save,t
   panel('설정 · 이 기기','전투 조작','',ret,'combat-options');
   const grid=make('div','cf-grid'),switches=make('div','cf-column'),ranges=make('div','cf-column');
   const outputs=[];
+  const holds=make('section','cf-hold'),choices=make('div','cf-modes'),hint=make('small','');
+  choices.setAttribute('role','group');choices.setAttribute('aria-label','공격을 길게 누르면');
+  holds.append(make('strong','','길게 누르기'),choices,hint);
+  for(const [id,label,desc] of [
+    ['chain','기본 연계','검·대검·완드는 마지막 타격에서 모으고, 활·저울은 바로 모읍니다.'],
+    ['rapid','평타 연속','누른 동안 평타를 계속 씁니다. 네 번째 종은 자동으로 울립니다.'],
+    ['draw','바로 모으기','몇 타째든 바로 모읍니다. 네 번째 종을 쓰면 4타에서만 모읍니다.']
+  ]){
+    const b=make('button','',label);b.type='button';b.dataset.mode=id;
+    b.onclick=()=>{options.attackMode=id;tap();redraw();save()};
+    outputs.push(()=>{b.setAttribute('aria-pressed',String(options.attackMode===id));if(options.attackMode===id)hint.textContent=desc});
+    choices.append(b);
+  }
   for(const [key,label,tip] of [
     ['instant','빠른 공격','모으지 않는 타격은 누르는 순간 시작'],
     ['buffer','대시 예약','준비 0.12초 전부터 한 번 기억'],
@@ -54,7 +67,7 @@ export function openCombatSettings(options,{panel,action,body,ret,reduced,save,t
     slider.onchange=()=>{if(!muted)tap()};
     outputs.push(display);ranges.append(row);
   }
-  grid.append(switches,ranges);body.append(grid);
+  grid.append(switches,ranges);body.append(holds,grid);
   const redraw=()=>outputs.forEach(f=>f());
   redraw();
   action('완료',ret);

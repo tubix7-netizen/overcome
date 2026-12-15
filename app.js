@@ -65,7 +65,7 @@ import {summonFor,summonForm} from './summons.js';
 import {chooseStarterUtility,starterUtilityChoices} from './starter-utility.js';
 import {equipTechniqueForm,selectedTechniqueForm} from './technique-forms.js';
 import {buildCardHint,recommendedBuild} from './build-guide.js';
-import {chargeName,maxMana,skillCost} from './combat-builds.js';
+import {chargeName,maxMana,skillCost,ridingStyle} from './combat-builds.js';
 import {skillCooldownSeconds} from './gear-builds.js';
 import {showInventory,showSkillReference} from './inventory-menu.js';
 import {showChestView,stopChestView} from './sealed-chest.js';
@@ -604,7 +604,7 @@ function heroStats(){
     damageMultiplier:growth.damageMultiplier*(prayer?.damageMultiplier??1),incomingDamageMultiplier:prayer?.incomingDamageMultiplier??1,
     churchBlessingCount:churchBlessings(s).length,churchPowers:s.promises,secondLifeUsed:r().secondLifeUsed===true,
     aspect:r().aspects?.[r().weapon]||'origin',modifications:r().modifications||[],vows:r().vows||{},tribulation:r().tribulation||0,cycle:s.cycle||0,
-    attackBonus:r().attackBonus+gear.attackBonus+build.attack+chapter.attackBonus,maxHp:r().maxHp,mountUnlocked:!!r().celestialSaddle,
+    attackBonus:r().attackBonus+gear.attackBonus+build.attack+chapter.attackBonus,maxHp:r().maxHp,swordPath:!!r().swordPath,mountUnlocked:!!r().celestialSaddle,
     defense:gear.defense+chapter.defense+growth.talentDefense,skillDamage:gear.skillDamage+chapter.skillDamage,
     manaCapacity:gear.manaCapacity+chapter.maxMana,
     speedBonus:gear.speedBonus+chapter.speedBonus+.06*(fruit.goodness||0),
@@ -627,12 +627,12 @@ function rememberCombatResources(){
   if(!hero||practice)return;
   if(Number.isFinite(hero.mana))r().mana=Math.max(0,hero.mana);
   rememberSummons();
-  if(hero.mountUnlocked&&hero.weapon!=='sword')r().mountCharge=hero.mountCharge;
+  if(hero.mountUnlocked)r().mountCharge=hero.mountCharge;
 }
 function registerSaddle(){
   if(!r().celestialSaddle||hero.mountUnlocked)return;
   hero.mountUnlocked=true;r().mountCharge=100;
-  if(hero.weapon!=='sword')hero.mountCharge=100;
+  hero.mountCharge=100;
   firstGuide('mount');
   sound('ultimateReady');toast(celestialSaddleName+' · 기마 궁극기 해금',3);
 }
@@ -657,7 +657,7 @@ function scene(w,where,kind,pos,face=0,training=false){
   const campaignRoom=where==='church'&&!training;
   // Decode the opening ability before the first choice covers the field.
   if(campaignRoom&&!artUnlocked(r(),0))prepareIconArt('skills-'+hero.weapon);
-  sim=createFight({hero,controls:feel,room:world,wrath:campaignRoom&&r().clearedChurches.length>=3,
+  sim=createFight({hero,controls:w.lab&&labSetup?.attackMode?{...feel,attackMode:labSetup.attackMode}:feel,room:world,wrath:campaignRoom&&r().clearedChurches.length>=3,
     clearedChurches:campaignRoom?r().clearedChurches:[],rank:w.bellStage?.rank??(w.practiceDrill?0:r().clearedChurches.length),
     kind,church:training?w.church:r().church||'ephesus',region:r().church,
     difficulty:w.practiceDrill?'normal':s.difficulty||'normal',training,
@@ -1991,17 +1991,19 @@ const labCallingNames={sword:'검사',greatsword:'전사',bow:'궁수',scales:'�
 const labHints={
   sword:'공격을 길게 눌러 3타 모아치기',
   greatsword:'열화 단층과 천벌 낙하 · 2타 뒤 고유기 또는 모아치기',
-  bow:'세 발로 깃 파열 · 적이 붙으면 제자리 모아치기',
+  bow:'이동하며 속사 · 모아치기로 밀치기 시도',
   scales:'5초 안에 세 주문을 이으면 삼중주',
   wand:'짧게 눌러 전환 · 길게 눌러 소환 · 모아치기로 총공격'
 };
 function labDefaults(weapon){
   const selected=secretChoices(weapon)[0];
-  return {weapon,secret:selected.id,preset:true,tab:'secret',arena:labSetup?.arena||'ephesus',roomId:labSetup?.roomId??1,layoutEdition:labSetup?.layoutEdition??0,evolved:false,spells:weapon==='scales'?[{element:'fire',role:0},{element:'frost',role:1},{element:'storm',role:2}]:undefined,thirdRank:0,first:'origin',second:'origin',summons:weapon==='wand'?['origin']:[],firstRank:0,secondRank:0,calling:0,augments:labPreset(selected)};
+  return {weapon,secret:selected.id,preset:true,tab:'secret',arena:labSetup?.arena||'ephesus',roomId:labSetup?.roomId??1,layoutEdition:labSetup?.layoutEdition??0,evolved:false,mount:false,attackMode:null,flurry:0,focus:0,spells:weapon==='scales'?[{element:'fire',role:0},{element:'frost',role:1},{element:'storm',role:2}]:undefined,thirdRank:0,first:'origin',second:'origin',summons:weapon==='wand'?['origin']:[],firstRank:0,secondRank:0,calling:0,augments:labPreset(selected)};
 }
 function labHero(look,baseStats){
   const L=labSetup;if(!L)return {};
   const training={[`mastery:${L.weapon}:0`]:L.firstRank,[`mastery:${L.weapon}:1`]:L.secondRank,[callingPath(L.weapon)]:L.calling};
+  if(L.flurry)training.flurry=L.flurry;
+  if(L.focus)training.focus=L.focus;
   if(L.weapon==='scales')training['mastery:scales:2']=L.thirdRank;
   if(L.weapon==='wand'){
     const host=Math.min(L.firstRank,L.hostRank??L.firstRank);
@@ -2013,7 +2015,7 @@ function labHero(look,baseStats){
   const trials=labPowers(L);
   return {...(trials.length?{uniquePowers:trials}:{}),...(look?{look:labEquipmentLook(L,look)}:{}),...labSetEffects(L,baseStats),
     weapon:L.weapon,secret:L.secret,spells:L.spells,evolved:L.evolved,artUnlocks:{first:true,second:true,tempo:true},techniques:{first:L.first,second:L.second},
-    learnedTechniques,artTraining:training,summonHost:[],labSummons:L.summons,swordAttackOrigin:true,swordUtilityOrigin:true,mounted:false,mountUnlocked:false,lab:true};
+    learnedTechniques,artTraining:training,summonHost:[],labSummons:L.summons,swordAttackOrigin:true,swordUtilityOrigin:true,mounted:false,swordPath:false,mountUnlocked:!!L.mount,lab:true};
 }
 function labOpen(){
   labSetup??=labDefaults(r().weapon||'sword');
@@ -2038,7 +2040,8 @@ function labOpen(){
   for(const w of labWeapons)chip(rail,labCallingNames[w],L.weapon===w,()=>{
     if(w!==L.weapon)labSetup=labDefaults(w);
   }).prepend(gearIcon('weapon',w));
-  if(L.weapon!=='sword')chip(tools,L.evolved?'진화 켜짐':'진화 체험',L.evolved,()=>{L.evolved=!L.evolved},classDetails(L.weapon).blessing);
+  chip(tools,L.mount?'기승 켜짐':'기승 체험',L.mount,()=>{L.mount=!L.mount},ridingStyle[L.weapon]).title=ridingStyle[L.weapon];
+  chip(tools,L.evolved?'진화 켜짐':'진화 체험',L.evolved,()=>{L.evolved=!L.evolved},classDetails(L.weapon).blessing);
   const trained=L.firstRank===4&&L.secondRank===4&&(L.weapon!=='scales'||L.thirdRank===4)&&L.calling===3;
   chip(tools,trained?'수련 완료':'최대 수련',trained,()=>{
     L.firstRank=L.secondRank=L.thirdRank=trained?0:4;
@@ -2056,6 +2059,16 @@ function labOpen(){
       if(L.preset)L.augments=labPreset(item);
       sound('interact');labOpen();
     }}));
+  }
+  if(active==='arena'){
+    const holds=section('공격을 길게 누르면','검·대검·완드는 기본 연계의 마지막 타격에서 모읍니다. 네 번째 종은 항상 4타에 울립니다.');
+    holds.classList.add('lab-hold');
+    for(const [id,label] of [[null,'기기 설정'],['chain','기본 연계'],['rapid','평타 연속'],['draw','바로 모으기']])
+      chip(holds,label,L.attackMode===id,()=>{L.attackMode=id});
+    const paths=section('평타와 모아치기 수련','연속 타격은 평타 적중으로 피해와 속도를 높이고, 깊은 호흡은 2·3단계 모아치기를 강화합니다.');
+    paths.classList.add('lab-paths');
+    chip(paths,'연속 타격 3단계',!!L.flurry,()=>{L.flurry=L.flurry?0:3});
+    chip(paths,'깊은 호흡 3단계',!!L.focus,()=>{L.focus=L.focus?0:3});
   }
   if(active==='gear')labGear(L,{section,chip,make});
   if(active==='arena'){
@@ -2389,9 +2402,10 @@ function chooseSecretScreen(done,payout=''){
 }
 function classes(){
   panel('계시록 6장 모티프','네 말의 길','',null,'calling');
-  const options=Object.keys(horseNames).map(classDetails),talents=promotionTalents(r());
+  const options=[...Object.keys(horseNames),'sword'].map(classDetails),talents=promotionTalents(r());
   showClassSelection($('panelBody'),options,weapon=>{
     if(!chooseClass(s,weapon))return;
+    if(weapon==='sword'){save();goVillage();toast('검사 유지 · 수련과 비전을 이어갑니다.',3);return}
     const payout='새 기술 · 각성 초기화'+(talents?' · '+talents+'장 정산 · 달란트 +'+talents:'');
     save();
     chooseSecretScreen(()=>{
@@ -3421,8 +3435,8 @@ function updateHUD(){
   }else if(sim.locked&&world.openingDrill&&fieldTip.hidden)firstGuide('combat');
   $('controls').classList.toggle('in-combat',sim.locked);
   const chargeHint=$('attackChargeHint');
-  const canCharge=!h.chargeStrike||h.nextStrike===h.chargeStrike;
-  const chargeCopy=attackPrompt(h);
+  const canCharge=h.attackMode!=='rapid'&&(!h.chargeStrike||h.nextStrike===h.chargeStrike);
+  const chargeCopy=h.tempoStacks&&!h.charging?'연속 타격 · '+h.tempoStacks+'/3':attackPrompt(h);
   $('attack').dataset.primed=String(h.chargePrimed);
   chargeHint.hidden=openingVolley||place==='village'||!!bossShot||!h.nextStrike;
   $('attack').dataset.beat=chargeHint.hidden||!h.chargeStrike?'':String(h.nextStrike);
@@ -3472,11 +3486,11 @@ function updateHUD(){
   $('mobilityLabel').textContent='대시 '+h.dashCharges;
   updateDashMeter();
   const mount=$('mount'),mounted=h.mountTime>0,ready=h.mountCharge>=100;
-  if(mount.firstElementChild.dataset.weapon!==hero.weapon){
-    if(hero.weapon!=='sword')prepareIconArt('skill-mounted');
+  if(mount.firstElementChild.dataset.weapon!==hero.weapon||mount.hidden&&h.mountUnlocked){
+    if(hero.mountUnlocked||hero.weapon!=='sword')prepareIconArt('skill-mounted');
     mount.firstElementChild.dataset.weapon=hero.weapon;
   }
-  mount.hidden=hero.weapon==='sword';
+  mount.hidden=hero.weapon==='sword'&&!h.mountUnlocked;
   const mountState=!h.mountUnlocked?'locked':mounted?'active':ready?'ready':'charging';
   if(mount.dataset.state==='charging'&&mountState==='ready')sound('ultimateReady');
   mount.dataset.state=mountState;
@@ -3576,6 +3590,7 @@ function updateHUD(){
   }
   else if(h.bossTell)objective.textContent=h.bossTell;
   else if(h.charge)objective.textContent=chargeName(hero.weapon,h.charge,hero.mounted)+'　'+h.charge+'단계';
+  else if(mounted)objective.textContent=ridingStyle[hero.weapon];
   else if(world.interior)objective.textContent='침대에서 쉬기 · 직물대로 집 꾸미기 · 남쪽 출구';
   else if(townRoute)objective.textContent='금빛 길 · '+destinations[townRoute];
   else if(place==='village'&&canEvolve(s))objective.textContent='금빛 길을 따라 기도 제단에서 '+names[r().weapon]+' 진화';
@@ -3589,7 +3604,7 @@ function updateHUD(){
   else if(sim.locked&&q?.kind==='ordeal')objective.textContent='파수의 시험 · '+h.wave+' / '+h.waves+' 파도';
   else if(world.bellStage)objective.textContent=world.bellStage.meter>=100&&sim.elapsed>=world.bellStage.readyAt?'종 울리기 · 충격파와 회복':h.linkHint?'':commandFor(hero);
   else if(world.labMeter?.started===null)objective.textContent='첫 적중부터 20초 동안 측정';
-  else if(sim.locked&&world.lab)objective.textContent=h.linkHint?'':currentSecret(hero)?currentSecret(hero).name+' · '+commandFor(hero):labHints[hero.weapon];
+  else if(sim.locked&&world.lab)objective.textContent=h.linkHint?'':h.attackMode==='rapid'?'평타 연속 · 공격을 누른 채 이동':currentSecret(hero)?currentSecret(hero).name+' · '+commandFor(hero):labHints[hero.weapon];
   else if(sim.locked&&world.practiceDrill&&h.wave===1)objective.textContent='수련 · 탄환이 가까워지면 탄환 쪽으로 대시';
   else if(world.openingDrill&&!fieldTip.hidden&&fieldTip.dataset.topic==='combat')objective.textContent='';
   else if(sim.locked)objective.textContent=h.exposed?'빈틈 · 모아치기 +35% · 고유기 +25%':h.counterPending?'반격 예고 · 반격 후 누적 피해 적용':h.lamp?'촛불이 줄어듭니다 · 금빛 원 안으로':h.bossName?'보스 경직 '+h.poise+' / 100':h.linkHint?'':'적의 예고 동작을 살피세요';

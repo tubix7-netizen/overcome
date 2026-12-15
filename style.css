@@ -432,6 +432,12 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
 }
 .skill-art[data-variant="mounted"][data-slot="0"]{background-position:var(--art-column,0%) 50%}
 .skill-art[data-variant="mounted"][data-slot="1"]{background-position:var(--art-column,0%) 100%}
+/* The silver rider shares the cavalry silhouettes on the first atlas
+   column. Preserve the tint with both the ready and cooldown filters. */
+.skill-art[data-variant="mounted"][data-weapon="sword"],.mounted-art[data-weapon="sword"]{
+  --skill-shadow:hue-rotate(180deg) saturate(.75) brightness(1.19) drop-shadow(0 1px 2px #070d15a8);
+}
+.mounted-art[data-weapon="sword"]{--art-column:33.333333%}
 .skill-button .skill-art{position:absolute;inset:2px;border-radius:50%}
 .skill-meter{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);pointer-events:none;display:none;color:#e6c188}
 .skill-meter circle{fill:none;stroke:currentColor;stroke-width:3.6;stroke-linecap:round;stroke-dasharray:100;transition:stroke-dashoffset .13s linear}

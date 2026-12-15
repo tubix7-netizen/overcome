@@ -336,3 +336,7 @@
 @media(hover:hover){
   #game .trial-browser button:hover{filter:brightness(1.2);border-color:#f6d997}
 }
+
+#game #panelBody .lab[data-page=arena] .lab-row.lab-hold{grid-template-columns:repeat(4,minmax(0,1fr))}
+#game #panelBody .lab[data-page=arena] .lab-row.lab-paths{grid-template-columns:repeat(2,minmax(0,1fr))}
+#game #panelBody .lab[data-page=arena] .lab-row:is(.lab-hold,.lab-paths) .lab-chip{min-height:35px;justify-content:center;align-items:center}

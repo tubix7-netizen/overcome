@@ -66,7 +66,11 @@ for(const rate of [30,60,120])for(const instant of [true,false]){
   for(const style of ['tap','auto','manual']){
     const close=finish(built,style),far=finish({...built,range:5.45},style);
     assert(damage(close)>damage(tapped)*2);
-    assert(damage(far)>damage(tapped)&&damage(far)<damage(close)*.65);
+    // Compare charge investment at the same range. A remote half-hit
+    // need not outdamage an untrained melee hit after the focus rebalance.
+    const distant=finish({...options,range:5.45},style);
+    assert(damage(far)>damage(distant)*1.8);
+    assert(damage(far)>damage(close)*.39&&damage(far)<damage(close)*.55);
   }
 }
 // A room change creates a fresh fight while the same pointer is still down.

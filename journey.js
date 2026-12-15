@@ -310,7 +310,7 @@ function makeMap(rank,seed,church) {
 export {churchBlessings};
 
 const promotionChurches=3;
-const readyForClass=run=>run.weapon==='sword'&&run.clearedChurches.length>=promotionChurches;
+const readyForClass=run=>run.weapon==='sword'&&!run.swordPath&&run.clearedChurches.length>=promotionChurches;
 export const awaitingPromotion=run=>run.phase==='reward'&&run.weapon==='sword'&&
   run.clearedChurches.length===promotionChurches-1&&CHURCH_IDS.includes(run.church)&&!run.clearedChurches.includes(run.church);
 
@@ -595,6 +595,13 @@ export function claimPromise(state, id) {
 export function chooseClass(state, weapon) {
   const run = state.run;
   if (run.phase !== 'class' || !readyForClass(run) || !Object.hasOwn(EVOLUTION, weapon)) return false;
+  // Staying with the sword keeps its training and secret. It is a completed
+  // choice, so the next church and save reload cannot repeat the offer.
+  if(weapon==='sword'){
+    run.swordPath=true;
+    run.phase='hub';
+    return true;
+  }
   ensureGear(state);
   state.talents+=promotionTalents(run);
   promoteSwordTraining(run,weapon);
@@ -767,6 +774,7 @@ export function normalizeState(raw) {
     }
   }
   run.weapon=Object.hasOwn(weaponLabels,old.weapon)?old.weapon:'sword';
+  run.swordPath=run.weapon==='sword'&&old.swordPath===true&&run.clearedChurches.length>=promotionChurches;
   migrateSkillRework(run,old);
   normalizeSecret(run);
   normalizeTechniqueTraining(run);

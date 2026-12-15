@@ -83,9 +83,10 @@ export function setSkillArt(image,weapon,slot,actor={},technique=selectedTechniq
   const type=Object.hasOwn(arts,weapon)?weapon:'sword';
   const frame=actor.mounted?null:techniqueFrames.get(technique?.art||technique?.id);
   let variant=frame?'technique':'';
-  if(!frame&&type==='sword'){
+  if(actor.mounted)variant='mounted';
+  else if(!frame&&type==='sword'){
     if(slot===1&&elementalTraining(actor,slot).element==='frost')variant='ice';
-  }else if(actor.mounted)variant='mounted';
+  }
   else if(!frame&&actor.evolved)variant='evolved';
   if(!frame)prepareIconArt(variant==='mounted'?'skill-mounted':variant?'skill-evolutions':'skills-'+type);
   const id=frame?(technique.art||technique.id):'';

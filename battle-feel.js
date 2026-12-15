@@ -1,6 +1,6 @@
 import {packColor} from './sprite-batch.js';
 
-export const defaultFeel=Object.freeze({sensitivity:100,shake:75,stop:90,instant:true,buffer:true,marker:true,aim:'direction'});
+export const defaultFeel=Object.freeze({sensitivity:100,shake:75,stop:90,attackMode:'chain',instant:true,buffer:true,marker:true,aim:'direction'});
 export function readFeel(raw){
   const settings={...defaultFeel};
   let data;
@@ -10,6 +10,7 @@ export function readFeel(raw){
     if(Number.isFinite(data[key]))settings[key]=Math.max(key==='sensitivity'?65:0,Math.min(key==='sensitivity'?145:100,Math.round(data[key]/5)*5));
   }
   for(const key of ['instant','buffer','marker'])if(typeof data[key]==='boolean')settings[key]=data[key];
+  if(['rapid','draw'].includes(data.attackMode))settings.attackMode=data.attackMode;
   if(data.aim==='near')settings.aim=data.aim;
   return settings;
 }
