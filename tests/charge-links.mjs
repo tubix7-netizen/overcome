@@ -31,6 +31,7 @@ for(const rate of [30,60,120]){
   for(const distance of [1.5,8]){
     const {sim,enemy,tick,hold,charges}=practice('bow',distance,{},rate);
     hold(3);
+    if(distance===8){assert.deepEqual(charges(),[]);assert(!enemy.feathers);continue}
     assert.deepEqual(charges(),[3]);
     assert.equal(enemy.feathers,2);
     assert(sim.attackDown());tick(1);assert(sim.attackUp());tick(rate);
@@ -74,4 +75,4 @@ for(const rate of [30,60,120]){
   tick(240);
   assert(!sim.hud().chargePrimed);
 }
-console.log('Five charge paths, skill handoffs, sword infusion tiers, bow wave vs arrow, and spell traits passed.');
+console.log('Five charge paths, skill handoffs, sword infusion tiers, bow wave range, and spell traits passed.');

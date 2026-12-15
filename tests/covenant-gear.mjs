@@ -114,6 +114,7 @@ function furnace(weapon,taps,z,id='covenantL2',focus=0){
  assert.equal(covenantStatus(hero,id).cooldown,0,'a hold alone must not count as contact');
  assert.equal(covenantStatus(hero,id).step,Math.min(taps,3));
  assert(sim.attackUp());tick(65);
+ if(weapon==='bow'&&z===4){assert.equal(covenantStatus(hero,id).cooldown,0);assert(!hits.some(h=>h.chargeLevel===3));return}
  assert(covenantStatus(hero,id).cooldown>0,weapon+' '+z);
  assert.equal(hits.filter(h=>h.passive).length,1,'three fissures share a hit list');
  assert.equal(covenantStatus(hero,'covenantH18').next,'first');

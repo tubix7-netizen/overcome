@@ -78,6 +78,7 @@ function trial(weapon,targets,style,{range=1.65,trained=false,gear=false,rank=2,
       }
       sim.update(1/60);
     }
+    if(weapon==='bow'&&range>=7&&style==='full'){assert.equal(labMeter.score.total,0);return {dps:0}}
     assert(labMeter.done,weapon+' '+style);
     const {score}=labMeter;
     assert.equal(score.total,foes.reduce((n,e)=>n+e.maxHp-e.hp,0));

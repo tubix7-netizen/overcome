@@ -58,9 +58,10 @@ for(const [weapon,form] of Object.entries({sword:'slash',greatsword:'cleave',bow
   assert.equal(f.impactOwner.x,foe.x);
   assert.notEqual(f.x,foe.x);
 }
-for(const [distance,form] of [[1.6,'force'],[6,'pierce']]){
+for(const [distance,form] of [[1.6,'force'],[6,null]]){
   const {foe,press,contacts}=battle('bow');
   foe.z=distance;press(true);
+  if(!form){assert.equal(contacts.length,0);continue}
   assert.equal(contacts[0].impactForm,form);
 }
 for(const [weapon,id,form] of [

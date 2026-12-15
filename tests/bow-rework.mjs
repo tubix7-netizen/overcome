@@ -35,8 +35,8 @@ function drawn(range,level,roll,options={}){
 }
 
 // Check both sides of each probability boundary at point-blank range and
-// downrange. A failed roll must leave no generic projectile impulse behind.
-for(const [range,oldDamage] of [[1.65,69],[7,41]]){
+// verify distant targets stay untouched. A failed roll must leave no generic projectile impulse behind.
+for(const [range,oldDamage] of [[1.65,69]]){
   for(const [level,chance] of [[1,.35],[2,.55],[3,.75]]){
     const success=drawn(range,level,chance-.001);
     const miss=drawn(range,level,chance);
@@ -53,18 +53,14 @@ for(const [range,oldDamage] of [[1.65,69],[7,41]]){
   // Compare the same unmodified archer's full draw against the last release.
   assert(drawn(range,3,.99).hits[0].damage<oldDamage*.5);
 }
-{
-  // All five mounted arrows share a single resistance roll on this target.
-  const {foes:[e],fire,tick,hits}=arena({mounted:true});
-  Object.assign(e,{anchor:false});
-  fire(3);
-  const saved=Math.random;
-  let rolls=0;
-  try{
-    Math.random=()=>++rolls===1?.9:0;
-    tick(56);
-  }finally{Math.random=saved}
-  assert.equal(hits.length,5);assert.equal(rolls,1);assert.equal(e.z,7);
+for(const mounted of [false,true])for(const level of [1,2,3])for(const range of [1.65,7]){
+  const {fire,arrows,tick,hits}=arena({mounted,range,evolved:true});
+  fire(level);
+  for(let frame=0;frame<60;frame++){
+    tick(1);
+    assert.equal(arrows().length,0);
+  }
+  assert.equal(hits.length,range<2?1:0);
 }
 
 // Redirect the same evolved arrow only once, to a visible second target.
