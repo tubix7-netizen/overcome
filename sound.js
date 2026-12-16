@@ -412,7 +412,16 @@ const strokes={
   weight:[[0,43,498,121,.65],[0,192,139,54,.72],[29,155,276,117,.43],[2,111,1040,134,.83,2,1]],
   shatter:[[0,47,803,270,.66],[0,132,233,80,.52],[0,65,2670,430,.96,1,1],[4,169,2070,1940,.24],[37,133,1675,1370,.15],[62,102,1120,1019,.19],[82,158,1581,635,.59,4,1]],
   defeat:[[0,96,287,104,.44,3],[0,148,1960,170,.86,5,1],[23,161,723,980,.14,7],[39,160,1175,1469,.086,5]],
-  victory:[[0,129,284,64,.62],[0,320,138,58,.36],[1,239,1490,265,.9,5,1],[32,370,586,587,.2,14],[75,360,879,880,.15,15],[138,330,1173,1175,.1,14]],
+  // A cracking seal, an answering low drum and the upward ring left by
+  // its fragments. The room's cadence starts only once the last foe falls.
+  victory:[[0,19,2700,770,.67,.26,1],[0,84,413,89,.78],[0,245,150,56,.67],[1,185,1430,224,.86,5,1],
+    [52,233,253,111,.44,7],[66,389,297,294,.28,8],[84,378,590,587,.21,9],[153,315,879,880,.15,9],[228,248,1172,1175,.1,14]],
+  // Reusable plucked A4 and struck-glass D5. Soft detuning between the
+  // upper partials gives the tail movement on a single phone speaker.
+  harp:[[0,430,441.9,440,.72,2],[0,335,883,880,.3,1],[1,174,1326,1322,.17,1],
+    [0,86,1766,1760,.09],[0,46,2480,990,.29,.7,1],[15,327,438,438,.13,34]],
+  glass:[[0,510,587.33,587.33,.61,2.6],[1,401,1177,1176,.23,3],[0,222,1572,1571,.16,2],
+    [0,107,2380,2377,.1,1],[0,27,3340,2120,.16,.7,1],[16,443,591,590,.17,24]],
   block:[[0,13,3920,1670,.7,.3,1],[0,35,820,263,.56],[2,73,420,381,.36],[1,115,1446,1411,.18]],
   parry:[[0,13,3960,1590,.99,.4,1],[0,54,995,191,.55],[2,124,270,133,.44],[1,252,889,880,.27],[6,212,2222,2216,.12],[14,283,1313,1320,.18],[14,97,1900,470,.55,6,1]],
   rush:[[0,70,218,83,.48],[0,77,1390,215,.92,5,1],[9,101,472,119,.23,12],[21,110,2320,400,.58,8,1]],
@@ -534,11 +543,11 @@ export function controlFeedback(id,{haptic=true}={}){
 function vibrate(kind,strength){
   if(!vibrationEnabled||!foreground()||!hapticsSupported()||navigator.userActivation?.hasBeenActive===false)return;
   const now=performance.now();
-  const pulse=kind==='press'?6:kind==='critical'?[15,15,10]:kind==='parry'?[9,13,15]:
+  const pulse=kind==='seal'?[19,35,26]:kind==='press'?6:kind==='critical'?[15,15,10]:kind==='parry'?[9,13,15]:
     kind==='evade'?[5,21,7]:kind==='shatter'?[18,12,9,12,5]:kind==='impact'&&strength>.75?[21,23,14]:kind==='fall'?[14,19,10]:
     kind==='shock'?[13,13,9]:kind==='block'?[7,11,6]:['impact','dash','mount'].includes(kind)?Math.round(9+strength*16):null;
   const override=kind==='impact'&&strength>.78&&strength-lastVibrationStrength>.25||
-    ['evade','parry','shatter'].includes(kind)&&lastVibrationKind!==kind;
+    ['seal','evade','parry','shatter'].includes(kind)&&lastVibrationKind!==kind;
   const afterPress=lastVibrationKind==='press'&&kind!=='press';
   if(!pulse||(!override&&!afterPress&&now-lastVibration<(kind==='press'?46:strength>.78?47:86)))return;
   try{if(navigator.vibrate(pulse)!==false){lastVibration=now;lastVibrationStrength=strength;lastVibrationKind=kind}}catch{}
@@ -554,7 +563,7 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan
   const accent=kind==='impact'&&critical&&!tick;
   // Each status tick is deliberately softer and can't swallow the player's
   // next strike. Offensive effects centred on the hero are never pain cues.
-  if(!tick&&kind!=='arrowExit')vibrate(accent?'critical':kind,heavy?Math.max(.79,force):force);
+  if(!tick&&kind!=='arrowExit')vibrate(kind==='defeat'&&boss?'seal':accent?'critical':kind,heavy?Math.max(.79,force):force);
   if(!effectsEnabled||!effectVolume||!running())return;
   const lane=kind==='impact'?(tick?'tick':hurt?'hurt':self?'slam':'impact'):
     kind==='defeat'&&boss?'victory':self?'player:'+kind:kind;
@@ -643,8 +652,8 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan
     play('clash',.26+force*.2,self?.9:1.12,4,0,.5);
     play('thud',.12+force*.1,.8,2,.004);
   }else if(kind==='defeat'){
-    stamp(boss?'victory':'defeat',boss?.63:.26,1,boss?6:2,.026);
-    if(boss){play('doom',.5,.92,6,.02);duck(.87)}
+    stamp(boss?'victory':'defeat',boss?.65:.26,1,boss?6:2,.026);
+    if(boss){play('doom',.38,.92,6,.035,1.2);duck(.92)}
     else if(beastRoles.has(role))play('beast',.34,1.08,3,.03,1.6);
     else if(spiritRoles.has(role))play('whisper',.2,1.12,2,.02,1.5);
     else play('swish',.16,.72,2,.03);
@@ -684,7 +693,7 @@ const foregroundCues={
   scribe:[['scribe',.39],['page',.2,1,.08]],letter:[['letter',.43],['book',.28,1,.03]],
   buy:[['coin',.35,1.14],['pickup',.22,1.13,.045]],sell:[['coin',.41,.88]],
   campStart:[['fire',.25,.81]],campHit:[['pickup',.27,1.16],['fire',.18,1.04,.04]],campFinish:[['gift',.45,.94]],
-  roomClear:[['fanfare',.3],['pickup',.2,.89,.05]],bossClear:[['victory',.56,1],['event',.24,1,.05]],
+  eliteClear:[['fanfare',.21,1,.04]],bossClear:[['victory',.46,1,.10]],
   rareEvent:[['event',.51,.94],['chime',.2,1,.06]],dropRare:[['pickup',.48,1.14]],dropEpic:[['gift',.46,1.10],['chime',.14,1.08,.04]],
   dropSet:[['event',.41,1.05],['chime',.18,1,.05]],dropLegend:[['event',.46,.87],['chime',.3,1,.04],['vision',.24,1.08,.095]],
   heartbeat:[['thud',.30,.6],['thud',.19,.56,.15]],barrel:[['break-wood',.46],['woodthud',.26,1.05]],vase:[['break-clay',.42]],
@@ -699,8 +708,33 @@ function footing(clip,run){
   const ground=groundFor(musicScene,musicRegion);
   return run&&ground==='stone'?['run-stone',1]:['step-'+ground,run?1.08:1];
 }
+// The answering fifth and descending step (A–E–D) belong to both the
+// lamps and the cleared sanctuary. Each variation fits over the local
+// score. Times in ms, pitch in MIDI notes, level, stereo position.
+const cadences={
+  lampEcho:[[0,74,.21,-.12],[87,81,.12,.15],[186,74,.082,.11]],
+  lampTide:[[0,62,.18,-.24],[54,69,.15,-.08],[110,76,.14,.09],[185,74,.17,.21]],
+  lampStar:[[0,81,.16,.12],[44,88,.091,-.18],[92,86,.13,.17],[175,81,.082,-.06]],
+  lampRise:[[0,62,.20,0],[65,69,.18,-.17],[137,76,.16,.13],[225,74,.20,0],[318,86,.095,.11]],
+  trialBegin:[[0,57,.21,0],[95,69,.15,-.1],[185,76,.145,.1]],
+  trialWin:[[0,69,.20,-.16],[85,76,.18,.15],[148,81,.14,-.11],[275,74,.23,.04],[279,86,.09,.15]],
+  roomClear:[[0,69,.165,-.1],[68,76,.125,.1],[130,74,.16,0]],
+  eliteClear:[[0,62,.2,0],[87,69,.18,-.12],[145,76,.16,.13],[254,74,.22,0]],
+  bossClear:[[0,57,.23,0],[94,69,.21,-.14],[204,76,.17,.13],[355,74,.2,-.08],[363,81,.11,.15]]
+};
+function playCadence(notes){
+  for(const [ms,note,volume,pan] of notes){
+    const high=note>=74,buffer=printStroke(high?'glass':'harp');
+    if(!buffer)continue;
+    // Pitch stays fixed even when the combat mix varies recorded hits.
+    const rate=2**((note-(high?74:69))/12);
+    routeEffect(buffer,volume,{rate,delay:ms/1000,pan,priority:4,attack:.0002});
+  }
+}
 export function sound(type){
-  if(!effectsEnabled||!ctx||!foreground()||!Object.hasOwn(foregroundCues,type))return;
+  if(!effectsEnabled||!effectVolume||!ctx||!foreground())return;
+  const melody=Object.hasOwn(cadences,type)?cadences[type]:null;
+  if(!melody&&!Object.hasOwn(foregroundCues,type))return;
   const urgent=essential.has(type),run=type==='run';
   if(!running()){
     if(urgent)for(const [cue,volume,rate=1,delay=0] of foregroundCues[type]){
@@ -711,9 +745,16 @@ export function sound(type){
   }
   const interval={step:.12,run:.10,interact:.095,coin:.08,hoof:.095,gallop:.095,noMana:.20}[type]??.07;
   if(throttle(type,interval))return;
-  for(const [cue,volume,rate=1,delay=0] of foregroundCues[type]){
+  if(melody){
+    // The side objective and the room can finish on the same simulation
+    // step. Leave the first cadence room to breathe.
+    if(['roomClear','eliteClear','trialWin'].includes(type)&&throttle('clearScore',.52))return;
+    if(['lampEcho','lampTide','lampStar'].includes(type)&&throttle('lampChoice',.11))return;
+    playCadence(melody);
+  }
+  for(const [cue,volume,rate=1,delay=0] of foregroundCues[type]||[]){
     const [clip,stride]=footing(cue,run);
-    playClip(clip,volume,{rate:rate*stride,delay,priority:urgent?3:1});
+    playClip(clip,volume,{rate:rate*stride,delay,priority:urgent?3:1,...(melody&&{jitter:0})});
   }
   if(type==='bossClear')duck(.75);
   if(type==='fallen')duck(.8);

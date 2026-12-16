@@ -1,3 +1,4 @@
+import {lightLamp,normalizeLamp,settleTrial} from './lamp-journey.js';
 import {firstDeparture,recordRetreat,deliverSupplies,normalizeLegacy} from './pilgrimage-legacy.js';
 import {normalizeHonors} from './pilgrim-honors.js';
 import {trainingFor} from './legacy-training.js';
@@ -346,10 +347,11 @@ function setScriptureLoadout(state,ids,run=state.run){
   if(maxMana)run.scriptureMana=maxMana;else delete run.scriptureMana;
 }
 
-export function startChurch(state, church, random = Math.random, scriptureLoadout) {
+export function startChurch(state, church, random = Math.random, scriptureLoadout, lamp) {
   const run = state.run;
   if (!availableAreas(state).includes(church)) return false;
   const seed=Math.floor(random()*0x100000000)>>>0;
+  if(lamp!==undefined&&!lightLamp(run,lamp))return false;
   firstDeparture(state);
   run.entryLoadout=JSON.parse(JSON.stringify(run));
   // A new map may reuse a room id. Its merchant must not reuse sold stock.
@@ -491,6 +493,8 @@ export function clearRoom(state, remainingHp, outcome) {
   if (room.kind==='antipasTrial'&&outcome?.rescuedGroups!==antipasEvacuationGoal) return false;
   const heal = (state.promises.includes('manna') ? Math.ceil(run.maxHp*.20) : 0) + scriptureBonuses(state).roomHeal;
   run.hp = Math.min(run.maxHp, Math.ceil(remainingHp) + heal);
+  const ember=settleTrial(run,room,outcome?.lampTrial===true);
+  if(ember)room.emberReceipt=ember;
   if(room.kind==='boss'&&!room.cleared)state.bossKills=(state.bossKills||0)+1;
   room.cleared = true;
   run.map.checkpoint = room.id;
@@ -872,6 +876,11 @@ export function normalizeState(raw) {
   normalizeChestKeys(state);
   awardScriptureMilestones(state);
   normalizePost(state);
+  normalizeLamp(run);
+  if(run.entryLoadout){
+    run.entryLoadout.lamp=run.lamp;
+    normalizeLamp(run.entryLoadout);
+  }
   normalizeLegacy(state);
   normalizeHonors(state);
   state.training=trainingFor(state);

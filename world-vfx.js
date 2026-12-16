@@ -1,3 +1,4 @@
+import {lightSanctuary} from './sanctuary-light.js';
 import {spawn} from './particles.js';
 import {packColor, hexColor} from './sprite-batch.js';
 import {TAU, clamp} from './fx-shape.js';
@@ -389,6 +390,7 @@ export function drawWorldSprites(sb, world, t, scene = {}) {
     sb.decal(x,.09,z,1.74,'scorch',paint('#150e24',.27+.14*phase),angle,2.9);
     sb.decal(x,.095,z,.78,'glow',lit('#8c4d70',.09+.13*phase),angle,2.09);
   }
+  lightSanctuary(sb,world,scene.hero?.reducedMotion?0:t,scene,lit);
   lamps(sb, world, t, inView);
   doors(sb, world, t, scene.locked, inView);
   drops(sb, scene.drops, t, inView, scene.hero?.reducedMotion);

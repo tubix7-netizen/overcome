@@ -1,0 +1,110 @@
+/* The spell picker shares the arts panel, but only reward hands have these cards. */
+#game #panel[data-tone=arts]:has(.gift-card) .panel-frame{width:min(1080px,100%)}
+#game #panel[data-tone=arts]:has(.gift-card) .panel-card{
+  --gutter:clamp(9px,1.65cqh,17px);--portrait:clamp(66px,26cqh,176px);
+  --legend:clamp(16px,3cqh,23px);display:grid;grid-template-columns:minmax(0,1fr) auto;
+  padding:clamp(6px,2cqh,19px) clamp(10px,2.35cqw,27px);
+  background:radial-gradient(ellipse at 50% 0,#263c50,transparent 66%),linear-gradient(145deg,#071621,#10162b 72%,#091520);
+}
+#game #panel[data-tone=arts]:has(.gift-card) .panel-top{grid-area:1/2;justify-content:end;padding:0}
+#game #panel[data-tone=arts]:has(.gift-card) #panelTitle{
+  grid-area:1/1;margin:0;padding:0;font:750 clamp(18px,5.7cqh,32px)/1.35 var(--serif);
+}
+#game #panel[data-tone=arts]:has(.gift-card) :is(.first-guide,#panelBody,#panelActions){grid-column:1/-1}
+#game #panel[data-tone=arts]:has(.gift-card) #panelBody{
+  color:#c6d6dc;font-size:clamp(11px,3cqh,15px);line-height:1.32;margin:0;
+}
+#game #panel[data-tone=arts]:has(.gift-card) .draft-track{margin:4px 0 0}
+#game #panel[data-tone=arts]:has(.gift-card) .growth-channel{
+  padding:3px 5px;gap:3px;grid-template-columns:auto minmax(0,1fr)
+}
+#game #panel[data-tone=arts]:has(.gift-card) .first-guide{margin:2px 0 0;padding-block:2px;line-height:1.2}
+#game #panel[data-tone=arts] #panelActions:has(.gift-card){
+  gap:clamp(6px,2cqh,16px) clamp(6px,1.7cqw,21px);padding-top:clamp(5px,1.8cqh,15px);margin:0;
+}
+#game #panel[data-tone=arts] #panelActions:has(.gift-card:nth-child(4)){
+  grid-template-columns:repeat(4,minmax(0,1fr));--portrait:clamp(65px,23cqh,152px)
+}
+#game #panel[data-tone=arts] #panelActions .gift-card{
+  --frame:#b59867;--gap:clamp(3px,1.25cqh,11px);
+  gap:var(--gap);padding:4px var(--gutter) clamp(8px,2.8cqh,19px);
+  min-height:min(59cqh,389px);border-radius:8px;
+  background:radial-gradient(ellipse at center 8%,var(--aura),transparent 75%) padding-box,
+    linear-gradient(150deg,#122438,#070e1c) padding-box,
+    linear-gradient(145deg,var(--letter),var(--frame) 22%,#5a4532 38%,var(--frame) 75%,#ffeabd) border-box;
+  box-shadow:0 5px 12px #0009,inset 0 0 0 2px #041120,inset 0 0 0 3px color-mix(in srgb,var(--frame) 74%,transparent);
+  text-align:center;overflow:hidden;
+}
+#game #panel[data-tone=arts] #panelActions .gift-card[data-grade=희귀]{--frame:#7ad1fd}
+#game #panel[data-tone=arts] #panelActions .gift-card[data-grade=영웅]{--frame:#d8a1ff}
+#game #panel[data-tone=arts] #panelActions .gift-card[data-grade=awaken]{--frame:var(--ink)}
+#game #panel[data-tone=arts] #panelActions .gift-card:is([data-grade=전설],[data-grade=crown],[data-completes]){
+  --frame:#ffbf58;box-shadow:0 0 11px #ffbe6140,inset 0 0 0 2px #261824,inset 0 0 0 3px #ffc56a
+}
+#game #panel[data-tone=arts] #panelActions .gift-card .art-card-header{
+  --seal:calc((var(--portrait) - var(--legend)) * .73);border-radius:5px 5px 0 0;
+}
+#game #panel[data-tone=arts] #panelActions .gift-card .art-card-header::before{display:none}
+#game #panel[data-tone=arts] #panelActions .gift-card .art-card-header::after{
+  background:linear-gradient(90deg,transparent,var(--frame),#fff5d1,var(--frame),transparent) center bottom/100% 1px no-repeat,
+    linear-gradient(#06091c40,transparent 32%,transparent 59%,#030e1deb 86%,#030e1d)
+}
+.gift-sky{position:absolute;inset:0;width:100%;height:100%;z-index:-2;pointer-events:none}
+#game #panel[data-tone=arts] #panelActions .gift-card .art-card-emblem{
+  border-radius:50%;background:#09152eba;
+  box-shadow:0 0 0 1px #ffe5a9,0 0 0 3px #101729,0 0 0 4px var(--ink),0 3px 18px #00142e
+}
+#game #panel[data-tone=arts] #panelActions .gift-card .art-card-emblem::before{opacity:.75}
+#game #panel[data-tone=arts] #panelActions .gift-card .art-card-name{color:#fff0ce;font-size:clamp(14px,4.4cqh,24px)}
+#game #panel[data-tone=arts] #panelActions .gift-card .art-card-summary,
+#game #panel[data-tone=arts] #panelActions .gift-card .gift-full{
+  font-size:clamp(11px,3.15cqh,16px);color:#e9f0f6;text-align:center;line-height:1.43;text-wrap:balance;
+}
+#game #panel[data-tone=arts] #panelActions:has(.gift-card) .art-options .secondary{
+  min-width:0;flex:0 1 17cqw;min-height:clamp(35px,9cqh,48px);font-size:clamp(12px,3.25cqh,16px);padding-inline:4px;
+}
+#game #panel[data-tone=arts] #panelActions:has(.gift-card) .art-options .secondary:last-child{flex-basis:22cqw}
+#game #panel[data-tone=arts] #panelActions .art-options .grace-details[aria-pressed=true]{
+  color:#21190f;background:linear-gradient(#fff2ca,#d3a360)
+}
+/* Secondary notes remain on the reverse. The face always shows replacements,
+   the numerical change, unlocked moves and synergy with the current build. */
+#game #panel[data-tone=arts] #panelActions:not(:has(.grace-details[aria-pressed=true])) .gift-card
+  :is(.gift-full,.kit-scripture,.art-base,.art-synergy:not(.ready,.new-link,.bonus-progress)){display:none}
+#game #panel[data-tone=arts] #panelActions:has(.grace-details[aria-pressed=true]) .gift-card{
+  --portrait:clamp(47px,16cqh,95px);--gap:4px;min-height:0;
+}
+#game #panel[data-tone=arts] #panelActions:has(.grace-details[aria-pressed=true]) .art-card-summary:has(+ .gift-full){display:none}
+@container (max-height:440px){
+  #game #panel[data-tone=arts]:has(.first-guide:not([hidden])) #panelActions,
+  #game #panel[data-tone=arts] #panelActions:has(.art-fusion,.final-move,.art-replace){--portrait:20cqh}
+  #game #panel[data-tone=arts]:has(.gift-card):not(:has(.grace-details[aria-pressed=true])) .draft-track:not(:has([data-state]:not([data-state=empty]))){display:none}
+  #game #panel[data-tone=arts] #panelActions .gift-card{min-height:53cqh}
+  #game #panel[data-tone=arts]:has(.first-guide:not([hidden])):has(.draft-track [data-state]:not([data-state=empty])) #panelActions .gift-card{min-height:43cqh}
+  #game #panel[data-tone=arts] #panelActions:has(.gift-card) .art-options{position:sticky;bottom:0;z-index:3;background:#0b1729}
+
+  #game #panel[data-tone=arts] #panelActions .gift-card:is([data-target=second].opening-training) .art-card-name{flex-direction:column;gap:2px}
+  #game #panel[data-tone=arts] #panelActions .gift-card .art-card-header :is(.art-mana,.art-time){top:6%}
+}
+@container (max-height:350px){
+  #game #panel[data-tone=arts] #panelActions .gift-card{--gap:3px}
+  #game #panel[data-tone=arts]:has(.first-guide:not([hidden])) #panelActions .gift-card{min-height:50cqh}
+  #game #panel[data-tone=arts]:has(.gift-card) .panel-card{padding-block:5px}
+
+  #game #panel[data-tone=arts] #panelActions .gift-card .art-card-summary{line-height:1.33}
+  #game #panel[data-tone=arts] #panelActions:has(.gift-card:nth-child(4)){column-gap:5px;--gutter:7px;--portrait:20cqh}
+  #game #panel[data-tone=arts] #panelActions:has(.gift-card:nth-child(4)) .art-card-header :is(.art-mana,.art-time){font-size:9px}
+  #game #panel[data-tone=arts]:has(.gift-card) .first-guide button{min-height:30px}
+}
+@media (prefers-reduced-motion:no-preference){
+  #game #panel[data-tone=arts] #panelActions .gift-card{animation:gift-deal .32s cubic-bezier(.19,.84,.39,1) backwards}
+  #game #panel[data-tone=arts] #panelActions .gift-card:nth-child(2){animation-delay:.045s}
+  #game #panel[data-tone=arts] #panelActions .gift-card:nth-child(3){animation-delay:.09s}
+  #game #panel[data-tone=arts] #panelActions .gift-card:nth-child(4){animation-delay:.135s}
+  #game #panel[data-tone=arts] #panelActions .gift-card .art-card-header::after{animation:gift-luster .65s ease-out backwards}
+  #game #panel[data-tone=arts] #panelActions .gift-card:is(:active,.pressed) .art-card-emblem{
+    transform:scale(1.13);box-shadow:0 0 0 2px #ffebb0,0 0 19px var(--ink),0 0 40px var(--letter)
+  }
+  @keyframes gift-deal{from{opacity:0;transform:perspective(600px) rotateY(-23deg) translateY(12px)}}
+  @keyframes gift-luster{0%,35%{opacity:.82;box-shadow:inset -320px 0 40px -56px #ffefbe00}55%{box-shadow:inset -150px 0 40px -50px #ffefbe4a}100%{box-shadow:inset 0 0 14px #ffefbe00}}
+}

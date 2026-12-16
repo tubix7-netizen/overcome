@@ -26,6 +26,7 @@ import {wingSpread} from './skill-balance.js';
 import {summonFor,summonCap,summonCapacity,summonCost,summonLoad,summonPower,summonHealth,summonOrder,summonForm,summonExchange} from './summons.js';
 import {heldInSlot,heldAugments,augmentRank} from './augments.js';
 import {mountCooldown} from './combat-builds.js';
+import {createLampCombat} from './lamp-combat.js';
 import {trainingLesson} from './legacy-training.js';
 
 // Movement, melee arcs, projectile collisions and enemy navigation all use world X/Z.
@@ -420,6 +421,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       skillReady[0]=Math.max(time,skillReady[0]-1);
     }
     recoverMana(8+counter*2);
+    lamp?.evade();
     blessings.evade();
     if(unique('thunderCrown')){
       recoverMana(8);
@@ -455,6 +457,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     refundDash:()=>{dashCharges=Math.min(dashCapacity(),dashCharges+1)}});
   const lanternPowers=createLanternPowers({hero,skillReady,now:()=>time,active:()=>locked&&!dead,
     gracePower,recoverMana,nearestFoe,ring,flourish,zone,shoot,frost,later,techniqueStep,protect});
+  const lamp=training||room.lab||room.practiceDrill||room.bellStage?null:createLampCombat({
+    hero,enemies,now:()=>time,active:()=>locked&&!dead&&finishIn===null,power:gracePower,nextId:()=>nextShot++,
+    hasSkill:()=>artUnlocked(hero,0)||artUnlocked(hero,1),freeLine,walkable,nearestFoe,damageEnemy,blast,ring,flourish,cue,later
+  });
   function legendDamage(e){
     let scale=1;
     if(legendary('jaw')&&jawUntil>time)scale*=1+.04*jawStacks;
@@ -899,6 +905,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }else e.hp=Math.max(0,e.hp-damage);
     if(kind==='weapon'&&damage>0&&!charged&&!passive&&!maneuver?.shot?.familiar){
       const entry=maneuver?.shot?maneuver.shot.beat:maneuver?.blade?maneuver.blade.beat:beat;
+      lamp?.landed(entry);
       earnTempo(entry);
     }
     e.hitTime=.17;
@@ -1388,7 +1395,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(mounted&&bow&&!level&&!riderTarget(hero,18))return;
       lanternPowers.weaponRelease(hero.angle);
       if(level){tempo=0;tempoUntil=0;tempoEpoch++}
-      else if(trainingRank(hero,'flurry'))beat={epoch:tempoEpoch,landed:false};
+      else{
+        lamp?.release(foe);
+        if(trainingRank(hero,'flurry'))beat={epoch:tempoEpoch,landed:false};
+        else if(lamp?.countsBasics)beat={};
+      }
       if(mounted)resolveMountedStrike(level,foe,dashAttack);
       else resolveStrike(level,foe,dashAttack,timing?.bladeDuration,imbue,bellDraw);
       beat=null;
@@ -4830,6 +4841,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     blessings.skill(i,mounted);
     gearPowers.skill(i);
     lanternPowers.skill(i);
+    lamp?.skill();
     if(!i&&unique('lampblade'))lampbladeUntil=time+4;
     if((i!==1||mounted)&&fullSet('cantor'))frost(hero,cadenceRadius*1.4,1);
     if(!i&&bloom('love')&&time>=loveReady&&dashCharges<dashCapacity()){dashCharges++;loveReady=time+5}
@@ -6321,6 +6333,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     updateSpiritEcho();
     updateCarriedLantern();
     stepShots(dt);
+    lamp?.step(dt);
     if(field?.receiverTarget&&!receiverTargetEligible(field,field.receiverTarget))field.receiverTarget=null;
     if(dead)return;
     stepTerrain();
@@ -6424,6 +6437,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const wing=eagleWing();
     if(wing&&chargeStart!==null)wing.eagleDash={x:hero.x,z:hero.z,dx:0,dz:0,started:time};
     lanternPowers.dashStart();
+    lamp?.dash(heading);
     if(item('dove'))frost(hero,2.1,1,{trail:'frostDash'});
     const wake=Math.min(3,trainingRank(hero,'wake'));
     if(wake){
@@ -6598,7 +6612,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     summonHost(){return allies.filter(a=>a.summonId&&a.hp>0).map(a=>({id:a.summonId,hp:Math.round(a.hp),...(a.kitSlot===1?{kitSlot:1}:{})}))},
     get actors(){return [hero,...enemies,...fallen.filter(e=>e.hp<=0&&!enemies.includes(e)),...allies,...(antipas?[antipas]:[]),...(rescue?.actors||[])]},
     get fx(){
-      return [...warnings(),...mechanics.fx,...effects,...kit.fx,...shots.map(p=>({shot:true,id:p.id,type:p.type,x:p.x,z:p.z,toX:p.x,toZ:p.z,angle:p.angle,
+      return [...warnings(),...mechanics.fx,...effects,...kit.fx,...(lamp?.fx||[]),...shots.map(p=>({shot:true,id:p.id,type:p.type,x:p.x,z:p.z,toX:p.x,toZ:p.z,angle:p.angle,
         water:p.water,evolved:p.evolved,bowFlight:p.bowFlight,needle:p.needle,fragment:p.fragment,weapon:p.weapon,art:p.art,technique:p.technique,
         awakened:p.awakened,riding:p.riding,travel:p.travel,arc:p.arc,wingBolt:p.wingBolt,hostVolley:p.hostVolley,lifeBlade:p.lifeBlade,
         variant:p.variant,followUp:p.followUp,returning:p.returning,imbueElement:p.imbueElement,
@@ -6639,7 +6653,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         '고유기로 '+bladeStep.name+' · 공격 꾹 눌러 모아치기':bladeStep.name+' · 고유기 한 번 더';
       else if(!linkHint&&bladeStock)linkHint='검기 '+bladeStock+'/3 · 2단계 이상 모아치기로 발사';
       if(!linkHint&&locked&&lessonHint?.until>time)linkHint=lessonHint.text;
-      return {bladeStep,bladeStock,linkHint,secretTint:bladeStep?'':secretTint,bossTell:tell?bossTell(tell):'',stage:boss?.stage||1,poise:Math.floor(boss?.poise||0),lamp:!!sanctuary,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,
+      return {bladeStep,bladeStock,linkHint,secretTint:bladeStep?'':secretTint,bossTell:tell?bossTell(tell):'',stage:boss?.stage||1,poise:Math.floor(boss?.poise||0),sanctuaryLamp:!!sanctuary,lamp:lamp?.hud()??null,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,
       antipasJoined:!!antipas,companionName:antipas?.name||'',rescuedGroups:rescue?.rescuedGroups||0,rescueBlocked:rescue?.blocked||false,
       waves:waves.length,skillCooldowns:skillReady.map((ready,i)=>Math.max(0,ready-time,(hero.skillPose===i+1&&attackMotion?.resolve)?.12:0)),dashCharges,charge:chargeLevel(),
       attackMode:repeatAttack()?'rapid':directDraw()?'draw':'chain',tempoStacks:currentTempo(),

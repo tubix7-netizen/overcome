@@ -1,0 +1,75 @@
+/* A single illustrated diptych. Keep the story beside the figures so the
+   player never needs to page past a reward to find the way back. */
+#game #panel[data-tone=rise] .panel-frame{
+  width:min(94cqw,193cqh,927px);height:min(91cqh,535px);border-color:#d7b577;
+}
+#game #panel[data-tone=rise] .panel-card{
+  --rise-x:clamp(12px,2.5cqw,34px);--rise-y:clamp(11px,3.8cqh,27px);
+  display:grid;grid-template-columns:42% minmax(0,1fr);grid-template-rows:auto auto 1fr auto;
+  padding:0;background:radial-gradient(ellipse at 84% 0,#273d62,transparent 54%),linear-gradient(164deg,#182139,#0a1428 80%,#17253b);
+}
+#game #panel[data-tone=rise] .panel-top{
+  grid-area:1/2;margin:var(--rise-y) var(--rise-x) 0;padding:0;justify-content:center;
+}
+#game #panel[data-tone=rise] #panelKicker{font-size:clamp(10.5px,3cqh,15px);letter-spacing:.05em;color:#a9d6e7}
+#game #panel[data-tone=rise] #panelTitle{
+  grid-area:2/2;margin:clamp(2px,1cqh,9px) 0 0;padding:0;text-align:center;letter-spacing:.03em;
+  font:700 clamp(21px,6.7cqh,37px)/1.2 var(--serif);color:#ffebbd;
+}
+#game #panel[data-tone=rise] #panelBody{display:contents}
+#game #panel[data-tone=rise] #panelActions{
+  grid-area:4/2;margin:0 var(--rise-x) var(--rise-y);gap:clamp(5px,1cqw,12px);
+}
+#game #panel[data-tone=rise] #panelActions button{
+  min-height:clamp(44px,11cqh,60px);padding:4px;font-size:clamp(13px,3.5cqh,19px);
+}
+#game #panel[data-tone=rise] #panelActions:has(button + button) button{font-size:clamp(12px,3.2cqh,18px)}
+.rise-shelter{
+  position:relative;isolation:isolate;overflow:hidden;grid-area:1/1/-1/2;margin:0;
+  border-right:1px solid #e8bc7e8a;display:grid;align-items:end;
+}
+.rise-shelter canvas{
+  position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;object-fit:cover;object-position:50% 54%;z-index:-2;
+}
+.rise-shelter::before{
+  content:"";position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(transparent 56%,#080e250d 61%,#080e23ea 71%,#081327 98%);
+  box-shadow:inset 0 0 22px #0509227d;
+}
+.rise-shelter::after{
+  content:"";position:absolute;inset:42% 20% 29% 41%;
+  background:radial-gradient(ellipse at 50% 56%,#ff9d1266,#ff620722 38%,transparent 66%);
+  mix-blend-mode:screen;transform-origin:50% 67%;
+}
+.rise-reading{margin:0;padding:0 clamp(10px,2.2cqw,26px) var(--rise-y);text-align:center;text-wrap:balance}
+#game #panelBody .rise-reading p{
+  margin:0;color:#ffefd6;font:600 clamp(11.5px,3.4cqh,17px)/1.5 var(--serif);
+  text-shadow:0 1px 3px #050a19,0 0 9px #05091c;
+}
+.rise-reading cite{display:block;font:500 clamp(10px,2.7cqh,14px)/1.3 var(--sans);margin-top:1cqh;color:#ebc189}
+.rise-record{
+  grid-area:3/2;display:flex;flex-direction:column;justify-content:space-evenly;text-align:center;
+  padding:clamp(4px,1.3cqh,10px) var(--rise-x);gap:clamp(4px,1.25cqh,10px);
+  font:500 clamp(11px,3.05cqh,16px)/1.4 var(--sans);
+}
+.rise-stats{
+  margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));row-gap:2px;padding:clamp(5px,1.9cqh,15px) 0;
+  background:linear-gradient(90deg,transparent,#080e1dae 22%,#080e1dae 78%,transparent);
+  border-block:1px solid transparent;border-image:linear-gradient(90deg,transparent,#bc965cad 20%,#ffdd9eaa,#bc965cad 80%,transparent) 1;
+}
+.rise-stats dd{grid-row:1;color:#f3e9d8;font:750 clamp(18px,5.9cqh,34px)/1.06 var(--serif);margin:0}
+.rise-stats dt{grid-row:2;color:#b6c5dc;font-size:.96em}
+.rise-stats dd:last-child{color:#ffd783;text-shadow:0 0 13px #ffb84169}
+.rise-highlights{display:flex;flex-wrap:wrap;justify-content:center;gap:1px 1em;color:#aed5ed}
+.rise-highlights:empty{display:none}
+.rise-flame{color:#fde0aa}
+.rise-legacy{color:#e3e0d8}
+.rise-goal{color:#9ef0d7;font-weight:750;font-size:1.08em;line-height:1.32;margin:.25em 0}
+.rise-route{color:#b4c0d1;font-size:.94em}
+@media (prefers-reduced-motion:no-preference){
+  .rise-shelter::after{animation:rise-firelight 1.7s ease-in-out infinite alternate}
+  @keyframes rise-firelight{
+    0%,62%{opacity:.55;transform:scale(.87)}
+    53%,95%{opacity:1;transform:scale(1.1)}
+  }
+}

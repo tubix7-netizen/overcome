@@ -1,0 +1,119 @@
+/* The three vitreous lamps sit in brass niches edged in their own light. */
+#game #panel[data-tone=lamps] .panel-frame{width:min(95cqw,916px);height:min(93cqh,536px);border-color:#debd7b}
+#game #panel[data-tone=lamps] .panel-card{
+  display:grid;grid-template: auto minmax(0,1fr) / auto 1fr;align-items:center;gap:clamp(3px,1.6cqh,11px) 2cqw;
+  padding:clamp(6px,2.5cqh,18px) clamp(14px,2.9cqw,32px);
+  background:radial-gradient(ellipse at 53% 66%,#2a3b4d,transparent 74%),linear-gradient(160deg,#142336,#090d1c 63%,#1b2231)
+}
+#game #panel[data-tone=lamps] .panel-card #panelTitle{
+  grid-area:1/1;font:750 clamp(18px,5.7cqh,31px)/1.36 var(--serif);padding:0;margin:0;border:0;color:#ffe6b4
+}
+#game #panel[data-tone=lamps] .panel-top{grid-area:1/2;padding-right:78px;min-height:39px;justify-content:end}
+#game #panel[data-tone=lamps] #panelKicker{font:600 clamp(11px,3.25cqh,16px)/1.2 var(--sans);color:#dcc6a7}
+#game #panel[data-tone=lamps] #panelBody{
+  grid-area:2/1/3/-1;align-self:stretch;display:grid;min-height:192px;grid-template-rows:minmax(0,1fr) auto clamp(40px,11.5cqh,58px);
+  gap:clamp(5px,1.7cqh,12px);font:500 clamp(12px,3.5cqh,17px)/1.38 var(--sans);letter-spacing:-.02em
+}
+.lamp-deck{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(7px,1.5cqw,18px)}
+.lamp-card{
+  display:grid;grid-template-rows:minmax(0,1fr) auto auto;place-items:center;position:relative;isolation:isolate;
+  padding:3px 1px clamp(6px,1.75cqh,14px);min-height:0;border-radius:9px;
+  border:1px solid #997a52;background:radial-gradient(ellipse at 50% 27%,color-mix(in srgb,var(--light) 24%,#0e1628),#0a1323 80%);
+  box-shadow:inset 0 0 0 3px #0b1019,inset 0 0 0 4px #ffd48c38,0 3px 6px #0007;overflow:hidden;transition:border-color .2s,box-shadow .2s
+}
+.lamp-card::before{
+  content:'';position:absolute;inset:4px;z-index:-1;border-radius:5px;
+  background:repeating-conic-gradient(from 6deg at 50% 36%,#dbdff126 0 .45deg,transparent .6deg 11.25deg);
+  mask-image:linear-gradient(#000,transparent 83%)
+}
+.lamp-card::after{
+  content:'✦';position:absolute;top:6%;right:6%;color:var(--light);font-size:1.4em;opacity:.28
+}
+.lamp-card[aria-pressed=true]{
+  border-color:var(--light);box-shadow:inset 0 0 0 2px #14212c,inset 0 0 0 3px var(--light),inset 0 -8px 31px color-mix(in srgb,var(--light) 24%,transparent),0 0 10px color-mix(in srgb,var(--light) 26%,transparent)
+}
+.lamp-card[aria-pressed=true]::after{content:'✓';opacity:1;font-weight:900;text-shadow:0 0 10px var(--light)}
+.lamp-image{aspect-ratio:1;height:100%;max-width:84%;min-height:0}
+.lamp-image .lamp-art{height:100%;width:100%;display:block;object-fit:contain;image-rendering:pixelated}
+.lamp-card[aria-pressed=true] .lamp-image{filter:drop-shadow(0 0 9px color-mix(in srgb,var(--light) 32%,transparent))}
+#game #panelBody .lamp-name{color:#fff1d2;font:750 clamp(15px,4.5cqh,24px)/1.34 var(--serif)}
+.lamp-style{color:var(--light);font-size:.91em}
+.lamp-detail{display:flex;flex-direction:column;min-height:3em;justify-content:center;text-align:center;gap:3px;color:#f2ede4}
+.lamp-growth{color:var(--lamp-ink);font-size:.91em}
+.lamp-bar{display:grid;grid-template-columns:1fr 1.2fr 1.35fr;align-items:center;gap:1.1cqw}
+.lamp-note{font-size:.88em;color:#c6bba8}
+.lamp-bar button{height:100%;border-radius:5px;border:1px solid #b59a70;padding:0 4px;font-weight:700}
+.lamp-embark{background:linear-gradient(#ffdf9e,#d79850);color:#281d14;box-shadow:inset 0 0 0 2px #442f1857;font-size:1.13em}
+.lamp-readings{background:#101d30;color:#e5d2a7}
+.lamp-summary{display:flex;gap:12px;align-items:center;padding-block:6px;background:linear-gradient(90deg,#0e1221bb,#07162875)}
+.lamp-summary .lamp-art{width:min(18cqh,90px);height:auto}
+.lamp-text{display:grid;gap:3px}
+.lamp-text small{color:#95e2da}
+.trial-guide{border-top:1px solid #ffe3b449;margin-top:10px;padding-top:8px;color:#eee5d7;line-height:1.65}
+#hud .lamp-quick{
+  position:relative;pointer-events:auto;min-height:clamp(38px,10cqh,47px);max-width:100%;padding:4px clamp(11px,2cqw,30px);
+  background:linear-gradient(#243848f7,#0b2132ed);color:#ffdf9b;border:1px solid #d9b779;
+  box-shadow:inset 0 0 0 2px #0c1725,inset 0 0 0 3px #b5936469,0 3px 9px #0006;
+  border-radius:4px;font:700 clamp(12px,3.24cqh,17px)/1.25 var(--serif)
+}
+.lamp-quick::after{content:'  ›';margin-left:6px;color:#9af4ec}
+#hud .lamp-meter{
+  --diameter:clamp(28px,7.4cqh,44px);position:absolute;right:0;top:calc(100% + 4px);display:flex;align-items:center;
+  gap:5px;padding-right:9px;background:linear-gradient(90deg,transparent,#07111ef0 22%);border-radius:20px 4px 4px 20px;
+  color:#f6e9d6;font:650 clamp(11px,2.7cqh,15px)/1.1 var(--sans);pointer-events:none
+}
+.lamp-meter[data-ready=true]{color:var(--light)}
+.lamp-seal{display:grid;place-items:center;background:conic-gradient(var(--light) var(--fill),#605951 var(--fill));border-radius:50%;width:var(--diameter);aspect-ratio:1}
+.lamp-meter[data-ready=true] .lamp-seal{box-shadow:0 0 6px var(--light)}
+.lamp-seal .lamp-art{background:#081423;border-radius:50%;display:block;width:calc(var(--diameter) - 4px);height:auto}
+#hud #objective.ember-goal,.world-signs .landmark-label.ember-gate{
+  color:#ffe6a3;background:linear-gradient(110deg,#452d18ef,#1f1410ee);border:1px solid #eca847aa;box-shadow:0 0 10px #eea04138
+}
+#hud .victory-ribbon{
+  --ink:#b2ffec;position:absolute;top:22%;left:50%;transform:translateX(-50%);width:min(54cqw,480px);
+  display:grid;justify-items:center;gap:3px;color:#f5ede0;text-shadow:0 1px 4px #02091b,0 0 10px #010a17;
+  padding:clamp(6px,2cqh,14px) 0;background:linear-gradient(90deg,transparent,#061426dc 22% 78%,transparent);pointer-events:none;
+  font:650 clamp(11px,3.2cqh,16px)/1.24 var(--sans)
+}
+#hud .victory-ribbon:is([data-grade=guardian],[data-grade=trial]){--ink:#ffdf94}
+.victory-title{display:flex;align-items:center;gap:12px;font:800 clamp(20px,6.6cqh,38px)/1.3 var(--serif);color:var(--ink);letter-spacing:.08em}
+.victory-title::before,.victory-title::after{
+  content:'';display:block;width:clamp(25px,6cqw,58px);height:7px;background:linear-gradient(90deg,transparent,var(--ink));
+  clip-path:polygon(0 41%,76% 41%,88% 0,100% 50%,88% 100%,76% 59%,0 59%)
+}
+.victory-title::after{transform:scaleX(-1)}
+#hud .victory-ribbon[data-grade=guardian] .victory-title{font-size:clamp(21px,6.5cqh,34px)}
+@container (height < 355px){
+  #game #panel[data-tone=lamps] #panelBody{font-size:11.5px}
+  .lamp-detail{min-height:3.15em}
+  #game #panel[data-tone=lamps] .panel-top{min-height:37px}
+  .lamp-note{font-size:11px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .lamp-card[aria-pressed=true] .lamp-image{animation:lamp-kindle .36s ease-out both}
+  .victory-ribbon{animation:lamp-arrival var(--time) ease-out both}
+}
+@keyframes lamp-kindle{from{transform:scale(.84);opacity:.7}55%{transform:scale(1.055)}to{transform:scale(1)}}
+@keyframes lamp-arrival{0%{opacity:0;transform:translate(-50%,7px) scale(.87)}13%,79%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-4px)}}
+#game #hud:has(.lamp-quick:not([hidden])){z-index:3}
+#game #hud .lamp-quick{min-height:44px}
+#controls .route-fork{
+  position:absolute;bottom:max(4.6cqh,var(--safe-bottom));left:46%;transform:translateX(-50%);
+  display:flex;justify-content:center;gap:7px;width:min(42cqw,374px);pointer-events:none
+}
+.route-fork .route-choice{
+  pointer-events:auto;display:grid;align-content:center;gap:2px;flex:1;min-width:0;
+  min-height:clamp(44px,12cqh,62px);max-width:190px;padding:4px 2px;
+  border:1px solid #98c1c9;border-radius:6px;box-shadow:inset 0 0 0 2px #0c1723,0 3px 8px #020c18af;
+  background:linear-gradient(145deg,#203744f5,#0c1524f5);color:#f6f3e3;
+  font:700 clamp(11px,3.35cqh,16px)/1.24 var(--sans);text-align:center;letter-spacing:-.02em;word-break:keep-all
+}
+.route-choice small{color:#96e7dd;font-size:.9em}
+.route-choice[data-path=ember]{border-color:#ffcf75;background:linear-gradient(145deg,#52311cf7,#201725f7)}
+.route-choice[data-path=ember] small{color:#ffda90}
+#controls:has(#joystick:not([hidden])) .route-fork{visibility:hidden}
+#game #panel[data-tone=lamps] .lamp-note{line-height:1.28}
+@container (width < 640px){
+  #controls .route-fork{left:43%;width:43cqw}
+  .route-fork .route-choice{font-size:11px}
+}

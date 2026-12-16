@@ -23,13 +23,14 @@ function pillar(g,p,h){
 }
 
 // Seven bowls hang from one catenary. Only the supports block movement.
-function lamps(g,p,span,z){
+function lamps(g,p,span,z,court){
   const height=i=>2.74+.026*i*i;
   const step=span/4;
   for(let i=-4;i<4;i++){
     g.beam(step*i,height(i),z,step*(i+1),height(i+1),z,.035,p.metal);
     if(i===-4)continue;
     const x=step*i,y=height(i)-.39;
+    (court.pendantLights??=[]).push({x,y:y+.12,z});
     for(const s of sides)g.beam(x,height(i),z,x+s*.195,y,z,.017,p.metal);
     g.taper(x,y-.07,z,.095,.227,.148,p.metal,10);
     g.taper(x,y+.006,z,.23,.23,.038,'#e3bb72',10);
@@ -187,6 +188,7 @@ function procession(g,p,church,ink,w,length){
 export function buildEntryCourt(g,p,court,church,{canWalk,rect}){
   const {halfX,halfZ}=court;
   const {ink,rows,size:[w,d],aisle}=arrivals[church];
+  court.inlayRadius=1.85;
   procession(g,p,church,ink,aisle,halfZ-1.25);
   for(const [depth,span] of rows){
     const z=depth*halfZ;
@@ -202,7 +204,7 @@ export function buildEntryCourt(g,p,court,church,{canWalk,rect}){
       g.pop();
       rect(side*x,z,w,d);
     }
-    if(church==='ephesus')lamps(g,p,x,z);
+    if(church==='ephesus')lamps(g,p,x,z,court);
     g.markCombatOccluder?.(false);
   }
 }

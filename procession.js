@@ -11,6 +11,7 @@ export function dressProcession(g,court,p,{pillar,waterHole,wall,canWalk}){
     g.markCombatOccluder?.(true);
     for(const side of signs){
       pillar(x*side,z,height);
+      (court.columns??=[]).push({x:x*side,z,height});
       g.box(x*side,.037,z,1.39,.065,1.39,p.metal);
       g.box(x*side,.072,z,1.25,.022,1.25,p.edge);
     }
@@ -278,6 +279,7 @@ export function paveProcession(g,court,p,church,canWalk){
   // The tesserae count and contrasting stone are district signatures.
   // A second band denotes an elite. Mid bosses get the full outer wreath.
   const sides=shape==='diamond'||shape==='spindle'?4:radial?32:cross?8:12;
+  court.inlayRadius=radius;
   g.taper(0,.034,0,radius,radius,.016,p.edge,sides);
   for(const [i,[r,color]] of [[.96,trim],[.90,ground],[.68,p.shade],[.64,p.floor]].entries())
     g.taper(0,.044+i*.008,0,r*radius,r*radius,.009,color,sides);
