@@ -7,8 +7,10 @@ import {mountDuration} from '../combat-builds.js';
 function ride({hz=60,room={},range=5,secret}={}){
   const hero={x:0,z:0,angle:0,weapon:'sword',secret,hp:180,maxHp:180,mountCharge:100,mountUnlocked:true};
   const events=new Set(),hits=[];
+  const meter=createLabMeter(1,'sword');
+  meter.score.seconds=60; // Keep the dummy active through dismount.
   const sim=createFight({hero,training:true,kind:'normal',onHit:h=>hits.push(h),
-    room:{canWalk:()=>true,practiceDrill:true,lab:true,spawn:{x:0,z:0},labMeter:createLabMeter(1,'sword'),...room}});
+    room:{canWalk:()=>true,practiceDrill:true,lab:true,spawn:{x:0,z:0},labMeter:meter,...room}});
   function step(seconds){
     for(let i=0;i<Math.round(seconds*hz);i++){
       sim.update(1/hz);
@@ -47,7 +49,7 @@ for(const hz of [30,60,120]){
     assert(sim.useSkill(1));step(.4);
     assert.equal(events.size,2);
     assert(Math.hypot(hero.x,hero.z)<.01&&hero.aegisUntil>sim.elapsed);
-    step(7);
+    step(mountDuration(hero));
     assert(!hero.mounted&&hero.aegisUntil<sim.elapsed);
     assert.notEqual(sim.hud().skillNames[0],'섬광 연참');
     foe.z=5;tap();assert.equal(events.size,2);assert.equal(hits.length,3);

@@ -12,10 +12,16 @@ const trophySources={nicolas:'에베소 · 니골라당의 그림자',congregati
   jezebel:'두아디라 · 여자 이세벨',sardis:'사데 · 잠든 파수꾼',philadelphia:'빌라델비아 · 문턱의 시험',laodicea:'라오디게아 · 미지근함의 그림자',
   old_self:'나의 내면 · 옛 사람',harlot:'바벨론 · 큰 음녀',ten_kings:'바벨론 · 열 뿔',eighth_king:'바벨론 · 여덟째 왕',
   fallen_angel:'영계 · 범죄한 네 천사',dragon:'영계 · 큰 붉은 용',serpent:'영계 · 옛 뱀',sin:'마지막 순례의 끝'};
+const trophyMisses=(state,id)=>Math.max(0,Math.floor(Number(state?.trophyPity?.[id])||0));
+// Keep the sixth kill guaranteed, including for older saves with five misses.
+function trophyChance(state,id){
+  const misses=trophyMisses(state,id);
+  return misses>=5?100:Math.min(100,10+10*misses+1.5*(state?.run?.tribulation||0));
+}
 export function trophyCatalog(state){
   const found=new Set(Array.isArray(state?.trophies)?state.trophies:[]);
   return Object.entries(trophies).map(([id,[slot,,legend]])=>({id,slot,legend,found:found.has(id),
-    source:trophySources[id]||'',pity:Math.max(0,Math.floor(Number(state?.trophyPity?.[id])||0))}));
+    source:trophySources[id]||'',pity:trophyMisses(state,id),chance:trophyChance(state,id)}));
 }
 
 // Major enemies drop an inscription tied to how they fought. The rest of the
@@ -98,7 +104,7 @@ const alreadyDropped=(room,id)=>room.fieldLootClaims?.includes(id)||room.fieldLo
 const waitingSaddle=run=>run.map?.rooms.some(r=>r.fieldLoot?.some(drop=>drop.type==='fieldSaddle'));
 const gearReward=(state,random,options)=>({type:'fieldGear',gear:rollFieldGear(state,random,options)});
 const spoilReward=(random,bias)=>({type:'fieldSpoil',spoil:rollSpoil(random,bias)});
-// Captains and bosses scatter several spoils around where they fall.
+// Keep loose spoils separate from the equipment on the ground.
 function scatterSpoils(room,source,point,random,count,bias){
   const drops=[];
   for(let i=0;i<count;i++){
@@ -130,8 +136,8 @@ export function queueScriptureDrop(state,room,point){
 }
 
 function greaterRoll(run,seed,source,quality){
-  const base={rare:.012,epic:.045,legend:.12}[quality]||0;
-  const rate=Math.min(.27,base*(1+.09*(run.clearedChurches?.length||0)+.06*(run.tribulation||0)));
+  const base={rare:.006,epic:.025,legend:.07}[quality]||0;
+  const rate=Math.min(.15,base*(1+.09*(run.clearedChurches?.length||0)+.06*(run.tribulation||0)));
   return rate>0&&roomRandom(seed,source+' greater affix')()<rate;
 }
 
@@ -178,9 +184,8 @@ export function spawnEnemyLoot(state,room,enemy,point){
     const random=roomRandom(seed,source);
     // Target farming: every boss has a named trophy. Each kill without it raises the next chance,
     // so a pilgrim who keeps returning is sure to win it within a handful of tries.
-    const pity=Math.max(0,Math.floor(Number(state.trophyPity?.[trophyId])||0));
-    const chance=Math.min(1,.22+.16*pity+.03*(run.tribulation||0));
-    const named=random()<chance;
+    const pity=trophyMisses(state,trophyId);
+    const named=random()<trophyChance(state,trophyId)/100;
     const quality=named?'legend':gearQuality('boss',random(),run.tribulation);
     const prize=queue(room,source,point,gearReward(state,random,{quality,family,slot,legend,trophy:trophyId,
       greater:greaterRoll(run,seed,source,quality)}));
@@ -192,7 +197,7 @@ export function spawnEnemyLoot(state,room,enemy,point){
       state.trophyPity[trophyId]=0;
       state.trophies=[...new Set([...(Array.isArray(state.trophies)?state.trophies:[]),trophyId])];
     }else state.trophyPity[trophyId]=pity+1;
-    return [...prize,...scatterSpoils(room,source,point,roomRandom(seed,source+' spoils'),3,2)];
+    return [...prize,...scatterSpoils(room,source,point,roomRandom(seed,source+' spoils'),1,2)];
   }
 
   const mid=enemy.midBoss||enemy.boss&&room.kind==='mid';
@@ -209,29 +214,33 @@ export function spawnEnemyLoot(state,room,enemy,point){
   // Keep the tiny gear roll independent of carrying a saddle and of ordinary
   // spoils. A captain's saddle and spoils are extras, never replacements.
   if(elite||roomRandom(seed,source+' equipment')()<(wisp?.0003:.001)){
+    // Only spontaneous field captains roll for gear. A marked door and
+    // a guardian room still deliver the equipment shown on the route.
+    const bonusCaptain=elite&&!mid&&!marked&&room.kind==='normal';
+    const equipment=!bonusCaptain||roomRandom(seed,source+' equipment')()<.40;
     const quality=gearQuality(marked?'marked':mid?'mid':elite?'elite':'field',random(),run.tribulation);
-    const drops=queue(room,source,point,gearReward(state,random,{quality,family:marked?preferredFamily(run.weapon):undefined,uniqueChance:marked?0:.55,
-      greater:greaterRoll(run,seed,source,quality)}));
+    const drops=equipment?queue(room,source,point,gearReward(state,random,{quality,family:marked?preferredFamily(run.weapon):undefined,uniqueChance:marked?0:.35,
+      greater:greaterRoll(run,seed,source,quality)})):[];
     if(saddle)drops.push(...queue(room,source+':saddle',point,{type:'fieldSaddle'}));
     if(elite){
-      drops.push(...scatterSpoils(room,source,point,roomRandom(seed,source+' spoils'),mid?2:1,1));
+      drops.push(...scatterSpoils(room,source,point,roomRandom(seed,source+' spoils'),1,1));
       // An independent roll leaves equipment, saddle and ordinary spoils unchanged.
       const flask=roomRandom(seed,source+' draught');
-      if(!run.vows?.fasting&&(mid||flask()<.35)){
+      if(!run.vows?.fasting&&flask()<(mid?.35:.12)){
         const potion=draughtIds[Math.floor(flask()*draughtIds.length)];
         drops.push(...queue(room,source+':flask',point,{type:'fieldPotion',potion}));
       }
     }
     return drops;
   }
-  if(roll<.040&&!wisp)return queue(room,source,point,{type:'fieldGold',amount:1+Math.floor(random()*4)});
-  if(roll<.046&&!wisp){
+  if(roll<.030&&!wisp)return queue(room,source,point,{type:'fieldGold',amount:1+Math.floor(random()*4)});
+  if(roll<.032&&!wisp){
     const reserved=run.map?.rooms.flatMap(r=>r.fieldLoot?.map(drop=>drop.relic).filter(Boolean)||[])||[];
     const relic=drawRelic([...(run.items||[]),...reserved],random);
     if(relic)return queue(room,source,point,{type:'fieldRelic',relic});
   }
   // Most of what a foe leaves behind is something to sell.
-  if(roll<(wisp?.10:.25))return queue(room,source,point,spoilReward(random,0));
+  if(roll<(wisp?.04:.11))return queue(room,source,point,spoilReward(random,0));
   return [];
 }
 
@@ -243,7 +252,10 @@ export function queueBrokenPropLoot(state,room,props,brokenIds){
     if(!physicalPoint(prop)||!Number.isInteger(prop.id)||!brokenIds.includes(prop.id)||previous.includes(prop.id))continue;
     previous.push(prop.id);
     const source='prop:'+prop.id,random=roomRandom(roomSeed(state,room),source);
-    const potion=random()<(prop.material==='wood'?.18:.06);
+    // Mark misses as broken too, so a checkpoint cannot farm the same prop.
+    const roll=random();
+    if(roll>=.38)continue;
+    const potion=roll<(prop.material==='wood'?.05:.02);
     const drop=potion?{type:'fieldPotion',potion:random()<.24?'ward':'heal'}:
       {type:'fieldGold',amount:1+Math.floor(random()*(prop.material==='wood'?6:3))};
     changes.push(...queue(room,source,prop,drop));

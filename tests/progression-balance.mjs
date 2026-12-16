@@ -157,7 +157,7 @@ assert.deepEqual(counts('sealed',8),counts('sealed',10));
 
 // A boss can roll a named trophy outside its direct pity roll. These seeds
 // exercise both the ordinary legendary roll and truth-mode ascension.
-for(const [difficulty,cycle,seed] of [['normal',0,3308],['truth',10,12]]){
+for(const [difficulty,cycle,seed] of [['normal',0,3308],['truth',10,314]]){
   const s=newGame();s.difficulty=difficulty;s.cycle=cycle;
   Object.assign(s.run,{church:'ephesus',phase:'combat'});
   const room={kind:'boss',layoutSeed:seed};

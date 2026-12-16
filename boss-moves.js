@@ -411,7 +411,7 @@ function pressure(beat,k){
   }
   return b;
 }
-export function bossSequence(e,pattern,difficulty){
+export function bossSequence(e,pattern,difficulty,tactics=0){
   const move=e.score[pattern],stage=e.stage||1;
   const key=e.falseIncarnation?'false_sin':e.role==='warden'&&replies[e.church]?e.church:e.role;
   const followups=e.role==='old_self'?mirrorReplies[e.weapon]||mirrorReplies.sword:replies[key];
@@ -419,15 +419,24 @@ export function bossSequence(e,pattern,difficulty){
   const beats=[...move.beats];
   // Formations already overlap each other. Keep their widened tells, without
   // forcing two different safe zones on the same player at the same time.
-  if(followups&&(stage>=2||beats.length===1)){
+  const solo=followups&&key!=='balak'&&key!=='balaam'&&key!=='false_sin';
+  const gate=beats.findIndex(beat=>beat.counterOnly||beat.kind==='refuge');
+  // Late solo fights open with a reply even on the first health bar.
+  // Parry and refuge challenges keep their original approach timing.
+  if(followups&&(stage>=2||beats.length===1||solo&&tactics===2&&gate<0)){
     const index=e.phaseAnswered&&stage>=2?e.actions%followups.length:Number(stage>=3);
     const extra=pattern==='finale'&&stage>=3?followups.slice(1):[followups[index]];
     // A successful parry or a pair of refuges should immediately open the
     // advertised counterattack window. Insert pressure before that challenge.
-    const gate=beats.findIndex(beat=>beat.counterOnly||beat.kind==='refuge');
     beats.splice(gate<0?beats.length:gate,0,...extra);
   }
-  return {...move,beats:beats.map(beat=>pressure(beat,k))};
+  return {...move,beats:beats.map((beat,i)=>{
+    const b=pressure(beat,k);
+    if(solo&&tactics&&i>0&&!b.blink&&(b.kind==='swing'||b.kind==='turningBlade'||b.kind==='rush'))
+      b.pursuit=pressure(crush,k);
+    if(solo&&tactics===2&&b.fresh&&b.kind==='rain'&&!b.innerRadius&&!b.leap)b.intercept=true;
+    return b;
+  })};
 }
 
 function offsetPoint(origin,angle,right,forward){

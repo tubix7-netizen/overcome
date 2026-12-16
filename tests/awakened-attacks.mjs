@@ -8,6 +8,7 @@ function run(weapon,{evolved=false,mounted=false,canWalk=()=>true,hz=60}={}){
     mountUnlocked:true,mountCharge:100};
   const events=new Set(),shots=new Map();
   const room={lab:true,labMeter:createLabMeter(3,weapon),spawn:{x:0,z:0},canWalk,practiceDrill:true};
+  if(mounted)room.labMeter.score.seconds=60; // Allow a full ride before the measurement clock stops.
   const sim=createFight({hero,room,training:true,kind:'normal'});
   const step=seconds=>{
     for(let n=0;n<Math.round(hz*seconds);n++){
@@ -110,7 +111,7 @@ for(const weapon of ['greatsword','scales']){
   const {foes:[a,b],hero,tap,step,events}=run(weapon,{mounted:true,canWalk:(_,z)=>z<3.1});
   a.z=2;b.z=3.6;
   tap();assert(hurt(a)&&!hurt(b));
-  step(7);assert(!hero.mounted);
+  step(hero.mountTime+.1);assert(!hero.mounted);
   const n=events().length;
   tap();
   assert(!events().slice(n).some(f=>f.technique==='night-star'||f.technique==='crimson-fault'));

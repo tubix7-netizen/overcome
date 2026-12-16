@@ -28,7 +28,7 @@ const draught=(stock,name,description,price,radius,color)=>({
 });
 
 export const potions = {
-  heal: {name:'기름병', description:`생명 ${oilBase} 회복`, stock:'potions'},
+  heal: {name:'기름병', duration:wardSeconds, description:`생명 ${oilBase} 회복`, stock:'potions'},
   ward: {name:'포도주 부대', description:`전투 중 ${wardSeconds}초간 받는 피해 ${wardReduction}% 감소`,
     stock:'wardPotions', duration:wardSeconds, damageScale:1-wardReduction/100},
   dew:draught('dewFlasks','새벽 이슬','마나 35% 회복 · 기술 대기 시간 1.4초 단축',26,1.6,'#97ceff'),
@@ -72,5 +72,6 @@ export function roomPotion(room) {
 export function canUseQuickPotion(state, hp, inCombat, wardActive = false) {
   const run = state.run, id = selectedPotion(state);
   if (run.vows?.fasting || !(hp > 0) || !potionCount(run, id)) return false;
-  return id === 'heal' ? hp < run.maxHp : inCombat && !wardActive;
+  if(inCombat&&wardActive)return false;
+  return id==='heal'?hp<run.maxHp:inCombat;
 }

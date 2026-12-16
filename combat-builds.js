@@ -1,4 +1,4 @@
-import {artName,artEffect,trainingRank} from './arts.js';
+import {artName,artEffect,trainingRank,rideSeconds,restSeconds} from './arts.js';
 import {hasSpells} from './spellbook.js';
 import {horseNames} from './campaign.js';
 import {selectedTechnique} from './techniques.js';
@@ -6,11 +6,11 @@ import {techniqueRank} from './technique-training.js';
 import {augmentRank} from './augments.js';
 
 const horseArts={
-  sword:{name:'은빛 말의 강림',color:'#90eaff',skills:['섬광 연참','귀환의 빛'],descriptions:['11m 안의 적에게 순간이동해 베고, 착지한 자리에서 두 번 더 교차해 벱니다.','직전 순간이동의 출발점으로 돌아가 1초 동안 피해를 막습니다. 돌아갈 수 없으면 뒤로 물러납니다.']},
-  greatsword:{name:horseNames.greatsword+'의 강림',color:'#ff925f',skills:['심홍의 돌진','기마 방진'],descriptions:['말을 달려 앞길을 가르고 착지점에 불길을 일으킵니다.','기마 방진을 펼쳐 잠시 공격을 막고 주변 적을 밀어냅니다.']},
-  bow:{name:horseNames.bow+'의 강림',color:'#fff0ac',skills:['백광 일제 사격','백마의 바람'],descriptions:['두 차례 쏜 화살이 적을 나눠 추적합니다. 표적을 잃으면 다른 적을 찾아갑니다.','대시를 두 칸 충전하고 냉기 고리와 이동 속도 증가를 얻습니다.']},
-  scales:{name:horseNames.scales+'의 강림',color:'#d39dff',skills:['밤의 천칭','침묵의 저울추'],descriptions:['표적 주위 세 지점에 번개를 떨어뜨립니다.','큰 중력 인장으로 적을 늦추고 중심으로 끌어당깁니다.']},
-  wand:{name:horseNames.wand+'의 강림',color:'#a5f4c8',skills:['재앙의 행렬','청황의 수호'],descriptions:['앞길에 터지는 영의 봉인 셋을 놓고 공격령을 부릅니다.','보호막을 두르고 호위령 둘을 불러 장막 안에서 지원을 받습니다.']}
+  sword:{finale:'은빛 십자섬',finishEffect:'적 뒤로 순간이동해 세 차례 교차해 벱니다.',name:'은빛 말의 강림',color:'#90eaff',skills:['섬광 연참','귀환의 빛'],descriptions:['11m 안의 적에게 순간이동해 베고, 착지한 자리에서 두 번 더 교차해 벱니다.','직전 순간이동의 출발점으로 돌아가 1초 동안 피해를 막습니다. 돌아갈 수 없으면 뒤로 물러납니다.']},
+  greatsword:{finale:'심홍 대분화',finishEffect:'주변을 강타한 뒤 여섯 방향으로 불길을 터뜨립니다.',name:horseNames.greatsword+'의 강림',color:'#ff925f',skills:['심홍의 돌진','기마 방진'],descriptions:['말을 달려 앞길을 가르고 착지점에 불길을 일으킵니다.','기마 방진을 펼쳐 잠시 공격을 막고 주변 적을 밀어냅니다.']},
+  bow:{finale:'백광의 폭우',finishEffect:'적을 추적하는 관통 화살을 다섯 발씩 세 차례 퍼붓습니다.',name:horseNames.bow+'의 강림',color:'#fff0ac',skills:['백광 일제 사격','백마의 바람'],descriptions:['두 차례 쏜 화살이 적을 나눠 추적합니다. 표적을 잃으면 다른 적을 찾아갑니다.','대시를 두 칸 충전하고 냉기 고리와 이동 속도 증가를 얻습니다.']},
+  scales:{finale:'별의 심판',finishEffect:'적을 한곳에 끌어모아 별을 두 번 떨어뜨립니다.',name:horseNames.scales+'의 강림',color:'#d39dff',skills:['밤의 천칭','침묵의 저울추'],descriptions:['표적 주위 세 지점에 번개를 떨어뜨립니다.','큰 중력 인장으로 적을 늦추고 중심으로 끌어당깁니다.']},
+  wand:{finale:'생명의 합창',finishEffect:'소환수의 생명을 회복하고 영혼을 모아 폭발시킵니다.',name:horseNames.wand+'의 강림',color:'#a5f4c8',skills:['재앙의 행렬','청황의 수호'],descriptions:['앞길에 터지는 영의 봉인 셋을 놓고 공격령을 부릅니다.','보호막을 두르고 호위령 둘을 불러 장막 안에서 지원을 받습니다.']}
 };
 const mountedCosts=[14,10];
 export const ridingStyle={
@@ -25,9 +25,8 @@ export const horseLoadout=weapon=>horseArts[weapon];
 export const hopeHealth=maxHp=>Math.max(1,Math.ceil(maxHp*.8));
 export const baseMana=level=>70+Math.min(40,Math.max(0,(level||1)-1)*4);
 export const maxMana=actor=>Math.max(1,(Number(actor.maxMana)||baseMana(1))+(Number(actor.manaCapacity)||0)+12*Math.min(3,trainingRank(actor,'wellspring')));
-// The ultimate rides for a few seconds, then rests on a plain cooldown.
-export const mountDuration=actor=>7+Math.min(3,trainingRank(actor,'saddle'));
-export const mountCooldown=actor=>40-4*Math.min(3,trainingRank(actor,'saddle'));
+export const mountDuration=actor=>rideSeconds(trainingRank(actor,'saddle'));
+export const mountCooldown=actor=>restSeconds(trainingRank(actor,'saddle'));
 
 const chargeStyles={
   sword:{names:['강화 베기','넓은 베기','최대 범위 베기'],description:'검에 불꽃을 두른 동안에도 모을수록 사거리와 베는 각도가 넓어집니다. 3단계는 몸 주위를 거의 한 바퀴 가릅니다. 공격 고유기를 끝까지 수련하면 기술마다 다른 마무리가 붙습니다.'},
@@ -54,5 +53,5 @@ export function combatLoadout(actor){
   return {artNames:riding?horse.skills:variants.map(art=>art.name),
     artDescriptions:riding?horse.descriptions:variants.map(art=>art.description),skillCosts,discipline:null,
     mountName:horse?.name||'기마 강림',
-    mountDescription:horse?mountDuration(actor).toFixed(0)+'초 · '+ridingStyle[weapon]+'. 두 기술도 기마 전용으로 바뀝니다. 하마 후 '+mountCooldown(actor)+'초 뒤 다시 쓸 수 있습니다.':'기마 강림에는 네 말의 길에서 고른 무기와 안장이 필요합니다.'};
+    mountDescription:horse?mountDuration(actor).toFixed(0)+'초 · '+ridingStyle[weapon]+'. 두 기술도 기마 전용으로 바뀝니다. 시간 안에 말 버튼이나 B를 다시 누르면 마무리 기술을 쓰고 내립니다. '+horse.finale+' · '+horse.finishEffect+' 하마 후 '+mountCooldown(actor)+'초 뒤 다시 쓸 수 있습니다.':'기마 강림에는 네 말의 길에서 고른 무기와 안장이 필요합니다.'};
 }

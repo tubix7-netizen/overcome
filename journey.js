@@ -3,7 +3,7 @@ import {makeLayout,gridPoint,validGrid} from './dungeon-layout.js';
 import {detourAt,rareSites,rareId} from './rare-sites.js';
 import {normalizePost,recordVisit,recordVictory} from './village-post.js';
 import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION, PROMISES, weaponLabels, churchBlessings } from './campaign.js';
-import {artUnlocked,deepenTraining} from './arts.js';
+import {artUnlocked,deepenTraining,rideSeconds,trainingRank} from './arts.js';
 import {currentSecret} from './secrets.js';
 import { applyStartingGrowth, grantRoomGrowth, migrateSkillRework, promotionTalents, promoteSwordTraining, rollOmen, skillReworkVersion } from './growth.js';
 import { grantPotion, normalizeOil, roomPotion } from './potions.js';
@@ -577,6 +577,7 @@ export function claimPromise(state, id) {
   setScriptureLoadout(state);
   run.church = null;
   run.map = null;
+  delete run.mountTime;
   run.visitingVillage = false;
   if(isChurch)awardScriptureMilestones(state);
   if (area === 'spirit') {
@@ -786,6 +787,14 @@ export function normalizeState(raw) {
   run.secondLifeUsed=old.secondLifeUsed===true;
   run.mounted=false;
   run.celestialSaddle=ownsSaddle(old);
+  // A combat reload returns to the checkpoint. Do not replay the full
+  // transformation that was saved on the first press.
+  if(old.mountTime>0&&Number.isFinite(old.mountTime)&&run.celestialSaddle){
+    run.mountCharge=0;
+    if(old.phase==='map'&&old.map&&!old.visitingVillage)
+      run.mountTime=Math.min(old.mountTime,rideSeconds(trainingRank(run,'saddle')));
+    else delete run.mountTime;
+  }else delete run.mountTime;
   run.maxHp=clampInt(old.maxHp,1,1e6);
   run.hp=clampInt(old.hp,run.phase==='defeat'?0:1,run.maxHp);
   run.attackBonus=clampInt(run.attackBonus,0,1e6);

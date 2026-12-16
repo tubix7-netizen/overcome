@@ -618,6 +618,7 @@ function heroStats(){
 function makeHero(pos){
   const stats=heroStats();
   return {role:'hero',modelScale:.78,...pos,...stats,angle:Math.PI,phase:0,hp:r().hp,weapon:r().weapon,mana:r().mana,summonHost:r().summonHost,
+  mountTime:place==='church'&&!practice?r().mountTime||0:0,
   mountCharge:r().mountCharge??(r().celestialSaddle?100:0),wings:r().wings,evolved:r().evolved,items:r().items||[],skillTier:1+(s.promises.length>=3)+(s.promises.length>=6),
   ...(world?.lab||world?.bellStage?labHero(stats.look,stats):{}),...(world?.bellStage?(bells.sanctuary?sanctuaryStats(bells):bellStats(bells)):{})}}
 // The summoner's creatures follow the run between rooms and the village.
@@ -630,7 +631,11 @@ function rememberCombatResources(){
   if(!hero||practice)return;
   if(Number.isFinite(hero.mana))r().mana=Math.max(0,hero.mana);
   rememberSummons();
-  if(hero.mountUnlocked)r().mountCharge=hero.mountCharge;
+  if(hero.mountUnlocked){
+    r().mountCharge=hero.mountCharge;
+    if(place==='church'&&r().map&&hero.mounted&&hero.hp>0)r().mountTime=hero.mountTime;
+    else delete r().mountTime;
+  }
 }
 function registerSaddle(){
   if(!r().celestialSaddle||hero.mountUnlocked)return;
@@ -1344,7 +1349,9 @@ function recordBroken(){
   if(world.brokenPropCount<=previous.length)return;
   const broken=world.brokenProps;
   const prop=world.props.find(o=>broken.includes(o.id)&&!previous.includes(o.id));
-  if(queueBrokenPropLoot(s,q,world.props,broken).length){fieldChanged=true;sound(prop?.material==='wood'?'barrel':'vase')}
+  queueBrokenPropLoot(s,q,world.props,broken);
+  fieldChanged=true;
+  if(prop)sound(prop.material==='wood'?'barrel':'vase');
 }
 function updateFieldLoot(){
   if(!fieldChanged)return;
@@ -2744,7 +2751,7 @@ function trophyShelf(back){
     const icon=gearIcon(t.slot,r().weapon,t.found?{rar:'legend',trophy:t.id}:null);
     const copy=document.createElement('div'),name=document.createElement('strong'),where=document.createElement('small');
     name.textContent=t.found?(trophyLoreName(t.id)||legends[t.legend]?.[0]):'？ 아직 얻지 못함';
-    where.textContent=t.source+(t.found?' · '+(legends[t.legend]?.[0]||''):t.pity?' · 다음 기회 +'+Math.min(100,16*t.pity)+'%':'');
+    where.textContent=t.source+(t.found?' · '+(legends[t.legend]?.[0]||''):' · 전용 추첨 '+t.chance+'%');
     copy.append(name,where);card.append(icon,copy);shelf.append(card);
   }
   $('panelBody').append(shelf);
@@ -3502,11 +3509,13 @@ function updateHUD(){
   const mountState=!h.mountUnlocked?'locked':mounted?'active':ready?'ready':'charging';
   if(mount.dataset.state==='charging'&&mountState==='ready')sound('ultimateReady');
   mount.dataset.state=mountState;
-  mount.disabled=mountState!=='ready'||!sim.locked||!!bossShot||!!pendingPickup;
+  $('mountLabel').dataset.time=mounted?Math.ceil(h.mountTime)+'초':'';
+  mount.classList.toggle('last-call',mounted&&h.mountTime<=3);
+  mount.disabled=(!ready&&!h.canFinishRide)||!sim.locked||!!bossShot||!!pendingPickup;
   mount.setAttribute('aria-pressed',String(mounted));
-  const mountWait=Math.ceil((100-h.mountCharge)/100*(h.mountCooldown||40));
-  mount.setAttribute('aria-label',h.mountName+' · '+(!h.mountUnlocked?'봉인':mounted?'남은 시간 '+Math.ceil(h.mountTime)+'초':ready?'사용 가능':'재사용 대기 '+mountWait+'초'));
-  $('mountLabel').textContent=mounted?Math.ceil(h.mountTime)+'초':ready?'강림':h.mountUnlocked?mountWait+'초':'봉인';
+  const mountWait=Math.ceil((100-h.mountCharge)/100*h.mountCooldown);
+  mount.setAttribute('aria-label',h.mountName+' · '+(!h.mountUnlocked?'봉인':mounted?h.mountFinisher+' 사용 후 하마 · 남은 시간 '+Math.ceil(h.mountTime)+'초':ready?'사용 가능':'재사용 대기 '+mountWait+'초'));
+  $('mountLabel').textContent=mounted?(h.canFinishRide?'마무리':'기승'):ready?'강림':h.mountUnlocked?mountWait+'초':'봉인';
   $('mountMeter').style.strokeDashoffset=String(100-(mounted?100*h.mountTime/h.mountDuration:h.mountCharge));
   mount.title=h.mountUnlocked?h.mountDescription:celestialSaddleName+'을 획득하면 봉인이 풀립니다.';
   const attackArt=$('attack').firstElementChild;
@@ -3576,7 +3585,7 @@ function updateHUD(){
     if(!openingVolley&&!practice&&stock&&fieldTip.hidden&&h.hp<h.maxHp*.6)firstGuide('supplies');
     potionButton.disabled=practice||!canUseQuickPotion(s,hero.hp,sim.locked,wardActive>0);
     potionButton.dataset.count=String(stock);
-    potionButton.dataset.active=slotId!=='heal'&&wardActive>0?String(Math.ceil(wardActive)):'';
+    potionButton.dataset.active=sim.locked&&wardActive>0?String(Math.ceil(wardActive)):'';
     potionButton.setAttribute('aria-label',bottle.name+' '+stock+'개 · '+potionDescription(r(),slotId));
     potionButton.title=bottle.name+' · '+potionDescription(r(),slotId);
   }
@@ -3598,7 +3607,7 @@ function updateHUD(){
   }
   else if(h.bossTell)objective.textContent=h.bossTell;
   else if(h.charge)objective.textContent=chargeName(hero.weapon,h.charge,hero.mounted)+'　'+h.charge+'단계';
-  else if(mounted)objective.textContent=ridingStyle[hero.weapon];
+  else if(mounted&&sim.locked)objective.textContent=h.mountFinisher+' · 말 버튼 한 번 더 · '+Math.ceil(h.mountTime)+'초';
   else if(world.interior)objective.textContent='침대에서 쉬기 · 직물대로 집 꾸미기 · 남쪽 출구';
   else if(townRoute)objective.textContent='금빛 길 · '+destinations[townRoute];
   else if(place==='village'&&canEvolve(s))objective.textContent='금빛 길을 따라 기도 제단에서 '+names[r().weapon]+' 진화';

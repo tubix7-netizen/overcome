@@ -6,10 +6,10 @@ import {grantPotion} from './potions.js';
 import {claimRelicChest,drawRelic,hasRelicChest,relics,stockRelicChest} from './treasures.js';
 
 export const chestKeyNames={david:'다윗의 열쇠',shining:'다윗의 빛나는 열쇠'};
-export const chestSpawnVersion=1;
+export const chestSpawnVersion=2;
 
-const starterKeys=3;
-const davidKeyAwards={normal:1,elite:2,mid:2,boss:3,antipasTrial:2};
+// Only free awards stop at five. Existing wallets and refunds remain intact.
+const starterKeys=1,davidAwardLimit=5;
 const shiningDropRates={mid:.06,boss:.20};
 const legacyGoldKeyCost=10;
 const chestTiers={
@@ -27,7 +27,6 @@ const treasurySupplies={gear:2,gold:50,dust:0,spoils:3,potions:{heal:1,ward:1}};
 
 const record=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const count=(n,max=Number.MAX_SAFE_INTEGER)=>Number.isFinite(n)?Math.min(max,Math.max(0,Math.floor(n))):0;
-const normalRoomCount=map=>map.rooms.filter(room=>room.kind==='normal'&&room.cleared).length;
 
 export function keyWallet(state){
   const keys=state?.chestKeys;
@@ -39,33 +38,30 @@ function addKeys(keys,award){
   keys.shining=count(keys.shining+award.shining);
 }
 
-// Normal-room awards use the most cleared in one visit per area. Rotating a
-// map seed or restoring a combat checkpoint cannot create another allowance.
-function credit(keys,area,kind,total=1,shining=0){
-  if(!Object.hasOwn(CAMPAIGN,area)||!Object.hasOwn(davidKeyAwards,kind))return null;
+// Commit both hits and misses the first time this guardian falls. Reloading,
+// abandoning or replaying its area cannot redraw the roll, even at the limit.
+function credit(keys,area,kind,shining=0){
+  if(!Object.hasOwn(CAMPAIGN,area)||!Object.hasOwn(shiningDropRates,kind))return null;
   const progress=keys.areas[area]??={};
-  const gained=total-(progress[kind]||0);
-  if(gained<=0)return null;
-  progress[kind]=total;
-  const award={david:davidKeyAwards[kind]*gained,shining};
+  if(progress[kind])return null;
+  progress[kind]=1;
+  const david=Number(kind==='boss'&&keys.david<davidAwardLimit);
+  if(!david&&!shining)return null;
+  const award={david,shining};
   addKeys(keys,award);
   return award;
 }
 
 function restoreAreaCredit(keys,run){
-  // A pre-key save already earned its past milestones. Current rooms are
-  // known exactly. Past areas have only their guaranteed fights recorded.
+  // Pre-wallet saves have no record of random master keys. Credit only
+  // guaranteed boss clears and mark the completed guardian rolls as spent.
   const cleared=[...(run.clearedChurches||[]),...(run.clearedFinals||[])];
   cleared.forEach((area,index)=>{
-    credit(keys,area,'elite');
     if(index>0)credit(keys,area,'mid');
     credit(keys,area,'boss');
   });
-  if(run.map){
-    credit(keys,run.church,'normal',normalRoomCount(run.map));
-    for(const room of run.map.rooms){
-      if(room.cleared&&room.kind!=='normal')credit(keys,run.church,room.kind);
-    }
+  for(const room of run.map?.rooms||[]){
+    if(room.cleared)credit(keys,run.church,room.kind);
   }
 }
 
@@ -76,7 +72,7 @@ export function normalizeChestKeys(state){
   if(record(saved?.areas)){
     for(const area of Object.keys(CAMPAIGN)){
       if(!Object.hasOwn(saved.areas,area)||!record(saved.areas[area]))continue;
-      const progress=Object.fromEntries(Object.keys(davidKeyAwards).map(kind=>[kind,count(saved.areas[area][kind],kind==='normal'?16:1)])
+      const progress=Object.fromEntries(Object.keys(shiningDropRates).map(kind=>[kind,count(saved.areas[area][kind],1)])
         .filter(([,n])=>n>0));
       if(Object.keys(progress).length)keys.areas[area]=progress;
     }
@@ -87,8 +83,10 @@ export function normalizeChestKeys(state){
     if(record(spent))run.map.chestKeySpend={david:count(spent.david,run.map.rooms.length*3),
       shining:count(spent.shining,run.map.rooms.length+legacyGoldKeyCost)};
     else delete run.map.chestKeySpend;
-    const oldChestLayout=run.map.chestSpawnVersion!==chestSpawnVersion;
-    run.map.chestSpawnVersion=chestSpawnVersion;
+    // Keep a previously generated map's supply chests in place. A new
+    // map receives the new rates when the pilgrim next enters a region.
+    const oldChestLayout=![1,chestSpawnVersion].includes(run.map.chestSpawnVersion);
+    if(oldChestLayout)run.map.chestSpawnVersion=1;
     for(const room of run.map.rooms){
       delete room.keyAward;
       if(room.kind!=='boss'||room.davidGoldChestOpened!==true)delete room.davidGoldChestOpened;
@@ -106,10 +104,10 @@ const editableKeys=state=>state.chestKeys??normalizeChestKeys(state);
 export function grantCombatChestKeys(state,room){
   delete room.keyAward;
   const {church,map}=state.run;
-  const total=room.kind==='normal'?normalRoomCount(map):1;
-  const chance=shiningDropRates[room.kind]||0;
-  const shining=chance&&roomRandom(room.layoutSeed??map?.seed,'shining key award '+room.id)()<chance?1:0;
-  const award=credit(editableKeys(state),church,room.kind,total,shining);
+  if(!Object.hasOwn(shiningDropRates,room.kind))return null;
+  const chance=shiningDropRates[room.kind];
+  const shining=roomRandom(room.layoutSeed??map?.seed,'shining key award '+room.id)()<chance?1:0;
+  const award=credit(editableKeys(state),church,room.kind,shining);
   if(award)room.keyAward=award;
   return award;
 }
@@ -136,11 +134,12 @@ export function chestSpawnIn(run,room){
   const roll=roomRandom(room.layoutSeed??run.map?.seed,'chest presence '+room.id)();
   if(room.kind==='treasure')return roll<.24?'regular':'supply';
   if(room.kind==='boss')return roll<.14?'gold':roll<.27?'regular':null;
-  if(room.kind==='elite')return roll<.10?'regular':roll<.36?'supply':null;
-  if(room.kind==='mid')return roll<.12?'regular':roll<.40?'supply':null;
+  const original=run.map?.chestSpawnVersion===1;
+  if(room.kind==='elite')return roll<.10?'regular':roll<(original?.36:.22)?'supply':null;
+  if(room.kind==='mid')return roll<.12?'regular':roll<(original?.40:.26)?'supply':null;
   if(room.kind!=='normal')return null;
   if(room.hiddenCache)return roll<.40?'regular':'supply';
-  return roll<.32?'supply':null;
+  return roll<(original?.32:.12)?'supply':null;
 }
 
 const supplyReward=room=>room.kind==='treasure'?treasurySupplies:supplyStock;
@@ -195,7 +194,7 @@ function claimChestRelic(run,chest,random){
 function chestGearRolls(tier,run,random){
   if(tier===4)return [{quality:'legend',greater:true,uniqueChance:1},{quality:'epic',uniqueChance:1}];
   if(tier===3){
-    const legendChance=Math.min(.45,.26+.014*(run.tribulation||0));
+    const legendChance=Math.min(.25,.13+.008*(run.tribulation||0));
     return [{quality:random()<legendChance?'legend':'epic',greater:random()<.25,uniqueChance:1}];
   }
   return [{quality:tier===2?'epic':'rare'}];

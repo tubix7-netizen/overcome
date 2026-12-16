@@ -63,6 +63,8 @@ export function artEffect(run,slot,technique=selectedTechnique(run,slot)){
 }
 export const artPaths=['first','second','tempo'];
 export const maxSaddleRank=3;
+export const rideSeconds=rank=>30+2*Math.min(maxSaddleRank,rank);
+export const restSeconds=rank=>200-6*Math.min(maxSaddleRank,rank);
 export function artUnlocked(run,index){
   if(hasSpells(run))return index>=0&&index<3;
   return run.artUnlocks==null||run.artUnlocks[artPaths[index]]===true;
@@ -237,8 +239,8 @@ export function weaponDeck(run,includeMastered=false){
   }
   if((run.celestialSaddle||run.mountUnlocked)&&run.weapon){
     const prior=trainingRank(run,'saddle'),rank=includeMastered?prior:prior+1;
-    cards.push({path:'saddle',name:'기마 수련',rank,maxRank:maxSaddleRank,description:'기마 강림이 1초 더 이어지고 재사용 대기 시간이 4초 줄어듭니다.',
-      ...forecast('shared','기마 강림 지속',('saddle'),shown(7+prior,'초'),shown(7+rank,'초'))});
+    cards.push({path:'saddle',name:'기마 수련',rank,maxRank:maxSaddleRank,description:'기마 강림이 2초 더 이어지고 재사용 대기 시간이 6초 줄어듭니다.',
+      ...forecast('shared','기마 강림 지속',('saddle'),shown(rideSeconds(prior),'초'),shown(rideSeconds(rank),'초'))});
   }
   if(mage)for(const card of cards){
     card.description=spellLabel(card.description);

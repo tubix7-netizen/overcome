@@ -35,7 +35,8 @@ assert.ok(villageServiceOptions(run,'supplies',{}).every(o=>o.disabled));
 assert.equal(consumeQuickPotion(state,run.hp,true),null);
 
 const captain={role:'captain',midBoss:true,rewardKey:'1/1'},point={x:1,z:1};
-const room={kind:'mid',layoutSeed:88};
+// Seed 1 wins the guardian's independent flask roll.
+const room={kind:'mid',layoutSeed:1};
 run.phase='combat';
 assert.ok(!spawnEnemyLoot(state,{...room},captain,point).some(d=>d.type==='fieldPotion'));
 run.vows={};
@@ -54,6 +55,32 @@ sim.onPotion('dew');
 assert.equal(hero.mana,35);
 assert.equal(sim.hud().potionCooldown,5);
 assert.equal(sim.hud().potionWard,0);
+
+// Healing shares the battle cooldown with all other quick supplies.
+// A cleared room may be used for recovery straight away.
+{
+  const s=newGame(),r=s.run;
+  r.potions=3;r.wardPotions=1;
+  const h={weapon:'sword',x:0,z:0,hp:1,maxHp:r.maxHp};
+  const f=createFight({hero:h,room:{canWalk:()=>true,practiceDrill:true},training:true,kind:'normal'});
+  const drink=()=>consumeQuickPotion(s,h.hp,f.locked,f.hud().potionCooldown>0);
+  assert.equal(drink(),'heal');
+  h.hp=r.hp;
+  f.onPotion('heal');
+  assert.equal(f.hud().potionCooldown,5);
+  assert.equal(f.hud().potionWard,0);
+  assert.equal(drink(),null);
+  assert.equal(r.potions,2);
+  assert(canUseQuickPotion(s,h.hp,false,true));
+  assert(equipPotion(s,'ward'));
+  assert.equal(drink(),null);
+  assert(equipPotion(s,'heal'));
+  for(let i=0;i<299;i++)f.update(1/60);
+  assert.equal(drink(),null);
+  f.update(2/60);
+  assert.equal(drink(),'heal');
+  assert.equal(r.potions,1);
+}
 
 const target={hp:10,x:1,z:1},boss={...target,boss:true},far={...target,x:15},blocked={...target,blocked:true};
 const shot={side:'enemy',...point},counter={...shot,cast:{beat:{counterOnly:true}}},ally={...point,side:'hero'};

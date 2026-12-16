@@ -92,7 +92,7 @@ export function showVillageService(root,{kind,hp,maxHp,stats=[],options=[],recei
     choices.append(pick);
   }
   if(!options.length)choices.append(element('p','village-service-empty','지금 이용할 수 있는 서비스가 없습니다.'));
-  if(kind==='supplies')sidebar.append(element('small','flask-advice','기름병 강화는 이번 여정에 적용됩니다. 실패하면 골드만 소모됩니다. 다른 물약은 전투 중에만 쓰며 대기 시간 5초를 공유합니다.'));
+  if(kind==='supplies')sidebar.append(element('small','flask-advice','기름병 강화는 이번 여정에 적용됩니다. 실패하면 골드만 소모됩니다. 전투 중에는 모든 물약이 5초 대기 시간을 공유합니다.'));
   const layout=element('div','village-service-layout');
   layout.append(sidebar,choices);service.append(layout);
   if(receipt){

@@ -3974,6 +3974,13 @@ html,body{touch-action:manipulation}
   bottom:7%;font-size:clamp(10px,2cqh,13px);padding:1px 4px;
   background:linear-gradient(90deg,transparent,#100f18c9 20% 80%,transparent)
 }
+/* Always show time to dismount, even while the boss owns the objective. */
+#controls #mount[data-state="active"] #mountLabel::before{
+  content:attr(data-time);display:block;text-align:center;color:#ffde93;
+  font:800 clamp(12px,2.6cqh,17px)/1.18 var(--sans);font-variant-numeric:tabular-nums
+}
+#controls #mount.last-call #mountMeter{stroke:#ff7759;stroke-width:6}
+#controls #mount.last-call #mountLabel::before{color:#ffc096}
 #controls #mobility {
   --rim:conic-gradient(#d9fff0,#498791,#b2f3e9,#376977,#dbfff1);
   box-shadow:0 0 0 1px #060d17,0 0 0 3px #72c3bf4a,0 2px 6px #000b;

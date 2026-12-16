@@ -316,7 +316,7 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
   potionSlot.setAttribute('role','group');potionSlot.setAttribute('aria-label','물약 퀵슬롯');
   const shelf=node('div','flask-shelf'),grid=node('div','flask-grid');
   shelf.hidden=true;shelf.id='flaskShelf';
-  shelf.append(node('small','flask-advice','물약을 눌러 장착하세요. 기름병 외에는 전투 중에만 쓰며 대기 시간 5초를 공유합니다.'),grid);
+  shelf.append(node('small','flask-advice','전투 중에는 모든 물약이 5초 대기 시간을 공유합니다. 기름병은 전투 밖에서도 쓸 수 있습니다.'),grid);
   function openShelf(open){
     layout.hidden=open;shelf.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
     if(open)shelf.scrollTop=0;

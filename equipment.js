@@ -76,12 +76,12 @@ function namedGear(item,name,variant){
 // A find in combat is at least rare. Named boss trophies have their own
 // additional roll and pity counter in loot.js.
 const gearOdds={
-  field:[.005,.03,.21,1],
+  field:[.0025,.015,.09,1],
   // A marked door promises a matching family. Sets have no family.
-  marked:[0,.016,.115,1],
-  elite:[.0005,.016,.115,1],
-  mid:[.007,.033,.18,1],
-  boss:[.0025,.0030,.26,1],
+  marked:[0,.008,.055,1],
+  elite:[.0003,.008,.055,1],
+  mid:[.0035,.016,.09,1],
+  boss:[.0025,.0030,.13,1],
   treasure:[.0006,.0008,.012,.10],
   // A 320-gold bundle is a targeted purchase. Keep set pieces possible.
   sealed:[.001,.01,.10,.42],

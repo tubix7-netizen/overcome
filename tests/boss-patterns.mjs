@@ -17,22 +17,29 @@ for(const weapon of role==='old_self'?Object.keys(weaponLabels):['sword']){
   const actor={role,church,weapon,score,actions:2};
   if(role==='false_sin')Object.assign(actor,{role:'sin',falseIncarnation:true});
   const group=role==='ten_kings'||role==='fallen_angel';
+  const solo=!group&&!['balak','balaam','false_sin'].includes(role);
   const final=['old_self','harlot','eighth_king','dragon','serpent','sin'].includes(role);
   for(const difficulty of DIFFICULTIES)
+  for(const tactics of [0,1,2])
   for(const stage of [1,2,3])
   for(const [key,original] of Object.entries(score)){
     if(key==='finale'&&stage!==3||stage<(original.stage||1))continue;
-    const move=bossSequence({...actor,stage},key,difficulty);
+    const move=bossSequence({...actor,stage},key,difficulty,tactics);
+    const gate=original.beats.some(b=>b.counterOnly||b.kind==='refuge');
     if(group)assert.equal(move.beats.length,original.beats.length);
     else{
       assert(move.beats.length>=2);
       if(stage>=2)assert.equal(move.beats.length,original.beats.length+(key==='finale'&&final?2:1));
+      else if(original.beats.length>1)
+        assert.equal(move.beats.length,original.beats.length+Number(solo&&tactics===2&&!gate));
     }
     for(const [index,beat] of move.beats.entries()){
       const shapes=bossShapes(beat,origin,mark,0,.7,.35,lane,()=>true,()=>true,previous);
       const tell=bossTell({cast:{beat,shapes,move,index,anchors:[{hp:1},{hp:1}]}});
       assert(tell&&shapes.length>0,role+' '+key);
       if(beat.fresh)assert(beat.minimumWind>=.84&&beat.tell);
+      if(beat.pursuit)assert(solo&&tactics&&index>0&&beat.pursuit.leap&&beat.pursuit.minimumWind>=.90);
+      if(beat.intercept)assert(solo&&tactics===2&&beat.fresh&&!beat.innerRadius&&!beat.leap);
       if(beat.counterOnly||beat.kind==='refuge')assert(move.beats.slice(index).every(b=>!b.fresh));
       if(beat.kind==='bolt')assert.equal(shapes[0].radius,.35+(beat.shotRadius??.23));
       if(beat.kind==='beam'||beat.kind==='rush')assert(shapes.every(p=>p.radius===beat.width));
