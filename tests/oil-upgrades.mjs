@@ -148,7 +148,8 @@ for(const maxHp of [100,400]){
   assert.ok(startChurch(s,'ephesus',()=>.1));
   die(s);
   assert.ok(newRun(s));
-  assert.deepEqual(progress(s.run),[0,0,0]);
+  assert.deepEqual(progress(s.run),[2,0,0]);
+  assert.equal(oilHealing(s.run),55);
 }
 {
   const s=newGame(),r=s.run;
@@ -160,6 +161,68 @@ for(const maxHp of [100,400]){
   assert.equal(r.gold,30);
   assert.ok(abandonChurch(s));
   assert.deepEqual(progress(s.run),[1,0,0]);
+}
+
+// Existing ranks stay fully active when migrating a live save. A new
+// journey keeps the bottle, without keeping its relics, stock or gold.
+for(const outcome of ['defeat','complete']){
+  let s=newGame();
+  Object.assign(s.run,{oilRank:5,potions:8,items:['pitcher'],gold:71});
+  delete s.run.oilInherited;
+  s=normalizeState(s);
+  assert.equal(oilHealing(s.run),95);
+  if(outcome==='complete')s.run.phase=outcome;
+  else{
+    assert.ok(startChurch(s,'ephesus',()=>.1));
+    die(s);
+  }
+  assert.ok(newRun(s));
+  assert.deepEqual(progress(s.run),[5,0,0]);
+  assert.equal(s.run.potions,1);
+  assert.equal(offer(s.run).oil.active,2);
+  assert.equal(offer(s.run).oil.maxed,true);
+  assert.match(potionDescription(s.run,'heal'),/55 회복 · 2\/5강/);
+  assert.equal(consumePotion(s,1),55);
+  for(const [id,expected] of [['ephesus',65],['ephesus',65],['smyrna',75],['pergamum',85],['sardis',85]]){
+    s.run.clearedChurches.push(id);
+    assert.equal(oilHealing(s.run),expected);
+    s=normalizeState(s);
+    assert.equal(oilHealing(s.run),expected);
+  }
+}
+
+// Failure protection survives death. A new upgrade applies immediately,
+// even before previously earned ranks have all reactivated.
+{
+  let s=newGame();
+  Object.assign(s.run,{gold:1000,oilRank:4});
+  assert.match(attempt(s.run,.9),/실패/);
+  assert.match(attempt(s.run,.9),/실패/);
+  assert.ok(startChurch(s,'ephesus',()=>.1));
+  die(s);
+  s=normalizeState(s);
+  assert.ok(newRun(s));
+  s.run.gold=140;
+  const snapshot=writeProphecy(s,'다음 강화 확정',77);
+  const quote=offer(s.run).oil;
+  assert.deepEqual([quote.rank,quote.active,quote.current,quote.next,quote.chance],[4,2,55,65,100]);
+  assert.ok(startChurch(s,'ephesus',()=>.1));
+  s.run.visitingVillage=true;
+  assert.match(attempt(s.run),/5강 · 생명 65 회복/);
+  saveSlot(1,s);s=loadSlot(1);
+  assert.equal(oilHealing(s.run),65);
+  assert.ok(abandonChurch(s));
+  assert.deepEqual(progress(s.run),[5,0,0]);
+  assert.equal(oilHealing(s.run),65);
+  assert.ok(restoreProphecy(s,snapshot.id));
+  assert.deepEqual(progress(s.run),[4,2,140]);
+  assert.equal(oilHealing(s.run),55);
+  assert.ok(attempt(s.run));
+  s.run.clearedChurches.push('ephesus','smyrna');
+  assert.equal(oilHealing(s.run),85);
+  s.run.phase='complete';
+  assert.ok(newRun(s));
+  assert.equal(oilHealing(s.run),55);
 }
 
 // Saves from before oil upgrades and invalid ranks have safe defaults.
@@ -175,4 +238,4 @@ for(const maxHp of [100,400]){
     assert.deepEqual(progress(normalizeState(s).run),normalized);
   }
 }
-console.log('Fixed oil healing, upgrades, pity, merchant, rollback and saves passed.');
+console.log('Fixed oil healing, upgrades, inheritance, pity, merchant, rollback and saves passed.');

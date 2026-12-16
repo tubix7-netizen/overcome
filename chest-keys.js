@@ -8,8 +8,8 @@ import {claimRelicChest,drawRelic,hasRelicChest,relics,stockRelicChest} from './
 export const chestKeyNames={david:'다윗의 열쇠',shining:'다윗의 빛나는 열쇠'};
 export const chestSpawnVersion=2;
 
-// Only free awards stop at five. Existing wallets and refunds remain intact.
-const starterKeys=1,davidAwardLimit=5;
+// Keep legacy balances spendable. Only newly earned ordinary keys are capped.
+const starterKeys=1,davidAwardLimit=5,fullWalletGold=20;
 const shiningDropRates={mid:.06,boss:.20};
 const legacyGoldKeyCost=10;
 const chestTiers={
@@ -33,6 +33,11 @@ export function keyWallet(state){
   return {david:keys?count(keys.david):starterKeys,shining:count(keys?.shining)};
 }
 
+export function davidKeyCount(wallet){
+  const n=wallet.david;
+  return n>davidAwardLimit?n+'개 보유':n+'/'+davidAwardLimit;
+}
+
 function addKeys(keys,award){
   keys.david=count(keys.david+award.david);
   keys.shining=count(keys.shining+award.shining);
@@ -46,8 +51,9 @@ function credit(keys,area,kind,shining=0){
   if(progress[kind])return null;
   progress[kind]=1;
   const david=Number(kind==='boss'&&keys.david<davidAwardLimit);
-  if(!david&&!shining)return null;
+  if(!david&&!shining&&kind!=='boss')return null;
   const award={david,shining};
+  if(kind==='boss'&&!david)award.gold=fullWalletGold;
   addKeys(keys,award);
   return award;
 }
@@ -107,8 +113,16 @@ export function grantCombatChestKeys(state,room){
   if(!Object.hasOwn(shiningDropRates,room.kind))return null;
   const chance=shiningDropRates[room.kind];
   const shining=roomRandom(room.layoutSeed??map?.seed,'shining key award '+room.id)()<chance?1:0;
-  const award=credit(editableKeys(state),church,room.kind,shining);
-  if(award)room.keyAward=award;
+  const keys=editableKeys(state),award=credit(keys,church,room.kind,shining);
+  if(!award)return null;
+  // Only a live clear pays overflow gold. Rebuilding old credit during
+  // migration must not pay for rooms cleared in a previous release.
+  if(award.gold)state.run.gold=count(state.run.gold)+award.gold;
+  // Retreat undoes chest purchases but keeps boss keys. If the new key
+  // filled a slot freed by a purchase, count it towards that refund once.
+  const spent=map?.chestKeySpend;
+  if(award.david&&spent?.david>0&&keys.david+spent.david>davidAwardLimit)spent.david--;
+  room.keyAward=award;
   return award;
 }
 

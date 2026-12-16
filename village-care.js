@@ -66,6 +66,7 @@ export function prepareInVillage(run,kind,id,resources,random=Math.random){
       entry.gold=Math.max(0,(entry.gold||0)-price);
       entry.oilRank=run.oilRank;
       entry.oilFailures=run.oilFailures;
+      entry.oilInherited=run.oilInherited;
     }
     return (success?'강화 성공 · '+run.oilRank+'강 · 생명 '+next+' 회복':'강화 실패 · '+rank+'강 유지')+' · −'+price+' 골드';
   }

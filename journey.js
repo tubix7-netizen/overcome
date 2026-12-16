@@ -1,3 +1,6 @@
+import {firstDeparture,recordRetreat,deliverSupplies,normalizeLegacy} from './pilgrimage-legacy.js';
+import {normalizeHonors} from './pilgrim-honors.js';
+import {trainingFor} from './legacy-training.js';
 import {chooseCourtEdition} from './room-archetypes.js';
 import {makeLayout,gridPoint,validGrid} from './dungeon-layout.js';
 import {detourAt,rareSites,rareId} from './rare-sites.js';
@@ -6,7 +9,7 @@ import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION,
 import {artUnlocked,deepenTraining,rideSeconds,trainingRank} from './arts.js';
 import {currentSecret} from './secrets.js';
 import { applyStartingGrowth, grantRoomGrowth, migrateSkillRework, promotionTalents, promoteSwordTraining, rollOmen, skillReworkVersion } from './growth.js';
-import { grantPotion, normalizeOil, roomPotion } from './potions.js';
+import { grantPotion, inheritOil, normalizeOil, roomPotion } from './potions.js';
 import {ensureGear,grantEventGear,refreshEngravings,restoreEngravings} from './equipment.js';
 import {awardAntipasVictory} from './antipas-record.js';
 import {restoreTrophyCollection,sanitizeFieldLoot,trophyCatalog} from './loot.js';
@@ -114,9 +117,10 @@ function freshRun(state) {
   const maxHp = 100 + pilgrimBuild(state.pilgrim?.gender).health + 12 * state.upgradeLevel + sumGifts(state.promises,hpGifts);
   return {
     pilgrimBuild:state.pilgrim?.gender,hp: maxHp, maxHp, attackBonus: 2 * state.upgradeLevel + sumGifts(state.promises,powerGifts),
-    wings: false, weapon: 'sword', evolved: false, mounted: false, celestialSaddle:false, oilRank:0, oilFailures:0,
+    wings: false, weapon: 'sword', evolved: false, mounted: false, celestialSaddle:false, ...inheritOil(state.run),
     clearedChurches: [], clearedFinals: [], ending: null, church: null, map: null, phase: 'hub',
     extracted:[...(state.extracted||[])],artTraining:state.totalKills>=1000?{focus:1}:{},
+    legacyStart:{kills:state.totalKills||0,bosses:state.bossKills||0,deaths:state.deaths||0},
     battleWins: 0, earnedTalents: 0, artUnlocks:{first:false,second:false},skillReworkVersion
   };
 }
@@ -159,7 +163,7 @@ export function pilgrimName(state){
 }
 export function newGame() {
   const state = {version: 2, difficulty:'normal', unlockedDifficulty:'normal', talents: 0, upgradeLevel: 0, promises: [], scriptureChapters: [],
-    cycle:0, clears:normalizeClears(), covenant:[]};
+    totalKills:0,bossKills:0,deaths:0,facilities:{},cycle:0, clears:normalizeClears(), covenant:[]};
   state.run = freshRun(state);
   applyStartingGrowth(state);
   normalizeChestKeys(state);
@@ -346,6 +350,7 @@ export function startChurch(state, church, random = Math.random, scriptureLoadou
   const run = state.run;
   if (!availableAreas(state).includes(church)) return false;
   const seed=Math.floor(random()*0x100000000)>>>0;
+  firstDeparture(state);
   run.entryLoadout=JSON.parse(JSON.stringify(run));
   // A new map may reuse a room id. Its merchant must not reuse sold stock.
   // Loading the current map skips startChurch and keeps its original stock.
@@ -362,6 +367,7 @@ export function startChurch(state, church, random = Math.random, scriptureLoadou
 export function abandonChurch(state){
   const run=state.run;
   if(!run.map||!run.entryLoadout||!['map','combat','reward'].includes(run.phase))return false;
+  recordRetreat(state);
   refundChurchChestKeys(state);
   state.run={...run.entryLoadout,mounted:false,celestialSaddle:ownsSaddle(run.entryLoadout),lastChurchSeed:run.map.seed,church:null,map:null,phase:'hub',visitingVillage:false};
   // Hope is once per journey, even when restoring a pre-revival loadout.
@@ -485,6 +491,7 @@ export function clearRoom(state, remainingHp, outcome) {
   if (room.kind==='antipasTrial'&&outcome?.rescuedGroups!==antipasEvacuationGoal) return false;
   const heal = (state.promises.includes('manna') ? Math.ceil(run.maxHp*.20) : 0) + scriptureBonuses(state).roomHeal;
   run.hp = Math.min(run.maxHp, Math.ceil(remainingHp) + heal);
+  if(room.kind==='boss'&&!room.cleared)state.bossKills=(state.bossKills||0)+1;
   room.cleared = true;
   run.map.checkpoint = room.id;
   run.battleWins++;
@@ -572,6 +579,7 @@ export function claimPromise(state, id) {
   if(firstClear)state.letters=(state.letters||0)+1;
   if(area==='inner'&&state.pilgrim&&!state.pilgrim.written){state.pilgrim.written=true;run.nameRevealPending=true;}
   if(firstClear)run.clearedChurches.push(area);
+  run.villageSupplies=firstClear?deliverSupplies(state):[];
   if(!isChurch)run.clearedFinals.push(area);
   if(firstClear && run.clearedChurches.length===promotionChurches)run.thirdBellPending=true;
   setScriptureLoadout(state);
@@ -756,7 +764,7 @@ export function normalizeState(raw) {
   state.cycle=clampInt(raw.cycle,0,9999);
   if(!Array.isArray(raw.covenant))state.covenant=[];
   const old=raw.run, run=state.run={...freshRun(state),...old};
-  normalizeOil(run);
+  normalizeOil(run,old);
   // Existing journeys already had access to both arts.
   if(!record(old.artUnlocks))delete run.artUnlocks;
   run.clearedChurches=[...new Set(old.clearedChurches.filter(id=>CHURCH_IDS.includes(id)))];
@@ -864,6 +872,10 @@ export function normalizeState(raw) {
   normalizeChestKeys(state);
   awardScriptureMilestones(state);
   normalizePost(state);
+  normalizeLegacy(state);
+  normalizeHonors(state);
+  state.training=trainingFor(state);
+  if(!record(old.legacyStart))run.legacyStart={kills:state.totalKills,bosses:state.bossKills,deaths:state.deaths};
   const prophecies=normalizeProphecies(raw.prophecies,normalizeState);
   if(prophecies.length)state.prophecies=prophecies;
   else delete state.prophecies;

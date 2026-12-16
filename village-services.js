@@ -20,10 +20,12 @@ function oilWorkshop(option,receipt,onChoose){
   const {oil,count,reason}=option;
   const card=element('div','oil-workshop'),copy=element('div','oil-copy');
   const name=element('strong','',option.label);
-  name.append(element('span','oil-rank',oil.rank+'강 / 최대 '+oil.limit+'강'));
+  const partial=oil.active<oil.rank;
+  const rank=partial?'영구 '+oil.rank+'강 · 적용 '+oil.active+'강':oil.rank+'강 / 최대 '+oil.limit+'강';
+  name.append(element('span','oil-rank',rank));
   const healing=element('span','oil-healing','생명 회복 '+oil.current);
   if(!oil.maxed)healing.append(element('b','',' → '+oil.next));
-  const rule=oil.maxed?'이번 여정의 모든 기름병에 적용':
+  const rule=oil.maxed?(partial?'새 교회를 정화할 때마다 1강씩 적용':'모든 기름병에 최대 강화 적용'):
     !oil.rank?'첫 강화는 반드시 성공합니다.':
     oil.guaranteed?'2회 연속 실패로 이번 강화는 확정':
     oil.misses?'1회 실패 · 한 번 더 실패하면 다음 강화 확정':'2회 연속 실패하면 다음 강화 확정';
@@ -37,7 +39,7 @@ function oilWorkshop(option,receipt,onChoose){
   action.append(element('strong','',oil.maxed?'최대 강화':oil.price+' 골드로 강화'));
   if(!oil.maxed)action.append(element('span','','성공률 '+oil.chance+'%'));
   if(reason&&!oil.maxed)action.append(element('small','',reason));
-  action.setAttribute('aria-label',option.label+' · 보유 '+count+'병 · '+healing.textContent+' · '+
+  action.setAttribute('aria-label',option.label+' · '+rank+' · 보유 '+count+'병 · '+healing.textContent+' · '+
     Array.from(action.children,node=>node.textContent).join(' · '));
   card.append(relicIcon(option.icon),copy,action);
   if(receipt){
@@ -92,7 +94,7 @@ export function showVillageService(root,{kind,hp,maxHp,stats=[],options=[],recei
     choices.append(pick);
   }
   if(!options.length)choices.append(element('p','village-service-empty','지금 이용할 수 있는 서비스가 없습니다.'));
-  if(kind==='supplies')sidebar.append(element('small','flask-advice','기름병 강화는 이번 여정에 적용됩니다. 실패하면 골드만 소모됩니다. 전투 중에는 모든 물약이 5초 대기 시간을 공유합니다.'));
+  if(kind==='supplies')sidebar.append(element('small','flask-advice','강화와 실패 횟수는 다음 순례에도 남습니다. 물려받은 강화는 2강까지 즉시, 이후 교회 한 곳을 새로 정화할 때마다 1강씩 적용됩니다. 새 강화는 즉시 적용됩니다.'));
   const layout=element('div','village-service-layout');
   layout.append(sidebar,choices);service.append(layout);
   if(receipt){

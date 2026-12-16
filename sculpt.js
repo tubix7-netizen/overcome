@@ -411,6 +411,10 @@ function gearMark(g,p,piece,x,y,z,size){
   if(piece.greater)draw(g,masterworkSeal,'#ffe5a4',x,y-(seal?size*.97:0),z+.002,size,size,size,'metal');
 }
 
+const honorDyes={
+  tide:{cloth:'#146ca3',mantle:'#184878',scarf:'#37b4b0',edge:'#ceffff'},
+  dawn:{cloth:'#4e337f',mantle:'#382655',scarf:'#a94c82',edge:'#ffce6d'}
+};
 function heroPalette(a){
   const look=a.look||{},p={...colors.hero,...(a.gender==='female'?lagoonTravel:ochreTravel)};
   const armor=armorKind(look.armor),boots=gearKind(look.boots),belt=gearKind(look.belt);
@@ -441,6 +445,9 @@ function heroPalette(a){
     p.bootMark=accentOf(look.boots);p.bootGrade=gradeOf(look.boots);
   }
   if(belt)p.belt=beltLeather[belt];
+  if(a.role==='hero'&&Object.hasOwn(honorDyes,a.honorLook)){
+    Object.assign(p,honorDyes[a.honorLook],{honorLook:a.honorLook});
+  }
   p.skin='#bc846b';p.skinLight='#e0ac83';p.hair='#2f2422';p.iris='#48342d';
   if(a.gender==='female')Object.assign(p,{skin:'#a86d57',skinLight:'#d39772',hair:'#2b221f',iris:'#3b4233',lips:'#854b43'});
   return p;
@@ -1994,7 +2001,7 @@ const scarfSurface=cloth(loft(sashRings,10,([x,y,z],a,i)=>
   [x,i?y:y+.067*Math.abs(Math.sin(a)),z+.006*Math.cos(4*a)]),10,sashRings.length);
 // Cut the lower panels of the same mantle pattern for each profession. The
 // yoke, vertex count and weights remain identical in every action pose.
-function tailorCape(width,hemline,stitches){
+function tailorCape(width,hemline,stitches,pattern){
   const {sides,rings}=mantleGrid,positions=pilgrimMantle.positions.slice();
   const {indices}=pilgrimMantle,trim=[],body=[];
   for(let i=0;i<rings;i++)for(let j=0;j<sides;j++){
@@ -2002,11 +2009,35 @@ function tailorCape(width,hemline,stitches){
     positions[k]*=1+fall*(width-.89)-.115*Math.sin(t*Math.PI);
     positions[k+1]+=fall*(hemline(side)-.125*side);
     positions[k+2]+=.021*(1-t)*Math.cos(j*tau*6/sides);
+    if(pattern==='tide'&&(i===2||i===3))positions[k+1]+=.057*Math.sin(j*tau*4/sides);
+    if(pattern==='dawn'&&Math.abs(j-sides/2)===1&&Math.abs(i-4)===1){
+      // Pull in the four notches between the rays.
+      positions[k]+=.052*Math.sign(j-sides/2);
+      positions[k+1]-=.074*Math.sign(i-4);
+    }
   }
   // The turned edge and its triangular inlays share the cloth's topology.
   for(let i=0;i<indices.length;i+=3){
     const half=i/3-2*sides,stitch=half<0||half<2*sides&&stitches.includes(half%sides);
-    (stitch?trim:body).push(indices[i],indices[i+1],indices[i+2]);
+    const row=Math.floor(i/(6*sides));
+    let woven=pattern==='tide'&&row===2;
+    if(pattern==='dawn'){
+      // Mirror the diagonals around the star, so each point tapers evenly.
+      // The gold thread shares the same moving cloth and draw call as the hem.
+      const x=Math.floor(i/6)%sides+.5-sides/2,y=row+.5-4;
+      const distance=Math.abs(x)+Math.abs(y);
+      woven=distance===1;
+      if(distance===2){
+        const start=indices[i]+(x<0?1:0)+(y<0?sides:0);
+        const dx=Math.sign(x),dy=Math.sign(y)*sides;
+        const [u,v]=x*y>0?[dx,dy]:[dy,dx];
+        trim.push(start,start+u,start+v);
+        body.push(start+u,start+u+v,start+v);
+        i+=3;
+        continue;
+      }
+    }
+    (stitch||woven?trim:body).push(indices[i],indices[i+1],indices[i+2]);
   }
   return {...cloth({...pilgrimMantle,positions},sides,rings),
     trim:Uint16Array.from(trim),body:Uint16Array.from(body)};
@@ -2017,6 +2048,10 @@ const tailoredCapes={
   bow:tailorCape(.84,x=>.165+.208*x,[4,9,14,19]),
   wand:tailorCape(1.05,x=>.068*Math.cos(2*Math.PI*x)+.083*x*x,[3,7,11,15,19]),
   scales:tailorCape(.98,x=>.18*(1-Math.abs(x))-.04,[4,5,14,15])
+};
+const honorCapes={
+  tide:tailorCape(.98,x=>.105+.108*x+.065*Math.cos(2*Math.PI*x),[],'tide'),
+  dawn:tailorCape(1.15,x=>.26*Math.abs(x)-.055,[],'dawn')
 };
 // Paint the shadows of sewn folds once per garment dye. Keep the rest-space
 // shading fixed to the weave while the animated normals catch the light.
@@ -2079,7 +2114,7 @@ function mantleCloth(g,p,a,t,m,dash,pose){
   const land=a.reducedMotion?0:Math.sin(Math.PI*clamp(a.dashLand));
   const curl=pose.sweep*.16+clamp(a.turn,-1,1)*.24+(pose.transfer?.trail||0)-land*.13;
   const drift=.29*m+.41*dash+pose.follow*.16+Math.abs(pose.transfer?.trail||0)*.71+.27*land;
-  const cape=a.role==='hero'?tailoredCapes[a.weapon]||tailoredCapes.sword:capeSurface;
+  const cape=p.honorLook?honorCapes[p.honorLook]:a.role==='hero'?tailoredCapes[a.weapon]||tailoredCapes.sword:capeSurface;
   flex(cape,t,drift,curl,m,dash);
   const armor=armorKind(a.look?.armor), grade=gradeOf(a.look?.armor);
   const mantle=a.look?.armor?.legend==='mantle';
@@ -2094,7 +2129,7 @@ function mantleCloth(g,p,a,t,m,dash,pose){
     const drawCloth=(indices,color,finish='cloth')=>g.mesh(cape.positions,cape.normals,indices,color,finish,cape.rest.positions);
     if(a.role!=='hero'&&!leader)drawCloth(cape.rest.indices,p.cloth);
     else{
-      const hemColor=mantle?'#efca84':p.edge||p.gold;
+      const hemColor=mantle&&!p.honorLook?'#efca84':p.edge||p.gold;
       drawCloth(cape.body||tailoredCapes.sword.body,dyedCloth(cape.rest,p.cloth));
       drawCloth(cape.trim||tailoredCapes.sword.trim,hemColor,'satin');
     }
@@ -2757,7 +2792,7 @@ function clothingDetails(g,p,caster,a,t,pose,gait){
     back:.041+.24*clamp(a.gaitMove)+.58*gait.dashDrive+.27*gait.settle+.16*pose.follow+
       .036*Math.sin(t*4.9+(a.phase||0)*tau)
   }:null;
-  const workshopMantle=!armor&&a.role==='hero'&&drawWorkshopOutfit(g,a,'mantle',{flutter,
+  const workshopMantle=!armor&&!p.honorLook&&a.role==='hero'&&drawWorkshopOutfit(g,a,'mantle',{flutter,
     x:scholar?.020:.010,y:scholar?.129:.107,z:.002,scale:scholar?[1.75,1.02,1.56]:[1.56,1,1.50]
   });
   if(armor)chestEquipment(g,p,a.look.armor,a.weapon);

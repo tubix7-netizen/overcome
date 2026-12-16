@@ -69,7 +69,11 @@ import {chargeName,maxMana,skillCost,ridingStyle} from './combat-builds.js';
 import {skillCooldownSeconds} from './gear-builds.js';
 import {showInventory,showSkillReference} from './inventory-menu.js';
 import {showChestView,stopChestView} from './sealed-chest.js';
-import {chestKeyNames,keyWallet,chestOffer,roomChestOffers,openKeyChest} from './chest-keys.js';
+import {showLegacy,legacyReport} from './legacy-panel.js';
+import {journeyTotals,hasDeparted,traitOptions} from './pilgrimage-legacy.js';
+import {heroHonors,honorTitle} from './pilgrim-honors.js';
+import {trainingFor} from './legacy-training.js';
+import {chestKeyNames,keyWallet,davidKeyCount,chestOffer,roomChestOffers,openKeyChest} from './chest-keys.js';
 import {showClassSelection,showGearComparison,showUpgradeAltar,showChronicle} from './journey-panels.js';
 import {showScriptureSelection} from './scripture-selection.js';
 import {scriptureMilestoneList} from './scripture-milestones.js';
@@ -258,7 +262,7 @@ const panelMarks={
   'combat-options':'settings',settings:'settings',guide:'book',slots:'slots',inventory:'slots',journal:'book',chronicle:'book',danger:'slots',pause:'pause',lab:'duel','lab-score':'duel',
   'skill-reference':'book',arts:'sword',secret:'wing',loot:'wing',calling:'wing',travel:'route',atlas:'route',
   hunt:'duel',ordeal:'duel','church-letter':'book','letter-archive':'book',prophecy:'book','scripture-selection':'book',
-  forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
+  legacy:'star',forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
 };
 function insignia(id){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -603,7 +607,8 @@ function resumeSlot(){
 function heroStats(){
   const gear=gearStats(s),fruit=r().fruitPower||{},build=pilgrimBuild(s.pilgrim?.gender),chapter=scriptureBonuses(s);
   const growth=growthHero(s),prayer=place==='church'&&!practice&&r().phase==='combat'?villagePrayer(r()):null;
-  return {...growth,...gear,fruit,blooms:fruitBlooms(r()),items:r().items||[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
+  const legacy=practice||world?.lab||world?.bellStage?{}:{...heroHonors(s),legacyTraining:trainingFor(s)};
+  return {...growth,...gear,...legacy,fruit,blooms:fruitBlooms(r()),items:r().items||[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
     damageMultiplier:growth.damageMultiplier*(prayer?.damageMultiplier??1),incomingDamageMultiplier:prayer?.incomingDamageMultiplier??1,
     churchBlessingCount:churchBlessings(s).length,churchPowers:s.promises,secondLifeUsed:r().secondLifeUsed===true,
     aspect:r().aspects?.[r().weapon]||'origin',modifications:r().modifications||[],vows:r().vows||{},tribulation:r().tribulation||0,cycle:s.cycle||0,
@@ -754,7 +759,9 @@ function scene(w,where,kind,pos,face=0,training=false){
       save();sound('gift');toast(secondLife?'둘째 사망의 해를 면함 · 생명과 마나가 가득 찼습니다.':'부활의 소망 · 다시 일어섰습니다.');
     },
     onWin(result){if(w.bellStage){endBellStage(true);return}if(practice){if(trial)nextTrialRoom();else trainingEnd('수련을 마쳤습니다.');return}wonRoom(result)},
-    onLose(){if(w.bellStage){endBellStage(false);return}if(practice){trainingEnd(trial?'인내의 시련을 마칩니다.':'다시 준비할 시간이 필요합니다.');return}die(s);save();sound('fallen');defeat()}
+    onLose(){if(w.bellStage){endBellStage(false);return}if(practice){trainingEnd(trial?'인내의 시련을 마칩니다.':'다시 준비할 시간이 필요합니다.');return}
+      if(shards.length){grantShards(s,here(),shards);shards=[]}
+      die(s);save();sound('fallen');defeat()}
   });
   if(w.interior)hero.peaceful=true;
   cam={x:hero.x,y:.95,z:hero.z,size:fieldSize(world.kind,game.clientWidth/Math.max(1,game.clientHeight))};lastHud=0;captionEnd=0;captionNext=null;
@@ -1145,9 +1152,11 @@ function enterTravel(target,scriptureLoadout){
   if((r().map&&!resuming)||(!resuming&&!availableAreas(s).includes(target)))return;
   fade(()=>{
     rememberCombatResources();
+    const first=!hasDeparted(r());
     if(!r().map&&!startChurch(s,target,Math.random,scriptureLoadout)){returnWorld();return}
     r().visitingVillage=false;save();
     loadRoom(null,!resuming);sound('travel');
+    if(first&&r().departureGift)toast(r().departureGift);
     if(resuming&&target==='ephesus'&&mode==='world')showEphesusEntrance();
   });
 }
@@ -1814,8 +1823,9 @@ function claimWings(q){
   r().wings=hero.wings=true;q.wingDrop=false;firstGuide('wings');toast('독수리 날개 · 대시 충전 +1',3,relicIcon('wings'));
 }
 function keyAwardText(award){
-  return Object.entries(chestKeyNames).filter(([id])=>award?.[id]>0)
-    .map(([id,name])=>name+' +'+award[id]).join(' · ');
+  const items=Object.entries(chestKeyNames).filter(([id])=>award?.[id]>0).map(([id,name])=>name+' +'+award[id]);
+  if(award?.gold)items.unshift('다윗의 열쇠 가득 참 · 대신 +'+award.gold+'골드');
+  return items.join(' · ');
 }
 function beginChest(o){
   if(!controlsAvailable()||doorGrace>0||dist(o,hero)>1.7)return;
@@ -1887,16 +1897,18 @@ function finishSanctuary(id){
   const received=gift?.rar&&!s.promises.includes(id);
   const previousScriptures=s.scriptureChapters;
   if(!claimPromise(s,id))return;
+  const supplies=r().villageSupplies?.length?'마을 보급 · '+r().villageSupplies.join(' · '):'';
   const scriptureAward=scriptureAwardSince(previousScriptures);
   if(s.unlockedDifficulty==='truth')write('wao-true-unlocked','yes');
   sound(received?'dropLegend':'gift');save();
-  if(received||scriptureAward){
-    panel(churchNames[area]+' 정화 · '+churchBlessings(s).length+' / 12',received?'전설의 복을 얻었습니다':'말씀을 얻었습니다','',null,'loot',null);
+  if(received||scriptureAward||supplies){
+    panel(churchNames[area]+' 정화 · '+churchBlessings(s).length+' / 12',received?'전설의 복을 얻었습니다':scriptureAward?'말씀을 얻었습니다':'마을에서 보급품이 왔습니다','',null,'loot',null);
     if(received){
       const copy=lootBody(gift.label,gift.effect,blessingIcon(id),gift.description+' ('+scriptureReference(gift.reference)+')');
       copy.parentNode.dataset.rarity='legend';
     }
     showScriptureAward(scriptureAward);
+    showScriptureAward(supplies);
     action('계속하기',advance);
   }else advance();
   function advance(){
@@ -2656,7 +2668,7 @@ function inventory(){
   }
   const openPanel=()=>{
     const keys=keyWallet(s);
-    panel(names[r().weapon]+' · 열쇠 다윗 '+keys.david+' / 빛나는 '+keys.shining,'순례자의 가방','',returnWorld,'inventory');
+    panel(names[r().weapon]+' · 열쇠 다윗 '+davidKeyCount(keys)+' / 빛나는 '+keys.shining,'순례자의 가방','',returnWorld,'inventory');
   };
   openPanel();
   const reopen=showInventory($('panelBody'),s,{
@@ -2715,9 +2727,24 @@ function skillReference(ret,openSecrets=false){
     }
   });
 }
+function canManageLegacy(){
+  return !practice&&!world?.bellStage&&!world?.lab&&place==='village'&&r().phase==='hub'&&!r().map;
+}
+function legacyMenu(exit,tab='training'){
+  if(!canManageLegacy())return;
+  const {kills,bosses}=journeyTotals(s);
+  const ledger=()=>'누적 처치 '+kills+' · 보스 '+bosses+'회 · 달란트 '+s.talents;
+  panel(ledger(),'순례의 유산','',exit,'legacy',null);
+  showLegacy($('panelBody'),s,tab,()=>{
+    Object.assign(hero,heroHonors(s),{legacyTraining:trainingFor(s)});
+    save();sound('gift');
+    $('panelKicker').replaceChildren(insignia('star'),ledger());
+  },()=>sound('interact'));
+}
 function forge(selected){
   panel('성전 · 대장간','영구 강화','',returnWorld,'altar');
   action('장비 각인 · 언약궤 '+engravedGear(s).length+' / '+engraveCapacity(s),covenantPanel,'secondary');
+  if(canManageLegacy())action('순례의 유산',()=>legacyMenu(()=>forge(selected),'village'),'secondary').classList.add('legacy-access');
   showUpgradeAltar($('panelBody'),{options:upgradeOptions(s),talents:s.talents,selected,onBuy(id){
     if(!buyUpgrade(s,id))return;
     save();Object.assign(hero,heroStats(),{hp:r().hp});sound('gift');forge(id);
@@ -2740,7 +2767,10 @@ function covenantPanel(){
   }
   if(!engraveOptions(s).length)$('panelBody').append('가방에 각인할 장비가 없습니다.');
 }
-function restart(){newRun(s);applyStartingGrowth(s);ensureGear(s);save();goVillage()}
+function restart(){
+  newRun(s);applyStartingGrowth(s);ensureGear(s);save();goVillage();
+  if(!s.startTrait&&traitOptions(s).some(t=>t.unlocked))toast('첫 출발 전에 일시정지 → 순례의 유산에서 시작 특성을 고르세요.',5);
+}
 // Trophy shelf: what each boss guards, and how close the next attempt is to winning it.
 function trophyShelf(back){
   panel('순례 일지','보스 전리품','',back,'chronicle');
@@ -3100,8 +3130,9 @@ function defeat(){
   for(const [label,value] of [['얻은 달란트',r().earnedTalents||0],['물리친 적',r().kills||0],['레벨',r().level],['지나온 전투방',r().battleWins]]){
     const term=document.createElement('dt'),detail=document.createElement('dd');term.textContent=label;detail.textContent=value;ledger.append(term,detail);
   }
-  const note=document.createElement('p');note.className='rise-note';note.textContent='교회의 복과 함께 읽은 말씀 기록은 다음 여정에도 이어집니다.';
-  $('panelBody').append(verse,ledger,note);
+  const progress=document.createElement('p');progress.className='rise-note rise-progress';progress.textContent=legacyReport(s);
+  const note=document.createElement('p');note.className='rise-note';note.textContent='교회의 복·각인 장비·말씀 기록 유지  /  마을 일시정지 → 순례의 유산';
+  $('panelBody').append(verse,ledger,progress,note);
   const hasRecord=prophecyEntries(s).length>0;
   if(hasRecord)action('예언서에서 돌아가기',()=>prophecyBook(defeat));
   action('다시 일어나 걷기',restart,hasRecord?'secondary':'primary');
@@ -3123,7 +3154,8 @@ function pauseScreen(){
   chart.width=320;chart.height=162;chart.setAttribute('role','img');
   chart.setAttribute('aria-label',area+'의 현재 위치');
   const position=document.createElement('strong'),health=document.createElement('span');
-  position.textContent=room||area;
+  const honor=practice?'':honorTitle(s);
+  position.textContent=honor?honor+' · '+(room||area):room||area;
   health.textContent='생명 '+Math.ceil(hero.hp)+' / '+hero.maxHp;
   const vitals=document.createElement('div');
   vitals.className='pause-vitals';
@@ -3159,6 +3191,7 @@ function pauseScreen(){
     button.prepend(insignia(icon));
     return button;
   }
+  if(canManageLegacy())shortcut('star','순례의 유산',()=>legacyMenu(pauseScreen,!s.startTrait&&!hasDeparted(r())&&traitOptions(s).some(t=>t.unlocked)?'traits':'training'));
   if(equipped)shortcut('duel',bells?.sanctuary?'장비와 축복':'장비 연계',()=>openGear()).classList.add('pause-combos');
   shortcut('bag','고유 장비 도감',()=>legendGallery(pauseScreen));
   shortcut('sword','기술도감',()=>skillReference(pauseScreen));

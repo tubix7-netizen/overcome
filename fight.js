@@ -26,6 +26,7 @@ import {wingSpread} from './skill-balance.js';
 import {summonFor,summonCap,summonCapacity,summonCost,summonLoad,summonPower,summonHealth,summonOrder,summonForm,summonExchange} from './summons.js';
 import {heldInSlot,heldAugments,augmentRank} from './augments.js';
 import {mountCooldown} from './combat-builds.js';
+import {trainingLesson} from './legacy-training.js';
 
 // Movement, melee arcs, projectile collisions and enemy navigation all use world X/Z.
 const TAU = Math.PI * 2;
@@ -170,6 +171,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const regional=trial?antipasTrialStages.map(stage=>stage.foes):kind==='ordeal'?ordeal?.waves??[]:fieldWaves(room,area,kind,rank,difficulty,wrath,cycle);
   // 실험실: an endless parade of sturdy foes to try skills on.
   const meter=training&&room.lab?room.labMeter:null;
+  const lesson=training||room.lab||room.practiceDrill||room.bellStage?null:trainingLesson(hero.legacyTraining);
+  let lessonReady=0,lessonHint=null,tailwindUntil=0,stillSince=0;
   const labWaves=meter?[Array(meter.score.targets).fill('shade')]:room.lab?Array.from({length:40},(_,i)=>[['shade','seer','shade','wisp'],['warden','shade','shade'],['seer','seer','wisp','wisp','shade']][i%3]):null;
   const usualWaves=labWaves||training&&room.practiceDrill?labWaves||[['opening_archer'],['shade','shade'],['shade','seer']]:
     regional||wavesFor(kind,area,rank,difficulty,cycle);
@@ -360,6 +363,15 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(secret)secretNote={text,until:time+seconds,id:secret.id,color:secret.color};
     else techniqueNote={text,until:time+seconds};
   }
+  // Only one lesson can be equipped. Keep its notice below time-sensitive
+  // technique prompts and avoid adding numbers over the fight.
+  function triggerLesson(id,hint,color){
+    if(!locked||lesson?.id!==id||time<lessonReady||hero.hp<=0)return false;
+    lessonReady=time+lesson.cooldown;
+    lessonHint={text:lesson.name+' · '+hint,until:time+1.25};
+    ring(hero,1.14,color,.36,'hero');
+    return true;
+  }
   function rewardEvade(feedback=false){
     if(locked&&hero.weapon==='sword'&&!hero.mounted){
       const watch=activeUtility('sword');
@@ -404,6 +416,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     const counter=disciplineRank('counter');
     evadeCooldown=time+1.15;evadeRewardUntil=time+2.3;
+    if(skillReady[0]>time&&triggerLesson('opening','첫째 고유기 대기 단축',VIOLET)){
+      skillReady[0]=Math.max(time,skillReady[0]-1);
+    }
     recoverMana(8+counter*2);
     blessings.evade();
     if(unique('thunderCrown')){
@@ -644,6 +659,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       zone(e,1.7,Math.max(6,e.scorchPower||0),.12,FIRE,'fire');
     }
     killCount++;
+    if(triggerLesson('tailwind','이동 속도 증가',TEAL))tailwindUntil=time+2;
     if(killCount%3===0&&hasPattern('glean')&&hero.hp>0&&hero.hp<hero.maxHp){
       hero.hp=Math.min(hero.maxHp,hero.hp+Math.ceil(hero.maxHp*.05));
       reactionMark(hero,'이삭 줍기','#a9f3b9','gift');
@@ -1135,6 +1151,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       reactionMark(hero,'반향',GOLD,'block');
     }
     if(intercepted.steady||hero.weapon==='greatsword'&&calling>=2)force=0;
+    if(force>0&&time-stillSince>=.5&&triggerLesson('rooted','밀려나지 않음',GOLD))force=0;
     const ward=hero.potionWardUntil>time?potions.ward.damageScale:1;
     const shelter=activeUtility(hero.weapon);
     const sheltered=shelter&&dist(shelter,hero)<=shelter.radius&&(!shelter.technique||shelter.technique==='origin'||freeLine(shelter,hero));
@@ -2118,7 +2135,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }else{
       const wind=activeUtility('bow'),spiritStride=hero.weapon==='wand'&&!hero.mounted?activeUtility('wand')?.speed??0:0;
       const speed = (running ? 8.9*(item('sandal')?1.12:1) : 6.20) * ridingSpeed * (1+Math.max(0,hero.speedBonus||0)+kit.moveBonus()) *
-        (1+(wind?.speed||0)+spiritStride) * (hero.chill>0?.81:1) * (1-hero.stagger*.19);
+        (1+(wind?.speed||0)+spiritStride) * (hero.chill>0?.81:1) * (1-hero.stagger*.19) * (time<tailwindUntil?1.2:1);
       const traction=hero.chill>0?.40:1;
       // A change of intent should turn the next step, including a 180° reversal.
       // Chilled movement keeps its longer braking distance.
@@ -2146,6 +2163,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         }
       }
     }
+    if(lesson?.id==='rooted'&&(magnitude>.015||groundSpeed>.035||skillMotion||hero.vx||hero.vz))stillSince=time;
     if(chargeStart!==null&&!attackMotion&&magnitude<.025){
       const nearest=nearestFoe();if(nearest)hero.angle+=delta(facing(hero,nearest),hero.angle)*(1-Math.exp(-18*dt));
     }
@@ -6620,6 +6638,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(bladeStep)linkHint=bladeStep.number===3&&nextStrike()===3?
         '고유기로 '+bladeStep.name+' · 공격 꾹 눌러 모아치기':bladeStep.name+' · 고유기 한 번 더';
       else if(!linkHint&&bladeStock)linkHint='검기 '+bladeStock+'/3 · 2단계 이상 모아치기로 발사';
+      if(!linkHint&&locked&&lessonHint?.until>time)linkHint=lessonHint.text;
       return {bladeStep,bladeStock,linkHint,secretTint:bladeStep?'':secretTint,bossTell:tell?bossTell(tell):'',stage:boss?.stage||1,poise:Math.floor(boss?.poise||0),lamp:!!sanctuary,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,
       antipasJoined:!!antipas,companionName:antipas?.name||'',rescuedGroups:rescue?.rescuedGroups||0,rescueBlocked:rescue?.blocked||false,
       waves:waves.length,skillCooldowns:skillReady.map((ready,i)=>Math.max(0,ready-time,(hero.skillPose===i+1&&attackMotion?.resolve)?.12:0)),dashCharges,charge:chargeLevel(),

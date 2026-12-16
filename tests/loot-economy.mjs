@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {newGame,startChurch,abandonChurch,clearRoom,visitRoom,normalizeState,newRun} from '../journey.js';
 import {pathToObjective} from '../service-route.js';
 import {roomRandom} from '../pilgrimage-economy.js';
-import {keyWallet,chestSpawnIn,chestSpawnVersion,grantCombatChestKeys,openKeyChest} from '../chest-keys.js';
+import {keyWallet,davidKeyCount,normalizeChestKeys,chestSpawnIn,chestSpawnVersion,grantCombatChestKeys,openKeyChest} from '../chest-keys.js';
 import {spawnEnemyLoot,queueBrokenPropLoot,trophyCatalog} from '../loot.js';
 import {gearQuality} from '../equipment.js';
 import {preferredFamily} from '../gear-builds.js';
@@ -68,6 +68,57 @@ for(const count of [5,61]){
   assert.equal(keyWallet(s).david,0);
 }
 
+// A first boss clear pays one temporary gold award when the ordinary key
+// wallet is full. Retreat rolls back that gold but cannot farm it again.
+for(const stock of [5,61]){
+  let s=newGame();
+  s.chestKeys.david=stock;
+  assert.equal(davidKeyCount(keyWallet(s)),stock===5?'5/5':'61개 보유');
+  start(s,88);complete(s);
+  assert.equal(s.run.gold,20);
+  assert.equal(s.run.map.rooms.find(q=>q.kind==='boss').keyAward.gold,20);
+  s=reload(s);
+  assert.equal(s.run.gold,20);
+  assert(abandonChurch(s));
+  assert.equal(s.run.gold,0);
+  start(s,89);complete(s);
+  assert.equal(s.run.gold,0);
+  assert.equal(keyWallet(s).david,stock);
+}
+
+// Spend before the boss, refill the vacant slot and retreat. Refunding
+// must preserve the old balance without pushing it above its original cap.
+for(const [stock,purchases,refunded] of [[4,1,5],[5,1,5],[5,2,5],[6,2,6]]){
+  let s=newGame();
+  s.chestKeys.david=stock;
+  start(s,88);
+  const map=s.run.map;
+  const rooms=map.rooms.filter(q=>q.kind==='normal').slice(0,purchases);
+  assert.equal(rooms.length,purchases);
+  for(const cache of rooms){
+    cache.cleared=true;cache.surveyedCache=true;
+    map.current=cache.id;
+    assert.equal(openKeyChest(s,cache).payment.cost,1);
+  }
+  map.current=0;
+  complete(s);
+  assert.equal(keyWallet(s).david,stock-purchases+1);
+  s=reload(s);
+  assert(abandonChurch(s));
+  assert.equal(keyWallet(s).david,refunded);
+}
+
+// Reconstructing pre-wallet saves grants no retroactive overflow gold.
+{
+  const s=newGame();
+  delete s.chestKeys;
+  s.run.clearedChurches=['ephesus','smyrna','pergamum','thyatira','sardis','philadelphia'];
+  s.run.gold=13;
+  normalizeChestKeys(s);
+  assert.equal(keyWallet(s).david,5);
+  assert.equal(s.run.gold,13);
+}
+
 // The master key remains available with a full ordinary wallet. Neither a
 // loss nor a win can be rerolled. All other room types are ineligible.
 for(const kind of ['elite','antipasTrial','normal','mid','boss']){
@@ -80,6 +131,7 @@ for(const kind of ['elite','antipasTrial','normal','mid','boss']){
     const r={id:15,kind,layoutSeed};
     const expected=Number(roomRandom(layoutSeed,'shining key award 15')()<({mid:.06,boss:.20}[kind]||0));
     const award=grantCombatChestKeys(s,r);
+    assert.equal(award?.gold||0,kind==='boss'?20:0);
     assert.equal(award?.shining||0,expected);
     assert.equal(s.chestKeys.shining,expected);
     assert.equal(s.chestKeys.david,61);

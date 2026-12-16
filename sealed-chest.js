@@ -2,7 +2,7 @@ import {spoils} from './spoils.js';
 import {createRenderer} from './renderer.js';
 import {drawChest} from './collection.js';
 import {relicIcon,gearIcon} from './reward-icons.js';
-import {chestKeyNames} from './chest-keys.js';
+import {chestKeyNames,davidKeyCount} from './chest-keys.js';
 import {potions} from './potions.js';
 
 let preview,renderer,resize;
@@ -32,7 +32,8 @@ function chestWallet(wallet){
   strip.setAttribute('aria-label','보유 열쇠');
   for(const [id,name] of Object.entries(chestKeyNames)){
     const value=element('span','chest-wallet-key');
-    value.append(chestKeyIcon(id),element('span','',name),element('strong','',String(wallet[id]||0)));
+    const held=id==='david'?davidKeyCount(wallet):String(wallet[id]||0);
+    value.append(chestKeyIcon(id),element('span','',name),element('strong','',held));
     strip.append(value);
   }
   return strip;

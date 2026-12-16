@@ -10,17 +10,31 @@ const oilSteps=[
 const cap=(n,max)=>Number.isSafeInteger(n)?Math.max(0,Math.min(n,max)):0;
 const oilRank=run=>cap(run.oilRank,oilSteps.length);
 const failures=(run,rank)=>rank>0&&rank<oilSteps.length?cap(run.oilFailures,2):0;
-export function normalizeOil(run){
+// The bottle and its failure streak travel with the save. Only inherited
+// upgrades ramp up with church progress. A purchase always adds ten now.
+export function inheritOil(previous={}){
+  const rank=oilRank(previous);
+  return {oilRank:rank,oilFailures:failures(previous,rank),oilInherited:rank};
+}
+export function normalizeOil(run,saved=run){
   run.oilRank=oilRank(run);
   run.oilFailures=failures(run,run.oilRank);
+  // A journey begun before inheritance already paid for all of its ranks.
+  run.oilInherited=cap(saved.oilInherited,run.oilRank);
+}
+function activeOilRank(run){
+  const rank=oilRank(run),inherited=cap(run.oilInherited,rank);
+  if(inherited<=2)return rank;
+  const cleared=new Set(run.clearedChurches||[]).size;
+  return rank-Math.max(0,inherited-2-cleared);
 }
 export function oilHealing(run){
-  return oilBase+oilStep*oilRank(run)+(Array.isArray(run.items)&&run.items.includes('pitcher')?pitcherBonus:0);
+  return oilBase+oilStep*activeOilRank(run)+(Array.isArray(run.items)&&run.items.includes('pitcher')?pitcherBonus:0);
 }
 export function oilUpgrade(run){
   const rank=oilRank(run),misses=failures(run,rank),current=oilHealing(run);
   const step=oilSteps[rank],guaranteed=misses===2;
-  return {rank,misses,current,limit:oilSteps.length,guaranteed,maxed:!step,
+  return {rank,active:activeOilRank(run),misses,current,limit:oilSteps.length,guaranteed,maxed:!step,
     next:step?current+oilStep:null,price:step?.price??null,chance:guaranteed?100:step?.chance??null};
 }
 const draught=(stock,name,description,price,radius,color)=>({
@@ -56,8 +70,8 @@ export function potionCount(run, id) {
 
 export function potionDescription(run, id) {
   if(id!=='heal')return potions[id].description;
-  const rank=oilRank(run);
-  return '생명 '+oilHealing(run)+' 회복'+(rank?' · '+rank+'강':'');
+  const rank=oilRank(run),active=activeOilRank(run);
+  return '생명 '+oilHealing(run)+' 회복'+(rank?' · '+active+(active<rank?'/'+rank:'')+'강':'');
 }
 
 export function grantPotion(run, id) {
