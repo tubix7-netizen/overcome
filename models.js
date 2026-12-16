@@ -387,7 +387,7 @@ function humanoid(g,a,t){
   g.translate(0,bob,0);
   const covered=a.court==='harlot'||a.court==='jezebel';
   for(const side of [-1,1])leg(g,p,side,beat(a),m,bob,heavy,covered);
-  node(g,flinch.side*.076,.92-flinch.weight*.036,flinch.depth*.087+(body?.reach||0),()=>{
+  node(g,flinch.side*.12,.92-flinch.weight*.036-flinch.sink*.65,flinch.depth*.133+(body?.reach||0),()=>{
     g.translate(0,-.92,0);
     if(a.court==='fallen_angel'){
       for(const side of [-1,1]){
@@ -750,7 +750,7 @@ const wispProfiles={
 function lanternWisp(g,a,t,variant){
   const abyss=!!variant,phase=t*(abyss?5:7)+offset(a),{gather:wind,strike}=gesture(a);
   const flinch=enemyFlinch(a), fall=clamp(a.fall);
-  const bob=(abyss?.60:.43)+(abyss?.041:.068)*Math.sin(phase)+flinch.weight*.065-fall*.16+.10*wind-.038*strike;
+  const bob=(abyss?.60:.43)+(abyss?.041:.068)*Math.sin(phase)+flinch.weight*.065-flinch.sink-fall*.16+.10*wind-.038*strike;
   const district=abyss?'spirit':a.church;
   const [metal,edge,light,heart]=wispColors[district]||wispColors.ephesus;
   const [breadth,height,fin]=wispProfiles[district]||wispProfiles.ephesus;
@@ -1177,7 +1177,7 @@ function dragon(g,a,t){
     const y=dragonHeadHeight[row]+sway*.079+lead*(fire*.29-bite*.39)-.08*tail;
     const z=dragonHeadReach[row]+lead*(bite*.62-fire*.21)+sway*.047+.22*a.dash;
     const react=(row===0?1:.64);
-    dragonHead(g,x*(1+.16*fire)+sway*.062+flinch.side*.21*react,y-flinch.weight*.12*react,z+flinch.depth*.24*react,
+    dragonHead(g,x*(1+.16*fire)+sway*.062+flinch.side*.21*react,y-(flinch.weight*.12+flinch.sink)*react,z+flinch.depth*.24*react,
       1.02-.107*row,n*(.176-.10*bite)+sway*.061+flinch.side*.14*react,i,[n*.127,1.66,.52],fire,bite);
   }
 }
@@ -1242,7 +1242,7 @@ function serpent(g,a,t){
   }
   const start=body[neckStart],prev=body[neckStart-1],endAngle=Math.PI*2.13+.72;
   const head=[(Math.sin(endAngle)*.59+Math.sin(phase+(serpentRings-1)*.27)*.06)*.94+flinch.side*.27+twist*.33,
-    1.69+.31*wind+.06*Math.sin(phase)-.31*lunge-flinch.weight*.14-.19*trail,.90+.72*lunge-.28*wind+flinch.depth*.27];
+    1.69+.31*wind+.06*Math.sin(phase)-.31*lunge-flinch.weight*.14-flinch.sink-.19*trail,.90+.72*lunge-.28*wind+flinch.depth*.27];
   const departure=start.map((component,axis)=>component+2.65*(component-prev[axis]));
   const approach=[head[0]-.105,head[1]-.245,head[2]-.22];
   for(let i=neckStart+1;i<=serpentRings;i++){
@@ -1307,7 +1307,7 @@ function sinCore(g,a,t){
   const flinch=enemyFlinch(a),{gather,strike}=gesture(a);
   const trail=a.opponent?.trail||0,invoke=a.opponent?.invoke;
   const pulse=.5+.5*Math.sin(t*3.81),open=.10*pulse+(invoke?.31:.13)*gather+.48*strike-.13*trail;
-  const y=1.31+Math.sin(t*2.15)*.13-flinch.weight*.12+.18*gather-.14*strike;
+  const y=1.31+Math.sin(t*2.15)*.13-flinch.weight*.12-flinch.sink+.18*gather-.14*strike;
   node(g,flinch.side*.21,y,flinch.depth*.22,()=>{
     g.rotateY(t*.63-.43*gather+.51*strike+.19*trail);
     if(a.falseIncarnation){
@@ -1399,7 +1399,7 @@ function congregation(g,a,t){
     const react=i===0?1:.63,chant=Math.sin(t*2.18-i*.83);
     const raise=gather*(1-.09*i),echo=(a.opponent?.trail||0)*i*.35;
     const call=strike*(1-.18*i)+echo;
-    node(g,x*(1+.27*gather)+flinch.side*.11*react,.10+chant*.055-flinch.weight*.07+.14*raise,z+flinch.depth*.13*react+.26*call,()=>{
+    node(g,x*(1+.27*gather)+flinch.side*.11*react,.10+chant*.055-flinch.weight*.07-flinch.sink*.65+.14*raise,z+flinch.depth*.13*react+.26*call,()=>{
       g.scale(scale,scale,scale);
       const high=i===0?'#82778b':'#605c72',low=i===0?'#515064':'#42465c';
       bossPiece(g,accuserRobe,low);

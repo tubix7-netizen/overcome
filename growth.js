@@ -1,4 +1,4 @@
-import {pilgrimBuild} from './campaign.js';
+import {pilgrimBuild,promotionWeapons} from './campaign.js';
 import {weaponDeck,trainingRank,trainingUpgrades,maxSaddleRank,artUnlocked,artUnlockCard,nextArtUnlock,applyTrainingCard,generalCards,artName,artEffect} from './arts.js';
 import {baseMana,hopeHealth} from './combat-builds.js';
 import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
@@ -289,7 +289,7 @@ export function promotionTalents(run){
 }
 
 export function promoteSwordTraining(run,weapon){
-  if(run.weapon!=='sword'||!['greatsword','bow','scales','wand'].includes(weapon))return false;
+  if(run.weapon!=='sword'||!promotionWeapons.includes(weapon))return false;
   run.artTraining=Object.fromEntries(Object.entries(run.artTraining||{}).filter(([path])=>!classTraining(path)));
   run.graces=(run.graces||[]).filter(id=>!swordCard(id));
   delete run.graceLotIssued;

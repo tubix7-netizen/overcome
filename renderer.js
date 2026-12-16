@@ -197,6 +197,9 @@ class Builder{
     this.indexing=indexing;this.indexCount=0;
   }
   markCombatOccluder(active){this.combatOccluder=active?combatOccluderFlag:0;}
+  // The separate label batch reuses the high byte for uniform glyph
+  // coverage. Actor transitions only run in the world pass.
+  labelOpacity(alpha){this.actorFade=Math.round(255*alpha)<<24;}
   actorTransition(kind,progress,draw){
     const previous=this.actorFade,p=Math.max(0,Math.min(1,progress));
     this.actorFade=(kind==='purify'?128+Math.round(127*p):1+Math.round(126*p))<<24;
@@ -885,6 +888,7 @@ vec3 complexionLight(vec3 n,float facing,float grazing){
   return paint+grazing*mix(vec3(.067,.067,.111),vec3(.13,.082,.045),tone);
 }
 void main(){
+  if(material>8.5){gl_FragColor=vec4(color,actorFade);return;}
   if(material>7.5){
     vec3 gn=surface.xyz*inversesqrt(max(.0001,dot(surface.xyz,surface.xyz)));
     float rim=1.-clamp(dot(gn,eye),0.,1.);
@@ -1475,10 +1479,11 @@ void main(){
     // The small damage batch uses the unlit material without additive blending.
     // Drawing it after bloom keeps the dark keyline intact even in a bright spell.
     if(totals.n){
-      gl.useProgram(program);fx.attributes(4);gl.uniform1f(material,2);
+      gl.useProgram(program);fx.attributes(4);gl.uniform1f(material,9);
       gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       draw(lightBuf,buffer(lightBuf,totals,gl.DYNAMIC_DRAW));
-      gl.enable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);
     }
   }
   return {render,frameSize(){return [canvas.width,canvas.height]},project(x,y,z){return {x:(1+mat[0]*x+mat[4]*y+mat[8]*z+mat[12])*viewWidth/2,y:(1-mat[1]*x-mat[5]*y-mat[9]*z-mat[13])*viewHeight/2}}}

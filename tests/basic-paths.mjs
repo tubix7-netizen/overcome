@@ -4,6 +4,7 @@ import {readFeel} from '../battle-feel.js';
 import {attackPrompt} from '../rhythm.js';
 import {newGame,normalizeState,chooseClass,evolveAtAltar} from '../journey.js';
 import {weaponDeck,applyTrainingCard} from '../arts.js';
+import {promotionWeapons} from '../campaign.js';
 import {createLabMeter} from '../lab-meter.js';
 
 function scene(weapon,attackMode,rank=0,extra={},targets=1){
@@ -81,7 +82,29 @@ for(const w of ['sword','greatsword','scales','bow','wand']){
     applyTrainingCard(run,card);
   }
   assert(!weaponDeck(run).some(c=>c.path==='flurry'));
-  assert(chooseClass(state,'sword'));assert(!chooseClass(state,'bow'));
+  const before=structuredClone(state);
+  for(const invalid of ['sword','unknown','constructor',null]){
+    assert(!chooseClass(state,invalid));
+    assert.deepEqual(state,before);
+  }
+  const pending=normalizeState(structuredClone(state));
+  assert.equal(pending.run.phase,'class');
+  assert.deepEqual(promotionWeapons,['bow','greatsword','scales','wand']);
+  for(const weapon of promotionWeapons){
+    const copy=structuredClone(pending);
+    copy.run.graces=['opening-origin'];
+    copy.run.secret='fourth-bell';
+    assert(chooseClass(copy,weapon));
+    assert.equal(copy.run.phase,'hub');
+    assert.equal(copy.run.weapon,weapon);
+    assert(!copy.run.secret&&copy.run.awaitingSecret);
+    assert.equal(copy.talents,talents+1);
+    assert(!chooseClass(copy,weapon));
+    assert.equal(copy.talents,talents+1);
+  }
+  // Simulate a previously confirmed sword path from an older release.
+  run.swordPath=true;
+  run.phase='hub';
   assert.equal(state.talents,talents);
   assert(evolveAtAltar(state));
   const next=normalizeState(JSON.parse(JSON.stringify(state))).run;
@@ -90,4 +113,4 @@ for(const w of ['sword','greatsword','scales','bow','wand']){
   assert.equal(next.artTraining.flurry,3);
   assert(weaponDeck(next).some(c=>c.path==='saddle'));
 }
-console.log('Basic paths, continuous input, independent draws, sword evolution, mastery and save round-trip passed.');
+console.log('Basic paths, continuous input, independent draws, four promotions, legacy sword evolution, mastery and save round-trip passed.');

@@ -42,6 +42,16 @@ for(const weapon of ['sword','greatsword']){
   }
   assert.equal(hits.size,3);
   const [first,second,third]=[...hits].map(f=>({...f,angle:Math.PI/2,progress:.22}));
+  for(const contact of [first,second,third]){
+    assert(Number.isFinite(contact.edgeX)&&Number.isFinite(contact.edgeZ));
+    assert(Math.hypot(contact.edgeX-contact.x,contact.edgeZ-contact.z)<.7);
+  }
+  assert(!first.heavyHit&&third.heavyHit);
+  const length=f=>{
+    const {points:q}=paint(f);
+    return Math.hypot(...q[9].map((v,k)=>v-q[0][k]));
+  };
+  assert(length({...first,progress:0})<length(first)*.2,'touch before the cut opens');
   assert(heading(first)<-.5);
   assert(heading(second)>.30);
   assert(heading(third)<-1.24);

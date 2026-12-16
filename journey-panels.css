@@ -353,9 +353,3 @@
     48%{filter:drop-shadow(0 0 11px #ffc974) brightness(1.55)}
   }
 }
-
-.calling-cards.with-sword{grid-template-columns:repeat(5,minmax(0,1fr))}
-.calling-card[data-weapon=sword]{--horse-tint:#9ce7ee;--horse-shadow:#244451}
-#game .calling-card[data-weapon=sword] .calling-illustration{display:grid;place-items:start center;background:radial-gradient(ellipse at 50% 28%,#81ead34a,#162e46 63%,#111721)}
-#game .calling-card[data-weapon=sword] .calling-illustration::before{display:none}
-#game .calling-card[data-weapon=sword] .calling-illustration .reward-icon{width:min(11cqw,19cqh);margin-top:3cqh;filter:drop-shadow(0 0 12px #69e7ce99)}

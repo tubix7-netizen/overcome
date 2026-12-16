@@ -35,13 +35,23 @@ for(const form of ['fire','frost','shock','water','light','force','spirit','fami
 
 // Record centers separately from corners to distinguish a falling chip
 // from a rotating sprite. A horizontal coal rises before turning down.
-function inspect(impactForm,t){
+function inspect(impactForm,t,angle=Math.PI/2){
   const sprites=[],paths=[];
   const scene={right:batch.right,up:batch.up,forward:batch.forward,
-    billboard(x,y,z,size,name,color,angle){sprites.push({x,y,name,angle})},
+    billboard(x,y,z,size,name,color,angle){sprites.push({x,y,size,name,angle})},
     ribbon(points){paths.push(points)}};
-  drawMonsterImpact(scene,{impactForm,x:0,z:0,angle:Math.PI/2,height:1,progress:t*.79,impactSeed:0},true);
+  drawMonsterImpact(scene,{impactForm,x:0,z:0,angle,height:1,progress:t*.79,impactSeed:0},true);
   return {sprites,paths};
+}
+// The pressure front contracts before release. The main fragments travel
+// with the blow while gravity stays down when the caster changes sides.
+for(const form of ['fire','frost','shock']){
+  const front=t=>inspect(form,t).sprites.find(s=>s.name==='shock').size;
+  assert(front(0)>front(.11)&&front(.38)>2*front(0),form+' contraction and release');
+}
+for(const [form,particle] of [['fire','debris'],['frost','shard']]){
+  const chip=angle=>inspect(form,.58,angle).sprites.find(s=>s.name===particle);
+  assert(chip(Math.PI/2).x>.52&&chip(-Math.PI/2).x<-.52,form+' directional debris');
 }
 const coal=t=>inspect('fire',t).sprites.find(s=>s.name==='debris');
 assert(coal(.1).y<coal(.4).y&&coal(.4).y>coal(.8).y);

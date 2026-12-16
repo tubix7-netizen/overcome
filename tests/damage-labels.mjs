@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {drawFx} from '../effects.js';
 import {createFight} from '../fight.js';
+import {makeSpell} from '../spellbook.js';
 
 const view={x:0,y:.74,halfWidth:8,halfHeight:4,pixel:8/320};
 const label=(text,options={})=>({type:'text',text,progress:.06,x:0,z:0,target:1,...options});
@@ -11,8 +12,12 @@ function sample(labels,reduced=false){
     viewport:view,
     push(){active={colors:new Set(),triangles:0};runs.push(active)},
     pop(){active=null},
+    labelOpacity(x){active.alpha=x},
     scale(x,y){active.width=x;active.height=y},
-    translate(x,y,z){active.anchor??=[x,y,z]},
+    translate(x,y,z){
+      if(!active.anchor)active.anchor=[x,y,z];
+      else (active.steps??=[]).push([x,y,z]);
+    },
     rotateX(){},rotateY(){},rotateZ(t){active.tilt=t},
     mesh(pos,normals,indices,colors){
       assert(pos.every(Number.isFinite));
@@ -33,7 +38,7 @@ function sample(labels,reduced=false){
 }
 const styles=[label('56'),label('84',{critical:true}),label('459',{heavy:true}),label('17',{reflected:true})];
 const [normal,critical,heavy,reflect]=styles.map(f=>sample([f])[0]);
-assert(normal.height>.5&&critical.height>heavy.height&&heavy.height>normal.height);
+assert(normal.height===18*view.pixel&&critical.height>heavy.height&&heavy.height>normal.height);
 assert([normal,critical,heavy,reflect].every(run=>run.colors.has('#100d21')));
 assert(critical.colors.has('#ffc033')&&heavy.colors.has('#ffac50')&&reflect.colors.has('#a1fff0'));
 view.y=2;
@@ -50,8 +55,8 @@ const topHits=styles.map(f=>({...f,x:-1.85,z:-3.2}));
 assert.deepEqual(sample(topHits),sample(topHits.slice(-1)));
 const refreshed=[label('50',{progress:0,duration:.64}),label('23',{progress:.1,duration:.82,critical:true})];
 assert.deepEqual(sample(refreshed).at(-1),sample(refreshed.slice(0,1))[0]);
-assert.deepEqual(sample([label('52')],true),sample([label('52',{progress:.97})],true));
-assert(sample([label('52',{progress:.5})])[0].height<normal.height);
+assert.deepEqual(sample([label('52')],true),sample([label('52',{progress:.5})],true));
+assert.equal(sample([label('52',{progress:.5})])[0].height,normal.height);
 const spray=Array.from({length:100},()=>({type:'spark',x:0,z:0}));
 assert.equal(sample([label('86'),...spray]).length,1);
 const far=sample([label('302',{x:-24,z:12})]);
@@ -114,16 +119,60 @@ for(const reduced of [false,true])for(const age of [0,.05,.11,.24,.46]){
       const [solo]=sample([newest[i]],reduced);
       assert.deepEqual(run.anchor,solo.anchor);
       assert(run.height>=solo.height*.75);
-      assert(run.width<solo.width);
+      assert(run.width<=solo.width);
     }
   }
 }
 for(const kind of [{},{critical:true},{heavy:true},{reflected:true}]){
   const stamp=seconds=>sample([label('0123456789',{...kind,duration:.82,progress:seconds/.82})])[0];
-  const squash=stamp(0),pop=stamp(.05),recoil=stamp(.113),settle=stamp(.33);
-  assert(pop.height>settle.height*1.3&&pop.height>squash.height*1.55);
-  assert(recoil.height<settle.height&&recoil.width>settle.width);
-  assert(Math.abs(pop.tilt)>.05);
-  assert(stamp(.73).anchor[1]>settle.anchor[1]);
+  const start=stamp(0);
+  assert.equal(start.tilt,undefined);
+  assert.equal(start.alpha,1);
+  for(const seconds of [.05,.113,.183,.33,.54])assert.deepEqual(stamp(seconds),start);
+  const fading=stamp(.73);
+  assert(fading.alpha>0&&fading.alpha<1);
+  assert.deepEqual({...fading,alpha:1},start,'fading must not rescale, tilt or lift any digit');
+  assert(stamp(.81).alpha<fading.alpha);
 }
-console.log('Damage label contrast, impact animation, viewport bounds, stacking and reduced motion passed.');
+// Late refreshes cannot swap rows. Once a number is alone, its baseline
+// stays put for the remaining read time instead of dropping into the gap.
+for(const reduced of [false,true]){
+  const pair=[label('73',{lane:0,duration:.64}),label('18',{lane:1,duration:.82,critical:true})];
+  const anchors=events=>sample(events,reduced).map(r=>r.anchor[1]).sort((a,b)=>a-b);
+  const pos=anchors(pair);
+  assert(pos[1]>pos[0]+.6);
+  pair[0].progress=.25;
+  assert.deepEqual(anchors(pair),pos);
+  assert.equal(anchors(pair.slice(1))[0],pos[1]);
+  assert.equal(anchors(pair.slice(0,1))[0],pos[0]);
+}
+// The three fireballs occupy one steady row. The subsequent burn gets
+// another slot, and neither can reset the other's read time indefinitely.
+for(const hz of [30,60,120]){
+  const hero={x:0,z:0,hp:500,maxHp:500,weapon:'scales',mana:200,maxMana:200,critChance:0,
+    lab:true,artUnlocks:{first:true,second:true},spells:['fire','water','light'].map(makeSpell)};
+  const hits=[];
+  const sim=createFight({hero,kind:'normal',training:true,room:{canWalk:()=>true,practiceDrill:true},
+    onHit:h=>{if(h.who==='enemy'&&!h.tick)hits.push(h.damage)}});
+  for(let i=0;i<hz/2;i++)sim.update(1/hz);
+  Object.assign(sim.actors[1],{x:0,z:1.6,hp:1e6,maxHp:1e6,anchor:true});
+  assert(sim.useSkill(0));
+  const lanes=new Map();
+  let first,peak=0;
+  for(let i=0;i<hz*2;i++){
+    sim.update(1/hz);
+    const rows=sim.fx.filter(f=>f.type==='text'&&f.target!==undefined);
+    assert(rows.length<=2);
+    assert.equal(new Set(rows.map(f=>f.lane)).size,rows.length);
+    peak=Math.max(peak,rows.length);
+    for(const row of rows){
+      if(!first)first=row;
+      if(lanes.has(row))assert.equal(row.lane,lanes.get(row));
+      else lanes.set(row,row.lane);
+    }
+  }
+  assert.equal(peak,2);
+  assert.equal(hits.length,3);
+  assert.equal(+first.text,hits.reduce((sum,n)=>sum+n,0));
+}
+console.log('Stable damage totals, fixed baselines, alpha fades, bounds, crowd stacking and reduced motion passed.');

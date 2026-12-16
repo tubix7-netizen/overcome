@@ -19,6 +19,7 @@ export const CHURCH_IDS=Object.keys(CAMPAIGN).slice(0,7);
 export const FINAL_IDS=['inner','babylon','spirit'];
 export const weaponLabels={sword:'검',greatsword:'큰 칼',bow:'활',wand:'완드',scales:'저울'};
 export const horseNames={bow:'흰 말',greatsword:'붉은 말',scales:'검은 말',wand:'청황색 말'};
+export const promotionWeapons=Object.freeze(Object.keys(horseNames));
 export const EVOLUTION={sword:'fruit',greatsword:'iron_rod',bow:'white_stone',scales:'morning_star',wand:'life_book'};
 const builds={
   male:{health:10,attack:2,mana:-5,description:'생명 +10 · 공격력 +2 · 마나 −5'},

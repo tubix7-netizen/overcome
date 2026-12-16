@@ -919,6 +919,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const color=kind==='deflect'?TEAL:shot?.color||maneuver?.color||blade?.color||(allowEcho?GOLD:VIOLET);
       const impactForm=impactFor(kind,maneuver,impactStyle,hero.weapon);
       e.hitForm=impactForm;e.hitCritical=!!critical;
+      e.hitHeavy=!!(blade?.finisher||maneuver?.kitHeavy||(maneuver?.level||0)>=2);
       e.hitDirection=blade?.direction||0;e.hitThrough=false;
       const visual=e.visualRole||e.role;
       const low=visual==='shade'||visual==='wisp';
@@ -931,7 +932,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         if(look)effect('kit',e.x,e.z,.55+weight*.6,.5,color,{kit:'hitLook',look,side:'hero',angle,height,heavy:critical||(maneuver?.level||0)>=2||!!blade?.finisher});
       }
       contact=effect('impact',e.x,e.z,.52+weight*.72,impactDuration(impactForm,weight),color,{
-        angle,weight,critical,side:'hero',height,impactStyle,impactForm,impactOwner:e,periodicHit,
+        angle,weight,critical,side:'hero',height,impactStyle,impactForm,impactOwner:e,periodicHit,heavyHit:e.hitHeavy,
         combo:blade?.combo||hero.combo,direction:blade?.direction||0,killed:e.hp===0,tick:!!(maneuver?.kitTick||maneuver?.impactTick),
         targetBoss:!!e.boss,targetId:e.id,guarded:!!committed,weapon:hero.weapon,
         impactVariant:maneuver?.impactVariant??shot?.creatureKind,
@@ -956,18 +957,26 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       zone(e,1.9,Math.max(4,points*.4),.06,GOLD);
     }
     const reflected=kind==='deflect';
-    const previous=effects.find(f=>f.target===e.id&&f.reflected===reflected&&f.critical===critical&&f.duration-f.life<.13);
+    // Combine a short flurry in place. Keep critical and reflected hits
+    // distinct, and bound a rolling total even under continuous damage.
+    const labels=effects.filter(f=>f.target===e.id);
+    const previous=labels.find(f=>f.reflected===reflected&&f.critical===critical&&
+      f.duration-f.life<.22&&time-f.startedAt<.5);
     if(previous){
       previous.text=String(Number(previous.text)+damage);
       if(heavy){previous.heavy=true;previous.duration=.82}
       previous.life=previous.duration;previous.progress=0;
     }
     else{
+      // Reuse the oldest slot. Never launch an older value upwards.
+      const oldest=labels.length>=2?labels.reduce((a,b)=>a.startedAt<=b.startedAt?a:b):null;
+      const lane=oldest?oldest.lane:labels[0]?.lane===0?1:0;
+      if(oldest)effects.splice(effects.indexOf(oldest),1);
       const numbers=effects.filter(f=>f.target!==undefined);
       if(numbers.length>=12)effects.splice(effects.indexOf(numbers[0]),1);
       // Follow knockback and the final fall for the short lifetime of this
       // number. Keep the contact coordinates for effects without an actor.
-      effect('text',e.x,e.z,.6,critical||heavy?.82:.64,GOLD,{text:String(damage),critical,heavy,reflected,target:e.id,numberOwner:e,
+      effect('text',e.x,e.z,.6,critical||heavy?.82:.64,GOLD,{text:String(damage),critical,heavy,reflected,target:e.id,numberOwner:e,startedAt:time,lane,
         healthHeight:e.boss?3.47*(e.modelScale||1):e.role==='wisp'?.86:e.role==='shade'?1.26:2.53});
     }
     // The echo can hit different targets. Apply the boss bonus separately at its own contact.
@@ -1937,11 +1946,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(e.hp<=0||swing.hit.has(e.id)||!bladeTouches(contact,e)||!freeLine(blade,e))continue;
       const push=e.boss ? .17+level*.058 : strong ? .245+blade.weight*.51 : .10+blade.weight*.22;
       const gather=swing.gather&&!e.boss&&!e.ward&&!e.anchor;
-      landBlade(swing,e,swing.amount*(1.2-Math.min(.22,dist(blade,e)*.06)),gather?0:push);
+      landBlade(swing,e,swing.amount*(1.2-Math.min(.22,dist(blade,e)*.06)),gather?0:push,contact);
       if(gather)drawToImpact(e,swing.gather,blade.radius+1.5,7);
     }
   }
-  function landBlade(swing,e,amount,push){
+  function landBlade(swing,e,amount,push,sector){
     const {blade,imbue}=swing,{charge:level,dash}=blade;
     swing.hit.add(e.id);
     if(level>0&&paired('watchman')&&time>=watchmanReady){
@@ -1953,10 +1962,18 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const infused=imbue&&!e.ward;
     if(infused&&imbue.frost)chillEnemy(e,imbue.chill);
     const health=e.hp-(e.heldDamage||0),angle=facing(blade,e);
-    damageEnemy(e,amount,angle,push,true,'weapon',level>0,{
+    const mark=damageEnemy(e,amount,angle,push,true,'weapon',level>0,{
       level,dash,poiseBonus:swing.poiseBonus,blade,impactElement:infused?blade.imbueElement:null,
       element:infused&&!imbue.frost?'fire':null
     });
+    // Keep the nearest point of the swept edge, including tip grazes.
+    // A remote bell echo never passed through this sector.
+    if(mark&&sector){
+      const a=sector.angle+clamp(delta(angle,sector.angle),-sector.halfAngle,sector.halfAngle);
+      const reach=clamp(dist(sector,e)*Math.cos(angle-a),0,sector.radius);
+      mark.edgeX=sector.x+Math.sin(a)*reach;
+      mark.edgeZ=sector.z+Math.cos(a)*reach;
+    }
     if(infused&&e.hp-(e.heldDamage||0)<health){
       flourish('utilityContact',e,level?.91:.61,imbue.color,.31,{kind:'sword',frost:imbue.frost,angle});
       if(swing.crossReady){swing.crossReady=false;queueKindledBlades(swing,e)}

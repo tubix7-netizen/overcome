@@ -96,7 +96,7 @@
   #panel[data-tone="calling"] .calling-card{padding:5px}
 }
 @container (max-height:365px){
-  #panel[data-tone="calling"] .calling-card{height:31cqh}
+  #panel[data-tone="calling"] .calling-card{height:min(31cqh,calc(100cqh - 240px));min-height:82px}
   #panel[data-tone="calling"] .calling{gap:4px}
   #panel[data-tone="calling"] .calling-detail{padding:5px}
 }

@@ -53,4 +53,35 @@ for(const role of ['shade','warden','seer','wisp','spring_archer','nicolas']){
   assert.deepEqual(exit.points,render(target).points);
   assert.equal(posedEnemy(target).angle,target.angle);
 }
-console.log('Directional entry, exit, blade twist, spell responses and six monster rigs passed.');
+
+// A sweeping edge transfers weight across the line of travel, even when
+// the hound is facing the attacker squarely. The body loads before the legs.
+const strike={hitForm:'slash',hitWeight:1,hitAngle:Math.PI,hitDirection:1,hitHeavy:true};
+for(const hz of [30,60,120]){
+  const t=Math.round(.08*hz)/hz;
+  const slam=hit(t,strike),swing=hit(t,{...strike,hitHeavy:false});
+  assert(slam.weight>swing.weight&&slam.sink>hit(0,strike).sink);
+  assert(slam.side<0&&hit(t,{...strike,hitDirection:-1}).side>0);
+  assert.equal(hit(t,{...strike,reducedMotion:true}).sink,0);
+  assert(hit(t,{...strike,boss:true,cast:{}}).sink<slam.sink*.3);
+  assert.deepEqual(hit(.31,strike),impactPose(actor));
+}
+function sockets(options){
+  const g=new Sockets();
+  drawModel(g,Object.freeze({...actor,...options}),.21);
+  return g;
+}
+for(const role of ['shade','warden','spring_archer','jezebel','dragon','serpent','sin']){
+  const rig={role,boss:['jezebel','dragon','serpent','sin'].includes(role),anchor:role==='shade'};
+  const crash=body(.08,{...strike,...rig});
+  const rest=sockets(rig),ordinary=sockets({...crash,hitHeavy:false}),loaded=sockets(crash);
+  assert(travel(loaded,rest)>travel(ordinary,rest),role+' finisher at capped weight');
+  assert.deepEqual(loaded.points,sockets(crash).points);
+  if(role==='shade'){
+    // Field mesh order is ribs, mane, four articulated legs, then head.
+    const shift=i=>distance(loaded.points[i],rest.points[i]);
+    assert(shift(0)>.10&&shift(1)>shift(0)&&shift(14)>shift(1));
+    for(const paw of [4,7,10,13])assert(shift(paw)<.05);
+  }
+}
+console.log('Directional contacts, grounded weight transfer, heavy finishes, attack tells and recovery passed.');

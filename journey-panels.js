@@ -1,6 +1,6 @@
 import {abilityIcon,gearIcon,skillArt} from './reward-icons.js';
 import {legends} from './treasures.js';
-import {horseNames,weaponLabels} from './campaign.js';
+import {horseNames} from './campaign.js';
 
 function element(tag,className,text){
   const node=document.createElement(tag);
@@ -15,32 +15,29 @@ function button(className,text,activate){
 }
 
 const routes={
-  sword:{range:'근접 · 순간이동',style:'검사로 끝까지 순례합니다. 수련과 비전을 유지하며, 안장을 얻으면 적 뒤로 순간이동해 벱니다.'},
   bow:{range:'원거리 · 기동 사격',style:'이동하며 평타 세 발로 깃을 터뜨립니다. 적이 붙으면 모아치기로 밀어낼 수 있습니다.'},
   greatsword:{range:'근접 · 넓은 베기',style:'고유기를 연속으로 눌러 세 번 베거나 두 번째 베기 뒤 모아치기로 검기를 날립니다.'},
-  scales:{label:'마법사',range:'중거리 · 속성 조합',style:'무작위 카드에서 세 속성을 고르고 각각 공격·방어·제어 중 하나로 빚습니다. 세 주문을 5초 안에 이으면 삼중주가 터집니다.'},
-  wand:{label:'소환술사',range:'근접 지휘 · 소환수 군대',style:'짧게 눌러 종류를 바꾸고 길게 눌러 소환합니다. 역량이 부족하면 다친 소환수부터 교대합니다.'}
+  scales:{range:'중거리 · 속성 조합',style:'무작위 카드에서 세 속성을 고르고 각각 공격·방어·제어 중 하나로 빚습니다. 세 주문을 5초 안에 이으면 삼중주가 터집니다.'},
+  wand:{range:'근접 지휘 · 소환수 군대',style:'짧게 눌러 종류를 바꾸고 길게 눌러 소환합니다. 역량이 부족하면 다친 소환수부터 교대합니다.'}
 };
 
 export function showClassSelection(root,options,onConfirm,{talents=0}={}){
   const shell=element('section','calling');
   const cards=element('div','calling-cards');
-  if(options.some(o=>o.weapon==='sword'))cards.classList.add('with-sword');
-  cards.setAttribute('role','group');cards.setAttribute('aria-label','전직 또는 검사 유지');
+  cards.setAttribute('role','group');cards.setAttribute('aria-label','전직할 직업 선택');
   const detail=element('div','calling-detail');
-  const story=element('p','calling-playstyle','말의 카드를 눌러 무기와 기술을 살펴보세요.');
+  const story=element('p','calling-playstyle','카드를 눌러 네 직업의 전투 방식과 기술을 비교해 보세요.');
   story.setAttribute('aria-live','polite');
   const powers=element('div','calling-powers');
   const evolution=element('div','calling-evolution');
   evolution.hidden=true;
   const affirm=element('div','calling-action');
   let chosen=null;
-  const confirm=button('primary calling-confirm','따를 말 선택',()=>{if(chosen)onConfirm(chosen.weapon)});
+  const confirm=button('primary calling-confirm','직업 선택',()=>{if(chosen)onConfirm(chosen.weapon)});
   confirm.disabled=true;
   affirm.append(confirm);
   const payout='기술·직업 단련·각성 초기화 · '+talents+'장 → 달란트 +'+talents;
-  const refund=element('small','calling-refund',payout);
-  affirm.append(refund);
+  affirm.append(element('small','calling-refund',payout));
   affirm.append(element('small','calling-refund','전직의 힘 · 모든 공격 위력 +25% · 받는 피해 −10%'));
   const picks=[];
 
@@ -57,9 +54,7 @@ export function showClassSelection(root,options,onConfirm,{talents=0}={}){
     evolution.hidden=!option.description;
     evolution.replaceChildren(element('strong','',option.ready?'마을 기도 제단에서 진화':option.training+' · '+option.blessing+' 획득 후 기도 제단에서 진화'),
       element('span','',option.description));
-    const keep=option.weapon==='sword';
-    refund.textContent=keep?'검 수련·비전·각성 유지 · 달란트 정산 없음':payout;
-    confirm.textContent=keep?'검사로 계속':horseNames[option.weapon]+' 선택';
+    confirm.textContent=option.label+'로 전직';
     confirm.disabled=false;
   }
 
@@ -70,11 +65,10 @@ export function showClassSelection(root,options,onConfirm,{talents=0}={}){
     card.dataset.weapon=option.weapon;card.setAttribute('aria-pressed','false');
     const illustration=element('span','calling-illustration');
     illustration.setAttribute('aria-hidden','true');
-    if(option.weapon==='sword')illustration.append(gearIcon('weapon','sword'));
     const identity=element('span','calling-identity');
     const weapon=element('span','calling-weapon');
-    weapon.append(gearIcon('weapon',option.weapon),element('span','',route.label||weaponLabels[option.weapon]));
-    identity.append(element('strong','calling-horse',horseNames[option.weapon]||'검사 유지'),weapon,element('small','calling-range',route.range));
+    weapon.append(gearIcon('weapon',option.weapon),element('span','',option.label));
+    identity.append(element('strong','calling-horse',horseNames[option.weapon]),weapon,element('small','calling-range',route.range));
     card.append(illustration,identity);cards.append(card);picks.push([option,card]);
   }
   detail.append(story,powers,evolution,affirm);shell.append(cards,detail);root.append(shell);

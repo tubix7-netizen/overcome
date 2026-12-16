@@ -1290,14 +1290,14 @@ function slashBand(sb, f) {
     sb.band(wake, wakeIn, cols, 'trail');
   }
 }
-function lightning(sb, f, t) {
+function lightning(sb, f) {
   const p = clamp(f.progress), chain = Number.isInteger(f.link);
   const tx = Number.isFinite(f.toX) ? f.toX : f.x, tz = Number.isFinite(f.toZ) ? f.toZ : f.z;
   const len = Math.hypot(tx-f.x, tz-f.z), arms = len > .16 ? 1 : 5, r = sat(f.radius || 1, .2, 5);
   const start=chain?chainDelay(f.link):0;
   if(p<start)return;
   const reveal = chain ? clamp((p-start)*8) : 1;
-  const slot = Math.floor(t*19);
+  const slot=quiet?0:Math.floor(p*(f.duration||.3)*12);
   const fade = (1-clamp((p-start)/(1-start)))**1.37;
   for (let arm = 0; arm < arms; arm++) {
     const seedBase = slot*13.1 + (chain ? f.link*7.7 : 0) + arm*3.3 + f.x*5.1;
@@ -1612,7 +1612,7 @@ function drawOne(sb, f, t, reducedMotion) {
       }
       else slashBand(sb, f);
       break;
-    case 'shock': if(f.trail==='rift')dashLightning(sb,f);else lightning(sb,f,t);break;
+    case 'shock': if(f.trail==='rift')dashLightning(sb,f);else lightning(sb,f);break;
     case 'starfall': {
       const remaining = strikePhase(f, .73), after = Math.max(0, -remaining);
       if(f.technique==='night-star')drawStarPull(sb,f,remaining,budget,reducedMotion);
@@ -2013,10 +2013,61 @@ export function drawContacts(sb,events,hero,inView){
   if(reaction)drawHeroImpact(sb,reaction,reduced,budget>=.75);
 }
 
+// Throw material out of the footprint with the blow. Draw in the depth-tested
+// world pass so the legs occlude dust and floor chips, never the other way round.
+function kickUp(sb,f){
+  const t=clamp((f.progress-.045)/.94);
+  if(t<=0||t>=1)return;
+  const a=f.angle||0,s=Math.sin(a),c=Math.cos(a);
+  const seed=f.impactSeed??.5,blast=f.impactForm==='fire'||f.impactVariant==='earth';
+  const weight=(blast?1.07:f.heavyHit?1.25:.91)*(f.targetBoss?1.23:1);
+  const fly=1-(1-t)**2,fade=clamp((1-t)*2.8);
+  const gap=.35+.86*fly;
+  const startX=f.x+s*.16,startZ=f.z+c*.16;
+  const stain=shade('#180f23',.82*fade);
+  sb.decal(startX,.133,startZ,weight*(.45+.97*fly),'scorch',stain,a,weight*(1+fly));
+  for(const sign of [-1,1]){
+    const side=sign*(.14+.43*fly);
+    const x=startX+(s*gap+c*side)*weight,z=startZ+(c*gap-s*side)*weight;
+    const tint=blast?'#cb834c':'#ba9a77';
+    sb.billboard(x,.14+.18*t,z,(.47+.82*fly)*weight,'smoke',shade(tint,.55*fade),a+sign*fly,.51);
+    const edge=[startX+s*.14,.15,startZ+c*.14];
+    const mid=[startX+s*.57+c*side*.8,.15,startZ+c*.57-s*side*.8];
+    const end=[x+s*.23,.15,z+c*.23];
+    sb.ribbon([edge,mid,end],[.04,.14*weight,.006],stain,'groundStroke','flat');
+    if(t<.55)sb.ribbon([edge,mid,end],[.01,.046,.003],lit(blast?'#ff9a38':'#ffd49a',1-t/.55),'groundStroke','flat');
+  }
+  for(let i=0;i<5;i++){
+    const dir=a+(i-2)*.69+.38*Math.sin(seed*6+i*7);
+    const u=clamp(t/(.57+.075*i));
+    const range=weight*(.23+(.84+.42*Math.cos(i*13+seed*10))*fly+.26*u);
+    const x=f.x+Math.sin(dir)*range,z=f.z+Math.cos(dir)*range;
+    const y=.155+weight*(1.86+.82*Math.sin(seed*7+i))*u*(1-u);
+    const d=(.21+.068*Math.sin(i*4+seed))*weight*(1-.29*u);
+    const spin=dir+u*(3.2+i*.53);
+    sb.decal(x,.136,z,d*1.55,'dot',shade('#120f1b',fade*.88),dir,d*.81);
+    sb.billboard(x,y,z,d,'debris',shade('#301f2a',fade),spin,1.44);
+    sb.billboard(x,y+d*.19,z,d*.78,'debris',shade(blast?'#ff9b42':'#e0bd8c',.94*fade),spin,1.28);
+  }
+}
+
 export function drawFxSprites(sb, fx, t = 0, hero, actors, inView, deferContacts=false) {
   const reduced=!!hero?.reducedMotion;
   drawFoes(sb, actors, t, inView,reduced);
   const events=Array.isArray(fx)?fx:[];
+  // Only the latest two heavy contacts disturb the ground, regardless
+  // of pack size. Leave danger outlines and the health bars unobscured.
+  if(!reduced&&budget>=.75){
+    let left=2;
+    for(let i=events.length-1;i>=0&&left>0;i--){
+      const f=events[i];
+      if(f.type!=='impact'||f.side!=='hero'||f.targetId==null||f.periodicHit||f.tick||
+        !f.duration||f.progress<=.045||f.progress>=.985||f.allyHit||f.impactBaseY>.3)continue;
+      if(!(f.heavyHit||f.impactForm==='cleave'||f.impactVariant==='earth'||f.impactForm==='fire'))continue;
+      if(inView&&!inView(f.x,f.z,2.6,1))continue;
+      kickUp(sb,f);left--;
+    }
+  }
   for (const f of events) {
     if (f.shot || !Number.isFinite(f.x) || !Number.isFinite(f.z)) continue;
     if(f.type==='text'&&f.text==='완벽 회피'){
@@ -2025,7 +2076,7 @@ export function drawFxSprites(sb, fx, t = 0, hero, actors, inView, deferContacts
     }
     if (f.kit) {
       if(f.secret==='fourth-bell'&&f.kit==='thrust')continue;
-      drawSkillFx(sb, f, t);
+      drawSkillFx(sb, f, t, reduced);
       continue;
     }
     if(f.type==='impact'&&(f.heroHit||f.impactStyle))continue;

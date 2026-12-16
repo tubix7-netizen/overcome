@@ -392,6 +392,7 @@
 }
 #game #hud .hit-chain b {
   color:#fff9de;font:italic 950 clamp(24px,6.4cqh,42px)/1 var(--sans);
+  font-variant-numeric:tabular-nums;min-width:1.22em;text-align:right;
   letter-spacing:-.05em;-webkit-text-stroke:.04em #130f23;paint-order:stroke fill;
 }
 #game #hud .hit-chain i {
@@ -412,10 +413,4 @@
 }
 #game #controls #attack[data-charge-level="3"]:not([data-interaction]) #attackChargeHint {
   background:#ffdf90;color:#211924;text-shadow:none;
-}
-@media(prefers-reduced-motion:no-preference){
-  #game #hud .hit-chain[data-beat="0"] b{animation:rhythm-left .21s ease-out}
-  #game #hud .hit-chain[data-beat="1"] b{animation:rhythm-right .21s ease-out}
-  @keyframes rhythm-left {from{transform:translateX(-3px) scale(1.36)}55%{transform:scale(.92)}}
-  @keyframes rhythm-right {from{transform:translateX(3px) scale(1.36)}55%{transform:scale(.92)}}
 }

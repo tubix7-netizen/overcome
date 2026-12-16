@@ -64,7 +64,7 @@ export function stepEnemyPose(a,dt){
   p.heading+=error*turn;
 }
 
-const quiet={weight:0,side:0,depth:0,rattle:0,compression:0,neckSide:0,neckDepth:0,twist:0};
+const quiet={weight:0,side:0,depth:0,rattle:0,compression:0,neckSide:0,neckDepth:0,twist:0,sink:0};
 export function impactPose(a){
   if(a.role==='hero'||a.ally||a.peaceful)return quiet;
   const hit=sat(Math.max((a.hitTime||0)/flashSeconds,a.hit||0));
@@ -82,14 +82,20 @@ export function impactPose(a){
   const arrow=form==='pierce',through=arrow&&a.hitThrough;
   const chop=form==='cleave',cut=form==='slash'||form==='counter';
   const frost=form==='frost',shock=form==='shock',blast=form==='fire'||form==='spirit';
-  const force=(.42+.58*weight)*(planted?.66:1)*(a.boss?.64:mass?.79:1)*
+  // Charged blows and finishers should still read against high-health
+  // targets, even when the normal and heavy damage weights both cap out.
+  const load=a.reducedMotion||!direct?0:a.hitHeavy?1:chop?.62:a.hitCritical?.44:0;
+  const force=Math.min(1,.42+.58*weight+.17*load)*(planted?.66:1)*(a.boss?.64:mass?.79:1)*
     (1-ease(a.fall))*(a.reducedMotion?.40:1)*(.27+.73*direct);
   // A shaft kicks the shoulder immediately. A broad impact builds through
   // the chest instead, particularly on stone bodies. The hit clock pauses
   // during impact freeze, so there is no wall-time animation to catch up.
   const apex=(mass?.36:.17)*(arrow?.72:chop||blast?1.33:1);
-  const snap=.18+(mass?.30:.56)*weight+(arrow?.14:0);
-  const drive=ease(age/apex),returning=ease((age-apex)/(1-apex));
+  const snap=sat(.18+(mass?.30:.56)*weight+(arrow?.14:0)+load*.15);
+  // Let the body absorb a heavy blow for a frame or two before release.
+  // Keep the original deadline so two strikes never accumulate offsets.
+  const held=apex+.17*load;
+  const drive=ease(age/apex),returning=ease((age-held)/(1-held));
   // On pass-through, the exit tugs the far shoulder as the entry relaxes.
   // This is one continuous response, never a second attack or displacement.
   const detail=!a.reducedMotion&&direct&&hit;
@@ -105,7 +111,6 @@ export function impactPose(a){
   const settle=a.reducedMotion||frost?0:Math.sin(Math.PI*sat((check-squash)/check))*squash*ease((age-.4)/.58);
   const recoilDistance=lift-(mass?.32:.67)*settle*force;
   const x=Math.sin(direction),z=Math.cos(direction);
-  const side=x*recoilDistance,depth=z*recoilDistance;
   const stretch=drive*(1-returning);
   // The neck initially resists the torso, follows it through, then settles.
   // Opposite swings pull different shoulders even on a head-on hit. Keep
@@ -114,9 +119,15 @@ export function impactPose(a){
   const secondary=detail&&form&&!frost?force*direct*(planted?.47:1)*(a.anchor?.84:1):0;
   const neck=recoilDistance+secondary*(.91*follow-.79*peak+.18*exit+.23*jolt);
   const edge=cut||chop?Math.sign(a.hitDirection||0)*(chop?.14:.24):0;
+  // A cut carries the struck shoulder across the attacker's line. The
+  // normal is local to the target, so a turning foe keeps the same shove.
+  const across=edge*secondary*peak;
+  const side=x*recoilDistance+z*across,depth=z*recoilDistance-x*across;
   const twist=secondary*(edge*(peak-.58*follow)-x*(.19*exit+.07*follow));
+  // Let the knees take the load just after the initial compression.
+  const sink=secondary*load*(.022*peak+.106*follow);
   const flatten=arrow?.36:frost?.40:chop?1.16:1;
-  return {weight:lift,side,depth,twist,neckSide:x*neck,neckDepth:z*neck,
+  return {weight:lift,side,depth,twist,sink,neckSide:x*neck,neckDepth:z*neck,
     rattle:((mass?.30:.48)*peak-.28*stretch-.72*settle)*force,
     compression:((.69+.56*weight)*Math.max(0,1-age/(mass?.55:.38))**2-
       (mass?.21:.38)*stretch+.19*settle)*force*flatten-(blast?.27*follow*secondary:0)};

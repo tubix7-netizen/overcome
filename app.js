@@ -84,7 +84,7 @@ import {showProphecyBook,showVillageService} from './village-services.js';
 import {canWriteProphecy,deleteProphecy,maxProphecies,prophecyEntries,prophecyResources,restoreProphecy,writeProphecy} from './prophecy.js';
 import {saddleLore,sourceNote,trophyLore} from './item-lore.js';
 import {encounterBattle} from './encounters.js';
-import {CAMPAIGN,CHURCH_IDS,pilgrimBuild,weaponLabels,horseNames,EVOLUTION} from './campaign.js?v=krv1961';
+import {CAMPAIGN,CHURCH_IDS,pilgrimBuild,weaponLabels,promotionWeapons,EVOLUTION} from './campaign.js?v=krv1961';
 import {scripture,scriptureAttribution} from './scripture.js';
 import {createRhythm,attackPrompt} from './rhythm.js';
 import {createClash} from './clash.js';
@@ -2350,7 +2350,7 @@ function trainingEnd(msg){if(guestLab){startTitle();return}trial=null;sim=null;f
 function classDetails(weapon){
   const area=CHURCH_IDS.find(id=>PROMISES[id].some(gift=>gift.id===EVOLUTION[weapon]));
   const blessing=PROMISES[area].find(gift=>gift.id===EVOLUTION[weapon]).label;
-  return {weapon,training:CAMPAIGN[area].name,blessing,ready:s.promises.includes(EVOLUTION[weapon]),
+  return {weapon,label:labCallingNames[weapon],training:CAMPAIGN[area].name,blessing,ready:s.promises.includes(EVOLUTION[weapon]),
     skills:weapon==='scales'?['속성 카드 3장','주문 삼중주']:artNames(weapon,false),description:arts[weapon].evolution};
 }
 function spellDraft(selected=null){
@@ -2417,15 +2417,14 @@ function chooseSecretScreen(done,payout=''){
 }
 function classes(){
   panel('계시록 6장 모티프','네 말의 길','',null,'calling');
-  const options=[...Object.keys(horseNames),'sword'].map(classDetails),talents=promotionTalents(r());
+  const options=promotionWeapons.map(classDetails),talents=promotionTalents(r());
   showClassSelection($('panelBody'),options,weapon=>{
     if(!chooseClass(s,weapon))return;
-    if(weapon==='sword'){save();goVillage();toast('검사 유지 · 수련과 비전을 이어갑니다.',3);return}
     const payout='새 기술 · 각성 초기화'+(talents?' · '+talents+'장 정산 · 달란트 +'+talents:'');
     save();
     chooseSecretScreen(()=>{
       if(weapon==='scales'&&spellDraft())return;
-      goVillage();toast(names[weapon]+' 전직 · '+payout,4);
+      goVillage();toast(labCallingNames[weapon]+' 전직 · '+payout,4);
     },payout);
   },{talents});
 }
@@ -3405,7 +3404,6 @@ function updateRhythm(){
     if(n>=2){
       ui.number.textContent=n;
       ui.chain.dataset.hot=String(n>=5);
-      ui.chain.dataset.beat=String(n%2);
     }
   }
   if(n>=2)ui.timer.style.transform='scaleX('+rhythm.remaining(now)+')';

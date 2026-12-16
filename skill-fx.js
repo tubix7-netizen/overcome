@@ -110,11 +110,15 @@ function embers(x, y, z, n, o = {}) {
   sparks(x, y, z, n, {color:o.color || '#ffe3a0', to:o.to || '#ff5a1c', speed:o.speed || [.6, 2.6], up:o.up || [2.5, 6],
     life:o.life || [.5, 1], size:o.size || [.06, .1], gravity:-3.5, drag:1.2, stretch:.03, k:1.5});
 }
-function jagged(ax, ay, az, bx, by, bz, jitter, segments = 7) {
+// A discharge follows a single channel. Shape it from its endpoints so
+// redrawing a frozen frame cannot reroll its path or consume combat RNG.
+function jagged(ax, ay, az, bx, by, bz, jitter, segments = 7, seed = ax*3+az*7+bx*5+bz*11) {
   const pts = [[ax, ay, az]];
   for (let i = 1; i < segments; i++) {
-    const u = i/segments;
-    pts.push([ax+(bx-ax)*u+rand(-jitter, jitter), ay+(by-ay)*u+rand(-jitter, jitter)*.6, az+(bz-az)*u+rand(-jitter, jitter)]);
+    const u=i/segments, d=jitter*Math.sin(u*Math.PI);
+    pts.push([ax+(bx-ax)*u+d*Math.sin(seed+i*2.31),
+      ay+(by-ay)*u+d*.55*Math.cos(seed+i*4.86),
+      az+(bz-az)*u+d*Math.sin(seed+i*3.57)]);
   }
   pts.push([bx, by, bz]);
   return pts;
@@ -276,8 +280,8 @@ function begin(f) {
     case 'thunder': {
       const small = f.small, heavy = f.heavy;
       const h = small ? 5 : 9;
-      pillarOfLight(x, z, h, small ? .5 : 1.1, pal, heavy ? 1.4 : 1, small ? .3 : .45);
-      flare(x, .6, z, small ? 1.2 : 2.6, pal, {sprite:'spark8', life:.24, k:1.4, spin:2});
+      pillarOfLight(x, z, h, small ? .26 : .48, pal, heavy ? 1.2 : .9, small ? .11 : .16);
+      flare(x, .6, z, small ? .84 : 1.47, pal, {sprite:'spark8', life:.12, k:1.1, spin:2});
       ringWave(x, z, .5, r*2.4, pal[2], .4, 1.3);
       ringWave(x, z, .3, r*1.4, '#ffffff', .25, 1, 'ring');
       spawn({x, y:.13, z, size:r*1.5, end:r*1.7, sprite:'scorch', mode:'d', color:'#120a1c', cover:.55, life:1.8, fadeIn:.02, fade:.8, rot:Math.random()*TAU});
@@ -297,14 +301,14 @@ function begin(f) {
         spawn({x:px, y:.95, z:pz, vx:Math.sin(a)*rand(.5, 2.5), vy:rand(-.5, 1.5), vz:Math.cos(a)*rand(.5, 2.5), life:rand(.25, .55),
           size:rand(.1, .22), end:.02, sprite:Math.random() < .5 ? 'spark4' : 'mote', color:pal[4], to:pal[2], k:1.3, drag:2, spin:rand(-5, 5)});
       }
-      flare(x, .95, z, 1.8, pal, {sprite:'spark8', life:.2, k:1.5});
-      flare(tx, .95, tz, 1.4, pal, {sprite:'spark6', life:.2});
-      for (let u = 0; u <= 1; u += .2) ringWave(x+(tx-x)*u, z+(tz-z)*u, .3, 1.6, pal[3], .3+u*.1, .8, 'ring', .95);
+      flare(x, .95, z, 1.18, pal, {sprite:'spark8', life:.14, k:1.1});
+      flare(tx, .95, tz, .92, pal, {sprite:'spark6', life:.13});
       break;
     }
     case 'bolt': {
       const tx = f.toX ?? x, tz = f.toZ ?? z;
-      flare(x, .9, z, 1.4, pal, {sprite:'spark8'}); flare(tx, .9, tz, 1.6, pal, {sprite:'spark8'});
+      // A chain's next source was its last target. Only flash the landing.
+      flare(tx, .9, tz, 1.12, pal, {sprite:'spark8',life:.105});
       sparks(tx, .6, tz, 14, {color:'#ffffff', to:pal[2], speed:[3, 8], up:[1, 4]});
       break;
     }
@@ -819,16 +823,17 @@ function drawMark(sb, f, t) {
   sb.billboard(f.x, y, f.z, 1.3, 'ring', lit(pal[2], .7*pulse));
   sb.decal(f.x, .13, f.z, 1.6, 'ring', lit(pal[2], .45*pulse), -t);
 }
-function drawOrb(sb, f, t) {
+function drawOrb(sb, f, reduced) {
   const pal = palette(f), {x, z} = f, p = clamp(f.progress), fade = clamp(Math.min(p*20, (1-p)*12));
-  const pulse = .85 + .15*Math.sin(t*31);
+  const t=reduced?0:p*3.5;
+  const pulse = .92 + .08*Math.sin(t*11);
   sb.billboard(x, 1, z, 1.15*pulse, 'orb', lit(pal[3], 1.1*fade));
   sb.billboard(x, 1, z, 2.3, 'glow', lit(pal[2], .55*fade));
   sb.billboard(x, 1, z, .75, 'spark8', lit('#ffffff', 1.2*fade*pulse), t*5);
   sb.decal(x, .13, z, 1.6, 'glow', lit(pal[2], .45*fade));
   for (let i = 0; i < 3; i++) {
     const a = t*7 + i*TAU/3, b = a + 1.1;
-    const pts = jagged(x+Math.sin(a)*.25, 1+Math.sin(t*9+i)*.2, z+Math.cos(a)*.25, x+Math.sin(b)*.75, 1+Math.cos(t*7+i)*.35, z+Math.cos(b)*.75, .12, 4);
+    const pts = jagged(x+Math.sin(a)*.25, 1+Math.sin(t*9+i)*.2, z+Math.cos(a)*.25, x+Math.sin(b)*.75, 1+Math.cos(t*7+i)*.35, z+Math.cos(b)*.75, .12, 4, i*2.63);
     sb.ribbon(pts, .07, lit(pal[4], 1.2*fade), 'bolt');
   }
 }
@@ -912,10 +917,15 @@ function drawBurst(sb, f, t) {
       break;
     }
     case 'emberFall': {
+      // The fire barrage lands at .28 of .4 seconds. From then on only
+      // the footprint and the hit itself remain, even during hit stop.
       const v=clamp(1-p/.7), fade=clamp((1-p)*4);
       sb.decal(x,.14,z,r*2,'seal',lit(pal[2],.4*fade),p);
-      sb.billboard(x-v*1.5,.45+6*v,z+v,1.15,'orb',lit(pal[2],.9*fade));
-      sb.axial(x-v*1.5-.23,1.3+6*v,z+v+.15,-1.5,6,1,2.5,.52,'comet',lit(pal[3],.8*fade),lit(pal[1],.1));
+      if(v<=0)break;
+      const mx=x-v*1.5,my=.45+6*v,mz=z+v;
+      sb.billboard(mx,my,mz,1.05,'orb',lit(pal[2],.9));
+      // Align the hot end of the comet with the falling orb.
+      sb.axial(mx-.45,my+1.8,mz+.3,1.5,-6,-1,.3*Math.hypot(1.5,6,1),.41,'comet',lit(pal[3],.89),lit(pal[1],.1));
       break;
     }
     case 'ripple': {
@@ -949,26 +959,30 @@ function drawBurst(sb, f, t) {
         sb.axial(tx,.93,tz,dx,0,dz,.36,.17*fade,'comet',lit(pal[4],fade));
         break;
       }
-      sb.ribbon([[x, .95, z], [tx, .95, tz]], w*2.6, lit(pal[2], .7*fade), 'trail');
-      sb.ribbon([[x, .95, z], [tx, .95, tz]], w*.8, lit('#ffffff', 1.6*fade), 'trail');
+      // Keep the full sweep on the ground, and let the bright core
+      // recede before the next crossing wind blade or sunbeam.
+      const core=clamp(1-p/.35);
+      sb.ribbon([[x, .95, z], [tx, .95, tz]], w*1.68, lit(pal[2], .58*fade*fade), 'trail');
+      if(core>0)sb.ribbon([[x, .95, z], [tx, .95, tz]], Math.min(.24,w*.67), lit('#ffffff', 1.36*core), 'trail');
       sb.ribbon([[x, .13, z], [tx, .13, tz]], w*2.2, lit(pal[3], .45*fade), 'trail', 'flat');
       sb.axial(tx, .95, tz, tx-x, 0, tz-z, .9, .5*fade, 'comet', lit(pal[4], 1.3*fade));
       break;
     }
     case 'bolt': {
-      const tx = f.toX, tz = f.toZ, fade = (1-p)**1.3;
-      if (!f.pts || Math.random() < .5) f.pts = jagged(x, 1, z, tx, 1, tz, .45, 9);
-      sb.ribbon(f.pts, .32*fade + .05, lit(pal[2], 1*fade), 'bolt');
-      sb.ribbon(f.pts, .1, lit('#ffffff', 1.4*fade), 'bolt');
+      const tx=f.toX,tz=f.toZ,fade=(1-p)**2,core=clamp(1-p/.30);
+      if (!f.pts) f.pts = jagged(x, 1, z, tx, 1, tz, Math.min(.45,Math.hypot(tx-x,tz-z)*.15), 9);
+      sb.ribbon(f.pts, .26*fade + .05, lit(pal[2], fade), 'bolt');
+      if(core>0)sb.ribbon(f.pts, .095, lit('#ffffff', 1.4*core), 'bolt');
       break;
     }
     case 'thunder': {
       if (p > .55) break;
       const fade = 1 - p/.55, h = f.small ? 5 : 9;
-      if (!f.pts || Math.random() < .6) f.pts = jagged(x+rand(-.6, .6), h, z+rand(-.6, .6), x, .1, z, f.small ? .35 : .7, 10);
-      sb.ribbon(f.pts, (f.small ? .35 : .8)*fade, lit(pal[2], 1.2*fade), 'bolt');
-      sb.ribbon(f.pts, (f.small ? .12 : .26)*fade, lit('#ffffff', 1.6*fade), 'bolt');
-      sb.billboard(x, .4, z, r*2.4*fade, 'glow', lit(pal[3], .9*fade));
+      if (!f.pts) f.pts = jagged(x+.55*Math.sin(z*3), h, z+.55*Math.cos(x*4), x, .1, z, f.small ? .35 : .7, 10);
+      const core=clamp(1-p/.25);
+      sb.ribbon(f.pts, (f.small ? .28 : .52)*fade, lit(pal[2], 1.14*fade), 'bolt');
+      if(core>0)sb.ribbon(f.pts, (f.small ? .1 : .19)*core, lit('#ffffff', 1.6*core), 'bolt');
+      sb.decal(x, .16, z, r*1.76*fade, 'glow', lit(pal[3], .54*fade));
       break;
     }
     case 'meteor': {
@@ -1032,7 +1046,7 @@ export function stepSkillFx(f, dt, time, quality = 1) {
   budget = quality;
   stepKit(f, dt, time);
 }
-export function drawSkillFx(sb, f, t) {
+export function drawSkillFx(sb, f, t, reduced=false) {
   if (f.type === 'kit') { drawBurst(sb, f, t); return; }
   switch (f.kit) {
     case 'orbit': drawOrbit(sb, f, t); break;
@@ -1052,7 +1066,7 @@ export function drawSkillFx(sb, f, t) {
     case 'trap': drawTrap(sb, f, t); break;
     case 'mark': drawMark(sb, f, t); break;
     case 'pinions': drawPinions(sb, f, t); break;
-    case 'orb': drawOrb(sb, f, t); break;
+    case 'orb': drawOrb(sb, f, reduced); break;
     case 'thunderMark': drawThunderMark(sb, f, t); break;
     case 'plague': drawPlague(sb, f, t); break;
     case 'wisp': drawWisp(sb, f, t); break;

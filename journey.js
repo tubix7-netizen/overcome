@@ -2,7 +2,7 @@ import {chooseCourtEdition} from './room-archetypes.js';
 import {makeLayout,gridPoint,validGrid} from './dungeon-layout.js';
 import {detourAt,rareSites,rareId} from './rare-sites.js';
 import {normalizePost,recordVisit,recordVictory} from './village-post.js';
-import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION, PROMISES, weaponLabels, churchBlessings } from './campaign.js';
+import { CAMPAIGN, CHURCH_IDS, FINAL_IDS, DIFFICULTIES, pilgrimBuild, EVOLUTION, PROMISES, weaponLabels, promotionWeapons, churchBlessings } from './campaign.js';
 import {artUnlocked,deepenTraining,rideSeconds,trainingRank} from './arts.js';
 import {currentSecret} from './secrets.js';
 import { applyStartingGrowth, grantRoomGrowth, migrateSkillRework, promotionTalents, promoteSwordTraining, rollOmen, skillReworkVersion } from './growth.js';
@@ -595,14 +595,7 @@ export function claimPromise(state, id) {
 
 export function chooseClass(state, weapon) {
   const run = state.run;
-  if (run.phase !== 'class' || !readyForClass(run) || !Object.hasOwn(EVOLUTION, weapon)) return false;
-  // Staying with the sword keeps its training and secret. It is a completed
-  // choice, so the next church and save reload cannot repeat the offer.
-  if(weapon==='sword'){
-    run.swordPath=true;
-    run.phase='hub';
-    return true;
-  }
+  if (run.phase !== 'class' || !readyForClass(run) || !promotionWeapons.includes(weapon)) return false;
   ensureGear(state);
   state.talents+=promotionTalents(run);
   promoteSwordTraining(run,weapon);
@@ -776,6 +769,7 @@ export function normalizeState(raw) {
     }
   }
   run.weapon=Object.hasOwn(weaponLabels,old.weapon)?old.weapon:'sword';
+  // A swordsman who already chose to stay in an earlier release keeps that choice.
   run.swordPath=run.weapon==='sword'&&old.swordPath===true&&run.clearedChurches.length>=promotionChurches;
   migrateSkillRework(run,old);
   normalizeSecret(run);

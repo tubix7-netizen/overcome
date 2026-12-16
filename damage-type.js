@@ -94,27 +94,8 @@ export function drawNumeral(g,style,digit){
 }
 export const digitStep=.925;
 
-const unit=x=>Math.max(0,Math.min(1,x));
-const ease=t=>t*t*(3-2*t);
-// Fast compression, vertical snap, horizontal recoil, then a quiet hold.
-// Use seconds for the impact and normalized lifetime for the final drift.
-const keys=[
-  [0,1.11,.76,0],[.050,1.20,1.40,.16],[.113,1.12,.88,.16],
-  [.183,.98,1.10,.27],[.282,1,1,.25]
-];
-export function damagePose(age,p,bold,reduced,side){
-  if(reduced)return {x:1,y:1,tilt:0,dx:0,dy:0};
-  let k=1;
-  while(k<keys.length-1&&age>keys[k][0])k++;
-  const a=keys[k-1],b=keys[k],u=ease(unit((age-a[0])/(b[0]-a[0])));
-  const value=i=>a[i]+u*(b[i]-a[i]);
-  const kick=bold?1.12:.88,exit=ease(unit((p-.80)/.20));
-  const tail=ease(unit((age-.14)/.23));
-  return {
-    x:(1+(value(1)-1)*kick)*(1-.32*exit),
-    y:(1+(value(2)-1)*kick)*(1-.38*exit),
-    tilt:side*kick*.114*Math.sin(age*27)*Math.max(0,1-age/.21),
-    dx:side*(.16*tail+.08*exit),
-    dy:value(3)*kick+.31*(1-(1-p)**3)+.16*exit
-  };
+// Hold the total on a single baseline. Only the ink fades at the end.
+export function damageOpacity(progress){
+  const u=Math.max(0,Math.min(1,(progress-.69)/.31));
+  return 1-u*u*(3-2*u);
 }

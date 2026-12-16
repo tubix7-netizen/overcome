@@ -1,4 +1,4 @@
-import {drawNumeral,damagePose,digitStep as advance} from './damage-type.js';
+import {drawNumeral,damageOpacity,digitStep as advance} from './damage-type.js';
 import {dangerGroundColor,playerGroundColor} from './ground-cues.js';
 import {skillLight} from './skill-fx.js';
 import {chartedRooms,doorKind,explored,pathToObjective,pathToService} from './service-route.js';
@@ -67,7 +67,7 @@ function gild(g,x){
 // Project the same point used for the target's health bar. Numbers follow
 // recoil, including the last part of the fall after a killing blow. The HUD
 // is not a collision surface: only clip at the physical edge of the screen.
-function queueDigits(g,fx,reduced,slots){
+function queueDigits(g,fx,slots){
   const text=String(fx.text||''),p=clamp(fx.progress);
   const numeric=/^[0-9]+$/.test(text);
   if(numeric)g=g.damageLabels||g;
@@ -76,38 +76,36 @@ function queueDigits(g,fx,reduced,slots){
   const x=.865*owner.x-.502*owner.z,y=.737*height-.676*(.502*owner.x+.865*owner.z);
   if(view&&(Math.abs(x-view.x)>view.halfWidth+.35||Math.abs(y-view.y)>view.halfHeight+2.75))return;
   const bold=fx.critical||fx.heavy;
-  const base=fx.critical?.70:fx.heavy?.61:.50;
-  const size=Math.max(base,Math.min(base*1.38,(view?.pixel||0)*(fx.critical?30:fx.heavy?26:21)));
+  const base=fx.critical?.56:fx.heavy?.51:.44;
+  const size=Math.max(base,Math.min(base*1.38,(view?.pixel||0)*(fx.critical?23:fx.heavy?21:18)));
   const width=numeric?text.length*advance+(bold?.18:.10)+(fx.critical?.82:0)+(fx.reflected?.82:0):1.65;
   const age=p*(fx.duration||(bold?.82:.64));
-  const pose=damagePose(age,p,bold,reduced||!numeric,(fx.target||0)%2?1:-1);
-  slots.push({g,fx,owner,text,numeric,bold,age,pose,width,size,height,x,y});
+  slots.push({g,fx,owner,text,numeric,age,opacity:damageOpacity(p),width,size,height,x,y});
 }
 function layoutDigits(slots){
-  // Keep the newest hit in the bottom row. Earlier hits stack directly
-  // above it. Combining rapid ticks can refresh an older event in place.
+  // Reserve space for the newest hit first near the screen edge.
+  // In combat each total keeps its own row for its entire lifetime.
   if(slots.length>1)slots.sort((a,b)=>Number(a.numeric)-Number(b.numeric)||
     (a.fx.duration&&b.fx.duration?Math.round(b.age*1000)-Math.round(a.age*1000):0));
   for(let i=slots.length-1;i>=0;i--){
     const a=slots[i],view=a.g.viewport;
-    let rank=0,fit=Infinity;
-    // Give adjacent enemies their own columns before moving a hit up.
-    // Clamp the horizontal impact bounce so it cannot force a row change.
+    let fit=Infinity;
+    // Allow neighbouring totals to condense horizontally without
+    // changing height every time the gap between enemies changes.
     if(a.numeric)for(let j=0;j<slots.length;j++){
       const b=slots[j];
       if(!b.numeric)continue;
-      if(a.fx.target===b.fx.target){if(j>i)rank++;continue}
+      if(a.fx.target===b.fx.target)continue;
       if(Math.abs(a.y-b.y)<1.15)fit=Math.min(fit,(Math.abs(a.x-b.x)-.08)/a.width);
     }
-    const scale=a.size*(rank?Math.max(.72,1-.14*rank):1);
-    a.sx=Math.min(scale*a.pose.x,Math.max(a.size*.62,fit));
-    a.sy=Math.min(scale,Math.max(a.size*.76,fit))*a.pose.y;
+    a.sx=Math.min(a.size,Math.max(a.size*.67,fit));
+    a.sy=a.size;
     a.w=a.width*a.sx*.5+.035;
     a.h=a.sy*(a.numeric?1.13:1.55);
     const margin=view?Math.max(0,view.halfWidth-a.w-.06):Infinity;
     a.dx=view?sat(a.x-view.x,-margin,margin)+view.x-a.x:0;
     const top=view?view.y+view.halfHeight-a.h-.05:Infinity;
-    const base=a.y+a.pose.dy*.19;
+    const base=a.y+(a.fx.lane?Math.max(.76,Math.min(.98,(view?.pixel||0)*30)):0);
     a.bottom=Math.min(top,base);
     for(let j=slots.length-1;j>i;j--){
       const b=slots[j];
@@ -125,12 +123,12 @@ function layoutDigits(slots){
     }
   }
 }
-function digits(row,reduced){
-  const {g,fx,owner,text,numeric,bold,age,pose,width,size,height,dx}=row;
+function digits(row){
+  const {g,fx,owner,text,numeric,width,size,height,dx}=row;
   const style=fx.reflected?'reflected':fx.critical?'critical':fx.heavy?'heavy':'basic';
   g.push();g.translate(owner.x+.865*dx,height+(row.bottom-row.y)/.737,owner.z-.502*dx);
   g.rotateY(.525);g.rotateX(-.742);
-  if(pose.tilt)g.rotateZ(pose.tilt);
+  if(numeric)g.labelOpacity?.(row.opacity);
   g.scale(row.sx,row.sy,size);
   if(numeric){
     g.translate(-width/2+.06+(fx.reflected?.82:0),0,0);
@@ -142,13 +140,9 @@ function digits(row,reduced){
         billboardStroke(g,-.21,.67,-.40,.46,weight,tint);
       }
     }
-    // A slight ripple travels across the total and settles before reading.
-    let previous=0;
     for(let i=0;i<text.length;i++){
-      const offset=reduced?0:.10*Math.sin(age*37-i*.84)*clamp(1-age/.21);
-      g.translate(i?advance:0,offset-previous,0);
+      if(i)g.translate(advance,0,0);
       drawNumeral(g,style,text[i]);
-      previous=offset;
     }
   }else{
     // A sharply flared crown marks boss enrage above the weapon silhouette.
@@ -270,7 +264,7 @@ function oneFx(g,f,t,reduced,slots){
       // A crown means the boss changed phases. Gear, healing and dodge
       // messages must not show the same red warning on the player.
       if(f.bossPhase||/^[0-9]+$/.test(f.text))
-        queueDigits(g,f,reduced,slots);
+        queueDigits(g,f,slots);
       break;
   }
 }
@@ -293,7 +287,7 @@ export function drawFx(g,fx,t=0,deferShell=false,reduced=false){
   const slots=[];
   for(const f of visibleEffects(fx))if(!deferShell||f.type!=='aegis')oneFx(g,f,t,reduced,slots);
   layoutDigits(slots);
-  for(const row of slots)if(!row.hidden)digits(row,reduced);
+  for(const row of slots)if(!row.hidden)digits(row);
 }
 export function drawDefenseShells(g,fx){
   for(const f of fx)if(f.type==='aegis'&&Number.isFinite(f.x)&&Number.isFinite(f.z)&&
