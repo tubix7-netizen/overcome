@@ -64,7 +64,7 @@ export function stepEnemyPose(a,dt){
   p.heading+=error*turn;
 }
 
-const quiet={weight:0,side:0,depth:0,rattle:0,compression:0};
+const quiet={weight:0,side:0,depth:0,rattle:0,compression:0,neckSide:0,neckDepth:0,twist:0};
 export function impactPose(a){
   if(a.role==='hero'||a.ally||a.peaceful)return quiet;
   const hit=sat(Math.max((a.hitTime||0)/flashSeconds,a.hit||0));
@@ -78,27 +78,48 @@ export function impactPose(a){
   const initialSquash=squash>0?squash+age*flashSeconds*squashDecay:0;
   const direct=hit&&a.squash!=null?ease((initialSquash-.46)/.44):1;
   const planted=a.cast||a.windup>.1||a.opponent?.strike>.15||swing(a)>.15;
+  const form=a.hitForm;
+  const arrow=form==='pierce',through=arrow&&a.hitThrough;
+  const chop=form==='cleave',cut=form==='slash'||form==='counter';
+  const frost=form==='frost',shock=form==='shock',blast=form==='fire'||form==='spirit';
   const force=(.42+.58*weight)*(planted?.66:1)*(a.boss?.64:mass?.79:1)*
     (1-ease(a.fall))*(a.reducedMotion?.40:1)*(.27+.73*direct);
-  // Give the shoulder the first impulse; the chest follows at 29 ms for
-  // light enemies and 61 ms for stone bodies. The feet remain planted.
-  const apex=mass?.36:.17;
-  const snap=.18+(mass?.30:.56)*weight;
+  // A shaft kicks the shoulder immediately. A broad impact builds through
+  // the chest instead, particularly on stone bodies. The hit clock pauses
+  // during impact freeze, so there is no wall-time animation to catch up.
+  const apex=(mass?.36:.17)*(arrow?.72:chop||blast?1.33:1);
+  const snap=.18+(mass?.30:.56)*weight+(arrow?.14:0);
   const drive=ease(age/apex),returning=ease((age-apex)/(1-apex));
-  const peak=hit?(snap+(1-snap)*drive)*(1-returning):0;
+  // On pass-through, the exit tugs the far shoulder as the entry relaxes.
+  // This is one continuous response, never a second attack or displacement.
+  const detail=!a.reducedMotion&&direct&&hit;
+  const exit=detail&&through?ease((age-.17)/.30)*(1-ease((age-.47)/.53)):0;
+  const jolt=detail&&shock?Math.sin(age*Math.PI*4)*hit:0;
+  const profile=through?.96:arrow?.79:frost?.60:1;
+  const driveWeight=hit?(snap+(1-snap)*drive)*(1-returning):0;
+  const peak=sat(driveWeight*profile+.28*exit+.15*jolt+(a.hitCritical?.12:0)*driveWeight);
   const lift=Math.max(peak,recoil*.64)*force;
   // Reverse only after the impact has travelled through the body. Keep
   // the counter-sway small on heavy foes and skip it in reduced motion.
   const check=mass?.49:.64;
-  const settle=a.reducedMotion?0:Math.sin(Math.PI*sat((check-squash)/check))*squash*ease((age-.4)/.58);
+  const settle=a.reducedMotion||frost?0:Math.sin(Math.PI*sat((check-squash)/check))*squash*ease((age-.4)/.58);
   const recoilDistance=lift-(mass?.32:.67)*settle*force;
-  const side=Math.sin(direction)*recoilDistance;
-  const depth=Math.cos(direction)*recoilDistance;
+  const x=Math.sin(direction),z=Math.cos(direction);
+  const side=x*recoilDistance,depth=z*recoilDistance;
   const stretch=drive*(1-returning);
-  return {weight:lift,side,depth,
+  // The neck initially resists the torso, follows it through, then settles.
+  // Opposite swings pull different shoulders even on a head-on hit. Keep
+  // that secondary articulation small when the enemy is signalling a move.
+  const follow=detail&&form&&!frost?ease(age/(apex+.24))*(1-ease((age-apex-.24)/(.76-apex))):0;
+  const secondary=detail&&form&&!frost?force*direct*(planted?.47:1)*(a.anchor?.84:1):0;
+  const neck=recoilDistance+secondary*(.91*follow-.79*peak+.18*exit+.23*jolt);
+  const edge=cut||chop?Math.sign(a.hitDirection||0)*(chop?.14:.24):0;
+  const twist=secondary*(edge*(peak-.58*follow)-x*(.19*exit+.07*follow));
+  const flatten=arrow?.36:frost?.40:chop?1.16:1;
+  return {weight:lift,side,depth,twist,neckSide:x*neck,neckDepth:z*neck,
     rattle:((mass?.30:.48)*peak-.28*stretch-.72*settle)*force,
     compression:((.69+.56*weight)*Math.max(0,1-age/(mass?.55:.38))**2-
-      (mass?.21:.38)*stretch+.19*settle)*force};
+      (mass?.21:.38)*stretch+.19*settle)*force*flatten-(blast?.27*follow*secondary:0)};
 }
 
 export function enemyGesture(a){

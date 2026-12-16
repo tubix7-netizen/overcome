@@ -2466,8 +2466,9 @@ function drawHead(g,p,a,caster,t,pose,m,gait,flinch) {
 
     };
     if(g.unink)g.unink(expression);else expression();
-  },-.035+m*.109+breathing+pose.lift*.091+mood.pitch-(gait?.headPitch||0)+flinch.depth*.17,
-    gaze-pose.sweep*.39+(gait?.headTurn||0)-flinch.side*.21,pose.follow*.064+(gait?.headRoll||0)-flinch.side*.10);
+  },-.035+m*.109+breathing+pose.lift*.091+mood.pitch-(gait?.headPitch||0)+(flinch.neckDepth??flinch.depth)*.17,
+    gaze-pose.sweep*.39+(gait?.headTurn||0)-(flinch.neckSide??flinch.side)*.21-(flinch.twist||0)*.51,
+    pose.follow*.064+(gait?.headRoll||0)-(flinch.neckSide??flinch.side)*.10);
 }
 
 const nicolasSash=loft([
@@ -2993,7 +2994,7 @@ export function drawAdventurer(g,a,t){
         const armPhase=gait?-step*stride*(1-pose.power)*(1-.78*brace):cycles*m*(1-pose.power);
         pose.grips=bladeGrips(g,a,pose,m,poseCycle);
         for(const s of [-1,1])arm(g,p,a,s,m,s*armPhase,pose,dash,gait,flinch);
-      },root,pose.sweep*(enemy?.81:.60)-turn*.24+shoulderTurn-flinch.side*.22,
+      },root,pose.sweep*(enemy?.81:.60)-turn*.24+shoulderTurn-flinch.side*.22+(flinch.twist||0),
         shoulderRoll-.19*turn+impactRoll-.21*pickup+(enemy?.turn||0)*.11);
     },fall*.86,0,fall*.89);
   },0,pose.sword?.pivot);
@@ -3194,6 +3195,8 @@ const houndCoats={
 export function drawSpectralHound(g,a,t){
   const m=clamp(a.move), phase=a.phase||0, dash=clamp(a.dash), wind=clamp(a.windup);
   const flinch=enemyFlinch(a), fall=clamp(a.fall);
+  const neckSide=flinch.neckSide??flinch.side,neckDepth=flinch.neckDepth??flinch.depth;
+  const twist=flinch.twist||0;
   const action=a.opponent;
   const leap=action?Math.max(action.strike,dash*.63):Math.max(0,Math.sin((1-clamp(a.attack))*Math.PI))*clamp(a.attack*2);
   const landing=action?.trail||0;
@@ -3207,7 +3210,7 @@ export function drawSpectralHound(g,a,t){
   node(g,[0,altitude,thrust],()=>{
     node(g,[0,.568-flinch.weight*.05,0],()=>draw(g,houndRib,hide,0,0,0,1,1,1,'hair'),Math.PI*.5);
     node(g,[flinch.side*.06,.622-flinch.weight*.09,.234+flinch.depth*.05],
-      ()=>draw(g,houndMane,back,0,0,0,1,1,1,'hair'),Math.PI*.42+flinch.depth*.18,flinch.side*.12);
+      ()=>draw(g,houndMane,back,0,0,0,1,1,1,'hair'),Math.PI*.42+flinch.depth*.18,flinch.side*.12+twist);
     a.equipment?.('collar');
     for(const s of [-1,1])for(const front of [-1,1]){
       // Opposite paws alternate during a trot; pairs gather for a bound.
@@ -3229,7 +3232,7 @@ export function drawSpectralHound(g,a,t){
         },bend);
       },angle,front*.08*s,front*s*.095);
     }
-    node(g,[flinch.side*.15,.784-flinch.weight*.11-fall*.12,.481+flinch.depth*.15],()=>{
+    node(g,[flinch.side*.07+neckSide*.08+twist*.25,.784-flinch.weight*.11-fall*.12,.481+flinch.depth*.07+neckDepth*.08],()=>{
       draw(g,houndHead,hide,0,0,0,1,1,1,'hair');
       for(const s of [-1,1]){
         node(g,[s*.110,-.035,-.027],()=>draw(g,houndRuff,chest,0,0,0,.83,.87,.87,'hair'),-1.12,s*.29,s*.28);
@@ -3246,10 +3249,10 @@ export function drawSpectralHound(g,a,t){
       }
       node(g,[0,-.086,.069],()=>draw(g,jaw,hollow,0,0,0,.97,1,1,'leather'),Math.PI*.52+leap*.31+wind*.15);
       draw(g,sphere,hollow,0,-.037,.265,.064,.032,.031,'leather');
-    },wind*.21+leap*.18+flinch.depth*.36,Math.sin(t*1.8)*.08*(1-m)+flinch.side*.33,-flinch.side*.22);
+    },wind*.21+leap*.18+neckDepth*.36,Math.sin(t*1.8)*.08*(1-m)+neckSide*.33+twist*.64,-neckSide*.22);
     node(g,[0,.650,-.48],()=>draw(g,houndTail,back,0,0,0,1,1,1,'hair'),
       -1.43-dash*.34+flinch.weight*.23+.24*landing,
-      Math.sin(t*5.7)*(.25+m*.21)-flinch.side*.33-(action?.turn||0)*.55,0);
+      Math.sin(t*5.7)*(.25+m*.21)-neckSide*.33-(action?.turn||0)*.55-twist*.65,0);
   },pitch,(action?.turn||0)*.16,-flinch.side*.14+.15*fall);
 }
 
@@ -3477,9 +3480,10 @@ export function drawStoneGuard(g,a,t){
           draw(g,armorInlay,p.alloy,0,.275,.161,1.46,.51,.63,'metal');
           node(g,[0,.068,-.014],()=>draw(g,guardWard,p.alloy,0,0,.019,1.19,.34,.94,'metal'),Math.PI*.48);
         }
-      },-.13*wind+pose.follow*.22+mood.pitch+flinch.depth*.16,-pose.sweep*.32-flinch.side*.14,
-        -.12*flinch.side+.09*flinch.rattle+mood.smirk*.28);
-    },lean,pose.sweep*.74-.21*flinch.side,.055*Math.sin(gait)*m-.33*flinch.side-.058*pose.sweep);
+      },-.13*wind+pose.follow*.22+mood.pitch+(flinch.neckDepth??flinch.depth)*.16,
+        -pose.sweep*.32-(flinch.neckSide??flinch.side)*.14-(flinch.twist||0)*.45,
+        -.12*(flinch.neckSide??flinch.side)+.09*flinch.rattle+mood.smirk*.28);
+    },lean,pose.sweep*.74-.21*flinch.side+(flinch.twist||0),.055*Math.sin(gait)*m-.33*flinch.side-.058*pose.sweep);
   },clamp(a.fall)*.51,0,clamp(a.fall)*.60);
 }
 

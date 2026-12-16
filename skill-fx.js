@@ -287,6 +287,11 @@ function begin(f) {
     }
     case 'beam': {
       const tx = f.toX ?? x, tz = f.toZ ?? z, len = Math.hypot(tx-x, tz-z);
+      if(f.arrowLine){
+        // Fewer flecks. Every struck target owns its own exit plume.
+        flare(x,.94,z,.81,pal,{sprite:'spark4',life:.14,k:.74});
+        break;
+      }
       for (let i = 0; i < Math.min(40, len*2.2)*budget; i++) {
         const u = Math.random(), px = x+(tx-x)*u, pz = z+(tz-z)*u, a = Math.random()*TAU;
         spawn({x:px, y:.95, z:pz, vx:Math.sin(a)*rand(.5, 2.5), vy:rand(-.5, 1.5), vz:Math.cos(a)*rand(.5, 2.5), life:rand(.25, .55),
@@ -350,7 +355,11 @@ function begin(f) {
     }
     // 속성 피격: the engraved element (or two-element fusion) on the tool that struck.
     case 'hitLook': {
-      const y = f.height ?? 1, a = f.angle ?? 0, big = f.heavy ? 1.4 : 1;
+      // The underlying hit already carries the elemental palette. Limit
+      // extra light on crowded volleys so the next attack stays legible.
+      if(budget<.12)break;
+      const scale=.46+.34*clamp(budget/.33);
+      const y=f.height??1,a=f.angle??0,big=(f.heavy?1.16:1)*scale;
       const [e1, e2] = String(f.look || '').split('+');
       const key = f.look;
       if (key === 'fire+frost') { steamCloud(x, y, z, big); lookLayer('fire', x, y, z, a, big*.5); lookLayer('frost', x, y, z, a, big*.5); break; }
@@ -365,11 +374,17 @@ function begin(f) {
       if (key === 'fire+storm') flare(x, y, z, 2*big, ['#3a1030','#c23a8a','#ff7ad0','#ffd0f0','#ffffff'], {sprite:'spark8', life:.2, k:1.6, spin:4});
       else if (key === 'fire+light') flare(x, y+.2, z, 2.4*big, PAL.fire, {sprite:'sun', life:.32, k:1.5, spin:1});
       else if (key === 'frost+wind') motes(x, y, z, 18*big, {color:'#ffffff', to:'#9fe6ff', radius:[.3, 1.1], rise:[.2, 1.4], size:[.12, .22], life:[.6, 1], sprite:'snow', swirl:{x, z, w:9}, spin:4});
-      else if (key === 'frost+light') for (let i = 0; i < 6; i++) {
-        const d = i/6*TAU + Math.random()*.4;
-        pillarOfLight(x+Math.sin(d)*.55, z+Math.cos(d)*.55, 1.1*big, .2, PAL.frost, 1.2, .35);
+      else if (key === 'frost+light') {
+        const count=budget<.25?2:3;
+        for(let i=0;i<count;i++){
+          const d=i/count*TAU+Math.random()*.4;
+          pillarOfLight(x+Math.sin(d)*.55,z+Math.cos(d)*.55,1.1*big,.18,PAL.frost,1,.27);
+        }
       }
-      else if (key === 'light+storm') { pillarOfLight(x, z, 6*big, .5, PAL.gold, 1.4, .3); flare(x, .4, z, 1.6, PAL.storm, {sprite:'spark8', life:.18}); }
+      else if (key === 'light+storm') {
+        pillarOfLight(x,z,3.2*big,.33,PAL.gold,1.1,.26);
+        flare(x,.4,z,1.5*big,PAL.storm,{sprite:'spark8',life:.18});
+      }
       else if (key === 'frost+storm') flare(x, y, z, 1.8*big, PAL.frost, {sprite:'spark8', life:.18, k:1.7, spin:6});
       else ringWave(x, z, .4, 2.2*big, (PAL[e2] || PAL.gold)[3], .36, 1.2, 'shock', y*.4);
       break;
@@ -916,6 +931,24 @@ function drawBurst(sb, f, t) {
     }
     case 'beam': {
       const tx = f.toX, tz = f.toZ, fade = (1-p)**1.2, w = r*(1 - p*.6);
+      if(f.arrowLine){
+        // A thin core between two fading currents. The ground tint
+        // preserves the width of the line without covering each subject.
+        const len=Math.hypot(tx-x,tz-z)||1;
+        const dx=(tx-x)/len,dz=(tz-z)/len;
+        const point=(t,s)=>[x+(tx-x)*t+dz*s,.93,z+(tz-z)*t-dx*s];
+        const line=[point(0,0),point(.18,0),point(.9,0),point(1,0)];
+        sb.ribbon([[x,.12,z],[tx,.12,tz]],w*2,lit(pal[2],.20*fade),'trail','flat');
+        sb.ribbon(line,[.02,.35,.19,.01],lit(pal[2],.59*fade),'trail');
+        sb.ribbon(line,[.01,.088,.062,.004],lit(pal[4],1.15*fade),'groundStroke');
+        for(const side of [-1,1]){
+          const gap=side*(.066+.26*p);
+          sb.ribbon([point(.03,0),point(.32,gap),point(.77,gap*.86),point(.97,0)],
+            [.002,.038,.025,.002],lit(pal[3],.78*fade),'groundStroke');
+        }
+        sb.axial(tx,.93,tz,dx,0,dz,.36,.17*fade,'comet',lit(pal[4],fade));
+        break;
+      }
       sb.ribbon([[x, .95, z], [tx, .95, tz]], w*2.6, lit(pal[2], .7*fade), 'trail');
       sb.ribbon([[x, .95, z], [tx, .95, tz]], w*.8, lit('#ffffff', 1.6*fade), 'trail');
       sb.ribbon([[x, .13, z], [tx, .13, tz]], w*2.2, lit(pal[3], .45*fade), 'trail', 'flat');

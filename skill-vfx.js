@@ -1967,33 +1967,50 @@ function impactPriority(f){
   // Resolve simultaneous contacts by strength, without letting an old
   // charged critical hide the next swing as the mark closes.
   const strength=(f.critical?.66:0)+(f.finisher?.66:0)+clamp(f.weight)*.34+clamp(f.charge/3)*.55;
-  return 1+Math.min(1.25,strength)-age*3.75;
+  // A close volley or a simultaneous star burst must not hide the
+  // change of trajectory at its origin. Release priority after the exit.
+  const exit=f.arrowMode==='through'||f.arrowMode==='bank';
+  return 1+Math.min(1.25,strength)+(exit?1.11*clamp(1-age/.38):0)-age*3.75;
+}
+
+// Reserve the richest marks for the newest contacts. Paint them last,
+// above fading marks and status damage, even when they arrived late.
+function contactRank(f){
+  if(f.tick||f.periodicHit)return -4+impactPriority(f);
+  return impactPriority(f)+(f.targetBoss?.54:0)+(f.impactStyle==='counter'?.46:f.guarded?.17:0);
 }
 
 // In the game this batch runs after bloom and before danger outlines and
 // damage numerals. A standalone preview can still render both in one call.
 export function drawContacts(sb,events,hero,inView){
   const reduced=!!hero?.reducedMotion;
-  let contacts,hurt;
+  let contacts,hurt,guard;
   for(const f of events||[]){
-    if(f.type!=='impact'||!Number.isFinite(f.x)||!Number.isFinite(f.z))continue;
+    if((f.type!=='impact'&&f.type!=='heroDefense')||!Number.isFinite(f.x)||!Number.isFinite(f.z))continue;
     const owner=f.impactOwner||f;
     if(inView&&!inView(owner.x,owner.z,1.85,f.height))continue;
+    if(f.type==='heroDefense'){
+      if(f.progress<.94&&guard?.defense!=='parry')guard=f;
+      continue;
+    }
     if(f.heroHit){hurt=f;continue}
     if(!f.impactStyle||f.progress>=.79)continue;
     contacts??=new Map();
     const key=f.targetId??f,prior=contacts.get(key);
     if(!prior||impactPriority(prior)<=impactPriority(f))contacts.set(key,f);
   }
-  let count=0;
-  if(contacts)for(const f of contacts.values()){
-    const direct=!f.tick&&!f.periodicHit;
-    const detail=direct&&(f.targetBoss||count<(budget>=.75?4:2));
-    if(count<20||f.targetBoss||f.critical||f.impactStyle==='counter')
-      drawMonsterImpact(sb,f,detail,detail?1:.78,reduced);
-    if(direct)count++;
+  if(contacts){
+    const ordered=[...contacts.values()].sort((a,b)=>contactRank(a)-contactRank(b));
+    const limit=budget>=.75?4:2;
+    for(let i=0;i<ordered.length;i++){
+      const f=ordered[i],rank=ordered.length-1-i;
+      const detail=!f.tick&&!f.periodicHit&&(f.targetBoss||rank<limit);
+      if(rank<20||f.targetBoss||f.critical||f.impactStyle==='counter')
+        drawMonsterImpact(sb,f,detail,detail?1:.78,reduced);
+    }
   }
-  if(hurt)drawHeroImpact(sb,hurt,reduced,budget>=.75);
+  const reaction=hurt?.progress<.94?hurt:guard;
+  if(reaction)drawHeroImpact(sb,reaction,reduced,budget>=.75);
 }
 
 export function drawFxSprites(sb, fx, t = 0, hero, actors, inView, deferContacts=false) {

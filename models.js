@@ -451,11 +451,12 @@ function humanoid(g,a,t){
         g.taper(0,2.055,-.02,.209,.162,.10,p.cloak,8);
         kite(g,0,2.043,.193,.036,.058,p.trim);
       }
-    },(role==='john'?.105:0)+flinch.depth*.17+.12*wind-.10*strike,
-      Math.sin(t*1.18)*.062*(1-m)-flinch.side*.22+(body?-body.turn*.46:.19*strike)-gait*.085);
+    },(role==='john'?.105:0)+(flinch.neckDepth??flinch.depth)*.17+.12*wind-.10*strike,
+      Math.sin(t*1.18)*.062*(1-m)-(flinch.neckSide??flinch.side)*.22-(flinch.twist||0)*.51+
+      (body?-body.turn*.46:.19*strike)-gait*.085);
     arms(g,p,a,-1,gait,t);arms(g,p,a,1,-gait,t);
   },m*.080+dash*.29+impactPitch-.128*wind+.17*strike+(body?.sag||0)*.32,
-    gait*.11+(body?body.turn:wind*.18-strike*.36)-flinch.side*.19,
+    gait*.11+(body?body.turn:wind*.18-strike*.36)-flinch.side*.19+(flinch.twist||0),
     sway*(1-m)+gait*.04+wind*.047-flinch.side*.34);
 }
 function antipas(g,a,t){
@@ -789,7 +790,7 @@ function lanternWisp(g,a,t,variant){
       },-.06+wind*.17,-side*(.12+wind*.23),side*(.23+.14*Math.sin(phase-.7)+wind*.31-strike*.32+flinch.weight*.25));
     }
   },.048*Math.sin(t*2.7)+flinch.depth*.49-.25*wind+.28*strike,
-    .10*Math.sin(phase*.52)+flinch.rattle*.22+(a.opponent?.turn||0)*.68,
+    .10*Math.sin(phase*.52)+flinch.rattle*.22+(a.opponent?.turn||0)*.68+(flinch.twist||0),
     .06*Math.sin(phase*.60)-flinch.side*.58+flinch.rattle*.20+fall*.43);
 }
 

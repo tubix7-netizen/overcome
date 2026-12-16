@@ -95,4 +95,14 @@ for(const form of ['cleave','slash','pierce','shock']){
   assert.deepEqual(contacts([base,repeat]),one);
   assert(mark(form,{tick:true},true).n>=4);
 }
+
+// A fresh hit must get the same full detail independent of insertion order,
+// even if fading marks have already filled the ordinary contact budget.
+{
+  const crowd=Array.from({length:22},(_,i)=>({...base,targetId:i+2,x:i+3,progress:.41+.014*i}));
+  const frame=contacts([...crowd,base]);
+  assert.deepEqual(contacts([base,...crowd.reverse()]),frame);
+  assert.deepEqual(frame.points.slice(-one.points.length),one.points);
+}
+
 console.log('Impact geometry, recoil, particle separation, hit direction, repeated strikes and deferred rendering passed.');

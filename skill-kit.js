@@ -105,14 +105,14 @@ export function createSkillKit(api){
   }
 
   // Damage ------------------------------------------------------------------
-  function hit(e,amount,angle,push,{id,slot,tint,element=null,impact,poise=0,stun=0,tick=false,heavy=false,chargeLevel,charged=false}={}){
+  function hit(e,amount,angle,push,{id,slot,tint,element=null,impact,impactVariant,poise=0,stun=0,tick=false,heavy=false,chargeLevel,charged=false}={}){
     if(!(e.hp>0))return false;
     const before=e.hp-(e.heldDamage||0);
     // Charged weapon releases built here still count as the weapon's 모아치기.
     if(charged)api.damageEnemy(e,amount,angle,push,true,'weapon',true,
       {level:chargeLevel,kit:'charge',color:tint,element,impactStyle:impact,poiseBonus:poise,kitHeavy:heavy});
     else api.damageEnemy(e,amount,angle,push,id!=='aug','skill',false,
-      {kit:id,kitSlot:slot,aug:id==='aug',color:tint,element,impactStyle:impact,poiseBonus:poise+(e.boss?stun*10:0),kitTick:tick,kitHeavy:heavy,kitChargeLevel:chargeLevel});
+      {kit:id,kitSlot:slot,aug:id==='aug',color:tint,element,impactVariant,impactStyle:impact,poiseBonus:poise+(e.boss?stun*10:0),kitTick:tick,kitHeavy:heavy,kitChargeLevel:chargeLevel});
     const landed=e.hp-(e.heldDamage||0)<before;
     if(landed&&stun>0&&e.hp>0&&low(e))e.kitStunUntil=Math.max(e.kitStunUntil||0,now()+stun);
     return landed;
@@ -825,7 +825,7 @@ export function createSkillKit(api){
       drop(draw);
       const from={x:hero.x,z:hero.z},end=api.step(hero,angle,18,.12,false);
       const width=(r>=4?.95:.72),power=A*1.6*(r>=1?1.15:1);
-      burst('beam',from.x,from.z,width,.5,WHITE,{toX:end.x,toZ:end.z,angle});
+      burst('beam',from.x,from.z,width,.5,WHITE,{toX:end.x,toZ:end.z,angle,arrowLine:true});
       let kills=0,farthest=null;
       line(from,end,width,power,{id:'sky-piercer',slot:0,tint:WHITE,impact:'pierce',push:.4,
         scale:along=>1+.8*clamp(along/14,0,1),

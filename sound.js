@@ -398,6 +398,10 @@ const strokes={
   // gives precise feedback when it lands. A miss has no impact sound.
   edge:[[0,11,3390,2340,.55,.2,1],[0,37,680,158,.76],[2,105,205,96,.55],[5,48,1700,410,.71,1,1],[3,105,1254,1220,.12]],
   cleave:[[0,24,1330,677,.82,.3,1],[0,47,417,111,.73],[2,138,149,63,.72],[17,119,270,144,.27],[5,78,1320,417,.66,2,1]],
+  // The shaft contact plays first. The short air release or glassy
+  // ricochet tail is reserved for a confirmed continuation of that shot.
+  pass:[[0,32,450,137,.72],[1,45,1750,780,.56,.55,1],[12,77,3650,1040,.90,6,1],[23,54,1120,930,.21,2]],
+  bank:[[0,21,2650,1240,.67,.28,1],[0,77,1324,1260,.46],[8,54,1910,1888,.35],[15,69,880,515,.45,1,1]],
   shaft:[[0,13,3600,1700,.86,.2,1],[0,28,1170,439,.75],[1,77,389,136,.55],[2,72,826,714,.18],[1,60,1100,500,.57,1,1]],
   spark:[[0,23,3400,1700,.81,.3,1],[0,39,851,180,.66],[3,99,185,91,.56],[7,101,1620,1490,.16],[18,116,899,970,.14]],
   spirit:[[0,34,720,147,.61],[1,114,238,118,.57],[1,25,2100,970,.75,.3,1],[12,98,662,586,.22],[19,79,886,931,.1]],
@@ -544,17 +548,17 @@ function vibrate(kind,strength){
 const beastRoles=new Set(['dragon','serpent']);
 const spiritRoles=new Set(['wisp','shade','sin','abyss_lantern','fallen_angel']);
 export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan=0,weapon,attack,role,boss=false,
-  critical=false,tick=false,hurt=false,bell=false}={}){
+  critical=false,tick=false,hurt=false,bell=false,passIndex=0}={}){
   const force=level(Math.max(strength,weight));
   const finisher=attack==='finisher',heavy=kind==='impact'&&!tick&&(force>.72||finisher||attack==='heavy');
   const accent=kind==='impact'&&critical&&!tick;
   // Each status tick is deliberately softer and can't swallow the player's
   // next strike. Offensive effects centred on the hero are never pain cues.
-  if(!tick)vibrate(accent?'critical':kind,heavy?Math.max(.79,force):force);
+  if(!tick&&kind!=='arrowExit')vibrate(accent?'critical':kind,heavy?Math.max(.79,force):force);
   if(!effectsEnabled||!effectVolume||!running())return;
   const lane=kind==='impact'?(tick?'tick':hurt?'hurt':self?'slam':'impact'):
     kind==='defeat'&&boss?'victory':self?'player:'+kind:kind;
-  const repeat=throttle('combat:'+lane,tick?.14:kind==='impact'?.058:kind==='defeat'?.112:.092);
+  const repeat=throttle('combat:'+lane,tick?.14:kind==='impact'?.058:kind==='arrowExit'?.052:kind==='defeat'?.112:.092);
   if(repeat&&!heavy&&!accent)return;
   const stereo=Number.isFinite(pan)?Math.max(-.78,Math.min(.78,pan)):0;
   // Never replay a missed combat sound after a download finishes. Caching
@@ -562,6 +566,11 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan
   const play=(key,volume,rate=1,priority=2,delay=0,sampleLength)=>
     playClip(key,volume,{rate,priority,delay,pan:stereo,sampleLength},false);
   const stamp=(id,volume,rate=1,priority=3,delay=0)=>playStroke(id,volume,priority,stereo,rate,delay);
+  if(kind==='arrowExit'){
+    const bank=attack==='bank';
+    stamp(bank?'bank':'pass',.27+.12*force,1+.065*Math.min(3,passIndex),3,bank?.008:.026);
+    return;
+  }
   // Once the recorded layer is in memory the synthesized accent steps back and only sharpens the front.
   const blend=cue=>loaded(cue)?.55:1;
   const weaponRate={sword:1,greatsword:.82,bow:1.13,scales:.94,wand:1.18}[weapon]||1;

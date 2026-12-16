@@ -54,12 +54,12 @@ export function createSecretEngine(ctx){
       spawn(entity){
         return ctx.spawn({step(dt){return generation===version&&!hero.mounted&&hero.secret===id&&hero.hp>0&&entity.step(dt)}});
       },
-      strike(e,power,angle,push=0,{tint=secret.color,element=null,impact='force',stun=0,tick=false}={}){
+      strike(e,power,angle,push=0,{tint=secret.color,element=null,impact='force',stun=0,tick=false,arrowLine=false}={}){
         if(!(e?.hp>0&&power>0&&hero.hp>0)||!Number.isFinite(power))return false;
         const hp=()=>e.hp-(e.heldDamage||0);
         const before=hp();
         api.damageEnemy(e,power,angle,push,false,'skill',false,{
-          aug:true,kit:'secret',secret:id,color:tint,element,impactStyle:impact,kitTick:tick
+          aug:true,kit:'secret',secret:id,color:tint,element,impactStyle:impact,kitTick:tick,arrowLine
         });
         const hit=hp()<before;
         if(hit&&stun>0&&e.hp>0&&!e.boss)e.kitStunUntil=Math.max(e.kitStunUntil||0,now()+stun);

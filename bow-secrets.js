@@ -27,8 +27,8 @@ export function bowRuntime(ctx){
     }});
   }
   const valid=(from,foe,range)=>alive(foe)&&dist(from,foe)<=range&&api.freeLine(from,foe);
-  function beam(from,to,tint,width){
-    if(dist(from,to)>.02)burst('beam',from.x,from.z,width,.24,tint,{toX:to.x,toZ:to.z});
+  function beam(from,to,tint,width,arrowLine=false){
+    if(dist(from,to)>.02)burst('beam',from.x,from.z,width,.24,tint,{toX:to.x,toZ:to.z,arrowLine});
   }
   function blast(at,radius,power,options,each,touched){
     for(const e of enemies){
@@ -109,7 +109,7 @@ export function bowRuntime(ctx){
         if(!left||now()>=until)return;
         const first=--left===1;
         const end=api.step(hero,angle,reach,.085),length=dist(hero,end);
-        beam(hero,end,first?ICE:STORM,first?.19:.29);
+        beam(hero,end,first?ICE:STORM,first?.19:.29,true);
         const sin=Math.sin(angle),cos=Math.cos(angle);
         // Snapshot before impact. A fatal second shot still detonates the star,
         // and overlapping stars cannot hit a foe twice with the same element.
@@ -119,7 +119,7 @@ export function bowRuntime(ctx){
           if(!alive(e))continue;
           const dx=e.x-hero.x,dz=e.z-hero.z,along=dx*sin+dz*cos;
           if(along<0||along>length||Math.abs(dx*cos-dz*sin)>.36+(e.hurtRadius??e.radius??.4)||!api.freeLine(hero,e))continue;
-          if(!strike(e,amount*(first?.74:1.06),angle,0,{tint:first?ICE:STORM,impact:'pierce'}))continue;
+          if(!strike(e,amount*(first?.74:1.06),angle,0,{tint:first?ICE:STORM,impact:'pierce',arrowLine:first?'frost':'shock'}))continue;
           if(first){
             if(has('frost'))api.chill(e,2.6);
             if(alive(e))stars.set(e,visual('brand',{x:e.x,z:e.z,height:e.boss?3.25:2.2,color:ICE}));

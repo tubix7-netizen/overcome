@@ -26,7 +26,7 @@ export function createSpellcasting({api,now,spawn,burst,visual,drop,area,line,hi
     const {element:el,id,color,role}=spell;
     const from=point(hero),aim=groundTarget(14),at=point(aim),angle=heading(from,at);
     const front=(d,off=0)=>api.step(from,angle+off,d,.16);
-    const proc={id,slot,tint:color,impact:impact[el],push:el==='water'?1.35:.12,poise:el==='earth'?9:1,
+    const proc={id,slot,impactVariant:el,tint:color,impact:impact[el],push:el==='water'?1.35:.12,poise:el==='earth'?9:1,
       stun:el==='earth'?.35:0,element:el==='storm'?'shock':el==='fire'?'fire':null};
     let lastHeal=-1,water=0;
     function trait(type,e,center){
@@ -178,7 +178,7 @@ export function createSpellcasting({api,now,spawn,burst,visual,drop,area,line,hi
     burst('trine',at.x,at.z,3.5,.94,color,{colors:[first.color,second.color,color]});
     [first,second,spell].forEach((s,i)=>delay(.15*i,()=>{
       const radius=2.4+.55*i;
-      area(at,radius,A*(i===2?1.25:.35),{...proc,tint:s.color,impact:impact[s.element],push:s.element==='water'?1.35:.12,
+      area(at,radius,A*(i===2?1.25:.35),{...proc,impactVariant:s.element,tint:s.color,impact:impact[s.element],push:s.element==='water'?1.35:.12,
         element:s.element==='storm'?'shock':s.element==='fire'?'fire':null,onHit:e=>trait(s.element,e,at)});
       if(i===2)api.cue('impact',.95,at,angle,'heavy');
     }));

@@ -5,6 +5,8 @@ import {hexColor,packColor} from './sprite-batch.js';
 // These are painted *after* bloom so a spell can't bleach the cut away.
 const pigments={
   slash:['#fffad6','#ffad32','#321428'],cleave:['#fff6c1','#ff721f','#391222'],
+  sun:['#fffde0','#ffbb4a','#542339'],needle:['#fffbe4','#ff834f','#481931'],
+  stone:['#ffffff','#8deaff','#172657'],
   pierce:['#effffd','#52f6dd','#082333'],force:['#fff1c5','#eca662','#361f27'],
   fire:['#fff6ad','#ff6914','#a52219'],frost:['#f0ffff','#57ceff','#153577'],
   shock:['#fff6ff','#bb7bff','#3d196e'],water:['#e6ffff','#3ce1ff','#06428a'],
@@ -12,7 +14,10 @@ const pigments={
   counter:['#ffffff','#7affed','#153856'],light:['#ffffea','#ffce45','#8c4818'],
   bell:['#f7ffff','#37ebff','#0f387c'],hurt:['#fff0b6','#ff5939','#4b0e24'],
   wind:['#f2fff9','#8fe0c4','#12323c'],steam:['#ffffff','#98efff','#194a63'],
-  plasma:['#fff1fc','#ff6ac8','#6b1854']
+  plasma:['#fff1fc','#ff6ac8','#6b1854'],
+  moon:['#f6fcff','#a4baff','#222768'],earth:['#ffe9b4','#e29956','#441e21'],
+  poison:['#efffa5','#afed4a','#2c4322'],soul:['#fff3fc','#ffa7db','#602253'],
+  frog:['#f4ffc1','#99e871','#163b2a'],fly:['#ffffbb','#d2e271','#3d3018']
 };
 const engraving={storm:'shock','fire+frost':'steam','fire+storm':'plasma'};
 const HALF_PI=Math.PI*.5,TAU=Math.PI*2;
@@ -30,8 +35,12 @@ function light(hex,k){
 // shafts follow recoil, detached sparks and shrapnel keep their launch point.
 function plane(sb,f,scale){
   const r=sb.right,u=sb.up,v=sb.forward;
-  const a=f.angle||0,x=Math.sin(a),z=Math.cos(a);
-  const angle=Math.atan2(x*u[0]+z*u[2],x*r[0]+z*r[2]);
+  function heading(a){
+    const x=Math.sin(a),z=Math.cos(a);
+    return Math.atan2(x*u[0]+z*u[2],x*r[0]+z*r[2]);
+  }
+  const angle=heading(f.angle||0);
+  const exit=f.arrowMode==='bank'?heading(f.exitAngle):angle;
   const owner=f.impactOwner||f;
   const depth=Math.min(2.25,(f.targetBoss?1.24:f.heroHit?.98:.93)*Math.max(1,f.targetScale||1));
   const y=f.height??.98;
@@ -39,9 +48,19 @@ function plane(sb,f,scale){
     x+=depth*v[0];y+=depth*v[1];z+=depth*v[2];
     return (dx,dy)=>[x+scale*(dx*r[0]+dy*u[0]),y+scale*(dx*r[1]+dy*u[1]),z+scale*(dx*r[2]+dy*u[2])];
   }
-  const origin=anchor(f.x,y,f.z);
-  const at=owner===f?origin:anchor(owner.x,y+(owner.y||0)-(f.impactBaseY||0),owner.z);
-  return {angle,at,origin};
+  // Keep a grazing hit off-centre, within the silhouette. A bank turns
+  // at the actual missile position, not at the centre of the creature.
+  let dx=0,dy=0,dz=0;
+  if(f.arrowMode&&Number.isFinite(f.shotY)){
+    const bank=f.arrowMode==='bank',sin=Math.sin(f.angle),cos=Math.cos(f.angle);
+    const sx=f.shotX-f.x,sz=f.shotZ-f.z;
+    const cross=Math.max(-.24,Math.min(.24,sx*cos-sz*sin));
+    dx=bank?sx:cross*cos;dz=bank?sz:-cross*sin;
+    dy=bank?f.shotY-y:Math.max(-.17,Math.min(.21,f.shotY-y));
+  }
+  const origin=anchor(f.x+dx,y+dy,f.z+dz);
+  const at=owner===f?origin:anchor(owner.x+dx,y+dy+(owner.y||0)-(f.impactBaseY||0),owner.z+dz);
+  return {angle,exit,at,origin};
 }
 function rotate(at,a){
   const c=Math.cos(a),s=Math.sin(a);
@@ -58,32 +77,45 @@ function contact(sb,f,form,detail,contrast,reduced,hurt=false){
     (hurt?.81:detail?1:.82)*(allyEdge?.77:1)*(low&&blade?.84:1);
   const look=engraving[f.look]||f.look?.split('+')[0];
   const infused=engraving[look]||look||f.impactElement;
-  const hue=hurt?'hurt':allyEdge?'familiar':f.weapon==='sword'&&f.charge===3&&f.combo===4?'bell':
-    (form==='slash'||form==='cleave'||form==='pierce'||form==='force')&&pigments[infused]?infused:form;
+  // A summoned creature's coordinated volley is light, even for a frog
+  // whose normal attack is a splash. Its attack type takes precedence.
+  const variant=form==='light'?'light':f.impactVariant==='spirit'?'soul':f.impactVariant;
+  const hue=hurt?'hurt':pigments[variant]?variant:allyEdge?'familiar':f.weapon==='sword'&&f.charge===3&&f.combo===4?'bell':
+    (form==='slash'||form==='cleave'||form==='pierce'||form==='force')&&pigments[infused]?infused:
+    form==='pierce'&&pigments[f.arrowStyle]?f.arrowStyle:form;
   const [hot,edge,deep]=pigments[hue]||pigments.force;
   const alpha=contrast*(reduced?.73:1)*(1-clamp((age-.39)/.61)**1.28);
   const t=reduced?.30:age;
   const rich=detail&&!reduced;
-  const {at,origin,angle}=plane(sb,f,scale);
+  const {at,origin,angle,exit}=plane(sb,f,scale);
   const dir=f.direction||((f.combo||1)%2?1:-1);
   const rim=paint(edge,alpha),ink=paint(deep,alpha),white=paint(hot,alpha);
   const stroke=(path,widths,color)=>sb.ribbon(path,widths.map(w=>scale*w),color,'groundStroke');
   const sprite=(p,w,name,color,a=0,h=1)=>sb.billboard(...p,w*scale,name,color,a,h);
-  return {at,origin,angle,stroke,sprite,form,dir,t,alpha,edge,deep,ink,rim,white,big,rich,hurt};
+  return {at,origin,angle,exit,stroke,sprite,form,dir,t,alpha,edge,deep,ink,rim,white,big,rich,hurt};
 }
 
-// The leading point crosses the body first. The groove remains as a dark
-// hairline between two unequal edges, then closes up from the entry side.
-function cut(c){
+// Match the descending stroke, rising return and overhead third blow in
+// sculpt.js. Mirror the cut when the attacker switches sides of the target.
+// Seed only small variations so the same strike stays legible at any FPS.
+function cut(c,f={}){
   const {at,origin,angle,stroke,sprite,form,dir,t,ink,rim,white,rich,hurt}=c;
   const heavy=form==='cleave',counter=form==='counter';
-  // Keep alternate strikes oblique even when looking straight down a lane.
-  const turn=heavy?-1.18+.18*Math.sin(angle):counter?-.85:angle+dir*.77;
+  const chop=f.finisher&&f.combo===3,round=f.charge===3&&!heavy;
+  const jitter=(f.impactSeed??.5)-.5;
+  const tilt=chop?-1.39:round?-.26:counter?-.83:
+    dir<0?(heavy?.72:.51):heavy?-.97:-.68;
+  const slope=tilt+.18*Math.sin(angle)+jitter*.18;
+  const turn=Math.cos(angle)<0?Math.PI-slope:slope;
   const edge=rotate(at,turn);
-  const half=heavy?1.20:counter?.86:1.06;
-  const head=.14+.94*ease(t/.34),tail=-1+1.94*clamp((t-.35)/.67)**1.7;
-  const bend=heavy?.048:.135*dir,sw=heavy?.32:.228;
-  const width=sw*(1-.75*clamp((t-.28)/.72));
+  const half=(heavy?1.17:counter?.86:1.02)+(round?.14:0);
+  const advance=ease(t/(heavy?.38:.26));
+  const head=.14+.93*advance,tail=-1+1.97*clamp((t-.34)/.66)**1.65;
+  const bend=chop?.025:heavy?.052*dir:round?.24:.14*dir;
+  // On contact the bevel opens briefly. Its lit lips meet again as the
+  // mark closes from the entry side, leaving the dark groove a beat longer.
+  const bite=clamp((t-.32)/.66),open=1-bite;
+  const width=(heavy?.34:.234)*(f.critical?1.13:1)*(.74+.26*advance)*(1-.72*bite);
   const point=(x,d)=>edge(x*half,bend*(x*x-.08)+d);
   const mid=tail+(head-tail)*.55;
   if(!rich){
@@ -98,44 +130,154 @@ function cut(c){
     stroke([point(tail,0),point(u,off*.91),point(v,off),point(head,0)],
       [.004,w*.81,w,.003],cols);
   };
-  groove(0,width*1.39,ink);
-  groove(-width*.31,width*.47,[rim,white,white,rim]);
-  groove(width*.37,width*.26,[ink,rim,white,white]);
-  const gap=width*.78+.11*t;
-  stroke([point(tail+.03,gap),point(mid,gap*.81),point(head-.12,gap*.72)],[.003,.076,.008],[ink,rim,white]);
+  groove(0,width*1.44,ink);
+  groove(-width*.31*open,width*.50*open,[rim,white,white,rim]);
+  groove(width*.37*open,width*.31*open,[ink,rim,white,white]);
+
+  // Sparks are ejected from the struck position, not dragged along with
+  // recoil. Light strokes throw needles. A heavy impact tumbles larger chips.
   const travel=rotate(origin,turn);
-  const cast=ease(t/.73);
-  // Separate edge fragments keep flying after the target moves.
+  const cast=ease(t/(heavy?.97:.79));
   for(let i=0;i<(hurt?2:heavy?6:4);i++){
-    const side=i%2?-1:1,dx=(.19+.25*i)*cast-.4+.12*i;
-    const dy=side*(.12+(.42+.19*Math.sin(i*6.8))*cast);
-    const chip=travel(dx*1.19,dy*1.24);chip[1]-=(heavy?.65:.32)*t*t;
-    sprite(chip,(heavy?.30:.228)*(1-.50*t),heavy&&i%2?'debris':'shard',
-      i%3?rim:white,turn-HALF_PI+side*(.67-.36*cast),1.46);
+    const side=i%2?-1:1,debris=heavy&&i%2;
+    const vx=.34+.19*i+.22*jitter*side;
+    const vy=side*(.67+.24*Math.sin(i*4.1+jitter*3));
+    const chip=travel(-.23+i*.08+vx*cast,vy*(.09+cast));
+    chip[1]-=(heavy?.65:.32)*t*t;
+    const spin=debris?cast*(3+jitter):Math.atan2(vy,vx)-HALF_PI;
+    sprite(chip,(debris?.29:.18)*(1-.58*t),debris?'debris':'shard',
+      i%3?rim:white,turn+spin,debris?1.13:2.6-1.5*t);
   }
-  if(!hurt){
-    const tip=point(head-.07,0);
-    sprite(tip,.48*(1-t),'spark4',white,turn,1.24);
-    if(heavy&&!c.big){
-      // Two small fractures branch off the far end of a heavy strike.
-      for(const side of [-1,1]){
-        const chip=[point(.20,0),point(.46,.21*side),point(.65,.44*side)];
-        stroke(chip,[.072,.10,.003],[ink,rim,white]);
-      }
-    }else if(counter||c.big){
-      const cross=rotate(at,turn+(heavy?1.10:1.44));
-      stroke([cross(-.84,.07),cross(-.09,0),cross(.78,.035)],[.006,.21,.01],ink);
-      stroke([cross(-.86,.07),cross(.06,0),cross(.81,.035)],[.003,.11,.005],[rim,white,rim]);
+  if(hurt)return;
+  sprite(point(head-.07,0),.49*(1-t),'spark4',white,turn,1.28);
+  if(counter||round){
+    // A late crossing glint marks a parry or the returning spinning edge.
+    const cross=rotate(at,turn+(counter?1.60:1.14));
+    const span=(counter?.91:.68)*ease((t-.04)/.34)*open;
+    if(span>0){
+      const path=[cross(-span,.06),cross(0,0),cross(span,.04)];
+      stroke(path,[.006,.22,.01],ink);
+      stroke(path,[.003,.12,.005],[rim,white,rim]);
     }
+  }else if(heavy||chop){
+    // Fractures open at the exit *after* the edge passes through the body.
+    const split=ease((t-.09)/.35)*open;
+    if(split>0)for(const side of [-1,1]){
+      const x=side===1?.27:.04;
+      const branch=[point(x,0),point(x+.25*split,.19*side*split),
+        point(x+.45*split,(.56+.20*jitter*side)*side*split)];
+      stroke(branch,[.084,.12,.003],[ink,rim,white]);
+    }
+  }else{
+    // A short lifted shaving curls away from the cutting edge.
+    const gap=dir*(width*.73+.24*cast);
+    stroke([point(tail,0),point(mid,gap*.84),point(head,gap)],
+      [.003,.085*open,.006],[ink,rim,white]);
   }
 }
 
-// A short, flexing shaft, fletching and a pin-sized chip at the entry point.
-// The shaft ends at the skin. Only chips pass to the far side.
-function pierce(c){
+// A penetrating shot has one moving projectile. Show a punched opening
+// travelling across the body and an exit fan, never a second stuck shaft.
+function passThrough(c,f){
+  const {at,origin,angle,stroke,sprite,t,alpha,white,rim,ink,rich}=c;
+  const body=rotate(at,angle),wake=rotate(origin,angle);
+  const roll=(f.impactSeed??.5)-.5;
+  const needle=f.arrowStyle==='needle';
+  const radius=f.targetBoss?.48:.34;
+  // A fast arrow reaches the far side sooner. Sample at simulation time
+  // so that the exit waits for hit stop and freezes with the impact.
+  const travel=t*(f.duration||.27)*.79*(f.shotSpeed||22);
+  const cross=clamp(travel/(2*radius+.12));
+  const burst=clamp((travel-radius-.09)/1.65);
+  const open=ease(burst);
+  const pinch=1-clamp((t-.26)/.74);
+  const front=-radius+.12+2*radius*cross;
+  const tip=body(front,0),end=body(-radius-.35*pinch,0);
+  const mid=body((front-radius)*.5,0);
+  const strokeWidth=(needle?.31:.245)*(.48+.52*pinch);
+  stroke([end,mid,tip],[.006,strokeWidth,.052],ink);
+  stroke([end,mid,tip],[.004,strokeWidth*.52,.022],[rim,white,rim]);
+  const edge=body(-radius+.04,0);
+  sprite(edge,.47*pinch,'spark4',white,angle,.87+cross*.59);
+  if(!rich){
+    sprite(body(front+.12*open,0),.58,'lens',rim,angle,.30);
+    return;
+  }
+  // Two lips spring apart and shrink. They remain attached to the
+  // target, while the splinters beyond its far edge keep moving.
+  for(const sign of [-1,1]){
+    const gap=sign*(.055+.16*Math.sin(Math.PI*t))*(1+sign*roll*.56);
+    stroke([body(-radius-.05,0),body(front*.46,gap),tip],
+      [.008,.094*pinch,.012],[rim,white,rim]);
+    const spur=body(-radius-.13-.21*cross,sign*(.10+.29*cross));
+    stroke([edge,spur],[.11*pinch,.003],[white,rim]);
+  }
+  if(!burst)return;
+  const d=radius+.10*open;
+  const rush=(needle?1.77:1.35)*open;
+  const mouth=wake(d,0);
+  const path=[wake(d-.17,0),wake(d+.22*rush,0),wake(d+rush,0)];
+  stroke(path,[.005,.215*pinch,.002],ink);
+  stroke(path,[.004,.116*pinch,.002],[rim,white,rim]);
+  sprite(mouth,.65+.39*open,'ring',paint(c.edge,alpha*(1-.57*burst)),angle+HALF_PI,.32);
+  sprite(mouth,.54*(1-.64*burst),'spark4',white,angle,1.34);
+  for(let i=0;i<(needle?7:5);i++){
+    const side=i%2?-1:1;
+    const spread=side*(.25+.23*(i%3))+.21*roll;
+    const k=(1-.11*i)*open;
+    const x=d+k*(1.08+.27*Math.sin(9*i+roll));
+    const y=spread*(.08+k)-.36*burst*burst;
+    const chip=wake(x,y);
+    if(i<2)stroke([wake(d+.04,0),wake((x+d)*.5,y*.52),chip],
+      [.015,.092*(1-.64*burst),.003],[white,rim,rim]);
+    sprite(chip,(.23-.014*i)*(1-.36*burst),'shard',i%3?rim:white,
+      angle-HALF_PI+Math.atan(spread)+side*burst*.61,1.72);
+  }
+}
+
+// A rebound folds at a fixed pivot on the flight path. The outgoing
+// tangent may point back toward the shooter or across the incoming one.
+function bankContact(c,f){
+  const {origin,angle,exit,stroke,sprite,t,white,rim,ink,rich}=c;
+  const before=rotate(origin,angle),after=rotate(origin,exit);
+  const p=origin(0,0),out=.13+.98*ease(t/.39);
+  const tail=before(-.98+.82*t,0),lead=after(out,0);
+  for(const end of [tail,lead]){
+    stroke([p,end],[.27*(1-.72*t),.004],ink);
+    stroke([p,end],[.132*(1-.72*t),.002],[white,rim]);
+  }
+  sprite(p,.65*(1-.5*t),'spark4',white,exit+.62,1.38);
+  if(!rich)return;
+  const turn=Math.atan2(Math.sin(exit-angle),Math.cos(exit-angle));
+  const normal=angle+turn*.5-(turn<0?-1:1)*HALF_PI;
+  const scatter=rotate(origin,normal);
+  for(let i=0;i<5;i++){
+    const a=(i-2)*.54+.32*((f.impactSeed??.5)-.5),d=(.14+.58*ease(t))*(i%2?.74:1.18);
+    const chip=scatter(Math.cos(a)*d,Math.sin(a)*d);
+    sprite(chip,.21*(1-.38*t),'shard',i%2?rim:white,normal+a-HALF_PI+t,1.54);
+  }
+  sprite(p,.35+.46*ease(t/.55),'ring',rim,normal,.57);
+}
+
+// Only a stopped shot leaves a flexing shaft attached to the target.
+function pierce(c,f){
+  if(!c.hurt&&f.arrowMode==='through')return passThrough(c,f);
+  if(!c.hurt&&f.arrowMode==='bank')return bankContact(c,f);
+  if(f.arrowMode==='rain')c.angle=-HALF_PI+.22*((f.impactSeed??.5)-.5);
   const {at,origin,angle,stroke,sprite,t,white,rim,ink,rich,hurt}=c;
+  const jitter=(f.impactSeed??.5)-.5;
+  if(f.arrowMode==='burst'){
+    // A feather bursting or a snare closing has no incoming shaft.
+    for(const sign of [-1,1]){
+      const a=rotate(at,angle+sign*.71);
+      const path=[a(-.34,0),a(0,.085),a(.19+.38*ease(t),0)];
+      stroke(path,[.01,.18,.002],[ink,white,rim]);
+    }
+    sprite(at(0,0),.35,'spark4',white,angle);
+    return;
+  }
   const snap=ease(t/.29),slide=-.18*(1-snap),shaft=rotate(at,angle);
-  const wobble=Math.sin(22*t)*(1-t)**3*.092;
+  const wobble=Math.sin((22+5*jitter)*t)*(1-t)**3*(.128+.06*jitter);
   const tip=shaft(slide-.12,0),nock=slide-(hurt?.75:.94)+.11*snap;
   const spine=[shaft(nock,wobble),shaft((nock+slide)*.5,-wobble*.38),tip];
   stroke(spine,[.09,.11,.082],ink);
@@ -149,7 +291,7 @@ function pierce(c){
   sprite(tip,.36,'spark4',white,angle);
   const scatter=rotate(origin,angle);
   for(let i=0;i<4;i++){
-    const side=i%2?-1:1,d=ease(t/.90)*(.43+.096*i);
+    const side=i%2?-1:1,d=ease(t/.90)*(.43+.096*i+.14*side*jitter);
     const p=scatter((i<2?.79:-.25)*d-.1,d*(i<2?.45:.68)*side);
     p[1]-=.17*t*t;
     sprite(p,.18*(1-.48*t),'shard',i%3?rim:white,angle+side*(i<2?1.94:.41),1.68);
@@ -157,12 +299,12 @@ function pierce(c){
   if(c.big)sprite(tip,.29+.29*snap,'ring',rim,angle,1.35);
 }
 
-function summon(c){
+function summon(c,f){
   const {at,origin,angle,stroke,sprite,t,white,rim,ink,rich,form}=c;
-  const rake=form==='familiar',push=ease(t/.79);
+  const rake=form==='familiar',push=ease(t/.79),turn=(f?.impactSeed??.5)-.5;
   if(rake){
     // Three staggered talon marks converge on the same point.
-    const claw=rotate(at,angle-.82);
+    const claw=rotate(at,angle-.82+.48*turn);
     for(const k of (rich?[-1,0,1]:[-1,1])){
       const y=k*.18,length=.65-.14*Math.abs(k),lead=length*(.28+.79*ease((t-.036*k)/.30));
       const path=[claw(-length+.4*t,y+.17),claw(k*.078,y),claw(lead,y*.70-.04)];
@@ -171,25 +313,110 @@ function summon(c){
     }
   }else{
     // A pair of curved green wisps bursts out of a split seed.
-    const loop=rotate(at,angle+.86*push);
+    const a=angle+.86*push+turn;
+    const loop=rotate(at,a);
     for(const sign of [-1,1]){
       const p=loop(sign*(.14+.44*push),0);
-      sprite(p,1.04,'crescent',ink,angle+sign*HALF_PI+push*.86,.79);
-      sprite(p,.88,'crescent',rim,angle+sign*HALF_PI+push*.86,.76);
+      sprite(p,1.04,'crescent',ink,a+sign*HALF_PI,.79);
+      sprite(p,.88,'crescent',rim,a+sign*HALF_PI,.76);
     }
-    sprite(at(0,0),.45*(1-t*.6),'shard',white,angle,1.85);
+    sprite(at(0,0),.45*(1-t*.6),'shard',white,a,1.85);
   }
   if(!rich)return;
-  for(let i=0;i<4;i++){
-    const a=angle+i*2.4+.88*push,d=.24+(.46+.10*i)*push;
+  for(let i=0;i<(c.hurt?3:4);i++){
+    const a=angle+i*2.4+.88*push+turn,d=.24+(.46+.10*i)*push;
     const p=origin(Math.cos(a)*d,Math.sin(a)*d+.12*t);
+    if(!rake&&!c.hurt){
+      // The detached motes trace the spiral of the opening seal.
+      const w=rotate(origin,a);
+      stroke([w(.12,-.12),w(.51*d,-.34*d),p],[.008,.104,.018],[ink,rim,white]);
+    }
     sprite(p,(.24-.14*t),rake?'feather':'petal',i%2?rim:white,a-.84,1.34);
+  }
+}
+
+// Three coals leave the pressure front in different directions. Sample
+// earlier positions on the same arcs so the tails turn down with the heads.
+function embers(c,phase){
+  const {origin,sprite,stroke,angle,t,rim,white,ink}=c;
+  for(let i=0;i<3;i++){
+    const a=angle+phase*.34+i*TAU/3;
+    const x=Math.cos(a),y=Math.sin(a)*.82;
+    const speed=1.20+.18*Math.cos(phase+2*i);
+    function point(age){
+      const flight=speed*(.12+age*(2.7-1.52*age));
+      return origin(x*flight,y*flight+1.3*age-1.76*age*age);
+    }
+    const head=point(t);
+    const tail=point(t*.68),neck=point(t*.86);
+    const v=speed*(2.7-3.04*t);
+    const tangent=Math.atan2(y*v+1.3-3.52*t,x*v)+HALF_PI;
+    stroke([tail,neck,head],[.01,.15,.07],[ink,rim,white]);
+    sprite(head,.27-.09*t,'flame',rim,tangent,1.48);
+    sprite(head,.16-.08*t,'debris',white,a+5*t);
+  }
+}
+
+// Each bolt splits at the elbow. The short fork trails the main arc,
+// then both withdraw from the centre without a second full-screen flash.
+function discharge(c,phase,radius){
+  const {origin,angle,stroke,sprite,t,white,rim,ink,rich,hurt}=c;
+  const forks=rich&&!hurt?3:2;
+  for(let i=0;i<forks;i++){
+    const a=angle+i*TAU/forks-.36+.38*Math.sin(phase+i*2.17);
+    const arm=rotate(origin,a);
+    const r=radius*(1+.12*Math.sin(phase+i*1.8));
+    const bend=(i%2?-.26:.26)*(.45+.55*ease(t/.16));
+    const retreat=ease((t-.33)/.67);
+    const elbow=arm(r*.61,bend*(1+.18*Math.sin(t*17+phase)));
+    const tip=arm(r*1.27,bend*.55);
+    const base=arm(r*.47*retreat,0);
+    if(!rich){
+      stroke([base,elbow,tip],[.07,.11,.006],white);
+      continue;
+    }
+    const path=[base,elbow,arm(.79*r,-.57*bend),tip];
+    if(!hurt)stroke(path,[.14,.21,.17,.012],ink);
+    stroke(path,[.074,.12,.078,.005],[rim,white,white,rim]);
+    if(!hurt&&i<2){
+      const reach=ease((t-.07)/.33);
+      if(reach>0)stroke([elbow,arm(r*(.61+.17*reach),bend*(1+reach)),
+        arm(r*(.61+.48*reach),bend*(1+1.64*reach))],[.088,.063,.004],[white,rim,rim]);
+    }
+    if(!i&&!hurt)sprite(tip,.32*(1-t),'spark4',white,a);
+  }
+}
+
+function fracture(c,phase,radius){
+  const {origin,angle,sprite,stroke,t,white,rim,ink,rich,hurt}=c;
+  const n=rich&&!hurt?6:3;
+  for(let i=0;i<n;i++){
+    const main=!(i%2),a=angle*.31+i*TAU/n+phase*.28+.13*Math.sin(i*2.58+phase);
+    const x=Math.cos(a),y=Math.sin(a);
+    // Thin chips peel off the long spires a beat later and tumble faster.
+    const fall=clamp((t-(main?.13:.21))/.79);
+    const r=(main?radius:.15+.64*ease((t-.08)/.62))*(1+.14*Math.cos(phase+2*i));
+    const d=r+.29*fall;
+    const point=origin(x*d,y*d*.91-.63*fall*fall);
+    const spin=a-HALF_PI+fall*(main?.79:-3.42);
+    const w=(main?.49:.32)*(1-.57*t);
+    if(rich){
+      if(main&&!hurt){
+        const trail=origin(x*(d*.66),y*d*.60-.21*fall*fall);
+        stroke([trail,point],[.012,.105],[ink,rim]);
+        sprite(origin(x*d-y*.19,y*d*.91+x*.19-.94*fall*fall),.17,'shard',white,a-fall*4,1.7);
+      }
+      sprite(point,w*1.26,'shard',ink,spin,2.18);
+    }
+    sprite(point,w,'shard',main?rim:white,spin,2.14);
+    if(rich&&main&&!hurt)sprite(point,w*.59,'shard',white,spin,2.5);
   }
 }
 
 // A blast starts at the body and breaks open. The front outruns the core,
 // then both recede while the individual tongues, shards or bolts separate.
-function detonate(c){
+function detonate(c,f){
+  const phase=(f?.impactSeed??.5)*TAU;
   const {at,origin,angle,stroke,sprite,form,t,white,rim,ink,rich,hurt,alpha,deep,edge}=c;
   const fire=form==='fire',ice=form==='frost',water=form==='water',arc=form==='shock';
   const force=form==='force',flat=force?.62:water?.84:.91;
@@ -207,43 +434,36 @@ function detonate(c){
   if(fire){
     // Overlapping hot pockets break apart and darken from the outside in.
     // Fire rises after expansion, while expelled embers fall independently.
-    const count=rich&&!hurt?5:3,heat=1-clamp((t-.15)/.64);
+    const count=rich&&!hurt?4:3,heat=1-clamp((t-.15)/.64);
     for(let i=0;i<count;i++){
-      const a=i*TAU/count+.29+angle*.2+.18*Math.sin(i*1.91);
+      const a=i*TAU/count+.29+angle*.2+phase*.26+.18*Math.sin(i*1.91);
       const x=Math.cos(a),y=Math.sin(a);
-      const d=(.10+.43*p+.24*t)*(1+.23*Math.sin(17*i));
-      const pocket=origin(x*d,.74*y*d+(1+.39*Math.sin(i*8.1))*t*t*1.12);
-      const size=(.44+.92*p)*(1+.18*Math.sin(i*7.6))*(1-.49*push);
+      const d=(.10+.43*p+.24*t)*(1+.23*Math.sin(17*i+phase));
+      const pocket=origin(x*d,.74*y*d+(1+.39*Math.sin(i*8.1+phase))*t*t*1.12);
+      const size=(.44+.92*p)*(1+.18*Math.sin(i*7.6+phase))*(1-.49*push);
       if(rich){
         sprite(pocket,size*1.32,'smoke',paint(hurt?'#581430':'#671824',alpha*.96),a);
         sprite(pocket,size,'smoke',paint(edge,alpha,.78+.58*heat),a-.7);
       }
-      const tilt=-x*(1.15-.90*t)+.26*Math.sin(4*i+3*t);
+      const tilt=-x*(1.15-.90*t)+.26*Math.sin(4*i+3*t+phase);
       sprite(pocket,size*(.46+.39*heat),'flame',paint(hurt?'#ff8261':'#ffb237',alpha,.44+.86*heat),tilt,1.28);
     }
+    if(rich&&!hurt)embers(c,phase);
   }else if(arc){
-    const forks=rich&&!hurt?3:2;
-    for(let i=0;i<forks;i++){
-      const a=angle+i*TAU/forks-.36;
-      const arm=rotate(origin,a);
-      const path=[arm(.2*push,0),arm(radius*.68,.26),arm(radius*.83,-.14),arm(radius*1.39,.25)];
-      if(rich&&!hurt)stroke(path,[.14,.21,.17,.012],ink);
-      if(rich)stroke(path,[.074,.12,.078,.005],[rim,white,white,rim]);
-      else stroke([path[0],path[1],path[3]],[.07,.11,.006],white);
-    }
+    discharge(c,phase,radius);
+  }else if(ice){
+    fracture(c,phase,radius);
   }else{
     for(let i=0;i<n;i++){
-      const a=i*TAU/n+angle*.31+.21*Math.sin(i*12.34+1.42);
+      const a=i*TAU/n+angle*.31+.21*Math.sin(i*12.34+1.42+phase);
       const x=Math.cos(a),y=Math.sin(a),distance=radius*(.77+.15*Math.cos(i*2.38));
       const size=1+.22*Math.cos(i*1.76);
-      const drop=(ice||force||water)?.49*t*t:0;
+      const drop=(force||water)?.49*t*t:0;
       const point=origin(x*distance,y*distance*flat+lift-drop);
-      if(ice){
-        const w=.42*size*(1-.60*t);
-        if(rich)sprite(point,w*1.24,'shard',ink,a-HALF_PI,2.2);
-        sprite(point,w,'shard',i%2?rim:white,a-HALF_PI,2.41);
-      }else if(water){
-        sprite(point,.39*size*(1-t*.4),'drop',i%2?rim:white,a-HALF_PI,1.26);
+      if(water){
+        const tail=origin(x*distance*.56,y*distance*flat*.56-drop*.31);
+        if(rich&&i%2===0)stroke([tail,point],[.028,.159],[ink,rim]);
+        sprite(point,.39*size*(1-t*.4),'drop',i%2?rim:white,a+HALF_PI,1.26);
         if(rich)sprite(origin(x*distance*1.64,y*distance*1.49-drop),.13,'dot',white);
       }else if(force){
         point[1]+=.75*t-1.14*t*t;
@@ -261,18 +481,123 @@ function detonate(c){
     sprite(center,core*1.08,force?'debris':fire?'smoke':'dot',fire?white:rim,angle);
     sprite(center,core*.78,arc?'spark6':fire?'sun':ice?'snow':force?'burst':'spark4',white,angle+p*.31);
   }
-  if(!rich||hurt)return;
-  // Beyond the hot front, fragments arc away from the original blast.
+  if(!rich||hurt||fire||arc||ice)return;
   for(let i=0;i<4;i++){
-    const a=angle+i*2.4+.41,d=(.91+.11*i)*p+.14;
-    const x=Math.cos(a)*d,y=Math.sin(a)*d*flat;
-    const v=origin(x,y+lift);v[1]-=t*t*(fire?.1:.43);
-    if(fire){
-      const back=origin(x*.63,y*.63+lift);back[1]-=t*t*.035;
-      stroke([back,v],[.012,.074],[ink,rim]);
-    }
-    sprite(v,(fire?.31:.23)-.11*t,fire?'flame':water?'drop':'shard',i%2?white:rim,a-HALF_PI,1.57);
+    const a=angle+i*2.4+.41+phase*.24,d=(.91+.11*i)*p+.14;
+    const v=origin(Math.cos(a)*d,Math.sin(a)*d*flat-.43*t*t);
+    sprite(v,.23-.11*t,water?'drop':'shard',i%2?white:rim,a+HALF_PI,1.57);
   }
+}
+// Keep the action's original form for recoil. Spell variants distinguish
+// two cuts, two bursts or two spirits whose combat roles are quite different.
+function spellMark(c,f){
+  const {origin,at,angle,stroke,sprite,ink,rim,white,t,rich}=c;
+  const variant=f.impactVariant,phase=(f.impactSeed??.5)*TAU,p=ease(t/.75);
+  if(variant==='host'&&c.form==='slash'){
+    // The host thrusts from its own position. Pinch a short diamond at
+    // the point, then let the pressure arc spring off the leading edge.
+    const line=rotate(at,angle),wake=rotate(origin,angle);
+    const thrust=ease(t/.36),tip=.04+.42*thrust,open=1-.74*t;
+    const trail=[line(-1.2+.89*p,0),line(tip-.42,0),line(tip,0)];
+    stroke(trail,[.005,.32*open,.012],ink);
+    stroke(trail,[.003,.16*open,.007],[rim,white,rim]);
+    const barb=.19*open;
+    for(const side of [-1,1]){
+      stroke([line(tip-.34,barb*side),line(tip,0)],[.075,.013],[rim,white]);
+    }
+    if(rich){
+      sprite(line(tip,0),.52*open,'spark4',white,angle,1.28);
+      for(const side of [-1,1]){
+        const a=side*(.6+.26*Math.sin(phase+side));
+        const end=wake(tip+.39*p,Math.sin(a)*p);
+        stroke([wake(tip-.16,0),end],[.10*open,.008],[white,rim]);
+        sprite(end,.18*open,'shard',white,a+angle-HALF_PI,1.73);
+      }
+    }
+    return true;
+  }
+  if(variant==='earth'){
+    // Lift three slabs from below the target. The outer pieces separate
+    // after the middle one erupts, then roll back down into the dust.
+    sprite(origin(0,-.42),.65+1.43*p,'shock',rim,0,.28);
+    for(const side of [-1,0,1]){
+      const u=clamp((t-(side?.075:0))/.91);
+      const x=side*(.18+.61*ease(u))+.13*Math.sin(phase)*u;
+      const y=-.31+(.75+.2*Math.cos(phase+side))*(side?1.03:1.47)*ease(u/.55)-1.29*u*u;
+      const a=-side*(.49+u*u*2.9)+.13*Math.sin(phase);
+      const w=(side?.49:.68)*(1-.47*u),tip=origin(x,y);
+      if(rich){
+        sprite(origin(x*.68,-.29),w*1.59,'smoke',ink,a);
+        sprite(tip,w*1.34,'debris',ink,a,1.63);
+        sprite(origin(x*1.4+.2*Math.cos(phase),y-.24),.18,'debris',white,-a*2);
+      }
+      sprite(tip,w,'debris',side?rim:white,a,1.59);
+    }
+  }else if(variant==='poison'){
+    // Air pockets surface and collapse in sequence, leaving hollow rims.
+    for(let i=0;i<(rich?5:3);i++){
+      const u=clamp((t-.043*i)/.78),a=i*2.4+phase;
+      const x=Math.sin(a)*(.19+.64*ease(u))+.11*Math.sin(a+6*u);
+      const y=-.21+.31*Math.cos(a)+u*(.66+.14*i);
+      const w=.23+.26*ease(u/.4)+.12*Math.cos(a),pos=origin(x,y);
+      if(rich){
+        sprite(pos,w*1.39,'ring',ink);
+        sprite(origin(x-w*.19,y+w*.18),.13*(1-u),'dot',white);
+      }
+      sprite(pos,w,'ring',rim);
+      sprite(pos,w*(1-clamp((u-.21)/.42)),'dot',i%2?ink:white);
+    }
+  }else if(variant==='moon'||variant==='wind'){
+    const moon=variant==='moon',a=angle-HALF_PI+.15*Math.sin(phase);
+    for(let i=0;i<2;i++){
+      const turn=moon?a+.42*p:a+(i?.5*TAU:0)+1.67*p;
+      const arc=rotate(at,turn),pos=arc(0,moon?-.48+.74*p-i*.34:.31-.47*p);
+      const w=(moon?2.18-i*.65:1.71)*(1-.42*t);
+      if(rich)sprite(pos,w*1.18,'crescent',ink,turn,moon?1:.65);
+      sprite(pos,w,'crescent',i?rim:white,turn,moon?1:.65);
+      sprite(arc(.37*w,.14),.35*(1-.63*t),moon?'spark4':'feather',rim,turn-1);
+      if(rich)sprite(arc(-.40*w,.25),.25,moon?'spark4':'feather',white,turn+.6);
+    }
+  }else if(variant==='water'||(variant==='frog'&&c.form==='familiar')){
+    const frog=variant==='frog',size=frog?.69:1;
+    const width=(.50+1.86*p)*size;
+    sprite(at(0,-.09),width,'ring',rim,0,frog?.38:.62);
+    if(rich)sprite(at(0,-.09),width*.75,'ring',white,0,.39);
+    for(let i=0;i<(rich?6:4);i++){
+      const side=i%2?1:-1,v=.9+.19*Math.sin(i*2.4+phase);
+      const x=size*side*(.07+.57*p+.68*t)*(v+i*.04);
+      const y=size*((1.44-.24*Math.floor(i/2))*v*p-1.69*t*t-.09);
+      const head=origin(x,y);
+      if(rich){
+        const neck=origin(.55*x,.65*y+.16);
+        stroke([origin(.19*x,.12*y),neck,head],[.012,.17*size,.04],[ink,rim,white]);
+        sprite(origin(x*1.12,y-.28),.12*size,'dot',white);
+      }
+      sprite(head,(.36-.16*t)*size,'drop',i%2?white:rim,side*(2.27-1.32*t),1.26);
+    }
+  }else if(variant==='light'){
+    // A narrow contact line stays aligned with the ray. The two halves
+    // of the halo turn away from it, leaving the target visible.
+    const along=rotate(at,angle),r=.29+.68*p;
+    sprite(along(0,0),1.27+r,'lens',rim,angle,.4);
+    for(const side of [-1,1]){
+      const a=angle+side*(.8+.31*p+.13*Math.sin(phase));
+      const pos=along(0,r*.56*side);
+      if(rich)sprite(pos,r*1.43,'crescent',ink,angle+(side<0?Math.PI:0));
+      sprite(pos,r*1.21,'crescent',rim,angle+(side<0?Math.PI:0));
+      sprite(rotate(origin,a)(r,0),.35*(1-.61*t),'spark4',white,a);
+      if(rich)sprite(along(-r*.59,.19*side),r,'lens',white,a,.42);
+    }
+    sprite(at(0,0),.89*(1-.68*t),'spark4',white,angle);
+  }else if(variant==='fly'&&c.form==='familiar'){
+    const sting=rotate(at,angle+.15*Math.cos(phase));
+    const point=sting(.14,0),shaft=[sting(-.86+.51*p,0),sting(-.29+.17*p,0),point];
+    stroke(shaft,[.01,.27,.03],ink);
+    stroke(shaft,[.01,.15,.01],[rim,white,rim]);
+    sprite(point,.27+.31*p,'ring',rim);
+    if(rich)for(const side of [-1,1])sprite(sting(-.21,.38*side*p),.19,'drop',white,angle+side*.56,1.4);
+  }else return false;
+  return true;
 }
 function accents(c,f){
   const {at,angle,stroke,sprite,form,t,alpha,rich}=c;
@@ -293,11 +618,15 @@ function accents(c,f){
   }
 }
 function renderContact(c,f){
+  if(!c.hurt&&f.impactVariant&&spellMark(c,f)){
+    accents(c,f);
+    return;
+  }
   switch(c.form){
-    case 'slash':case 'cleave':case 'counter':cut(c);break;
-    case 'pierce':pierce(c);break;
-    case 'familiar':case 'spirit':summon(c);break;
-    default:detonate(c);
+    case 'slash':case 'cleave':case 'counter':cut(c,f);break;
+    case 'pierce':pierce(c,f);break;
+    case 'familiar':case 'spirit':summon(c,f);break;
+    default:detonate(c,f);
   }
   if(!c.hurt)accents(c,f);
 }
@@ -318,16 +647,60 @@ export function drawMonsterImpact(sb,hit,detail,contrast=1,reduced=false){
   renderContact(contact(sb,hit,form,detail&&!repeated,contrast,reduced,hit.allyHit),hit);
 }
 
+// A shield buckles toward the hero. A parry sends a gold point back
+// along the incoming lane. An evaded attack splits around empty space.
+function defend(c,mode){
+  const {at,angle,t,stroke,sprite,rich,alpha}=c;
+  const side=rotate(at,angle+Math.PI),parry=mode==='parry';
+  const edge=paint(parry?'#ffbd39':'#56f4d4',alpha);
+  const ink=paint(parry?'#50233c':'#07394c',alpha),tip=paint('#fffdea',alpha);
+  if(mode==='evade'){
+    const open=ease(t/.68),flow=1.12*open;
+    for(const sign of [-1,1]){
+      const path=[side(1.12-flow,sign*.14),side(.56-flow,sign*(.29+.26*open)),side(-flow,sign*.19)];
+      if(rich)stroke(path,[.01,.22,.01],ink);
+      stroke(path,[.006,.105,.006],[edge,tip,edge]);
+    }
+    return;
+  }
+  const spread=.28+.45*ease(t/.56);
+  const x=.77-.18*Math.sin(Math.PI*clamp(t/.46));
+  const guard=[side(x-.26,-spread),side(x,0),side(x-.26,spread)];
+  stroke(guard,[.045,.34,.045],ink);
+  stroke(guard,[.014,.19,.014],[edge,tip,edge]);
+  if(parry){
+    const reach=.76*ease((t-.03)/.55);
+    for(const sign of [-1,1]){
+      const point=[side(x+reach-.29,sign*.25),side(x+reach+.1,0)];
+      if(rich)stroke(point,[.07,.22],ink);
+      stroke(point,[.018,.12],[edge,tip]);
+    }
+  }
+  if(!rich)return;
+  sprite(side(x,0),.56*(1-t),parry?'spark6':'spark4',tip,angle);
+  for(const sign of [-1,1]){
+    sprite(side(x+.43*t,sign*spread),.21*(1-.61*t),'shard',edge,angle+sign*.62,1.6);
+  }
+}
+
 // The red notch stays on the incoming side even if the hero turns away.
 // Hostile shots, slashes and spells use the same silhouettes as outgoing hits.
 export function drawHeroImpact(sb,hit,reduced=false,detail=true){
   if(hit.progress>=.94)return;
   const form=hit.impactForm||(hit.projectile?'pierce':'force');
   const c=contact(sb,hit,form,detail,1,reduced,true);
-  const source=rotate(c.at,c.angle+Math.PI),d=.24+.29*ease(c.t);
-  const notch=[source(.35,-d),source(.55,-.06),source(.55,.06),source(.35,d)];
+  if(hit.defense)return defend(c,hit.defense);
+  const source=rotate(c.at,c.angle+Math.PI),d=.24+(hit.heavyHit?.52:.29)*ease(c.t);
+  const depth=hit.heavyHit?1-.29*ease(c.t/.34):.55;
+  const notch=[source(.35,-d),source(depth,-.06),source(depth,.06),source(.35,d)];
   c.stroke(notch,[.03,.26,.26,.03],c.ink);
   c.stroke(notch,[.008,.15,.15,.008],[c.rim,c.white,c.white,c.rim]);
+  // Keep damage red while retaining the spell's own luminous edge.
+  if(['frost','shock','water','spirit','light'].includes(form)){
+    c.edge=pigments[form][1];c.rim=paint(c.edge,c.alpha);
+  }
+  // Floor spikes have no incoming shaft to embed.
+  if(form==='pierce'&&hit.projectile===false)return pierce(c,{...hit,arrowMode:'burst'});
   renderContact(c,hit);
 }
 
