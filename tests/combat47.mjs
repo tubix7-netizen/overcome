@@ -1,3 +1,4 @@
+import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 const env=process.env;
 const src='../';
@@ -11,14 +12,14 @@ const {gearStats,rollFieldGear,claimFieldGear,equipItem,upgradeItem}=await impor
 function rng(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)}
 // Paired fights use the same layout, gear rolls, card allocation and
 // reaction schedule. This is not a campaign completion rate.
-const forge=CHURCH_IDS.map((_,rank)=>forgeStatus({clearedChurches:CHURCH_IDS.slice(0,rank)},0).target);
+export const forge=CHURCH_IDS.map((_,rank)=>forgeStatus({clearedChurches:CHURCH_IDS.slice(0,rank)},0).target);
 forge.push(forgeStatus({clearedChurches:CHURCH_IDS},0).target);
 const sets=['armor','helm','shield','boots','belt','weapon'];
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-function createLoadout(rank,seed,total){
+function createLoadout(rank,seed,total,weapon){
   const st=newGame();setPilgrim(st,{name:'테스트',gender:'male'});
   const r=st.run;
-  r.weapon=env.WEAPON|| (rank<3?'sword':'greatsword');
+  r.weapon=weapon||env.WEAPON|| (rank<3?'sword':'greatsword');
   r.clearedChurches=CHURCH_IDS.slice(0,rank);
   if(r.weapon==='scales')r.spells=[{element:'fire',role:0},{element:'frost',role:1},{element:'storm',role:2}];
   r.artUnlocks={first:true,second:rank>0};
@@ -52,14 +53,27 @@ function createLoadout(rank,seed,total){
   assert.equal(gear.forgeLevels,total);
   return {hero,cost:999999-r.gold,clearedChurches:r.clearedChurches};
 }
-function fight(rank,seed,total){
+export function fight(rank,seed,total,options={}){
+  const originalRandom=Math.random;
   Math.random=rng(seed);
-  const {hero,cost,clearedChurches}=createLoadout(rank,seed,total);
-  const reactionRoll=rng(seed+200003);let canReact=true;
+  try{return simulate(rank,seed,total,options)}
+  finally{Math.random=originalRandom}
+}
+function simulate(rank,seed,total,{weapon,kind=env.KIND||'boss',id=5,roomSeed=seed,carry}){
+  const {hero,cost,clearedChurches}=createLoadout(rank,seed,total,weapon);
+  // Rebuild the same gear, but carry only resources that persist between rooms.
+  if(carry?.hp!=null){
+    assert(carry.hp>0&&carry.hp<=hero.maxHp);
+    hero.hp=carry.hp;
+    hero.mana=carry.mana;
+    hero.summonHost=carry.summonHost;
+  }
+  if(roomSeed!==seed)Math.random=rng(roomSeed);
+  const reactionRoll=rng(roomSeed+200003);let canReact=true;
   const church=env.AREA||CHURCH_IDS[rank]||'inner';
-  const kind=env.KIND||'boss',wrath=rank>=3;
-  const layoutSeed=Math.imul(seed,7331)>>>0;
-  const room=env.ARENA?{kind,id:5,layoutSeed,spawn:{x:0,z:0},canWalk:(x,z)=>Math.abs(x)<14&&Math.abs(z)<10}:makeWorld({kind,id:5,layoutSeed,layoutEdition:2,church,wrath});
+  const wrath=rank>=3;
+  const layoutSeed=Math.imul(roomSeed,7331)>>>0;
+  const room=env.ARENA?{kind,id,layoutSeed,spawn:{x:0,z:0},canWalk:(x,z)=>Math.abs(x)<14&&Math.abs(z)<10}:makeWorld({kind,id,layoutSeed,layoutEdition:2,church,wrath});
   Object.assign(hero,room.spawn);
   let win=false,damage=0,hurt=0,hits=0,wounds=0,kills=0,dashes=0,skills=0;
   const sim=createFight({hero,room,church,rank,clearedChurches,wrath,kind,difficulty:'normal',onWin(){win=true},onCue(c){if(c.self&&c.kind==='skill')skills++;if(c.self&&c.kind==='dash')dashes++},onHit(h){if(h.who==='hero'){hurt+=h.damage;wounds++}else{damage+=h.damage;hits++}},onKill(){kills++}});
@@ -97,27 +111,33 @@ function fight(rank,seed,total){
     }
     sim.update(timestep);
   }
+  if(carry){
+    carry.hp=hero.hp;
+    carry.mana=hero.mana;
+    if(hero.weapon==='wand')carry.summonHost=sim.summonHost();
+  }
   return {rank,seed,total,cost,win:+win,time:+sim.elapsed.toFixed(2),max:hero.maxHp,hp:hero.hp,life:Math.round(100*(hero.hp/hero.maxHp)),hurt,wounds,kills,hits,damage,dashes,skills};
 }
-const avg=(rs,k)=>rs.length?(rs.reduce((a,r)=>a+r[k],0)/rs.length).toFixed(1):'-';
-const rows=[],random=Math.random;
-const wonEveryFight=[new Set(),new Set()];
-for(const rank of (env.RANKS||'3,4,5,6').split(',').map(Number)){
-  for(const total of new Set([0,forge[rank]])){
-    const records=Array.from({length:Number(env.N||8)},(_,j)=>fight(rank,+(env.SEED||101)+j,total));
-    if(env.DETAIL)console.table(records);
-    const wins=records.filter(r=>r.win);
-    const group=wonEveryFight[Number(total>0)];
-    if(!rows.some(row=>!!row.total===!!total))for(const r of wins)group.add(r.seed);
-    else for(const r of records)if(!r.win)group.delete(r.seed);
-    const row={rank,total,tmo:records.filter(r=>!r.win&&r.hp>0).length,cost:avg(records,'cost'),wins:wins.length+'/'+records.length,sec:avg(wins,'time'),max:avg(records,'max'),hp:avg(wins,'hp'),remainPct:avg(records,'life'),hurt:avg(records,'hurt'),wounds:avg(records,'wounds'),kills:avg(records,'kills'),hits:avg(records,'hits'),skills:avg(records,'skills'),dashes:avg(records,'dashes')};
-    rows.push(row);
-    if(env.STREAM)console.log(row);
+if(fileURLToPath(import.meta.url)===process.argv[1]){
+  const avg=(rs,k)=>rs.length?(rs.reduce((a,r)=>a+r[k],0)/rs.length).toFixed(1):'-';
+  const rows=[];
+  const wonEveryFight=[new Set(),new Set()];
+  for(const rank of (env.RANKS||'3,4,5,6').split(',').map(Number)){
+    for(const total of new Set([0,forge[rank]])){
+      const records=Array.from({length:Number(env.N||8)},(_,j)=>fight(rank,+(env.SEED||101)+j,total));
+      if(env.DETAIL)console.table(records);
+      const wins=records.filter(r=>r.win);
+      const group=wonEveryFight[Number(total>0)];
+      if(!rows.some(row=>!!row.total===!!total))for(const r of wins)group.add(r.seed);
+      else for(const r of records)if(!r.win)group.delete(r.seed);
+      const row={rank,total,tmo:records.filter(r=>!r.win&&r.hp>0).length,cost:avg(records,'cost'),wins:wins.length+'/'+records.length,sec:avg(wins,'time'),max:avg(records,'max'),hp:avg(wins,'hp'),remainPct:avg(records,'life'),hurt:avg(records,'hurt'),wounds:avg(records,'wounds'),kills:avg(records,'kills'),hits:avg(records,'hits'),skills:avg(records,'skills'),dashes:avg(records,'dashes')};
+      rows.push(row);
+      if(env.STREAM)console.log(row);
+    }
   }
-}
-Math.random=random;
-if(env.JSON)console.log(JSON.stringify(rows));
-else {
-  console.table(rows);
-  console.log('Seeds winning every independent fight (base / forged):',...wonEveryFight.map(group=>group.size));
+  if(env.JSON)console.log(JSON.stringify(rows));
+  else {
+    console.table(rows);
+    console.log('Seeds winning every independent fight (base / forged):',...wonEveryFight.map(group=>group.size));
+  }
 }

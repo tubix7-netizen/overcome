@@ -4288,6 +4288,9 @@ html,body{touch-action:manipulation}
 .lab-floors .court-badge canvas{height:2.3em;width:2.3em;flex:none}
 .lab-floors .on .court-badge{color:#abf3df}
 
+#game #panel[data-tone=travel] .atlas-forge{width:100%;color:var(--way-mint);font-weight:650}
+#game #panel[data-tone=travel] .atlas-forge[data-short=true]{color:#ffcf87}
+
 /* Pilgrimage atlas. The compass and settlements retain their aspect ratio
    independently of the shape of the engraved chart beneath them. */
 #panel[data-tone="travel"]{--atlas-gap:clamp(10px,2cqw,24px)}

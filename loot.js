@@ -1,3 +1,4 @@
+import {churchRank} from './church-balance.js';
 import {claimFieldGear,ensureGear,gearQuality,isGrand,rollFieldGear,validGearItem} from './equipment.js';
 import {preferredFamily} from './gear-builds.js';
 import {roomRandom} from './pilgrimage-economy.js';
@@ -120,7 +121,7 @@ export function queueScriptureDrop(){return []}
 
 function greaterRoll(run,seed,source,quality){
   const base={rare:.006,epic:.025,legend:.07}[quality]||0;
-  const rate=Math.min(.15,base*(1+.09*(run.clearedChurches?.length||0)+.06*(run.tribulation||0)));
+  const rate=Math.min(.15,base*(1+.09*churchRank(run)+.06*(run.tribulation||0)));
   return rate>0&&roomRandom(seed,source+' greater affix')()<rate;
 }
 

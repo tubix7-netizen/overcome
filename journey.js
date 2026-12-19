@@ -1,3 +1,4 @@
+import {churchRank} from './church-balance.js';
 import {cardStorage} from './card-storage.js';
 import {recordRetreat,normalizeLegacy} from './pilgrimage-legacy.js';
 import {normalizeHonors} from './pilgrim-honors.js';
@@ -334,7 +335,7 @@ export function startChurch(state, church, random = Math.random) {
   // Loading the current map skips startChurch and keeps its original stock.
   run.gearVendors={};
   run.church=church;
-  run.map=makeMap(run.clearedChurches.length,seed===run.lastChurchSeed?(seed+1)>>>0:seed,church);
+  run.map=makeMap(churchRank(run),seed===run.lastChurchSeed?(seed+1)>>>0:seed,church);
   if(church==='pergamum'&&!antipasComplete(state))initializeAntipas(run.map);
   run.phase = 'map';
   return true;

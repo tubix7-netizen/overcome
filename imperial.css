@@ -177,3 +177,6 @@
 .lab-floors .court-badge{display:flex;align-items:center;gap:.52em;text-align:left}
 .lab-floors .court-badge canvas{height:2.3em;width:2.3em;flex:none}
 .lab-floors .on .court-badge{color:#abf3df}
+
+#game #panel[data-tone=travel] .atlas-forge{width:100%;color:var(--way-mint);font-weight:650}
+#game #panel[data-tone=travel] .atlas-forge[data-short=true]{color:#ffcf87}

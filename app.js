@@ -1,4 +1,4 @@
-import {forgeStatus} from './church-balance.js';
+import {churchRank,forgeStatus} from './church-balance.js';
 import {enemyBarHeight} from './enemy-labels.js';
 import {suggestedGate,walkedDoor} from './passages.js';
 import {cardStorage,importPreviousSlots} from './card-storage.js';
@@ -657,10 +657,11 @@ function scene(w,where,kind,pos,face=0,training=false){
   }
   if(w.practiceDrill)hero.artUnlocks={first:true,second:true};
   const campaignRoom=where==='church'&&!training;
+  const rank=campaignRoom?churchRank(r()):w.bellStage?.rank??(w.practiceDrill?0:r().clearedChurches.length);
   // Decode the opening ability before the first choice covers the field.
   if(campaignRoom&&!artUnlocked(r(),0))prepareIconArt('skills-'+hero.weapon);
-  sim=createFight({hero,controls:w.lab&&labSetup?.attackMode?{...feel,attackMode:labSetup.attackMode}:feel,room:world,wrath:campaignRoom&&r().clearedChurches.length>=3,
-    clearedChurches:campaignRoom?r().clearedChurches:[],rank:w.bellStage?.rank??(w.practiceDrill?0:r().clearedChurches.length),
+  sim=createFight({hero,controls:w.lab&&labSetup?.attackMode?{...feel,attackMode:labSetup.attackMode}:feel,room:world,wrath:campaignRoom&&rank>=3,
+    clearedChurches:campaignRoom?r().clearedChurches:[],rank,
     kind,church:training?w.church:r().church||'ephesus',region:r().church,
     difficulty:w.practiceDrill?'normal':s.difficulty||'normal',training,
     onEncounter(event){
@@ -826,7 +827,7 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
     return {id,label,...exit,kind,sealed:kind==='boss'&&seal.locked};
   });
   if(q.kind==='entry')ns.push({id:'village',dx:0,dz:1,kind:'village'});
-  const wrath=r().clearedChurches.length>=3;
+  const wrath=churchRank(r())>=3;
   const activeEvent=q.event?.status==='active';
   const ambush=activeEvent?encounterBattle(q.event):null;
   const activeOrdeal=q.kind==='ordeal'&&activeEvent;
@@ -1107,14 +1108,16 @@ function churchGuide(){
   if(r().phase==='complete'){toast('기록대에서 다음 여정을 시작할 수 있습니다.');return}
   const allowed=availableAreas(s);
   const run=r();
+  const levels=gearStats(s).forgeLevels;
   const stops=Object.fromEntries(CHURCH_IDS.map(id=>{
     const cleared=run.clearedChurches.includes(id);
     const state=run.map&&run.church===id?'active':allowed.includes(id)?(cleared?'revisit':'open'):'sealed';
     const gifts=PROMISES[id].map(gift=>({...gift,owned:s.promises.includes(gift.id)}));
-    return [id,{state,gifts,chance:blessingChance(s,id)}];
+    return [id,{state,gifts,chance:blessingChance(s,id),forge:forgeStatus(run,levels,id)}];
   }));
-  panel(forgeStatus(run,gearStats(s).forgeLevels).label,'일곱 교회 길찾기','',largeMap,'travel');
-  $('panelBody').append(travelMap(CAMPAIGN,stops,id=>{sound('interact');guideTown(id)},run.clearedChurches.length,run.clearedChurches.length>=3));
+  const final=run.clearedChurches.length===7?' · 마지막 문 권장 +'+forgeStatus(run,levels,null).target:'';
+  panel('착용 강화 합계 +'+levels+final,'일곱 교회 길찾기','',largeMap,'travel');
+  $('panelBody').append(travelMap(CAMPAIGN,stops,id=>{sound('interact');guideTown(id)},run.clearedChurches.length));
 }
 function showEphesusEntrance(){
   churchEntrance.hidden=false;
@@ -2653,6 +2656,13 @@ function showChurchLetter(id,onBack,archived=false){
     exchange.textContent=speaker+' · '+line+'\n성도 · '+answer+' ('+scriptureReference(answerReference)+')';
     memory.append(toggle,exchange);$('panelBody').append(memory);
   }
+  if(!archived){
+    const progress=forgeStatus(r(),hero.forgeLevels,id);
+    if(progress.guard||r().clearedChurches.includes(id)){
+      const context=r().clearedChurches.includes(id)?'재도전 · ':'';
+      reference.textContent+='　'+context+progress.label+(progress.guard?' · 적 피해 감소 '+progress.guard+'%':'');
+    }
+  }
   const advance=archived?$('panelBack'):action('순례 계속하기',onBack);
   advance.focus({preventScroll:true});
 }
@@ -3315,7 +3325,7 @@ function updateHUD(){
     vital.firstElementChild.style.transform='scaleX('+Math.min(1,h.bossHp/h.bossMax)+')';
     vital.setAttribute('aria-valuemax',String(h.bossMax));
     vital.setAttribute('aria-valuenow',String(Math.min(h.bossMax,Math.ceil(h.bossHp))));
-    plate.classList.toggle('exposed',h.exposed);
+    plate.classList.toggle('exposed',h.bossExposed);
   }
   $('attack').dataset.chargeLevel=String(h.charge||0);
   $('mobility').dataset.charges=String(h.dashCharges);
@@ -3451,6 +3461,8 @@ function updateHUD(){
     const bonus=practice?0:Math.round((hero.openingBonus||0)*100);
     objective.textContent='빈틈 · 모아치기 +'+(35+bonus)+'% · 고유기 +'+(25+bonus)+'%';
   }
+  else if(sim.locked&&h.guardPercent&&!h.linkHint&&!h.counterPending&&!h.lamp)
+    objective.textContent='적 피해 감소 '+h.guardPercent+'% · '+(h.bossName?'경직 '+h.poise+' / 100':'탄환을 되받으세요');
   else if(sim.locked)objective.textContent=h.counterPending?'반격 예고 · 반격 후 누적 피해 적용':h.lamp?'촛불이 줄어듭니다 · 금빛 원 안으로':h.bossName?'보스 경직 '+h.poise+' / 100':h.linkHint?'':'적의 예고 동작을 살피세요';
   else objective.textContent=r().phase==='reward'?sanctuaryHint(q):bossSealStatus(s).locked?'금빛 문을 따라 봉인의 수호자를 찾으세요':'성소로 이어지는 문을 찾으세요';
   paintMap($('mapMini'),practice?null:r(),world,hero,null,{compact:true,destination:villageMapTarget(),actors:sim.locked?sim.actors:null});
@@ -3778,7 +3790,7 @@ function redraw(dt){
       }
       else drawModel(g,figure,clock);
       g.flash=0;setFlashTint();
-      if(a!==hero&&(!a.ally||a.summonId)&&(!life||life.visibility>.64))drawHealth(g,a,clock);
+      if(a!==hero&&(!a.ally||a.summonId)&&(!life||life.visibility>.64))drawHealth(g,a,fightTime);
     }
     drawCoins(g,coins);
     drawFx(g,effects,clock,shieldShell,hero.reducedMotion)

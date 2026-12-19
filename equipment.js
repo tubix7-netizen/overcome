@@ -1,4 +1,4 @@
-import {forgeStats} from './church-balance.js';
+import {churchRank,enemyGuard,forgeStats} from './church-balance.js';
 import {horseNames,pilgrimBuild,weaponLabels} from './campaign.js';
 import {legends,stockRelicChest,claimRelicChest} from './treasures.js';
 import {grantPotion,potionDescription,potions} from './potions.js';
@@ -39,7 +39,10 @@ const checkedRuns = new WeakMap();
 const integer=n=>Number.isFinite(Number(n))?Math.max(0,Math.floor(Number(n))):0;
 const gearLevel=i=>Math.min(maxGearLevel,integer(i.level));
 const choose=(a,r)=>a[Math.min(a.length-1,Math.floor(r()*a.length))];
-const dropDepth=run=>(run.clearedChurches?.length||0)+(run.clearedFinals?.length||0);
+function dropDepth(run){
+  const rank=churchRank(run);
+  return rank<(run.clearedChurches?.length||0)?rank:rank+(run.clearedFinals?.length||0);
+}
 const greaterBonus=1.5;
 const buybackLimit=8;
 const sealedSlots=['weapon','armor','helm'],sealedCost=320;
@@ -479,6 +482,9 @@ function gearChanges(state,before,after){
       if(full)full.familyFull=true;
     }
   }
+  const rank=churchRank(run);
+  const from=enemyGuard(rank,before.forgeLevels),to=enemyGuard(rank,after.forgeLevels);
+  row('enemyGuard','적의 피해 감소',from,to,n=>n+'%',to<from,n=>n+'%p');
   for(const [key,label] of Object.entries(compareLabels)){
     const fmt=key==='faithShield'?onOff:['attackBonus','maxHpBonus','manaCapacity','setCount'].includes(key)?number:percent;
     row(key,label,total(before,key),total(after,key),fmt);

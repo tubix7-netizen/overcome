@@ -1,4 +1,4 @@
-import {churchPressure} from './church-balance.js';
+import {churchPressure,enemyGuard} from './church-balance.js';
 import {shotHeight} from './fx-shape.js';
 import {stepEnemyPose} from './enemy-motion.js';
 import {enemyBarHeight} from './enemy-labels.js';
@@ -228,7 +228,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const gearCurve=fixedKit?0:progress*progress;
   const fieldVitality=.35+1.05*progress+1.10*gearCurve;
   const bossVitality=.15+.57*progress+.78*gearCurve;
-  const escalation=churchPressure(training||drill||room.bellStage?0:rank);
+  const campaignRank=training||drill||room.bellStage?0:rank;
+  const escalation=churchPressure(campaignRank);
+  // Gear stays locked during combat. Use the same rounded % as the forge.
+  const guardPercent=enemyGuard(campaignRank,hero.forgeLevels);
+  const guardedScale=1-guardPercent/100;
   const heavyWarnings=(difficulty==='truth'?4:difficulty==='hard'?3:2)+Number(wrath)+Math.min(2,Math.floor(cycle/3));
   const allies=[], delayed=[],skillReady=hasSpells(hero)?[0,0,0]:[0,0],skillMarks=new Set();
   const bloom=id=>Array.isArray(hero.blooms)&&hero.blooms.includes(id);
@@ -903,16 +907,21 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(element==='fire'){e.scorchedUntil=Math.max(e.scorchedUntil||0,time+3);e.scorchPower=Math.max(e.scorchPower||0,points*.55)}
     points*=reaction;
     const critical=allowEcho && (kit.forceCrit(kind,maneuver) || hero.critChance>0 && Math.random()<hero.critChance);
-    const exposed=e.exposedUntil>time
-      ?charged?1.35:kind==='skill'?1.25:kind==='deflect'?1.30:kind==='weapon'?1.12:1
+    const vulnerable=e.exposedUntil>time;
+    const chargeHit=charged||maneuver?.kitChargeLevel>0;
+    const exposed=vulnerable
+      ?chargeHit?1.35:kind==='skill'?1.25:kind==='deflect'?1.30:kind==='weapon'?1.12:1
       :1;
-    const opening=exposed>1&&!training&&(charged||kind==='skill')&&!passive?(hero.openingBonus||0):0;
+    const gearHit=maneuver?.gearEffect||maneuver?.shot?.gearEffect;
+    const opening=exposed>1&&!training&&(chargeHit||kind==='skill')&&!passive&&!gearHit?(hero.openingBonus||0):0;
+    // Well-timed counters and each target's own opening bypass its guard.
+    const protection=vulnerable||kind==='deflect'?1:guardedScale;
     const staggered=e.stagger>.4||e.poiseBreakUntil>time;
     const braced=fullSet('warder')&&staggered?1.15:1;
     const frostBonus=braced*(chilled?1+(hero.frostStrike||0)+(bloom('patience')?.12:0):1);
     const multiplier=(trait(e,'bond')&&enemies.some(g=>g.hp>0&&g.captain===e&&dist(g,e)<4)?.72:1)*frostBonus*(charged?1+(hero.finisher||0):1)*(e.captain?.hp>0&&dist(e,e.captain)<4?.78:1)*(exposed+opening)*(critical?1.5+(hero.critDamage||0):1)*(trait(e,'plated')?.77:1);
     const bossPower=precisionFinal?(exposed>1?1.65:.82):blessingPower;
-    const baseDamage=points*multiplier*(e.boss?bossPower:1);
+    const baseDamage=points*multiplier*(e.boss?bossPower:1)*protection;
     const scriptureBossPower=e.boss?1+scriptureRate(hero.scriptureBossDamage):1;
     const damage=Math.max(1,Math.round(baseDamage*scriptureBossPower));
     meter?.record(time,damage,kind,charged,critical,maneuver);
@@ -6774,7 +6783,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         '고유기로 '+bladeStep.name+' · 공격 꾹 눌러 모아치기':bladeStep.name+' · 고유기 한 번 더';
       else if(!linkHint&&bladeStock)linkHint='검기 '+bladeStock+'/3 · 2단계 이상 모아치기로 발사';
       if(!linkHint&&locked&&lessonHint?.until>time)linkHint=lessonHint.text;
-      return {bladeStep,bladeStock,linkHint,secretTint:bladeStep?'':secretTint,bossTell:tell?bossTell(tell):'',stage:boss?.stage||1,poise:Math.floor(boss?.poise||0),lamp:!!sanctuary,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,
+      return {guardPercent,bossExposed:!!boss&&enemies.some(e=>e.boss&&e.hp>0&&e.exposedUntil>time),bladeStep,bladeStock,linkHint,secretTint:bladeStep?'':secretTint,bossTell:tell?bossTell(tell):'',stage:boss?.stage||1,poise:Math.floor(boss?.poise||0),lamp:!!sanctuary,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,
       antipasJoined:!!antipas,companionName:antipas?.name||'',rescuedGroups:rescue?.rescuedGroups||0,rescueBlocked:rescue?.blocked||false,
       waves:waves.length,skillCooldowns:skillReady.map((ready,i)=>Math.max(0,ready-time,(hero.skillPose===i+1&&attackMotion?.resolve)?.12:0)),dashCharges,charge:chargeLevel(),
       attackMode:repeatAttack()?'rapid':directDraw()?'draw':'chain',tempoStacks:currentTempo(),

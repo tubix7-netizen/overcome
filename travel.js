@@ -187,7 +187,7 @@ export function courtBadge(id,roomId=0,layoutEdition=0){
   return badge;
 }
 
-export function travelMap(campaign,stops,guide,cleared,wrath){
+export function travelMap(campaign,stops,guide,cleared){
   const sheet=element('div','travel-sheet'),map=element('div','travel-map');
   map.setAttribute('role','group');map.setAttribute('aria-label','교회 선택');
   const coast=document.createElement('canvas');coast.width=1500;coast.height=930;
@@ -225,14 +225,18 @@ export function travelMap(campaign,stops,guide,cleared,wrath){
 
   const pins=new Map();
   function select(id){
-    const {state,gifts,chance}=stops[id],area=campaign[id];
+    const {state,gifts,chance,forge}=stops[id],area=campaign[id];
     const index=cities.findIndex(([key])=>key===id);
     pins.forEach((pin,key)=>pin.setAttribute('aria-pressed',String(key===id)));
-    scene.style.backgroundPosition=(wrath?'100%':'0%')+' '+(100*index/(cities.length-1))+'%';
+    scene.style.backgroundPosition=(forge.rank>=3?'100%':'0%')+' '+(100*index/(cities.length-1))+'%';
     preview.replaceChildren(scene,courtBadge(id));
     title.textContent=area.name;
     status.textContent=labels[state];status.dataset.status=state;
     summary.replaceChildren(element('span','atlas-verse',area.reference),element('span','atlas-foes',area.foe));
+    const readiness=element('span','atlas-forge','권장 강화 합계 +'+forge.target+
+      (forge.guard?' · 적 피해 감소 '+forge.guard+'%':' · 준비 완료'));
+    readiness.dataset.short=String(!!forge.short);
+    summary.append(readiness);
     const missing=gifts.filter(gift=>!gift.owned);
     const odds=element('span','atlas-chance',missing.length?'복 1개 획득 확률':'복 수집 완료');
     if(missing.length)odds.append(element('b','',chance+'%'));

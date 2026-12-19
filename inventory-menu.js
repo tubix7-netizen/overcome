@@ -478,7 +478,8 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
     const next=inspect(state,items,selected,slotFilter,locked(),move);
     if(!selected&&!slotFilter){
       const stats=gearStats(state),rollup=node('div','kit-rollup');
-      next.firstChild.textContent=forgeStatus(run,stats.forgeLevels).label;
+      const forge=forgeStatus(run,stats.forgeLevels);
+      next.firstChild.textContent=forge.label;
       const pct=value=>Math.round(value*100)+'%';
       for(const [name,value] of [['공격력',stats.attackBonus],['최대 생명',stats.maxHpBonus],
         ['피해 감소',pct(stats.defense)],['기술 피해',pct(stats.skillDamage)]]){
@@ -486,7 +487,9 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
         cell.append(node('b','','+'+value));rollup.append(cell);
       }
       next.firstChild.after(rollup,inventorySkills(run,openSkills));
-      next.querySelector('.kit-empty').textContent=stats.forgeLevels
+      next.querySelector('.kit-empty').textContent=forge.guard
+        ?'적이 받는 피해가 '+forge.guard+'% 줄어듭니다. 착용 장비를 강화하세요. 청록색 빈틈이 보일 때와 탄환을 되받을 때는 이 방어를 무시합니다.'
+        :stats.forgeLevels
         ?'적이 빈틈을 보일 때 모아치기·고유기 피해가 '+Math.round(stats.openingBonus*100)+'%p 더 늘어납니다.'
         :'대장간에서 장비를 강화하세요. 착용한 장비만 합계에 반영됩니다.';
     }

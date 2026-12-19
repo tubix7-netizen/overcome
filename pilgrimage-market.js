@@ -333,7 +333,7 @@ export function showWorkshop(root,{weapon,gold,dust,forge,items,offers,selected,
   scraps.append(relicIcon('dust'),element('strong','',String(dust)),element('span','','정금'));
   resources.append(purse,scraps);
   if(forge){
-    const total=element('strong','bazaar-purse',forge.label);
+    const total=element('strong','bazaar-purse',forge.label+(forge.guard?' · 적 피해 감소 '+forge.guard+'%':''));
     total.style.color=forge.short?'#ffd494':'#a7f5d5';
     resources.append(total);
   }
@@ -369,6 +369,10 @@ export function showWorkshop(root,{weapon,gold,dust,forge,items,offers,selected,
       const raise=button('workshop-upgrade','',()=>onUpgrade(item.id));
       raise.append(element('strong','',`+${upgrade.level} → +${upgrade.nextLevel} 강화 · ${upgrade.cost} 골드`),
         element('small','',upgrade.lines[0]));
+      const guard=upgrade.changes.find(c=>c.key==='enemyGuard');
+      if(guard&&item.equipped)raise.append(element('small','',guard.text));
+      if(!item.equipped)raise.append(element('small','',item.equippable?'착용해야 강화 합계에 반영됩니다.':item.equipRestriction));
+      if(gold<upgrade.cost)raise.append(element('small','',(upgrade.cost-gold)+' 골드 부족'));
       raise.disabled=gold<upgrade.cost;choices.append(raise);
     }
     if(!item.equipped&&!item.engraved){

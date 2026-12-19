@@ -91,14 +91,15 @@ export function drawGateMark(g,d,kind,t){
 // Recent damage lingers as a pale segment that drains after the hit.
 const healthShown=new WeakMap();
 export function drawHealth(g,a,t=0){
-  if(a.hp>=a.maxHp||a.hp<=0||!a.maxHp)return;
+  const exposed=!a.ally&&a.exposedUntil>t;
+  if((a.hp>=a.maxHp&&!exposed)||a.hp<=0||!a.maxHp)return;
   const fill=Math.max(0,Math.min(1,a.hp/a.maxHp)),w=a.ally?.42:a.boss?1.05:a.title?.78:.62;
   const shown=healthShown.get(a)||{lag:1,at:t};
   const dt=Math.max(0,Math.min(.1,t-shown.at));shown.at=t;
   shown.lag=shown.lag<fill?fill:Math.max(fill,shown.lag-dt*.55*(shown.lag-fill<.02?3:1));
   healthShown.set(a,shown);
   const kin=a.ally&&a.role==='familiar';
-  const frame=kin?'#1c2a24':a.title?'#d9b26a':a.boss?'#7a3b3e':'#1d1c27',bar=kin?'#7fe0a4':a.boss?'#ff8a62':a.title?'#e87ad0':'#e5675e';
+  const frame=exposed?'#a6fff1':kin?'#1c2a24':a.title?'#d9b26a':a.boss?'#7a3b3e':'#1d1c27',bar=kin?'#7fe0a4':a.boss?'#ff8a62':a.title?'#e87ad0':'#e5675e';
   const lift=kin?(a.kind==='hail'?2.35:a.kind==='fly'?.95:a.kind==='archangel'?1.45:a.kind==='sheep'?.75:a.kind==='host'?(a.upgraded?1.5:1.1):1.25)*(a.modelScale||1):enemyBarHeight(a);
   g.push();g.translate(a.x,lift,a.z);g.rotateY(.525);
   g.box(0,0,-.006,w+.1,.105,.024,frame);
@@ -106,5 +107,15 @@ export function drawHealth(g,a,t=0){
   if(shown.lag>fill)g.box((fill+shown.lag)*w/2-w/2,0,.012,w*(shown.lag-fill),.046,.026,'#fff0d6');
   g.box((fill-1)*w/2,0,.016,w*fill,.046,.026,bar);
   g.box((fill-1)*w/2,.012,.02,w*fill,.014,.026,kin?'#c4f5d4':a.boss?'#ffc2a2':'#ffa59a');
+  // Follow each foe's own timer, including an extension mid-opening.
+  if(exposed){
+    if(shown.until!==a.exposedUntil){
+      shown.until=a.exposedUntil;
+      shown.window=shown.until-t;
+    }
+    const remaining=Math.min(1,(shown.until-t)/shown.window);
+    g.box(0,-.103,0,w+.045,.064,.023,'#0d2531');
+    g.box((remaining-1)*w/2,-.103,.014,w*remaining,.042,.026,'#6affdc');
+  }
   g.pop();
 }
