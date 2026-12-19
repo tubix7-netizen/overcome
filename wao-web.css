@@ -1969,6 +1969,20 @@ html,body{touch-action:manipulation}
   .skill-button:has([data-spell])[data-skill-hint]::before{padding:2px 1px}
 }
 
+/* The corners darken to garnet. Red stays visible midway along each edge,
+   even on a wide phone. Keep the red haze off the middle of the arena. */
+#vitalsFx::before{
+  background:
+    radial-gradient(ellipse farthest-corner at center,transparent 60%,#91041c52 75%,#4a0011dc 100%),
+    linear-gradient(90deg,#e30824db,#ff182b77 3%,#e30c202d 9%,transparent 18% 82%,#e30c202d 91%,#ff182b77 97%,#e30824db),
+    linear-gradient(0deg,#d10420df,#ff1d3670 4%,#e6042824 12%,transparent 20% 80%,#e6042824 88%,#ff1d3670 96%,#d10420df);
+  box-shadow:inset 0 0 3cqmin #580015ae,inset 0 0 1cqmin #4200197a;
+}
+#vitalsFx::after{
+  background:radial-gradient(ellipse farthest-corner at center,transparent 46%,#ff273826 61%,#ff374796 80%,#bc021cc7);
+  box-shadow:inset 0 0 5cqmin #ff555e96;
+}
+
 #panel[data-tone="market"]{--panel-accent:#d9ab6a;--panel-flare:#e8a84d63;--panel-back:#2d2629}
 #panel[data-tone="event"]{--panel-accent:#97bdb8;--panel-flare:#4391828f;--panel-back:#202d35}
 #panel[data-tone="rare-event"]{--panel-accent:#deba7d;--panel-flare:#9b73b093;--panel-back:#2c233b}
@@ -7312,6 +7326,53 @@ html,body{touch-action:manipulation}
   @keyframes seal-arrival{from{transform:translateY(-9px) rotate(-8deg) scale(.7);opacity:.2}65%{transform:scale(1.08)}to{transform:none;opacity:1}}
 }
 
+/* The label follows the cat, with a transparent touch area up to its ears.
+   When opened, choices sit below both figures, away from the attack pad. */
+#controls .cat-greeting{
+  position:absolute;transform:translate(-50%,4px);width:max-content;
+  pointer-events:none;filter:drop-shadow(0 2px 3px #08101877)
+}
+#controls .cat-greeting button{
+  pointer-events:auto;touch-action:manipulation;position:relative;
+  color:#fff1cf;border:1px solid #dbb675;border-radius:5px;
+  font:700 clamp(12px,2.7cqh,16px)/1.3 var(--sans);word-break:keep-all;
+  background:linear-gradient(#245259,#142933);box-shadow:inset 0 0 0 2px #0e212c
+}
+#controls .cat-greeting .cat-tag{
+  display:flex;align-items:center;justify-content:center;gap:5px;min-width:62px;
+  min-height:clamp(28px,5.8cqh,38px);border-radius:15px;padding:3px 10px
+}
+#controls .cat-tag::before{
+  content:"";width:6px;height:6px;position:absolute;top:-4px;left:calc(50% - 4px);
+  transform:rotate(45deg);background:#245259;border:solid #dbb675;border-width:1px 0 0 1px
+}
+#controls .cat-tag::after{content:"";position:absolute;inset:-7.2cqh 0 -6px}
+#controls .cat-paw{width:1.25em;display:flex;color:#ffd396;transform:rotate(-13deg)}
+#controls .cat-paw svg{width:100%}
+#controls .cat-greeting:has(.cat-actions:not([hidden])){
+  left:46% !important;top:71% !important;transform:translateX(-50%)
+}
+#controls .cat-actions{
+  display:flex;align-items:stretch;gap:3px;padding:4px;
+  width:max-content;max-width:56cqw;border:1px solid #cea86b;border-radius:9px;background:#0a1929ed
+}
+#controls .cat-actions button{padding:4px clamp(6px,1.2cqw,16px);min-height:clamp(40px,9cqh,54px)}
+#controls .cat-actions button:last-child{flex:none;min-width:38px;padding-inline:4px;font:600 20px/1 var(--sans);background:#172231}
+#controls .cat-actions button[data-key="4"]{background:linear-gradient(#ffe8a3,#dfa353);color:#291919}
+@media (hover:hover) and (pointer:fine){
+  #controls .cat-actions button[data-key]::before,#controls .cat-greeting .cat-paw::after{
+    display:grid;place-items:center;position:absolute;left:-3px;top:-10px;width:16px;height:16px;
+    border:1px solid #c79963;border-radius:4px;background:#102232;color:#ffe9ae;font:700 11px/1 var(--sans)
+  }
+  #controls .cat-actions button[data-key]::before{content:attr(data-key)}
+  #controls .cat-greeting .cat-paw::after{content:"C";left:-15px;top:-14px;transform:rotate(13deg)}
+}
+@container (max-width:640px){
+  #controls .cat-actions{max-width:53cqw}
+  #controls .cat-greeting:has(.cat-actions:not([hidden])){left:40% !important}
+  #controls .cat-actions button{padding:3px 5px;font-size:11.5px}
+}
+
 #game #panel[data-tone=post-song]{
   --glaze:#57332b;--gleam:#ffe7b7;--rimline:#d3a869;
 }
@@ -9671,3 +9732,39 @@ html,body{touch-action:manipulation}
 #game #hud #combatLink[data-weave="ready"]::after{
   background:#ffcf71;box-shadow:0 0 6px #ffe08a
 }
+
+/* The church chart has its own touch target below the village minimap.
+   Leave the minimap's full surface available for local destinations. */
+#game #hud #churchAtlas{
+  pointer-events:auto;touch-action:none;position:absolute;top:calc(100% + 5px);left:0;
+  display:flex;align-items:center;justify-content:center;gap:5px;
+  width:clamp(90px,13cqw,150px);min-height:clamp(36px,8.5cqh,44px);padding:2px 4px;
+  color:#ffebbe;background:linear-gradient(155deg,#285153f5,#0d2232f5 80%);
+  border:1px solid #dcb976;border-radius:6px;box-shadow:var(--edge-glow);
+  font:700 clamp(12px,min(1.9cqw,2.9cqh),16px)/1 var(--sans);white-space:nowrap
+}
+#game #hud #churchAtlas .icon{width:1.25em;height:1.25em;color:#f4c880;pointer-events:none}
+#game #hud #churchAtlas:is(.pressed,:active,:focus-visible){background:#175960;color:#fff;border-color:#89ffe7}
+/* Keep both actions next to the village title, clear of the first row of shops. */
+#game #panel[data-tone=atlas]:has(.street-selector) #panelActions{
+  width:clamp(220px,35cqw,306px);grid-template-columns:1fr 1.16fr;gap:5px
+}
+#game #panel[data-tone=atlas]:has(.street-selector) #panelActions>button:only-child{grid-column:2}
+#game #panel[data-tone=atlas]:has(.street-selector) #panelActions>button.secondary:enabled{
+  display:flex;align-items:center;justify-content:center;gap:4px;padding-inline:4px;white-space:nowrap
+}
+#game #panel[data-tone=atlas] #panelActions .icon{width:1.15em;height:1.15em}
+@container (max-width:680px) or (max-height:355px){
+  #game #hud #churchAtlas{width:clamp(62px,13cqw,92px);min-height:32px;font-size:11.5px;top:calc(100% + 3px)}
+  #game #hud #churchAtlas .icon{display:none}
+  #game #panel[data-tone=atlas]:has(.street-selector) #panelActions>button.secondary:enabled{font-size:11px}
+}
+@container (max-height:375px){
+  #game #panel[data-tone=travel] .atlas-destination .atlas-court{height:20%}
+  #game #panel[data-tone=travel] .atlas-destination .atlas-destination-summary{line-height:1.2;row-gap:1px}
+  #game #panel[data-tone=travel] .atlas-destination .atlas-forge{font-size:10px}
+}
+/* The resident labels are inserted after the HUD. Keep the directions,
+   map and transient messages in front while walking through the village. */
+#game[data-place="village"] #hud{z-index:2}
+#game[data-place="village"] #guidance #toast{background:#102233f5}

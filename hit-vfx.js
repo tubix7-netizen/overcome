@@ -1,3 +1,4 @@
+import {strikeSignature,smallSignature} from './strike-art.js';
 import {clamp} from './fx-shape.js';
 import {impactOffset} from './enemy-motion.js';
 import {hexColor,packColor} from './sprite-batch.js';
@@ -118,10 +119,12 @@ function impactPalette(f,form,hurt){
 }
 export const impactTint=hit=>impactPalette(hit,hitForm(hit),hit.allyHit)[1];
 
+// Only the first contact of a channelled skill gets a full silhouette.
+const followUp=f=>f.tick&&!f.strikeLead;
 function impactPriority(f){
   const age=clamp(f.progress);
   if(f.periodicHit)return -3-age;
-  if(f.tick)return -.64-age;
+  if(followUp(f))return -.64-age;
   // Resolve simultaneous contacts by strength, without letting an old
   // charged critical hide the next swing as the mark closes.
   const strength=(f.critical?.66:0)+(f.finisher?.66:0)+clamp(f.weight)*.34+clamp(f.charge/3)*.55;
@@ -134,15 +137,15 @@ function impactPriority(f){
 // Reserve the richest marks for the newest contacts. Paint them last,
 // above fading marks and status damage, even when they arrived late.
 export function contactRank(f){
-  if(f.tick||f.periodicHit)return -4+impactPriority(f);
-  return impactPriority(f)+(f.targetBoss?.54:0)+(f.impactStyle==='counter'?.46:f.guarded?.17:0);
+  if(followUp(f)||f.periodicHit)return -4+impactPriority(f);
+  return impactPriority(f)+.25*(f.strikeTier||0)+(f.targetBoss?.54:0)+(f.impactStyle==='counter'?.46:f.guarded?.17:0);
 }
 
 // Bloom, local illumination and the sharp top layer must all choose the
 // same strike. An earlier critical must not obscure a fresh hit on this foe.
 export function preferContact(f,prior){
   if(!prior)return true;
-  if(!f.tick&&!f.periodicHit&&!prior.tick&&!prior.periodicHit&&
+  if(!followUp(f)&&!f.periodicHit&&!followUp(prior)&&!prior.periodicHit&&
     Number.isFinite(f.contactAt)&&Number.isFinite(prior.contactAt)){
     if(f.contactAt!==prior.contactAt)return f.contactAt>prior.contactAt;
     const direct=q=>q.sweepId!=null||q.shotId!=null;
@@ -160,7 +163,7 @@ function contact(sb,f,form,detail,contrast,reduced,hurt=false){
   const blade=form==='slash'||form==='cleave'||form==='counter';
   // Keep blade entry, grazing length and arrow exit in world units. Increase
   // the stroke thickness instead. Loose fragments can fly farther apart.
-  const boost=!hurt&&!reduced&&!f.tick;
+  const boost=!hurt&&!reduced&&!followUp(f);
   const aligned=blade||form==='pierce';
   const spread=!boost||aligned?1:detail?1.32:1.13;
   const thickness=boost?(detail?1.53:1.29):1;
@@ -176,7 +179,7 @@ function contact(sb,f,form,detail,contrast,reduced,hurt=false){
   const rim=paint(edge,alpha),ink=paint(deep,alpha),white=paint(hot,alpha);
   const stroke=(path,widths,color)=>sb.ribbon(path,widths.map(w=>scale*thickness*w),color,'groundStroke');
   const sprite=(p,w,name,color,a=0,h=1)=>sb.billboard(...p,w*scale*chip,name,color,a,h);
-  return {at,origin,angle,exit,tangent,crossing,cutSpan,stroke,sprite,form,dir,t,alpha,edge,deep,ink,rim,white,big,rich,hurt};
+  return {at,origin,angle,exit,tangent,crossing,cutSpan,stroke,sprite,form,dir,t,alpha,edge,deep,ink,rim,white,big,rich,hurt,spread,chip,reduced};
 }
 
 // Match the descending stroke, rising return and overhead third blow in
@@ -218,7 +221,7 @@ function cutTrace(c,f,axis){
 export function drawImpactLight(sb,f,detail,nearby){
   const form=hitForm(f),c=contact(sb,f,form,detail,1,false);
   const {at,sprite,angle,exit,edge,big}=c;
-  const size=big?1.13:1;
+  const size=(big?1.13:1)*(detail?1+.078*(f.strikeTier||0):1);
   const blade=form==='slash'||form==='cleave'||form==='counter';
   const arrow=form==='pierce';
   // Let the glow follow the cut through recovery, especially at low FPS.
@@ -813,20 +816,24 @@ function accents(c,f){
 // One quad only for foreground strikes, never on status ticks or allies.
 function strikeBurst(c,f){
   const {form,t,at,sprite,alpha,edge,big}=c;
-  if(t>=.58)return;
+  const peak=f.strikeTier>0?.33:.58;
+  if(t>=peak)return;
   const blade=form==='slash'||form==='cleave'||form==='counter';
   const arrow=form==='pierce',heavy=big||f.heavyHit;
   const direction=blade?cutAxis(c,f).turn:
     f.arrowMode==='rain'?-HALF_PI:f.arrowMode==='bank'?c.exit:c.angle;
   const gain=(heavy?1.14:1)*(f.critical?1.12:1);
   const width=(blade?(form==='slash'?1.38:1.56):arrow?(f.arrowMode==='through'?1.45:1.04):1.65)*gain;
-  const open=ease(t/.33),fall=1-clamp((t-.11)/.47)**.83;
+  const open=ease(t/.33),fall=1-clamp((t-.11)/(peak-.11))**.83;
   const p=at(0,0),tilt=.13*((f.impactSeed??.5)-.5);
   sprite(p,width*(.71+.46*open),'strikeBurst',paint(edge,alpha*fall,1.09),
     direction+tilt,arrow?.69:blade?.82:.95);
 }
 function renderContact(c,f){
-  if(!c.hurt&&c.rich)strikeBurst(c,f);
+  if(!c.hurt&&c.rich){
+    strikeBurst(c,f);
+    if(f.strikeTier>0&&f.strikeKind)strikeSignature(c,f,cutAxis(c,f).turn);
+  }else if(!c.hurt&&!c.reduced&&(f.strikeSkill||f.strikeTier>0))smallSignature(c,f);
   if(!c.hurt&&f.impactVariant&&spellMark(c,f)){
     accents(c,f);
     return;
@@ -844,8 +851,8 @@ export function drawMonsterImpact(sb,hit,detail,contrast=1,reduced=false){
   const form=hitForm(hit);
   // Multi-hit skills use the same tick flag as lingering status effects.
   // Keep each arrow, rotating blade and chain bolt visible at low cost.
-  const repeated=hit.tick&&(form==='slash'||form==='cleave'||form==='pierce'||form==='shock');
-  if(hit.periodicHit||hit.tick&&!repeated){
+  const repeated=followUp(hit)&&(form==='slash'||form==='cleave'||form==='pierce'||form==='shock');
+  if(hit.periodicHit||followUp(hit)&&!repeated){
     if(!reduced){
       const {at}=plane(sb,hit,1),p=clamp(hit.progress/.79);
       sb.billboard(...at(0,.20*p),.42*(1-p),form==='fire'?'flame':'mote',

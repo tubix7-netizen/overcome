@@ -12,8 +12,8 @@ import {showRarePanel} from './rare-panel.js';
 import {labPowers,labEquipmentLook,labSetEffects,labGear} from './lab-gear.js';
 import {showLegends} from './legend-gallery.js';
 import {favor,localFavor,deliver,atBakery,changeCat,findShell} from './village-post.js';
-import {displayPost,displayPet,displayReward,displayQuill} from './post-view.js';
-import {makeCat,stepCat,drawCat,greetCat,villageCatMode} from './lantern-cat.js';
+import {catGreeting,displayPost,displayPet,displayReward,displayQuill} from './post-view.js';
+import {makeCat,stepCat,drawCat,greetCat,greetPose,villageCatMode,stepYardCat,canVisitCat,playWithCat} from './lantern-cat.js';
 import {drawFair,animateFair,setFairLights} from './lantern-fair.js';
 import {playFairSong} from './fair-song.js';
 import {shellSite,drawShell} from './tidal-shell.js';
@@ -148,8 +148,10 @@ let trial=null,guestLab=false;
 let interactionPress=null,attackOwner=null,mobilityOwner=null,passageCharge=null;
 const keys=new Set(),held=new Map();let joy=[0,0],joyAnchor=null,joyWidth=0;
 const r=()=>s.run, here=()=>r().map?.rooms.find(q=>q.id===r().map.current);
-let villageTrail,townRoute=null,festivalAt=-99;
+let villageTrail,townRoute=null,festivalAt=-99,bridgeGuideSeen=false;
 const companion=makeCat();
+const catTag=catGreeting(visitCat);
+$('joystick').after(catTag.root);
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const visible=(id,yes)=>{$(id).hidden=!yes};
 function save(){
@@ -670,6 +672,7 @@ function scene(w,where,kind,pos,face=0,training=false){
   festivalAt=-99;goldFlights.clear();
   if(sim&&hero&&!practice&&hero.hp>0&&s?.run)rememberSummons();
   townRoute=null;villageTrail=null;game.dataset.interior=w.interior||'';
+  visible('churchAtlas',w===village&&where==='village'&&!training&&r().phase!=='complete');
   game.dataset.place=where;game.dataset.church=w.church||'';
   world=w;place=where;practice=training;bossShot=0;epoch++;resetFx();resetCombatLights();resetAfterimages();doorGrace=.36;pendingPickup=null;pickupQueue=[];collectBursts=[];coins=[];lootSlow=0;fieldChanged=false;hero=makeHero(pos||world.spawn);hero.angle=face;
   impact.reset();clash.reset();rhythm.reset();companion.world=null;
@@ -782,6 +785,7 @@ function scene(w,where,kind,pos,face=0,training=false){
   display('world');visible('caption',false);updateHUD();setupSigns();
 }
 function goVillage(firstArrival=false){
+  bridgeGuideSeen=false;
   if(firstArrival)warmArrivalPortraits(s.pilgrim?.gender);
   trial=null;
   village??=makeWorld({kind:'village'});
@@ -1125,8 +1129,24 @@ function drawVillageBridgePath(renderer){
       renderer.beam(p.x-x*.13*s+side*z*.23*s,.155,p.z-z*.13*s-side*x*.23*s,tipX,.155,tipZ,.055*s,'#f7d28a');
   }
 }
-function churchGuide(){
+// Detect an eastbound crossing, not proximity. A dash can cross the whole
+// bridge in one step. Walking back, a second crossing or closing the chart
+// must not interrupt the rest of this visit to the village.
+function bridgeAtlas(fromX,fromZ){
+  if(world!==village||bridgeGuideSeen||townRoute&&townRoute!=='journey'||
+    !controlsAvailable()||transition>0||r().map||r().phase!=='hub')return false;
+  const {west,east,bridgeZ,bridgeHalf}=village.canal;
+  const mid=(west+east)/2;
+  if(fromX>=mid||hero.x<mid)return false;
+  const crossingZ=fromZ+(hero.z-fromZ)*(mid-fromX)/(hero.x-fromX);
+  if(Math.abs(crossingZ-bridgeZ)>bridgeHalf)return false;
+  churchGuide();
+  return true;
+}
+function churchGuide(backTo=returnWorld){
+  if(world!==village||place!=='village'||practice)return;
   if(r().phase==='complete'){toast('기록대에서 다음 여정을 시작할 수 있습니다.');return}
+  bridgeGuideSeen=true;
   const allowed=availableAreas(s);
   const run=r();
   const levels=gearStats(s).forgeLevels;
@@ -1137,8 +1157,10 @@ function churchGuide(){
     return [id,{state,gifts,chance:blessingChance(s,id),forge:forgeStatus(run,levels,id)}];
   }));
   const final=run.clearedChurches.length===7?' · 마지막 문 권장 +'+forgeStatus(run,levels,null).target:'';
-  panel('착용 강화 합계 +'+levels+final,'일곱 교회 길찾기','',largeMap,'travel');
-  $('panelBody').append(travelMap(CAMPAIGN,stops,id=>{sound('interact');guideTown(id)},run.clearedChurches.length));
+  panel('착용 강화 합계 +'+levels+final,'일곱 교회 지도','',backTo,'travel');
+  const chart=travelMap(CAMPAIGN,stops,id=>{sound('interact');guideTown(id)},run.clearedChurches.length,townRoute);
+  $('panelBody').append(chart);
+  chart.querySelector?.('.travel-pin[aria-pressed=true]')?.focus({preventScroll:true});
 }
 function showEphesusEntrance(){
   churchEntrance.hidden=false;
@@ -1576,6 +1598,27 @@ function petHello(){
   purr();
   toast(s.postbag.name+' · 가르랑, 가르랑…',2.1);
 }
+function nearCat(){
+  return world===village&&place==='village'&&!guestLab&&controlsAvailable()&&!transition&&
+    !stage.hidden&&canVisitCat(companion,world,hero,s.postbag);
+}
+function visitCat(id){
+  if(!nearCat())return;
+  const bag=s.postbag;
+  unlockSound();catTag.hide();
+  if(id==='walk'&&!bag.follow){
+    bag.follow=true;
+    companion.last={x:hero.x,z:hero.z};
+    greetCat(companion);purr();save();
+    toast(bag.name+' · 사뿐사뿐 함께 걸어요.',2.2);
+    return;
+  }
+  if(!playWithCat(companion,world,hero,bag,id))return;
+  if(id==='stroke')purr();
+  else sound(id==='leaf'?'letter':'interact');
+  const line={stroke:'가르랑… 눈을 살며시 감아요.',leaf:'잎새를 따라 앞발을 뻗어요!',wool:'양털 공을 톡톡 굴려요!'};
+  toast(bag.name+' · '+line[id],2.2);
+}
 function showPet(exit=returnWorld,stall=null){
   const b=s.postbag,family=b.claimed.includes('loaf');
   const nearby=()=>world===village&&atBakery(world,hero,stall);
@@ -1592,7 +1635,7 @@ function showPet(exit=returnWorld,stall=null){
     }else b.follow=!b.follow;
     companion.world=null;
     save();returnWorld();
-    toast(b.name+' · '+(b.follow?'마을에서 함께 산책합니다.':'내 집에서 기다립니다.'));
+    toast(b.name+' · '+(b.follow?'멈춰 서서 고양이 이름표를 눌러 보세요.':'집 앞에서 기다립니다.'));
   };
   const title=stall?'빵집 뜰의 고양이':family?b.name+' 돌보기':'담요 위의 고양이';
   panel(stall?'새벽 빵집 · 미리암':'작은 발자국',title,'',exit,'post-pet');
@@ -3033,7 +3076,7 @@ function pauseScreen(){
 }
 const stage=document.createElement('div');stage.className='world-signs';$('game').append(stage);
 const veil=document.createElement('div');veil.id='sceneFade';$('game').append(veil);
-function hideSigns(){stage.hidden=true}
+function hideSigns(){stage.hidden=true;catTag.hide()}
 function visibleObject(o){
   if(rareId(o.type))return !!here()?.offeringAvailable;
   if(o.type==='tideShell')return !s.postbag.shell;
@@ -3136,6 +3179,8 @@ function updateSigns(width,height){
   if(!gl)return;
   const hidden=mode!=='world'||bossShot>0||clock-hero.evolutionAt<2.85||clock-festivalAt<4.5;
   if(stage.hidden!==hidden)stage.hidden=hidden;
+  if(nearCat())catTag.show(s.postbag,gl.project(companion.x,0,companion.z));
+  else catTag.hide();
   if(hidden)return;
   const range=place==='village'?16:8,locked=sim?.locked;
   const elite=sim?.elite;
@@ -3652,6 +3697,7 @@ function logic(dt,frameTime=dt){
   const running=!!hero.sprint,stride=hero.mounted?(running?.30:.26):(running?.26:.36);
   if((hero.gaitMove??hero.move)>.6&&(clock-lastFoot)>stride){lastFoot=clock;sound(hero.mounted?(running?'gallop':'hoof'):(running?'run':'step'))}
   doorGrace=Math.max(0,doorGrace-dt);
+  if(bridgeAtlas(fromX,fromZ))return;
   walkThroughDoor(v,fromX,fromZ);
   if(mode!=='world'||transitionAction)return;
   if(townRoute){
@@ -3676,6 +3722,16 @@ function redraw(dt){
   const width=game.clientWidth,height=game.clientHeight;
   const aspect=width/Math.max(1,height);
   const field=fieldFrame(hero,sim.locked&&!bossShot?actors:[],world.kind,aspect);
+  const bag=s?.postbag,count=bag?.claimed.length||0;
+  const catMode=place==='village'&&!practice&&!sim.locked&&!bossShot?villageCatMode(world,bag):null;
+  if(catMode==='rest'){
+    if(companion.world!==world)stepCat(companion,world,hero,0);
+    Object.assign(companion,{x:-1.71,z:.91,angle:Math.atan2(hero.x+1.71,hero.z-.91),sit:1,move:0,run:0,
+      greet:Math.max(0,companion.greet-dt),speed:0});
+  }else if(catMode==='walk'){
+    stepCat(companion,world,hero,dt,{reduced:reducedMotion.matches});
+  }
+  else if(catMode==='yard')stepYardCat(companion,world,hero,townGoal(world,'home'),dt);
   // Give the entrance procession and adjacent doors more space. Keep the
   // action framing and close-range enemy cues intact once fighting starts.
   if(world.interior){field.x*=.52;field.z*=.68;field.size*=.91}
@@ -3684,6 +3740,13 @@ function redraw(dt){
     const mix=Math.max(0,Math.min(1,(hero.x-12)/5));
     field.x+=mix*1.28;
     field.size*=1+mix*.39;
+    const play=companion.play;
+    if(play&&companion.world===world&&catMode&&!reducedMotion.matches){
+      const focus=Math.min(1,play.time*3,(play.duration-play.time)*2);
+      field.x+=(companion.x-field.x)*.52*focus;
+      field.z+=(companion.z-field.z)*.52*focus;
+      field.size*=1-.36*focus;
+    }
   }
   else if(world.kind==='entry')field.size*=1.32;
   else if(world.roomPlan&&!sim.locked)field.size*=1.18;
@@ -3731,16 +3794,7 @@ function redraw(dt){
   stepFx(effects,fightTime,hero,actors,fxQuality);stepAfterimages(fightTime,hero,actors);
   const coverActors=place==='village'?[hero]:!bossShot&&world.court
     ?[hero,...actors.filter(a=>a!==hero&&a.hp>0&&dist(a,hero)<7).slice(0,3)]:[];
-  const bag=s?.postbag,count=bag?.claimed.length||0;
-  const catMode=place==='village'&&!practice&&!sim.locked&&!bossShot?villageCatMode(world,bag):null;
   const shell=world.tideShell&&!bag?.shell?world.tideShell:null;
-  if(catMode==='rest'){
-    if(companion.world!==world)stepCat(companion,world,hero,0);
-    Object.assign(companion,{x:-1.71,z:.91,angle:Math.atan2(hero.x+1.71,hero.z-.91),sit:1,move:0,run:0,
-      greet:Math.max(0,companion.greet-dt),speed:0});
-  }else if(catMode==='walk'){
-    stepCat(companion,world,hero,dt,{reduced:!motion});
-  }
   gl.render({...cam,reducedMotion:!motion,x:cam.x+reaction.x,z:cam.z+reaction.z,size:cam.size-reaction.zoom,pixelScale:renderScales[renderLevel],setting:world.interior?2:place==='village'?1:world.wrath?3:2,outdoors:place==='village'&&!world.interior,region:world.church,corruption:place==='village'?0:world.corruption||0,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
     epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);if(!world.interior)drawScenery(g,world);
       if(world===village)drawFair(g,world,count);
@@ -3748,7 +3802,7 @@ function redraw(dt){
     scene.inView=g.inView;
     world.drawDynamic?.(g,clock,sim.locked,sim.elapsed,!motion);
     if(shell&&!sim.locked)drawShell(g,shell,clock*motion);
-    if(catMode==='walk'||catMode==='rest')drawCat(g,companion,clock,!motion,bag.coat);
+    if(catMode==='walk'||catMode==='rest'||catMode==='yard')drawCat(g,companion,clock,!motion,bag.coat);
     if(world===village){
       animateFair(g,world,count,clock,!motion);
       if(catMode==='porch'){
@@ -3833,7 +3887,8 @@ function redraw(dt){
         });
       }
       else if(a===hero||a.boss||a.title){
-        const model=a===hero&&staged?{...figure,expression:bossShot>2.6?'alert':'resolved'}:figure;
+        const model=a===hero&&catMode&&companion.play?greetPose(figure,companion):
+          a===hero&&staged?{...figure,expression:bossShot>2.6?'alert':'resolved'}:figure;
         const heldEden=a.weapon==='sword'&&a.utility?.kind==='sword'&&a.utility.bladeReachScale;
         const strikingBlade=a===hero&&a.attackStage&&!a.skillPose&&(a.weapon==='sword'||a.weapon==='greatsword');
         const edenLinger=a.attackStage==='strike'?1:a.attackStage==='recover'?Math.max(0,1-a.attackPhase/.24):0;
@@ -3872,7 +3927,8 @@ function updateDamageFeedback(dt){
   const ratio=active?hero.hp/hero.maxHp:1;
   const stage=dangerStage(ratio);
   const layer=$('vitalsFx');
-  let danger=stage?.25+(.3-ratio)*1.43:0;
+  // Deeper red as the glass breaks, with headroom for both heartbeat peaks.
+  let danger=stage ? .4+(.3-ratio)*1.25+(stage-1)*.0225 : 0;
   if(stage>=2){
     heartbeatAge+=dt;
     const period=.67+2.5*ratio;
@@ -3880,7 +3936,7 @@ function updateDamageFeedback(dt){
     if(!reducedMotion.matches){
       const first=Math.exp(-heartbeatAge*9);
       const second=heartbeatAge>=.17?.52*Math.exp(-(heartbeatAge-.17)*13):0;
-      danger+=(stage===3?.24:.13)*(first+second);
+      danger+=(stage===3 ? .18 : .13)*(first+second);
     }
   }else heartbeatAge=Infinity;
   damageFlash=active?Math.max(0,damageFlash-dt*2.9):0;
@@ -4023,6 +4079,11 @@ function potion(){
 }
 function largeMap(){
   if(mode!=='world'||!sim||transitionAction)return;
+  showAreaMap();
+}
+// A return from the church atlas is already in panel mode. Repaint the
+// village page without briefly restarting the controls underneath it.
+function showAreaMap(){
   if(world.interior){
     panel(pilgrimName(s)+'의 집','나의 쉼터','침대는 서쪽에, 직물대는 동쪽에 있습니다. 북쪽 등잔에서 기록을 읽고 남쪽 문에서 마을로 나갈 수 있습니다.',returnWorld,'hearth');
     homeMemories($('panelBody'),s);
@@ -4048,7 +4109,7 @@ function largeMap(){
   $('panelBody').append(legend);
   if(inVillage){
     legend.textContent+='　목적지를 누르면 길만 표시됩니다.';
-    if(r().phase!=='complete')action('일곱 교회 길찾기',churchGuide,'secondary');
+    if(r().phase!=='complete')action('일곱 교회 지도',()=>churchGuide(showAreaMap),'secondary');
     postActions();
     townSelector($('panelBody'),world,townRoute,key=>{
       townRoute=key;villageTrail=null;doorGrace=Math.max(doorGrace,.36);returnWorld();sound('interact');
@@ -4171,7 +4232,12 @@ game.addEventListener('pointerdown',event=>{
   if(!target.closest?.('#controls')&&target.id!=='gameCanvas')return;
   if(pressNearestControl(event,28)&&event.cancelable)event.preventDefault();
 },{capture:true,passive:false});
-const hudActions={mapMini:largeMap,bag:inventory,pause};
+const churchAtlas=document.createElement('button');
+churchAtlas.id='churchAtlas';churchAtlas.type='button';churchAtlas.hidden=true;
+churchAtlas.setAttribute('aria-label','일곱 교회 지도');
+churchAtlas.append(insignia('route'),'교회 지도');
+$('mapMini').after(churchAtlas);
+const hudActions={mapMini:largeMap,churchAtlas:churchGuide,bag:inventory,pause};
 for(const [id,activate] of Object.entries(hudActions)){
   const control=$(id);
   const open=()=>{if(worldInput()){unlockSound();activate()}};
@@ -4223,7 +4289,7 @@ document.addEventListener('keydown',e=>{
   if(mode==='panel'&&back===returnWorld&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&
       !e.target.closest?.('input,textarea,select,[contenteditable=true]')){
     const tone=$('panel').dataset.tone;
-    if((e.code==='KeyI'&&['inventory','loadout'].includes(tone))||(e.code==='KeyM'&&['atlas','hearth'].includes(tone))){
+    if((e.code==='KeyI'&&['inventory','loadout'].includes(tone))||(e.code==='KeyM'&&['atlas','travel','hearth'].includes(tone))){
       e.preventDefault();back();return;
     }
   }
@@ -4232,7 +4298,8 @@ document.addEventListener('keydown',e=>{
     if(advance){e.preventDefault();advance.click();return}
   }
   if(mode!=='world')return;
-  if(e.code==='Space'&&e.target.closest?.('button')&&e.target.closest?.('#panel,#title'))return;
+  if(!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&catTag.key(e.code)){e.preventDefault();return}
+  if(e.code==='Space'&&e.target.closest?.('button')&&e.target.closest?.('#panel,#title,.navigation,.cat-greeting'))return;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyJ','KeyK','KeyB','KeyE','Escape','ShiftLeft'].includes(e.code))e.preventDefault();
   if(keys.has(e.code)||e.repeat)return;
   keys.add(e.code);
@@ -4258,7 +4325,7 @@ function clearMenuPress(){
   menuPress=null;
 }
 game.addEventListener('pointerdown',event=>{
-  const control=event.target.closest?.('#controls,#mapMini,#bag,#pause');
+  const control=event.target.closest?.('#controls,#mapMini,#churchAtlas,#bag,#pause');
   if(control)worldPresses.add(event.pointerId);
   worldReleases.delete(event.pointerId);
   const button=event.target.closest?.('button:enabled');

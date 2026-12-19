@@ -1,0 +1,35 @@
+/* The church chart has its own touch target below the village minimap.
+   Leave the minimap's full surface available for local destinations. */
+#game #hud #churchAtlas{
+  pointer-events:auto;touch-action:none;position:absolute;top:calc(100% + 5px);left:0;
+  display:flex;align-items:center;justify-content:center;gap:5px;
+  width:clamp(90px,13cqw,150px);min-height:clamp(36px,8.5cqh,44px);padding:2px 4px;
+  color:#ffebbe;background:linear-gradient(155deg,#285153f5,#0d2232f5 80%);
+  border:1px solid #dcb976;border-radius:6px;box-shadow:var(--edge-glow);
+  font:700 clamp(12px,min(1.9cqw,2.9cqh),16px)/1 var(--sans);white-space:nowrap
+}
+#game #hud #churchAtlas .icon{width:1.25em;height:1.25em;color:#f4c880;pointer-events:none}
+#game #hud #churchAtlas:is(.pressed,:active,:focus-visible){background:#175960;color:#fff;border-color:#89ffe7}
+/* Keep both actions next to the village title, clear of the first row of shops. */
+#game #panel[data-tone=atlas]:has(.street-selector) #panelActions{
+  width:clamp(220px,35cqw,306px);grid-template-columns:1fr 1.16fr;gap:5px
+}
+#game #panel[data-tone=atlas]:has(.street-selector) #panelActions>button:only-child{grid-column:2}
+#game #panel[data-tone=atlas]:has(.street-selector) #panelActions>button.secondary:enabled{
+  display:flex;align-items:center;justify-content:center;gap:4px;padding-inline:4px;white-space:nowrap
+}
+#game #panel[data-tone=atlas] #panelActions .icon{width:1.15em;height:1.15em}
+@container (max-width:680px) or (max-height:355px){
+  #game #hud #churchAtlas{width:clamp(62px,13cqw,92px);min-height:32px;font-size:11.5px;top:calc(100% + 3px)}
+  #game #hud #churchAtlas .icon{display:none}
+  #game #panel[data-tone=atlas]:has(.street-selector) #panelActions>button.secondary:enabled{font-size:11px}
+}
+@container (max-height:375px){
+  #game #panel[data-tone=travel] .atlas-destination .atlas-court{height:20%}
+  #game #panel[data-tone=travel] .atlas-destination .atlas-destination-summary{line-height:1.2;row-gap:1px}
+  #game #panel[data-tone=travel] .atlas-destination .atlas-forge{font-size:10px}
+}
+/* The resident labels are inserted after the HUD. Keep the directions,
+   map and transient messages in front while walking through the village. */
+#game[data-place="village"] #hud{z-index:2}
+#game[data-place="village"] #guidance #toast{background:#102233f5}

@@ -1,3 +1,4 @@
+import {createStrikeMarker} from './strike-data.js';
 import {createCombatWeave} from './weave-fight.js';
 import {weaveEffects} from './weave.js';
 import {churchPressure,enemyGuard} from './church-balance.js';
@@ -312,6 +313,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   hero.bladeGuard=hero.bladeGuardWeight=hero.bladeGuardFrom=0;
   initializeBody(hero,1.16,.35);
   hero.y=0;
+  const markStrike=createStrikeMarker(hero);
   const kit=createSkillKit({
     hero,enemies,allies,
     time:()=>time,
@@ -841,6 +843,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   function damageEnemy(e,points,angle,push,allowEcho,kind='weapon',charged=false,maneuver) {
     const remaining=e.hp-(e.heldDamage||0);
     if(remaining<=0)return;
+    const releasedPower=points;
     // Passive hits never spend a player's crit, white stone or frozen target.
     const passive=!!(maneuver?.slotPower||maneuver?.shot?.hostVolley);
     if(passive)allowEcho=false;
@@ -1050,6 +1053,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         impactElement:maneuver?.impactElement??shot?.imbueElement??element,
         charge:maneuver?.level||0,finisher:!!blade?.finisher,look
       });
+      markStrike(contact,kind,maneuver,support,releasedPower);
       // Instant line attacks have no travelling projectile in stepShots.
       if(maneuver?.kit==='sky-piercer'||maneuver?.arrowLine){
         contact.arrowStyle=maneuver.arrowLine?'star':'needle';
@@ -1832,7 +1836,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const arrow=shoot(hero,facing(hero,foe)+arc,'hero',speed,damage*strength,range,color,'arrow',skill?.35:.33);
       Object.assign(arrow,{volleyHits,evolved:true,bowFlight:'homing',seek:foe,arc});
       arrow.pierce=(arrow.pierce||0)+(skill?2:1);
-      if(skill)arrow.art='bow';
+      if(skill){arrow.art='bow';arrow.strikeSkill='mounted-volley'}
     }
   }
   // A rider may steer away from a target while preparing the next cut. Check
@@ -1899,6 +1903,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   // this cast, even if the player is already moving or charging a new attack.
   function releaseMountFinale(){
     const {weapon}=hero,{color,finale}=horseLoadout(weapon);
+    const strikeSkill='mount-finale';
     const power=gracePower()*(hero.evolved?1.15:1)*(1+.1*(clamp(hero.skillTier||1,1,3)-1));
     const origin={x:hero.x,z:hero.z,angle:hero.angle};
     protect(.65);
@@ -1923,7 +1928,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }
     }else if(weapon==='greatsword'){
       flourish('kit',origin,4,color,.42,{kit:'slam'});
-      blast(origin,4,power*2.2,color,.34,'fire',true,undefined,{poiseBonus:12,terrainLineOfSight:true});
+      blast(origin,4,power*2.2,color,.34,'fire',true,undefined,{strikeSkill,poiseBonus:12,terrainLineOfSight:true});
       // The central vent and six spokes share one impact per enemy.
       const hitGroup=new Set();
       for(let n=0;n<=6;n++){
@@ -1933,7 +1938,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         const delay=n?.36:.23,radius=n?2.25:2.65;
         flourish('eruption',point,blastRadius(radius,'fire'),color,delay+.4,
           {strikeAt:delay,angle,fissure:!!n,technique:'crimson-fault'});
-        zone(point,radius,power*3.3,delay,color,'fire',true,hitGroup,{poiseBonus:14,exposeTerrain:false});
+        zone(point,radius,power*3.3,delay,color,'fire',true,hitGroup,{strikeSkill,poiseBonus:14,exposeTerrain:false});
       }
     }else if(weapon==='bow'){
       flourish('kit',origin,3.2,color,.72,{kit:'feathers'});
@@ -1947,7 +1952,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         for(let n=0;n<5;n++){
           const seek=targets[n%targets.length],arc=(n-2)*.34;
           const arrow=shoot(origin,facing(origin,seek)+arc,'hero',24,power*.97,20,color,'arrow',.36,1);
-          Object.assign(arrow,{art:'bow',riding:true,evolved:true,skill:true,followUp:true,
+          Object.assign(arrow,{art:'bow',riding:true,evolved:true,skill:true,followUp:true,strikeSkill,
             bowFlight:'homing',seek,arc,volleyHits,split:true});
         }
         flourish('bladeWind',origin,2.3,color,.27);
@@ -1963,7 +1968,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
           flourish('starfall',at,blastRadius(radius,'shock'),color,delay+.34,{strikeAt:delay,technique:'night-star'});
           later(delay,()=>{
             blast(at,radius,power*(second?3.6:2.4),color,second?.64:0,'shock',true,undefined,
-              {poiseBonus:8,terrainLineOfSight:true});
+              {strikeSkill,poiseBonus:8,terrainLineOfSight:true});
             if(!second)for(const enemy of enemies)drawToImpact(enemy,at,6,11);
           });
         }
@@ -1978,9 +1983,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
           voices++;
         }
         flourish('summonSeal',at,2.6,color,.56,{art:'wand',spiritCount:Math.max(1,voices)});
-        blast(at,3.2,power*1.75,color,.08,null,true,undefined,{impactForm:'spirit'});
+        blast(at,3.2,power*1.75,color,.08,null,true,undefined,{strikeSkill,impactForm:'spirit'});
         flourish('summonSeal',at,blastRadius(4.6),color,.92,{echo:true,variant:'echo-nova',strikeAt:.4});
-        zone(at,4.6,power*(3.25+.25*Math.min(5,voices)),.4,color,null,true,undefined,{impactForm:'spirit',poiseBonus:12});
+        zone(at,4.6,power*(3.25+.25*Math.min(5,voices)),.4,color,null,true,undefined,{strikeSkill,impactForm:'spirit',poiseBonus:12});
       }
     }
     cue('impact',1,hero,hero.angle,'heavy');
@@ -2323,7 +2328,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     return radius*(1+(hero.nova||0)+.08*(hero.fruit?.joy||0))*(element==='fire'&&item('lampOil')?1.2:1);
   }
   function blast(origin,radius,amount,color,push=.46,element=null,signature=false,hitGroup,
-    {poiseBonus=0,extraPoise,onContact,exposeTerrain=true,gearEffect=false,slotPower,terrainLineOfSight=false,impactForm}={}) {
+    {poiseBonus=0,extraPoise,onContact,exposeTerrain=true,gearEffect=false,slotPower,terrainLineOfSight=false,impactForm,strikeSkill}={}) {
     radius=blastRadius(radius,element);
     const poise=poiseBonus+(extraPoise?.()||0);
     if(!signature)effect('burst',origin.x,origin.z,radius,.32,color,{side:'hero'});
@@ -2334,7 +2339,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(e.hp>0&&!hitGroup?.has(e.id)&&dist(e,origin)<=radius+(e.hurtRadius??e.radius)&&freeLine(origin,e)){
         hitGroup?.add(e.id);
         const before=onContact?e.hp-(e.heldDamage||0):0,chilled=onContact&&e.chill>0;
-        damageEnemy(e,amount,facing(origin,e),e.boss?push*.26:push,true,'skill',false,{poiseBonus:poise,element,gearEffect,slotPower,color,impactForm});
+        damageEnemy(e,amount,facing(origin,e),e.boss?push*.26:push,true,'skill',false,{poiseBonus:poise,element,gearEffect,slotPower,color,impactForm,strikeSkill});
         if(onContact&&e.hp-(e.heldDamage||0)<before)onContact(e,chilled);
       }
     }
@@ -3857,7 +3862,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(weapon==='greatsword'){
         protect(1.25);
         hero.utility={kind:weapon,x:hero.x,z:hero.z,color,until:time+1.25};
-        blast(hero,3.15,amount*.94,color,.78,'fire');
+        blast(hero,3.15,amount*.94,color,.78,'fire',false,undefined,{strikeSkill:'mounted-flare'});
       }else if(weapon==='bow'){
         dashCharges=Math.min(dashCapacity(),dashCharges+2);
         hero.utility={kind:'bow',x:hero.x,z:hero.z,color,speed:.32,until:time+3.25};
@@ -3881,11 +3886,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       for(let i=0;i<3;i++){
         if(!shift(hero,Math.sin(angle)*.68,Math.cos(angle)*.68,.35))break;
         flourish('eruption',hero,1.78,color,.44,{strikeAt:.14});
-        zone(hero,1.78,amount*.82,.14+i*.06,color,'fire',true);
+        zone(hero,1.78,amount*.82,.14+i*.06,color,'fire',true,undefined,{strikeSkill:'mounted-flare'});
       }
       arcStrike(hero,3.12,.38,color,{weight:1,sweep:2.42,contactInstant:true});
       effect('kit',hero.x,hero.z,2.8,.6,color,{kit:'slam',side:'hero'});
-      blast(hero,2.8,amount*1.23,color,.9,'fire');
+      blast(hero,2.8,amount*1.23,color,.9,'fire',false,undefined,{strikeSkill:'mounted-flare'});
       cue('impact',1,hero,angle,'heavy');
     }else if(weapon==='bow'){
       riderVolley(amount,color,true);
@@ -3898,7 +3903,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         strikes++;
         effect('shock',hero.x,hero.z,.78,.39,color,{side:'hero',toX:at.x,toZ:at.z,link:n});
         effect('kit',at.x,at.z,1.5,.55+n*.16,'#d9c2ff',{kit:'thunder',side:'hero',small:true});
-        zone(at,1.72,amount*(.82+n*.13),.16+n*.16,color,'shock');
+        zone(at,1.72,amount*(.82+n*.13),.16+n*.16,color,'shock',false,undefined,{strikeSkill:'mounted-bolt'});
       }
       if(!strikes)techniquePulse('scales-mounted','judgment',center,1.68,.16,amount*1.15,color,'shock');
     }else{
@@ -3906,7 +3911,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         const at={x:hero.x+Math.sin(angle)*n*1.6,z:hero.z+Math.cos(angle)*n*1.6};
         if(!freeLine(hero,at))break;
         flourish('summonSeal',at,2.0,color,.68,{art:'wand',spiritCount:1});
-        zone(at,2,amount*(.65+n*.12),.15+n*.13,color,'shock',true);
+        zone(at,2,amount*(.65+n*.12),.15+n*.13,color,'shock',true,undefined,{strikeSkill:'mounted-pillar'});
       }
       summon(2,1.7,4,{familiarArt:true,limit:5});
     }
@@ -4075,7 +4080,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   function techniquePulse(id,type,point,radius,delay,amount,color,element=null,hitGroup,visual){
     flourish(type,point,blastRadius(radius,element),color,delay+.30,{strikeAt:delay,technique:id,...visual});
     const impactForm=type==='summonSeal'||id==='spirit-bloom'?'spirit':id==='snare'?'pierce':element;
-    zone(point,radius,amount,delay,color,element,true,hitGroup,{impactForm});
+    zone(point,radius,amount,delay,color,element,true,hitGroup,{impactForm,strikeSkill:id});
   }
   function crosswindWing({origin,side,volley,link}){
     if(link){

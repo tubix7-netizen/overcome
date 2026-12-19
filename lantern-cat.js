@@ -1,17 +1,17 @@
-// A purely visual companion. Follow the pilgrim's footsteps around corners
-// without reserving a combat actor, touching loot, or looking beyond a door.
+// Follow the pilgrim's footsteps around corners without reserving a combat
+// actor, touching loot, or looking beyond a door. Play stays in this scene.
 const kittenSize=.74;
 export function villageCatMode(world,bag){
   if(world?.kind!=='village'||!bag)return null;
   if(!bag.claimed.includes('loaf'))return world.interior?null:'porch';
-  return bag.follow?'walk':world.interior?'rest':null;
+  return bag.follow?'walk':world.interior?'rest':'yard';
 }
 const tau=Math.PI*2,clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const point=({x,z})=>({x,z});
 export function makeCat(){
   return {x:0,z:0,angle:0,phase:0,move:0,sit:0,greet:0,speed:0,idle:0,run:0,
-    world:null,escape:null,trail:[],near:false,stuck:0};
+    world:null,escape:null,trail:[],near:false,stuck:0,play:null};
 }
 export function greetCat(cat){cat.greet=1}
 
@@ -25,6 +25,35 @@ function clear(w,a,b){
     if(!open(w,{x:a.x+(b.x-a.x)*k,z:a.z+(b.z-a.z)*k}))return false;
   }
   return true;
+}
+const toys={stroke:2.4,leaf:2.8,wool:2.6};
+function still(h){
+  // skillPose records the last skill even once its animation is over.
+  return !h.mounted&&!h.dash&&!h.attackStage&&!(h.attack>.02)&&!(h.charge>.02)&&!(h.move>.07);
+}
+export function canVisitCat(c,w,h,bag){
+  if(!h||!still(h)||w!==c.world||w?.interior||!bag?.claimed.includes('loaf')||c.play||c.idle<.23)return false;
+  const d=distance(c,h);
+  return w?.kind==='village'&&d>=.73&&d<=1.8&&clear(w,c,h);
+}
+export function playWithCat(c,w,h,bag,id){
+  if(!Object.hasOwn(toys,id)||!canVisitCat(c,w,h,bag))return false;
+  c.play={id,time:0,duration:toys[id],hero:point(h),gap:distance(c,h)};
+  c.angle=Math.atan2(h.x-c.x,h.z-c.z);
+  c.greet=0;
+  return true;
+}
+function playing(c,h,dt){
+  const a=c.play;
+  if(!a)return false;
+  if(!still(h)||distance(a.hero,h)>.13||(a.time+=dt)>=a.duration){c.play=null;return false}
+  return true;
+}
+// A cat resting at home can be visited on the doorstep from outside. It
+// stays here until explicitly invited on a walk, even after playing.
+export function stepYardCat(c,w,h,home,dt){
+  if(c.world!==w)Object.assign(c,makeCat(),{world:w,x:home.x-1.18,z:home.z+.79,sit:1,idle:1});
+  if(!playing(c,h,dt))c.angle=Math.atan2(h.x-c.x,h.z-c.z);
 }
 function beside(w,hero,angle){
   for(const turn of [0,1.45,-1.45,Math.PI,.72,-.72,2.3,-2.3]){
@@ -40,7 +69,8 @@ function arrive(c,w,hero){
 export function stepCat(c,w,h,dt,{reduced=false,rest=false}={}){
   if(!w||!h)return;
   dt=clamp(dt,0,.10);
-  if(w!==c.world||distance(c.last,h)>5||!open(w,c))arrive(c,w,h);
+  if(w!==c.world||!c.last||distance(c.last,h)>5||!open(w,c))arrive(c,w,h);
+  if(playing(c,h,dt))return;
   const d=distance(c,h),trail=c.trail;
   if(!c.near&&d<1.15&&!reduced)greetCat(c);
   if(d>1.9)c.near=false;
@@ -52,8 +82,19 @@ export function stepCat(c,w,h,dt,{reduced=false,rest=false}={}){
     // A large discontinuity means a skipped scene or a fast travel.
     if(trail.length>72){arrive(c,w,h);return}
   }
-  if(d<.50&&!c.escape)c.escape=beside(w,h,Math.atan2(c.x-h.x,c.z-h.z));
-  if(c.escape&&(distance(c,c.escape)<.08||d>.9||!clear(w,c,c.escape)))c.escape=null;
+  if(d<(w.interior?.50:.81)&&!c.escape)c.escape=beside(w,h,Math.atan2(c.x-h.x,c.z-h.z));
+  // When the player stops, step out from behind the player's silhouette.
+  // Both paths must be open, including at corners and on the two bridges.
+  if(c.idle>.13&&!w.interior&&!c.escape&&d<1.4&&still(h)){
+    const x=c.x-h.x,z=c.z-h.z,u=.865*x-.502*z;
+    if(Math.abs(u)<.69&&.502*x+.865*z<.1){
+      for(const sign of u<0?[-1,1]:[1,-1]){
+        const seat={x:h.x+sign*.91+.14,z:h.z-sign*.53+.24};
+        if(clear(w,c,seat)&&clear(w,h,seat)){c.escape=seat;break}
+      }
+    }
+  }
+  if(c.escape&&(distance(c,c.escape)<.08||d>1.65||!clear(w,c,c.escape)))c.escape=null;
   // Skip redundant points on straight roads, retaining the last safe bend.
   if(trail.length&&clear(w,c,h))trail.length=0;
   while(trail.length>1&&clear(w,c,trail[1]))trail.shift();
@@ -197,14 +238,77 @@ function tail(g,p,sit,wag,run){
   for(let k=0;k<bands.length;k++)g.mesh(positions,normals,bands[k],k===2?cream:p[k],'plain');
   g.ball(x,y,z,.064,.064,.064,cream);
 }
-function kitten(g,c,t,p,reduced){
+// All reach happens on the inspected paving between the two characters.
+// The local +Z axis points from the cat to the pilgrim. Neither moving a
+// toy nor reaching for it changes the path used for following the player.
+function playPose(play,reduced){
+  const {id,gap}=play;
+  const u=reduced?.37:play.time/play.duration;
+  const beat=Math.sin(u*tau*2),sway=Math.sin(u*tau*1.5);
+  const k=clamp(Math.min(u,1-u)*5),strength=k*k*(3-2*k);
+  const stroke=id==='stroke'?strength:0,leaf=id==='leaf'?strength:0,wool=id==='wool'?strength:0;
+  const pad=Math.max(0,gap-.84);
+  return {u,beat,sway,stroke,leaf,wool,gap,strength,
+    advance:reduced?0:pad*(stroke*.86+wool*(.44+.32*beat)),
+    step:reduced?0:clamp(pad*2)*strength*(stroke?(1-strength)*2.7:wool*.36*Math.abs(Math.cos(u*tau*2)))};
+}
+// The pilgrim turns and crouches for the visit. This is a render pose only,
+// leaving equipped items, attack facing, movement and loot state untouched.
+export function greetPose(hero,cat){
+  const {strength,beat,stroke,leaf}=playPose(cat.play,hero.reducedMotion);
+  const turn=cat.angle+Math.PI-hero.angle;
+  const angle=hero.angle+Math.atan2(Math.sin(turn),Math.cos(turn))*clamp(strength*1.5);
+  return {...hero,angle,peaceful:true,
+    pickupPose:strength*.65+stroke*(.18+.09*beat)-leaf*.12};
+}
+function playProp(g,a,angle){
+  if(a.strength<.02)return;
+  if(a.stroke){
+    // A small rose-coloured heart, built out of the same meshes as the cat.
+    part(g,0,1.04+.23*a.u,-.11,0,.53-angle,0,()=>{
+      g.scale(a.stroke,a.stroke,a.stroke);
+      for(const s of sides)part(g,.051*s,0,0,0,0,-s*.63,()=>{
+        g.ball(0,0,0,.077,.129,.055,'#f36277');
+      });
+      g.taper(0,-.064,0,.005,.111,.15,'#f36277');
+      g.ball(-.084,.049,.048,.021,.018,.009,'#ffedcf');
+    });
+  }else if(a.leaf){
+    // The pilgrim oscillates a thin olive sprig. Its tip passes each paw
+    // in turn, dropping just as the cat reaches up.
+    const x=.187*a.sway,y=.32+.17*(1-Math.abs(a.sway)),z=.395;
+    g.beam(0,.72,Math.max(z,a.gap-.21),x,y,z,.013*a.leaf,'#92613c');
+    part(g,x,y,z,.31,0,-a.sway*.63,()=>{
+      g.scale(a.leaf,a.leaf,a.leaf);
+      for(const s of sides)part(g,s*.068,-.024,0,0,0,s*.92,()=>{
+        g.ball(0,0,0,.055,.128,.029,s<0?'#557d31':'#739934');
+        g.beam(0,-.104,.024,0,.104,.024,.007,'#d7df77');
+      });
+      g.ball(0,-.067,0,.041,.058,.042,'#433348');
+    });
+  }else if(a.wool){
+    // A wound, naturally dyed ball rolls back and forth between both paws.
+    const z=.4+(a.gap-a.advance-.51)*(.5-.5*a.beat);
+    const x=.127*a.sway;
+    part(g,x,.103*a.wool,z,1.1-a.beat*4,0,-a.sway,()=>{
+      g.scale(a.wool,a.wool,a.wool);
+      g.ball(0,0,0,.118,.118,.118,'#b1423d');
+      for(let i=-1;i<=1;i++)part(g,0,0,0,0,.52*i,.6+i*.38,()=>{
+        g.ball(0,0,0,.125,.02,.125,i?'#fc9e5d':'#ffda9c');
+      });
+    });
+  }
+}
+function kitten(g,c,t,p,reduced,a){
   const [fur,stripe,cloth]=p;
-  const sit=c.sit||0,move=(c.move||0)*(1-sit),run=(c.run||0)*(1-sit);
-  const phase=(c.phase||0)*tau;
-  const hello=reduced?0:Math.sin((c.greet||0)*Math.PI)**2*(1-move);
+  const {leaf=0,wool=0,stroke=0,sway=0,beat=0,step=0}=a||{};
+  const sit=(c.sit||0)*(1-(a?.strength||0))+leaf;
+  const move=step||(c.move||0)*(1-sit),run=(c.run||0)*(1-sit);
+  const phase=(step?a.u*5:c.phase||0)*tau;
+  const hello=stroke||(reduced?0:Math.sin((c.greet||0)*Math.PI)**2*(1-move));
   const breath=.011*Math.sin(t*2.75)*(1-move),bob=move*(.022+.023*run)*Math.cos(phase*2);
-  const wag=Math.sin(t*2.1)+hello*.4,front=.21-.07*sit;
-  const lift=.356+bob+breath-.032*sit;
+  const wag=Math.sin(t*2.1)+hello*.4+beat*(wool+leaf),front=.21-.07*sit;
+  const lift=.356+bob+breath-.032*sit+.055*leaf-.076*wool;
   tail(g,p,sit,wag,run);
   part(g,0,lift,-.004,-sit*.36+run*.12*Math.sin(phase),0,0,()=>{
     g.ball(0,0,0,.187,.194+breath,.334,fur);
@@ -215,8 +319,9 @@ function kitten(g,c,t,p,reduced){
     // A walk is four beats. The rear pairs close together at a bound.
     const phaseOffset=(s>0?Math.PI:0)*(1-.76*run)+(fore?0:Math.PI*(.75+run*.25));
     const cycle=phase+phaseOffset;
-    const paw=fore&&s===1?hello:0;
-    const reach=Math.sin(cycle)*(.14+.047*run)*move;
+    const swat=fore?clamp(.34+.9*sway*s):0;
+    const paw=fore?(s===1?hello*.9:0)+swat*(1.36*leaf+.49*wool):0;
+    const reach=Math.sin(cycle)*(.14+.047*run)*move+swat*(.153*leaf+.211*wool);
     const x=s*(fore?.102:.125),hip=fore?front:-.18;
     const z=hip+reach+(fore?.02+.111*paw:.014+sit*.178);
     const y=.061+Math.max(0,Math.cos(cycle))*(.098+.027*run)*move+.228*paw;
@@ -249,17 +354,20 @@ function kitten(g,c,t,p,reduced){
       g.ball(-.012,-.025,.042,.013,.011,.009,cream);
     });
   });
-  part(g,0,collar+.157,front+.043-.044*sit,-.15-.16*sit-.09*hello+.062*move*Math.sin(phase),
-    .093*Math.sin(t*1.25)*(1-move),.03*Math.sin(phase)*move+.22*hello,()=>{g.scale(1.08,1.08,1.08);head(g,p,t,hello,move)});
+  part(g,.055*beat*stroke,collar+.157-.06*wool,front+.043-.044*sit,-.15-.16*sit-.09*hello+.062*move*Math.sin(phase)+.64*wool-.18*leaf,
+    .093*Math.sin(t*1.25)*(1-move)+.44*sway*(leaf+wool),
+    .03*Math.sin(phase)*move+.22*hello+.35*stroke*beat,()=>{g.scale(1.08,1.08,1.08);head(g,p,t,hello,move)});
 }
 export function drawCat(g,cat,time=0,reduced=false,coat='ginger'){
-  const {x=0,z=0,angle=0}=cat;
+  const a=cat.play&&playPose(cat.play,reduced),angle=cat.angle||0;
+  const x=(cat.x||0)+Math.sin(angle)*(a?.advance||0),z=(cat.z||0)+Math.cos(angle)*(a?.advance||0);
   if(g.inView&&!g.inView(x,z,1.32))return;
   g.contactShadow?.(x,z,.337*kittenSize,.493*kittenSize,angle,.53);
   const p=Object.hasOwn(coats,coat)?coats[coat]:coats.ginger;
   const draw=()=>part(g,x,.031,z,0,angle,0,()=>{
+    if(a)playProp(g,a,angle);
     g.scale(kittenSize,kittenSize,kittenSize);
-    kitten(g,cat,reduced?0:time,p,reduced);
+    kitten(g,cat,reduced?0:time,p,reduced,a);
   });
   if(g.illustrated)g.illustrated(draw);
   else draw();

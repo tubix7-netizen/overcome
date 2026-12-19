@@ -105,15 +105,20 @@ export function createSkillKit(api){
   }
 
   // Damage ------------------------------------------------------------------
-  function hit(e,amount,angle,push,{id,slot,tint,element=null,impact,impactVariant,poise=0,stun=0,tick=false,heavy=false,chargeLevel,charged=false}={}){
+  function hit(e,amount,angle,push,options={}){
+    const {id,slot,tint,element=null,impact,impactVariant,poise=0,stun=0,tick=false,heavy=false,
+      chargeLevel,charged=false,strikeTier,strikeSkill,strikeLead}=options;
     if(!(e.hp>0))return false;
     const before=e.hp-(e.heldDamage||0);
     // Charged weapon releases built here still count as the weapon's 모아치기.
     if(charged)api.damageEnemy(e,amount,angle,push,true,'weapon',true,
       {level:chargeLevel,kit:'charge',color:tint,element,impactStyle:impact,poiseBonus:poise,kitHeavy:heavy});
     else api.damageEnemy(e,amount,angle,push,id!=='aug','skill',false,
-      {kit:id,kitSlot:slot,aug:id==='aug',color:tint,element,impactVariant,impactStyle:impact,poiseBonus:poise+(e.boss?stun*10:0),kitTick:tick,kitHeavy:heavy,kitChargeLevel:chargeLevel});
+      {kit:id,kitSlot:slot,aug:id==='aug',color:tint,element,impactVariant,impactStyle:impact,poiseBonus:poise+(e.boss?stun*10:0),kitTick:tick,kitHeavy:heavy,kitChargeLevel:chargeLevel,strikeTier,strikeSkill,strikeLead});
     const landed=e.hp-(e.heldDamage||0)<before;
+    // Repeated arts share one pulse descriptor for this cast. Consume the
+    // visual accent on the first landed hit, keeping every hit's tick rules.
+    if(landed&&strikeLead)options.strikeLead=false;
     if(landed&&stun>0&&e.hp>0&&low(e))e.kitStunUntil=Math.max(e.kitStunUntil||0,now()+stun);
     return landed;
   }
@@ -357,6 +362,7 @@ export function createSkillKit(api){
     const count=4+(r>=1?1:0),duration=6+(r>=2?2:0),radius=1.95*(r>=3?1.2:1),power=A*.3*(r>=3?1.2:1);
     for(let i=entities.length-1;i>=0;i--)if(entities[i].hostBlades)entities[i].finish();
     const view=visual('orbit',{radius,color:tint,count,spin:0});
+    const pulse={id:'host-blades',slot:0,tint,element,impact:'slash',tick:true,strikeLead:true};
     const blades=Array.from({length:count},(_,i)=>({offset:i*TAU/count,ready:new Map()}));
     const until=now()+duration;
     const entity=spawn({hostBlades:true,spin:0,step(dt){
@@ -369,7 +375,7 @@ export function createSkillKit(api){
           if(!(e.hp>0)||segmentGap(e,inner,p).gap>.72+(e.hurtRadius??e.radius??.4)||!api.freeLine(hero,e))continue;
           if((blade.ready.get(e.id)||0)>now())continue;
           blade.ready.set(e.id,now()+.42);
-          if(hit(e,power,a+Math.PI/2,.18,{id:'host-blades',slot:0,tint,element,impact:'slash',tick:true})&&r>=4)api.recoverMana(1);
+          if(hit(e,power,a+Math.PI/2,.18,pulse)&&r>=4)api.recoverMana(1);
         }
       }
       if(now()>=until){this.finish();return false}
@@ -523,12 +529,14 @@ export function createSkillKit(api){
     if(leap){
       const at=api.step(from,angle,1,.2,true);
       burst('slam',at.x,at.z,3.4,.46,FIRE);
-      quickCut(at,angle,3.4,TAU,A*.85,{...opts,heavy:true,direction:1,poise:r>=4?18:9});
+      quickCut(at,angle,3.4,TAU,A*.85,{...opts,heavy:true,direction:1,poise:r>=4?18:9,strikeTier:3});
       if(r>=4)bankEdge();
     }else{
       api.slashFx(3.6,.28,GOLD,{sweep:3.1,weight:1,charge:3,finisher:true,direction:1});
-      for(const off of r>=4?[-.42,0,.42]:[0])
-        bladeWave(from,angle+off,A*(off?.4:.88),11,.86,'fire',id,0);
+      for(const off of r>=4?[-.42,0,.42]:[0]){
+        const wave=bladeWave(from,angle+off,A*(off?.4:.88),11,.86,'fire',id,0);
+        if(!off)wave.strikeTier=3;
+      }
     }
     api.cue('slash',1,hero,angle,'finisher');
   }
@@ -575,6 +583,7 @@ export function createSkillKit(api){
     const duration=1.8+(r>=1?.5:0),radius=2.4+(r>=2?.4:0),power=A*.25*(r>=2?1.12:1);
     const until=now()+duration,view=visual('cyclone',{radius,color:FIRE});
     let tick=now(),swing=0;
+    const pulse={id:'cyclone',slot:0,tint:FIRE,push:.12,impact:'slash',tick:true,strikeLead:true};
     buff.cyclone={until,guard:r>=4?.6:1};
     api.lockActions(duration+.05);
     api.cue('slash',.9,hero,hero.angle);
@@ -591,7 +600,7 @@ export function createSkillKit(api){
       if(now()>=tick){
         tick+=.2;
         api.slashFx(radius,.2,FIRE,{sweep:3.4,weight:.7,direction:(swing++%2)?-1:1});
-        const hits=area(hero,radius,power,{id:'cyclone',slot:0,tint:FIRE,push:.12,impact:'slash',tick:true});
+        const hits=area(hero,radius,power,pulse);
         if(hits&&(swing-1)%4===0)bankEdge();
         if(r>=2&&swing%4===0){
           const foe=nearest(hero,8);
@@ -665,6 +674,7 @@ export function createSkillKit(api){
     const duration=6+(r>=1?2:0)+(evolved?2:0),radius=2.6+(r>=2?.6:0);
     const at={x:hero.x,z:hero.z},until=now()+duration;
     const view=visual('pillar',{x:at.x,z:at.z,radius,color:FIRE});
+    const pulse={id:'origin',slot:1,tint:FIRE,element:'fire',push:.05,impact:'fire',tick:true,strikeLead:true};
     let tick=now()+.25;
     const entity={x:at.x,z:at.z,radius,until,r,
       covers:p=>dist(p,at)<=radius,
@@ -680,7 +690,7 @@ export function createSkillKit(api){
       },
       step(){
         view.progress=1-(until-now())/duration;view.covered=this.covers(hero);
-        if(now()>=tick){tick+=.5;area(at,radius,A*.2,{id:'origin',slot:1,tint:FIRE,element:'fire',push:.05,impact:'fire',tick:true})}
+        if(now()>=tick){tick+=.5;area(at,radius,A*.2,pulse)}
         if(now()<until)return true;
         this.end();return false;
       }};
@@ -863,12 +873,13 @@ export function createSkillKit(api){
     api.effect('arrowfall',at.x,at.z,radius,duration,TEAL,{side:'hero',evolved:true});
     const view=visual('zone',{x:at.x,z:at.z,radius,color:TEAL});
     const field={at,radius,amp:r>=4?.15:0,until};
+    const pulse={id:'arrow-rain',slot:0,tint:TEAL,impact:'pierce',push:0,tick:true,strikeLead:true,
+      onHit(e){primeFeather(e,r>=2?2:1)}};
     buff.rain=field;
     spawn({step(){
       view.progress=1-(until-now())/duration;
       for(const e of enemies)if(e.hp>0&&dist(e,at)<=radius)slow(e,.35,.3);
-      if(now()>=tick){tick+=.25;area(at,radius,power,{id:'arrow-rain',slot:0,tint:TEAL,impact:'pierce',push:0,tick:true,
-        onHit(e){primeFeather(e,r>=2?2:1)}})}
+      if(now()>=tick){tick+=.25;area(at,radius,power,pulse)}
       if(now()<until)return true;
       drop(view);if(buff.rain===field)buff.rain=null;
       if(r>=3){
@@ -982,6 +993,7 @@ export function createSkillKit(api){
     const duration=3.5+(r>=1?1:0),reach=3.2+(r>=2?.8:0),targets=r>=3?3:2,power=A*.2;
     const orb={x:start.x,z:start.z};
     const view=visual('orb',{x:orb.x,z:orb.z,radius:.55,color:STORM});
+    const pulse={id:'ball-lightning',slot:0,tint:STORM,element:'shock',impact:'shock',tick:true,strikeLead:true};
     const until=now()+duration;let tick=now()+.1;
     spawn({step(dt){
       const speed=3.3,nx=orb.x+Math.sin(angle)*speed*dt,nz=orb.z+Math.cos(angle)*speed*dt;
@@ -998,7 +1010,7 @@ export function createSkillKit(api){
           .sort((a,b)=>dist(a,orb)-dist(b,orb)).slice(0,targets);
         for(const e of picked){
           api.effect('shock',orb.x,orb.z,.5,.24,STORM,{side:'hero',toX:e.x,toZ:e.z,link:0});
-          hit(e,power,facing(orb,e),.06,{id:'ball-lightning',slot:0,tint:STORM,element:'shock',impact:'shock',tick:true});
+          hit(e,power,facing(orb,e),.06,pulse);
         }
         if(picked.length)api.cue('shock',.35,orb);
       }
@@ -1049,13 +1061,14 @@ export function createSkillKit(api){
     hero.utility={kind:'scales',technique:'kit:origin',x:at.x,z:at.z,radius,slow:.4,start:now(),until:now()+duration,color:VIOLET};
     if(r>=3){
       let tick=now()+1;const field=buff.field;
+      const pulse={id:'origin',slot:1,tint:VIOLET,element:'shock',impact:'shock',tick:true,strikeLead:true};
       spawn({step(){
         if(buff.field!==field||now()>=field.until)return false;
         if(now()<tick)return true;
         tick+=1;
         const inside=enemies.filter(e=>e.hp>0&&dist(e,field)<=field.radius);
         const e=inside[Math.floor(Math.random()*inside.length)];
-        if(e){burst('thunder',e.x,e.z,.9,.4,VIOLET,{small:true});hit(e,A*.25,0,.05,{id:'origin',slot:1,tint:VIOLET,element:'shock',impact:'shock',tick:true})}
+        if(e){burst('thunder',e.x,e.z,.9,.4,VIOLET,{small:true});hit(e,A*.25,0,.05,pulse)}
         return true;
       }});
     }
@@ -1083,7 +1096,8 @@ export function createSkillKit(api){
   function staticShield(A,r){
     const capacity=hero.maxHp*(.3+(r>=1?.1:0));
     if(buff.shield)breakShield(false);
-    buff.shield={left:capacity,capacity,until:now()+5,r,A,tick:now()+.2,view:visual('shield',{radius:1.15,color:STORM})};
+    const pulse={id:'static-shield',slot:1,tint:STORM,element:'shock',impact:'shock',tick:true,strikeLead:true};
+    buff.shield={pulse,left:capacity,capacity,until:now()+5,r,A,tick:now()+.2,view:visual('shield',{radius:1.15,color:STORM})};
     api.cue('shock',.7,hero);
   }
   function breakShield(broken){
@@ -1376,7 +1390,7 @@ export function createSkillKit(api){
         if(t>=s.tick){
           s.tick=t+(s.r>=2?.33:.5);
           const e=nearest(hero,3.5);
-          if(e){api.effect('shock',hero.x,hero.z,.5,.22,STORM,{side:'hero',toX:e.x,toZ:e.z,link:0});hit(e,s.A*.2,facing(hero,e),.05,{id:'static-shield',slot:1,tint:STORM,element:'shock',impact:'shock',tick:true})}
+          if(e){api.effect('shock',hero.x,hero.z,.5,.22,STORM,{side:'hero',toX:e.x,toZ:e.z,link:0});hit(e,s.A*.2,facing(hero,e),.05,s.pulse)}
         }
         if(t>=s.until)breakShield(false);
       }

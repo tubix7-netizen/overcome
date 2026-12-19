@@ -178,7 +178,7 @@ export function createSpellcasting({api,now,spawn,burst,visual,drop,area,line,hi
     burst('trine',at.x,at.z,3.5,.94,color,{colors:[first.color,second.color,color]});
     [first,second,spell].forEach((s,i)=>delay(.15*i,()=>{
       const radius=2.4+.55*i;
-      area(at,radius,A*(i===2?1.25:.35),{...proc,impactVariant:s.element,tint:s.color,impact:impact[s.element],push:s.element==='water'?1.35:.12,
+      area(at,radius,A*(i===2?1.25:.35),{...proc,strikeSkill:'trine',strikeTier:i===2?3:1,impactVariant:s.element,tint:s.color,impact:impact[s.element],push:s.element==='water'?1.35:.12,
         element:s.element==='storm'?'shock':s.element==='fire'?'fire':null,onHit:e=>trait(s.element,e,at)});
       if(i===2)api.cue('impact',.95,at,angle,'heavy');
     }));

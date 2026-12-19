@@ -187,7 +187,7 @@ export function courtBadge(id,roomId=0,layoutEdition=0){
   return badge;
 }
 
-export function travelMap(campaign,stops,guide,cleared){
+export function travelMap(campaign,stops,guide,cleared,destination){
   const sheet=element('div','travel-sheet'),map=element('div','travel-map');
   map.setAttribute('role','group');map.setAttribute('aria-label','교회 선택');
   const coast=document.createElement('canvas');coast.width=1500;coast.height=930;
@@ -268,7 +268,8 @@ export function travelMap(campaign,stops,guide,cleared){
     pin.append(city,element('span','church-name',campaign[id].name));
     pin.onclick=()=>select(id);pins.set(id,pin);map.append(pin);
   }
-  const preferred=cities.find(([id])=>stops[id].state==='active')??cities.find(([id])=>stops[id].state==='open')??
+  const preferred=cities.find(([id])=>stops[id].state==='active')??
+    cities.find(([id])=>id===destination&&canEnter(stops[id].state))??cities.find(([id])=>stops[id].state==='open')??
     cities.find(([id])=>canEnter(stops[id].state)&&stops[id].chance>0)??cities.find(([id])=>canEnter(stops[id].state));
   select(preferred?.[0]??cities[0][0]);
   return sheet;

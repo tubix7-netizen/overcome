@@ -3,7 +3,7 @@
   "short_name": "이기는 자",
   "description": "일곱 교회의 편지를 듣고 길을 나서는 3D 액션 로그라이크",
   "lang": "ko",
-  "start_url": "./play.html?v=50",
+  "start_url": "./play.html?v=51",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",

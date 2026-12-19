@@ -118,3 +118,50 @@
   #game #panelBody .post-reward .post-icon{animation:seal-arrival .56s ease-out both}
   @keyframes seal-arrival{from{transform:translateY(-9px) rotate(-8deg) scale(.7);opacity:.2}65%{transform:scale(1.08)}to{transform:none;opacity:1}}
 }
+
+/* The label follows the cat, with a transparent touch area up to its ears.
+   When opened, choices sit below both figures, away from the attack pad. */
+#controls .cat-greeting{
+  position:absolute;transform:translate(-50%,4px);width:max-content;
+  pointer-events:none;filter:drop-shadow(0 2px 3px #08101877)
+}
+#controls .cat-greeting button{
+  pointer-events:auto;touch-action:manipulation;position:relative;
+  color:#fff1cf;border:1px solid #dbb675;border-radius:5px;
+  font:700 clamp(12px,2.7cqh,16px)/1.3 var(--sans);word-break:keep-all;
+  background:linear-gradient(#245259,#142933);box-shadow:inset 0 0 0 2px #0e212c
+}
+#controls .cat-greeting .cat-tag{
+  display:flex;align-items:center;justify-content:center;gap:5px;min-width:62px;
+  min-height:clamp(28px,5.8cqh,38px);border-radius:15px;padding:3px 10px
+}
+#controls .cat-tag::before{
+  content:"";width:6px;height:6px;position:absolute;top:-4px;left:calc(50% - 4px);
+  transform:rotate(45deg);background:#245259;border:solid #dbb675;border-width:1px 0 0 1px
+}
+#controls .cat-tag::after{content:"";position:absolute;inset:-7.2cqh 0 -6px}
+#controls .cat-paw{width:1.25em;display:flex;color:#ffd396;transform:rotate(-13deg)}
+#controls .cat-paw svg{width:100%}
+#controls .cat-greeting:has(.cat-actions:not([hidden])){
+  left:46% !important;top:71% !important;transform:translateX(-50%)
+}
+#controls .cat-actions{
+  display:flex;align-items:stretch;gap:3px;padding:4px;
+  width:max-content;max-width:56cqw;border:1px solid #cea86b;border-radius:9px;background:#0a1929ed
+}
+#controls .cat-actions button{padding:4px clamp(6px,1.2cqw,16px);min-height:clamp(40px,9cqh,54px)}
+#controls .cat-actions button:last-child{flex:none;min-width:38px;padding-inline:4px;font:600 20px/1 var(--sans);background:#172231}
+#controls .cat-actions button[data-key="4"]{background:linear-gradient(#ffe8a3,#dfa353);color:#291919}
+@media (hover:hover) and (pointer:fine){
+  #controls .cat-actions button[data-key]::before,#controls .cat-greeting .cat-paw::after{
+    display:grid;place-items:center;position:absolute;left:-3px;top:-10px;width:16px;height:16px;
+    border:1px solid #c79963;border-radius:4px;background:#102232;color:#ffe9ae;font:700 11px/1 var(--sans)
+  }
+  #controls .cat-actions button[data-key]::before{content:attr(data-key)}
+  #controls .cat-greeting .cat-paw::after{content:"C";left:-15px;top:-14px;transform:rotate(13deg)}
+}
+@container (max-width:640px){
+  #controls .cat-actions{max-width:53cqw}
+  #controls .cat-greeting:has(.cat-actions:not([hidden])){left:40% !important}
+  #controls .cat-actions button{padding:3px 5px;font-size:11.5px}
+}

@@ -19,6 +19,65 @@ function emblem(key){
 function button(label,choose){
   const b=el('button','',label);b.type='button';b.onclick=choose;return b;
 }
+// A separate small target at the cat's feet keeps attack, interaction
+// and pickup available at nearby stalls. Opening it never pauses play.
+export function catGreeting(choose){
+  const root=el('div','cat-greeting'),options=el('div','cat-actions');
+  root.hidden=options.hidden=true;
+  const tag=button('',()=>expand(true));
+  tag.className='cat-tag';
+  tag.setAttribute('aria-keyshortcuts','C');
+  tag.setAttribute('aria-expanded','false');
+  const paw=el('span','cat-paw'),name=el('span');
+  paw.setAttribute('aria-hidden','true');
+  paw.innerHTML='<svg viewBox="0 0 26 24" fill="currentColor"><ellipse cx="4" cy="10" rx="2.6" ry="3.7" transform="rotate(-23 4 10)"/><ellipse cx="10" cy="5" rx="2.6" ry="3.8"/><ellipse cx="17" cy="5" rx="2.6" ry="3.8"/><ellipse cx="23" cy="10" rx="2.5" ry="3.7" transform="rotate(23 23 10)"/><path d="M5 19Q4 16 10 11Q13 9 16 11Q22 16 21 19Q20 23 15 21Q13 20 11 21Q6 23 5 19"/></svg>';
+  tag.append(paw,name);
+  const buttons=[['stroke','쓰다듬기'],['leaf','잎새 흔들기'],['wool','양털 공 굴리기'],['walk','함께 걷기']].map(([id,title],i)=>{
+    const b=button(title,()=>{
+      if(root.hidden||options.hidden||b.hidden)return;
+      expand(false);
+      choose(id);
+    });
+    b.dataset.key=String(i+1);b.setAttribute('aria-keyshortcuts',b.dataset.key);
+    return b;
+  });
+  const cancel=button('×',()=>expand(false));
+  cancel.setAttribute('aria-label','고양이와 놀기 닫기');
+  options.setAttribute('role','group');
+  options.append(...buttons,cancel);
+  root.append(tag,options);
+  function expand(open){
+    if(root.hidden&&open)return;
+    tag.hidden=open;options.hidden=!open;
+    tag.setAttribute('aria-expanded',String(open));
+  }
+  function hide(){
+    if(root.hidden)return;
+    expand(false);root.hidden=true;
+  }
+  function show(bag,foot){
+    if(name.textContent!==bag.name){
+      name.textContent=bag.name;
+      tag.setAttribute('aria-label',bag.name+' · 고양이와 놀기');
+      options.setAttribute('aria-label',bag.name+' · 고양이와 놀기');
+    }
+    if(buttons[3].hidden!==bag.follow)buttons[3].hidden=bag.follow;
+    const x=Math.round(foot.x)+'px',y=Math.round(foot.y)+'px';
+    if(root.style.left!==x)root.style.left=x;
+    if(root.style.top!==y)root.style.top=y;
+    if(root.hidden)root.hidden=false;
+  }
+  function key(code){
+    if(root.hidden)return false;
+    if(code==='KeyC'){expand(options.hidden);return true}
+    if(options.hidden)return false;
+    if(code==='Escape'){expand(false);return true}
+    const button=buttons.find(b=>!b.hidden&&code==='Digit'+b.dataset.key);
+    if(button)button.click();
+    return !!button;
+  }
+  return {root,show,hide,key};
+}
 export function displayPost(b,root,{focus,select,route,adopt,cat,action}){
   const notes=letters.map(item=>favor(b,item.id));
   const note=notes.find(n=>n.id===focus)||(!b.blanket&&notes[0])||notes.find(n=>n.dest&&!n.prep)||notes.find(n=>!n.done)||notes.at(-1);
@@ -70,7 +129,7 @@ export function displayPet(root,b,{family,bakery,submit,action}){
   paper.append(portrait,story);
   form.append(paper,details);root.append(form);
   if(care){
-    story.textContent=b.follow?'마을 길을 사뿐사뿐 따라다녀요.':'집 안의 양털 담요를 발로 꾹꾹 누르고 있어요.';
+    story.textContent=b.follow?'마을에서 걸음을 멈추고 고양이 이름표를 눌러 보세요.':'마을에선 집 앞에 나와 기다려요. 이름표를 눌러 함께 놀아 주세요.';
     details.append(el('strong','',b.name+' · '+catCoats[b.coat]),
       el('span','','순례를 떠나면 집에서 기다려요.'),
       el('small','post-cat-guide','이름이나 함께 지낼 고양이를 바꾸려면 새벽 빵집의 미리암을 찾아가세요.'));

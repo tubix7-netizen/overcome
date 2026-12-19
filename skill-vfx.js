@@ -2065,7 +2065,7 @@ export function drawContacts(sb,events,hero,inView){
     const limit=budget>=.75?4:2;
     for(let i=0;i<ordered.length;i++){
       const f=ordered[i],rank=ordered.length-1-i;
-      const detail=!f.tick&&!f.periodicHit&&(f.targetBoss||rank<limit);
+      const detail=(!f.tick||f.strikeLead)&&!f.periodicHit&&(f.targetBoss||rank<limit);
       if(rank<20||f.targetBoss||f.critical||f.impactStyle==='counter')
         drawMonsterImpact(sb,f,detail,detail?1:.78,reduced);
     }
@@ -2122,7 +2122,7 @@ export function drawFxSprites(sb, fx, t = 0, hero, actors, inView, deferContacts
     let contacts;
     for(const f of events){
       if(f.type!=='impact'||!f.impactStyle||!(f.progress<.78)||f.heroHit||f.allyHit||
-        f.side==='enemy'||f.hostile||f.tick||f.periodicHit||f.wall||!Number.isFinite(f.x)||!Number.isFinite(f.z))continue;
+        f.side==='enemy'||f.hostile||(f.tick&&!f.strikeLead)||f.periodicHit||f.wall||!Number.isFinite(f.x)||!Number.isFinite(f.z))continue;
       const owner=f.impactOwner||f;
       if(inView&&!inView(owner.x,owner.z,1.85,f.height))continue;
       const style=f.impactForm||f.impactStyle;
