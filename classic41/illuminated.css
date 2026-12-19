@@ -1,0 +1,415 @@
+/* The ring and guiding light belong to the current place. Critical health,
+   item rarity and combat warnings retain their own colours everywhere. */
+#game{
+  --beacon:#8af1d4;
+  --glass:#1e5b61;
+  --nav-star:polygon(50% 0,61% 33%,93% 11%,69% 40%,100% 50%,68% 60%,90% 89%,60% 67%,50% 100%,40% 67%,10% 89%,32% 60%,0 50%,31% 40%,7% 11%,39% 33%);
+}
+#game[data-church=ephesus]{--beacon:#89f4d6;--glass:#1a574f}
+#game[data-church=smyrna]{--beacon:#93e2ff;--glass:#204363}
+#game[data-church=pergamum]{--beacon:#ffbaa6;--glass:#652f42}
+#game[data-church=thyatira]{--beacon:#ffb878;--glass:#763931}
+#game[data-church=sardis]{--beacon:#c9e993;--glass:#375240}
+#game[data-church=philadelphia]{--beacon:#ffe098;--glass:#5a4157}
+#game[data-church=laodicea]{--beacon:#d8bfff;--glass:#443369}
+#game[data-church=inner]{--beacon:#b9edff;--glass:#285068}
+#game[data-church=babylon]{--beacon:#ffbd99;--glass:#6c2541}
+#game[data-church=spirit]{--beacon:#ffd8fa;--glass:#4f326f}
+#game[data-place=village]{--beacon:#ffdf99;--glass:#614530}
+#game[data-interior=home]{--beacon:#ffcc82;--glass:#703c2b}
+#game :is(#hud,#controls,.world-signs,#churchEntrance,#panel){
+  --glint:color-mix(in srgb,var(--beacon) 48%,transparent);
+  --wash:color-mix(in srgb,var(--glass) 47%,#07152b);
+  --astrolabe:url("art/astrolabe.svg");
+  --foil-line:linear-gradient(90deg,transparent,#d9aa68 29%,#fff4c9 50%,#d9aa68 71%,transparent);
+  --aid-shadow:0 1px 2px #020815,0 2px 6px #020815c4;
+}
+
+/* The title's astrolabe recurs behind the place name and the menu header. */
+#game #churchEntrance span{
+  text-shadow:0 2px 2px #060c16,0 3px 9px #060e1b,0 0 18px var(--glass);
+  background:radial-gradient(ellipse,#0a1124ed 14%,#071022a1 49%,transparent 73%);
+  isolation:isolate
+}
+#game #churchEntrance span::before{
+  content:"";position:absolute;z-index:-1;left:50%;top:50%;translate:-50% -50%;
+  width:4.6em;aspect-ratio:1;opacity:.6;
+  background:var(--astrolabe) center/contain no-repeat;
+  mask-image:radial-gradient(transparent 19%,#000 60%)
+}
+#game #churchEntrance span::after{
+  height:.27em;bottom:-.08em;
+  background:radial-gradient(circle,var(--beacon) 0 .07em,#ffedb9 .08em,transparent .13em),
+    var(--foil-line) 50% 50%/100% 1px no-repeat
+}
+#game #hud{
+  background:radial-gradient(ellipse min(36cqw,440px) max(26cqh,103px) at 3% 0,var(--wash),transparent 92%),
+    linear-gradient(180deg,#040e1bd9,#06101a38 12%,transparent min(26%,134px))
+}
+#game #hud .hero-status::before{
+  inset:-4px -6px -4px 10%;
+  background:linear-gradient(90deg,var(--glint),transparent 85%) top left/100% 1px no-repeat,
+    linear-gradient(106deg,var(--wash),#06111ee0 63%,transparent 96%);
+  clip-path:polygon(0 0,100% 0,100% 29%,84% 95%,0 100%)
+}
+#game #hud .hero-medallion img{
+  background:radial-gradient(ellipse at 50% 38%,var(--beacon),var(--glass) 53%,#091222 77%);
+  box-shadow:0 0 0 1px #21180f,0 0 0 2px #fee4bc,0 0 0 3px #362518a0
+}
+#game #hud .hero-status:not(:has(#criticalHp:not([hidden]))) .hero-medallion:not([data-gear-link])::after{
+  background:conic-gradient(#ffffd7,var(--beacon) 24%,var(--glass) 51%,var(--beacon) 78%,#ffffe2);
+  box-shadow:inset 0 0 0 1px #111a24,0 0 6px var(--glint)
+}
+#game #hud #area{color:#fff1d2;text-shadow:var(--aid-shadow)}
+#game #hud #status{color:var(--beacon);text-shadow:var(--aid-shadow)}
+#game #hud #hpFill{
+  background:linear-gradient(#fff4ce,#ff9884 9%,transparent 44%,#65081e52 55%,#fd917767),
+    linear-gradient(90deg,#8b1e40,#e43947);
+}
+#game #hud #manaFill{
+  background:linear-gradient(#fdfff3,#99fff0 10%,transparent 43%,#06234952 57%,#27edd868),
+    linear-gradient(90deg,#17608a,#0dbea6)
+}
+#game #hud :is(#hpFill,#manaFill){
+  box-shadow:inset -1px 0 #fffcd6, inset -4px 0 5px -3px #fff9cf;
+}
+#game #hud :is(#hpText,#manaText){color:#fff;text-shadow:0 1px 2px #050b15,0 0 4px #030b12,1px 0 2px #030711}
+#game #hud .chart-bezel{background:linear-gradient(144deg,#fff1c0,#845f3f 28%,var(--beacon) 57%,#99744f 80%,#ffedb4)}
+#game #hud .chart-bezel:focus-within{background:#fff}
+#game #hud .screen-action{border-radius:29% 9% 29% 9%}
+#game #hud .screen-action:not(:active,.pressed,:focus-visible){
+  background:linear-gradient(155deg,var(--glass),#101c2f 58%,#070e19) padding-box,var(--rim) border-box
+}
+#game #hud .screen-action .icon{stroke-width:1.7;filter:drop-shadow(0 1px 2px #0007)}
+#game #hud #objective:not(:empty,.boss-tell){
+  color:#fff6df;font-weight:650;text-shadow:var(--aid-shadow);
+  border-color:transparent;
+  background:var(--foil-line) center top/100% 1px no-repeat,
+    linear-gradient(90deg,transparent,var(--beacon) 50%,transparent) center bottom/100% 1px no-repeat,
+    linear-gradient(90deg,transparent,#071221dc 7%,var(--wash) 50%,#071221dc 93%,transparent)
+}
+
+/* An independent delayed fill shows the amount of damage dealt. Both
+   values are derived from the same HP fraction, so the trail clears even
+   when a new phase starts before the previous strike settles. */
+#game #hud #bossPlate{
+  --threat:#ffbc85;--dusk:#582339;
+  border-radius:2px;border-color:#ba8d5f;
+  background:var(--foil-line) center top/100% 1px no-repeat,
+    linear-gradient(130deg,#120f1f9c,transparent 23% 68%,#0e0e1b91),
+    radial-gradient(ellipse at 44% -10%,var(--dusk),#110e1bf7 95%);
+  box-shadow:inset 0 0 0 2px #0c0e19,0 3px 8px #060312a1
+}
+#game #hud #bossPlate[data-stage="2"]{--threat:#ffa581;--dusk:#752d38}
+#game #hud #bossPlate:is([data-stage="3"],[data-stage="4"]){--threat:#ff9c92;--dusk:#8d203c}
+#game #hud #bossPlate.exposed{
+  --threat:#a0ffe4;--dusk:#175b57;border-color:#8ce8c9;
+  box-shadow:inset 0 0 0 2px #0c0e19,0 0 15px #52f5b757
+}
+#game #hud #bossPlate::before,#game #hud #bossPlate::after{
+  width:9px;height:9px;border-color:var(--threat);
+  background:conic-gradient(#fff0c9,var(--threat),var(--dusk),var(--threat),#fff0c9);
+  box-shadow:inset 0 0 0 1px #181421,0 0 0 2px #0a0916,0 0 6px var(--dusk)
+}
+#game #hud #bossIdentity canvas{
+  background:radial-gradient(ellipse at 50% 72%,var(--dusk),#0c1120);
+  border-radius:50% 50% 24% 24%;outline:1px solid #dfaf7280;outline-offset:1px
+}
+#game #hud #bossTitle{color:#fff2d2;font-weight:800;text-shadow:var(--aid-shadow)}
+#game #hud #bossPhase{color:var(--threat);font-variant-numeric:tabular-nums;border-color:color-mix(in srgb,var(--threat) 53%,transparent)}
+#game #hud #bossPhase::before{color:white}
+#game #hud #bossPlate:not(.exposed) #bossVital i{
+  background:linear-gradient(#ffe4b8,#ff836b 15%,transparent 40%,#78112975 60%,#f3556380),
+    linear-gradient(90deg,#8e1539,#ed4151);
+  box-shadow:inset -1px 0 #fff0d1;
+}
+#game #hud #bossVital i{position:relative}
+#game #hud #bossVital::before{
+  content:"";position:absolute;inset:0;background:#ffdfa1;transform-origin:left center;
+  transform:scaleX(var(--boss-health,0))
+}
+#game #hud #bossPlate.exposed #bossVital::before{background:#d5fff2}
+#game #hud #bossPlate:not(.exposed) .poise-track{
+  background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),#200c2480 calc(10% - 1px) 10%),
+    linear-gradient(90deg,#ffdf98 var(--poise),#553943 var(--poise));
+}
+#game #hud #objective.boss-tell{
+  border-radius:1px;border-color:#ffc28d;text-shadow:var(--aid-shadow);
+  background:linear-gradient(90deg,#541627,#7d2730 50%,#541627);
+  box-shadow:inset 0 0 0 2px #351320,0 2px 8px #10081ac9
+}
+@media(prefers-reduced-motion:no-preference){
+  #game #hud #bossVital::before{transition:transform .34s cubic-bezier(.22,.72,.34,1) .12s}
+  #game #hud #bossVital i{transition-duration:.07s}
+  #game #hud #objective.boss-tell{animation:warn-once .2s ease-out}
+  @keyframes warn-once{from{filter:brightness(1.5);transform:translateY(-2px)}}
+  #game #hud #bossPlate.exposed{animation:stagger-once .26s ease-out}
+  @keyframes stagger-once{from{box-shadow:0 0 22px #94ffce96,inset 0 0 18px #8cfbde88}}
+}
+@media(prefers-reduced-motion:reduce){
+  #game #hud #bossVital i{transition:none}
+  #game #churchEntrance span{animation:none}
+}
+
+/* Signs are centred on projected anchors. Keep their original height and
+   leave their hit boxes clear for loot, doors, and adjacent residents. */
+#game .world-signs .landmark-label:not(.relic-label,.chest-label,.elite-label){
+  --pin:var(--beacon);
+  color:#fff3d4;
+  border-bottom-color:var(--pin);border-radius:3px;
+  background:linear-gradient(180deg,#263344ec,#081420eb);
+  box-shadow:0 1px 5px #050a13ae;
+  text-shadow:var(--aid-shadow);
+  font-family:var(--sans);font-weight:650
+}
+#game .world-signs .landmark-label:not(.relic-label,.chest-label,.elite-label)::after{
+  content:"";position:absolute;top:100%;left:50%;margin-left:-3px;
+  width:6px;height:4px;background:var(--pin);clip-path:polygon(0 0,100% 0,50% 100%);
+  pointer-events:none
+}
+#game .world-signs .landmark-label:is(.route-sign,:has(.door-preview:not([hidden]))) {
+  --pin:#a4ffe1;color:#defff3;
+  background:linear-gradient(#18514c,#092431);
+  box-shadow:0 0 0 1px #baffda7d,0 2px 6px #071320ad
+}
+#game[data-place=village] .world-signs .landmark-label[data-service]{
+  --sign-shape:var(--nav-star);
+  --pin:#f2d89d;
+  background:linear-gradient(#382f29ec,#141a25f5);
+}
+#game[data-place=village] .world-signs [data-service]:not([data-service=lore])::before{
+  content:"";display:inline-block;vertical-align:-.08em;
+  width:.94em;height:.94em;margin-inline-end:.37em;
+  clip-path:var(--sign-shape);background:var(--pin)
+}
+#game[data-place=village] .world-signs .landmark-label[data-service=home]{
+  --pin:#ffdc89;
+  --sign-shape:polygon(0 40%,50% 0,100% 40%,95% 51%,86% 45%,86% 96%,61% 96%,61% 60%,39% 60%,39% 96%,14% 96%,14% 45%,5% 51%);
+  background:linear-gradient(160deg,#793c22,#271d24);color:#fff1cc;
+  box-shadow:0 0 0 1px #ffd58e94,0 0 9px #feaf4566,0 1px 4px #000c
+}
+#game[data-place=village] .world-signs .landmark-label:is([data-service=journey],[data-service=finale],[data-service=homeExit]){
+  --pin:#adffe1;
+  --sign-shape:polygon(5% 100%,5% 32%,18% 11%,37% 0,63% 0,82% 11%,95% 32%,95% 100%,71% 100%,71% 37%,60% 24%,40% 24%,29% 37%,29% 100%);
+  color:#defff5;background:linear-gradient(135deg,#154b45,#0b2132)
+}
+#game[data-place=village] .world-signs .landmark-label[data-service=forge]{
+  --pin:#ffb383;
+  --sign-shape:polygon(0 4%,100% 4%,94% 29%,66% 49%,61% 68%,83% 84%,83% 98%,17% 98%,17% 84%,39% 68%,35% 49%,10% 30%)
+}
+#game[data-place=village] .world-signs .landmark-label[data-service=villageSupply]{
+  --pin:#ffa8a5;
+  --sign-shape:polygon(30% 0,70% 0,70% 15%,64% 15%,64% 32%,86% 48%,90% 71%,80% 89%,62% 100%,38% 100%,20% 89%,10% 71%,14% 48%,36% 32%,36% 15%,30% 15%)
+}
+#game[data-place=village] .world-signs .landmark-label:is([data-service=journal],[data-service=prophecyBook]){
+  --pin:#addef9;
+  --sign-shape:polygon(0 7%,18% 7%,45% 17%,45% 95%,18% 86%,0 86%,0 7%,100% 7%,81% 7%,55% 17%,55% 95%,82% 86%,100% 86%,100% 7%)
+}
+#game[data-place=village] .world-signs .landmark-label:is([data-service=villageRest],[data-service=homeRest]){
+  --pin:#baf6be;
+  --sign-shape:polygon(94% 5%,92% 54%,81% 72%,60% 85%,28% 86%,70% 32%,10% 92%,3% 86%,17% 70%,17% 45%,32% 25%,52% 14%)
+}
+#game[data-place=village] .world-signs .landmark-label[data-service=training]{
+  --pin:#ffba8f;
+  --sign-shape:polygon(0 87%,22% 66%,9% 52%,18% 45%,32% 57%,81% 5%,100% 0,95% 19%,43% 68%,55% 82%,48% 91%,34% 78%,13% 100%)
+}
+#game[data-place=village] .world-signs .landmark-label[data-service=lore]{
+  --pin:#e9d09a61;background:linear-gradient(90deg,transparent,#171620c9 11% 89%,transparent);
+  color:#faead4;box-shadow:none;font-family:var(--serif)
+}
+#game[data-place=village] .world-signs .landmark-label[data-service=lore]::after{display:none}
+#game #controls #attack[data-interaction]{
+  background:radial-gradient(ellipse at 50% 18%,#387e76,#0c3242 61%,#08141e) padding-box,
+    conic-gradient(#baffe4,#509382,#f7e0a7,#509382,#baffe4) border-box;
+  box-shadow:inset 0 0 0 2px #0a1d24,inset 0 0 0 3px #96dbb98c,0 0 12px #74fbd990
+}
+#game #controls #actionHint:not(:empty){
+  background:linear-gradient(104deg,#0a1528ec,var(--wash));color:#fff2da;
+  border-color:var(--glint);border-inline-end-color:var(--beacon);
+  text-shadow:var(--aid-shadow)
+}
+#game #controls .skill-button[data-dial=ready]:not([data-blade-step="2"],[data-blade-step="3"]){
+  box-shadow:inset 0 0 0 2px #070e1d,0 2px 6px #050d19c9,0 0 0 1px #0c111d
+}
+#game #controls .skill-button[data-dial=recharge]{
+  --rim:linear-gradient(#adcde4,#283651);
+  font-variant-numeric:tabular-nums
+}
+#game #controls .skill-button[data-dial=recharge] .skill-meter circle{stroke-width:5.3}
+#game #controls .skill-button[data-dial=active]{border-color:#b8ffe4;box-shadow:0 0 10px #71e0b6a3}
+#game #controls .skill-button[data-locked=true]{--rim:linear-gradient(#8b8d95,#313643)}
+#game #controls .skill-button[data-insufficient-mana=true][data-cooldown=""]::after{
+  content:"마나 " attr(data-mana-cost);
+  white-space:nowrap;color:#d9fdff;background:#102946eb;box-shadow:0 1px 4px #02091699
+}
+/* Reserve no space outside the attack button. Filled beads are past
+   beats, the white bead is next, and smoky blue beads are still ahead. */
+#game #attack{
+  --past:#ffb758;--next:#fffad0;--future:#354055;
+  --b1:var(--past);--b2:var(--future);--b3:var(--future);--b4:var(--future)
+}
+#game #attack[data-beat="1"]{--b1:var(--next)}
+#game #attack[data-beat="2"]{--b2:var(--next)}
+#game #attack[data-beat="3"]{--b2:var(--past);--b3:var(--next)}
+#game #attack[data-beat="4"]{--b2:var(--past);--b3:var(--past);--b4:var(--next)}
+#game #attack:not([data-interaction])[data-beat]:not([data-beat=""]):is([data-finisher="2"],[data-finisher="3"],[data-finisher="4"]) #attackLabel::after{
+  --bead:clamp(4px,.99cqh,6px);
+  content:"";position:absolute;top:calc(100% + 1px);left:50%;
+  width:var(--bead);height:var(--bead);border-radius:50%;
+  margin-left:calc(-1.5 * var(--bead));pointer-events:none;
+  background:var(--b1);box-shadow:calc(2 * var(--bead)) 0 var(--b2);
+  filter:drop-shadow(0 0 1px #060b12) drop-shadow(0 0 1px #ffecaab5)
+}
+#game #attack:not([data-interaction])[data-beat]:not([data-beat=""])[data-finisher="3"] #attackLabel::after{
+  margin-left:calc(-2.5 * var(--bead));
+  box-shadow:calc(2 * var(--bead)) 0 var(--b2),calc(4 * var(--bead)) 0 var(--b3)
+}
+#game #attack:not([data-interaction])[data-beat]:not([data-beat=""])[data-finisher="4"] #attackLabel::after{
+  margin-left:calc(-3.5 * var(--bead));
+  box-shadow:calc(2 * var(--bead)) 0 var(--b2),calc(4 * var(--bead)) 0 var(--b3),calc(6 * var(--bead)) 0 var(--b4)
+}
+#game #attack.charge-ready:not([data-interaction]) #attackChargeHint{
+  color:#fff4cf;border-color:#ffda79b8;background:linear-gradient(#573824,#261b24)
+}
+#game #attack:has(.charge-rim.full) #attackChargeHint{
+  color:#21151b;background:#ffe4a1;text-shadow:none;box-shadow:0 0 8px #ffaa5966
+}
+
+/* Keep layout, art and the destructive action states in the individual
+   menus. Desk colour and the engraved header distinguish their purpose. */
+#game #panel:is([data-tone=pause],[data-tone=atlas],[data-tone=inventory]){
+  --glaze:var(--wash);--gleam:var(--beacon)
+}
+#game #panel:is([data-tone=market],[data-tone=village-supplies],[data-tone=workshop],[data-tone=altar],[data-tone=forge]){
+  --glaze:#57312b;--gleam:#ffd199;--rimline:#bc8354;
+  --trade-rim:#c9976194;
+  --trade-tile:linear-gradient(127deg,#3d3034,#1d2030 65%,#16182a);
+  --trade-desk:radial-gradient(ellipse at 12% 0%,#5e3f314f,transparent 81%),#101423;
+  --trade-on:linear-gradient(134deg,#194646,#16343e 72%);
+}
+#game #panel:is([data-tone=village-rest],[data-tone=camp],[data-tone=rise]){
+  --glaze:#193f37;--gleam:#c5efaf;--rimline:#8eaf80;
+  --trade-rim:#a6d69770;--trade-tile:linear-gradient(140deg,#24483c,#112735)
+}
+#game #panel:is([data-tone=village-provisions],[data-tone=skill-reference],[data-tone=arts],[data-tone=secret],[data-tone=calling]){
+  --glaze:#3b3259;--gleam:#d3c5ff;--rimline:#c7a979;
+}
+#game #panel:not(.conversing,.creating,.record-manager,.record-confirm,[data-tone=hearth],[data-tone=slots],[data-tone=lab],[data-prize]) .panel-card{
+  background:linear-gradient(180deg,#f4e8c308,transparent min(105px,22cqh)),
+    radial-gradient(ellipse at 5% -15%,var(--glaze),transparent 67%),
+    radial-gradient(ellipse at 100% 100%,#16354973,transparent 55%),
+    linear-gradient(156deg,#101d32,#090e1f)
+}
+#game #panel:not(.conversing,.creating,.record-manager,.record-confirm,[data-tone=hearth],[data-tone=slots],[data-prize]) .panel-frame::before{
+  opacity:.125;right:-5%;top:0;transform:translateY(-51%) rotate(-12deg);
+  background:var(--astrolabe) center/contain no-repeat;
+  mask-image:radial-gradient(transparent 0 10%,#000 48% 73%,transparent 75%);
+}
+#game #panel:not(.conversing,.creating,.record-manager,.record-confirm,[data-tone=hearth],[data-tone=slots],[data-prize]) #panelKicker{
+  color:var(--gleam);text-shadow:var(--aid-shadow)
+}
+#game #panel:not(.conversing,.creating,.record-manager,.record-confirm,[data-tone=hearth],[data-prize]) #panelBack{
+  background:radial-gradient(circle at 50% 20%,#ffffff12 0 25%,transparent 51%),
+    radial-gradient(circle,#233950,#112239 47%,#dab87b 49% 51%,#090d19 52% 54%,#f3d59949 55% 57%,transparent 58%);
+  color:#ffe0a4
+}
+#game #panel:not(.conversing,.creating,.record-manager,.record-confirm,[data-tone=hearth],[data-prize]) #panelBack:is(:active,:focus-visible){color:#b4ffe8}
+#game #panel:is([data-tone=inventory],[data-tone=skill-reference]) .kit :is(.kit-section,.technique-detail){
+  background:linear-gradient(120deg,color-mix(in srgb,var(--glaze) 48%,#142436),#091527 70%);
+  box-shadow:inset 0 0 0 2px #09122087,inset 0 2px 14px #050a174f;
+  border-color:#aebec443
+}
+#game #panel .kit .kit-portrait{
+  background:radial-gradient(ellipse at 50% 76%,var(--glaze),transparent 72%),
+    radial-gradient(ellipse at 50% 30%,#396575,#0d192a 76%);border-color:#e3be7b8f
+}
+#game #panel .kit :is(.kit-link,.technique-build-link){
+  border-color:#dfbf7e87;box-shadow:inset 0 0 0 2px #0a172b,inset 0 3px #e1b77852
+}
+#game #panel:is([data-tone=motion],[data-tone=lab]){
+  --lab-line:#607094;--lab-gold:#ffdf9b;--lab-ice:#b0ffe9
+}
+#game #panel[data-tone=motion] .motion-view{
+  border-radius:4px;border-color:#dec48caa;box-shadow:0 0 0 2px #091322,0 3px 12px #03091455
+}
+#game #panel[data-tone=motion] .motion-readout{
+  color:#d0fff0;background:#0e242ff0;border-color:#8fd3c0a8;box-shadow:inset 0 0 0 2px #0b1725
+}
+#game #panel .motion-seek:focus-visible{outline:2px solid #a1ffe2;outline-offset:2px}
+#game #panel[data-tone=lab] .lab-rail .lab-chip.on{
+  background:linear-gradient(105deg,#68462f,#201e2c 90%);color:#fff1cc;
+  box-shadow:inset 3px 0 #ffcf86,inset 0 0 0 2px #271922b3,0 2px 7px #090b1799
+}
+
+/* A matching seal on the skill and the character's four upgrade tracks.
+   Touch, keyboard and mouse users can all trace a change to its target. */
+#game #panel[data-tone=arts] :is([data-path=basic],[data-slot=basic]){--route:#ffb589}
+#game #panel[data-tone=arts] :is([data-path=charge],[data-slot=charge]){--route:#ffd780}
+#game #panel[data-tone=arts] :is([data-path=first],[data-slot=first]){--route:#afdeff}
+#game #panel[data-tone=arts] :is([data-path=second],[data-slot=second]){--route:#97efd3}
+#game #panel[data-tone=arts] .growth-channel{
+  border-inline-start-color:var(--route);box-shadow:inset 2px 0 color-mix(in srgb,var(--route) 53%,transparent)
+}
+#game #panel[data-tone=arts] .growth-kind{color:var(--route);font-weight:700}
+#game #panel[data-tone=arts] .growth-rank i.lit{
+  background:linear-gradient(180deg,#fff9d798,transparent 62%),var(--stone)
+}
+#game #panel[data-tone=arts]:has(.art-card[data-path=first]:is(:focus-visible,:active,.pressed)) .growth-channel[data-slot=first],
+#game #panel[data-tone=arts]:has(.art-card[data-path=second]:is(:focus-visible,:active,.pressed)) .growth-channel[data-slot=second],
+#game #panel[data-tone=arts]:has(.art-card[data-path=charge]:is(:focus-visible,:active,.pressed)) .growth-channel[data-slot=charge],
+#game #panel[data-tone=arts]:has(.art-card[data-path=basic]:is(:focus-visible,:active,.pressed)) .growth-channel[data-slot=basic]{
+  border-color:var(--route);
+  box-shadow:inset 0 0 15px color-mix(in srgb,var(--route) 31%,transparent),0 0 5px #fff2c748
+}
+#game #panel[data-tone=arts] #panelActions .art-card-header{
+  background:linear-gradient(0deg,#050d1ded,transparent 42%),
+    radial-gradient(ellipse at center 39%,var(--aura),transparent 68%),#091422;
+}
+#game #panel[data-tone=arts] #panelActions .art-card-header::before{
+  opacity:.42;mask-image:linear-gradient(#000 47%,transparent 96%)
+}
+#game #panel[data-tone=arts] #panelActions .art-card-emblem::before{
+  background:radial-gradient(circle,#0000 33%,var(--light) 34% 49%,#0000 50%),
+    repeating-conic-gradient(from 3deg,var(--letter) 0deg .67deg,transparent 1.35deg 15deg);
+  mask-image:radial-gradient(circle,transparent 31%,#0009 44%,transparent 68%)
+}
+#game #panel[data-tone=arts] #panelActions .art-card[data-path] .art-card-target{
+  color:var(--route);font-weight:800
+}
+#game #panel[data-tone=arts] #panelActions .art-card-name{font-family:var(--serif);color:#fff3d5}
+#game #panel[data-tone=arts] #panelActions .art-card-summary{
+  color:#ecf2f8;overflow-wrap:anywhere;text-wrap:pretty
+}
+#game #panel[data-tone=arts] #panelActions .art-card :is(.art-growth,.art-synergy.ready,.new-link){
+  background:linear-gradient(90deg,transparent,var(--light),transparent);
+  font-variant-numeric:tabular-nums;font-weight:750
+}
+#game #panel[data-tone=arts] #panelActions .art-card[data-completes]{
+  border-color:#ffe2a0;
+  box-shadow:inset 0 0 0 2px #261824,inset 0 0 0 3px #ffc56a,0 0 14px #ffcc7245
+}
+#game #panel[data-tone=arts] #panelActions .art-card[data-completes] .art-synergy.final-move{
+  background:linear-gradient(90deg,transparent,#9f57274d,transparent);
+  color:#ffe69e;text-shadow:var(--aid-shadow)
+}
+#game #panel[data-tone=arts] #panelActions .art-card:is(:active,:focus-visible,.pressed){
+  box-shadow:inset 0 0 0 2px #061022,inset 0 0 0 3px var(--letter),0 0 13px var(--light);
+  border-color:var(--ink)
+}
+@container (max-width:650px) or (max-height:350px){
+  #game[data-place=village] .world-signs .landmark-label[data-service=lore]{padding-inline:3px}
+  #game[data-place=village] .world-signs .landmark-label[data-service]:not([data-service=home],[data-service=journey],[data-service=finale])::before{display:none}
+  #game #hud #objective:not(.boss-tell,:empty){background:linear-gradient(90deg,#071221e6,var(--wash),#071221e6);border-color:#bc9b6c85}
+  #game #hud #bossPlate::before,#game #hud #bossPlate::after{width:7px;height:7px}
+  #game #controls .skill-button[data-insufficient-mana=true][data-cooldown=""]::after{content:"마나";padding-inline:4px}
+}
+@media(prefers-reduced-motion:no-preference){
+  #game #controls .skill-button.ready-pop .skill-meter{animation:skill-ring .32s ease-out}
+  @keyframes skill-ring{from{filter:drop-shadow(0 0 4px #ffffcc);scale:1.12}}
+  #game #panel[data-tone=arts] .art-pips .gained{animation:new-rank .55s ease-out}
+  @keyframes new-rank{from{scale:.45;opacity:.55}65%{scale:1.33;opacity:1}}
+  #game #panel[data-tone=arts] #panelActions .art-card-header::after{animation:reveal-seal .36s ease-out both}
+  #game #panel[data-tone=arts] #panelActions .art-card:nth-child(2) .art-card-header::after{animation-delay:55ms}
+  #game #panel[data-tone=arts] #panelActions .art-card:nth-child(3) .art-card-header::after{animation-delay:110ms}
+  @keyframes reveal-seal{from{opacity:.23;translate:0 -5px}}
+}

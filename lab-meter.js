@@ -10,9 +10,9 @@ function source(kind,charged,move){
   return 'other';
 }
 
-export function createLabMeter(targets,weapon,secret){
+export function createLabMeter(targets,weapon){
   if(targets!==1&&targets!==3)throw new RangeError('표적은 1마리 또는 3마리입니다.');
-  const score={weapon,secret,targets,seconds:20,total:0,peak:0,hits:0,critical:0,
+  const score={weapon,targets,seconds:20,total:0,peak:0,hits:0,critical:0,
     damage:{normal:0,charge:0,skill:0,summon:0,gear:0,other:0}};
   return {
     score,started:null,done:false,

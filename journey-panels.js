@@ -1,4 +1,4 @@
-import {abilityIcon,gearIcon,skillArt} from './reward-icons.js';
+import {gearIcon,skillArt} from './reward-icons.js';
 import {legends} from './treasures.js';
 import {horseNames} from './campaign.js';
 
@@ -36,9 +36,8 @@ export function showClassSelection(root,options,onConfirm,{talents=0}={}){
   const confirm=button('primary calling-confirm','직업 선택',()=>{if(chosen)onConfirm(chosen.weapon)});
   confirm.disabled=true;
   affirm.append(confirm);
-  const payout='기술·직업 단련·각성 초기화 · '+talents+'장 → 달란트 +'+talents;
-  affirm.append(element('small','calling-refund',payout));
-  affirm.append(element('small','calling-refund','전직의 힘 · 모든 공격 위력 +25% · 받는 피해 −10%'));
+  affirm.append(element('small','calling-refund','공통 카드까지 초기화 · 장비 유지 · 직업이 다른 무기는 장착 해제'));
+  affirm.append(element('small','calling-refund','전직 즉시 달란트 +'+talents+' · 마을에서 장비 각인에 사용'));
   const picks=[];
 
   function select(option){
@@ -52,7 +51,7 @@ export function showClassSelection(root,options,onConfirm,{talents=0}={}){
     });
     powers.replaceChildren(...skillNodes);
     evolution.hidden=!option.description;
-    evolution.replaceChildren(element('strong','',option.ready?'마을 기도 제단에서 진화':option.training+' · '+option.blessing+' 획득 후 기도 제단에서 진화'),
+    evolution.replaceChildren(element('strong','','진화 카드'),
       element('span','',option.description));
     confirm.textContent=option.label+'로 전직';
     confirm.disabled=false;
@@ -142,36 +141,7 @@ export function showGearComparison(root,{weapon,current,item,changes=[],removing
   return section;
 }
 
-const altarMotifs={hp:'heart',atk:'fire',guard:'shield',potion:'chalice',gold:'light',reroll:'river',luck:'burst',wisdom:'branch',covenant:'unlock',dash:'dash',hope:'heart'};
-export function showUpgradeAltar(root,{options,talents,selected,onBuy}){
-  const altar=element('section','upgrade-altar');
-  const stones=element('div','altar-stones'),details=element('div','altar-details');
-  stones.setAttribute('role','group');stones.setAttribute('aria-label','성전 강화 각인');
-  let current=options.find(item=>item.id===selected)||options[0];
-  const entries=options.map(item=>{
-    const socket=button('altar-stone','',()=>{current=item;update()});
-    const icon=abilityIcon({behaviorIcon:altarMotifs[item.id]},'sword');
-    const slots=element('span','altar-ranks');
-    slots.setAttribute('aria-hidden','true');
-    for(let i=0;i<item.max;i++)slots.append(element('i',i<item.level?'earned':''));
-    socket.append(icon.image,element('span','',item.name),slots);
-    socket.setAttribute('aria-label',item.name+' '+item.level+'/'+item.max);
-    stones.append(socket);
-    return [item,socket];
-  });
-  const balance=element('small','altar-talents','보유 달란트 '+talents);
-  const name=element('h3',''),description=element('p','');
-  const confirm=button('primary altar-confirm','',()=>onBuy(current.id));
-  function update(){
-    for(const [item,socket] of entries)socket.setAttribute('aria-pressed',String(item===current));
-    name.textContent=current.name;description.textContent=current.description;
-    confirm.textContent=current.price===null?'최대 수련 완료':'각인 새기기 · '+current.price+' 달란트';
-    confirm.disabled=!current.canBuy;
-  }
-  details.append(balance,name,description,confirm);altar.append(stones,details);root.append(altar);update();
-}
-
-export function showChronicle(root,{churches,difficulty,blessings,chapters,active=[],finalRewards,relics}){
+export function showChronicle(root,{churches,difficulty,blessings=[],chapters=[],cards=[],finalRewards=[]}){
   const book=element('section','chronicle-book');
   const route=element('div','chronicle-page'),collection=element('div','chronicle-page');
   const clears=churches.filter(church=>church.cleared).length;
@@ -193,10 +163,9 @@ export function showChronicle(root,{churches,difficulty,blessings,chapters,activ
     if(!items.length)list.append(element('li','empty','아직 없음'));
     collection.append(list);
   }
-  section('교회의 복 '+blessings.length+' / 12',blessings,gift=>gift.label+' · '+gift.reference+'　'+gift.effect,'legend');
-  if(active.length)section('마음에 새긴 말씀 · '+active.length+' / 3',active,chapter=>chapter.name+' · '+chapter.description,'primordial');
-  section('발견한 태초 말씀 · '+chapters.length+'편',chapters,chapter=>[chapter.name,chapter.theme].join(' · '),'primordial');
-  section('현재 유물',relics,name=>name);
+  section('이번 순례에서 고른 카드',cards,name=>name);
+  section('교회의 복 '+blessings.length+' / 12',blessings,gift=>gift.label+' · '+gift.reference,'legend');
+  if(chapters.length)section('발견한 태초 말씀 · '+chapters.length+'편',chapters,chapter=>[chapter.name,chapter.theme].join(' · '),'primordial');
   if(finalRewards.length)section('마지막 순례의 보상',finalRewards,gift=>gift.label);
   book.append(route,collection);root.append(book);
 }

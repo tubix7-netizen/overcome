@@ -1,15 +1,14 @@
-import {currentSecret,secretChoices} from './secrets.js';
-import {secretDeck,commandFor,secretPicture,secretProgress} from './secret-menu.js';
+import {forgeStatus} from './church-balance.js';
 import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,setSummaries,upgradePreview} from './equipment.js';
 import {spellKeys,spellRoles,hasSpells,makeSpell,spellAt,spellLabel,spellGuide} from './spellbook.js';
 import {spoilEntries} from './spoils.js';
 import {gearFamilies,familyStatus,familyFullPieces,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {gearPower,gearLink} from './gear-powers.js';
-import {artEffect,artName,artNames,artReference,artUnlocked,nextArtUnlock,weaponAspects,weaponDeck} from './arts.js';
+import {artEffect,artName,artNames,artReference,artUnlocked,nextArtUnlock,weaponDeck} from './arts.js';
 import {buildChoices,buildFormConditions,buildTechniques,buildTraining,equippedBuildTechniques,learnedSteps,recommendedBuild} from './build-guide.js';
 import {chargeDescription,combatLoadout,horseLoadout,maxMana,skillCost} from './combat-builds.js';
 import {weaponLabels} from './campaign.js';
-import {legends,relics} from './treasures.js';
+import {legends} from './treasures.js';
 import {saddleLore,sourceNote,supplyLore} from './item-lore.js';
 import {paintEquipmentPreview,setPilgrimPortraitImage} from './portrait.js';
 import {potionCount,potionDescription,potions,selectedPotion} from './potions.js';
@@ -97,18 +96,6 @@ function rankTrack(ranks,rank,learned='습득'){
 }
 function motif(key){
   return abilityIcon({behaviorIcon:key}).image;
-}
-function visionLinks(run,secret,compact=false){
-  const links=node('span','growth-links'),held=heldAugments(run);
-  for(const [id] of secret.nodes){
-    const element=elements[id],sources=held.filter(card=>card.element===id);
-    const part=node('span');
-    part.dataset.step=sources.length?'held':'next';
-    const status=sources.length?(compact?'발동':sources.map(card=>card.name).join(' · ')):'각성 필요';
-    part.append(motif(element.icon),node('b','',element.name),node('span','',status));
-    links.append(part);
-  }
-  return links;
 }
 function inventorySkills(run,openSkills){
   const link=button('kit-study','',()=>openSkills());
@@ -433,7 +420,7 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
     const run=state.run;
     const loot=spoilEntries(run,gearStats(state).goldBonus);
     const lootCount=loot.reduce((n,entry)=>n+entry.count,0),lootWorth=loot.reduce((n,entry)=>n+entry.total,0);
-    resource.textContent='골드 '+run.gold+'　·　정금 조각 '+(run.goldDust||0)+(lootCount?'　·　전리품 '+lootCount+'점 (시세 '+lootWorth+' 골드)':'');
+    resource.textContent='골드 '+run.gold+'　·　정금 '+(run.goldDust||0)+(lootCount?'　·　전리품 '+lootCount+'점 (시세 '+lootWorth+' 골드)':'');
     resource.title=lootCount?'전리품 · '+loot.map(entry=>entry.name+' ×'+entry.count).join(' · ')+' — 교역소에서 팔 수 있습니다.':'';
     syncPotionSlot();
     sockets.replaceChildren(portrait);
@@ -491,7 +478,7 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
     const next=inspect(state,items,selected,slotFilter,locked(),move);
     if(!selected&&!slotFilter){
       const stats=gearStats(state),rollup=node('div','kit-rollup');
-      next.firstChild.textContent='착용 효과';
+      next.firstChild.textContent=forgeStatus(run,stats.forgeLevels).label;
       const pct=value=>Math.round(value*100)+'%';
       for(const [name,value] of [['공격력',stats.attackBonus],['최대 생명',stats.maxHpBonus],
         ['피해 감소',pct(stats.defense)],['기술 피해',pct(stats.skillDamage)]]){
@@ -499,14 +486,9 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
         cell.append(node('b','','+'+value));rollup.append(cell);
       }
       next.firstChild.after(rollup,inventorySkills(run,openSkills));
-      const selectedSecret=currentSecret(run);
-      if(selectedSecret){
-        const link=button('kit-vision','',()=>openSkills(true));
-        link.append(secretPicture(run.weapon,secretChoices(run.weapon).indexOf(selectedSecret)),
-          node('strong','',secretProgress(run)),node('small','',commandFor(run)),visionLinks(run,selectedSecret,true));
-        link.title='비전 도감 열기';
-        next.querySelector('.kit-empty').replaceWith(link);
-      }else next.querySelector('.kit-empty').textContent='장비를 누르면 옵션과 착용 전후의 차이를 확인할 수 있습니다.';
+      next.querySelector('.kit-empty').textContent=stats.forgeLevels
+        ?'적이 빈틈을 보일 때 모아치기·고유기 피해가 '+Math.round(stats.openingBonus*100)+'%p 더 늘어납니다.'
+        :'대장간에서 장비를 강화하세요. 착용한 장비만 합계에 반영됩니다.';
     }
     if(details)details.replaceWith(next);else layout.append(next);
     details=next;
@@ -889,7 +871,7 @@ function techniquePicker(state,hero,cooldowns,selection,{canEquip,onEquip,onForm
     progression.append(node('p','technique-description',activeForm?.description||artEffect(run,slot,chosen)));
     if(trained){
       const note=node('div','growth-note',active?'장착 기술 수련':'장착 시 적용될 수련');
-      note.append(node('span','',run.weapon==='sword'?'기술 교체 시 수련 유지 · 전직 시 기술·직업 단련·각성 한 장당 달란트 1개':'기술을 바꿔도 같은 칸의 수련 단계 유지'));
+      note.append(node('span','',run.weapon==='sword'?'기술 교체 시 수련 유지 · 전직 시 공통 카드 포함 한 장당 달란트 1개':'기술을 바꿔도 같은 칸의 수련 단계가 유지됩니다.'));
       progression.append(note,rankTrack(trained.ranks,trained.rank,active?'적용':'보유'));
     }
     detail.replaceChildren(header,action,progression);
@@ -975,10 +957,8 @@ function skillDetails(state,hero,loadout,reference,gear,cooldowns,initial){
   const run=state.run,pane=node('div','build-pane');
   pane.append(augmentBoard(run,initial,gear));
   if(hasSpells(run))return pane;
-  const aspects=weaponAspects(state),aspect=aspects.find(a=>a.id===hero.aspect)||aspects[0];
   const summary=node('div','build-skill-status');
-  summary.append(node('strong','',aspect.name),node('span','','최대 마나 '+Math.floor(maxMana(hero))+' · 명중·되받기로 회복'));
-  if(aspect.id!=='origin')summary.append(node('span','',aspect.description));
+  summary.append(node('strong','',weaponLabels[run.weapon]),node('span','','최대 마나 '+Math.floor(maxMana(hero))+' · 명중·되받기로 회복'));
   if(loadout.discipline)summary.append(node('span','',loadout.discipline.name+' '+loadout.discipline.rank+'단계'));
   if(gear.skillDamage)summary.append(node('span','','기술 피해 +'+Number((100*gear.skillDamage).toFixed(1))+'%'));
   summary.append(node('span','','같은 슬롯의 기술끼리 스킬 수련 단계를 공유합니다.'));
@@ -1042,8 +1022,7 @@ function skillDetails(state,hero,loadout,reference,gear,cooldowns,initial){
 
 function combatEffects(run,hero,reference,gear){
   const pane=node('div','build-pane');
-  const vision=currentSecret(run);
-  const charge=vision?.id==='fourth-bell'?vision.description:chargeDescription(run.weapon);
+  const charge=chargeDescription(run.weapon);
   if(charge){
     const notes=node('details','kit-section');
     notes.append(node('summary','kit-heading','모아치기'),node('p','',charge));
@@ -1080,11 +1059,10 @@ function combatEffects(run,hero,reference,gear){
     pane.append(ultimate);
   }
   const powers=[...new Set(gear.legendPowers)].map(id=>legends[id]).filter(Boolean);
-  const carried=(run.items||[]).filter(id=>Object.hasOwn(relics,id));
   const talents=Object.values(gear.powers||{});
-  if(talents.length||gear.gearPatterns.length||gear.uniquePowers.length||powers.length||carried.length){
+  if(talents.length||gear.gearPatterns.length||gear.uniquePowers.length||powers.length){
     const effects=node('details','kit-section');
-    effects.append(node('summary','kit-heading','착용 장비와 유물 효과'));
+    effects.append(node('summary','kit-heading','착용 장비 효과'));
     effects.open=talents.length>0;
     for(const power of talents){
       const talent=node('p','kit-power kit-talent',hasSpells(run)?spellLabel(power.line):power.line),link=gearLink(power,run);
@@ -1102,10 +1080,6 @@ function combatEffects(run,hero,reference,gear){
       effects.append(heading,node('p','kit-unique-power',effect));
     }
     for(const [name,description,reference] of powers)effects.append(node('h4','',name),node('p','',description),node('small','kit-meta',sourceNote(reference)));
-    for(const id of carried){
-      const [name,description,reference]=relics[id],heading=node('h4','kit-relic-heading',name);
-      heading.prepend(relicIcon(id));effects.append(heading,node('p','',description),node('small','kit-meta',sourceNote(reference)));
-    }
     pane.append(effects);
   }
   if(!pane.firstElementChild)pane.append(node('p','kit-empty','아직 기록할 추가 효과가 없습니다. 은사나 전설 장비를 얻으면 여기에 표시됩니다.'));
@@ -1162,20 +1136,8 @@ export function showSkillReference(root,state,hero,cooldowns=[],options={}){
   ]:[['장착 기술',()=>techniquePicker(state,hero,cooldowns,selection,options,openBuild,openAugments)],
     ['각성·수련',()=>{const actor=groundHero();return skillDetails(state,actor,combatLoadout(actor),artReference(run),gear,cooldowns,selection.augment)}],
     ['추천 빌드',()=>buildReference(run,gear,selection,openTechnique)],['추가 효과',()=>combatEffects(run,groundHero(),artReference(run),gear)]];
-  views.push(['비전',()=>{
-    const deck=secretDeck(run,{locked:options.secretLock,select:item=>{
-      if(options.onSecret?.(item))view(views.length-1);
-    }});
-    const secret=currentSecret(run);
-    if(secret){
-      const banner=node('div','growth-vision');
-      banner.append(node('strong','','장착 중 · '+secret.name),visionLinks(run,secret));
-      deck.append(banner);
-    }
-    return deck;
-  }]);
   tabs.classList.add('codex-tabs');
-  const icons=['weapon','lightning','focus','branch','light'];
+  const icons=['weapon','lightning','focus','branch'];
   const picks=views.map(([label],index)=>{
     const pick=button('build-tab',label,()=>view(index));
     pick.prepend(motif(icons[index]));
@@ -1191,13 +1153,8 @@ export function showSkillReference(root,state,hero,cooldowns=[],options={}){
   }
   counter(hasSpells(run)?2:0,'수련 단계 합계',progress+'/'+(study.length*maxTechniqueRank));
   counter(1,'새긴 각성',heldAugments(run).length+'/'+(Object.keys(augmentSlots).length*slotCapacity));
-  const vision=node('small');
-  picks.at(-1).append(vision);
   function view(index){
     for(const [i,pick] of picks.entries())pick.setAttribute('aria-pressed',String(i===index));
-    const secret=currentSecret(run),held=heldAugments(run);
-    vision.textContent=secret?secret.nodes.filter(([id])=>held.some(card=>card.element===id)).length+'/'+secret.nodes.length:'';
-    picks.at(-1).setAttribute('aria-label',secret?'비전 · '+secretProgress(run):'비전 미장착');
     content.replaceChildren(views[index][1]());
     selection.augment=undefined;
     root.closest('.panel-card')?.scrollTo(0,0);
@@ -1217,5 +1174,5 @@ export function showSkillReference(root,state,hero,cooldowns=[],options={}){
   }
   tabs.append(...picks);page.append(tabs,content);
   root.replaceChildren(page);
-  view(options.openSecrets?views.length-1:0);
+  view(0);
 }

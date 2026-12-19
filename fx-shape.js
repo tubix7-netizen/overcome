@@ -51,7 +51,7 @@ export function strokeShape(f) {
   // Enemy damage resolves at release, in the middle of the visible sweep.
   // Complete the trailing half in the same 84 ms as the arm, then dissipate.
   const elapsed=p*(f.duration||.35);
-  const head=hero?bladeFront(p):1-.5*(1-clamp(elapsed/.084))**2;
+  const head=hero?(f.contactInstant?1:bladeFront(p)):1-.5*(1-clamp(elapsed/.084))**2;
   const tail=hero?clamp((p-.32)*1.34):Math.max(head-.56,1-(1-clamp(elapsed/.26))**2);
   const mounted = f.mounted ? 1.04 : 0;
   const height = mounted + (f.combo === 3 || charge ? .54 : .74);

@@ -2,7 +2,7 @@ import {claimFieldGear,ensureGear,gearQuality,isGrand,rollFieldGear,validGearIte
 import {preferredFamily} from './gear-builds.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {draughtIds,grantPotion,potions} from './potions.js';
-import {claimScriptureChapter,collectableScriptureIds,drawRelic,isScriptureChapter,relics,scriptureChapterIds,scriptureChapters} from './treasures.js';
+import {isScriptureChapter,relics} from './treasures.js';
 import {saddleLore} from './item-lore.js';
 import {grantSpoil,isSpoil,rollSpoil,spoils} from './spoils.js';
 
@@ -79,8 +79,11 @@ function validDrop(drop){
   if(drop.type==='fieldSpoil')return isSpoil(drop.spoil);
   return drop.type==='fieldRelic'&&Object.hasOwn(relics,drop.relic);
 }
+// Convert unclaimed legacy pickups before displaying or collecting them.
+const usableDrop=drop=>drop.type==='fieldScripture'||drop.type==='fieldRelic'
+  ?{type:'fieldGold',id:drop.id,x:drop.x,z:drop.z,amount:18}:drop;
 export function sanitizeFieldLoot(room){
-  if(room.scriptureDropRolled!==true)delete room.scriptureDropRolled;
+  delete room.scriptureDropRolled;
   if(Array.isArray(room.fieldLootClaims))room.fieldLootClaims=[...new Set(room.fieldLootClaims.filter(validId))].slice(0,sourceLimit+gearReserve);
   else delete room.fieldLootClaims;
   if(!Array.isArray(room.fieldLoot)){delete room.fieldLoot;return}
@@ -88,7 +91,7 @@ export function sanitizeFieldLoot(room){
   room.fieldLoot=room.fieldLoot.filter(drop=>{
     if(!validDrop(drop)||seen.has(drop.id))return false;
     seen.add(drop.id);return true;
-  }).slice(0,dropLimit+gearReserve);
+  }).slice(0,dropLimit+gearReserve).map(usableDrop);
 }
 function queue(room,source,p,drop){
   const claims=Array.isArray(room.fieldLootClaims)?room.fieldLootClaims:(room.fieldLootClaims=[]);
@@ -113,27 +116,7 @@ function scatterSpoils(room,source,point,random,count,bias){
   }
   return drops;
 }
-const scriptureDropRates=new Map([['normal',.009],['event',.009],['ordeal',.016],['elite',.024],['mid',.052],['antipasTrial',.052],['boss',.11]]);
-export function queueScriptureDrop(state,room,point){
-  if(!state?.run||room?.cleared!==true||room.scriptureDropRolled===true||!physicalPoint(point))return [];
-  const rate=scriptureDropRates.get(room.kind);
-  if(!rate||(room.kind==='event'||room.kind==='ordeal')&&!room.eventResult)return [];
-  // Record misses as well as successful drops so reopening a checkpoint cannot reroll a room.
-  room.scriptureDropRolled=true;
-  const source='scripture:room';
-  const random=roomRandom(roomSeed(state,room),source+':'+room.id);
-  if(random()>=rate)return [];
-  const unavailable=new Set(scriptureChapterIds(state.scriptureChapters));
-  const rooms=Array.isArray(state.run.map?.rooms)?state.run.map.rooms:[];
-  for(const candidate of [room,...rooms]){
-    if(!Array.isArray(candidate?.fieldLoot))continue;
-    for(const drop of candidate.fieldLoot){
-      if(drop?.type==='fieldScripture'&&validDrop(drop))unavailable.add(drop.scripture);
-    }
-  }
-  const pool=collectableScriptureIds.filter(id=>!unavailable.has(id));
-  return pool.length?queue(room,source,point,{type:'fieldScripture',scripture:pool[Math.floor(random()*pool.length)]}):[];
-}
+export function queueScriptureDrop(){return []}
 
 function greaterRoll(run,seed,source,quality){
   const base={rare:.006,epic:.025,legend:.07}[quality]||0;
@@ -234,11 +217,7 @@ export function spawnEnemyLoot(state,room,enemy,point){
     return drops;
   }
   if(roll<.030&&!wisp)return queue(room,source,point,{type:'fieldGold',amount:1+Math.floor(random()*4)});
-  if(roll<.032&&!wisp){
-    const reserved=run.map?.rooms.flatMap(r=>r.fieldLoot?.map(drop=>drop.relic).filter(Boolean)||[])||[];
-    const relic=drawRelic([...(run.items||[]),...reserved],random);
-    if(relic)return queue(room,source,point,{type:'fieldRelic',relic});
-  }
+  if(roll<.032&&!wisp)return queue(room,source,point,{type:'fieldGold',amount:18});
   // Most of what a foe leaves behind is something to sell.
   if(roll<(wisp?.04:.11))return queue(room,source,point,spoilReward(random,0));
   return [];
@@ -283,18 +262,16 @@ export function restoreGroundPositions(room,world){
 }
 
 export function groundLootObjects(state,room){
-  return (Array.isArray(room?.fieldLoot)?room.fieldLoot:[]).filter(validDrop).map(drop=>{
+  return (Array.isArray(room?.fieldLoot)?room.fieldLoot:[]).filter(validDrop).map(usableDrop).map(drop=>{
     let label;
     if(drop.type==='fieldGear')label=drop.gear.name;
     if(drop.type==='fieldSaddle')label=celestialSaddleName;
     if(drop.type==='fieldPotion')label=potions[drop.potion].name;
     if(drop.type==='fieldGold')label='골드 '+drop.amount;
-    if(drop.type==='fieldRelic')label=relics[drop.relic][0];
-    if(drop.type==='fieldScripture')label='태초 말씀 · '+scriptureChapters[drop.scripture].name;
     if(drop.type==='fieldSpoil')label=spoils[drop.spoil].name;
     const greater=drop.gear?.aff.some(affix=>affix.greater===true);
     if(greater)label='✦ '+label;
-    return {...drop,label:label+' 줍기',sourceLabel:label,greater,rar:drop.gear?.rar||(drop.type==='fieldSpoil'?spoils[drop.spoil].grade:({fieldSaddle:'legend',fieldRelic:'rare',fieldScripture:'epic'})[drop.type]),
+    return {...drop,label:label+' 줍기',sourceLabel:label,greater,rar:drop.gear?.rar||(drop.type==='fieldSpoil'?spoils[drop.spoil].grade:drop.type==='fieldSaddle'?'legend':undefined),
       slot:drop.gear?.slot,weapon:state.run.weapon};
   });
 }
@@ -303,19 +280,13 @@ export function claimGroundLoot(state,room,id){
   if(!Array.isArray(room?.fieldLoot))return null;
   const index=room.fieldLoot.findIndex(drop=>drop?.id===id&&validDrop(drop));
   if(index<0)return null;
-  const run=ensureGear(state),[drop]=room.fieldLoot.splice(index,1);
+  const run=ensureGear(state),drop=usableDrop(room.fieldLoot.splice(index,1)[0]);
   const claims=room.fieldLootClaims??=[];
   if(!claims.includes(drop.id)&&claims.length<sourceLimit+gearReserve)claims.push(drop.id);
   if(drop.type==='fieldGear')return {...drop,item:claimFieldGear(state,drop.gear)};
-  if(drop.type==='fieldScripture')return {...drop,chapter:claimScriptureChapter(state,drop.scripture)};
   if(drop.type==='fieldSaddle')run.celestialSaddle=true;
   if(drop.type==='fieldPotion')grantPotion(run,drop.potion);
   if(drop.type==='fieldSpoil')grantSpoil(run,drop.spoil);
-  if(drop.type==='fieldRelic'){
-    if(!Array.isArray(run.items))run.items=[];
-    if(run.items.includes(drop.relic)){run.gold+=18;return {...drop,type:'fieldGold',amount:18}}
-    run.items.push(drop.relic);
-  }
   if(drop.type==='fieldGold')run.gold+=drop.amount;
   return drop;
 }

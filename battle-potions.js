@@ -39,7 +39,7 @@ export function applyBattlePotion(id,{hero,time,enemies,shots,skillReady,ring,fr
         ring(e,.6,color,.35,'hero');
         count++;
       }
-      label='불씨 '+count+' · 처치하면 폭발';
+      label='화염 표식 '+count+' · 처치하면 폭발';
       break;
     case 'gale':
       for(let i=shots.length-1;i>=0;i--){

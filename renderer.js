@@ -170,7 +170,7 @@ function visibleBlocks({bounds,count,first,sizes},m,mergeGap){
   return runs;
 }
 
-class Builder{
+export class Builder{
   constructor(){
     this.m=new Float64Array(identity);this.stack=[this.m];this.depth=0;this.n=0;
     this.a=new Float32Array(16384);this.bytes=new Uint32Array(this.a.buffer);
@@ -510,7 +510,7 @@ void main(){
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,t.far.tex);gl.uniform1i(farUniform,1);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t.near.tex);gl.uniform1i(nearUniform,0);
     const k=typeof strength==='number'?strength:1;
-    gl.uniform2f(gainUniform,(.7-.29*overlap)*k,(.62-.21*overlap)*k);
+    gl.uniform2f(gainUniform,(.7-.06*overlap)*k,(.62-.07*overlap)*k);
     const f=flash||[0,0,0,0];gl.uniform4f(flashUniform,f[0]||0,f[1]||0,f[2]||0,f[3]||0);
     gl.enable(gl.BLEND);gl.blendFunc(overlap>0?gl.ONE_MINUS_DST_COLOR:gl.ONE,gl.ONE);
     gl.drawArrays(gl.TRIANGLES,0,3);

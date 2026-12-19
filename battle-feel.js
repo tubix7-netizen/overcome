@@ -69,10 +69,18 @@ export function createImpactResponse(options){
       const kill=h.killed,big=h.chargeLevel===3||h.finisher||h.heavy;
       const strong=!!(big||h.critical||kill||h.kind==='deflect');
       const f=Math.min(1,Math.max(.2,h.weight||0));
-      const hold=kill&&h.boss?.092:kill&&big?.079:big?.064:h.critical?.048:kill?.044:
-        h.kind==='deflect'?.042:h.charged?.030:h.kind==='skill'?.020:.014;
-      const amount=.029+f*.044+(big?.076:0)+(h.critical?.028:0)+(kill?.037:0);
-      pulse(now,h.sweepAngle??h.angle,Math.min(.213,amount),Math.min(.45,amount*1.52+(big?.115:0)),hold,strong,h.direction||0);
+      // Hold a cutting edge in the compressed pose. Arrows keep travelling
+      // after the shorter entry beat, even when they pierce a full pack.
+      const form=h.impactForm,arrow=form==='pierce';
+      const contact=arrow?.013:form==='cleave'?.045:form==='slash'?.034:
+        form==='fire'||form==='force'||form==='spirit'?.029:form==='shock'?.024:.020;
+      const hold=kill&&h.boss?.092:kill&&big?.083:big?.069:h.critical?.051:kill?.048:
+        h.kind==='deflect'?.044:h.charged?Math.max(.040,contact):contact;
+      const amount=(.029+f*.044)*(arrow?.69:1)+(big?.076:0)+(h.critical?.028:0)+(kill?.037:0);
+      // The initial camera step follows the same short diagonal as the
+      // planted target. Successive shots have no extra sideways kick.
+      const direction=(h.sweepAngle??h.angle??0)+(h.sweepPull||0);
+      pulse(now,direction,Math.min(.213,amount),Math.min(.45,amount*1.52+(big?.115:0)),hold,strong,h.direction||0);
     },
     offset(now,reduced=false){
       const age=now-last;

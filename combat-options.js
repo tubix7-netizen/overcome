@@ -15,8 +15,8 @@ export function openCombatSettings(options,{panel,action,body,ret,reduced,save,t
   holds.append(make('strong','','길게 누르기'),choices,hint);
   for(const [id,label,desc] of [
     ['chain','기본 연계','검·대검·완드는 마지막 타격에서 모으고, 활·저울은 바로 모읍니다.'],
-    ['rapid','평타 연속','누른 동안 평타를 계속 씁니다. 네 번째 종은 자동으로 울립니다.'],
-    ['draw','바로 모으기','몇 타째든 바로 모읍니다. 네 번째 종을 쓰면 4타에서만 모읍니다.']
+    ['rapid','평타 연속','누른 동안 평타를 계속 씁니다.'],
+    ['draw','바로 모으기','몇 타째든 바로 모읍니다.']
   ]){
     const b=make('button','',label);b.type='button';b.dataset.mode=id;
     b.onclick=()=>{options.attackMode=id;tap();redraw();save()};

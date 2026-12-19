@@ -28,7 +28,10 @@ export function stepEnemyPose(a,dt){
   const rush=!!(a.rushTime>0||a.dash);
   const walking=(a.move||rush)&&Math.abs(advance)<Math.max(.7,dt*18);
   const stride=form(a)==='shade'?1.61:heavy(a)?1.55:1.94;
-  const speed=walking?Math.abs(advance)/dt:0;
+  // An impulse can send a pursuing enemy backwards. Don't turn that
+  // displacement into a reverse run cycle while the feet take the weight.
+  const planted=a.hitDirect&&!a.reducedMotion&&!a.boss&&!a.cast&&!rush?ease(((a.squash||0)-.34)/.43):0;
+  const speed=walking?Math.abs(advance)*(1-planted)/dt:0;
   const pace=sat(speed/1.85);
   // Carry signed forward speed separately from the foot cycle. This lets
   // a retreat lean away from the hero and a rush start at the shoulders.
@@ -64,11 +67,14 @@ export function stepEnemyPose(a,dt){
   p.heading+=error*turn;
 }
 
-const quiet={weight:0,side:0,depth:0,rattle:0,compression:0,neckSide:0,neckDepth:0,twist:0,sink:0};
+const quiet={weight:0,side:0,depth:0,rattle:0,compression:0,neckSide:0,neckDepth:0,twist:0,sink:0,shoulder:0,brace:0,drag:0,catch:0,tilt:0};
 export function impactPose(a){
   if(a.role==='hero'||a.ally||a.peaceful)return quiet;
-  const hit=sat(Math.max((a.hitTime||0)/flashSeconds,a.hit||0));
-  const squash=sat(a.squash),recoil=sat(a.recoil);
+  // The combat clocks stop on death. Finish the same hit on the fall
+  // clock instead of holding a crushed body through the entire collapse.
+  const falling=sat(a.fall)*(a.pitFall?.37:.27);
+  const hit=sat((a.hit??(a.hitTime||0)/flashSeconds)-falling/flashSeconds);
+  const squash=sat(a.squash-falling*squashDecay),recoil=sat(a.recoil);
   if(!hit&&!squash&&!recoil)return quiet;
   const direction=(a.hitAngle??a.recoilAngle??(a.angle||0)+Math.PI)-(a.angle||0);
   const weight=sat(a.hitWeight??a.squashWeight??.68);
@@ -76,22 +82,26 @@ export function impactPose(a){
   // A burn tick starts at .45 instead of 1. Estimate the original squash
   // throughout the flash, so that a tick never swells into a full hit.
   const initialSquash=squash>0?squash+age*flashSeconds*squashDecay:0;
-  const direct=hit&&a.squash!=null?ease((initialSquash-.46)/.44):1;
-  const planted=a.cast||a.windup>.1||a.opponent?.strike>.15||swing(a)>.15;
+  const direct=a.hitDirect==null?(hit&&a.squash!=null?ease((initialSquash-.46)/.44):1):+a.hitDirect;
+  // Ease back into an active attack instead of losing the recoil on
+  // the exact frame a wind-up crosses a threshold.
+  const planted=a.cast?1:ease(Math.max((a.windup||0)*4,(a.opponent?.strike||0)*3,swing(a)*3,sat(a.dash)));
   const form=a.hitForm;
   const arrow=form==='pierce',through=arrow&&a.hitThrough;
   const chop=form==='cleave',cut=form==='slash'||form==='counter';
-  const frost=form==='frost',shock=form==='shock',blast=form==='fire'||form==='spirit';
+  const frost=form==='frost',shock=form==='shock',blast=form==='fire'||form==='spirit'||form==='force'||form==='light';
   // Charged blows and finishers should still read against high-health
   // targets, even when the normal and heavy damage weights both cap out.
   const load=a.reducedMotion||!direct?0:a.hitHeavy?1:chop?.62:a.hitCritical?.44:0;
-  const force=Math.min(1,.42+.58*weight+.17*load)*(planted?.66:1)*(a.boss?.64:mass?.79:1)*
-    (1-ease(a.fall))*(a.reducedMotion?.40:1)*(.27+.73*direct);
+  const force=Math.min(1,.59+.45*weight+.12*load)*(1-.35*planted)*(a.boss?.61:mass?.79:1)*
+    (1-ease(a.fall))*(a.reducedMotion?.29:1)*(.14+.86*direct);
   // A shaft kicks the shoulder immediately. A broad impact builds through
   // the chest instead, particularly on stone bodies. The hit clock pauses
   // during impact freeze, so there is no wall-time animation to catch up.
   const apex=(mass?.36:.17)*(arrow?.72:chop||blast?1.33:1);
-  const snap=sat(.18+(mass?.30:.56)*weight+(arrow?.14:0)+load*.15);
+  // Contact has to read on the very first held frame, even when a small
+  // enemy takes several light hits before the next wind-up.
+  const snap=sat((mass?.44:.58)+.31*weight+(arrow?.12:0)+load*.11);
   // Let the body absorb a heavy blow for a frame or two before release.
   // Keep the original deadline so two strikes never accumulate offsets.
   const held=apex+.17*load;
@@ -109,28 +119,83 @@ export function impactPose(a){
   // the counter-sway small on heavy foes and skip it in reduced motion.
   const check=mass?.49:.64;
   const settle=a.reducedMotion||frost?0:Math.sin(Math.PI*sat((check-squash)/check))*squash*ease((age-.4)/.58);
-  const recoilDistance=lift-(mass?.32:.67)*settle*force;
+  // Most of the spray has passed when the upper body decelerates. The
+  // existing compression clock continues after the short contact flash.
+  // Load the spine, then the knees, and come back over the supporting foot.
+  // These curves are sampled, never accumulated, even on a multi-hit skill.
+  const ageBody=1-squash;
+  const transfer=squash&&direct&&form&&!a.reducedMotion?
+    force*direct*(1-.78*planted)*(a.anchor?.78:1)*(mass?.72:1):0;
+  const lag=transfer*ease(ageBody/(mass?.34:.26))*(1-ease((ageBody-.38)/.52));
+  const catchWeight=transfer*ease((ageBody-.19)/.29)*(1-ease((ageBody-.49)/.51))*(frost?.44:arrow?.66:1);
+  const carry=lag*(arrow?.46:frost?.24:chop?.82:.66);
+  const recoilDistance=lift+carry*(1-peak)-(mass?.16:.22)*settle*force;
   const x=Math.sin(direction),z=Math.cos(direction);
   const stretch=drive*(1-returning);
   // The neck initially resists the torso, follows it through, then settles.
   // Opposite swings pull different shoulders even on a head-on hit. Keep
   // that secondary articulation small when the enemy is signalling a move.
   const follow=detail&&form&&!frost?ease(age/(apex+.24))*(1-ease((age-apex-.24)/(.76-apex))):0;
-  const secondary=detail&&form&&!frost?force*direct*(planted?.47:1)*(a.anchor?.84:1):0;
-  const neck=recoilDistance+secondary*(.91*follow-.79*peak+.18*exit+.23*jolt);
-  const edge=cut||chop?Math.sign(a.hitDirection||0)*(chop?.14:.24):0;
+  const secondary=detail&&form&&!frost?force*direct*(1-.53*planted)*(a.anchor?.84:1):0;
+  const neck=recoilDistance+secondary*(.91*follow-.79*peak+.18*exit+.23*jolt)+.24*carry-.16*catchWeight;
+  const edge=cut||chop?Math.sign(a.hitDirection||0)*(chop?.17:.34):0;
   // A cut carries the struck shoulder across the attacker's line. The
   // normal is local to the target, so a turning foe keeps the same shove.
-  const across=edge*secondary*peak;
+  const across=edge*(secondary*peak+carry*(1.34-.74*peak));
   const side=x*recoilDistance+z*across,depth=z*recoilDistance-x*across;
-  const twist=secondary*(edge*(peak-.58*follow)-x*(.19*exit+.07*follow));
-  // Let the knees take the load just after the initial compression.
-  const sink=secondary*load*(.022*peak+.106*follow);
-  const flatten=arrow?.36:frost?.40:chop?1.16:1;
-  return {weight:lift,side,depth,twist,sink,neckSide:x*neck,neckDepth:z*neck,
+  // Off-centre contacts fold the near shoulder. A through-shot then
+  // takes the far shoulder with it while the torso is still travelling.
+  const contact=Math.max(-1,Math.min(1,a.hitSide||0));
+  const shoulder=secondary*contact*(peak-.43*follow-.78*exit)-
+    contact*(cut?.48*lag:through?.23*lag:0);
+  // Center hits fold both shoulders, while a flank hit folds one arm and
+  // lets the far hand trail. A sharp arrow snaps earlier than a heavy blow.
+  const brace=secondary*(arrow?1.18:.83)*peak*(1-.76*Math.abs(contact));
+  const drag=lag*(frost?.28:arrow?.72:1);
+  const tilt=(edge*.82+.24*contact)*z*drag;
+  const twist=secondary*(edge*(peak-.58*follow)-x*(.19*exit+.07*follow))-
+    shoulder*z*(arrow?.32:.18)+tilt;
+  // Knees catch a falling blade. Explosions unweight the body as the
+  // first compression releases. Keep the feet on their usual targets.
+  const sink=secondary*((arrow?.009:.032)*peak+load*(.016*peak+.082*follow)-(blast?.108*follow:0))+
+    catchWeight*(chop?.16:arrow?.047:frost?.044:.096);
+  const flatten=arrow?.42:frost?.46:chop?1.15:1;
+  const pinch=1-ease((age-.08)/(mass?.46:.32));
+  return {weight:lift,side,depth,twist,sink,shoulder,brace,drag,catch:catchWeight,tilt,neckSide:x*neck,neckDepth:z*neck,
     rattle:((mass?.30:.48)*peak-.28*stretch-.72*settle)*force,
-    compression:((.69+.56*weight)*Math.max(0,1-age/(mass?.55:.38))**2-
-      (mass?.21:.38)*stretch+.19*settle)*force*flatten-(blast?.27*follow*secondary:0)};
+    compression:((.78+.44*weight)*pinch-
+      (mass?.21:.38)*stretch*(1-pinch)+.19*settle)*force*flatten-(blast?.27*follow*secondary:0)};
+}
+
+export const bodyCompression=a=>(a.reaction?.compression||0)*(a.boss?.048:.093);
+export const lanternShift=.265;
+export const lanternLift=h=>h.weight*.065-h.sink-.05*(h.compression||0);
+
+// World-space shift of the chest socket used by attached hit marks.
+// Only the rig moves here. No change to the target or its collision hull.
+export function impactOffset(actor){
+  if(!actor.reaction&&!actor.hit&&!actor.hitTime&&!actor.squash&&!actor.recoil)return {x:0,y:0,z:0};
+  const a=actor.reaction?actor:posedEnemy(actor),h=a.reaction;
+  if(h===quiet)return {x:0,y:0,z:0};
+  const role=form(a),amount=bodyCompression(a);
+  const scale=a.modelScale||1,span=(1+amount*.39)*scale;
+  const c=Math.cos(a.angle||0),s=Math.sin(a.angle||0);
+  let x,z,y,height;
+  if(role==='shade'){
+    x=h.side*.174+h.neckSide*.096+h.twist*.103;
+    z=h.depth*.211+h.neckDepth*.088;height=.60;
+    y=-(.046*h.weight+.76*h.sink)*.88+.038*h.drag-.052*h.catch;
+  }else if(role==='wisp'){
+    x=h.side*lanternShift;z=h.depth*lanternShift;height=a.role==='wisp'?.43:.60;
+    y=lanternLift(h);
+  }else if(role==='warden'){
+    x=h.side*.23;z=h.depth*.235;height=1.02;
+    y=-.07*h.weight-1.19*h.sink-.038*h.drag;
+  }else{
+    x=h.side*.247-.025*h.tilt;z=h.depth*.208+.055*h.catch;height=1.02;
+    y=-.06*h.weight-1.18*h.sink+.026*h.drag-.044*h.catch;
+  }
+  return {x:(c*x+s*z)*span,y:(y*(1-amount)-height*amount)*scale,z:(c*z-s*x)*span};
 }
 
 export function enemyGesture(a){

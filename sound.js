@@ -79,9 +79,11 @@ const clipNames=cue=>variants[cue]||(knownClips.has(cue)?[cue]:[]);
 const loaded=cue=>clipNames(cue).some(name=>caches.has(name));
 
 // Silence before the attack in a few clips made them land late (a vase broke half a second before it sounded).
-const clipLead={'break-clay':.49,'bow-release':.20,travel:.31,'break-wood':.045,open:.04,mount:.045,shore:.06,horn:.03,
-  swing1:.018,swing2:.02,swing3:.028,slash:.035,warning:.04,skill:.028,fire:.03,
-  interact1:.028,hit1:.025,hit2:.024,hit3:.029,block:.006,dash:.059,hurt:.029};
+// The peak of hit1 is 180 ms into the recording, heavy3 peaks at 68 ms.
+// Keep the last 8–16 ms of lead-in so the body arrives with the synth attack.
+const clipLead={'break-clay':.49,'bow-release':.225,travel:.31,'break-wood':.045,open:.04,mount:.045,shore:.06,horn:.03,
+  swing1:.039,swing2:.039,swing3:.062,slash:.109,warning:.04,skill:.028,fire:.03,
+  interact1:.028,hit1:.165,hit2:.028,hit3:.047,heavy3:.052,block:.006,dash:.059,hurt:.029};
 // Loudness matched from measurement: blows now sit above the swing that throws them, and variants agree.
 const clipLevel={hit1:1.85,hit2:2.25,hit3:1.5,swing1:1.12,swing2:.92,swing3:.92,interact1:1.12,interact2:.9,
   block:.92,charge1:1.25};
@@ -396,7 +398,12 @@ const strokes={
   wand:[[0,57,371,163,.43],[0,34,1570,390,.71,.8,1],[9,120,487,513,.27,5],[51,125,650,677,.17,5],[22,82,1050,730,.34,8,1]],
   // The five contacts are separate from release, so even a distant arrow
   // gives precise feedback when it lands. A miss has no impact sound.
-  edge:[[0,11,3390,2340,.55,.2,1],[0,37,680,158,.76],[2,105,205,96,.55],[5,48,1700,410,.71,1,1],[3,105,1254,1220,.12]],
+  // A narrow bite, then a short scrape as the edge draws away.
+  edge:[[0,9,3390,2340,.69,.2,1],[0,33,740,178,.76],[2,99,243,96,.55],[7,81,2550,380,.77,4,1],[4,112,1427,1393,.12]],
+  staff:[[0,9,2650,753,.74,.2,1],[0,24,586,247,.56],[3,93,352,132,.65],[7,77,735,689,.17],[14,69,1159,391,.51,1,1]],
+  ember:[[0,11,1530,660,.67,.3,1],[0,57,489,99,.69],[2,146,192,77,.55],[8,134,1687,186,.79,3,1],[31,97,440,211,.23]],
+  crystal:[[0,9,3840,2340,.71,.2,1],[0,45,810,241,.65],[2,87,245,108,.47],[4,137,1740,1709,.20],[11,134,2339,2200,.12]],
+  plate:[[0,8,3150,1140,.8,.2,1],[0,36,597,160,.49],[1,121,785,772,.32],[5,137,1762,1745,.19],[9,66,2770,908,.39,1,1]],
   cleave:[[0,24,1330,677,.82,.3,1],[0,47,417,111,.73],[2,138,149,63,.72],[17,119,270,144,.27],[5,78,1320,417,.66,2,1]],
   // The shaft contact plays first. The short air release or glassy
   // ricochet tail is reserved for a confirmed continuation of that shot.
@@ -412,16 +419,7 @@ const strokes={
   weight:[[0,43,498,121,.65],[0,192,139,54,.72],[29,155,276,117,.43],[2,111,1040,134,.83,2,1]],
   shatter:[[0,47,803,270,.66],[0,132,233,80,.52],[0,65,2670,430,.96,1,1],[4,169,2070,1940,.24],[37,133,1675,1370,.15],[62,102,1120,1019,.19],[82,158,1581,635,.59,4,1]],
   defeat:[[0,96,287,104,.44,3],[0,148,1960,170,.86,5,1],[23,161,723,980,.14,7],[39,160,1175,1469,.086,5]],
-  // A cracking seal, an answering low drum and the upward ring left by
-  // its fragments. The room's cadence starts only once the last foe falls.
-  victory:[[0,19,2700,770,.67,.26,1],[0,84,413,89,.78],[0,245,150,56,.67],[1,185,1430,224,.86,5,1],
-    [52,233,253,111,.44,7],[66,389,297,294,.28,8],[84,378,590,587,.21,9],[153,315,879,880,.15,9],[228,248,1172,1175,.1,14]],
-  // Reusable plucked A4 and struck-glass D5. Soft detuning between the
-  // upper partials gives the tail movement on a single phone speaker.
-  harp:[[0,430,441.9,440,.72,2],[0,335,883,880,.3,1],[1,174,1326,1322,.17,1],
-    [0,86,1766,1760,.09],[0,46,2480,990,.29,.7,1],[15,327,438,438,.13,34]],
-  glass:[[0,510,587.33,587.33,.61,2.6],[1,401,1177,1176,.23,3],[0,222,1572,1571,.16,2],
-    [0,107,2380,2377,.1,1],[0,27,3340,2120,.16,.7,1],[16,443,591,590,.17,24]],
+  victory:[[0,129,284,64,.62],[0,320,138,58,.36],[1,239,1490,265,.9,5,1],[32,370,586,587,.2,14],[75,360,879,880,.15,15],[138,330,1173,1175,.1,14]],
   block:[[0,13,3920,1670,.7,.3,1],[0,35,820,263,.56],[2,73,420,381,.36],[1,115,1446,1411,.18]],
   parry:[[0,13,3960,1590,.99,.4,1],[0,54,995,191,.55],[2,124,270,133,.44],[1,252,889,880,.27],[6,212,2222,2216,.12],[14,283,1313,1320,.18],[14,97,1900,470,.55,6,1]],
   rush:[[0,70,218,83,.48],[0,77,1390,215,.92,5,1],[9,101,472,119,.23,12],[21,110,2320,400,.58,8,1]],
@@ -431,6 +429,10 @@ const strokes={
   charge:[[0,36,660,470,.34],[0,102,1475,1880,.72,4,1],[2,142,438,440,.28,3],[17,149,875,885,.14,3]]
 };
 const contacts={sword:'edge',greatsword:'cleave',bow:'shaft',scales:'spark',wand:'spirit'};
+// Use the contact captured by the simulation. An arrow, reflected bolt or
+// delayed spell may arrive long after the hero began a different action.
+const contactForms={slash:'edge',cleave:'cleave',pierce:'shaft',counter:'plate',fire:'ember',frost:'crystal',
+  shock:'spark',light:'spark',spirit:'spirit',water:'spirit',familiar:'spirit'};
 const printed=new Map(),warmList=Object.keys(strokes);
 let warmIndex=0,variation=0;
 function printStroke(key){
@@ -543,12 +545,13 @@ export function controlFeedback(id,{haptic=true}={}){
 function vibrate(kind,strength){
   if(!vibrationEnabled||!foreground()||!hapticsSupported()||navigator.userActivation?.hasBeenActive===false)return;
   const now=performance.now();
-  const pulse=kind==='seal'?[19,35,26]:kind==='press'?6:kind==='critical'?[15,15,10]:kind==='parry'?[9,13,15]:
+  const pulse=kind==='press'?6:kind==='critical'?[15,15,10]:kind==='parry'?[9,13,15]:
     kind==='evade'?[5,21,7]:kind==='shatter'?[18,12,9,12,5]:kind==='impact'&&strength>.75?[21,23,14]:kind==='fall'?[14,19,10]:
     kind==='shock'?[13,13,9]:kind==='block'?[7,11,6]:['impact','dash','mount'].includes(kind)?Math.round(9+strength*16):null;
   const override=kind==='impact'&&strength>.78&&strength-lastVibrationStrength>.25||
-    ['seal','evade','parry','shatter'].includes(kind)&&lastVibrationKind!==kind;
-  const afterPress=lastVibrationKind==='press'&&kind!=='press';
+    ['evade','parry','shatter'].includes(kind)&&lastVibrationKind!==kind;
+  const afterPress=lastVibrationKind==='press'&&kind!=='press'||
+    lastVibrationKind==='dash'&&(kind==='impact'||kind==='critical');
   if(!pulse||(!override&&!afterPress&&now-lastVibration<(kind==='press'?46:strength>.78?47:86)))return;
   try{if(navigator.vibrate(pulse)!==false){lastVibration=now;lastVibrationStrength=strength;lastVibrationKind=kind}}catch{}
 }
@@ -557,17 +560,21 @@ function vibrate(kind,strength){
 const beastRoles=new Set(['dragon','serpent']);
 const spiritRoles=new Set(['wisp','shade','sin','abyss_lantern','fallen_angel']);
 export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan=0,weapon,attack,role,boss=false,
-  critical=false,tick=false,hurt=false,bell=false,passIndex=0}={}){
+  critical=false,tick=false,hurt=false,bell=false,passIndex=0,hitKind,hitForm,passive=false,guarded=false}={}){
   const force=level(Math.max(strength,weight));
-  const finisher=attack==='finisher',heavy=kind==='impact'&&!tick&&(force>.72||finisher||attack==='heavy');
-  const accent=kind==='impact'&&critical&&!tick;
-  // Each status tick is deliberately softer and can't swallow the player's
-  // next strike. Offensive effects centred on the hero are never pain cues.
-  if(!tick&&kind!=='arrowExit')vibrate(kind==='defeat'&&boss?'seal':accent?'critical':kind,heavy?Math.max(.79,force):force);
+  const impact=kind==='impact',finisher=attack==='finisher';
+  // Ground effects, weapon releases and body collisions have no hitKind.
+  // They must not claim a weapon's pulse or mask the next player contact.
+  const assist=passive||hitKind==='companion';
+  const ground=impact&&!hurt&&!hitKind&&(self||role||weapon);
+  const primary=impact&&!tick&&!assist&&!ground;
+  const heavy=primary&&(force>.72||finisher||attack==='heavy');
+  const accent=primary&&critical;
+  if((!impact||primary)&&kind!=='arrowExit')vibrate(accent?'critical':kind,heavy?Math.max(.79,force):force);
   if(!effectsEnabled||!effectVolume||!running())return;
-  const lane=kind==='impact'?(tick?'tick':hurt?'hurt':self?'slam':'impact'):
+  const lane=impact?(tick?'tick':hurt?'hurt':assist?'assist':ground?'slam':'impact'):
     kind==='defeat'&&boss?'victory':self?'player:'+kind:kind;
-  const repeat=throttle('combat:'+lane,tick?.14:kind==='impact'?.058:kind==='arrowExit'?.052:kind==='defeat'?.112:.092);
+  const repeat=throttle('combat:'+lane,tick?.14:assist?.11:impact?.046:kind==='arrowExit'?.052:kind==='defeat'?.112:.092);
   if(repeat&&!heavy&&!accent)return;
   const stereo=Number.isFinite(pan)?Math.max(-.78,Math.min(.78,pan)):0;
   // Never replay a missed combat sound after a download finishes. Caching
@@ -585,37 +592,42 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan
   const weaponRate={sword:1,greatsword:.82,bow:1.13,scales:.94,wand:1.18}[weapon]||1;
   const family=Object.hasOwn(contacts,weapon)?weapon:'sword';
   const magic=weapon==='wand'||weapon==='scales';
-  if(kind==='impact'){
-    const solid=role==='warden'||role==='balak'||role==='ten_kings';
-    const spectral=spiritRoles.has(role);
-    const material=boss?.88:solid?.91:spectral?1.16:1;
-    if(tick){
-      stamp(contacts[family],.16,1.16,1);
+  if(impact){
+    if(ground){
+      stamp('rush',.16+.11*force,self?.94:.72,2);
       return;
     }
-    if(self&&!hurt){
-      // A close-range cast can land on empty ground. Keep its wake and
-      // weight separate from the five direct weapon contact cues.
-      if(!repeat)stamp('rush',.19+.12*force,.83,2);
+    const solid=role==='warden'||role==='balak'||role==='ten_kings';
+    const spectral=spiritRoles.has(role);
+    const material=boss?.88:solid?.91:spectral?1.10:1;
+    const form=hitForm==='force'&&(weapon==='wand'||weapon==='bow')?'staff':contactForms[hitForm]||contacts[family];
+    if(tick||assist){
+      stamp(form,tick?.12:.21,material*(tick?1.16:1.04),tick?1:2);
+      return;
+    }
+    if(!repeat&&hurt){
+      stamp('hurt',(.53+force*.23)*blend('hurt'),material,6);
+      play('hurt',.48+force*.15,.98,3,0,.4);
+      play('thud',.30+force*.2,.84,3,.004);
     }else if(!repeat){
-      stamp(hurt?'hurt':contacts[family],((hurt?.53:.38)+force*.23)*blend(hurt?'hurt':'thud'),material,hurt?6:4);
-      if(hurt){
-        play('hurt',.48+force*.15,.98,3,0,.4);
-        play('thud',.30+force*.2,.84,3,.004);
-      }else{
-        // The body of the blow, then the bright edge that names the weapon.
-        play('thud',(magic?.17:.30)+force*.22,material*(.88+weaponRate*.12),3);
-        play('hit',(magic?.13:.17)+force*.12,material*(.82+weaponRate*.2),2,.003,.215);
+      // Contact is one immediate, dry attack and one short body layer.
+      // Short tails leave the next hit audible on a fast or piercing shot.
+      const sharp=form==='edge'||form==='shaft';
+      const body=sharp?'hit':'thud';
+      stamp(form,(.45+force*.19)*(loaded(body)?.83:1),material,5);
+      if(!heavy){
+        if(sharp)play(body,.14+force*.08,material*(form==='shaft'?1.16:1),3,0,form==='shaft'?.089:.125);
+        else play(body,.23+force*.13,material*(form==='cleave'?.89:1.03),3,0,.18);
       }
-      if(!hurt&&!throttle('combat:contact-tail',.145)){
-        if(solid)play('metal',.16+.12*force,.93,2,.01,.5);
-        else if(spectral)stamp('spirit',.17,1.35,2,.023);
-        else if(boss&&!heavy)stamp('weight',.22,.98,2,.015);
+      if(!throttle('combat:contact-tail',.13)){
+        if((solid||guarded)&&form!=='plate')stamp('plate',.18+.07*force,material,3,.005);
+        else if(spectral&&form!=='spirit')stamp('spirit',.13,1.35,2,.018);
+        else if(boss&&!heavy)stamp('weight',.20,.98,2,.013);
       }
     }
     if(heavy&&!throttle('combat:heavy',.10)){
       stamp('weight',(.30+force*.16)*blend('heavy'),finisher?.88:.96,4,.004);
-      play('heavy',.30+force*.22,finisher?.88:.97,4,.008,.5);
+      play('heavy',.29+force*.18,finisher?.88:.97,4,.002,.26);
       if(!throttle('combat:duck',.22))duck(finisher?Math.max(.61,force):force*.76);
     }
     if(accent&&!throttle('combat:critical',.135)){
@@ -627,13 +639,14 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan
     if(self)stamp(family,(.26+force*.17)*(loaded('swing')?.7:1),finisher?.89:1);
     if(self&&bell)stamp('bell',.33,1,5,.009);
     if(self&&finisher){
-      play('slash',.31+force*.19,weaponRate*.93,4,0,.44);
+      play('slash',.19+force*.11,weaponRate*.97,3,0,.195);
       play('swish',.22+force*.12,weaponRate*.9,3,.006);
       play('step-'+groundFor(musicScene,musicRegion),.2,weaponRate,2);
     }else{
-      play(cast?'skill':weapon==='bow'?'bow-release':kind,cast?.16+force*.13:.29+force*.24,weaponRate,kind==='slash'?4:2,0,cast?.34:.39);
+      play(cast?'skill':weapon==='bow'?'bow-release':kind,cast?.16+force*.13:self?.22+force*.14:.29+force*.24,
+        weaponRate,kind==='slash'?4:2,0,cast?.34:self?.20:.39);
       if(cast&&self)play('spell',.1+force*.08,weaponRate*1.06,2,.01,.9);
-      if(kind==='slash'&&weapon==='greatsword'){play('heavy',.13,.81,2,.025,.21);play('swish',.2,.84,2)}
+      if(kind==='slash'&&weapon==='greatsword')play('swish',.18,.84,2);
     }
   }else if(kind==='charge'){
     stamp('charge',.24+force*.12,force>.8?1.5:force>.5?1.25:1);
@@ -652,8 +665,8 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan
     play('clash',.26+force*.2,self?.9:1.12,4,0,.5);
     play('thud',.12+force*.1,.8,2,.004);
   }else if(kind==='defeat'){
-    stamp(boss?'victory':'defeat',boss?.65:.26,1,boss?6:2,.026);
-    if(boss){play('doom',.38,.92,6,.035,1.2);duck(.92)}
+    stamp(boss?'victory':'defeat',boss?.63:.26,1,boss?6:2,.026);
+    if(boss){play('doom',.5,.92,6,.02);duck(.87)}
     else if(beastRoles.has(role))play('beast',.34,1.08,3,.03,1.6);
     else if(spiritRoles.has(role))play('whisper',.2,1.12,2,.02,1.5);
     else play('swish',.16,.72,2,.03);
@@ -693,7 +706,7 @@ const foregroundCues={
   scribe:[['scribe',.39],['page',.2,1,.08]],letter:[['letter',.43],['book',.28,1,.03]],
   buy:[['coin',.35,1.14],['pickup',.22,1.13,.045]],sell:[['coin',.41,.88]],
   campStart:[['fire',.25,.81]],campHit:[['pickup',.27,1.16],['fire',.18,1.04,.04]],campFinish:[['gift',.45,.94]],
-  eliteClear:[['fanfare',.21,1,.04]],bossClear:[['victory',.46,1,.10]],
+  roomClear:[['fanfare',.3],['pickup',.2,.89,.05]],bossClear:[['victory',.56,1],['event',.24,1,.05]],
   rareEvent:[['event',.51,.94],['chime',.2,1,.06]],dropRare:[['pickup',.48,1.14]],dropEpic:[['gift',.46,1.10],['chime',.14,1.08,.04]],
   dropSet:[['event',.41,1.05],['chime',.18,1,.05]],dropLegend:[['event',.46,.87],['chime',.3,1,.04],['vision',.24,1.08,.095]],
   heartbeat:[['thud',.30,.6],['thud',.19,.56,.15]],barrel:[['break-wood',.46],['woodthud',.26,1.05]],vase:[['break-clay',.42]],
@@ -708,33 +721,8 @@ function footing(clip,run){
   const ground=groundFor(musicScene,musicRegion);
   return run&&ground==='stone'?['run-stone',1]:['step-'+ground,run?1.08:1];
 }
-// The answering fifth and descending step (A–E–D) belong to both the
-// lamps and the cleared sanctuary. Each variation fits over the local
-// score. Times in ms, pitch in MIDI notes, level, stereo position.
-const cadences={
-  lampEcho:[[0,74,.21,-.12],[87,81,.12,.15],[186,74,.082,.11]],
-  lampTide:[[0,62,.18,-.24],[54,69,.15,-.08],[110,76,.14,.09],[185,74,.17,.21]],
-  lampStar:[[0,81,.16,.12],[44,88,.091,-.18],[92,86,.13,.17],[175,81,.082,-.06]],
-  lampRise:[[0,62,.20,0],[65,69,.18,-.17],[137,76,.16,.13],[225,74,.20,0],[318,86,.095,.11]],
-  trialBegin:[[0,57,.21,0],[95,69,.15,-.1],[185,76,.145,.1]],
-  trialWin:[[0,69,.20,-.16],[85,76,.18,.15],[148,81,.14,-.11],[275,74,.23,.04],[279,86,.09,.15]],
-  roomClear:[[0,69,.165,-.1],[68,76,.125,.1],[130,74,.16,0]],
-  eliteClear:[[0,62,.2,0],[87,69,.18,-.12],[145,76,.16,.13],[254,74,.22,0]],
-  bossClear:[[0,57,.23,0],[94,69,.21,-.14],[204,76,.17,.13],[355,74,.2,-.08],[363,81,.11,.15]]
-};
-function playCadence(notes){
-  for(const [ms,note,volume,pan] of notes){
-    const high=note>=74,buffer=printStroke(high?'glass':'harp');
-    if(!buffer)continue;
-    // Pitch stays fixed even when the combat mix varies recorded hits.
-    const rate=2**((note-(high?74:69))/12);
-    routeEffect(buffer,volume,{rate,delay:ms/1000,pan,priority:4,attack:.0002});
-  }
-}
 export function sound(type){
-  if(!effectsEnabled||!effectVolume||!ctx||!foreground())return;
-  const melody=Object.hasOwn(cadences,type)?cadences[type]:null;
-  if(!melody&&!Object.hasOwn(foregroundCues,type))return;
+  if(!effectsEnabled||!ctx||!foreground()||!Object.hasOwn(foregroundCues,type))return;
   const urgent=essential.has(type),run=type==='run';
   if(!running()){
     if(urgent)for(const [cue,volume,rate=1,delay=0] of foregroundCues[type]){
@@ -745,16 +733,9 @@ export function sound(type){
   }
   const interval={step:.12,run:.10,interact:.095,coin:.08,hoof:.095,gallop:.095,noMana:.20}[type]??.07;
   if(throttle(type,interval))return;
-  if(melody){
-    // The side objective and the room can finish on the same simulation
-    // step. Leave the first cadence room to breathe.
-    if(['roomClear','eliteClear','trialWin'].includes(type)&&throttle('clearScore',.52))return;
-    if(['lampEcho','lampTide','lampStar'].includes(type)&&throttle('lampChoice',.11))return;
-    playCadence(melody);
-  }
-  for(const [cue,volume,rate=1,delay=0] of foregroundCues[type]||[]){
+  for(const [cue,volume,rate=1,delay=0] of foregroundCues[type]){
     const [clip,stride]=footing(cue,run);
-    playClip(clip,volume,{rate:rate*stride,delay,priority:urgent?3:1,...(melody&&{jitter:0})});
+    playClip(clip,volume,{rate:rate*stride,delay,priority:urgent?3:1});
   }
   if(type==='bossClear')duck(.75);
   if(type==='fallen')duck(.8);

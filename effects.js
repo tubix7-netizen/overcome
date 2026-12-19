@@ -1,3 +1,4 @@
+import {impactTint,impactPoint,preferContact} from './hit-vfx.js';
 import {drawNumeral,damageOpacity,digitStep as advance} from './damage-type.js';
 import {dangerGroundColor,playerGroundColor} from './ground-cues.js';
 import {skillLight} from './skill-fx.js';
@@ -76,8 +77,9 @@ function queueDigits(g,fx,slots){
   const x=.865*owner.x-.502*owner.z,y=.737*height-.676*(.502*owner.x+.865*owner.z);
   if(view&&(Math.abs(x-view.x)>view.halfWidth+.35||Math.abs(y-view.y)>view.halfHeight+2.75))return;
   const bold=fx.critical||fx.heavy;
-  const base=fx.critical?.56:fx.heavy?.51:.44;
-  const size=Math.max(base,Math.min(base*1.38,(view?.pixel||0)*(fx.critical?23:fx.heavy?21:18)));
+  // Leave the struck shoulder and the wind-up telegraph visible at close range.
+  const base=numeric?(fx.critical?.44:fx.heavy?.37:.31):.44;
+  const size=Math.max(base,Math.min(base*1.7,(view?.pixel||0)*(fx.critical?21:fx.heavy?18:16)));
   const width=numeric?text.length*advance+(bold?.18:.10)+(fx.critical?.82:0)+(fx.reflected?.82:0):1.65;
   const age=p*(fx.duration||(bold?.82:.64));
   slots.push({g,fx,owner,text,numeric,age,opacity:damageOpacity(p),width,size,height,x,y});
@@ -228,6 +230,9 @@ function oneFx(g,f,t,reduced,slots){
         drawArrowModel(g,.18,colors(f));
       }else if(f.type==='arrow'){
         const size=f.side==='hero'?sat(r/.24,1,1.85):1;
+        // The point is .44 along the model. Align it to the forward edge
+        // of the collision circle, including scaled and charged arrows.
+        if(f.side==='hero'&&f.radius>0)g.translate(0,0,r-.44*size);
         g.scale(size,size,size);
         // Crossed shaft faces keep dense volleys legible at any heading.
         const tail=f.needle?-1.3:-.72,w=f.needle?.042:.032;
@@ -283,9 +288,16 @@ function visibleEffects(fx){
   return warnings.concat(attacks.slice(attacks.length-n),totals.slice(totals.length-count),
     details.slice(Math.max(0,details.length-(slots-n-count))));
 }
-export function drawFx(g,fx,t=0,deferShell=false,reduced=false){
+export function drawFx(g,fx,t=0,deferShell=false,reduced=false,compact=false){
   const slots=[];
   for(const f of visibleEffects(fx))if(!deferShell||f.type!=='aegis')oneFx(g,f,t,reduced,slots);
+  if(compact){
+    // Keep big finishing hits legible, quiet the overlapping normal hits.
+    for(const row of slots)if(row.numeric){
+      row.size*=(row.fx.critical||row.fx.heavy) ? .82 : .68;
+      if(!row.fx.critical&&!row.fx.heavy)row.opacity*=.86;
+    }
+  }
   layoutDigits(slots);
   for(const row of slots)if(!row.hidden)digits(row);
 }
@@ -301,15 +313,19 @@ const chargeLight={sword:'#ffc173',greatsword:'#ffb070',bow:'#a9ebe2',scales:'#c
 const lightMemory=new Map();
 let lightTime=null;
 export function resetCombatLights(){lightMemory.clear();lightTime=null}
-export function combatLights(fx,hero,time=0){
+export function combatLights(fx,hero,time=0,lamp){
   if(lightTime!==null&&time<lightTime-1e-6)lightMemory.clear();
   const dt=lightTime===null||time<lightTime?0:Math.min(.1,time-lightTime);lightTime=time;
   const targets=new Map();
+  let contacts;
   const cast=(key,point,y,radius,color,intensity,contact=false)=>{
     if(!(intensity>.04)||!Number.isFinite(point.x)||!Number.isFinite(point.z))return;
     const previous=targets.get(key);
     if(!previous||previous.intensity<intensity)targets.set(key,{x:point.x,y,z:point.z,radius,color,intensity,contact});
   };
+  if(lamp&&hero?.hp>0&&!hero.reducedMotion){
+    cast('lamp',hero,.48,2.18,lamp.color,lamp.ready?.44:.11*lamp.count);
+  }
   if(hero?.skillPose&&hero.attackStage&&!hero.reducedMotion){
     const t=clamp(hero.attackPhase);
     const light=hero.attackStage==='gather'?t*t:hero.attackStage==='strike'?1-.34*t:.66*(1-t)**2;
@@ -328,6 +344,7 @@ export function combatLights(fx,hero,time=0){
   }
   for(const f of Array.isArray(fx)?fx:[]){
     const p=clamp(f.progress);
+    if(f.shotEnd&&f.shotId!=null)lightMemory.delete('shot'+f.shotId);
     if(f.kit){
       const light=skillLight(f);
       if(light)cast(f.id!==undefined?'kit'+f.id:'kitfx'+f.x.toFixed(1)+','+f.z.toFixed(1),f,light.y,light.radius,f.color||GOLD,light.intensity);
@@ -341,7 +358,10 @@ export function combatLights(fx,hero,time=0){
     const color=f.color||GOLD,scale=f.radius||1;
     if(f.shot){
       if(f.type==='crescent')cast('shot'+f.id,f,1.1,2.6+scale*1.6,color,.62+scale*.3);
-      else if(f.type==='bolt')cast('shot'+f.id,f,shotHeight(f),2.2,color,.32);
+      else if(f.type==='bolt')cast('shot'+f.id,f,shotHeight(f),2.65,color,.54);
+      else if(f.type==='arrow'&&f.side==='hero'){
+        cast('shot'+f.id,f,shotHeight(f),f.awakened?2.85:2.18,f.color||'#64f7eb',f.awakened?.63:.47);
+      }
       continue;
     }
     if(f.persistent){
@@ -369,13 +389,19 @@ export function combatLights(fx,hero,time=0){
       const bell=blade&&f.weapon==='sword'&&f.combo===4&&f.charge===3;
       // Follow the moving edge without relighting the full reach of a hit.
       const radius=blade?1.85+scale*.48:2.75+scale*.69;
-      cast(f,swing,f.mounted?2.28:1.02,radius,bell?'#83eaff':color,intensity*(lightBladeSwing(f)?.42:blade?.72:1));
+      cast(f,swing,f.mounted?2.28:1.02,radius,bell?'#83eaff':color,intensity*(lightBladeSwing(f)?.87:blade?.96:1));
     }else if(f.type==='impact'&&!f.periodicHit&&!f.tick&&!f.wall&&!hero?.reducedMotion){
       const weight=clamp(f.weight??.4),heavy=f.critical||f.finisher||f.charge>=3;
       const narrow=f.impactStyle==='pierce'||f.weapon==='bow';
-      const radius=(heavy?2.05:1.5)*(narrow?.78:1);
-      const intensity=(heavy?.16+.11*weight:.08+.07*weight)*(narrow?.8:1)*(1-p)**3.2;
-      cast(f.targetId==null?f:'body'+f.targetId,f,f.height??1.04,radius,f.critical?'#ffd27a':color,intensity,true);
+      const radius=(heavy?2.76:2.04)*(narrow?.71:1);
+      const intensity=(heavy?.68+.19*weight:.43+.17*weight)*(narrow?.82:1)*(1-p)**2.2;
+      const key=f.targetId==null?f:'body'+f.targetId;
+      contacts??=new Map();
+      if(!preferContact(f,contacts.get(key)))continue;
+      contacts.set(key,f);
+      targets.delete(key);
+      const point=impactPoint(f);
+      cast(key,point,point.y,radius,f.impactStyle?impactTint(f):color,intensity,true);
     }else if(f.type==='block'){
       cast(f,f,.88,2.15,color,.28*(1-p)**3);
     }else if(f.type==='vanish'&&scale>1.4){
@@ -396,11 +422,22 @@ export function combatLights(fx,hero,time=0){
     const rate=light.target>light.shown?28:light.contact?22:8;
     light.shown+=(light.target-light.shown)*(dt?1-Math.exp(-rate*dt):1);
     if(light.target===0&&light.shown<.03){lightMemory.delete(key);continue}
-    lights.push({x:light.x,y:light.y,z:light.z,radius:light.radius,color:light.color,intensity:light.shown});
+    lights.push(light);
   }
   const origin=hero||{x:0,z:0};
-  const score=p=>p.intensity/(1+.037*((p.x-origin.x)**2+(p.z-origin.z)**2));
-  return lights.sort((a,b)=>score(b)-score(a)).slice(0,6);
+  const score=p=>p.shown/(1+.037*((p.x-origin.x)**2+(p.z-origin.z)**2));
+  const chosen=lights.sort((a,b)=>score(b)-score(a)).slice(0,6);
+  // Normalize the light reaching each struck surface. The six brightest
+  // samples are enough to account for overlaps even in a packed room.
+  return chosen.map(a=>{
+    let spill=0;
+    if(a.contact)for(const b of chosen){
+      if(b===a)continue;
+      const d2=(a.x-b.x)**2+(a.y-b.y)**2+(a.z-b.z)**2;
+      spill+=b.shown*clamp(1-d2/(b.radius*b.radius))**2;
+    }
+    return {x:a.x,y:a.y,z:a.z,radius:a.radius,color:a.color,intensity:a.shown/(1+spill*1.4)};
+  });
 }
 
 const itemColors={echo:'#c3a5eb',prism:'#abeee1',cinder:'#ffa46b',white_stone:'#f6efda',wings:'#daeede',fruit:'#e9ab75',manna:'#f3da9e',treasure:GOLD};
@@ -615,7 +652,7 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
   if(w>=230){
     const names={mailbox:'우편함',guide:'길잡이',forge:'대장간',training:'수련장',journal:'기록',shop:'교역소',workshop:'공방',rest:'쉼터',
       home:'내 집',bakery:'새벽 빵집',vineyard:'포도원',spices:'향료 시장',homeRest:'침대',homeDecor:'직물대',homeExit:'마을로',homeLights:'등잔',
-      villageRest:'쉼터',villageSupply:'물약 보급',villageProvision:'기도 제단',prophecyBook:'예언서',
+      villageRest:'쉼터',villageSupply:'물약 보급',villageProvision:'장비 각인',prophecyBook:'예언서',
       observatory:'천체 관측기',orchard:'석류나무',echoHall:'황금 수금',vault:'유리 성물함',waterworks:'물길 제어대',ordeal:'시험의 종'};
     const tags=[];
     for(const o of world.objects||[]){
@@ -664,21 +701,6 @@ function graphPoint(room,left,top,w,h,grid){
   const cols=grid?.width||4,rows=grid?.height||4;
   const cell=Math.min(w/(cols+.35),h/(rows+.35));
   return [left+w*.5+(room.x-(cols-1)/2)*cell,top+h*.5+((rows-1)/2-room.y)*cell];
-}
-export function mapDestination(canvas,map,x,y){
-  const w=canvas.clientWidth,h=canvas.clientHeight,graph=Math.round(w*.39);
-  if(x<w-graph)return null;
-  // Include visible question marks in hit testing so tapping one can
-  // never choose a nearby fast-travel point on a small screen.
-  const pins=chartedRooms(map);
-  let nearest=null,best=Math.min(14,graph*.12);
-  for(const room of map.rooms){
-    if(!pins.has(room.id))continue;
-    const [nx,ny]=graphPoint(room,w-graph+1,1,graph-2,h-2,map.grid);
-    const d=Math.hypot(x-nx,y-ny);
-    if(d<best){best=d;nearest=room}
-  }
-  return nearest?.cleared?nearest:null;
 }
 function graphMap(c,map,left,top,w,h,route,routeColor){
   const node=room=>graphPoint(room,left,top,w,h,map.grid);

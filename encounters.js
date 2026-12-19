@@ -1,6 +1,5 @@
 import {CHURCH_IDS} from './campaign.js';
 import {grantPotion,potionCount} from './potions.js';
-import {relics,drawRelic} from './treasures.js';
 import {roomRandom} from './pilgrimage-economy.js';
 
 export function isFifthChurch(church, clearedChurches = []) {
@@ -19,26 +18,6 @@ export const falseIncarnationScene = Object.freeze({
 const gold = amount => run => { run.gold = (run.gold || 0) + amount; };
 const heal = amount => run => { run.hp = Math.min(run.maxHp, run.hp + amount); };
 
-function relicExchange(run,seed){
-  const owned=Array.isArray(run.items)?run.items.filter(id=>Object.hasOwn(relics,id)):[];
-  const random=roomRandom(seed,'reliquary exchange');
-  const payment=owned[Math.floor(random()*owned.length)];
-  const choices=[],seen=[...owned];
-  for(const path of [['cinder','trumpet','sandal','dove'],['echo','prism','lampOil','lampstand','almond']]){
-    const pool=path.filter(id=>!seen.includes(id));
-    const id=pool[Math.floor(random()*pool.length)]||drawRelic(seen,random);
-    if(!id)break;
-    seen.push(id);
-    choices.push({
-      id,label:relics[id][0]+' 받기',description:(payment?'교환에 쓸 유물은 '+relics[payment][0]+'입니다. ':'정금 3개를 건넵니다. ')+relics[id][1],
-      dust:payment?0:3,apply:run=>{run.items=[...owned.filter(id=>id!==payment),id];},
-      message:relics[id][0]+' 획득'
-    });
-  }
-  choices.push({id:'leave',label:'뚜껑 닫기',description:'거래를 그만둡니다.',message:'유물이 든 나무함을 닫았습니다.'});
-  return choices;
-}
-
 function surveyChoices(run,seed){
   const rooms=run.map?.rooms.filter(room=>room.kind==='normal'&&!room.cleared&&!room.hiddenCache)||[];
   const branches=rooms.filter(room=>room.neighbors.length===1);
@@ -47,11 +26,11 @@ function surveyChoices(run,seed){
   const choices=[];
   if(room)choices.push({
     id:'mark',label:'창고 위치 표시 · 18 골드',
-    description:`지도 ${room.y+1}행 ${room.x+1}열에 표식. 전투를 끝내면 유물 상자가 드러납니다.`,
-    gold:18,apply:()=>{room.hiddenCache=true;room.surveyedCache=true;},message:'지도에 유물이 숨은 방을 표시했습니다.'
+    description:`지도 ${room.y+1}행 ${room.x+1}열에 표식. 전투를 끝내면 봉인 상자가 드러납니다.`,
+    gold:18,apply:()=>{room.hiddenCache=true;room.surveyedCache=true;},message:'지도에 봉인 상자가 있는 방을 표시했습니다.'
   });
-  choices.push({id:'copy',label:'보급 경로 건네기',description:'포도주 부대와 정산 달란트 1개를 받습니다.',
-    apply:run=>{grantPotion(run,'ward');run.talentCache=(run.talentCache||0)+1;},message:'포도주 부대 +1 · 정산 달란트 +1'});
+  choices.push({id:'copy',label:'보급 경로 건네기',description:'포도주 부대와 정금 1개를 받습니다.',
+    apply:run=>{grantPotion(run,'ward');run.goldDust=(run.goldDust||0)+1;},message:'포도주 부대 +1 · 정금 +1'});
   return choices;
 }
 
@@ -63,7 +42,7 @@ const rareExchanges={
   caravan:['보급 짐꾼','행렬이 저 고개를 넘기 전에 다시 걸어야 하는데, 발이 이 모양이네.','잠시 짐을 내려놓으세요. 제 가방을 살펴볼게요.'],
   sealedForge:['풀무지기','오래 꺼졌던 불인데, 안에서 쇠붙이 구르는 소리가 났네.','저 문을 열면 무엇이 나올지 모르겠군요.'],
   ashAltar:['잿길의 순례자','나도 이 불 앞에서 오래 망설였어. 자네는 무엇을 걸 텐가?','돌아갈 길까지 생각하고 고르겠습니다.'],
-  reliquary:['메아리를 모으는 노인','짐 속에서 오래 울린 물건이 있나? 내 것과 바꿀 수 있지.','무엇을 내어 주실 건지 먼저 들려주세요.'],
+  reliquary:['메아리를 모으는 노인','이 함을 열려면 정금 세 조각이 필요하네.','어느 쪽에 무기가 들었는지 살펴볼게요.'],
   lostSurvey:['길을 재는 이','이 표시를 그린 뒤에 길이 무너졌어. 그 밑에 아직 짐이 남았을 거야.','표시를 옮겨 적으면 다시 찾을 수 있겠군요.'],
   wilderness:['낯선 이','이 금을 보게. 그대가 원하던 힘도 여기 있지. 잠깐 무릎만 꿇으면 되네.','제가 섬길 분은 따로 있습니다.'],
   crackedMint:['주조터지기','풀무가 갈라졌어. 남은 금속이 식기 전에 결정해야 해.','손을 뻗기 전에, 어디가 가장 뜨거운지 알려 주세요.']
@@ -89,7 +68,7 @@ const encounters = {
     description: '순례자들이 두고 간 등잔 하나가 바람에 떨립니다. 기름을 부으면 잠시 숨을 고를 수 있습니다.',
     label: '등잔에 다가가기',
     choices: [
-      {id:'offer', label:'기름 붓기 · 12 골드', description:'최대 생명 +12, 생명 48 회복', gold:12, apply:run=>{run.maxHp+=12;heal(48)(run)}, message:'등잔이 다시 밝혀졌습니다. 최대 생명 +12 · 생명 48 회복'},
+      {id:'offer', label:'기름 붓기 · 12 골드', description:'최대 생명의 70% 회복 · 기름병 1개', gold:12, apply:run=>{heal(Math.ceil(run.maxHp*.70))(run);grantPotion(run,'heal')}, message:'등잔이 다시 밝혀졌습니다. 생명 회복 · 기름병 +1'},
       {id:'guard', label:'손으로 불꽃 가리기', description:'최대 생명의 35% 회복', apply:run=>heal(Math.ceil(run.maxHp*.35))(run), message:'불꽃을 지켰습니다. 최대 생명의 35%만큼 회복'}
     ]
   },
@@ -107,8 +86,8 @@ const encounters = {
     description: '낮은 돌 제단에 한 문장이 남아 있습니다. 나눌 수 있는 것을 남겨 두고 다음 길을 택하라.',
     label: '서원의 돌 읽기',
     choices: [
-      {id:'vow', label:'힘을 바쳐 새기기 · 생명 14', description:'이번 여정의 무기 공격력 +7', hp:14, apply:run=>{run.attackBonus+=7;}, message:'서원을 새겼습니다. 무기 공격력 +7'},
-      {id:'pray', label:'소리 내어 읽기', description:'이번 여정의 무기 공격력 +3', apply:run=>{run.attackBonus+=3}, message:'서원의 돌이 빛납니다. 무기 공격력 +3'}
+      {id:'vow', label:'힘을 바쳐 새기기 · 생명 14', description:'희귀 무기 1개를 받습니다.', hp:14, gear:{quality:'rare',slot:'weapon'}, message:'서원의 돌 아래에서 무기를 찾았습니다.'},
+      {id:'pray', label:'소리 내어 읽기', description:'카드 다시 뽑기 +1회', apply:run=>{run.rerolls=(run.rerolls||0)+1}, message:'서원의 돌이 빛납니다. 카드 다시 뽑기 +1회'}
     ]
   },
   snare: {
@@ -145,8 +124,8 @@ const encounters = {
     description:'녹슨 자물쇠 너머로 두루마리 꾸러미가 보입니다. 고운 정금을 자물쇠 홈에 넣으면 닫힌 서랍이 열릴 것 같습니다.',
     label:'기록보관소 서랍',
     choices:[
-      {id:'unlock',label:'정금으로 서랍 열기',description:'정금 조각 3개를 써서 미보유 유물을 얻습니다. 모든 유물이 있으면 40 골드를 얻습니다.',dust:3,relicDraw:true,message:'서랍이 열렸습니다.'},
-      {id:'read',label:'밖에 놓인 메모 읽기',description:'은혜 다시 뽑기 +1회',apply:run=>{run.rerolls=(run.rerolls||0)+1},message:'남겨진 메모를 읽었습니다. 은혜 다시 뽑기 +1회'}
+      {id:'unlock',label:'정금으로 서랍 열기',description:'정금 조각 3개를 써서 희귀 장비 1개를 받습니다.',dust:3,gear:'rare',message:'서랍이 열렸습니다.'},
+      {id:'read',label:'밖에 놓인 메모 읽기',description:'카드 다시 뽑기 +1회',apply:run=>{run.rerolls=(run.rerolls||0)+1},message:'남겨진 메모를 읽었습니다. 카드 다시 뽑기 +1회'}
     ]
   },
   cistern: {
@@ -163,13 +142,13 @@ const encounters = {
     description:'흩어진 보급 행렬에서 뒤처진 짐꾼이 짐을 묶고 있습니다. 상처에 쓸 물약이 남아 있으면 하나를 달라고 합니다.',
     label:'보급 짐꾼에게 말 걸기',
     choices:[
-      {id:'give',label:'기름병 건네기',description:'기름병 1개를 나누고 44 골드와 정산 달란트 2개를 받습니다.',potions:1,apply:run=>{gold(44)(run);run.talentCache=(run.talentCache||0)+2},message:'보급 짐꾼의 보답 · 44 골드와 정산 달란트 2개'},
+      {id:'give',label:'기름병 건네기',description:'기름병 1개를 나누고 44 골드와 정금 2개를 받습니다.',potions:1,apply:run=>{gold(44)(run);run.goldDust=(run.goldDust||0)+2},message:'보급 짐꾼의 보답 · 44 골드와 정금 2개'},
       {id:'guide',label:'가까운 쉼터 알려 주기',description:'짐꾼이 나눠 준 포도주 부대 1개 획득',apply:run=>grantPotion(run,'ward'),message:'포도주 부대 1개를 받았습니다.'}
     ]
   },
   sealedForge: {
     rare:true, icon:'clay', title:'잠든 풀무',
-    description:'버려진 공방에 불씨가 하나 남아 있습니다. 정금을 풀무에 넣으면 이곳에 잠든 장인이 남긴 본을 하나 쓸 수 있습니다.',
+    description:'버려진 공방의 화로가 아직 뜨겁습니다. 정금을 풀무에 넣으면 이곳에 잠든 장인이 남긴 본을 하나 쓸 수 있습니다.',
     label:'잠든 풀무 살피기',
     choices:[
       {id:'weapon',label:'무기 벼리기 · 정금 5개',description:'현재 무기 계열의 희귀 무기. 최대 수치의 150%인 정금 옵션 하나가 붙습니다.',dust:5,gear:{quality:'rare',slot:'weapon',greater:true},message:'풀무의 불로 무기를 벼렸습니다.'},
@@ -184,13 +163,18 @@ const encounters = {
     ambush:{gold:50,omen:'fire_rain',dust:4,gear:{quality:'epic',greater:true},start:'불비가 내리고 향로를 지키는 정예가 나타납니다.',end:'재의 맹세 완수 · 50 골드, 정금 4개, 정금 옵션이 붙은 영웅 장비'},
     choices:[
       {id:'ignite',label:'향로 밝히기',description:'불비가 내리는 정예 전투. 승리하면 정금 옵션이 붙은 영웅 장비, 정금 4개와 50 골드 획득.',battle:true},
-      {id:'leave',label:'불씨 덮어 두기',description:'향로를 덮고 지나갑니다.',message:'향로를 덮고 길을 떠났습니다.'}
+      {id:'leave',label:'향로 덮어 두기',description:'향로를 덮고 지나갑니다.',message:'향로를 덮고 길을 떠났습니다.'}
     ]
   },
   reliquary: {
     rare:true, icon:'prism', title:'메아리를 모으는 노인',
-    description:'노인이 튼튼한 나무함 두 개를 엽니다. 자신의 이야기가 담긴 유물을 건네면, 찾고 있던 물건으로 바꿔 준다고 합니다.',
-    label:'나무함 안 살피기',choices:relicExchange
+    description:'노인이 나무함 두 개를 내밉니다. 왼쪽 함에는 칼날이, 오른쪽 함에는 갑옷이 새겨져 있습니다.',
+    label:'나무함 안 살피기',
+    choices:[
+      {id:'weapon',label:'왼쪽 함 열기 · 정금 3개',description:'희귀 무기 1개를 받습니다.',dust:3,gear:{quality:'rare',slot:'weapon'},message:'왼쪽 함에서 무기를 꺼냈습니다.'},
+      {id:'armor',label:'오른쪽 함 열기 · 정금 3개',description:'희귀 갑옷 1개를 받습니다.',dust:3,gear:{quality:'rare',slot:'armor'},message:'오른쪽 함에서 갑옷을 꺼냈습니다.'},
+      {id:'leave',label:'함 돌려주기',description:'정금을 쓰지 않고 지나갑니다.',message:'노인에게 나무함을 돌려주었습니다.'}
+    ]
   },
   lostSurvey: {
     rare:true, icon:'staff', title:'묻힌 보급 지도',
@@ -203,12 +187,12 @@ const encounters = {
     description:'해 질 녘 광야에서 낯선 이가 금빛 보따리를 풀어 보입니다. 지금 무릎만 꿇으면 이 모든 것을 주겠다고 합니다.',
     label:'낯선 이의 보따리',
     choices:[
-      {id:'kneel',label:'보따리 받기',description:'150 골드와 전설 장비 한 점을 얻습니다. 대신 이번 여정의 최대 생명이 25 줄어듭니다.',
-        apply:run=>{run.maxHp=Math.max(1,run.maxHp-25);run.hp=Math.min(run.hp,run.maxHp);gold(150)(run)},gear:{quality:'legend'},
-        message:'보따리를 받았습니다. 손에 쥔 금이 이상하게 무겁습니다. 최대 생명 −25'},
+      {id:'kneel',label:'보따리 받기',description:'150 골드와 전설 장비 한 점을 얻습니다. 대신 현재 생명 25를 바칩니다.',
+        hp:25,apply:gold(150),gear:{quality:'legend'},
+        message:'보따리를 받았습니다. 손에 쥔 금이 이상하게 무겁습니다. 현재 생명 −25'},
       {id:'refuse',label:'단호히 거절하기',description:'아무것도 받지 않고 돌아섭니다.',
-        apply:run=>{run.maxHp+=10;run.hp=run.maxHp;run.goldDust=(run.goldDust||0)+3},gear:{quality:'epic',greater:true},
-        message:'낯선 이가 사라진 자리에 맑은 물과 정금, 잘 벼린 장비가 놓여 있습니다. 최대 생명 +10 · 생명 모두 회복 · 정금 +3'}
+        apply:run=>{run.hp=run.maxHp;run.goldDust=(run.goldDust||0)+3},gear:{quality:'epic',greater:true},
+        message:'낯선 이가 사라진 자리에 맑은 물과 정금, 잘 벼린 장비가 놓여 있습니다. 생명 모두 회복 · 정금 +3'}
     ]
   },
   crackedMint: {
@@ -273,7 +257,7 @@ export function chooseEncounter(run,event,id,seed) {
   event.status='spent';
   const skipped=skipsOrdeal(encounter,choice);
   if(skipped)delete event.committed;
-  return {battle:false,rare:!!encounter.rare,message:choice.message,gear:choice.gear,relicDraw:choice.relicDraw,...(skipped&&{skipped})};
+  return {battle:false,rare:!!encounter.rare,message:choice.message,gear:choice.gear,...(skipped&&{skipped})};
 }
 
 

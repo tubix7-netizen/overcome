@@ -37,6 +37,10 @@ export function drawMantle(sb,h,time,quality){
   const x=h.x-D[0]*.22,y=(h.y||0)+(mounted?1.96:1.22)*(h.modelScale||1)-D[1]*.22,z=h.z-D[2]*.22;
   for(const side of sides){
     const at=(dx,dy)=>[x+scale*(dx*side*R[0]+dy*U[0]),y+scale*(dx*side*R[1]+dy*U[1]),z+scale*(dx*side*R[2]+dy*U[2])];
+    if(!quiet){
+      // Spill the crest's own colour over the shoulder when it opens.
+      sb.billboard(...at(.56,.10+lift),scale*(1.23+.57*open),'glow',ink(pal[2],.36+.46*open,0));
+    }
     if(weapon==='bow'){
       // The feather fan has a long tapered primary and two short secondaries.
       for(let i=0;i<(detail?3:2);i++){

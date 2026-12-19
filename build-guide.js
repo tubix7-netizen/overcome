@@ -14,7 +14,7 @@ const routes={
     route('flame-host','불꽃 천군','붙어서 몰아치기','kindler',['host-blades','origin'],['second','focus','surge'],
       [1,0,'3단계 화염베기'],'화염검으로 리치를 늘리고 천군의 검을 두른 채 적 사이에서 싸우세요. 마무리는 3단계 화염베기입니다.'),
     route('thread-seal','귀환 발도','검기를 꺾고 세 갈래로 반격','watchman',['dawn-thread','watch-seal'],['first','second','focus'],
-      [0,'옆으로 대시',1,'최대 모아치기'],'검기가 돌아올 길에 적이 놓이도록 옆으로 대시하세요. 인장을 켜고 4초 안에 최대 모아치기를 놓으세요. 네 번째 종의 4타로도 검기가 갈라집니다.')
+      [0,'옆으로 대시',1,'최대 모아치기'],'검기가 돌아올 길에 적이 놓이도록 옆으로 대시하세요. 인장을 켜고 4초 안에 최대 모아치기를 놓으세요.')
   ],
   greatsword:[
     route('pillar-hold','열화 연참','돌진 후 검기를 모아 일격','watchman',['origin','origin'],['first','second','tempo'],
@@ -23,8 +23,8 @@ const routes={
       [1,'대시 공격',0,'모아치기'],'함성 직후 대시 공격으로 적진을 휘저으세요. 진홍 회오리로 끌어모은 적에게 모아 둔 검기를 쏟아냅니다.'),
     route('fall-counter','낙하 반격','뛰어들고 받아치기','warder',['skyfall-leap','iron-stance'],['first','second','focus'],
       [0,'고유기 두 번 더',1,'반격 베기'],'도약 후 고유기를 더 눌러 적을 끌어모아 베세요. 방향을 놓고 철벽 반격으로 물러나 적의 반격을 받아내세요.'),
-    route('forge-strike','풀무 담금질','대시 직후 불씨 터뜨리기','kindler',['furnace','living-rock'],['first','focus','second'],
-      [1,0,'불씨로 대시','2단계 이상 모아치기'],'반석을 두른 채 불씨를 심고 적 쪽으로 대시하세요. 착지하면 평타 두 번을 건너뛰고 3타를 모아 불씨가 사라지기 전에 터뜨릴 수 있습니다.')
+    route('forge-strike','풀무 담금질','대시 직후 폭발시키기','kindler',['furnace','living-rock'],['first','focus','second'],
+      [1,0,'적에게 대시','2단계 이상 모아치기'],'반석을 두른 채 풀무로 적을 맞히고 그쪽으로 대시하세요. 착지하자마자 3타를 모으면 평타 두 번을 건너뛰고 폭발을 일으킬 수 있습니다.')
   ],
   bow:[
     route('scatter-wing','산탄 기동','쏘고 빠지기','wayfarer',['origin','origin'],['first','second','surge'],

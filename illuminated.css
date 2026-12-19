@@ -413,3 +413,33 @@
   #game #panel[data-tone=arts] #panelActions .art-card:nth-child(3) .art-card-header::after{animation-delay:110ms}
   @keyframes reveal-seal{from{opacity:.23;translate:0 -5px}}
 }
+
+/* Painted numbers on the seven east-bank arches are signs, never buttons. */
+#game[data-place=village] .world-signs .landmark-label.church-door[data-service]{
+  pointer-events:none;
+  font-size:clamp(12px,2.3cqh,17px);
+  transition:opacity 90ms linear;
+  color:#f4efdb;
+  padding: .27em .69em .3em .37em;
+  border:1px solid color-mix(in srgb,var(--gate-hue),#15222d 37%);
+  background:linear-gradient(170deg,#283637fa,#0b1620ef);
+  box-shadow:0 2px 4px #040b12a0;
+}
+#game[data-place=village] .world-signs .landmark-label.church-door[data-service]::before{
+  content:attr(data-rank);
+  width:1.42em;height:1.42em;line-height:1.42em;
+  border-radius:50%;clip-path:none;vertical-align:.06em;
+  font-variant-numeric:tabular-nums;
+  font-size:.88em;text-shadow:none;color:#132431;
+  background:var(--gate-hue);
+}
+#game[data-place=village] .world-signs .landmark-label.church-door[data-guided]{
+  background:linear-gradient(160deg,#613d20,#221d20);color:#fff1c6;
+  border-color:#ffd789;box-shadow:0 0 9px #fcc76b66,0 2px 5px #000a;
+}
+#game[data-place=village] .world-signs .landmark-label.church-door[data-guided]::before{background:#ffce7a}
+#game[data-place=village] .world-signs .landmark-label.church-door[data-sealed]{opacity:.72}
+#game[data-place=village] .world-signs .landmark-label.church-door[data-obscured]{opacity:0}
+@media (prefers-reduced-motion:reduce){
+  #game[data-place=village] .world-signs .landmark-label.church-door[data-service]{transition:none}
+}

@@ -85,7 +85,7 @@ export function journalPages(state,{panel,action,journal,trophyShelf,recordCards
     const clears=Math.min(info.cycle,20);
     root.append(row,node('small',info.next?levels[info.next]+' 개방까지 '+levels[info.difficulty]+' '+(info.needed-info.progress)+'회 남음':'모든 난이도 개방','chronicle-summary'),
       node('h3','이번 회차의 적 · 생명 +'+clears*15+'% · 피해 +'+clears*7+'%'),
-      node('span','완주할 때마다 적의 생명은 15%, 피해는 7%씩 최대 20번까지 증가합니다. 회차가 오르면 적이 늘고 보스의 공격이 빨라지며 정산 달란트도 늘어납니다.'),
+      node('span','완주할 때마다 적의 생명은 15%, 피해는 7%씩 최대 20번까지 증가합니다. 회차가 오르면 적이 늘고 보스의 공격이 빨라집니다.'),
       node('span','하드부터 지도가 뒤틀리고 초월 장비가 등장합니다. 트루모드에서는 태초 장비도 얻을 수 있습니다.'));
   }
   return {memories,round};

@@ -23,7 +23,7 @@ export const ridingStyle={
 
 export const horseLoadout=weapon=>horseArts[weapon];
 export const hopeHealth=maxHp=>Math.max(1,Math.ceil(maxHp*.8));
-export const baseMana=level=>70+Math.min(40,Math.max(0,(level||1)-1)*4);
+export const baseMana=()=>70;
 export const maxMana=actor=>Math.max(1,(Number(actor.maxMana)||baseMana(1))+(Number(actor.manaCapacity)||0)+12*Math.min(3,trainingRank(actor,'wellspring')));
 export const mountDuration=actor=>rideSeconds(trainingRank(actor,'saddle'));
 export const mountCooldown=actor=>restSeconds(trainingRank(actor,'saddle'));

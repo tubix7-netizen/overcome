@@ -4,7 +4,7 @@ import {TAU, clamp, sat, splitmix, palettes, lightPalette, point, strokeShape, s
 import {awakenedPalette,drawMantle,drawAwakenedEdge,drawAwakenedHead,drawCrescentTip,drawBlinkCut,drawStarPull} from './awakened-vfx.js';
 import {emitUtility,drawUtility,drawUtilityCast,drawUtilityContact} from './utility-vfx.js';
 import {playerGroundColor, dangerGroundColor, drawPlayerRim, drawDangerRim} from './ground-cues.js';
-import {drawMonsterImpact,drawHeroImpact} from './hit-vfx.js';
+import {drawImpactLight,drawMonsterImpact,drawHeroImpact,contactRank,preferContact,impactPoint,impactTint} from './hit-vfx.js';
 import {stepSkillFx,drawSkillFx} from './skill-fx.js';
 // The light layer of combat: energy trails, magic circles, sparks, smoke and
 // flashes. Fight effects are read, never written; per-effect memory lives here.
@@ -41,6 +41,7 @@ const isFire = f => /^#ff9/i.test(f.color || '') || /^#ff[89a]/i.test(f.color ||
 
 const memory = new WeakMap();
 const trails = new Map();
+let resolvedShots=new WeakSet();
 let bladePose = null, edenPose = null, currentCut = null;
 const hero$ = {tier:0, stage:null, aegis:false, pose:0, anchor:{x:0, y:1, z:0, strength:16}};
 let last = null, flash = [0, 0, 0, 0];
@@ -49,7 +50,7 @@ let budget = 1, impacts = 0, quiet = false;
 export function screenFlash() { return flash; }
 // A new room starts with no lingering sparks, trails or flash.
 export function resetFx() {
-  clearWake(); clearParticles(); trails.clear(); bladePose=null; edenPose=null; currentCut=null; last = null; flash = [0, 0, 0, 0];
+  clearWake(); clearParticles(); trails.clear(); resolvedShots=new WeakSet(); bladePose=null; edenPose=null; currentCut=null; last = null; flash = [0, 0, 0, 0];
   hero$.tier = 0; hero$.stage = null; hero$.aegis = false; hero$.pose = 0;
 }
 function primaryBlade(f){
@@ -507,7 +508,7 @@ function trackShot(f, time, dt, reducedMotion) {
   let tr = trails.get(f.id);
   const y = shotHeight(f);
   if (!tr) {
-    tr = {id:f.id, pts:[], start:[f.x, f.z], gone:0};
+    tr = {id:f.id, pts:[], start:[f.x, f.z]};
     trails.set(f.id, tr);
     const pal = shotPalette(f);
     if (!reducedMotion&&f.side !== 'enemy') spawn({x:f.x, y, z:f.z, size:f.type === 'crescent' ? 1.8 : .9, end:.4, sprite:'glow', color:pal[3], k:1.2, life:.12, fadeIn:.01});
@@ -546,6 +547,37 @@ function trackShot(f, time, dt, reducedMotion) {
     if (isFire(f) && Math.random() < dt*20) embers(f.x, y, f.z, 1, {speed:[.2, 1], up:[.5, 2]});
   }
 }
+// The final simulation tick can both launch and remove a projectile. Record
+// the collision before sampling surviving shots, or a bounce takes a shortcut
+// through the body and a stopped bolt explodes at its previous frame instead.
+function sampleContact(f,time){
+  if(resolvedShots.has(f)||!Number.isFinite(f.shotX)||!Number.isFinite(f.shotZ))return;
+  resolvedShots.add(f);
+  const at=Math.min(time,f.contactAt??time);
+  const stop=f.shotEnd===true,bank=f.arrowMode==='bank';
+  const x=stop&&!bank?(f.edgeX??f.shotX):f.shotX;
+  const z=stop&&!bank?(f.edgeZ??f.shotZ):f.shotZ;
+  const y=(stop&&!bank?f.height:f.shotY)??f.shotY??.96;
+  let tr=trails.get(f.shotId);
+  if(!tr){
+    if(!Number.isFinite(f.shotFromX)||!Number.isFinite(f.shotFromZ))return;
+    const dx=f.shotFromX-x,dz=f.shotFromZ-z,dist=Math.hypot(dx,dz);
+    const speed=f.shotSpeed||22,k=Math.min(1,speed*.10/(dist||1));
+    const start=[x+dx*k,z+dz*k];
+    tr={id:f.shotId,start,pts:[],type:f.shotType||'arrow',color:f.shotColor||f.color,
+      side:'hero',weapon:f.weapon,radius:.25,angle:f.angle||0,reducedMotion:quiet};
+    if(dist>.025)tr.pts.push([start[0],y+((f.shotFromY??y)-y)*k,start[1],at-dist*k/speed]);
+    trails.set(f.shotId,tr);
+  }
+  const prev=tr.pts.at(-1);
+  if(!prev||Math.hypot(x-prev[0],y-prev[1],z-prev[2])>.001)tr.pts.push([x,y,z,at]);
+  if(tr.pts.length>26)tr.pts.shift();
+  Object.assign(tr,{x,y,z,seen:at});
+  // The weapon's contact owns this burst. Never play the generic range-end
+  // explosion on top of it, even in the first simulation frame at t=0.
+  if(stop){tr.gone=at;tr.landed=true}
+}
+
 function finishShot(tr) {
   if(tr.reducedMotion||quiet)return;
   const pal = shotPalette(tr);
@@ -932,12 +964,15 @@ export function stepFx(fx, time, hero, actors = [], quality = 1) {
   if(quiet)flash[3]=0;
   let bursts=0;
   if (last === null || time < last - 1e-6 || time - last > 2) {
-    clearWake(); clearParticles(); trails.clear(); bladePose=null; edenPose=null; last = time;
+    clearWake(); clearParticles(); trails.clear(); resolvedShots=new WeakSet(); bladePose=null; edenPose=null; last = time;
     hero$.tier = 0; hero$.stage = null; hero$.aegis = false; hero$.pose = 0;
   }
   const dt = Math.min(.1, Math.max(0, time - last)); last = time;
-  const live = new Set();
-  for (const f of Array.isArray(fx) ? fx : []) {
+  const live = new Set(),events=Array.isArray(fx)?fx:[];
+  for(const f of events){
+    if(f.type==='impact'&&f.shotId!=null&&f.side==='hero')sampleContact(f,time);
+  }
+  for (const f of events) {
     if (!Number.isFinite(f.x) || !Number.isFinite(f.z) || f.interruptible) continue;
     if (f.kit) {
       // The contact itself is drawn by hit-vfx. Keep the extra particles light
@@ -957,7 +992,7 @@ export function stepFx(fx, time, hero, actors = [], quality = 1) {
   }
   for (const [id, tr] of trails) {
     if (live.has(id)) continue;
-    if (!tr.gone) { tr.gone = time; finishShot(tr); }
+    if (tr.gone==null) { tr.gone = time; finishShot(tr); }
     if (time - tr.gone > .22) trails.delete(id);
   }
   traceWake(hero,time);
@@ -1048,6 +1083,26 @@ function edenCut(sb,f,q,reducedMotion){
     }
   }
   bladeReleaseGlint(sb,q,pal);
+}
+
+// A narrow reflection connects the physical blade to its cutting edge at
+// contact. Keep it on this swing for a beat, even during a hit stop.
+function bladeReflection(sb,f){
+  if(f.sweepId==null||f.sweepId!==currentCut?.sweepId||!Number.isFinite(f.edgeAngle))return;
+  const pose=memory.get(currentCut)?.poses?.at(-1);
+  if(!pose||pose.time!==last)return;
+  const {guard,axis,length}=pose;
+  const fade=1-clamp(f.progress*(f.duration||.32)/.055);
+  if(!fade)return;
+  const {x,y,z}=impactPoint(f),point=[x,y,z];
+  const t=clamp(axis.reduce((n,v,i)=>n+v*(point[i]-guard[i]),0)/(length*length));
+  const base=guard.map((v,i)=>v+t*axis[i]);
+  const gap=Math.hypot(x-base[0],y-base[1],z-base[2]);
+  // Ignore an already touching blade or a pose from a different direction.
+  if(gap<.12||gap>(f.weapon==='greatsword'?1.56:1.22))return;
+  const mid=base.map((v,i)=>v*.34+point[i]*.66),color=impactTint(f);
+  sb.ribbon([base,mid,point],[.018,.14*fade,.047],
+    [lit(color,.47*fade),lit(color,1.23*fade),lit('#fffde5',1.81*fade)],'trail');
 }
 
 // A short translucent strip follows the actual 3D edge. Equal-time tip
@@ -1146,7 +1201,7 @@ function swordRibbon(sb,f,pal,reducedMotion){
   const finisher=f.finisher===true;
   const edge=pal[finisher||force>.3?4:3];
   const head=f.contactInstant?1:q.head;
-  const fade=(1-clamp((q.p-.36)/(finisher?.44:.61)))**(force>.3?1.26:1.65);
+  const fade=(1-clamp((q.p-.36)/(finisher?.49:.61)))**(force>.3?1.26:1.36);
   if(fade<.016||!(f.radius>0)||!(q.sweep>0))return;
   const heavy=f.weapon==='greatsword';
   const layered=(q.charge>=2||q.sweep>=5.75)&&!reducedMotion;
@@ -1183,7 +1238,7 @@ function swordRibbon(sb,f,pal,reducedMotion){
       vein.push(lit(pal[heavy?2:3],fade*taper*(.29+.26*u)));
     }
     const strike=finisher?.12+.20*taper*clamp((path-.36)/.32)*(1-clamp((q.p-.33)/.30)):0;
-    const brightness=fade*(1.02+.11*force+.08*Number(heavy)+strike)*(.23+.77*taper)*(.60+.55*u);
+    const brightness=fade*(1.18+.13*force+.08*Number(heavy)+strike)*(.23+.77*taper)*(.60+.55*u);
     hot.push(lit(edge,brightness));
     body.push(lit(pal[2],brightness*(layered?.76:.84)));
     if(layered&&detail){
@@ -1208,10 +1263,12 @@ function swordRibbon(sb,f,pal,reducedMotion){
       if(light>.03)sb.billboard(...cuts[index],heavy?.24:.18,heavy?'shard':'spark4',lit(pal[3],light),a,1.24);
     }
   }
+  if(!detail&&!reducedMotion)sb.ribbon(outer,heavy?.075:.054,hot,'trail');
   sb.band(outer,inner,hot,'slash',body);
   if(f.awakened||f.mounted)drawAwakenedEdge(sb,f,outer,inner,fade,detail);
   if(!reducedMotion&&q.p<.46){
     const a=entry+q.direction*q.sweep*head;
+    sb.billboard(...outer[steps],heavy?1.70:1.40,'glow',lit(pal[2],.92*fade));
     sb.axial(...outer[steps],Math.cos(a)*q.direction,finisher?-.26:.08,-Math.sin(a)*q.direction,
       .43+force*.44,.074+.028*force,'streak',lit(pal[4],clamp((.46-q.p)*8)),lit(pal[2],.15));
   }
@@ -1235,7 +1292,7 @@ function slashBand(sb, f) {
   if (q.head <= q.tail) return;
   const spin = (f.sweep || 0) >= 6, enemy = !q.hero;
   const strong=Boolean(f.skill||q.charge||f.dash),light=lightBladeSwing(f);
-  const tail=spin?Math.max(q.tail,q.head-.55):light?Math.max(q.tail,q.head-.43):q.tail;
+  const tail=f.contactInstant?q.tail:spin?Math.max(q.tail,q.head-.55):light?Math.max(q.tail,q.head-.43):q.tail;
   const section=q.head-tail;
   if (section <= .002) return;
   const steps = light ? 14 : spin ? 30 : 20;
@@ -1252,10 +1309,12 @@ function slashBand(sb, f) {
     inner.push(slashPoint(f, q, u, Math.max(.15, reach - w), -.08*w));
     edge.push(slashPoint(f, q, u, reach + .1, .02));
     edgeIn.push(slashPoint(f, q, u, reach - (light?.10:.16) - (light?.065:.1)*swell, 0));
-    const env = Math.pow(s, 1.5)*fade;
+    // Instant sweeps damage their entire sector in one tick. The base
+    // illumination must also span that sector on the first visible frame.
+    const env = (f.contactInstant?.62+.38*s:Math.pow(s,1.5))*fade;
     glow.push(lit(pal[2], .85*power*env));
     dim.push(shade(enemy ? '#1a050b' : pal[0], (enemy ? .45 : .2)*env));
-    hot.push(lit(pal[4], 1.05*power*Math.pow(s, 2.2)*fade));
+    hot.push(lit(pal[4], 1.05*power*(f.contactInstant?env:Math.pow(s,2.2)*fade)));
   }
   sb.band(outer, inner, dim, 'slash');
   sb.band(outer, inner, glow, 'slash');
@@ -1435,7 +1494,9 @@ function drawFlight(sb,tr,pts,pal){
 function drawShots(sb, time, inView) {
   let detailed=budget>=.75?5:1;
   for (const tr of trails.values()) {
-    const gone = tr.gone ? clamp(1 - (time - tr.gone)/.22) : 1;
+    // When a volley lands at point blank, end each trail at the actual
+    // puncture and let the tiny embedded fletching take over.
+    const gone = tr.gone!=null ? clamp(1 - (time - tr.gone)/(tr.landed?.094:.22)) : 1;
     if (gone <= 0) continue;
     const chargedBolt=tr.type==='bolt'&&tr.charge>0&&(tr.weapon==='wand'||tr.weapon==='scales');
     const artArrow=tr.type==='arrow'&&tr.art==='bow';
@@ -1453,11 +1514,16 @@ function drawShots(sb, time, inView) {
       const age = time - q[3];
       if (age > window) continue;
       const s = 1 - age/window;
-      pts.push(q); cols.push(lit(enemy ? RED[2] : pal[2], (enemy ? .7 : 1.1)*s*s*gone)); widths.push(width*(enemy?.35+.65*s:.04+.96*s**.73));
+      const pinch=tr.landed?1-.68*s*s:1;
+      pts.push(q);cols.push(lit(enemy?RED[2]:pal[2],(enemy?.7:1.1)*s*s*gone*pinch));
+      widths.push(width*(enemy?.35+.65*s:.04+.96*s**.73)*pinch);
     }
-    if (!tr.gone&&pts.at(-1)?.[3]!==time) { pts.push([tr.x, tr.y, tr.z]); cols.push(lit(enemy ? RED[3] : pal[3], (enemy ? .8 : 1.2))); widths.push(width); }
+    const end=pts.at(-1);
+    if(tr.gone==null&&(!end||tr.x!==end[0]||tr.y!==end[1]||tr.z!==end[2])){
+      pts.push([tr.x,tr.y,tr.z]);cols.push(lit(enemy?RED[3]:pal[3],enemy?.8:1.2));widths.push(width);
+    }
     if (pts.length > 1 && tr.type !== 'crescent') sb.ribbon(pts, widths, cols, 'trail');
-    if (tr.gone) continue;
+    if (tr.gone!=null) continue;
     const detail=!tr.reducedMotion&&detailed>0;
     if(!enemy&&detail&&tr.type!=='crescent'&&!tr.fragment&&!(special&&(tr.wingBolt||tr.hostVolley))){
       detailed--;drawFlight(sb,tr,pts,pal);
@@ -1489,7 +1555,7 @@ function drawShots(sb, time, inView) {
       }else{
         sb.axial(tr.x-fx*.34,tr.y,tr.z-fz*.34,fx,0,fz,chargedArrow?1.59:brightArrow?1.03:.75,brightArrow?.25:.16,'streak',lit(pal[3],1.35));
         if(brightArrow)sb.axial(tr.x+fx*.04,tr.y+.035,tr.z+fz*.04,fx,0,fz,chargedArrow?1.04:.62,.105,'lens',lit(pal[4],1.18));
-        sb.billboard(tr.x+fx*.25,tr.y,tr.z+fz*.25,brightArrow?.82:.69,'glow',lit(pal[2],.71));
+        sb.billboard(tr.x+fx*tr.radius,tr.y,tr.z+fz*tr.radius,brightArrow?.82:.69,'glow',lit(pal[2],.71));
       }
     } else if(chargedBolt) {
       const power=clamp(tr.charge/3),dx=Math.sin(tr.angle),dz=Math.cos(tr.angle);
@@ -1929,7 +1995,21 @@ function drawHeldEden(sb,hero,t){
   }
 }
 
-function drawHero(sb, hero, t, actors) {
+function drawLamp(sb,hero,t,{color,count,ready}){
+  const h=hero.mounted?.91:.67;
+  const k=hero.reducedMotion?.64:ready?1:.74;
+  // Keep the lights on the near edge of the existing ring, clear of
+  // the weapon and independent of the direction the body is facing.
+  const front=Math.atan2(sb.forward[0],sb.forward[2]);
+  for(let i=0;i<count;i++){
+    const a=front+.57*(i-(count-1)*.5);
+    const x=hero.x+h*Math.sin(a),z=hero.z+h*Math.cos(a);
+    const y=.24+(hero.reducedMotion?0:.032*Math.sin(t*3+i));
+    sb.billboard(x,y,z,ready?.76:.49,'glow',lit(color,k));
+    sb.billboard(x,y,z,ready?.30:.23,'spark4',lit(color,k*1.72),0,1.46);
+  }
+}
+function drawHero(sb, hero, t, actors, lamp) {
   const c = clamp(hero.charge);
   const growth = clamp(((hero.skillTier || 1) - 1)/2);
   if (hero.hp > 0 && (growth || hero.evolved)) {
@@ -1944,6 +2024,7 @@ function drawHero(sb, hero, t, actors) {
   if(hero.hp>0&&actors?.some(a=>a!==hero&&!a.ally&&!a.peaceful&&a.hp>0))
     sb.decal(hero.x,.192,hero.z,hero.mounted?1.9:1.45,'halo',lit('#e9f6ff',.34),0);
   if(hero.hp>0){
+    if(lamp)drawLamp(sb,hero,t,lamp);
     drawMantle(sb,hero,t,budget);
     drawWake(sb,hero);
     drawCalling(sb,hero);
@@ -1958,26 +2039,6 @@ function drawHero(sb, hero, t, actors) {
   drawUtility(sb,hero,actors,t,last);
   if(hero.hp>0)drawHeldEden(sb,hero,t);
   if (hero.potionWardUntil > last) sb.decal(hero.x, .179, hero.z, 1.92, 'halo', lit('#a7c2ff', .46), -t*1.1);
-}
-
-function impactPriority(f){
-  const age=clamp(f.progress);
-  if(f.periodicHit)return -3-age;
-  if(f.tick)return -.64-age;
-  // Resolve simultaneous contacts by strength, without letting an old
-  // charged critical hide the next swing as the mark closes.
-  const strength=(f.critical?.66:0)+(f.finisher?.66:0)+clamp(f.weight)*.34+clamp(f.charge/3)*.55;
-  // A close volley or a simultaneous star burst must not hide the
-  // change of trajectory at its origin. Release priority after the exit.
-  const exit=f.arrowMode==='through'||f.arrowMode==='bank';
-  return 1+Math.min(1.25,strength)+(exit?1.11*clamp(1-age/.38):0)-age*3.75;
-}
-
-// Reserve the richest marks for the newest contacts. Paint them last,
-// above fading marks and status damage, even when they arrived late.
-function contactRank(f){
-  if(f.tick||f.periodicHit)return -4+impactPriority(f);
-  return impactPriority(f)+(f.targetBoss?.54:0)+(f.impactStyle==='counter'?.46:f.guarded?.17:0);
 }
 
 // In the game this batch runs after bloom and before danger outlines and
@@ -1997,7 +2058,7 @@ export function drawContacts(sb,events,hero,inView){
     if(!f.impactStyle||f.progress>=.79)continue;
     contacts??=new Map();
     const key=f.targetId??f,prior=contacts.get(key);
-    if(!prior||impactPriority(prior)<=impactPriority(f))contacts.set(key,f);
+    if(preferContact(f,prior))contacts.set(key,f);
   }
   if(contacts){
     const ordered=[...contacts.values()].sort((a,b)=>contactRank(a)-contactRank(b));
@@ -2051,10 +2112,34 @@ function kickUp(sb,f){
   }
 }
 
-export function drawFxSprites(sb, fx, t = 0, hero, actors, inView, deferContacts=false) {
+export function drawFxSprites(sb, fx, t = 0, hero, actors, inView, deferContacts=false, lamp=null) {
   const reduced=!!hero?.reducedMotion;
   drawFoes(sb, actors, t, inView,reduced);
   const events=Array.isArray(fx)?fx:[];
+  if(!reduced){
+    // Duplicate multi-target packets share one reflection per body.
+    // Never trigger a new flash from status damage or enemy attacks.
+    let contacts;
+    for(const f of events){
+      if(f.type!=='impact'||!f.impactStyle||!(f.progress<.78)||f.heroHit||f.allyHit||
+        f.side==='enemy'||f.hostile||f.tick||f.periodicHit||f.wall||!Number.isFinite(f.x)||!Number.isFinite(f.z))continue;
+      const owner=f.impactOwner||f;
+      if(inView&&!inView(owner.x,owner.z,1.85,f.height))continue;
+      const style=f.impactForm||f.impactStyle;
+      if(f.progress>=.66&&style!=='slash'&&style!=='cleave'&&style!=='counter')continue;
+      contacts??=new Map();
+      const key=f.targetId??owner,previous=contacts.get(key);
+      if(preferContact(f,previous))contacts.set(key,f);
+    }
+    if(contacts){
+      const ranked=[...contacts.values()].sort((a,b)=>contactRank(b)-contactRank(a));
+      const rich=budget>=.75,nearby=[];
+      for(let i=0;i<Math.min(ranked.length,rich?6:3);i++){
+        if(i<(rich?2:1))bladeReflection(sb,ranked[i]);
+        drawImpactLight(sb,ranked[i],i<(rich?4:2)||ranked[i].targetBoss,nearby);
+      }
+    }
+  }
   // Only the latest two heavy contacts disturb the ground, regardless
   // of pack size. Leave danger outlines and the health bars unobscured.
   if(!reduced&&budget>=.75){
@@ -2083,7 +2168,7 @@ export function drawFxSprites(sb, fx, t = 0, hero, actors, inView, deferContacts
     drawOne(sb, f, t, hero?.reducedMotion);
   }
   if (last !== null) drawShots(sb, last, inView);
-  if (hero) drawHero(sb, hero, t, actors);
+  if (hero) drawHero(sb, hero, t, actors, lamp);
   drawParticles(sb,inView);
   if(!deferContacts)drawContacts(sb,events,hero,inView);
 }

@@ -1,6 +1,5 @@
 // Training-room measurements only. The caller owns the timer and any records.
-import {secretChoices} from './secrets.js';
-import {secretPicture} from './secret-menu.js';
+import {gearIcon} from './reward-icons.js';
 
 const callings={sword:'검사',greatsword:'전사',bow:'궁수',scales:'마법사',wand:'소환술사'};
 const sources=[
@@ -10,7 +9,7 @@ const sources=[
 ];
 const number=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:1});
 const dps=record=>number.format(record.total/record.seconds);
-const calling=record=>callings[record.weapon]+' · '+record.secret;
+const calling=record=>callings[record.weapon];
 function el(tag,cls,text){
   const part=document.createElement(tag);
   if(cls)part.className=cls;
@@ -74,7 +73,7 @@ function summary(score,last){
   view.append(stats);
   return view;
 }
-export function showLabScore(root,{weapon,secret,previous={},score,start}){
+export function showLabScore(root,{weapon,previous={},score,start}){
   const screen=el('div','score-layout');
   if(score){
     screen.classList.add('score-result');
@@ -84,9 +83,7 @@ export function showLabScore(root,{weapon,secret,previous={},score,start}){
     screen.append(summary(score,previous[score.targets]),breakdown(score),footer);
   }else{
     const intro=el('section','score-intro');
-    const index=secretChoices(weapon).findIndex(choice=>choice.name===secret);
-    if(index>=0)intro.append(secretPicture(weapon,index));
-    intro.append(el('h3','',calling({weapon,secret})),el('b','','첫 적중부터 20초'),
+    intro.append(gearIcon('weapon',weapon),el('h3','',calling({weapon})),el('b','','첫 적중부터 20초'),
       el('span','','고정 표적 · 마나 무제한'),el('small','','일시정지 중에는 측정도 멈춥니다.'));
     screen.append(intro);
     for(const count of [1,3])screen.append(targetButton(count,start,previous[count]));

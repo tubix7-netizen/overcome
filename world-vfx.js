@@ -1,4 +1,3 @@
-import {lightSanctuary} from './sanctuary-light.js';
 import {spawn} from './particles.js';
 import {packColor, hexColor} from './sprite-batch.js';
 import {TAU, clamp} from './fx-shape.js';
@@ -148,8 +147,9 @@ function lamps(sb, world, t, inView) {
   }
 }
 function doors(sb, world, t, locked, inView) {
-  if (world.kind === 'village') return;
+  if (world.kind === 'village' && !world.canal) return;
   for (const d of world.doors || []) {
+    if(world.kind==='village'&&!d.churchGate)continue;
     if(inView&&!inView(d.x,d.z,2.1,1))continue;
     const alongX = d.dx === 0, ax = alongX ? 1 : 0, az = alongX ? 0 : 1;
     const blocked = locked || d.sealed;
@@ -390,7 +390,6 @@ export function drawWorldSprites(sb, world, t, scene = {}) {
     sb.decal(x,.09,z,1.74,'scorch',paint('#150e24',.27+.14*phase),angle,2.9);
     sb.decal(x,.095,z,.78,'glow',lit('#8c4d70',.09+.13*phase),angle,2.09);
   }
-  lightSanctuary(sb,world,scene.hero?.reducedMotion?0:t,scene,lit);
   lamps(sb, world, t, inView);
   doors(sb, world, t, scene.locked, inView);
   drops(sb, scene.drops, t, inView, scene.hero?.reducedMotion);

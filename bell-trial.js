@@ -1,11 +1,11 @@
 // Daily course and session rules. No campaign slot or inventory participates.
 import {covenantGear} from './covenant-gear.js';
 export const bellRoles={
-  sword:['검사','fourth-bell','covenantL1'],
-  greatsword:['전사','rift-return','covenantL2'],
-  bow:['궁수','bow-polaris','covenantL3'],
-  scales:['마법사','living-whorl','covenantL5'],
-  wand:['소환술사','censer-relay','covenantL4']
+  sword:['검사','covenantL1'],
+  greatsword:['전사','covenantL2'],
+  bow:['궁수','covenantL3'],
+  scales:['마법사','covenantL5'],
+  wand:['소환술사','covenantL4']
 };
 const churches=['ephesus','smyrna','pergamum','thyatira','sardis','philadelphia','laodicea'];
 const first=[
@@ -49,7 +49,7 @@ export function chargeBell(stage,hit,time){
 }
 export function beginBells(weapon,date=bellDate()){
   if(!Object.hasOwn(bellRoles,weapon))throw Error('Unknown calling');
-  return {weapon,date,route:bellCourse(date),clears:[],trials:{weapon:bellRoles[weapon][2]},hp:180};
+  return {weapon,date,route:bellCourse(date),clears:[],trials:{weapon:bellRoles[weapon][1]},hp:180};
 }
 // The hero is rebuilt on each floor. Carry health, equipment and choices,
 // but never carry pending damage, temporary statuses or cooldowns.

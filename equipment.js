@@ -1,5 +1,6 @@
+import {forgeStats} from './church-balance.js';
 import {horseNames,pilgrimBuild,weaponLabels} from './campaign.js';
-import {legends,relics,drawRelic,stockRelicChest,claimRelicChest,scriptureBonuses} from './treasures.js';
+import {legends,stockRelicChest,claimRelicChest} from './treasures.js';
 import {grantPotion,potionDescription,potions} from './potions.js';
 import {equipmentLore,familyLore,setLore,sourceNote,supplyLore,trophyFromName,trophyLore} from './item-lore.js';
 import {roomRandom} from './pilgrimage-economy.js';
@@ -241,15 +242,16 @@ function statSum(run,worn=wornItems(run)){
   const [vitality,mobility]=mixBonuses;
   const mixedVitality=mixCount>=vitality.families, mixedMobility=mixCount>=mobility.families;
   const health=Math.round(((sum.hp||0)+(set>=2?25:0)+(mixedVitality?vitality.hp:0))*(set>=6?1.15:1));
-  return {...families,mixCount,powers,uniquePowers:worn.filter(uniqueGearDesign).map(i=>i.unique),
+  const forge=forgeStats(worn,Math.min(.68,(sum.dr||0)+(set>=4?.1:0)));
+  return {...families,...forge,mixCount,powers,uniquePowers:worn.filter(uniqueGearDesign).map(i=>i.unique),
     gearPatterns:worn.filter(gearPattern).map(i=>i.pattern),
     manaCapacity:Math.round((sum.manaCapacity||0)+(mixedVitality?vitality.mana:0)),
     manaRegen:Math.min(6,families.manaRegen+(sum.manaRegen||0)),
     poisePower:Math.min(.9,families.poisePower+(sum.poisePower||0)),evadeSkill:Math.min(.75,families.evadeSkill+(sum.evadeSkill||0)),
     frostStrike:sum.frostStrike||0,rushSpeed:sum.rushSpeed||0,finisher:sum.finisher||0,nova:sum.nova||0,
     legendPowers:[...new Set(worn.flatMap(i=>[i.legend,i.imprint]).filter(id=>Object.hasOwn(legends,id)))],
-    attackBonus:Math.round(20*((sum.atk||0)+(set>=4?.1:0)+(set>=6?.15:0))),maxHpBonus:health,
-    defense:Math.min(.68,(sum.dr||0)+(set>=4?.1:0)),speedBonus:(sum.spd||0)+(set>=6?.08:0)+(mixedMobility?mobility.speed:0),
+    attackBonus:forge.forgeAttack+Math.round(20*((sum.atk||0)+(set>=4?.1:0)+(set>=6?.15:0))),maxHpBonus:health,
+    speedBonus:(sum.spd||0)+(set>=6?.08:0)+(mixedMobility?mobility.speed:0),
     critChance:Math.min(.65,sum.crit||0),critDamage:sum.critDmg||0,
     attackSpeed:(sum.aspd||0)+(set>=6?.15:0)+(mixedMobility?mobility.attackSpeed:0),cooldownReduction:Math.min(.5,sum.cdr||0),
     lifeSteal:sum.ls||0,goldBonus:sum.gold||0,skillDamage:sum.skill||0,faithShield:!!sum.faith,fullArmor:set>=6,setCount:set,setCounts};
@@ -425,10 +427,10 @@ function present(run,i){
     equipped:run.equipment[i.slot]===i.id,equippable,engraved:!!i.covenant,
     equipRestriction:equippable?'':weaponLabels[weaponCategory(i,run)]+' 계열 전용',saleValue:saleValue(i)};
 }
-const compareLabels={frostStrike:'냉각 대상 피해 보너스',rushSpeed:'대시 직후 공격속도 보너스',finisher:'모아치기 피해 보너스',nova:'폭발 반경 보너스',attackBonus:'추가 공격력',maxHpBonus:'최대 생명',manaCapacity:'최대 마나',defense:'피해 감소',speedBonus:'이동 속도 보너스',critChance:'치명타 확률',critDamage:'치명타 배율',attackSpeed:'공격 속도 보너스',lifeSteal:'흡혈',goldBonus:'골드 보너스',skillDamage:'기술 피해 보너스',faithShield:'믿음의 방패',setCount:'전신갑주 부위'};
+const compareLabels={openingBonus:'빈틈 모아치기·고유기 추가 피해',frostStrike:'냉각 대상 피해 보너스',rushSpeed:'대시 직후 공격속도 보너스',finisher:'모아치기 피해 보너스',nova:'폭발 반경 보너스',attackBonus:'추가 공격력',maxHpBonus:'최대 생명',manaCapacity:'최대 마나',defense:'피해 감소',speedBonus:'이동 속도 보너스',critChance:'치명타 확률',critDamage:'치명타 배율',attackSpeed:'공격 속도 보너스',lifeSteal:'흡혈',goldBonus:'골드 보너스',skillDamage:'기술 피해 보너스',faithShield:'믿음의 방패',setCount:'전신갑주 부위'};
 const onOff=v=>v?'활성':'없음';
 function gearChanges(state,before,after){
-  const run=state.run,chapter=scriptureBonuses(state);
+  const run=state.run;
   const fruit=run.fruitPower||{},build=pilgrimBuild(state.pilgrim?.gender??run.pilgrimBuild);
   const changes=[];
   function row(key,label,from,to,format,up=to>from,deltaFormat=format){
@@ -439,10 +441,9 @@ function gearChanges(state,before,after){
     changes.push({key,label,up,before:from,after:to,beforeText:left,afterText:right,deltaText:delta,text:label+' '+left+' → '+right});
   }
   const total=(stats,key)=>{
-    const value=typeof stats[key]==='number'?stats[key]+(chapter[key]??0):stats[key];
-    // The current life cap already contains any equipped chapter's life bonus.
+    const value=stats[key];
     if(key==='maxHpBonus')return Math.max(1,run.maxHp-run.gearHealth+stats[key]);
-    if(key==='manaCapacity')return Math.max(1,baseMana(run.level)+build.mana+stats[key]+(chapter.maxMana??0));
+    if(key==='manaCapacity')return Math.max(1,baseMana()+build.mana+stats[key]);
     if(key==='attackBonus')return (run.attackBonus||0)+build.attack+value;
     if(key==='defense')return Math.min(.85,Math.max(0,value));
     if(key==='speedBonus')return Math.max(0,value+.06*(fruit.goodness||0));
@@ -650,7 +651,7 @@ export function claimTreasureRoom(state,room){
   const run=ensureGear(state),random=roomRandom(room.layoutSeed??run.map?.seed,'treasure room reward');
   const quality=random()<Math.min(.2,.1+.012*(run.tribulation||0))?'legend':'epic';
   const gear=rollFieldGear(state,random,{quality,greater:random()<.25,uniqueChance:1});
-  const gold=75+(run.items?.includes('pearl')?20:0);
+  const gold=75;
   stockRelicChest(run,room,random);
   const relic=claimRelicChest(run,room);
   run.gold+=gold;
@@ -676,7 +677,7 @@ const supplies=[
   {id:'potion',kind:'supply',name:potions.heal.name,cost:95,limit:2},
   {id:'ward',kind:'supply',name:potions.ward.name,cost:110,limit:1,description:potions.ward.description},
   {id:'bread',kind:'supply',name:'보리떡',cost:70,limit:1,description:'지금 생명 40 회복'},
-  {id:'reroll',kind:'supply',name:'제비',cost:90,limit:1,description:'은혜 다시 뽑기 +1회'}
+  {id:'reroll',kind:'supply',name:'제비',cost:90,limit:1,description:'카드 다시 뽑기 +1회'}
 ];
 function currentMerchant(run){
   if(run.phase!=='map')return null;
@@ -705,10 +706,6 @@ function merchant(run,room){
         [item.slot],item.aff.some(affix=>affix.greater===true)));
   }
   if(!room.merchantSupplies||typeof room.merchantSupplies!=='object'||Array.isArray(room.merchantSupplies))room.merchantSupplies={};
-  if(!Array.isArray(room.merchantRelics)){
-    const relic=drawRelic(run.items,roomRandom(room.layoutSeed??run.map.seed,key+' relic'));
-    room.merchantRelics=relic?[relic]:[];
-  }
   return run.gearVendors[key];
 }
 export function shopOffers(state){
@@ -719,8 +716,6 @@ export function shopOffers(state){
     return {id:i.id,kind:'gear',name:i.name,cost:shopPrice(run,i),item,source:item.source,
       description:item.description,changes:comparison.map(change=>change.text),comparison,remaining:1};
   });
-  const relic=room.relicSold?null:room.merchantRelics.find(id=>Object.hasOwn(relics,id)&&!run.items?.includes(id));
-  if(relic)goods.push({id:'relic:'+relic,kind:'relic',name:relics[relic][0],description:relics[relic][1],source:sourceNote(relics[relic][2]),cost:260,remaining:1,relic});
   const buyback=(room.merchantBuyback||[]).map(({item,cost})=>{
     const info=present(run,item),comparison=compareGear(state,item);
     return {id:'buyback:'+item.id,kind:'buyback',name:item.name,cost,item:info,source:info.source,
@@ -752,10 +747,6 @@ export function buyOffer(state,id){
     if(id==='bread')run.hp=Math.min(run.maxHp,run.hp+40);
     if(id==='reroll')run.rerolls=integer(run.rerolls)+1;
     room.merchantSupplies[id]=integer(room.merchantSupplies[id])+1;
-  }else if(offer.kind==='relic'){
-    if(!Array.isArray(run.items))run.items=[];
-    if(run.items.includes(offer.relic))return false;
-    run.items.push(offer.relic);room.relicSold=true;
   }else if(offer.kind==='buyback'){
     const stock=room.merchantBuyback,pos=stock.findIndex(entry=>entry.item.id===offer.item.id);
     if(pos<0||run.inventory.some(item=>item.id===offer.item.id))return false;
@@ -780,10 +771,12 @@ export function upgradePreview(state,item){
     const from=affixValue(item,index),to=affixValue(next,index);
     if(from!==to)lines.push(attributes[k][0]+' '+affixAmount(k,from)+' → '+affixAmount(k,to));
   });
-  if(!lines.length)return null;
   const equipped=run.equipment[item.slot]===item.id;
   const wear=wornItems(run).filter(i=>i.slot!==item.slot);
   const changes=gearChanges(state,statSum(run,[...wear,item]),statSum(run,[...wear,next]));
+  const extra=changes.filter(c=>c.key==='attackBonus'||c.key==='defense').map(c=>c.label+' '+c.deltaText);
+  lines.unshift(extra.join(' · '));
+  lines.push('빈틈에 모아치기·고유기 피해 +2%p');
   const cost=Math.round((30+30*level+15*level*level)*(upgradeGrade[item.rar]||1));
   return {id:item.id,name:item.name,cost,level,nextLevel:next.level,lines,changes,
     description:(equipped?'착용 중':'배낭')+' · +'+level+' → +'+next.level+' / '+maxGearLevel+' · '+lines.join(' / ')+
@@ -800,9 +793,10 @@ export function upgradeItem(state,id){
   item.temperedFrom??=offer.level;
   item.level=offer.nextLevel;run.gold-=offer.cost;reconcileHealth(run);return true;
 }
+const canCraft=run=>run.phase==='hub'||run.phase==='map';
 export function salvageGear(state,id){
   const run=ensureGear(state),i=run.inventory.findIndex(o=>o.id===id&&run.equipment[o.slot]!==id&&!engravedKey(state,o));
-  if(i<0||run.phase!=='map')return false;
+  if(i<0||!canCraft(run))return false;
   const [item]=run.inventory.splice(i,1);
   const shards={common:1,rare:2,epic:4,set:5,legend:7,transcend:12,origin:18}[item.rar];
   run.goldDust=(run.goldDust||0)+shards;
@@ -814,7 +808,7 @@ export function salvageGear(state,id){
 }
 export function reforgeGear(state,id,index,random=Math.random){
   const run=ensureGear(state),item=run.inventory.find(o=>o.id===id);
-  if(!item||!Number.isInteger(index)||!item.aff[index]||item.aff[index].greater||item.aff[index].implicit||item.rar==='set'||run.phase!=='map')return false;
+  if(!item||!Number.isInteger(index)||!item.aff[index]||item.aff[index].greater||item.aff[index].implicit||item.rar==='set'||!canCraft(run))return false;
   const cost=2+(item.reforges||0);
   if(!(run.goldDust>=cost))return false;
   const keys=Object.keys(attributes).filter(k=>k!=='faith'&&!item.aff.some(a=>a.k===k));
@@ -832,7 +826,7 @@ export function imprintOptions(state){
 export function canImprint(item){return !!item&&['common','rare','epic'].includes(item.rar)}
 export function imprintGear(state,id,legend){
   const run=ensureGear(state),item=run.inventory.find(o=>o.id===id);
-  if(!canImprint(item)||run.phase!=='map'||!(run.extracted||[]).includes(legend)||item.imprint===legend)return false;
+  if(!canImprint(item)||!canCraft(run)||!(run.extracted||[]).includes(legend)||item.imprint===legend)return false;
   if(!(run.goldDust>=imprintCost))return false;
   run.goldDust-=imprintCost;item.imprint=legend;reconcileHealth(run);
   return true;
@@ -870,7 +864,7 @@ function engravedKey(state,item){
   return item?.covenant&&covenantStore(state).some(entry=>entry.key===item.covenant)?item.covenant:null;
 }
 export function engraveCapacity(state){
-  return engraveBaseSlots+Math.min(4,Math.max(0,Math.floor(Number(state.upgrades?.covenant)||0)));
+  return engraveBaseSlots;
 }
 const canEngraveNow=state=>['hub','complete','defeat'].includes(state.run.phase)&&!state.run.map;
 export function engraveOptions(state){

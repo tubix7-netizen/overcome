@@ -1,30 +1,18 @@
 import {pilgrimBuild,promotionWeapons} from './campaign.js';
-import {weaponDeck,trainingRank,trainingUpgrades,maxSaddleRank,artUnlocked,artUnlockCard,nextArtUnlock,applyTrainingCard,generalCards,artName,artEffect} from './arts.js';
-import {baseMana,hopeHealth} from './combat-builds.js';
+import {arts,weaponDeck,trainingRank,trainingUpgrades,maxSaddleRank,artUnlocked,artUnlockCard,nextArtUnlock,applyTrainingCard,generalCards,artName,artEffect} from './arts.js';
+import {baseMana} from './combat-builds.js';
 import {majorGraceCards,graceLink,linkCard} from './major-graces.js';
 import {canUseQuickPotion,grantPotion,oilHealing,potionCount,selectedPotion,potions,draughtIds} from './potions.js';
 import {discoverableTechniques,equipTechnique,learnOpeningTechnique,legacyTechniqueReplacement,migrateLegacyTechniques,openingTechniques,
   selectedTechnique,techniqueChoices,techniqueOwned,techniquePair,unlockTechnique} from './techniques.js';
-import {maxTechniqueRank,migratedTechniqueTrainingPath,normalizeTechniqueTraining} from './technique-training.js';
+import {maxTechniqueRank,migratedTechniqueTrainingPath} from './technique-training.js';
 import {learnTechniqueForm} from './technique-forms.js';
-import {missingElements} from './secrets.js';
 import {augmentOffers} from './augments.js';
-// Slot upgrades persist; experience, grace and consumables belong to a single run.
-// Talent ranks are the backbone of repeat journeys, so each rank is felt.
-export const talentSteps={hp:20,atk:.08,gold:150,wisdom:.20,guard:.03};
-export const UPGRADES = [
-  ['hp','강건한 몸','최대 생명 +20',[4,7,10,14,18,24,30]],
-  ['atk','연단된 손','무기와 고유기 위력 +8%',[5,8,12,16,20,26,32]],
-  ['guard','믿음의 갑주','받는 피해 3% 감소',[6,10,15,21,28]],
-  ['potion','기름을 준비한 자','시작 물약 +1',[6,12,18]],
-  ['gold','착한 청지기','시작 골드 +150',[4,8,12,16]],
-  ['reroll','두루마리 지혜','여정마다 은혜 다시 뽑기 +1',[5,9,14]],
-  ['luck','은혜 위에 은혜','열매 카드의 등급 판정 보너스',[8,14,20]],
-  ['wisdom','지혜를 얻으라','획득 경험치 +20%',[5,9,13,18]],
-  ['covenant','언약궤','장비 각인 칸 +1 (기본 2칸)',[8,14,22,30]],
-  ['dash','깊은 숨','대시 충전 +1 (기본 1회) · 독수리 날개와 중첩',[22]],
-  ['hope','부활의 소망','여정마다 한 번, 최대 생명 80%로 부활',[30]]
-].map(([id,name,description,cost])=>({id,name,description,cost,max:cost.length}));
+// The retired altar cannot contribute stats, even for imported saves.
+export const UPGRADES=[];
+export const talentRank=()=>0;
+export const upgradeOptions=()=>[];
+export const buyUpgrade=()=>false;
 
 const GRACES=[
   {id:'vigor',name:'강건함',description:'이번 여정의 최대 생명 +8',tier:'일반',health:8},
@@ -40,7 +28,7 @@ const GRACES=[
 const FRUITS=[
   ['love','사랑','기술 재사용 시간 5% 감소'],['joy','희락','범위 기술 반경 +8%'],
   ['peace','화평','첫 기술에 빛의 탄환 추가'],['patience','오래 참음','냉각·소환 지속시간 +15%'],
-  ['kindness','자비','빛 조각 흡수 반경 +1.5'],['goodness','양선','이동 속도 +6%'],
+  ['goodness','양선','이동 속도 +6%'],
   ['faith','충성','전투방 완료 시 생명 3 회복'],['gentle','온유','치명타 확률 +5%'],
   ['restraint','절제','다음 열매 카드의 상위 등급 확률 증가']
 ].map(([id,name,description])=>({id,name,description,fruit:true}));
@@ -51,7 +39,6 @@ export const FRUIT_BLOOMS={
   joy:'3단계 모아치기 적중 시 주변에 충격파',
   peace:'빛살 탄환이 적을 2명 더 관통',
   patience:'냉각된 적이 받는 모든 피해 +12%',
-  kindness:'빛 조각을 모을 때마다 마나 +1',
   goodness:'대시 후 0.6초 동안 받는 피해 30% 감소',
   faith:'일반 적 이상을 쓰러뜨리면 생명 1 회복',
   gentle:'일반·정예 적에게 치명타를 내면 1초간 노출',
@@ -60,10 +47,15 @@ export const FRUIT_BLOOMS={
 export const fruitBlooms=run=>Object.keys(FRUIT_BLOOMS).filter(id=>fruitRank(run,id)>=3);
 const gifts=new Map(GRACES.map(g=>[g.id,g]));
 const nonnegative=n=>Math.max(0,Math.floor(Number(n)||0));
-const rank=(state,id)=>Math.min(UPGRADES.find(u=>u.id===id)?.max||0,nonnegative(state.upgrades?.[id]));
-// Roughly one card every two to three combat rooms keeps the build moving.
-const xpGoal=level=>150+Math.min(18,level-1)*48;
-const roomStudyBonus=10;
+// Experience is a progress bar for card choices. It never changes stats.
+const xpGoal=100;
+const combatRooms=new Set(['normal','elite','mid','boss','antipasTrial']);
+const guardianRoom=(run,room)=>['mid','boss','antipasTrial'].includes(room.kind)||
+  room.kind==='elite'&&room.id!=null&&room.id===run.map?.sealRoomId;
+const openingRoom=(run,room)=>room.kind==='normal'&&run.map&&run.weapon==='sword'&&
+  !run.clearedChurches.length&&!artUnlocked(run,0)&&!run.graces.some(isOpeningGrace);
+export const cardHealth=run=>(run.graces||[]).reduce((total,id)=>total+(gifts.get(id)?.health||0),0);
+
 export const OMENS={
   fire_rain:{name:'불비',description:'타오르는 바닥이 나타납니다.'},
   frenzy:{name:'광란',description:'적의 움직임과 공격이 빨라집니다.'},
@@ -79,10 +71,10 @@ export function rollOmen(kind,random=Math.random){
 
 export function applyStartingGrowth(state){
   const run=state.run;
-  state.upgrades??={};
+  state.upgrades={};
   run.level=Math.max(1,nonnegative(run.level));
-  run.xp=nonnegative(run.xp);
-  run.nextXp=xpGoal(run.level);
+  run.xp=Math.min(xpGoal-1,nonnegative(run.xp));
+  run.nextXp=xpGoal;
   run.graces=Array.isArray(run.graces)?run.graces:[];
   run.gracePending=nonnegative(run.gracePending);
   run.bossGracePending=Math.min(run.gracePending,nonnegative(run.bossGracePending));
@@ -93,94 +85,59 @@ export function applyStartingGrowth(state){
   run.wardPotions=potionCount(run,'ward');
   for(const id of draughtIds)run[potions[id].stock]=potionCount(run,id);
   if(!run.growthStarted){
-    const hp=talentSteps.hp*rank(state,'hp');
-    run.maxHp+=hp;
-    if(run.hp>0)run.hp=Math.min(run.maxHp,run.hp+hp);
-    run.gold+=talentSteps.gold*rank(state,'gold');
-    run.potions+=1+rank(state,'potion');
+    run.potions++;
     grantPotion(run,'ward');
-    run.rerolls=Math.max(1,run.rerolls+rank(state,'reroll'));
+    run.rerolls=Math.max(1,run.rerolls);
     run.growthStarted=true;
   }
   return run;
 }
-export const talentRank=(state,id)=>rank(state,id);
-export function upgradeOptions(state){
-  const canShop=['hub','complete','defeat'].includes(state.run.phase)&&!state.run.map;
-  const bonuses={hp:[talentSteps.hp,''],atk:[100*talentSteps.atk,'%'],guard:[100*talentSteps.guard,'%'],potion:[1,'개'],gold:[talentSteps.gold,''],
-    reroll:[1,'회'],luck:[3.5,'%p'],wisdom:[100*talentSteps.wisdom,'%'],covenant:[1,'칸'],dash:[1,'회']};
-  return UPGRADES.map(u=>{
-    const level=rank(state,u.id),price=u.cost[level]??null;
-    const value=n=>u.id==='hope'?(n?'여정당 1회':'없음'):'+'+(n*bonuses[u.id][0])+bonuses[u.id][1];
-    const progression=price===null?value(level):value(level)+' → '+value(level+1);
-    return {...u,description:u.description+' · 누적 '+progression,level,price,canBuy:canShop&&price!==null&&state.talents>=price};
-  });
-}
-export function buyUpgrade(state,id){
-  const choice=upgradeOptions(state).find(o=>o.id===id&&o.canBuy);
-  if(!choice)return false;
-  const run=applyStartingGrowth(state);
-  state.talents-=choice.price;
-  state.upgrades[id]=choice.level+1;
-  if(id==='hp'){run.maxHp+=talentSteps.hp;if(run.hp>0)run.hp+=talentSteps.hp;}
-  // Starting supplies can be claimed immediately at the very beginning of a journey.
-  const fresh=run.phase==='hub'&&!run.battleWins&&!run.clearedChurches?.length;
-  if(fresh&&id==='gold')run.gold+=talentSteps.gold;
-  if(fresh&&id==='potion')run.potions++;
-  if(fresh&&id==='reroll')run.rerolls++;
-  return true;
-}
 export function roomExperience(state,room){
-  if(!room||room.growthClaimed)return 0;
-  const base={normal:9,elite:15,mid:19,boss:27,antipasTrial:27}[room.kind]||0;
-  const bonus=room.doorReward==='shard'||room.doorReward==='card'?roomStudyBonus:0;
-  return Math.round((base+bonus)*(1+talentSteps.wisdom*rank(state,'wisdom')));
+  if(!room||room.growthClaimed||!combatRooms.has(room.kind))return 0;
+  if(guardianRoom(state.run,room))return xpGoal;
+  const bonus=room.doorReward==='card'?50:0;
+  if(openingRoom(state.run,room))return bonus;
+  return (room.kind==='elite'?70:50)+bonus;
 }
 export function grantExperience(state,amount){
+  if(!Number.isFinite(amount)||amount<=0)return;
   const run=state.run;
-  if(!(amount>0))return;
   run.graceSeed??=Math.random().toString(36).slice(2);
-  run.nextXp=xpGoal(run.level);
-  run.xp+=amount;
-  while(run.xp>=run.nextXp){
-    run.xp-=run.nextXp;run.level++;run.nextXp=xpGoal(run.level);run.gracePending++;
-  }
+  run.nextXp=xpGoal;
+  const progress=nonnegative(run.xp)+Math.floor(amount);
+  const cards=Math.floor(progress/xpGoal);
+  run.xp=progress%xpGoal;
+  run.level=Math.max(1,nonnegative(run.level))+cards;
+  run.gracePending=nonnegative(run.gracePending)+cards;
 }
-export function grantShards(state,room,shards){
-  const claimed=new Set(room.shardClaims||[]);
-  const previousCount=claimed.size;
-  let value=0;
-  for(const shard of shards)if(!claimed.has(shard.key)){
-    value+=shard.value;claimed.add(shard.key);
-    state.run.kills=(state.run.kills||0)+1;
-  }
-  if(value){
-    room.shardClaims=[...claimed];
-    const scaled=value*(1+talentSteps.wisdom*rank(state,'wisdom'))+(state.run.xpRemainder||0);
-    grantExperience(state,Math.floor(scaled));
-    state.run.xpRemainder=scaled%1;
-  }
-  return claimed.size-previousCount;
+
+// The old reward keys are still useful for counting kills once across a
+// checkpoint reload. A kill never drops or awards experience.
+export function recordDefeat(state,room,key){
+  if(!room||key==null||room.killClaims?.includes(key))return false;
+  (room.killClaims??=[]).push(key);
+  state.run.kills=nonnegative(state.run.kills)+1;
+  return true;
 }
+
 export function grantRoomGrowth(state,room){
-  const total=roomExperience(state,room);
-  if(!total)return 0;
-  const run=applyStartingGrowth(state);
+  if(!room||room.growthClaimed||!combatRooms.has(room.kind))return 0;
+  const run=applyStartingGrowth(state),total=roomExperience(state,room);
   room.growthClaimed=true;
   grantExperience(state,total);
-  if(['mid','boss','antipasTrial'].includes(room.kind)||room.kind==='elite'&&room.id!=null&&room.id===run.map?.sealRoomId)grantBossGrace(run);
-  if(run.map&&run.weapon==='sword'&&!run.clearedChurches.length){
-    const first=artUnlocked(run,0),second=artUnlocked(run,1);
-    if(room.kind==='normal'&&(!first||!second)&&!run.graces.some(isOpeningGrace)&&
-      (!first||!run.map.rooms.some(other=>other.id!==room.id&&other.kind==='normal'&&other.cleared)))run.firstRoomGracePending=true;
-    if(room.kind==='elite'&&room.id===run.map.sealRoomId&&!first)applyTrainingCard(run,artUnlockCard(run,0));
+  if(guardianRoom(run,room)){
+    // The card earned at the threshold is the guardian reward.
+    run.bossGracePending++;
+  }else if(openingRoom(run,room)){
+    run.firstRoomGracePending=true;
   }
   const graceHeal=run.graces.reduce((v,id)=>v+(gifts.get(id)?.heal||0),0);
   const rain=room.omen==='rain'?Math.ceil(run.maxHp*.12):0;
-  run.hp=Math.min(run.maxHp,run.hp+graceHeal+rain+(run.items?.includes('mannaJar')?5:0)+Math.round(3*(run.fruitPower?.faith||0)));
+  run.hp=Math.min(run.maxHp,run.hp+graceHeal+rain+Math.round(3*(run.fruitPower?.faith||0)));
   return total;
 }
 export function grantBossGrace(run){
+  run.graceSeed??=Math.random().toString(36).slice(2);
   run.gracePending=nonnegative(run.gracePending)+1;
   run.bossGracePending=nonnegative(run.bossGracePending)+1;
 }
@@ -279,22 +236,25 @@ export function retireMageTechniques(run){
   run.artUnlocks={...run.artUnlocks,first:true,second:true};
 }
 
-// Pay once per actual selection. Free unlocks and bonus ranks do not
-// count as purchases, and changing the equipped technique is free.
-const classTraining=path=>/^(?:mastery:|calling:|aug:|summon:|form:|refine:|utility-mechanic:|first$|second$|unlock-(?:first|second)$)/.test(path);
-const swordCard=id=>typeof id==='string'&&(/^(?:opening-|technique-[01]-)/.test(id)||classTraining(artCardPath(id)||''));
+// Every pick pays one talent. Unlike the collection of card names, the
+// selection history includes repeated copies, shared cards and rank upgrades.
 export function promotionTalents(run){
-  if(run.weapon!=='sword')return 0;
-  return (run.graces||[]).filter(swordCard).length;
+  return run.weapon==='sword'&&Array.isArray(run.graces)?run.graces.length:0;
 }
 
 export function promoteSwordTraining(run,weapon){
   if(run.weapon!=='sword'||!promotionWeapons.includes(weapon))return false;
-  run.artTraining=Object.fromEntries(Object.entries(run.artTraining||{}).filter(([path])=>!classTraining(path)));
-  run.graces=(run.graces||[]).filter(id=>!swordCard(id));
+  run.graces=[];
+  run.cardNames=[];
+  run.artTraining={};
+  run.fruitPower={};
+  run.wings=false;
+  run.evolved=false;
+  run.attackBonus=0;
+  delete run.spells;
+  delete run.spellOffers;
+  delete run.summonHost;
   delete run.graceLotIssued;
-  delete run.secret;
-  delete run.awaitingSecret;
   delete run.techniqueFormLoadout;
   delete run.learnedTechniques;
   delete run.techniques;
@@ -314,13 +274,34 @@ const fruitPreview={
   joy:['공통','shared','범위 효과 반경','burst',8,'%'],
   peace:['공격 고유기','first','추가 빛살 피해 계수','pierce',55,'%'],
   patience:['공통','shared','냉각·소환 지속','frost',15,'%'],
-  kindness:['공통','shared','빛 조각 흡수 반경','branch',1.5,'m'],
   goodness:['공통','shared','이동 속도','dash',6,'%'],
   faith:['공통','shared','전투방 회복','heart',3,''],
   gentle:['공통','shared','치명타 확률 보너스','focus',5,'%p'],
   restraint:['공통','shared','열매 등급 판정 가산','light',2.5,'%p']
 };
 const fruitMultipliers=[1,1.3,1.6,2];
+
+// An imported rank bought with oil, or granted by a legacy milestone, is
+// indistinguishable from a card rank except in the history of actual picks.
+export function normalizeCardEffects(run){
+  run.graces=Array.isArray(run.graces)?run.graces.filter(id=>typeof id==='string'&&id!=='kindness'):[];
+  const picks=new Map();
+  for(const id of run.graces)picks.set(id,(picks.get(id)||0)+1);
+  const training={};
+  for(const path of Object.keys(run.artTraining||{})){
+    const paid=picks.get('art-'+path)||0;
+    if(paid)training[path]=Math.min(paid,trainingRank(run,path));
+  }
+  run.artTraining=training;
+  const fruit={};
+  for(const {id} of FRUITS){
+    const paid=picks.get(id);
+    if(paid)fruit[id]=Math.min(paid*fruitMultipliers.at(-1),Math.max(paid,Number(run.fruitPower?.[id])||0));
+  }
+  run.fruitPower=fruit;
+  run.evolved=picks.has('art-evolution-'+run.weapon);
+  run.wings=picks.has('art-wings');
+}
 function giftPreview(run,gift){
   if(gift.fruit){
     const [targetLabel,target,behavior,behaviorIcon,amount,unit]=fruitPreview[gift.id];
@@ -352,6 +333,18 @@ function techniqueCard(run,slot,technique){
     description:artEffect(run,slot,technique),technique,techniqueSlot:slot,
     ...(partner?{completesPair:true,synergy:partner.name+' · 함께 장착하면 연계'}:{})};
 }
+const evolutionNames={sword:'생명나무의 검',greatsword:'화염 십자참',bow:'백석의 잔영',scales:'세 별의 합일',wand:'수호의 행렬'};
+function evolutionCard(weapon){
+  const name=evolutionNames[weapon];
+  const description=arts[weapon].evolution.replace(name+' · ','');
+  return {path:'evolution-'+weapon,evolution:true,name,description,rank:1,maxRank:1,major:true,tone:'storm',
+    target:'shared',targetLabel:'직업 진화',behavior:description,behaviorIcon:'light',before:'기본',after:'진화'};
+}
+function wingCard(){
+  const description='대시를 한 번 더 충전해 연속으로 두 번 피할 수 있습니다.';
+  return {path:'wings',name:'독수리 날개',description,rank:1,maxRank:1,major:true,tone:'frost',
+    target:'shared',targetLabel:'대시',behavior:description,behaviorIcon:'dash',before:'1회',after:'2회'};
+}
 export function graceOptions(state){
   const run=state.run;
   if(run.firstRoomGracePending===true)return openingTechniques().map(technique=>({
@@ -359,14 +352,20 @@ export function graceOptions(state){
   }));
   if(!run.gracePending)return [];
   const random=chooser([run.graceSeed||'journey',run.graceRoll||0,run.graces?.length||0].join('/'));
-  const luck=rank(state,'luck');
   const pool=weaponDeck(run),choices=[];
   const unlock=nextArtUnlock(run);
   const wounded=run.hp<run.maxHp*.46;
   const refund=run.trainingRefundPending>0;
   const boss=!refund&&run.bossGracePending>0;
   const major=majorGraceCards(run).filter(card=>card.path!=='major-gravity'||artUnlocked(run,1));
+  if(!run.wings)major.push(wingCard());
   if(unlock)choices.push({id:'art-'+unlock.path,art:unlock});
+  // Avoid offering a sword evolution immediately before a mandatory promotion.
+  const promoting=run.weapon==='sword'&&run.phase==='reward'&&run.clearedChurches?.length===2&&!run.clearedChurches.includes(run.church);
+  if((boss||refund)&&!run.evolved&&!promoting&&Object.hasOwn(arts,run.weapon)){
+    const art=evolutionCard(run.weapon);
+    choices.push({id:'art-'+art.path,art});
+  }
   const offerArt=(candidates,deck=pool)=>{
     const art=candidates[Math.floor(random()*candidates.length)];
     if(!art)return;
@@ -375,7 +374,7 @@ export function graceOptions(state){
     choices.push({id:'art-'+art.path,art});
   };
   const link=boss&&graceLink(run);
-  if(link&&!trainingRank(run,link.path)){
+  if(link&&!trainingRank(run,link.path)&&choices.length<3){
     const art=linkCard(link);
     choices.push({id:'art-'+art.path,art});
   }
@@ -384,15 +383,14 @@ export function graceOptions(state){
     const otherRank=major.filter(card=>card.rank!==choices.at(-1).art?.rank);
     if(choices.length<2&&major.length)offerArt(otherRank.length?otherRank:major,major);
   }
-  // Keep a route to deepen an existing choice alongside the vision branch
-  // and a free choice. Opening and boss rewards keep their own priorities.
+  // Leave room for a rank upgrade alongside a new card.
   if(!boss&&!unlock){
     const upgrades=trainingUpgrades(run,pool);
     if(upgrades.length)offerArt(upgrades);
   }
   const awakenings=Math.max(0,(boss?3:2)-choices.length);
   const excluded=new Set(choices.filter(c=>c.art.augment).map(c=>c.art.augmentId));
-  for(const art of augmentOffers(run,random,awakenings,excluded,missingElements(run)))choices.push({id:'art-'+art.path,art});
+  for(const art of augmentOffers(run,random,awakenings,excluded))choices.push({id:'art-'+art.path,art});
   if(choices.length<3){
     const discoveries=[0,1].filter(slot=>artUnlocked(run,slot)).flatMap(slot=>
       discoverableTechniques(run,slot).filter(technique=>!techniqueOwned(run,slot,technique.id))
@@ -418,7 +416,7 @@ export function graceOptions(state){
     const i=Math.floor(random()*deck.length),gift=deck[i];
     if(fruits.length){
       fruits.splice(i,1);
-      const roll=random()+luck*.035+(run.fruitPower?.restraint||0)*.025;
+      const roll=random()+(run.fruitPower?.restraint||0)*.025;
       const rolled=roll>.97?3:roll>.84?2:roll>.54?1:0;
       const quality=fruitRank(run,'restraint')>=3?Math.max(2,rolled):rolled;
       const step=fruitRank(run,gift.id)+1;
@@ -451,6 +449,10 @@ export function chooseGrace(state,id){
       if(!techniqueOwned(run,0,selected)&&!unlockTechnique(run,0,selected))return false;
       if(!equipTechnique(run,0,selected))return false;
     }else if(!learnOpeningTechnique(run,selected))return false;
+  }else if(g.art?.evolution){
+    run.evolved=true;
+  }else if(g.art?.path==='wings'){
+    run.wings=true;
   }else if(g.art?.technique){
     if(!unlockTechnique(run,g.art.techniqueSlot,g.art.technique.id))return false;
   }else if(g.art?.transformation){
@@ -461,7 +463,7 @@ export function chooseGrace(state,id){
     run.fruitPower[id]=(run.fruitPower[id]||0)+fruitMultipliers[g.quality];
   }
   run.cardNames??=[];const name=g.art?.name||g.name;if(!run.cardNames.includes(name))run.cardNames.push(name);
-  if(g.openingTechnique){delete run.firstRoomGracePending;if(!run.secret)run.awaitingSecret=true}
+  if(g.openingTechnique)delete run.firstRoomGracePending;
   else{
     if(run.trainingRefundPending>0)run.trainingRefundPending--;
     else if(run.bossGracePending>0)run.bossGracePending--;
@@ -477,23 +479,18 @@ export function chooseGrace(state,id){
 export function growthHero(state){
   const run=state.run;
   return {
-    secret:run.secret,artTraining:run.artTraining||{},
+    secret:null,evolved:!!run.evolved,wings:!!run.wings,artTraining:run.artTraining||{},
     artUnlocks:run.artUnlocks,spells:run.spells,
     techniqueFormLoadout:run.techniqueFormLoadout,
     techniques:run.techniques,learnedTechniques:run.learnedTechniques,
     swordAttackOrigin:run.swordAttackOrigin,swordUtilityOrigin:run.swordUtilityOrigin,
     mountTier:Math.min(maxSaddleRank,trainingRank(run,'saddle')),
-    maxMana:baseMana(run.level)+pilgrimBuild(state.pilgrim?.gender).mana,
-    damageMultiplier:1+talentSteps.atk*rank(state,'atk')+(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.attack||0),0),
-    maxDashes:1+rank(state,'dash'),
-    reviveAvailable:rank(state,'hope')>0&&!run.reviveUsed,
-    talentDefense:talentSteps.guard*rank(state,'guard')
+    maxMana:baseMana()+pilgrimBuild(state.pilgrim?.gender).mana,
+    damageMultiplier:1+(run.graces||[]).reduce((v,id)=>v+(gifts.get(id)?.attack||0),0),
+    maxDashes:1,reviveAvailable:false,talentDefense:0
   };
 }
-export function useRevive(state){
-  if(!growthHero(state).reviveAvailable)return false;
-  const run=state.run;run.reviveUsed=true;run.hp=hopeHealth(run.maxHp);return true;
-}
+export const useRevive=()=>false;
 export function consumePotion(state,currentHp=state.run.hp){
   const run=state.run,stock=potionCount(run,'heal');
   if(run.vows?.fasting||!stock||!(currentHp>0&&currentHp<run.maxHp))return 0;

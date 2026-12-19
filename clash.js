@@ -9,7 +9,7 @@ export function createClash(){
   let active=null;
   function start(event,now,rank,duration,color,tilt=0,compact=false){
     if(active&&rank<=active.rank&&now-active.time<active.duration)return;
-    active={x:event.x,z:event.z,time:now,rank,duration,color,tilt,compact};
+    active={x:event.edgeX??event.x,z:event.edgeZ??event.z,height:event.height,time:now,rank,duration,color,tilt,compact};
   }
   return {
     reset(){active=null},
@@ -28,13 +28,13 @@ export function createClash(){
     },
     draw(b,now,inView,quality=1){
       if(!active)return;
-      const {x,z,time,duration,rank,color,tilt,compact}=active;
+      const {x,z,height,time,duration,rank,color,tilt,compact}=active;
       const t=(now-time)/duration;
       if(t>=1){active=null;return}
       if(t<0||b.limit-b.n<84||!inView(x,z,4))return;
       const victory=rank===5,wings=victory||rank===3;
       const expand=1-(1-t)**4,fade=1-t*t;
-      const size=radius[rank],y=victory?1.1+expand*.86:.93;
+      const size=radius[rank],y=victory?1.1+expand*.86:height??.93;
       const R=b.right,U=b.up;
       const tint=k=>packColor(color[0]*k,color[1]*k,color[2]*k);
       if(rank<=2){

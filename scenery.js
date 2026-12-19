@@ -1,6 +1,5 @@
 // Static environment dressing. Everything outside the play bounds is a continuous
 // landscape at or below the foot of the retaining wall. Use with the static GPU batch.
-import {dressSanctuary} from './sanctuary-light.js';
 import {witnessBackdrop} from './antipas-geometry.js';
 
 const TAU=Math.PI*2;
@@ -473,7 +472,6 @@ export function drawScenery(g,world){
   else if(world.kind==='antipasTrial')witnessBackdrop(g,world);
   else if(world.court){
     districtHorizon(g,world,r,altitude);districtPaving(g,world,r);
-    dressSanctuary(g,world);
   }else dungeonRuins(g,world,r,altitude);
   if(!village&&world.kind!=='antipasTrial')roomInlay(g,world);
 }

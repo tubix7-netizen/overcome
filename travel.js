@@ -187,7 +187,7 @@ export function courtBadge(id,roomId=0,layoutEdition=0){
   return badge;
 }
 
-export function travelMap(campaign,stops,enter,cleared,wrath){
+export function travelMap(campaign,stops,guide,cleared,wrath){
   const sheet=element('div','travel-sheet'),map=element('div','travel-map');
   map.setAttribute('role','group');map.setAttribute('aria-label','교회 선택');
   const coast=document.createElement('canvas');coast.width=1500;coast.height=930;
@@ -248,9 +248,9 @@ export function travelMap(campaign,stops,enter,cleared,wrath){
     }));
     giftsList.scrollTop=0;
     button.disabled=!canEnter(state);
-    button.textContent=state==='active'?'순례 계속하기':state==='revisit'?(missing.length?'남은 복에 재도전':'다시 입장하기'):
-      state==='sealed'?'입장 불가':'입장하기';
-    button.onclick=()=>enter(id);
+    button.textContent=state==='sealed'?'순례 진행 중':'길 안내 받기';
+    button.setAttribute('aria-label',area.name+' 문까지 길 안내');
+    button.onclick=()=>guide(id);
   }
   for(const [id,x,y] of cities){
     const {state,gifts}=stops[id];

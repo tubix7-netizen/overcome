@@ -1,0 +1,31 @@
+{
+  "name": "이기는 자 · 41차",
+  "short_name": "이기는 자 41",
+  "description": "일곱 교회의 편지를 듣고 길을 나서는 3D 액션 로그라이크",
+  "lang": "ko",
+  "start_url": "./classic.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#101a23",
+  "theme_color": "#101a23",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "./classic.html"
+}

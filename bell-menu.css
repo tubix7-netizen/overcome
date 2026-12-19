@@ -39,8 +39,8 @@
  background:linear-gradient(140deg,#233954,#101e34);padding:4px 4px 6px;text-align:center;
  font:inherit;letter-spacing:normal;color:#edf3ee;touch-action:manipulation;min-width:0
 }
-#game #panel[data-tone=bells] .secret-picture{width:100%;max-height:clamp(46px,16cqh,123px);border-radius:2px}
-#game #panel[data-tone=bells] .bell-role:not([aria-pressed=true]) .secret-picture{filter:saturate(.7) brightness(.8)}
+#game #panel[data-tone=bells] .bell-role .gear-art{width:min(92%,clamp(46px,16cqh,123px));height:auto;aspect-ratio:1}
+#game #panel[data-tone=bells] .bell-role:not([aria-pressed=true]) .gear-art{filter:saturate(.7) brightness(.8)}
 #game #panel[data-tone=bells] :is(button.bell-role[aria-pressed=true],.bell-choice:is(:active,:focus-visible)){
  background:linear-gradient(140deg,#296961,#112d3a);border-color:#ffda8d;box-shadow:inset 0 0 0 2px #081120,0 0 9px #f8c86344
 }
@@ -116,7 +116,7 @@
 }
 @container(max-height:365px){
  #game #panel[data-tone=bells] .panel-card{--bell-space:5px}
- #game #panel[data-tone=bells] .secret-picture{max-height:40px}
+ #game #panel[data-tone=bells] .bell-role .gear-art{width:40px}
  #game #panel[data-tone=bells] .bell-loadout{padding:.34em .52em;gap:.55em}
  #game #panel[data-tone=bells] .bell-loadout .gear-art{width:2.6em;height:2.6em}
  #game #panel[data-tone=bells] button.bell-role{gap:1px;padding-bottom:3px}
@@ -150,20 +150,9 @@
 #game #panel[data-tone=bells] button.trial-tab[aria-pressed=true]{
  background:var(--way-metal);color:#251710;text-shadow:none;border-color:#ffda8d
 }
-#game #panel[data-tone=bells] .rush-secrets,#game #panel[data-tone=bells] .rush-pair{
+#game #panel[data-tone=bells] .rush-pair{
  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(6px,1cqw,14px)
 }
-#game #panel[data-tone=bells] button.rush-secret{
- border:1px solid #54707d;border-radius:5px;background:#101f36;display:grid;align-content:center;
- justify-items:center;font:inherit;gap:.27em;padding:.58em .32em;min-height:48px;
- text-wrap:balance;word-break:keep-all;color:#ffdf9e;line-height:1.32
-}
-#game #panel[data-tone=bells] .rush-secret strong{font:800 1.1em/1.2 var(--serif)}
-#game #panel[data-tone=bells] button.rush-secret[aria-pressed=true]{
- border-color:#f4d08e;background:linear-gradient(150deg,#184950,#142b38);box-shadow:inset 0 -3px #84e5cb
-}
-#game #panel[data-tone=bells] #panelBody button.rush-secret[aria-pressed=true] small{color:#aef2da}
-#game #panel[data-tone=bells] .rush-fastest strong::before{content:'최고 · ';color:#96efd4;font-size:.8em}
 #game #panel[data-tone=bells] .rush-track{
  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;border-block:1px solid #a5906955;
  padding-block:.4em;--city:clamp(29px,10cqh,72px);font-variant-numeric:tabular-nums
@@ -193,7 +182,6 @@
  #game #panel[data-tone=bells] .rush-track{--city:26px;padding-block:.15em;line-height:1.25}
  #game #panel[data-tone=bells] .rush-pair button.bell-choice{line-height:1.25;column-gap:.45em;row-gap:.22em}
  #game #panel[data-tone=bells] .rush-pair .blessing-seal{width:35px}
- #game #panel[data-tone=bells] button.rush-secret{padding:.41em .17em}
 }
 @container(max-width:600px){
  #game #panel[data-tone=bells] .rush-track{font-size:11px}

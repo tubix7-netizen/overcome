@@ -1,4 +1,5 @@
 import {clamp} from './fx-shape.js';
+import {impactOffset} from './enemy-motion.js';
 import {hexColor,packColor} from './sprite-batch.js';
 
 // Lit edge, local colour and the dark edge against bright ground.
@@ -31,52 +32,80 @@ function light(hex,k){
   return packColor(r*k,g*k,b*k);
 }
 
-// Project the travel direction onto the camera plane. Cuts and embedded
-// shafts follow recoil, detached sparks and shrapnel keep their launch point.
-function plane(sb,f,scale){
+// Share the contact between the depth-tested light and the mark above bloom.
+// Keep the impact on the same part of the moving body. Detached fragments
+// and a ricochet's change of course stay where the collision took place.
+export function impactPoint(f,reduced=false,initial=false){
+  if(f.arrowMode==='bank'&&Number.isFinite(f.shotX)&&Number.isFinite(f.shotZ)){
+    return {x:f.shotX,y:f.shotY??f.height??.98,z:f.shotZ};
+  }
+  let x=f.x,y=f.height??.98,z=f.z;
+  if(Number.isFinite(f.edgeX)&&Number.isFinite(f.edgeZ)){
+    x=f.edgeX;z=f.edgeZ;
+  }else if(f.arrowMode&&Number.isFinite(f.shotY)){
+    const sin=Math.sin(f.angle),cos=Math.cos(f.angle);
+    const cross=Math.max(-.24,Math.min(.24,(f.shotX-f.x)*cos-(f.shotZ-f.z)*sin));
+    x+=cross*cos;z-=cross*sin;
+    y+=Math.max(-.17,Math.min(.21,f.shotY-y));
+  }
+  const owner=f.impactOwner;
+  if(initial||!owner)return {x,y,z};
+  const pose=!reduced&&!f.heroHit&&!f.allyHit&&f.side==='hero'?impactOffset(owner):null;
+  return {x:x+(owner.x-f.x)+(pose?.x||0),z:z+(owner.z-f.z)+(pose?.z||0),
+    y:y+(owner.y||0)-(f.impactBaseY||0)+(pose?.y||0)};
+}
+function plane(sb,f,scale,reduced=false){
   const r=sb.right,u=sb.up,v=sb.forward;
-  function heading(a){
+  function heading(a,rise=0){
     const x=Math.sin(a),z=Math.cos(a);
-    return Math.atan2(x*u[0]+z*u[2],x*r[0]+z*r[2]);
+    return Math.atan2(x*u[0]+z*u[2]+rise*u[1],x*r[0]+z*r[2]+rise*r[1]);
   }
   const angle=heading(f.angle||0);
   const exit=f.arrowMode==='bank'?heading(f.exitAngle):angle;
-  const owner=f.impactOwner||f;
+  let tangent,crossing,cutSpan;
+  if(Number.isFinite(f.edgeAngle)){
+    // The sword moves across the ray from the hand, not along that ray.
+    const d=f.direction||((f.combo||1)%2?1:-1);
+    const rise=f.finisher&&f.combo===3?-1.26:f.charge===3?-.10:-d*(f.weapon==='greatsword'?.27:.38);
+    tangent=heading(f.edgeAngle+d*HALF_PI,rise);
+    // Begin at the point of first contact. Project the body behind it
+    // onto the cutting axis so a tip graze only opens a short nick.
+    if(Number.isFinite(f.edgeX)&&Number.isFinite(f.edgeZ)){
+      const x=f.x-f.edgeX,z=f.z-f.edgeZ;
+      const dx=x*r[0]+z*r[2],dy=x*u[0]+z*u[2];
+      const along=dx*Math.cos(tangent)+dy*Math.sin(tangent);
+      const across=dy*Math.cos(tangent)-dx*Math.sin(tangent);
+      const radius=f.impactOwner?.hurtRadius||Math.hypot(x,z);
+      const rim=Math.max(.23,Math.min(f.targetBoss?1.02:.61,radius*1.14));
+      const half=Math.sqrt(Math.max(.01,rim*rim-across*across));
+      cutSpan={length:Math.max(.20,Math.min(rim*2,along+half))/scale,
+        bend:Math.max(-.15,Math.min(.15,across*.38))/scale};
+    }
+  }
+  if(f.arrowMode==='through'&&Number.isFinite(f.edgeX)&&Number.isFinite(f.edgeZ)){
+    // The chord shortens for grazing hits. Speed is in world units, while
+    // the visible tunnel is foreshortened by the camera.
+    const x=Math.sin(f.angle),z=Math.cos(f.angle);
+    const chord=Math.max(.12,2*((f.x-f.edgeX)*x+(f.z-f.edgeZ)*z));
+    const span=chord*Math.hypot(x*r[0]+z*r[2],x*u[0]+z*u[2])/scale;
+    crossing={chord,span};
+  }
   const depth=Math.min(2.25,(f.targetBoss?1.24:f.heroHit?.98:.93)*Math.max(1,f.targetScale||1));
-  const y=f.height??.98;
-  function anchor(x,y,z){
+  function anchor({x,y,z}){
     x+=depth*v[0];y+=depth*v[1];z+=depth*v[2];
     return (dx,dy)=>[x+scale*(dx*r[0]+dy*u[0]),y+scale*(dx*r[1]+dy*u[1]),z+scale*(dx*r[2]+dy*u[2])];
   }
-  // Keep a grazing hit off-centre, within the silhouette. A bank turns
-  // at the actual missile position, not at the centre of the creature.
-  let dx=0,dy=0,dz=0;
-  if(Number.isFinite(f.edgeX)&&Number.isFinite(f.edgeZ)){
-    dx=f.edgeX-f.x;dz=f.edgeZ-f.z;
-  }else if(f.arrowMode&&Number.isFinite(f.shotY)){
-    const bank=f.arrowMode==='bank',sin=Math.sin(f.angle),cos=Math.cos(f.angle);
-    const sx=f.shotX-f.x,sz=f.shotZ-f.z;
-    const cross=Math.max(-.24,Math.min(.24,sx*cos-sz*sin));
-    dx=bank?sx:cross*cos;dz=bank?sz:-cross*sin;
-    dy=bank?f.shotY-y:Math.max(-.17,Math.min(.21,f.shotY-y));
-  }
-  const origin=anchor(f.x+dx,y+dy,f.z+dz);
-  const at=owner===f?origin:anchor(owner.x+dx,y+dy+(owner.y||0)-(f.impactBaseY||0),owner.z+dz);
-  return {angle,exit,at,origin};
+  const origin=anchor(impactPoint(f,false,true));
+  const at=f.impactOwner?anchor(impactPoint(f,reduced)):origin;
+  return {angle,exit,tangent,crossing,cutSpan,at,origin};
 }
 function rotate(at,a){
   const c=Math.cos(a),s=Math.sin(a);
   return (x,y)=>at(x*c-y*s,y*c+x*s);
 }
-function contact(sb,f,form,detail,contrast,reduced,hurt=false){
-  const age=clamp(f.progress/(hurt?.94:.79));
-  const big=f.finisher||f.charge>=2||f.killed;
-  const weight=clamp(f.weight??.5);
+const hitForm=hit=>hit.impactForm||(hit.weapon==='greatsword'&&hit.impactStyle==='slash'?'cleave':hit.impactStyle||'force');
+function impactPalette(f,form,hurt){
   const allyEdge=f.impactStyle==='familiar'&&form==='slash';
-  const low=(f.height??1)-(f.impactBaseY||0)<.86&&!f.targetBoss;
-  const blade=form==='slash'||form==='cleave'||form==='counter';
-  const scale=(.86+.16*weight+(big?.12:0)+.20*clamp((f.targetScale||1)-1)+(f.targetBoss?.10:0))*
-    (hurt?.81:detail?1:.82)*(allyEdge?.77:1)*(low&&blade?.84:1);
   const look=engraving[f.look]||f.look?.split('+')[0];
   const infused=engraving[look]||look||f.impactElement;
   // A summoned creature's coordinated volley is light, even for a frog
@@ -85,50 +114,169 @@ function contact(sb,f,form,detail,contrast,reduced,hurt=false){
   const hue=hurt?'hurt':pigments[variant]?variant:allyEdge?'familiar':f.weapon==='sword'&&f.charge===3&&f.combo===4?'bell':
     (form==='slash'||form==='cleave'||form==='pierce'||form==='force')&&pigments[infused]?infused:
     form==='pierce'&&pigments[f.arrowStyle]?f.arrowStyle:form;
-  const [hot,edge,deep]=pigments[hue]||pigments.force;
+  return pigments[hue]||pigments.force;
+}
+export const impactTint=hit=>impactPalette(hit,hitForm(hit),hit.allyHit)[1];
+
+function impactPriority(f){
+  const age=clamp(f.progress);
+  if(f.periodicHit)return -3-age;
+  if(f.tick)return -.64-age;
+  // Resolve simultaneous contacts by strength, without letting an old
+  // charged critical hide the next swing as the mark closes.
+  const strength=(f.critical?.66:0)+(f.finisher?.66:0)+clamp(f.weight)*.34+clamp(f.charge/3)*.55;
+  // A close volley or a simultaneous star burst must not hide the
+  // change of trajectory at its origin. Release priority after the exit.
+  const exit=f.arrowMode==='through'||f.arrowMode==='bank';
+  return 1+Math.min(1.25,strength)+(exit?1.11*clamp(1-age/.38):0)-age*3.75;
+}
+
+// Reserve the richest marks for the newest contacts. Paint them last,
+// above fading marks and status damage, even when they arrived late.
+export function contactRank(f){
+  if(f.tick||f.periodicHit)return -4+impactPriority(f);
+  return impactPriority(f)+(f.targetBoss?.54:0)+(f.impactStyle==='counter'?.46:f.guarded?.17:0);
+}
+
+// Bloom, local illumination and the sharp top layer must all choose the
+// same strike. An earlier critical must not obscure a fresh hit on this foe.
+export function preferContact(f,prior){
+  if(!prior)return true;
+  if(!f.tick&&!f.periodicHit&&!prior.tick&&!prior.periodicHit&&
+    Number.isFinite(f.contactAt)&&Number.isFinite(prior.contactAt)){
+    if(f.contactAt!==prior.contactAt)return f.contactAt>prior.contactAt;
+    const direct=q=>q.sweepId!=null||q.shotId!=null;
+    if(direct(f)!==direct(prior))return direct(f);
+  }
+  return contactRank(f)>=contactRank(prior);
+}
+
+function contact(sb,f,form,detail,contrast,reduced,hurt=false){
+  const allyEdge=f.impactStyle==='familiar'&&form==='slash';
+  const age=clamp(f.progress/(hurt?.94:.79));
+  const big=f.finisher||f.charge>=2||f.killed;
+  const weight=clamp(f.weight??.5);
+  const low=(f.height??1)-(f.impactBaseY||0)<.86&&!f.targetBoss;
+  const blade=form==='slash'||form==='cleave'||form==='counter';
+  const scale=(.86+.16*weight+(big?.12:0)+.20*clamp((f.targetScale||1)-1)+(f.targetBoss?.10:0))*
+    (hurt?.81:detail?1:.82)*(allyEdge?.77:1)*(low&&blade?.84:1);
+  const [hot,edge,deep]=impactPalette(f,form,hurt);
   const alpha=contrast*(reduced?.73:1)*(1-clamp((age-.39)/.61)**1.28);
   const t=reduced?.30:age;
   const rich=detail&&!reduced;
-  const {at,origin,angle,exit}=plane(sb,f,scale);
+  const {at,origin,angle,exit,tangent,crossing,cutSpan}=plane(sb,f,scale,reduced);
   const dir=f.direction||((f.combo||1)%2?1:-1);
   const rim=paint(edge,alpha),ink=paint(deep,alpha),white=paint(hot,alpha);
   const stroke=(path,widths,color)=>sb.ribbon(path,widths.map(w=>scale*w),color,'groundStroke');
   const sprite=(p,w,name,color,a=0,h=1)=>sb.billboard(...p,w*scale,name,color,a,h);
-  return {at,origin,angle,exit,stroke,sprite,form,dir,t,alpha,edge,deep,ink,rim,white,big,rich,hurt};
+  return {at,origin,angle,exit,tangent,crossing,cutSpan,stroke,sprite,form,dir,t,alpha,edge,deep,ink,rim,white,big,rich,hurt};
 }
 
 // Match the descending stroke, rising return and overhead third blow in
 // sculpt.js. Mirror the cut when the attacker switches sides of the target.
 // Seed only small variations so the same strike stays legible at any FPS.
-function cut(c,f={}){
-  const {at,origin,angle,stroke,sprite,form,dir,t,ink,rim,white,rich,hurt}=c;
+function cutAxis({angle,form,dir,tangent},f){
   const heavy=form==='cleave',counter=form==='counter';
   const chop=f.finisher&&f.combo===3,round=f.charge===3&&!heavy;
   const jitter=(f.impactSeed??.5)-.5;
   const tilt=chop?-1.39:round?-.26:counter?-.83:
     dir<0?(heavy?.72:.51):heavy?-.97:-.68;
   const slope=tilt+.18*Math.sin(angle)+jitter*.18;
-  const turn=Math.cos(angle)<0?Math.PI-slope:slope;
-  const edge=rotate(at,turn);
+  const turn=tangent??(Math.cos(angle)<0?Math.PI-slope:slope);
+  return {heavy,counter,chop,round,jitter,turn};
+}
+
+// A single travelling point drives both the pre-bloom reflection and
+// the solid nick. Its tail follows through the body on the same arc.
+function cutTrace(c,f,axis){
+  const {heavy,counter,chop,round,turn}=axis,{at,t,dir,cutSpan}=c;
+  const advance=ease(t/(heavy?.40:.30)),edge=rotate(at,turn);
   const half=(heavy?1.17:counter?.86:1.02)+(round?.14:0);
-  // The edge meets a point first, cuts through, then leaves the dark
-  // seam on the creature. Do not paint half the stroke during hit-stop.
-  const advance=ease(t/(heavy?.44:.34));
-  const head=.06+1.01*advance,tail=-.09-.91*ease(t/.235)+1.97*clamp((t-.34)/.66)**1.65;
+  const head=.06+1.01*advance;
+  const tail=-.09-.91*ease(t/.235)+1.97*clamp((t-.34)/.66)**1.65;
   const bend=chop?.025:heavy?.052*dir:round?.24:.14*dir;
+  if(!cutSpan)return {advance,head,tail,point:(x,d)=>edge(x*half,bend*(x*x-.08)+d)};
+  const span=cutSpan.length+(heavy?.14:.055);
+  const start=-.066+span*.75*clamp((t-.29)/.71)**1.4;
+  const stop=.055+span*advance;
+  const point=(x,d)=>{
+    const p=clamp(x/span);
+    return edge(x,d+4*p*(1-p)*(cutSpan.bend-bend*.36));
+  };
+  return {advance,head:stop,tail:start,point};
+}
+
+// Cast a short coloured reflection into the glow buffer. Use the same
+// camera plane, recoil and weapon angle as the crisp mark drawn on top.
+export function drawImpactLight(sb,f,detail,nearby){
+  const form=hitForm(f),c=contact(sb,f,form,detail,1,false);
+  const {at,sprite,angle,exit,edge,big}=c;
+  const size=big?1.13:1;
+  const blade=form==='slash'||form==='cleave'||form==='counter';
+  const arrow=form==='pierce';
+  // Let the glow follow the cut through recovery, especially at low FPS.
+  const t=clamp(f.progress/(blade?.78:.66));
+  const fall=blade?1-ease(clamp((t-.28)/.72)**1.98):(1-t)**(arrow?1.12:1.45);
+  const center=at(0,0);
+  let power=fall*(big?1.18:1)*(detail?1:.78);
+  if(power<.01)return;
+  // Group only lights that overlap in this actual camera projection.
+  // The first (highest priority) strike keeps its full highlight.
+  if(nearby){
+    const [x,y,z]=center;
+    const project=v=>x*v[0]+y*v[1]+z*v[2];
+    const u=project(sb.right),v=project(sb.up);
+    let overlap=0;
+    for(const p of nearby){
+      const d2=(p.u-u)**2+(p.v-v)**2;
+      overlap+=p.energy*clamp(1-d2/2.25)**2;
+    }
+    nearby.push({u,v,energy:power});
+    power/=(1+1.85*overlap);
+  }
+  const flash=1-ease(c.t/.41);
+  sprite(center,(arrow?1.07:blade?1.73:2.46)*size*(1+.27*t),'glow',
+    light(edge,power*(arrow?.37:blade?.49:.66)*(.70+.30*flash)));
+  if(blade){
+    const axis=cutAxis(c,f),{turn,heavy}=axis;
+    const {head,tail,point}=cutTrace(c,f,axis);
+    const reach=c.cutSpan ? .67+1.35*(head-tail) : (heavy?3.14:2.42)*(.40+.60*ease(t/.36));
+    sprite(point((head+tail)/2,0),reach,'lens',light(edge,(.68+.44*flash)*power),turn,heavy?.43:.35);
+    sprite(point(head,0),.88*size,'spark4',light(edge,1.43*power),turn,.82);
+  }else if(arrow){
+    const entry=f.arrowMode==='rain'?-HALF_PI+.22*((f.impactSeed??.5)-.5):angle;
+    sprite(center,1.02,'streak',light(edge,(.62+.54*flash)*power),entry,.33);
+    if(f.arrowMode==='through'||f.arrowMode==='bank'){
+      const crossing=c.crossing;
+      const travel=f.progress*(f.duration||.27)*(f.shotSpeed||22);
+      const fly=crossing?ease((travel-crossing.chord)/.90):ease((t-.05)/.37);
+      const p=rotate(c.origin,exit)(crossing?.span??(.12+.66*fly),0);
+      if(fly>0)sprite(p,1.10,'spark4',light(edge,1.89*power*fly),exit,.79);
+    }
+  }else{
+    sprite(center,(.53+1.71*ease(t/.92))*size,'shock',light(edge,.75*power),angle);
+    if(detail)sprite(center,1.31*size,'spark4',light(edge,(.57+.68*flash)*power),angle+.27);
+  }
+}
+
+function cut(c,f={}){
+  const {at,origin,stroke,sprite,dir,t,ink,rim,white,rich,hurt}=c;
+  const axis=cutAxis(c,f),{heavy,counter,chop,round,jitter,turn}=axis;
+  const {advance,head,tail,point}=cutTrace(c,f,axis);
+  const fitted=!!c.cutSpan;
   // On contact the bevel opens briefly. Its lit lips meet again as the
   // mark closes from the entry side, leaving the dark groove a beat longer.
   const bite=clamp((t-.32)/.66),open=1-bite;
-  const width=(heavy?.32:.21)*(f.critical?1.13:1)*(.7+.3*advance)*(1-.8*bite);
-  const glint=clamp(1-(t-.14)/.41);
+  const width=(heavy?.29:.19)*(f.critical?1.13:1)*(.7+.3*advance)*(1-.8*bite)*
+    (fitted?Math.min(.9,.52+c.cutSpan.length*.22):1);
+  const glint=clamp(1-(t-.18)/.57);
   const hot=paint(c.edge,c.alpha*(.36+.64*glint),1+.28*glint);
-  const point=(x,d)=>edge(x*half,bend*(x*x-.08)+d);
   const mid=tail+(head-tail)*.55;
   if(!rich){
     const path=[point(tail,0),point(mid,0),point(head,0)];
     stroke(path,[.008,width*1.5,.006],ink);
     stroke(path,[.006,width*.83,.004],[rim,white,rim]);
-    sprite(point(mid,.115),.85,'lens',rim,turn,.26);
+    sprite(point(head,0),fitted?.43:.72,'lens',white,turn,.31);
     return;
   }
   const groove=(off,w,cols)=>{
@@ -148,12 +296,12 @@ function cut(c,f={}){
     const side=i%2?-1:1,debris=heavy&&i%2;
     const lag=.019*i;
     const s=ease((t-lag)/(heavy?.9:.76));
-    const vx=(.74+.21*i+.28*jitter*side)*(heavy?1.14:1);
-    const vy=side*(.98+.39*Math.sin(i*4.1+jitter*3));
+    const vx=(.74+.21*i+.28*jitter*side)*(heavy?1.14:1)*(fitted?.79:1);
+    const vy=side*(.98+.39*Math.sin(i*4.1+jitter*3))*(fitted?.64:1);
     const chip=travel(vx*s,vy*s);
     chip[1]+=(.81+.16*i)*t-(heavy?1.62:1.42)*t*t;
     const spin=debris?cast*(3+jitter):Math.atan2(vy,vx)-HALF_PI;
-    sprite(chip,(debris?.34:.23)*(1-.59*t),debris?'debris':'shard',
+    sprite(chip,(debris?.32:.21)*(1-.59*t)*(fitted?.79:1),debris?'debris':'shard',
       i%3?rim:white,turn+spin,debris?1.13:3.6-2.6*t);
     if(i<2&&!hurt&&t>lag){
       const foot=travel(vx*s*.36,vy*s*.36);
@@ -161,7 +309,7 @@ function cut(c,f={}){
     }
   }
   if(hurt)return;
-  sprite(point(head-.07,0),(.39+.42*glint)*(1-t),'spark4',white,turn,1.28);
+  sprite(point(head-.05,0),(.26+.37*glint)*(1-t),'spark4',white,turn,1.28);
   if(counter||round){
     // A late crossing glint marks a parry or the returning spinning edge.
     const cross=rotate(at,turn+(counter?1.60:1.14));
@@ -175,14 +323,14 @@ function cut(c,f={}){
     // Fractures open at the exit *after* the edge passes through the body.
     const split=ease((t-.09)/.35)*open;
     if(split>0)for(const side of [-1,1]){
-      const x=side===1?.27:.04;
+      const x=fitted?head*(side===1?.68:.44):side===1?.27:.04;
       const branch=[point(x,0),point(x+.25*split,.19*side*split),
         point(x+.45*split,(.56+.20*jitter*side)*side*split)];
       stroke(branch,[.084,.12,.003],[ink,rim,white]);
     }
   }else{
     // A short lifted shaving curls away from the cutting edge.
-    const gap=dir*(width*.73+.24*cast);
+    const gap=dir*(width*.73+(fitted?.13:.24)*cast);
     stroke([point(tail,0),point(mid,gap*.84),point(head,gap)],
       [.003,.085*open,.006],[ink,rim,white]);
   }
@@ -192,26 +340,28 @@ function cut(c,f={}){
 // travelling across the body and an exit fan, never a second stuck shaft.
 function passThrough(c,f){
   const {at,origin,angle,stroke,sprite,t,alpha,white,rim,ink,rich}=c;
-  const body=rotate(at,angle),wake=rotate(origin,angle);
+  const bodyPlane=rotate(at,angle),wakePlane=rotate(origin,angle);
+  const {crossing}=c,shift=(crossing?.span??0)*.5;
+  const body=(x,y)=>bodyPlane(x+shift,y),wake=(x,y)=>wakePlane(x+shift,y);
   const roll=(f.impactSeed??.5)-.5;
   const needle=f.arrowStyle==='needle';
-  const radius=f.targetBoss?.48:.34;
+  const radius=crossing?shift:f.targetBoss?.48:.34;
   // A fast arrow reaches the far side sooner. Sample at simulation time
   // so that the exit waits for hit stop and freezes with the impact.
   const travel=t*(f.duration||.27)*.79*(f.shotSpeed||22);
-  const cross=clamp(travel/(2*radius+.12));
-  const burst=clamp((travel-radius-.09)/1.65);
+  const cross=clamp(travel/(crossing?.chord??(2*radius+.12)));
+  const burst=clamp((travel-(crossing?.chord??(radius+.09)))/1.65);
   const open=ease(burst);
   // As the arrow clears the far side the opening contracts quickly.
   // Detached splinters continue on their own ballistic trajectories.
   const pinch=1-ease((t-.21)/.75);
-  const front=-radius+.12+2*radius*cross;
+  const front=-radius+(crossing?0:.12)+2*radius*cross;
   const tip=body(front,0),end=body(-radius-.35*pinch,0);
   const mid=body((front-radius)*.5,0);
   const strokeWidth=(needle?.31:.245)*(.48+.52*pinch);
   stroke([end,mid,tip],[.006,strokeWidth,.052],ink);
   stroke([end,mid,tip],[.004,strokeWidth*.52,.022],[rim,white,rim]);
-  const edge=body(-radius+.04,0);
+  const edge=body(-radius+(crossing?0:.04),0);
   sprite(edge,.47*pinch,'spark4',white,angle,.87+cross*.59);
   if(!rich){
     sprite(body(front+.12*open,0),.58,'lens',rim,angle,.30);
@@ -221,7 +371,7 @@ function passThrough(c,f){
   // target, while the splinters beyond its far edge keep moving.
   for(const sign of [-1,1]){
     const gap=sign*(.055+.16*Math.sin(Math.PI*t))*(1+sign*roll*.56);
-    stroke([body(-radius-.05,0),body(front*.46,gap),tip],
+    stroke([body(-radius-.05,0),body(crossing?(front-radius)*.46:front*.46,gap),tip],
       [.008,.094*pinch,.012],[rim,white,rim]);
     const spur=body(-radius-.13-.21*cross,sign*(.10+.29*cross));
     stroke([edge,spur],[.11*pinch,.003],[white,rim]);
@@ -291,9 +441,10 @@ function pierce(c,f){
     sprite(at(0,0),.35,'spark4',white,angle);
     return;
   }
-  const snap=ease(t/.29),slide=-.18*(1-snap),shaft=rotate(at,angle);
+  const precise=f.arrowMode==='stick'&&Number.isFinite(f.edgeX);
+  const snap=ease(t/.29),slide=precise?.10*snap:-.18*(1-snap),shaft=rotate(at,angle);
   const wobble=Math.sin((22+5*jitter)*t)*(1-t)**3*(.128+.06*jitter);
-  const tip=shaft(slide-.12,0),nock=slide-(hurt?.75:.94)+.11*snap;
+  const tip=shaft(slide-(precise?0:.12),0),nock=slide-(hurt?.75:.94)+.11*snap;
   const spine=[shaft(nock,wobble),shaft((nock+slide)*.5,-wobble*.38),tip];
   stroke(spine,[.09,.11,.082],ink);
   stroke(spine,[.042,.052,.036],[rim,white,rim]);
@@ -382,7 +533,7 @@ function embers(c,phase){
 // The bolt follows a single channel, breaks around the target and then
 // jumps forward. Secondary forks originate on that channel, never at its hub.
 function discharge(c,phase,radius){
-  const {origin,angle,stroke,sprite,t,white,rim,ink,rich,hurt}=c;
+  const {origin,angle,stroke,t,white,rim,ink,rich,hurt}=c;
   const line=rotate(origin,angle),sway=.17*Math.sin(phase);
   const pull=ease((t-.27)/.62);
   const start=line(-.78+.83*pull,.22+sway);
@@ -402,10 +553,17 @@ function discharge(c,phase,radius){
     const x=side>0?.62:.35,y=side*(.22+.71*p);
     const corner=line((x+.29)*radius,y*.79);
     const end=line((x+.68)*radius,y);
-    const arc=[branch,corner,line((x+.13)*radius,y*.88),end];
-    stroke(arc,[.05,.15,.13,.004],ink);
-    stroke(arc,[.03,.08,.073,.003],[rim,white,white,rim]);
-    if(side<0)sprite(end,.37*(1-t),'spark4',white,angle+side*.46);
+    // A shorter lower fork makes room for the glow, corona and spark
+    // while keeping the original per-hit geometry budget.
+    if(side<0){
+      const arc=[branch,corner,end];
+      stroke(arc,[.05,.15,.004],ink);
+      stroke(arc,[.03,.08,.003],[rim,white,rim]);
+    }else{
+      const arc=[branch,corner,line((x+.13)*radius,y*.88),end];
+      stroke(arc,[.05,.15,.13,.004],ink);
+      stroke(arc,[.03,.08,.073,.003],[rim,white,white,rim]);
+    }
   }
 }
 
@@ -657,7 +815,7 @@ function renderContact(c,f){
 }
 export function drawMonsterImpact(sb,hit,detail,contrast=1,reduced=false){
   if(hit.progress>=.79)return;
-  const form=hit.impactForm||(hit.weapon==='greatsword'&&hit.impactStyle==='slash'?'cleave':hit.impactStyle||'force');
+  const form=hitForm(hit);
   // Multi-hit skills use the same tick flag as lingering status effects.
   // Keep each arrow, rotating blade and chain bolt visible at low cost.
   const repeated=hit.tick&&(form==='slash'||form==='cleave'||form==='pierce'||form==='shock');

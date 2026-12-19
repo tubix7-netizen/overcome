@@ -1,5 +1,5 @@
 import {rareSites} from './rare-sites.js';
-import {fruits,vaultChoices,resonance,echoCard} from './rare-gifts.js';
+import {fruits,vaultChoices,resonance} from './rare-gifts.js';
 import {uniqueGear} from './unique-gear.js';
 import {gearSlotNames} from './equipment.js';
 import {gearIcon} from './reward-icons.js';
@@ -34,7 +34,7 @@ export function showRarePanel(root,room,run,{turn,claim,select,action}){
   panel.append(intro,row,status);root.append(panel);
   if(kind==='vault'||kind==='orchard'){
     const vault=kind==='vault';
-    intro.textContent=vault?'두 결정 중 한 곳의 봉인만 풀립니다. 무기는 전직한 직업에 맞춰 형태가 바뀝니다.':'열매 하나를 고르세요. 능력치는 이번 순례가 끝날 때까지 유지됩니다.';
+    intro.textContent=vault?'두 결정 중 한 곳의 봉인만 풀립니다. 무기는 전직한 직업에 맞춰 형태가 바뀝니다.':'열매 하나를 골라 보상을 받으세요.';
     const cards=vault?vaultChoices(room).map(id=>({id,...uniqueGear[id]})):fruits;
     let pick;
     const choices=cards.map(card=>{
@@ -55,8 +55,8 @@ export function showRarePanel(root,room,run,{turn,claim,select,action}){
     const take=action(vault?'봉인 풀기':'열매 따기',()=>{if(pick)claim(pick)});
     take.disabled=true;
   }else{
-    const sky=kind==='observatory',card=sky?null:echoCard(run,room);
-    const prize=sky?'은사 선택 1회 · 다시 뽑기 +2':'정금 +8 · '+(card?(card.name||card.title||'익힌 수련')+' 강화':'다시 뽑기 +2');
+    const sky=kind==='observatory';
+    const prize=sky?'카드 1장 선택 · 다시 뽑기 +2':'정금 +8 · 카드 1장 선택';
     intro.textContent=sky?'관측판을 누르면 별이 시계 방향으로 돌아갑니다. 세 별을 모두 위쪽에 맞추세요.':'현을 누를 때마다 음이 한 칸씩 올라갑니다. 네 음을 각각 위에 적힌 높이에 맞추세요.';
     const take=action(sky?'별빛 받기':'울림 받기',()=>claim());
     const controls=[];

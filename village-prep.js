@@ -192,7 +192,7 @@ export function buildVillagePrep(g,{objects,folk,rect}){
   const stations=[
     {type:'villageRest',label:'쉼터',x:-9.85,z:11.7,signHeight:1.76,px:-9.85,pz:10.5,w:2.35,d:1.24,draw:restBench},
     {type:'villageSupply',label:'물약 보급소',x:12.20,z:-.30,signHeight:2.28,px:12.20,pz:-1.57,w:2.45,d:1.31,draw:supplyBench},
-    {type:'villageProvision',label:'기도 제단',x:-5.32,z:-7.63,signHeight:1.76,px:-5.32,pz:-8.81,w:1.99,d:1.20,draw:prayerAltar},
+    {type:'villageProvision',label:'장비 각인',x:-5.32,z:-7.63,signHeight:1.76,px:-5.32,pz:-8.81,w:1.99,d:1.20,draw:prayerAltar},
     {type:'prophecyBook',label:'예언서',x:-2.8,z:-4.55,signHeight:1.69,px:-2.8,pz:-5.66,w:1.36,d:1.05,draw:prophecyLectern}
   ];
   for(const {type,label,x,z,signHeight,px,pz,w,d,draw} of stations){

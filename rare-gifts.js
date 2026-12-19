@@ -2,12 +2,13 @@ import {roomRandom} from './pilgrimage-economy.js';
 import {rareId} from './rare-sites.js';
 import {uniqueGear,lanternLegends} from './unique-gear.js';
 import {grantEventGear} from './equipment.js';
-import {trainingUpgrades,applyTrainingCard} from './arts.js';
+import {grantExperience} from './growth.js';
+import {grantPotion} from './potions.js';
 
 export const fruits=[
-  {id:'ruby',name:'홍옥 석류',benefit:'공격력 +4',tint:'#e24e50'},
-  {id:'pearl',name:'진주 석류',benefit:'최대 생명 +24 · 생명 48 회복',tint:'#f7d79c'},
-  {id:'iris',name:'자주 석류',benefit:'공격력 +2 · 최대 생명 +12 · 생명 24 회복',tint:'#bb77ce'}
+  {id:'ruby',name:'홍옥 석류',benefit:'카드 1장 선택',tint:'#e24e50'},
+  {id:'pearl',name:'진주 석류',benefit:'생명 48 회복 · 기름병 1개',tint:'#f7d79c'},
+  {id:'iris',name:'자주 석류',benefit:'희귀 장비 1개',tint:'#bb77ce'}
 ];
 export function vaultChoices(room){
   const random=roomRandom(room.layoutSeed,'glass vault');
@@ -41,10 +42,6 @@ export function turnSite(state,room,i){
   values[i]=(values[i]+1)%base;room.tones=values;
   return resonance(room);
 }
-export function echoCard(run,room){
-  const pool=trainingUpgrades(run);
-  return pool[(room.layoutSeed>>>0)%pool.length];
-}
 export function takeGift(state,room,choice){
   if(!activeSite(state,room)||puzzle(room)&&!resonance(room).solved)return null;
   const run=state.run;
@@ -59,23 +56,26 @@ export function takeGift(state,room,choice){
     }
     case 'observatory':
       run.rerolls=(run.rerolls||0)+2;
-      run.gracePending=(run.gracePending||0)+1;
-      message='은사 선택 1회 · 다시 뽑기 +2';
+      grantExperience(state,100);
+      message='카드 1장 선택 · 다시 뽑기 +2';
       break;
     case 'orchard':{
       const fruit=fruits.find(v=>v.id===choice);if(!fruit)return null;
-      const life=choice==='pearl'?24:choice==='iris'?12:0;
-      run.attackBonus+=choice==='ruby'?4:choice==='iris'?2:0;
-      run.maxHp+=life;run.hp=Math.min(run.maxHp,run.hp+life*2);
+      if(choice==='ruby')grantExperience(state,100);
+      else if(choice==='pearl'){
+        run.hp=Math.min(run.maxHp,run.hp+48);
+        grantPotion(run,'heal');
+      }else{
+        item=grantEventGear(state,room,'rare');
+        if(!item)return null;
+      }
       message=fruit.name+' · '+fruit.benefit;
       break;
     }
     case 'echoHall':{
-      const card=echoCard(run,room);
-      const upgraded=card&&applyTrainingCard(run,card);
-      if(!upgraded)run.rerolls=(run.rerolls||0)+2;
       run.goldDust=(run.goldDust||0)+8;
-      message='정금 +8 · '+(upgraded?(card.name||card.title||'익힌 수련')+' 강화':'다시 뽑기 +2');
+      grantExperience(state,100);
+      message='정금 +8 · 카드 1장 선택';
       break;
     }
     default:return null;

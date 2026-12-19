@@ -40,8 +40,8 @@
 }
 #game #panel[data-tone=lab-score] .score-layout small{font-size:.95em;color:#bccfe1}
 #game #panel[data-tone=lab-score] .score-intro{display:flex;flex-direction:column;gap:.25em;justify-content:center}
-#game #panel[data-tone=lab-score] .score-intro .secret-picture{
-  width:100%;max-height:clamp(64px,22cqh,168px);margin-bottom:.48em;border:1px solid #c6aa7577;border-radius:3px
+#game #panel[data-tone=lab-score] .score-intro .gear-art{
+  width:min(100%,clamp(64px,22cqh,168px));height:auto;aspect-ratio:1;align-self:center;margin-bottom:.48em;border:1px solid #c6aa7577;border-radius:3px
 }
 #game #panel[data-tone=lab-score] .score-intro b{color:#a0f7de;margin-top:.35em}
 #game #panel[data-tone=lab-score] .score-layout:not(.score-result) .score-target{

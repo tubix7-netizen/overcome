@@ -975,6 +975,12 @@ function actionTransfer(a,pose){
     active?Math.sin(Math.PI*p):0;
   const impact=impulse*(spring-.45*rebound);
   const accent=impulse*(active?between(p,.21,1):recover?1-between(p,0,.56):0);
+  // The cutting edge leads the body. Catch the weight on the front knee
+  // just past contact, then let the shoulder and scarf unwind in sequence.
+  // Ranged releases start sooner and have a shorter recoil.
+  const basic=!a.reducedMotion&&!a.mounted&&!a.strikeCharge&&!a.strikeDash&&!a.skillPose&&!a.attackFinisher;
+  const catchWeight=basic?weight*(active?between(p,pose.sword?.26:0,pose.sword?.94:.68):
+    recover?1-between(p,0,pose.sword?.56:.39):0):0;
   if(pose.sword){
     // Keep the rib cage back while the knees load. The cape still
     // travels outwards after the blade has started coming home.
@@ -986,23 +992,26 @@ function actionTransfer(a,pose){
     // Most of the turn already comes from the pelvis. Let the chest and
     // shoulder trail it instead of multiplying the same arc three times.
     return {
-      pitch:-load*.088+release*.052-rebound*.073+.083*impact-.072*coil+.055*springBack,
-      roll:side*(load*.082-strike*.021-release*.071+rebound*.045-.037*impact),
-      yaw:side*(release*.071-load*.073+.045*impact+.095*springBack),dip:load*.02+release*.015-rebound*.019+.024*accent,
-      reach:.025*strike+.015*release-.023*load+.066*impact-.027*coil,
+      pitch:-load*.088+release*.052-rebound*.073+.083*impact-.072*coil+.055*springBack+.079*catchWeight,
+      roll:side*(load*.082-strike*.021-release*.071+rebound*.045-.037*impact-.045*catchWeight),
+      yaw:side*(release*.071-load*.073+.045*impact+.095*springBack),dip:load*.02+release*.015-rebound*.019+.024*accent+.042*catchWeight,
+      reach:.025*strike+.015*release-.023*load+.066*impact-.027*coil+.033*catchWeight,
       shoulder:.021*strike-.012*load,rise:.014*load-.009*release,
       trail:side*(release*.102-strike*.058+rebound*.073+.22*accent+.21*fan-.09*springBack)
     };
   }
+  // Keep the bow hand steady as the drawing shoulder opens. A balance
+  // follows its pans downwards, loading the lead foot instead.
+  const castWeight=magic?catchWeight:0,loose=bow?catchWeight:0;
   const brace=bow||a.skillPose===2,step=brace?-.56:casting?.62:1;
   const wave=(a.skillPose||a.strikeCharge)?impact:impact*.44;
   const settle=(a.skillPose||a.strikeCharge)?accent:accent*.48;
   return {
-    pitch:-load*.11+step*(release*.115+strike*.04+.086*wave)-rebound*.16,
+    pitch:-load*.11+step*(release*.115+strike*.04+.086*wave)-rebound*.16+.060*castWeight-.021*loose,
     roll:side*(load*.087-strike*.061-release*.068+rebound*.061-.052*wave),
-    yaw:side*(release*.155-load*.126)*(bow?.47:1),
-    dip:load*.044-strike*.029+release*.019-rebound*.035+.042*settle,
-    reach:step*(release*.062+strike*.058+.048*wave)-.058*load-.036*rebound,
+    yaw:side*(release*.155-load*.126)*(bow?.47:1)+.043*loose,
+    dip:load*.044-strike*.029+release*.019-rebound*.035+.042*settle+.042*castWeight+.013*loose,
+    reach:step*(release*.062+strike*.058+.048*wave)-.058*load-.036*rebound+.030*castWeight,
     shoulder:step*(strike*.046+release*.028)-.041*load,
     rise:load*.026+strike*.023-release*.011,
     trail:side*(release*.102-strike*.058+rebound*.073+.103*settle)
@@ -1240,7 +1249,8 @@ function leg(g,p,s,hip,phase,m,dash,recoil,pose,mounted,gait,skirt) {
   if(gait){
     // Undo just the pelvis sway and twist. The hip and knee are free to
     // move over a planted boot. Keep scripted attack steps independent.
-    const weight=(1-(blade?.weight||stance?.weight||0))*(1-guardWeight)*(1-gait.dashDrive)*(1-pose.power);
+    const weight=(1-(blade?.weight||stance?.weight||0))*(1-guardWeight)*(1-gait.dashDrive)*
+      (1-pose.power*(1-gait.walkingAttack));
     const angle=gait.hipTurn*weight, c=Math.cos(angle),sn=Math.sin(angle);
     const roll=(.098*Math.sin(solePitch)+(solePitch<0?-.069:.189)*(1-Math.cos(solePitch)))*weight;
     const x=footX-(gait.shift+s*.070*m)*weight+roll*Math.sin(bootYaw);
@@ -1882,6 +1892,18 @@ function arm(g,p,a,s,m,cycle,pose,dash,gait,flinch){
     elbow-=flinch.weight*.28;
     spread+=s*flinch.weight*.15;
   }
+  if(a.reaction){
+    // Socket, elbow and weapon all travel with the struck shoulder. The
+    // other arm fans out a fraction later to recover balance.
+    const near=Math.max(0,s*flinch.shoulder)+flinch.brace*.52;
+    const trail=flinch.drag*(.73-.27*s*flinch.shoulder);
+    shoulderY-=near*.085+trail*.038;
+    shoulderZ-=near*.092-trail*.032;
+    up+=near*.22-trail*(equipped?.47:.21);
+    spread+=s*(trail*.52-near*.12);
+    yaw-=s*near*.27+flinch.tilt*.46;
+    elbow-=near*.55+flinch.catch*.31;
+  }
   const armor=a.role==='hero'?armorKind(a.look?.armor):null;
   const leader=leaderStyle(a);
   const grade=gradeOf(a.look?.armor);
@@ -2501,9 +2523,9 @@ function drawHead(g,p,a,caster,t,pose,m,gait,flinch) {
 
     };
     if(g.unink)g.unink(expression);else expression();
-  },-.035+m*.109+breathing+pose.lift*.091+mood.pitch-(gait?.headPitch||0)+(flinch.neckDepth??flinch.depth)*.17,
+  },-.035+m*.109+breathing+pose.lift*.091+mood.pitch-(gait?.headPitch||0)+(flinch.neckDepth??flinch.depth)*.17+.25*(flinch.catch||0),
     gaze-pose.sweep*.39+(gait?.headTurn||0)-(flinch.neckSide??flinch.side)*.21-(flinch.twist||0)*.51,
-    pose.follow*.064+(gait?.headRoll||0)-(flinch.neckSide??flinch.side)*.10);
+    pose.follow*.064+(gait?.headRoll||0)-(flinch.neckSide??flinch.side)*.10+.32*(flinch.tilt||0));
 }
 
 const nicolasSash=loft([
@@ -2885,6 +2907,23 @@ function feathers(g,t,dash,field){
   }
 }
 
+// The first impulse travels through the chest. Transfer part of the
+// delayed load into both legs while the feet still support the target.
+function kneeLoad(a,hit){
+  if(a.reducedMotion)return 0;
+  return .62*(hit.sink||0)+.047*Math.max(0,hit.weight-Math.max(0,hit.compression||0))+.048*(hit.catch||0);
+}
+
+// The outer model already tips about the floor. First buckle the knees,
+// then let the hips turn in that same direction, without a fixed diagonal.
+function fallPose(a,fall){
+  const yaw=a.angle??0;
+  const bearing=(a.recoilAngle??a.hitAngle??yaw)-yaw;
+  const amount=between(fall,.16,.94)*(a.reducedMotion?.38:1);
+  return {pitch:Math.cos(bearing)*amount,roll:-Math.sin(bearing)*amount,
+    drop:.105*between(fall,0,.51)*(a.reducedMotion?.38:1)};
+}
+
 export function drawAdventurer(g,a,t){
   const leader=leaderStyle(a);
   const base=a.role==='hero'?heroPalette(a):leader?{...colors.hero,...leader.colors}:colors.hero;
@@ -2908,6 +2947,7 @@ export function drawAdventurer(g,a,t){
   const flinch=a.role==='hero'?braceImpact(a,pose.power):enemyFlinch(a);
   const turn=clamp(a.turn,-1,1), cycles=Math.sin(phase*tau);
   const fall=clamp(a.fall);
+  const collapse=enemy&&fall?fallPose(a,fall):null;
   const mounted=!!a.mounted, pickup=clamp(a.pickupPose)*(1-pose.power);
   const rest=a.role==='hero'&&!a.reducedMotion?(1-m)*(1-dash)*(1-pose.power)*(1-wind)*(1-charge)*(1-recoil)*(1-pickup)*(1-.60*guardWeight):0;
   const breath=rest*Math.sin(t*2.38);
@@ -2926,7 +2966,11 @@ export function drawAdventurer(g,a,t){
   }
   const travel=m*(1-(gait?.dashDrive||0))*(1-.08*brace);
   const stride=travel*(1-.65*pose.power);
-  const legStride=bladeFeet?mix(stride,travel,.58*between(m,.25,.92)):stride;
+  // Keep the upper body steady for aim without choking off the boot
+  // lift or dragging the trailing foot back to idle during a running cast.
+  const walkingAttack=bladeFeet||attackStep?between(m,.25,.92):0;
+  const legStride=mix(stride,travel,walkingAttack);
+  if(gait)gait.walkingAttack=walkingAttack;
   const step=poseCycle, load=gait?-Math.cos((phase-mix(.052,gait.contact*.52,gait.drive))*tau*2):Math.cos(phase*tau*2+.36);
   const footfall=load*(gait?legStride:m);
   const shift=gait?Math.sin(t*.83+.48)*rest:0;
@@ -2941,10 +2985,11 @@ export function drawAdventurer(g,a,t){
     (action?.dip||0)*(mounted?.25:1)+(gait?.land||0)*.101+Math.abs(gait?.launch||0)*.054+
     (a.role==='hero'?flinch.weight*.066:0);
   const hipBob=gait?footfall*mix(.031,.049,gait.drive)+.012*breath-legStride*legTravel*.054:footfall*.065+.010*Math.sin(t*2.8)*(1-m);
-  const hip=1.011+hipBob-crouch-(enemy?.sag||0)*.09;
+  const hip=1.011+hipBob-crouch-(enemy?.sag||0)*.09-
+    (enemy?kneeLoad(a,flinch):0)-(collapse?.drop||0);
   const guardYaw=(pose.guard?.rotation||0)*guardWeight;
   if(gait)gait.hipTurn=step*stride*mix(.054,.089,gait.run);
-  const walkingYaw=pose.sweep*.23+turn*.097+(gait?.hipTurn||0)+guardYaw*.45;
+  const walkingYaw=pose.sweep*.23*(1-walkingAttack)+turn*.097+(gait?.hipTurn||0)+guardYaw*.45;
   const weaponPivot=pose.sword?.pivot||0;
   // Square the feet independently of an upper-body turn. The full spinning
   // charge turns both together as the rear foot releases.
@@ -2957,15 +3002,16 @@ export function drawAdventurer(g,a,t){
     gait.launch*.23+gait.push*.11+gait.land*.16-gait.settle*.051+(dodge?dodge.lean*gait.slip:0):
     (m*.24+dash*.62)*.78+(enemy?.lean||0)*.115;
   const impactPitch=a.role==='hero'?flinch.depth*.34+flinch.weight*.045:flinch.depth*.44+flinch.weight*.06+
-    (enemy?.sag||0)*.32-(enemy?.gather||0)*.28;
-  const impactRoll=-flinch.side*(a.role==='hero'?.33:.39);
+    (enemy?.sag||0)*.32*(1-fall)-(enemy?.gather||0)*.28+.22*(flinch.catch||0);
+  const impactRoll=-flinch.side*(a.role==='hero'?.33:.39)-.15*(flinch.shoulder||0);
   const root=-.085*coil+travelPitch*(1-.60*pose.power)+impactPitch+wind*.18+(finisher?.torsoPitch??pose.follow*(pose.sword?.119:.19))+pickup*.61+brace*.075+
     (action?.pitch||0);
   const offset=(.080*pose.follow*(1-(finisher?.weight||0))-.064*charge)*legTravel+lungeZ;
   const transfer=gait?-stride*Math.cos((phase-.5*gait.contact)*tau)*mix(.043,.025,gait.drive)+shift*.022:m*cycles*.025;
   if(gait)gait.shift=transfer;
+  // Carry most lateral recoil above the hips so planted boots stay put.
   const sway=(transfer-pose.sweep*.062)*(1-(finisher?.weight||0))*legTravel+lungeX+
-    .075*flinch.side;
+    (enemy?.022:.075)*flinch.side;
   const raising=caster&&(!enemy||a.weapon==='wand'||a.weapon==='scales'||!a.weapon)?.12+Math.sin(t*2.3)*.087:0;
   const torsoSquash=clamp(.041+wind*(enemy?.038:.105)+charge*.077+
     (enemy?flinch.compression*.048:hit*.082)-footfall*.051-pose.follow*.046,0,.19);
@@ -2981,7 +3027,7 @@ export function drawAdventurer(g,a,t){
     gait.headTurn=-shoulderTurn*.62-.21*Math.sin(weaponPivot)+.12*turn*(1-pose.power);
     gait.headRoll=-shoulderRoll*.58;
   }
-  const chestX=flinch.side*(enemy?.106:.064),chestY=.023*breath-flinch.weight*.032-(flinch.sink||0)*.61;
+  const chestX=flinch.side*(enemy?.159:.064),chestY=.023*breath-flinch.weight*.032-(flinch.sink||0)*.61;
   const chestZ=(finisher?.torsoAdvance||0)+flinch.depth*(enemy?.124:.077)+.054*stepLoad+(action?.reach||0)+(enemy?.reach||0)*.53;
   node(g,[sway,raising,offset],()=>{
     node(g,[0,hip,0],()=>{
@@ -3029,9 +3075,9 @@ export function drawAdventurer(g,a,t){
         const armPhase=gait?-step*stride*(1-pose.power)*(1-.78*brace):cycles*m*(1-pose.power);
         pose.grips=bladeGrips(g,a,pose,m,poseCycle);
         for(const s of [-1,1])arm(g,p,a,s,m,s*armPhase,pose,dash,gait,flinch);
-      },root,pose.sweep*(enemy?.81:.60)-turn*.24+shoulderTurn-flinch.side*.22+(flinch.twist||0),
-        shoulderRoll-.19*turn+impactRoll-.21*pickup+(enemy?.turn||0)*.11);
-    },fall*.86,0,fall*.89);
+      },root+(collapse?.pitch||0)*.69,pose.sweep*(enemy?.81:.60)-turn*.24+shoulderTurn-flinch.side*.22+(flinch.twist||0),
+        shoulderRoll-.19*turn+impactRoll-.21*pickup+(enemy?.turn||0)*.11+(collapse?.roll||0)*.69);
+    },collapse?collapse.pitch*.31:fall*.86,0,collapse?collapse.roll*.31:fall*.89);
   },0,pose.sword?.pivot);
 }
 
@@ -3232,17 +3278,18 @@ export function drawSpectralHound(g,a,t){
   const flinch=enemyFlinch(a), fall=clamp(a.fall);
   const neckSide=flinch.neckSide??flinch.side,neckDepth=flinch.neckDepth??flinch.depth;
   const twist=flinch.twist||0;
+  const drag=flinch.drag||0,brace=flinch.brace||0,buckle=flinch.catch||0;
   const action=a.opponent;
   const leap=action?Math.max(action.strike,dash*.63):Math.max(0,Math.sin((1-clamp(a.attack))*Math.PI))*clamp(a.attack*2);
   const landing=action?.trail||0;
   const crouch=.12*wind+.083*landing+.079*(action?.sag||0);
   const altitude=Math.cos(phase*tau*2)*m*.025+leap*.147-crouch;
-  const pitch=-.095*m-.065*(action?.lean||0)-.19*leap+.17*landing+flinch.depth*.11;
+  const pitch=-.095*m-.065*(action?.lean||0)-.19*leap+.17*landing+flinch.depth*.13;
   const thrust=.215*leap-.082*wind;
   // Transfer the blow into the front legs. The sternum moves first, then
   // the muzzle follows; the pelvis and paws stay near their contact points.
-  const loadX=.137*flinch.side,loadZ=.122*flinch.depth;
-  const dip=.046*flinch.weight+flinch.sink*.76;
+  const loadX=.176*flinch.side,loadZ=.156*flinch.depth;
+  const dip=.046*flinch.weight+flinch.sink*.76+.023*drag;
   const [coat,back,chest,hollow,eye]=houndCoats[a.church]||houndCoats.ephesus;
   const hide=a.wrath&&a.tint?a.tint:coat;
   const field=a.detail==='field';
@@ -3250,18 +3297,23 @@ export function drawSpectralHound(g,a,t){
     node(g,[loadX*.63,.568-dip*.76,loadZ*.65],()=>draw(g,houndRib,hide,0,0,0,1,1,1,'hair'),
       Math.PI*.5+dip*.55,loadX*.91);
     node(g,[loadX,.622-dip,.234+loadZ],
-      ()=>draw(g,houndMane,back,0,0,0,1,1,1,'hair'),Math.PI*.42+flinch.depth*.18,flinch.side*.12+twist);
+      ()=>draw(g,houndMane,back,0,0,0,1,1,1,'hair'),Math.PI*.42+flinch.depth*.18,flinch.side*.12+twist,-flinch.side*.29);
     if(a.equipment)node(g,[loadX,-dip,loadZ],()=>a.equipment('collar'));
     for(const s of [-1,1])for(const front of [-1,1]){
       // Opposite paws alternate during a trot; pairs gather for a bound.
       const clock=phase+(front<0?.5:0)+.062;
       const d=footMotion(clock%1,m,s);
-      const brace=front>0?.84:.15,shift=brace*loadZ,bendY=brace*dip;
+      // One foreleg folds and the other catches the weight on a lateral
+      // slash. Solve the paw target after shifting its shoulder.
+      const brace=front>0?.84:.15,shift=brace*loadZ;
+      const bendY=brace*(dip+(front>0?.048*s*(flinch.shoulder||0):0));
       const reach=d.z*.68+(front>0?.23:-.13)*leap-thrust*(1-leap)-shift;
       const jointZ=(front>0?.269:-.368)+shift;
       const clearance=d.lift*.54+leap*(front>0?.19:.32);
       const down=.458+altitude-pitch*jointZ-clearance-bendY;
-      const {angle,bend}=limbBend(.191,.284,reach,down,front>0?1:-1);
+      const displaced=brace*loadX;
+      const bank=displaced?Math.atan2(displaced,Math.max(.17,down)):0;
+      const {angle,bend}=limbBend(.191,.284,reach,displaced?Math.hypot(down,displaced):down,front>0?1:-1);
       node(g,[s*(front>0?.157:.126)+brace*loadX,.543-bendY,jointZ],()=>{
         draw(g,houndThigh,front>0?back:hide,0,0,0,front>0?.91:1.10,1,1,'hair');
         node(g,[s*.019,-.191,front>0?.008:.017],()=>{
@@ -3271,16 +3323,16 @@ export function drawSpectralHound(g,a,t){
             if(!field)for(const toe of [-1,0,1])draw(g,horn,chest,toe*.029,-.015,.101,.18,.070,.37,'leather');
           },-angle-bend-pitch+d.rock*.52+leap*front*.18);
         },bend);
-      },angle,front*.08*s,front*s*.095-brace*loadX*2.1);
+      },angle,front*.08*s,front*s*.095-bank);
     }
-    node(g,[loadX+neckSide*.105+twist*.25,.784-dip-flinch.weight*.025-fall*.12,.481+loadZ+neckDepth*.105],()=>{
+    node(g,[loadX+neckSide*.123+twist*.16,.784-dip-flinch.weight*.025-fall*.12+.072*drag-.084*buckle,.481+loadZ+neckDepth*.124],()=>{
       draw(g,houndHead,hide,0,0,0,1,1,1,'hair');
       for(const s of [-1,1]){
         node(g,[s*.110,-.035,-.027],()=>draw(g,houndRuff,chest,0,0,0,.83,.87,.87,'hair'),-1.12,s*.29,s*.28);
         node(g,[s*.099,.090,-.070],()=>{
           draw(g,houndEar,back,0,0,0,1,1,1,'hair');
           draw(g,houndEar,hollow,0,.015,.022,.66,.74,.52,'hair');
-        },-.28-.15*wind-flinch.weight*.37-.17*landing,0,-s*.40);
+        },-.28-.15*wind-flinch.weight*.37-.17*landing-.55*Math.max(0,s*(flinch.shoulder||0))-.33*brace,0,-s*(.40+.42*drag));
         node(g,[s*.115,.038,.137],()=>{
           draw(g,eyeShape,hollow,0,0,0,.72,.77,.55,'faceDetail');
           draw(g,eyeShape,eye,-s*.003,-.002,.006,.46,.46,.36,'faceDetail');
@@ -3288,13 +3340,14 @@ export function drawSpectralHound(g,a,t){
         },0,s*.49,-s*.22);
         if(!field)node(g,[s*.055,-.096,.221],()=>draw(g,horn,'#cbb796',0,0,0,.30,.135,.30,'leather'),0,0,Math.PI);
       }
-      node(g,[0,-.086,.069],()=>draw(g,jaw,hollow,0,0,0,.97,1,1,'leather'),Math.PI*.52+leap*.31+wind*.15);
+      node(g,[0,-.086,.069],()=>draw(g,jaw,hollow,0,0,0,.97,1,1,'leather'),Math.PI*.52+leap*.31+wind*.15+.36*drag);
       draw(g,sphere,hollow,0,-.037,.265,.064,.032,.031,'leather');
-    },wind*.21+leap*.18+neckDepth*.36,Math.sin(t*1.8)*.08*(1-m)+neckSide*.33+twist*.64,-neckSide*.22);
+    },wind*.21+leap*.18+neckDepth*.43-.13*brace+.29*buckle,
+      Math.sin(t*1.8)*.08*(1-m)+neckSide*.40+twist*.92,-neckSide*.42-.21*(flinch.shoulder||0));
     node(g,[0,.650,-.48],()=>draw(g,houndTail,back,0,0,0,1,1,1,'hair'),
-      -1.43-dash*.34+flinch.weight*.23+.24*landing,
+      -1.43-dash*.34+flinch.weight*.23+.24*landing-.32*drag+.42*buckle,
       Math.sin(t*5.7)*(.25+m*.21)-neckSide*.33-(action?.turn||0)*.55-twist*.65,0);
-  },pitch,(action?.turn||0)*.16,-flinch.side*.14+.15*fall);
+  },pitch,(action?.turn||0)*.16,.15*fall);
 }
 
 const guardBody=loft([
@@ -3433,13 +3486,16 @@ export function drawStoneGuard(g,a,t){
   const mood=expressionPose(a.expression);
   const wind=clamp(a.windup),flinch=enemyFlinch(a);
   const p=a.fieldRole==='demetrius'?silverWarden:(guardLooks[a.church]||guardLooks.ephesus);
-  const motion=a.opponent;
-  const y=.791-(motion?.dip??(wind*.073+pose.power*.027))-.025*flinch.weight-flinch.sink*.83+
+  const motion=a.opponent,fall=clamp(a.fall);
+  const collapse=motion&&fall?fallPose(a,fall):null;
+  const y=.791-(motion?kneeLoad(a,flinch)*.58:0)-(collapse?.drop||0)*.75-
+    (motion?.dip??(wind*.073+pose.power*.027))-.025*flinch.weight-flinch.sink*.83+
     (.019*Math.cos(phase*tau*2)-.021)*m;
   const [width,height,helmHeight,fist]=p.body;
   const field=a.detail==='field';
-  const gait=phase*tau,lean=m*.127+pose.follow*.23+.34*flinch.depth-.115*wind+
-    (motion?.sag||0)*.31+.16*clamp(a.dash)+.11*(motion?.lean||0);
+  const drag=flinch.drag||0,buckle=flinch.catch||0;
+  const gait=phase*tau,lean=m*.127+pose.follow*.23+.34*flinch.depth-.115*wind+.25*buckle+
+    (motion?.sag||0)*.31*(1-fall)+.16*clamp(a.dash)+.11*(motion?.lean||0);
   const drive=motion?.reach??.12*pose.follow;
   node(g,[0,0,0],()=>{
     for(const s of [-1,1]){
@@ -3474,9 +3530,10 @@ export function drawStoneGuard(g,a,t){
         const follow=motion?.trail||0;
         const high=lead?(stamp?1.86:1.30):stamp?.94:.37;
         const pitch=Math.sin(gait)*.26*m*s-.185-high*wind-
-          (lead?1.05:.51)*pose.follow+.24*follow-flinch.weight*(lead?.13:.37);
-        const elbow=-.37-wind*(lead?.65:.35)+pose.follow*(lead?.17:-.12)-.12*follow;
-        node(g,[s*.372,.471,-.003],()=>{
+          (lead?1.05:.51)*pose.follow+.24*follow-flinch.weight*(lead?.13:.37)-drag*(lead?.34:.19);
+        const near=Math.max(0,s*(flinch.shoulder||0))+.55*(flinch.brace||0);
+        const elbow=-.37-wind*(lead?.65:.35)+pose.follow*(lead?.17:-.12)-.12*follow-.50*near-.21*buckle;
+        node(g,[s*.372,.471-.071*near,-.003-.077*near],()=>{
           draw(g,topSleeve,p.dark,0,-.049,0,.121,.31,.129,'leather');
           const oldPlate=p.crest==='shroud'&&s>0;
           const highPlate=(p.crest==='key'&&s<0)||p.crest==='forge';
@@ -3490,7 +3547,7 @@ export function drawStoneGuard(g,a,t){
             draw(g,armorInlay,p.alloy,0,-.144,.117*fist,.48,.78,.55,'metal');
             if(a.equipment)node(g,[0,-.146,.068],()=>a.equipment(s,pitch+elbow));
           },elbow);
-        },pitch,pose.sweep*(lead?.61:-.38),s*(.19+wind*.23+follow*.16+flinch.weight*.17));
+        },pitch,pose.sweep*(lead?.61:-.38),s*(.19+wind*.23+follow*.16+flinch.weight*.17+.32*drag));
       }
       node(g,[0,.244,.315],()=>{
         draw(g,guardWard,p.dark,0,0,0,1.04,.94,.91,'stone');
@@ -3521,11 +3578,12 @@ export function drawStoneGuard(g,a,t){
           draw(g,armorInlay,p.alloy,0,.275,.161,1.46,.51,.63,'metal');
           node(g,[0,.068,-.014],()=>draw(g,guardWard,p.alloy,0,0,.019,1.19,.34,.94,'metal'),Math.PI*.48);
         }
-      },-.13*wind+pose.follow*.22+mood.pitch+(flinch.neckDepth??flinch.depth)*.16,
+      },-.13*wind+pose.follow*.22+mood.pitch+(flinch.neckDepth??flinch.depth)*.16+.33*buckle,
         -pose.sweep*.32-(flinch.neckSide??flinch.side)*.14-(flinch.twist||0)*.45,
         -.12*(flinch.neckSide??flinch.side)+.09*flinch.rattle+mood.smirk*.28);
-    },lean,pose.sweep*.74-.21*flinch.side+(flinch.twist||0),.055*Math.sin(gait)*m-.33*flinch.side-.058*pose.sweep);
-  },clamp(a.fall)*.51,0,clamp(a.fall)*.60);
+    },lean+(collapse?.pitch||0)*.62,pose.sweep*.74-.21*flinch.side+(flinch.twist||0),
+      .055*Math.sin(gait)*m-.33*flinch.side-.058*pose.sweep+(collapse?.roll||0)*.62);
+  },collapse?collapse.pitch*.11:fall*.51,0,collapse?collapse.roll*.11:fall*.60);
 }
 
 export const residentLooks={

@@ -4,8 +4,6 @@ import {blessingIcon} from './blessing-art.js';
 import {CAMPAIGN} from './campaign.js';
 import {bellRoles,bellOffers,bellResult,bellCourse} from './bell-trial.js';
 import {covenantGear} from './covenant-gear.js';
-import {secretChoices} from './secrets.js';
-import {secretPicture,commandFor} from './secret-menu.js';
 import {gearIcon} from './reward-icons.js';
 import {gearSlotNames} from './equipment.js';
 
@@ -38,24 +36,32 @@ export function bellLobby(root,board,churchNames,insignia,select){
     const room=node('span','',churchNames[stage.church]+(i===2?' · 보스':''));
     room.prepend(insignia('bell'));room.append(node('small','',target(stage.limit)));route.append(room);
   }
+  root.append(route);
+  rolePicker(root,select,weapon=>board.best[weapon]?score(board.best[weapon]):'기록 없음');
+}
+function rolePicker(root,select,record,initial){
   const row=node('div','bell-roles'),note=node('div','bell-loadout');
+  row.setAttribute('role','group');
+  row.setAttribute('aria-label','직업 선택');
   note.setAttribute('aria-live','polite');
-  for(const [weapon,[title,secret,id]] of Object.entries(bellRoles)){
-    const index=secretChoices(weapon).findIndex(item=>item.id===secret);
+  let preferred;
+  for(const [weapon,[title,id]] of Object.entries(bellRoles)){
+    const gear=covenantGear[id];
     const btn=button('bell-role',()=>{
       select(weapon);
       for(const item of row.children)item.setAttribute('aria-pressed',String(item===btn));
-      const gear=covenantGear[id],desc=node('div','bell-hint'),power=node('div','bell-hint');
-      desc.append(node('strong','',secretChoices(weapon)[index].name),node('span','',commandFor({weapon,secret})));
-      power.append(node('strong','',gear.name),node('span','',sequence(gear,weapon)));
+      const desc=node('div','bell-hint'),power=node('div','bell-hint');
+      desc.append(node('strong','',gear.name),node('span','',sequence(gear,weapon)));
+      power.append(node('strong','','연계 효과 · 재발동 '+gear.cooldown+'초'),node('span','',gear.result));
       note.replaceChildren(desc,art(id,weapon),power);
     });
     btn.dataset.calling=weapon;
-    btn.append(secretPicture(weapon,index),node('strong','',title),node('small','',board.best[weapon]?score(board.best[weapon]):'기록 없음'));
+    btn.append(gearIcon('weapon',weapon),node('strong','',title),node('small','',record(weapon)));
+    if(weapon===initial)preferred=btn;
     row.append(btn);
   }
-  root.append(route,row,note);
-  row.firstChild.click();
+  root.append(row,note);
+  (preferred||row.firstChild).click();
 }
 export function bellDraft(root,run,choose,churchNames={}){
   const result=run.clears.at(-1),next=run.route[run.clears.length];
@@ -136,36 +142,7 @@ export function trialTabs(title,rush,open,caption){
   title.replaceChildren(group,node('small','bell-date',caption));
 }
 export function sanctuaryLobby(root,board,select,initial){
-  const row=node('div','bell-roles'),secrets=node('div','rush-secrets');
-  secrets.setAttribute('aria-label','비전 선택');
-  const press=(group,chosen)=>{
-    for(const item of group.children)item.setAttribute('aria-pressed',String(item===chosen));
-  };
-  for(const [weapon,[title,standard]] of Object.entries(bellRoles)){
-    const best=board[weapon],choices=secretChoices(weapon);
-    const preferred=best?.secret||standard;
-    const role=button('bell-role',()=>{
-      press(row,role);
-      secrets.replaceChildren();
-      for(const [index,{id,name}] of choices.entries()){
-        const card=button('rush-secret',()=>{
-          select(weapon,id);press(secrets,card);
-          role.firstChild.replaceWith(secretPicture(weapon,index));
-        });
-        card.dataset.secret=id;
-        card.append(node('strong','',name),node('small','',commandFor({weapon,secret:id})));
-        if(id===best?.secret)card.classList.add('rush-fastest');
-        secrets.append(card);
-      }
-      secrets.querySelector('[data-secret="'+preferred+'"]').click();
-    });
-    role.dataset.calling=weapon;
-    role.append(secretPicture(weapon,choices.findIndex(c=>c.id===preferred)),node('strong','',title),
-      node('small','',best?'최고 '+sanctuaryTime(best.ms):'기록 없음'));
-    row.append(role);
-  }
-  root.append(row,secrets);
-  (row.querySelector('[data-calling="'+initial+'"]')||row.firstChild).click();
+  rolePicker(root,select,weapon=>board[weapon]?'최고 '+sanctuaryTime(board[weapon].ms):'기록 없음',initial);
 }
 function sanctuaryRoute(run,failed=false){
   const track=node('div','rush-track');
@@ -184,22 +161,22 @@ export function sanctuaryDraft(root,run,choose){
   for(const gift of sanctuaryOffers(run)){
     const card=button('bell-choice',()=>choose(gift.id));
     card.dataset.blessing=gift.id;
-    card.append(blessingIcon(gift.id),node('strong','',gift.label),node('span','',gift.effect),node('b','','축복 받고 출발'));
+    card.append(blessingIcon(gift.id),node('strong','',gift.label),node('span','',gift.effect),node('b','','카드 선택 후 출발'));
     cards.append(card);
   }
   root.append(sanctuaryRoute(run),cards);
 }
 export function sanctuaryReport(root,run,stage,elapsed,best,stored){
   const won=run.clears.length===run.route.length,failed=!won&&!stage.finished;
-  const score=sanctuaryTotal(run),name=secretChoices(run.weapon).find(c=>c.id===run.secret).name;
+  const score=sanctuaryTotal(run);
   const time=score.ms+(failed?elapsed*1000:0),hits=score.wounds+(failed?stage.wounds:0);
   const line=node('div','bell-banner bell-summary');
-  line.append(node('span','',bellRoles[run.weapon][0]+' · '+name),
+  line.append(node('span','',bellRoles[run.weapon][0]),
     node('span','',sanctuaryTime(time)+' · 피격 '+hits+'회 · 무피격 돌파 '+score.perfect+'곳'));
   if(stored||best)line.append(node('span','bell-next',stored?'직업 최고 기록 갱신':'직업 최고 '+sanctuaryTime(best.ms)));
   const tip=won?'완주 시간이 같으면 피격이 적은 기록이 남습니다.':failed?
     '공격을 맞혀 종을 채우세요. 종을 울리면 가까운 탄이 사라지고 생명이 24 회복됩니다.':
-    '축복 선택에서 도전을 마쳤습니다. 일곱 성소를 모두 돌파하면 기록이 남습니다.';
+    '축복 카드 선택에서 도전을 마쳤습니다. 일곱 성소를 모두 돌파하면 기록이 남습니다.';
   root.append(line,sanctuaryRoute(run,failed),node('p','bell-rule',tip));
 }
 export function showBlessings(root,run,hero){

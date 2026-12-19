@@ -4,7 +4,7 @@ import {drawResident, residentLooks} from './sculpt.js';
 import {linenRobe,drakeSkull,drakeHorn,drakeWing,drakeBody,drakeTail,drakeLimb,pilgrimHeads,
   pilgrimHair,pilgrimTiedHair,scholarFringe} from './visual-meshes.js';
 import {drawWorkshopHead,workshopSkin} from './wao-character-runtime.js';
-import {posedEnemy} from './enemy-motion.js';
+import {posedEnemy,bodyCompression,lanternLift,lanternShift} from './enemy-motion.js';
 const TAU = Math.PI * 2;
 const INK = '#252834';
 const GOLD = '#e7bc69';
@@ -289,7 +289,11 @@ function arms(g,p,a,s,step,t){
       elbow+=.46*swing;
       spread+=s*(.18*wind-.14*swing+.06*trail);
     }
-    up-=hit.weight*.28;spread+=s*hit.weight*.18;elbow-=hit.weight*.23;
+    const near=Math.max(0,s*hit.shoulder)+hit.brace*.5;
+    up-=hit.weight*.28+hit.drag*.22;
+    spread+=s*(hit.weight*.18+hit.drag*.39-near*.16);
+    elbow-=hit.weight*.23+near*.38+hit.catch*.2;
+    yaw-=hit.tilt*.36;
   }
   if(hammer){up=-.31-.19*Math.sin(t*1.8);elbow=-.85-.09*Math.sin(t*1.8);spread=.23;}
   if(a.peaceful){const r=clamp(a.receive);up=-.15-r*.90;elbow=-.23-r*.58;spread=s*(.14-r*.20);}
@@ -374,7 +378,7 @@ function humanoid(g,a,t){
   const p=a.palette||styles[a.role]||styles.villager, role=a.role;
   const m=clamp(a.move),dash=clamp(a.dash),{gather:wind,strike}=gesture(a);
   const flinch=enemyFlinch(a);
-  const impactPitch=a.ally||a.peaceful?-.06*clamp(a.hit):flinch.depth*.36;
+  const impactPitch=a.ally||a.peaceful?-.06*clamp(a.hit):flinch.depth*.36+(flinch.catch||0)*.17;
   const gait=Math.sin(beat(a))*m,sway=Math.sin(t*2.1)*.018;
   const idle=.010*(1+Math.sin(t*2.5));
   const long=['john','radiant','elder','seer','nicolas','balaam'].includes(role);
@@ -451,7 +455,7 @@ function humanoid(g,a,t){
         g.taper(0,2.055,-.02,.209,.162,.10,p.cloak,8);
         kite(g,0,2.043,.193,.036,.058,p.trim);
       }
-    },(role==='john'?.105:0)+(flinch.neckDepth??flinch.depth)*.17+.12*wind-.10*strike,
+    },(role==='john'?.105:0)+(flinch.neckDepth??flinch.depth)*.17+.19*(flinch.catch||0)+.12*wind-.10*strike,
       Math.sin(t*1.18)*.062*(1-m)-(flinch.neckSide??flinch.side)*.22-(flinch.twist||0)*.51+
       (body?-body.turn*.46:.19*strike)-gait*.085);
     arms(g,p,a,-1,gait,t);arms(g,p,a,1,-gait,t);
@@ -632,7 +636,7 @@ function courtFallbackFace(g,p,role,t,woman,antipas){
 }
 // Splintered growths keep the empowered silhouette visible during a charge.
 function wrathGrowth(g,a,t){
-  const hound=a.role==='shade',wisp=a.role==='wisp';
+  const form=a.visualRole||a.role,hound=form==='shade',wisp=form==='wisp';
   const shoulder=wisp?.49+.09*Math.sin(t*7+offset(a)):hound?.63:1.48;
   const spread=wisp?.13:hound?.17:.29;
   const length=wisp?.24:hound?.34:.46;
@@ -750,14 +754,15 @@ const wispProfiles={
 function lanternWisp(g,a,t,variant){
   const abyss=!!variant,phase=t*(abyss?5:7)+offset(a),{gather:wind,strike}=gesture(a);
   const flinch=enemyFlinch(a), fall=clamp(a.fall);
-  const bob=(abyss?.60:.43)+(abyss?.041:.068)*Math.sin(phase)+flinch.weight*.065-flinch.sink-fall*.16+.10*wind-.038*strike;
+  const bob=(abyss?.60:.43)+(abyss?.041:.068)*Math.sin(phase)+lanternLift(flinch)-fall*.16+.10*wind-.038*strike;
+  const drag=flinch.drag||0;
   const district=abyss?'spirit':a.church;
   const [metal,edge,light,heart]=wispColors[district]||wispColors.ephesus;
   const [breadth,height,fin]=wispProfiles[district]||wispProfiles.ephesus;
   const patina=a.tint||variant?.cloth||metal,copper=variant?.gold||edge;
   const core=wind>.05?'#ffe3ad':heart,mist=wind>.05?'#c78160':light;
-  const flare=.93+.073*Math.sin(phase*1.17)+.42*strike-.14*(a.opponent?.trail||0),ember=1-flinch.weight*.47-fall*.42;
-  node(g,flinch.side*.14+.041*Math.sin(phase*.68),bob,flinch.depth*.18-.107*wind+.24*strike+.17*(a.opponent?.rush||0),()=>{
+  const flare=.93+.073*Math.sin(phase*1.17)+.42*strike-.14*(a.opponent?.trail||0),ember=1-flinch.weight*.47-fall*.42+drag*.29;
+  node(g,flinch.side*lanternShift+.041*Math.sin(phase*.68),bob,flinch.depth*lanternShift-.107*wind+.24*strike+.17*(a.opponent?.rush||0),()=>{
     g.scale(breadth*(abyss?1.24:1.02),height*(abyss?1.17:1.06),abyss?1.15:1.02);
     shaped(g,wispCup,patina,'metal');
     bossPiece(g,lanternBezel,copper,0,-.044,0,1.65,1.2,1.50,'metal');
@@ -772,13 +777,16 @@ function lanternWisp(g,a,t,variant){
         if(abyss)bossPiece(g,courtJewel,copper,0,.007,.051,.43,.69,.38,'metal');
       },.10,angle,.10);
     }
-    node(g,0,.023+wind*.043,.008,()=>{
+    // The cage takes the hit first. The flame trails it, then catches up.
+    const lagX=((flinch.neckSide??flinch.side)-flinch.side)*.098;
+    const lagZ=((flinch.neckDepth??flinch.depth)-flinch.depth)*.098;
+    node(g,lagX,.023+wind*.043,.008+lagZ,()=>{
       g.scale(flare,(.97+wind*.42)*ember,flare);
       shaped(g,wispFlame,mist,'faceDetail');
     },0,phase*.17,.10*Math.sin(phase));
     // The warmer lobe stays visible through the front of the cage while the
     // outer flame turns. It sits above the cup and clear of the brass roof.
-    node(g,-.012,.025+wind*.038,.073,()=>bossPiece(g,wispFlame,core,0,0,0,.54,(.76+wind*.14)*ember,.46,'faceDetail'),
+    node(g,-.012+lagX,.025+wind*.038,.073+lagZ,()=>bossPiece(g,wispFlame,core,0,0,0,.54,(.76+wind*.14)*ember,.46,'faceDetail'),
       .08,.13,.14*Math.sin(phase));
     for(const side of [-1,1]){
       node(g,side*.025,-.014,-.015,()=>{
@@ -787,7 +795,8 @@ function lanternWisp(g,a,t,variant){
         shaped(g,wispFin,patina,'metal');
         g.beam(.143,-.013,.069,.306,.068,.043,.015,copper);
         g.beam(.306,.068,.043,.450,.197,-.070,.010,copper);
-      },-.06+wind*.17,-side*(.12+wind*.23),side*(.23+.14*Math.sin(phase-.7)+wind*.31-strike*.32+flinch.weight*.25));
+      },-.06+wind*.17-drag*.41,-side*(.12+wind*.23+.42*drag),
+        side*(.23+.14*Math.sin(phase-.7)+wind*.31-strike*.32+flinch.weight*.25-.58*drag)+.42*(flinch.shoulder||0));
     }
   },.048*Math.sin(t*2.7)+flinch.depth*.49-.25*wind+.28*strike,
     .10*Math.sin(phase*.52)+flinch.rattle*.22+(a.opponent?.turn||0)*.68+(flinch.twist||0),
@@ -958,7 +967,7 @@ function drawActor(g,a,t){
     // carried by the spine and head instead of stretching the full model.
     const hit=a.reaction;
     if(hit?.compression){
-      const amount=hit.compression*(a.boss?.048:.093);
+      const amount=bodyCompression(a);
       g.scale(1+amount*.39,1-amount,1+amount*.39);
     }
     if(a.opponent&&a.fall){
@@ -1176,9 +1185,12 @@ function dragon(g,a,t){
     const bite=strike*(1-.14*row)+tail*.18*row;
     const y=dragonHeadHeight[row]+sway*.079+lead*(fire*.29-bite*.39)-.08*tail;
     const z=dragonHeadReach[row]+lead*(bite*.62-fire*.21)+sway*.047+.22*a.dash;
-    const react=(row===0?1:.64);
+    // Let the neck at the struck edge recoil first. Neighbouring heads
+    // pull in behind it after the fire has cleared.
+    const near=Math.max(0,Math.sign(n)*(flinch.shoulder||0));
+    const react=(row===0?1:.64)+.37*near;
     dragonHead(g,x*(1+.16*fire)+sway*.062+flinch.side*.21*react,y-(flinch.weight*.12+flinch.sink)*react,z+flinch.depth*.24*react,
-      1.02-.107*row,n*(.176-.10*bite)+sway*.061+flinch.side*.14*react,i,[n*.127,1.66,.52],fire,bite);
+      1.02-.107*row,n*(.176-.10*bite)+sway*.061+flinch.side*.14*react+.42*(flinch.tilt||0)-.17*n*(flinch.drag||0),i,[n*.127,1.66,.52],fire,bite);
   }
 }
 

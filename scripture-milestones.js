@@ -5,8 +5,8 @@ import {claimScriptureChapter,scriptureChapterIds} from './treasures.js';
 const milestones=[
   {id:'ephesians6',condition:'에베소 정화 후 첫 복을 기록하기',
     reached:(_state,churches)=>churches.includes('ephesus')},
-  {id:'john1',condition:'에베소 ‘골목 끝의 등불’에서 등잔 세 개 밝히기',
-    reached:state=>state.completedSideMissions?.lamps===true},
+  {id:'john1',condition:'에베소 정화하기',
+    reached:state=>state.run.clearedChurches.includes('ephesus')},
   {id:'psalm23',condition:'버가모 ‘증인의 피난처’에서 세 무리 모두 대피시키기',
     reached:antipasComplete},
   {id:'samuel17',condition:'서로 다른 교회 세 곳에서 복을 기록하기',

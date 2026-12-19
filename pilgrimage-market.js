@@ -1,5 +1,4 @@
 import {gearIcon,relicIcon} from './reward-icons.js';
-import {campColumns,campHeat,campRounds,campCanMove,campWarmth,campBenefits} from './pilgrimage-economy.js';
 import {showGearComparison} from './journey-panels.js';
 import {bazaarArt} from './bazaar-art.js';
 
@@ -15,7 +14,7 @@ function button(cls,text,fn){
   return node;
 }
 const itemName=item=>item.name+(item.level?' +'+item.level:'');
-const rarityNames={gear:'장비',relic:'유물',supply:'보급품',buyback:'되사기',sealed:'봉인 꾸러미'};
+const rarityNames={gear:'장비',supply:'보급품',buyback:'되사기',sealed:'봉인 꾸러미'};
 const supplyIcons={potion:'potion-heal',ward:'potion-ward',bread:'bread',reroll:'reroll'};
 const tradeStats=['attackBonus','maxHpBonus','defense','bladeReach'];
 
@@ -76,7 +75,7 @@ function offerIcon(offer,weapon){
     const icon=gearIcon(offer.slot,weapon,{slot:offer.slot,rar:'common'});
     icon.classList?.add('sealed-icon');return icon;
   }
-  return relicIcon(offer.relic||supplyIcons[offer.id]);
+  return relicIcon(supplyIcons[offer.id]);
 }
 
 export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,receipt,stockView='stock',selection,pageIndex=0,
@@ -243,7 +242,7 @@ export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,r
     },{item,greater:item.greater,equipped:item.equipped});
   }
   function offerRow(offer){
-    const rarity=offer.item?.rar||(offer.relic?'legend':offer.kind==='sealed'?'sealed':'supply');
+    const rarity=offer.item?.rar||(offer.kind==='sealed'?'sealed':'supply');
     const tag=rarityNames[offer.kind]+(offer.kind==='supply'?' · 재고 '+offer.remaining:'');
     const sold=!offer.remaining,full=offer.id==='bread'&&!canEat;
     const price=sold?'매진':offer.cost+' 골드';
@@ -325,94 +324,7 @@ export function showPilgrimEvent(root,event,choose,pilgrim='순례자'){
   page.append(options);ledger.append(seal,page);root.append(ledger);
 }
 
-const campNames={ember:'불씨',ground:'흙길',kindling:'마른 가지',stone:'젖은 바위',brazier:'화로'};
-const campIcons={ember:'fire',kindling:'branch',stone:'clay',brazier:'lampstand'};
-export function showCamp(root,{progress,maxHp,damage,onStep,onUndo,onFinish,onSound}){
-  const layout=element('section','camp');
-  const crossing=element('div','camp-crossing');
-  const board=element('div','camp-board');
-  board.setAttribute('role','group');board.setAttribute('aria-label','불씨길');
-  const header=element('div','camp-status');
-  const heat=element('span','camp-heat');
-  const meter=element('span','camp-heat-banner');
-  header.append(heat,meter);
-  const instructions=element('p','camp-instructions','불씨에서 화로까지 이어 보세요. 한 칸마다 불씨 1을 쓰고, 마른 가지에서 2를 얻습니다.');
-  const tiles=progress.tiles.map((kind,id)=>{
-    const tile=button('camp-cell','',()=>move(id));
-    tile.dataset.tile=String(id);tile.dataset.kind=kind;
-    if(campIcons[kind])tile.append(relicIcon(campIcons[kind]));
-    board.append(tile);
-    return tile;
-  });
-  crossing.append(header,board,instructions);
-
-  const fire=element('div','camp-fire');
-  fire.setAttribute('aria-hidden','true');
-  for(let i=0;i<3;i++)fire.append(element('i'));
-  const work=element('div','camp-work');
-  const hearth=element('div','camp-hearth');
-  hearth.append(fire,element('div','camp-firewood'));
-  const live=element('p','camp-result');live.setAttribute('role','status');
-  const undo=button('camp-undo','한 걸음 되짚기',()=>{
-    const revised=onUndo();
-    if(revised){progress=revised;render()}
-  });
-  const finish=button('camp-rest','쉬고 일어나기',()=>onFinish('rest'));
-  const provisions=button('camp-rest camp-provision','정금 챙기기',()=>onFinish('provision'));
-  const control=element('div','camp-controls');control.append(finish,provisions);
-  work.append(hearth,live,control,undo);
-  layout.append(crossing,work);root.append(layout);
-
-  function move(id){
-    if(!campCanMove(progress,id))return;
-    const revised=onStep(id);
-    if(!revised)return;
-    if(revised.ready||revised.kindling>progress.kindling)onSound('campHit');
-    else onSound('step');
-    progress=revised;render();
-  }
-  let pointer=null;
-  board.addEventListener('pointerdown',event=>{
-    const tile=event.target.closest('.camp-cell');
-    if(!tile||tile.disabled||!event.isPrimary||event.button!==0)return;
-    pointer=event.pointerId;board.setPointerCapture(pointer);
-    move(Number(tile.dataset.tile));
-  });
-  board.addEventListener('pointermove',event=>{
-    if(event.pointerId!==pointer)return;
-    const tile=document.elementFromPoint(event.clientX,event.clientY)?.closest('.camp-cell');
-    if(tile&&board.contains(tile))move(Number(tile.dataset.tile));
-  });
-  board.addEventListener('lostpointercapture',()=>{pointer=null});
-
-  function render(){
-    const warmth=campWarmth(progress);
-    const rest=campBenefits(maxHp,warmth,'rest'),supply=campBenefits(maxHp,warmth,'provision');
-    const current=progress.path.at(-1);
-    const next=tiles.map((_,id)=>campCanMove(progress,id));
-    heat.replaceChildren(relicIcon('fire'),element('strong','','불씨 '+progress.heat));
-    meter.style.setProperty('--heat',(progress.heat/(campHeat+campRounds)*100)+'%');
-    for(const [id,tile] of tiles.entries()){
-      const step=progress.path.indexOf(id),kind=progress.tiles[id];
-      tile.disabled=id!==current&&!next[id];
-      tile.toggleAttribute('data-path',step>=0);
-      tile.toggleAttribute('data-current',id===current);
-      tile.toggleAttribute('data-next',next[id]);
-      tile.setAttribute('aria-label',campNames[kind]+' · '+(1+Math.floor(id/campColumns))+'행 '+(1+id%campColumns)+'열'+(id===current?' · 현재 위치':''));
-    }
-    hearth.style.setProperty('--camp-strength',String((progress.ready ? .57 : .17)+warmth*.14));
-    live.textContent=progress.ready?'화로에 불을 붙였습니다. 마른 가지 '+progress.kindling+'개.':
-      next.some(Boolean)?'마른 가지 '+progress.kindling+' / '+campRounds+'개':
-      '길이 막혔습니다. 한 걸음 되짚어 다른 길을 고르세요.';
-    finish.replaceChildren(element('strong','','쉬고 일어나기'),element('small','',Math.min(damage,rest.heal)+' 생명'+(rest.ward?' · 포도주 부대':'')));
-    provisions.replaceChildren(element('strong','','정금 챙기기'),element('small','',supply.dust?Math.min(damage,supply.heal)+' 생명 · 정금 '+supply.dust+'개'+(supply.ward?' · 포도주 부대':''):'가지로 화로에 불 피우기'));
-    undo.disabled=progress.path.length<=1;
-    provisions.disabled=!supply.dust;
-  }
-  render();
-}
-
-export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,selected,receipt,job,imprints=[],imprintCost=6,onUpgrade,onSalvage,onReforge,onPattern,onImprint}){
+export function showWorkshop(root,{weapon,gold,dust,forge,items,offers,selected,receipt,imprints=[],imprintCost=6,onUpgrade,onSalvage,onReforge,onImprint}){
   const workshop=element('section','workshop');
   const resources=element('div','workshop-resources');
   const purse=element('span','bazaar-purse');
@@ -420,6 +332,11 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
   const scraps=element('span','bazaar-purse workshop-dust');
   scraps.append(relicIcon('dust'),element('strong','',String(dust)),element('span','','정금'));
   resources.append(purse,scraps);
+  if(forge){
+    const total=element('strong','bazaar-purse',forge.label);
+    total.style.color=forge.short?'#ffd494':'#a7f5d5';
+    resources.append(total);
+  }
   if(receipt){
     const note=element('p','forge-receipt',receipt);
     note.setAttribute('role','status');resources.append(note);
@@ -509,6 +426,10 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
     detail.replaceChildren(title,choices,options);
     detail.scrollTop=0;
   }
+  // Show worn pieces first, starting with the cheapest useful upgrade.
+  const costs=new Map(offers.map(o=>[o.id,o.cost]));
+  items=[...items].sort((a,b)=>Number(b.equipped)-Number(a.equipped)||
+    (a.equipped?(costs.get(a.id)??Infinity)-(costs.get(b.id)??Infinity):0));
   for(const item of items){
     const row=button('workshop-rack-item','',()=>inspect(item,row));
     gearIdentity(row,item);
@@ -517,32 +438,15 @@ export function showWorkshop(root,{weapon,gold,dust,items,offers,patterns,select
     row.setAttribute('aria-label',row.title);
     row.setAttribute('aria-pressed','false');
     row.append(gearIcon(item.slot,weapon,item));
-    if(item.equipped)row.append(element('small','','착용'));
+    if(item.equipped)row.append(element('small','','착용 +'+item.level));
     rows.push(row);rack.append(row);
   }
-  const active=items.find(item=>item.id===selected)||items.find(item=>item.equipped&&item.power)||items.find(item=>item.power)||items[0];
+  const active=items.find(item=>item.id===selected)||items.find(item=>item.equipped&&costs.has(item.id))||items[0];
   if(active)inspect(active,rows[items.indexOf(active)]);
   else detail.append(element('p','workshop-empty','장비를 얻으면 이곳에서 강화할 수 있습니다.'));
   const anvil=element('div','workshop-anvil');
   anvil.append(slot,detail);room.append(rack,anvil);
-  const techniques=element('div','workshop-techniques');
-  for(const pattern of patterns){
-    const modify=button('','',()=>onPattern(pattern.id));
-    modify.append(element('strong','',pattern.name+(pattern.owned?' · 적용 중':' · 45 골드')),element('small','',pattern.description));
-    modify.disabled=pattern.disabled;techniques.append(modify);
-  }
-  const workshopTabs=element('div','workshop-tabs');
-  workshopTabs.setAttribute('role','group');workshopTabs.setAttribute('aria-label','공방 작업');
-  const gearTab=button('bazaar-soft','장비 작업',()=>selectTask(false));
-  const techniqueTab=button('bazaar-soft','전투 개조',()=>selectTask(true));
-  function selectTask(modifying){
-    room.hidden=modifying;techniques.hidden=!modifying;
-    gearTab.setAttribute('aria-pressed',String(!modifying));
-    techniqueTab.setAttribute('aria-pressed',String(modifying));
-  }
-  workshopTabs.append(gearTab,techniqueTab);resources.append(workshopTabs);
-  workshop.append(resources,room,techniques);
-  selectTask(job==='techniques');
+  workshop.append(resources,room);
   root.append(workshop);
 }
 
