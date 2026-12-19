@@ -4421,6 +4421,14 @@ html,body{touch-action:manipulation}
 .lab-floors .court-badge canvas{height:2.3em;width:2.3em;flex:none}
 .lab-floors .on .court-badge{color:#abf3df}
 
+#game #panel.creating #panelBody .name-guidance{
+  display:block;margin:.37em 0 0;color:#a4e8d6;word-break:keep-all;
+  font:550 clamp(12px,2.48cqh,15px)/1.32 var(--sans)
+}
+#game #panel.creating .creation-name input[aria-invalid=true]{outline:1px solid #ffac91;border-color:#eb956d}
+#game #panel.creating #panelBody input[aria-invalid=true]+.name-guidance{color:#ffbd9c}
+#game #panel.creating .creation-name input{font-size:max(16px,2.75cqh)}
+
 /* Pilgrimage atlas. The compass and settlements retain their aspect ratio
    independently of the shape of the engraved chart beneath them. */
 #panel[data-tone="travel"]{--atlas-gap:clamp(10px,2cqw,24px)}

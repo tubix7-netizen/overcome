@@ -128,16 +128,8 @@ function freshRun(state) {
 // The pilgrim chooses a name at the start, but it stays unspoken. It is
 // written in the book of life when the inner self is purified, and only then
 // do others call the pilgrim by it.
-export const PILGRIM_NAME_LIMIT=10;
-export function cleanPilgrimName(value){
-  return String(value??'').normalize('NFC').replace(/[\u0000-\u001f\u007f<>]/g,'').replace(/\s+/g,' ').trim().slice(0,PILGRIM_NAME_LIMIT);
-}
-function normalizePilgrim(raw){
-  if(!record(raw))return null;
-  const name=cleanPilgrimName(raw.name);
-  if(!name)return null;
-  return {gender:raw.gender==='female'?'female':'male',name,written:raw.written===true};
-}
+import {cleanPilgrimName,savedPilgrim,replacePilgrimName} from './pilgrim-name.js';
+export {cleanPilgrimName,PILGRIM_NAME_LIMIT} from './pilgrim-name.js';
 function grantStarterScripture(state){
   const id=starterScriptureId(state.pilgrim?.gender);
   if(!id)return null;
@@ -146,8 +138,10 @@ function grantStarterScripture(state){
   return id;
 }
 export function setPilgrim(state,{gender,name}){
-  const pilgrim=normalizePilgrim({gender,name,written:state.pilgrim?.written===true});
-  if(!pilgrim)return false;
+  if(state.pilgrim?.needsName)return replacePilgrimName(state,name);
+  const valid=cleanPilgrimName(name);
+  if(!valid)return false;
+  const pilgrim={gender:gender==='female'?'female':'male',name:valid,written:state.pilgrim?.written===true};
   state.pilgrim=pilgrim;
   applyBuildHealth(state.run,pilgrim.gender);
   grantStarterScripture(state);
@@ -671,7 +665,7 @@ export function normalizeState(raw) {
      || !Number.isFinite(raw.run.hp) || !Number.isFinite(raw.run.maxHp) || raw.run.maxHp<=0) return null;
   const state = {...raw};
   state.version=2;
-  state.pilgrim=normalizePilgrim(raw.pilgrim);
+  state.pilgrim=savedPilgrim(raw.pilgrim);
   state.talents=clampInt(state.talents,0,1e8);
   state.upgradeLevel=0;
   state.upgrades={};

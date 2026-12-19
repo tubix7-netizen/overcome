@@ -252,8 +252,8 @@ export function travelMap(campaign,stops,guide,cleared){
     }));
     giftsList.scrollTop=0;
     button.disabled=!canEnter(state);
-    button.textContent=state==='sealed'?'순례 진행 중':'길 안내 받기';
-    button.setAttribute('aria-label',area.name+' 문까지 길 안내');
+    button.textContent=state==='sealed'?'순례 진행 중':'지도에 길 표시';
+    button.setAttribute('aria-label',area.name+' 문까지 길 표시');
     button.onclick=()=>guide(id);
   }
   for(const [id,x,y] of cities){

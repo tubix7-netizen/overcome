@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101a23">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>이기는 자 · 49차</title>
+<link rel="manifest" href="./manifest.webmanifest?v=49">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="stylesheet" href="./wao-web.css?v=693bd154ca93">
+<link rel="modulepreload" href="./wao-web.js?v=a88680883567">
+<link rel="modulepreload" href="./visual-meshes.js?v=01295414fbca">
+<link rel="modulepreload" href="./wao-character-paint-1.js?v=596c3d9693db">
+<link rel="modulepreload" href="./wao-character-paint-2.js?v=51f7da8281ed">
+<link rel="modulepreload" href="./wao-character-paint-3.js?v=c55cfd6d2348">
+</head>
+<body>
+<svg class="definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="tm-lab" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#fff4ce" d="M1 1h2v1h-2zM13 1h2v1h-2zM1 2h3v1h-3zM12 2h2v1h-2zM3 3h1v1h-1zM11 3h2v1h-2zM4 4h1v1h-1zM10 4h2v1h-2zM5 5h1v1h-1zM9 5h2v1h-2zM6 6h1v1h-1zM8 6h2v1h-2zM7 7h2v1h-2zM2 8h1v1h-1zM6 8h2v1h-2zM13 8h1v1h-1zM3 9h1v1h-1zM5 9h2v1h-2zM12 9h1v1h-1zM4 10h1v1h-1zM11 10h1v1h-1zM5 11h1v1h-1zM10 11h1v1h-1zM6 12h1v1h-1zM9 12h1v1h-1zM1 13h1v1h-1zM14 13h1v1h-1z"/><path fill="#ffc375" d="M14 2h1v1h-1zM2 3h1v1h-1zM4 3h1v1h-1zM13 3h1v1h-1zM3 4h1v1h-1zM5 4h1v1h-1zM12 4h1v1h-1zM4 5h1v1h-1zM6 5h1v1h-1zM11 5h1v1h-1zM5 6h1v1h-1zM7 6h1v1h-1zM10 6h1v1h-1zM9 7h1v1h-1zM8 8h2v1h-2zM2 9h1v1h-1zM7 9h1v1h-1zM9 9h2v1h-2zM13 9h1v1h-1zM5 10h2v1h-2zM10 10h1v1h-1zM12 10h1v1h-1zM3 10h1v2h-1zM6 11h1v1h-1zM9 11h1v1h-1zM2 12h1v2h-1zM13 12h1v2h-1zM1 14h1v1h-1zM14 14h1v1h-1z"/><path fill="#c37450" d="M8 9h1v1h-1zM9 10h1v1h-1zM4 11h1v1h-1zM11 11h2v1h-2zM3 12h1v1h-1zM12 12h1v1h-1z"/><path fill="#775372" d="M6 7h1v1h-1z"/></symbol>
+  <symbol id="tm-gallery" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#fff4ce" d="M4 2h2v1h-2zM10 2h2v1h-2zM3 3h1v1h-1zM6 3h1v1h-1zM9 3h1v1h-1zM12 3h1v1h-1zM2 4h1v1h-1zM13 4h1v1h-1zM5 5h1v1h-1zM5 6h2v1h-2zM6 7h1v1h-1zM6 9h2v1h-2zM7 10h1v1h-1zM4 12h1v1h-1zM7 12h1v1h-1z"/><path fill="#ffc375" d="M5 1h1v1h-1zM10 1h1v1h-1zM3 2h1v1h-1zM6 2h1v1h-1zM9 2h1v1h-1zM12 2h1v1h-1zM2 3h1v1h-1zM4 3h2v1h-2zM10 3h2v1h-2zM13 3h1v1h-1zM1 4h1v1h-1zM3 4h3v1h-3zM7 4h2v1h-2zM10 4h3v1h-3zM14 4h1v1h-1zM1 5h2v1h-2zM6 5h6v1h-6zM13 5h2v1h-2zM4 5h1v2h-1zM7 6h5v1h-5zM4 7h2v1h-2zM7 7h4v1h-4zM5 8h3v1h-3zM9 8h2v1h-2zM5 9h1v1h-1zM5 10h2v1h-2zM8 9h2v2h-2zM4 11h1v1h-1zM11 11h1v1h-1zM5 12h2v1h-2zM8 12h4v1h-4zM3 12h1v2h-1zM7 13h2v1h-2z"/><path fill="#c37450" d="M6 1h1v1h-1zM9 1h1v1h-1zM7 2h2v2h-2zM6 4h1v1h-1zM9 4h1v1h-1zM3 5h1v1h-1zM12 5h1v1h-1zM1 6h2v1h-2zM13 6h2v1h-2zM4 8h1v1h-1zM8 8h1v1h-1zM11 7h1v2h-1zM10 9h1v2h-1zM5 11h6v1h-6zM12 12h1v1h-1zM4 13h3v1h-3zM9 13h4v1h-4zM6 14h4v1h-4z"/><path fill="#775372" d="M3 6h1v2h-1zM12 6h1v2h-1zM4 9h1v2h-1zM11 9h1v2h-1z"/></symbol>
+  <symbol id="tm-bells" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#fff4ce" d="M7 1h2v1h-2zM6 3h2v1h-2zM5 4h2v1h-2zM5 5h1v1h-1zM4 6h2v1h-2zM4 7h1v2h-1zM2 11h6v1h-6zM7 13h2v1h-2z"/><path fill="#ffc375" d="M6 2h1v1h-1zM9 2h1v1h-1zM5 3h1v1h-1zM8 3h3v1h-3zM7 4h4v1h-4zM4 4h1v2h-1zM6 5h5v1h-5zM6 6h6v1h-6zM3 6h1v3h-1zM5 7h6v2h-6zM3 9h7v1h-7zM2 10h10v1h-10zM8 11h6v1h-6zM1 11h1v2h-1zM6 13h1v1h-1zM9 13h1v1h-1zM7 14h2v1h-2z"/><path fill="#c37450" d="M11 4h1v2h-1zM12 6h1v1h-1zM11 7h2v2h-2zM10 9h3v1h-3zM12 10h2v1h-2zM14 11h1v1h-1zM2 12h13v1h-13z"/></symbol>
+  <symbol id="tm-guide" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#fff4ce" d="M3 2h3v1h-3zM10 2h3v1h-3zM2 3h5v2h-5zM9 3h5v2h-5zM2 5h1v1h-1zM5 5h2v1h-2zM9 5h2v1h-2zM13 5h1v1h-1zM2 6h3v1h-3zM6 6h1v1h-1zM9 6h1v1h-1zM11 6h3v1h-3zM2 7h1v1h-1zM5 7h2v1h-2zM9 7h2v1h-2zM13 7h1v1h-1zM2 8h3v1h-3zM6 8h1v1h-1zM9 8h1v1h-1zM11 8h3v1h-3zM2 9h5v2h-5zM9 9h5v2h-5z"/><path fill="#ffc375" d="M5 6h1v1h-1zM10 6h1v1h-1zM5 8h1v1h-1zM10 8h1v1h-1zM8 4h1v7h-1zM1 4h1v8h-1zM14 4h1v8h-1zM7 11h2v2h-2z"/><path fill="#c37450" d="M3 5h2v1h-2zM11 5h2v1h-2zM3 7h2v1h-2zM11 7h2v1h-2zM7 4h1v7h-1zM2 11h5v1h-5zM9 11h5v1h-5zM1 12h6v1h-6zM9 12h6v1h-6zM6 13h4v1h-4z"/></symbol>
+  <symbol id="tm-start" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" d="M4 2h2v1h2v1h1v1h2v1h1v1h2v2h-2v1h-1v1H9v1H8v1H6v1H4z"/></symbol>
+  <symbol id="tm-new" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="currentColor" d="M7 2h2v5h5v2H9v5H7V9H2V7h5z"/></symbol>
+  <symbol id="ico-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM15 8q4 4 0 8M18 5q7 7 0 14"/></symbol>
+  <symbol id="ico-haptics" viewBox="0 0 24 24"><path d="M7 3h10v18H7zM4 8q-2 4 0 8M20 8q2 4 0 8M11 18h2"/></symbol>
+  <symbol id="ico-star" viewBox="0 0 24 24"><path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5zM5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></symbol>
+  <symbol id="ico-route" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></symbol>
+  <symbol id="ico-hammer" viewBox="0 0 24 24"><path d="M4 19 14 9l2 2L6 21zM10 5l4-3 8 8-3 4z"/></symbol>
+  <symbol id="ico-scale" viewBox="0 0 24 24"><path d="M3 7h18M12 3v17M6 21h12M6 7l-4 8q4 4 8 0zm12 0-4 8q4 4 8 0z"/></symbol>
+  <symbol id="ico-fire" viewBox="0 0 24 24"><path d="M12 2c2 6 9 9 8 14-2 9-16 7-16-1 0-3 2-5 4-7v5c4-3 4-7 4-11z"/></symbol>
+  <symbol id="ico-water" viewBox="0 0 24 24"><path d="M12 2C10 6 4 12 5 16c2 8 12 8 14 0 1-4-5-10-7-14zM8 15q0 3 3 3"/></symbol>
+  <symbol id="ico-duel" viewBox="0 0 24 24"><path d="M3 3l4 1 11 12-2 2L4 7ZM14 20l6-6m-3 3 4 4M10 13l-4 3 2 2 4-4m1-5 4-5 4-1-1 4-5 5M4 14l6 6m-3-3-4 4"/></symbol>
+  <symbol id="ico-music" viewBox="0 0 24 24"><path d="M9 18V6l11-3v12M9 10l11-3"/><ellipse cx="5.8" cy="18" rx="3.2" ry="2.7"/><ellipse cx="16.8" cy="15" rx="3.2" ry="2.7"/></symbol>
+  <symbol id="ico-sword" viewBox="0 0 24 24"><path d="m4 20 4-4m-2-3 5 5m-2-5L18 4l3-1-1 4-9 9m-8 4 1 1"/></symbol>
+  <symbol id="ico-book" viewBox="0 0 24 24"><path d="M12 6c-2-2-6-3-10-2v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-4-1-8 0-10 2Zm0 0v15"/></symbol>
+  <symbol id="ico-bell" viewBox="0 0 32 32">
+    <path d="M13 7V5a3 3 0 0 1 6 0v2M5 23c6-5 0-16 11-16s5 11 11 16v2H5z" fill="currentColor" fill-opacity=".23"/>
+    <path d="M6.5 21h19M13 28q3 4 6 0M13 16l3-5 3 5-3 3zM2 14l3-5m25 5-3-5"/>
+  </symbol>
+  <symbol id="ico-bag" viewBox="0 0 24 24"><path d="M8 5V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1M4 11l-1 8q0 2 3 2h12q3 0 3-2l-1-8M3 7q0-2 2-2h14q2 0 2 2v3l-7 3m-4 0-7-3ZM10 11h4v5h-4Z"/></symbol>
+  <symbol id="ico-mail" viewBox="0 0 24 24"><path d="M2 5h20v14H2ZM2 5l10 9L22 5M2 19l7-7m6 0 7 7"/></symbol>
+  <symbol id="ico-house" viewBox="0 0 24 24"><path d="m2 11 10-9 10 9M5 9v12h5v-7h4v7h5V9"/></symbol>
+  <symbol id="ico-slots" viewBox="0 0 24 24"><path d="M5 4h14v17l-7-4-7 4Zm3 4h8m-8 3h6"/></symbol>
+  <symbol id="ico-settings" viewBox="0 0 24 24"><path d="m13.8 2 .8 2.5 2 .9 2.4-.6 1.7 3-1.7 1.9.2 2.3 1.8 1.8-1.7 3.1-2.5-.4-2 .9-.8 2.7h-3.6l-.8-2.7-2-.9-2.5.4-1.7-3.1 1.8-1.8.2-2.3L3.7 8l1.7-3 2.4.6 2-.9.8-2.5Z"/><circle cx="12.2" cy="11.4" r="3"/></symbol>
+  <symbol id="ico-wing" viewBox="0 0 32 32"><path d="M4 25C8 14 11 10 27 5c-1 9-7 17-18 18l-5 3Zm5-2 13-13m-9 9 7-1m-2-4 5-1"/></symbol>
+  <symbol id="ico-pause" viewBox="0 0 24 24"><path d="M8.5 5v14m7-14v14" stroke-width="3"/></symbol>
+  <symbol id="ico-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="ico-full" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+  <symbol id="ico-hand" viewBox="0 0 24 24"><path d="M7 12V8c0-2 3-2 3 0V4.5c0-2 3-2 3 0V8c0-2 3-2 3 0v1c0-2 3-2 3 0v6c0 4-2 6-6 6-3 0-4-1-6-3l-4-4c-1.5-1.5.5-3 2-2l2 1Z"/></symbol>
+  <symbol id="ico-art-lock" viewBox="0 0 24 24"><path d="M8 10V7a4 4 0 0 1 8 0v3M6 10h12v10H6zM12 14v3"/></symbol>
+</defs></svg>
+
+<template id="pilgrimPortraits">
+<img data-pilgrim="male" src="art/pilgrim-brother-cutout.webp" alt="" width="400" height="500" decoding="async">
+<img data-pilgrim="female" src="art/pilgrim-sister-cutout.webp" alt="" width="400" height="500" decoding="async">
+<img data-pilgrim="male" data-outfit="watchman" src="art/pilgrim-brother-watchman-cutout.webp" alt="" width="384" height="480" decoding="async">
+<img data-pilgrim="male" data-outfit="scout" src="art/pilgrim-brother-scout-cutout.webp" alt="" width="384" height="480" decoding="async">
+<img data-pilgrim="male" data-outfit="cantor" src="art/pilgrim-brother-cantor-cutout.webp" alt="" width="384" height="480" decoding="async">
+<img data-pilgrim="male" data-outfit="warder" src="art/pilgrim-brother-warder-cutout.webp" alt="" width="400" height="500" decoding="async">
+<img data-pilgrim="male" data-outfit="kindler" src="art/pilgrim-brother-kindler-cutout.webp" alt="" width="400" height="500" decoding="async">
+<img data-pilgrim="male" data-outfit="wayfarer" src="art/pilgrim-brother-wayfarer-cutout.webp" alt="" width="400" height="500" decoding="async">
+<img data-pilgrim="male" data-outfit="set" src="art/pilgrim-brother-set-cutout.webp" alt="" width="384" height="480" decoding="async">
+<img data-pilgrim="female" data-outfit="watchman" src="art/pilgrim-sister-watchman-cutout.webp" alt="" width="384" height="480" decoding="async">
+<img data-pilgrim="female" data-outfit="scout" src="art/pilgrim-sister-scout-cutout.webp" alt="" width="384" height="480" decoding="async">
+<img data-pilgrim="female" data-outfit="cantor" src="art/pilgrim-sister-cantor-cutout.webp" alt="" width="384" height="480" decoding="async">
+<img data-pilgrim="female" data-outfit="warder" src="art/pilgrim-sister-warder-cutout.webp" alt="" width="400" height="500" decoding="async">
+<img data-pilgrim="female" data-outfit="kindler" src="art/pilgrim-sister-kindler-cutout.webp" alt="" width="400" height="500" decoding="async">
+<img data-pilgrim="female" data-outfit="wayfarer" src="art/pilgrim-sister-wayfarer-cutout.webp" alt="" width="400" height="500" decoding="async">
+<img data-pilgrim="female" data-outfit="set" src="art/pilgrim-sister-set-cutout.webp" alt="" width="384" height="480" decoding="async">
+<img data-pilgrim="male" data-expression="alert" src="art/pilgrim-brother-alert.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="male" data-expression="resolved" src="art/pilgrim-brother-resolved.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="female" data-expression="alert" src="art/pilgrim-sister-alert.webp" alt="" width="480" height="600" decoding="async">
+<img data-pilgrim="female" data-expression="resolved" src="art/pilgrim-sister-resolved.webp" alt="" width="480" height="600" decoding="async">
+</template>
+
+<template id="villagePortraits">
+<img data-npc="antipas" src="art/speaker-antipas-cutout.webp" width="360" height="450" alt="" decoding="async">
+<img data-npc="lamp" src="art/speaker-lamp-cutout.webp" width="360" height="450" alt="" decoding="async">
+<img data-npc="water" src="art/speaker-water-cutout.webp" width="360" height="450" alt="" decoding="async">
+<img data-npc="silver" src="art/speaker-silver-cutout.webp" width="360" height="450" alt="" decoding="async">
+<img data-npc="elymas" src="art/speaker-elymas-cutout.webp" width="360" height="450" alt="" decoding="async">
+<img data-npc="mirror" src="art/speaker-mirror-cutout.webp" width="360" height="450" alt="" decoding="async">
+<img data-npc="john" src="art/patmos-john-cutout.webp" width="360" height="450" alt="" decoding="async">
+<img data-npc="guard" src="art/village-guard-cutout.webp" width="360" height="450" alt="" decoding="async">
+</template>
+
+<template id="dialoguePortraits">
+<img data-stage-pilgrim="male" src="art/dialogue-brother.webp" alt="" decoding="async">
+<img data-stage-pilgrim="female" src="art/dialogue-sister.webp" alt="" decoding="async">
+<img data-stage-npc="ezra" src="art/dialogue-ezra.webp" alt="" decoding="async">
+<img data-stage-npc="uri" src="art/dialogue-uri.webp" alt="" decoding="async">
+<img data-stage-npc="hananiah" src="art/dialogue-hananiah.webp" alt="" decoding="async">
+</template>
+
+<main id="game">
+<canvas id="gameCanvas" aria-label="3D 순례 세계"></canvas>
+<div id="vitalsFx" aria-hidden="true" hidden></div>
+<section id="title" aria-label="타이틀">
+  <div class="cover" aria-hidden="true"><canvas width="540" height="270"></canvas></div>
+  <div class="title-vignette" aria-hidden="true"></div>
+  <span class="edition-stamp">49차</span>
+  <div class="title-content">
+    <h1 class="title-logo" aria-label="이기는 자 · We Are Overcomers">
+      <svg class="seven" viewBox="0 0 132 24" aria-hidden="true" fill="currentColor">
+        <path d="M65 0h2v6h2v3h3v1h6v2h-6v1h-3v2h-2v9h-2v-9h-2v-2h-3v-1h-6v-2h6V9h3V6h2z"/>
+        <path d="M42 9h2v3h3v2h-3v3h-2v-3h-3v-2h3zM88 9h2v3h3v2h-3v3h-2v-3h-3v-2h3zM24 13h2v2h2v2h-2v2h-2v-2h-2v-2h2zM106 13h2v2h2v2h-2v2h-2v-2h-2v-2h2zM7 19h3v3H7zM122 19h3v3h-3z"/>
+      </svg>
+      <svg class="lettering" viewBox="0 0 727 212" aria-hidden="true">
+        <g fill="currentColor" fill-rule="evenodd" transform="translate(25) skewX(-8)">
+          <!-- 이 -->
+          <path d="M21 69C51 28 99 44 95 95c-3 39-31 72-61 61C4 146-3 86 18 68l-4 10Zm10 9C14 108 41 162 64 123 80 97 80 33 36 76l7-11Z"/>
+          <path d="M89 18l9-1-9-4c21 1 48-11 58 10l-6 34-3 74-4 43-5-16-3 38-5 14-3-29-3 8-2-64 3-81c2-17-14-19-27-26Z"/>
+          <!-- 기 -->
+          <path d="M153 65c15 6 50-8 67-16l7-4 23 12-9 13c-12 43-46 74-100 91l24-13-12 3c34-21 57-54 57-78l-28 13-10-1Z"/>
+          <path d="M232 24l15-2-6-4c17 1 37-4 47 10l-4 42-2 82-4-7-3 32-6 20-4-25-2 6-3-74 2-57c0-16-18-15-30-23Z"/>
+          <!-- 는 -->
+          <path d="M305 34l9 1-4-5c9 1 33-1 37 10l-2 29c19 1 53-13 72-10l14 11-7 4-3 3-70 10-19-1-10-8-1-25Z"/>
+          <path d="M285 106c34 3 110-15 144-16l13-2 19 11-13 3 6 3c-51 1-106 9-144 20l-12-5Z"/>
+          <path d="M309 141l13 1-7-6c24 0 39-6 41 12l-1 18 57-8 11-3 20 6-11 3 13 2-11 6-75 14-19-1-10-7-3-21Z"/>
+          <!-- 자 -->
+          <g transform="translate(45)">
+          <path d="M454 68c27 4 55-7 86-19l5-4 23 12-11 15c-24 56-77 92-149 108l29-11-16 1c47-19 95-61 102-96l-35 16-15-4Z"/>
+          <path d="M509 114l11-11c17 17 38 21 54 37l3 15-7-4 1 7-18-7-25-21Z"/>
+          <path d="M550 22l15-2-9-5c22 4 47-9 58 9l-4 35-1 31 32-10 20 5-9 4 14 2-15 6-43 11-3 63-4-11-4 35-4-9-4 22-4-26-3 5-1-52 5-89c0-17-18-15-36-24Z"/>
+          </g>
+        </g>
+      </svg>
+      <span lang="en">We Are Overcomers</span>
+    </h1>
+    <nav class="title-nav" aria-label="메인 메뉴">
+      <button id="continueGame" class="play primary" hidden><svg aria-hidden="true"><use href="#tm-start"/></svg>이어하기</button>
+      <button id="newGame" class="play primary"><svg aria-hidden="true"><use href="#tm-start"/></svg><svg aria-hidden="true"><use href="#tm-new"/></svg>새로 하기</button>
+    </nav>
+  </div>
+  <footer class="title-footer">
+    <nav class="title-tools" aria-label="도전과 도움말">
+      <button id="quickLab"><svg aria-hidden="true"><use href="#tm-lab"/></svg>전투 실험실</button>
+      <button id="dailyBells"><svg aria-hidden="true"><use href="#tm-bells"/></svg>시련 · 성소</button>
+      <button id="quickGallery"><svg aria-hidden="true"><use href="#tm-gallery"/></svg>장비 도감</button>
+      <button id="guide"><svg aria-hidden="true"><use href="#tm-guide"/></svg>게임 방법</button>
+    </nav>
+    <div class="title-options">
+      <button id="titleMusic" class="screen-action" aria-label="배경음" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#ico-music"/><path class="muted" d="M2 2l20 20"/></svg></button>
+      <button id="settings" class="screen-action" aria-label="설정" title="설정"><svg class="icon" aria-hidden="true"><use href="#ico-settings"/></svg></button>
+      <button id="fullscreen" class="screen-action" aria-label="전체 화면" title="전체 화면"><svg class="icon" aria-hidden="true"><use href="#ico-full"/></svg></button>
+    </div>
+  </footer>
+</section>
+<section id="hud" hidden aria-label="순례 상태">
+<div class="hero-status"><div class="location-line"><small class="location-gem" aria-hidden="true">◆</small><strong id="area"></strong></div>
+<div class="hp-line"><div class="health-meter"><i id="hpFill"></i></div><span id="hpText"></span><small id="criticalHp" role="status" hidden>위험</small></div>
+<div id="manaLine" class="mana-line" hidden><div id="manaMeter" class="mana-meter" role="meter" aria-label="마나" aria-valuemin="0"><i id="manaFill"></i></div><span id="manaText"></span></div><span id="status"></span>
+</div>
+<div id="guidance">
+<div id="bossPlate" hidden><div id="bossIdentity"><strong id="bossTitle"></strong><span id="bossPhase"></span></div>
+<div id="bossVital" role="meter" aria-label="보스 생명" aria-valuemin="0"><i></i></div></div>
+<p id="objective"></p><p id="combatLink" hidden></p></div>
+<div class="navigation"><canvas id="mapMini" width="116" height="80" role="button" tabindex="0" aria-label="지도 펼치기"></canvas>
+<button id="bag" class="screen-action" aria-label="인벤토리" title="인벤토리"><svg class="icon"><use href="#ico-bag"/></svg></button>
+<button id="pause" class="screen-action" aria-label="일시 정지"><svg class="icon"><use href="#ico-pause"/></svg></button></div>
+</section>
+<section id="controls" hidden aria-label="조작">
+<div id="joystickZone" role="group" aria-label="이동 조이스틱 영역"></div>
+<div id="joystick" aria-hidden="true" hidden><div class="stick-ring"></div><i id="stick"></i></div>
+<div class="right-controls">
+<div id="actionHint" hidden></div>
+<div class="skill-pad">
+<button id="potion" class="potion-button" data-potion="heal" aria-label="기름병"></button>
+<button id="skill1" class="skill-button" aria-label="공격 고유기"><span class="skill-art" data-weapon="sword" data-slot="0" aria-hidden="true"></span><svg class="icon skill-lock" aria-hidden="true"><use href="#ico-art-lock"/></svg><svg class="skill-meter" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45" pathLength="100"/></svg></button>
+<button id="skill2" class="skill-button utility-button" aria-label="유틸기"><span class="skill-art" data-weapon="sword" data-slot="1" aria-hidden="true"></span><svg class="icon skill-lock" aria-hidden="true"><use href="#ico-art-lock"/></svg><svg class="skill-meter" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45" pathLength="100"/></svg></button>
+<button id="skill3" class="skill-button" aria-label="세 번째 주문" hidden><span class="skill-art" aria-hidden="true"></span><svg class="skill-meter" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45" pathLength="100"/></svg></button>
+<button id="mount" class="mount-button" type="button" aria-pressed="false" aria-label="기마 궁극기" data-state="locked" hidden><span class="ability-art command-art mounted-art" aria-hidden="true"></span><svg class="mount-meter" viewBox="0 0 100 100" aria-hidden="true"><circle id="mountMeter" cx="50" cy="50" r="46" pathLength="100"/></svg><span id="mountLabel">봉인</span></button>
+</div>
+<div class="action-pad">
+<button id="pickup" type="button" class="pickup-button" hidden>줍기</button>
+<button id="mobility" class="control-button" aria-label="이동기"><span class="ability-art command-art" data-ability-art="dash" aria-hidden="true"></span><svg class="dash-meter" viewBox="0 0 100 100" aria-hidden="true"><circle id="dashRefill" cx="50" cy="50" r="46" pathLength="100"/></svg><span id="mobilityLabel">대시</span></button>
+<button id="attack" class="control-button" aria-label="공격" aria-describedby="attackChargeHint"><span class="ability-art command-art" data-ability-art="weapon" aria-hidden="true"></span><span id="attackLabel">공격</span><small id="attackChargeHint" hidden></small></button>
+</div>
+</div>
+</section>
+<div id="churchEntrance" role="status" hidden><span>에베소 교회</span></div>
+<section id="caption" hidden aria-label="대사"><span class="talk-portrait hero-portrait" aria-hidden="true"><canvas id="captionHero" width="240" height="300" aria-hidden="true"></canvas></span><div class="dialogue-wrap"><div class="caption-line" aria-live="polite"><div id="captionSpeaker"></div><div id="captionText"></div><small id="captionReference" hidden></small></div><button id="captionAdvance" type="button" hidden>닫기</button></div><canvas id="captionOther" class="talk-portrait npc-portrait" width="240" height="300" aria-hidden="true"></canvas></section>
+<button id="skip" hidden class="screen-action">건너뛰기</button>
+<div id="toast" role="status" hidden></div>
+<section id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="panelTitle"><span class="talker hero-portrait"><canvas id="panelHero" width="240" height="300" aria-hidden="true"></canvas></span><canvas id="panelOther" class="talker npc-portrait" width="240" height="300" aria-hidden="true"></canvas><div class="panel-frame">
+<button id="panelBack" type="button" class="screen-action" aria-keyshortcuts="Escape" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>닫기</button>
+<div class="panel-card">
+<div class="panel-top"><span id="panelKicker"></span></div>
+<h2 id="panelTitle"></h2><div id="panelBody"></div><div id="panelActions"></div>
+</div></div></section>
+</main>
+<script>
+(() => {
+document.getElementById('mapMini').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();e.currentTarget.click();}});
+})();
+</script>
+<script type="module" src="./wao-web.js?v=a88680883567"></script>
+</body></html>

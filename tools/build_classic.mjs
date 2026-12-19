@@ -54,7 +54,27 @@ try{
   replace('app.js',settings,settings+"\n  if(ret===startTitle)editionLink($('panelBody'),true);");
   write('app.js',"import {editionLink} from './edition-link.js';\n"+read('app.js'));
 
-  // Keep the original title art and all in-game screens intact.
+  // The original source was verified above. Reuse the live edition's
+  // name rules and form while preserving classic's starter gift and saves.
+  function share(file,start,end){
+    const block=(s)=>{
+      const a=s.indexOf(start),b=s.indexOf(end,a+start.length);
+      assert(a>=0&&b>a,'Missing bounds for '+start);
+      return s.slice(a,b);
+    };
+    replace(file,block(read(file)),block(readFileSync(join(src,file),'utf8')));
+  }
+  share('app.js','function createPilgrim(done){','function revealName(then)');
+  write('app.js',"import {checkName,nameHint} from './pilgrim-name.js';\n"+read('app.js'));
+  replace('app.js','if(s.prologueRead&&!s.pilgrim)','if(s.pilgrim?.needsName||s.prologueRead&&!s.pilgrim)');
+  replace('app.js',"line('record-name',st.pilgrim?.name", "line('record-name',st.pilgrim?.needsName?'이름 다시 정하기':st.pilgrim?.name");
+  share('journey.js','// The pilgrim chooses a name','function grantStarterScripture');
+  share('journey.js','export function setPilgrim','// The name others use');
+  replace('journey.js','normalizePilgrim(raw.pilgrim)','savedPilgrim(raw.pilgrim)');
+  const styles=readFileSync(join(src,'imperial.css'),'utf8');
+  write('imperial.css',read('imperial.css')+'\n'+styles.slice(styles.indexOf('#game #panel.creating #panelBody .name-guidance')));
+
+  // Keep the original title art intact.
   replace('index.source.html','<title>We Are Overcomers · 이기는 자</title>','<title>이기는 자 · 41차</title>');
   replace('index.source.html','./manifest.webmanifest','./classic.webmanifest');
   const manifest=JSON.parse(read('manifest.webmanifest'));

@@ -46,5 +46,6 @@ const html=template.replace(tag,()=>{
   return links.join('\n')+'\n';
 }).replace('src="./app.js"','src="'+js+'"');
 output('index.html',html);
+if(template.includes('class="edition-stamp"'))output('play.html',html);
 console.log('Web:',Object.keys(result.metafile.inputs).length+art.size,'modules,',styles.length,
   'stylesheets →',2+art.size,'requests.');

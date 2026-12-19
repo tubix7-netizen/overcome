@@ -1,3 +1,4 @@
+import {checkName,nameHint} from './pilgrim-name.js';
 import {churchRank,forgeStatus} from './church-balance.js';
 import {enemyBarHeight} from './enemy-labels.js';
 import {suggestedGate,walkedDoor} from './passages.js';
@@ -97,7 +98,7 @@ import {screenMovement,bindPointerControl,pressNearestControl,requestLandscape,s
 import {paintPilgrimArtwork,paintSpeakerArtwork,setPilgrimPortraitImage,speakerPortrait,updateBossPortrait,warmInitialPortraits,warmArrivalPortraits,warmPilgrimPortrait,warmRegionPortraits} from './portrait.js';
 import {dialogueLine} from './dialogue-stage.js';
 import {blessingIcon,drawSanctuary} from './blessing-art.js';
-import {blessingChance,loadSlot,normalizeState,saveSlot,deleteSlot,newGame,setPilgrim,pilgrimName,cleanPilgrimName,PILGRIM_NAME_LIMIT,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,churchBlessings,selectDifficulty,cycleInfo,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,discoverAntipas,antipasExit,turnWaterworksRoom,claimWaterworksRoom} from './journey.js';
+import {blessingChance,loadSlot,normalizeState,saveSlot,deleteSlot,newGame,setPilgrim,pilgrimName,abandonChurch,startChurch,visitRoom,clearRoom,claimPromise,chooseClass,die,newRun,rewardOptions,availableAreas,churchBlessings,selectDifficulty,cycleInfo,PROMISES,vows,setVow,canSetVows,setTribulation,bossSealStatus,eventOptions,resolveEvent,discoverAntipas,antipasExit,turnWaterworksRoom,claimWaterworksRoom} from './journey.js';
 
 const $=id=>document.getElementById(id);
 const screenShape=matchMedia('(orientation: portrait)');
@@ -339,7 +340,7 @@ function paintRecord(card,st,n,mode){
     const portrait=document.createElement('img');portrait.alt='';portrait.className='record-portrait';
     setPilgrimPortraitImage(portrait,st.pilgrim.gender,equipmentLook(st));card.append(portrait);
   }
-  line('record-name',st.pilgrim?.name||'이름 없는 순례자');
+  line('record-name',st.pilgrim?.needsName?'이름 다시 정하기':st.pilgrim?.name||'이름 없는 순례자');
   line('record-calling',(labCallingNames[run.weapon]||'검사')+' · 레벨 '+(run.level||1));
   const placeName=!run.visitingVillage&&churchNames[run.church]||'순례자의 쉼터';
   line('record-location',placeName+' · 정화 '+cleared.length+'/7');
@@ -485,7 +486,9 @@ function endFilm(){
 }
 function createPilgrim(done){
   let gender=s.pilgrim?.gender||'male';
-  panel('','캐릭터 생성','',null,'creation');
+  const rename=s.pilgrim?.needsName===true;
+  let composing=false;
+  panel('',rename?'이름 다시 정하기':'캐릭터 생성','',null,'creation');
   $('panel').classList.add('creating');
   const body=$('panelBody'),make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n};
   const preview=make('figure','creation-preview'),portrait=make('img'),previewName=make('figcaption');
@@ -500,35 +503,53 @@ function createPilgrim(done){
     setPilgrimPortraitImage(miniature,id);
     button.append(miniature,make('span','',label));
     button.onclick=()=>{unlockSound();sound('interact');gender=id;refresh()};
+    button.disabled=rename;
     figures.append(button);
     return {id,label,button};
   });
   const field=make('div','creation-name'),label=make('label','','캐릭터 이름'),input=make('input');
-  Object.assign(input,{id:'pilgrimName',type:'text',maxLength:PILGRIM_NAME_LIMIT,placeholder:'이름을 입력하세요',autocomplete:'off',spellcheck:false,value:s.pilgrim?.name||''});
+  Object.assign(input,{id:'pilgrimName',type:'text',placeholder:'이름을 입력하세요',autocomplete:'off',autocapitalize:'off',spellcheck:false,value:''});
   label.htmlFor=input.id;
   const count=make('span','name-count');count.setAttribute('aria-hidden','true');label.append(count);
   input.setAttribute('enterkeyhint','done');
-  const help=make('p','creation-note','마을에서 이 이름을 불러 줄 날이 옵니다.');
+  input.setAttribute('autocorrect','off');
+  const help=make('p','name-guidance',nameHint);
+  help.setAttribute('aria-live','polite');
   help.id='pilgrimNameHelp';input.setAttribute('aria-describedby',help.id);
   const traits=make('p','pilgrim-traits','');traits.setAttribute('aria-live','polite');
-  field.append(label,input,traits,help);
+  field.append(label,input,help,traits);
   body.append(preview,figures,field);
-  const go=action('생성하고 시작하기',()=>{
-    if(!setPilgrim(s,{gender,name:input.value}))return;
+  const go=action(rename?'이름 저장하고 이어하기':'생성하고 시작하기',()=>{
+    if(composing||!setPilgrim(s,{gender,name:input.value})){validate();return}
     input.blur();
     save();sound('gift');done();
   });
   function refresh(){
     for(const c of choices){c.button.classList.toggle('selected',c.id===gender);c.button.setAttribute('aria-pressed',String(c.id===gender))}
-    const selected=choices.find(c=>c.id===gender);
     setPilgrimPortraitImage(portrait,gender);
     const starter=scriptureChapters[starterScriptureId(gender)];
     traits.replaceChildren(make('strong','','시작 말씀 · '+starter.name),make('span','',starter.description),make('span','',pilgrimBuild(gender).description));
-    count.textContent=input.value.length+' / '+PILGRIM_NAME_LIMIT;
-    previewName.textContent=cleanPilgrimName(input.value)||selected.label;
-    go.disabled=!cleanPilgrimName(input.value);
+    if(rename)traits.textContent='외형과 장비, 진행 기록은 그대로 유지됩니다.';
+    validate();
   }
-  input.oninput=refresh;
+  function validate(){
+    const result=checkName(input.value);
+    const invalid=!composing&&!!result.error&&!!result.length;
+    count.textContent=result.length+' / '+result.limit;
+    previewName.textContent=(!composing&&result.name)||choices.find(c=>c.id===gender).label;
+    help.textContent=invalid?result.error:nameHint;
+    input.setAttribute('aria-invalid',String(invalid));
+    go.disabled=composing||!result.name;
+  }
+  input.oncompositionstart=()=>{composing=true;validate()};
+  input.oncompositionend=()=>{composing=false;validate()};
+  input.oninput=validate;
+  input.onpaste=e=>{
+    const pasted=e.clipboardData?.getData('text/plain');
+    if(!pasted||!/[\r\n]/.test(pasted))return;
+    e.preventDefault();
+    help.textContent='줄바꿈 없이 한 줄로 입력해 주세요.';
+  };
   input.onkeydown=e=>{
     e.stopPropagation();
     if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229&&!go.disabled){e.preventDefault();go.click()}
@@ -573,7 +594,7 @@ function endEpilogue(){
 }
 function thirdBell(){
   elapsed=0;lastShot=-1;display('third-bell');$('caption').classList.remove('in-world');
-  updateCaption('세 번째 등불','');
+  updateCaption('세 번째 교회','');
 }
 function finishBell(){
   delete r().thirdBellPending;save();
@@ -589,7 +610,7 @@ function skipStory(){
 }
 function resumeSlot(){
   warmPilgrimPortrait(s.pilgrim?.gender,equipmentLook(s));
-  if(s.prologueRead&&!s.pilgrim){createPilgrim(resumeSlot);return}
+  if(s.pilgrim?.needsName||s.prologueRead&&!s.pilgrim){createPilgrim(resumeSlot);return}
   if(r().thirdBellPending){thirdBell();return}
   if(r().phase==='defeat'){defeat();return}
   if(r().phase==='class'){classes();return}
@@ -1014,9 +1035,7 @@ function fade(fn,carryAttack=false){
 function through(d){
   if(!controlsAvailable()||r().phase==='reward')return;
   if(world===village){
-    const target=d.churchGate?d.target:d.target==='finale'?finalTarget():null;
-    if(!target)return;
-    enterTravel(target);
+    enterTravel(d);
   }else if(d.target==='village'){
     confirmAbandon(returnWorld);
   }else{
@@ -1123,7 +1142,11 @@ function showEphesusEntrance(){
   churchEntrance.hidden=false;
   churchEntranceUntil=performance.now()+2800;
 }
-function enterTravel(target){
+function enterTravel(door){
+  // Only the physical threshold selected by walkedDoor can open a route.
+  if(world!==village||!village.doors.includes(door)||door.sealed||door.waypoint)return;
+  const target=door.churchGate?door.target:door.target==='finale'?finalTarget():null;
+  if(!target)return;
   const resuming=r().map&&r().church===target;
   if((r().map&&!resuming)||(!resuming&&!availableAreas(s).includes(target)))return;
   fade(()=>{
@@ -1493,7 +1516,7 @@ function prophecyBook(goBack=returnWorld,receipt=''){
 // cannot turn in a distant errand or disclose a room on a church map.
 function guideTown(key){
   if(world!==village||!townGoal(village,key))return;
-  townRoute=key;villageTrail=null;returnWorld();
+  townRoute=key;villageTrail=null;doorGrace=Math.max(doorGrace,.36);returnWorld();
   toast(destinationName(key)+' 방면 · 금빛 길을 따라 걸어가세요',2.1);
 }
 function showPost(exit=returnWorld,focus){
@@ -1689,7 +1712,7 @@ function nearbyAction(o){
   if(o.type==='antipasClue'){
     const pos={x:hero.x,z:hero.z},face=hero.angle;
     const secret=discoverAntipas(s);
-    if(secret){rememberCombatResources();save();loadRoom(null,false,pos,face);sound('rareEvent');witnessGate(secret)}
+    if(secret){rememberCombatResources();save();loadRoom(null,false,pos,face);sound('rareEvent');toast('숨은 문이 열렸습니다. 문을 지나 피난처로 들어가세요.',4)}
     return;
   }
   if(o.type==='resident'){speakToResident(o);offerPost(o);return}
@@ -3991,7 +4014,7 @@ function largeMap(){
     if(r().phase!=='complete')action('일곱 교회 길찾기',churchGuide,'secondary');
     postActions();
     townSelector($('panelBody'),world,townRoute,key=>{
-      townRoute=key;villageTrail=null;returnWorld();sound('interact');
+      townRoute=key;villageTrail=null;doorGrace=Math.max(doorGrace,.36);returnWorld();sound('interact');
       toast(key?'금빛 길을 따라 '+destinations[key]+'까지 가세요.':'목적지 안내를 마쳤습니다.',2.1);
     });
   }

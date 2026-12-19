@@ -180,3 +180,16 @@
 
 #game #panel[data-tone=travel] .atlas-forge{width:100%;color:var(--way-mint);font-weight:650}
 #game #panel[data-tone=travel] .atlas-forge[data-short=true]{color:#ffcf87}
+
+#game #title .edition-stamp{
+  position:absolute;z-index:4;top:max(10px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));
+  pointer-events:none;font:700 clamp(12px,2.65cqh,17px)/1.4 var(--sans);color:#fae2af;
+  text-shadow:0 1px 3px #000,0 0 8px #132237;letter-spacing:.045em
+}
+#game #panel.creating #panelBody .name-guidance{
+  display:block;margin:.37em 0 0;color:#a4e8d6;word-break:keep-all;
+  font:550 clamp(12px,2.48cqh,15px)/1.32 var(--sans)
+}
+#game #panel.creating .creation-name input[aria-invalid=true]{outline:1px solid #ffac91;border-color:#eb956d}
+#game #panel.creating #panelBody input[aria-invalid=true]+.name-guidance{color:#ffbd9c}
+#game #panel.creating .creation-name input{font-size:max(16px,2.75cqh)}
