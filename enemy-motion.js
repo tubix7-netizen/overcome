@@ -18,7 +18,7 @@ const form=a=>a.visualRole||a.role;
 const heavy=a=>stoneRoles.has(form(a));
 const swing=a=>sat(Math.max((a.swingTime||0)/timing,a.attack||0));
 
-export function stepEnemyPose(a,dt){
+export function stepEnemyPose(a,dt,time=Infinity){
   if(!(dt>0)||a.hp<=0)return;
   const p=a.bodyPose??={x:a.x,z:a.z,heading:a.angle,phase:a.phase||0,pace:0,move:0,rush:0,wind:0,stun:0};
   // A blocked enemy does not march in place. Retreats traverse the same
@@ -44,6 +44,14 @@ export function stepEnemyPose(a,dt){
   p.x=a.x;p.z=a.z;
   p.rush+=((rush?1:0)-p.rush)*chase(20,dt);
   p.stun+=((a.stunned?1:0)-p.stun)*chase(16,dt);
+  // A broken guard is readable even after the contact particles fade.
+  // Share the combat deadline and ease out before the next warning.
+  if(a.boss){
+    const left=Math.min(a.poiseBreakUntil||0,a.exposedUntil||0)-time;
+    const leaning=left>0&&!a.cast&&!a.windLeft;
+    const previous=p.buckle||0;
+    p.buckle=leaning?Math.min(ease(left/.23),previous+(1-previous)*chase(12,dt)):0;
+  }
   const held=sat(a.windup);
   if(held&&swing(a))p.overlap=held;
   if(!a.windLeft&&!swing(a))p.overlap=0;
@@ -90,9 +98,12 @@ export function impactPose(a){
   const arrow=form==='pierce',through=arrow&&a.hitThrough;
   const chop=form==='cleave',cut=form==='slash'||form==='counter';
   const frost=form==='frost',shock=form==='shock',blast=form==='fire'||form==='spirit'||form==='force'||form==='light';
-  // Charged blows and finishers should still read against high-health
-  // targets, even when the normal and heavy damage weights both cap out.
-  const load=a.reducedMotion||!direct?0:a.hitHeavy?1:chop?.62:a.hitCritical?.44:0;
+  // The boss only folds on the blow that actually breaks its stance.
+  // A signature cast still carries its telegraph across the impact.
+  const free=!!form&&direct&&!a.reducedMotion&&!a.cast&&!a.affixCast&&!a.rushTime;
+  const broken=free&&a.hitBreak,lethal=free&&a.hp<=0&&!a.pitFall;
+  const load=a.reducedMotion||!direct?0:a.hitHeavy||broken||lethal?1:chop?.62:a.hitCritical?.44:0;
+  const give=free?(1-planted)*(a.anchor?.62:broken?1.42:mass?.74:1):0;
   const force=Math.min(1,.59+.45*weight+.12*load)*(1-.35*planted)*(a.boss?.61:mass?.79:1)*
     (1-ease(a.fall))*(a.reducedMotion?.29:1)*(.14+.86*direct);
   // A shaft kicks the shoulder immediately. A broad impact builds through
@@ -101,7 +112,7 @@ export function impactPose(a){
   const apex=(mass?.36:.17)*(arrow?.72:chop||blast?1.33:1);
   // Contact has to read on the very first held frame, even when a small
   // enemy takes several light hits before the next wind-up.
-  const snap=sat((mass?.44:.58)+.31*weight+(arrow?.12:0)+load*.11);
+  const snap=sat((mass?.44:.58)+.31*weight+(arrow?.12:0)+load*.11+give*.13);
   // Let the body absorb a heavy blow for a frame or two before release.
   // Keep the original deadline so two strikes never accumulate offsets.
   const held=apex+.17*load;
@@ -118,7 +129,7 @@ export function impactPose(a){
   // Reverse only after the impact has travelled through the body. Keep
   // the counter-sway small on heavy foes and skip it in reduced motion.
   const check=mass?.49:.64;
-  const settle=a.reducedMotion||frost?0:Math.sin(Math.PI*sat((check-squash)/check))*squash*ease((age-.4)/.58);
+  const settle=a.reducedMotion||frost||lethal?0:Math.sin(Math.PI*sat((check-squash)/check))*squash*ease((age-.4)/.58);
   // Most of the spray has passed when the upper body decelerates. The
   // existing compression clock continues after the short contact flash.
   // Load the spine, then the knees, and come back over the supporting foot.
@@ -129,7 +140,17 @@ export function impactPose(a){
   const lag=transfer*ease(ageBody/(mass?.34:.26))*(1-ease((ageBody-.38)/.52));
   const catchWeight=transfer*ease((ageBody-.19)/.29)*(1-ease((ageBody-.49)/.51))*(frost?.44:arrow?.66:1);
   const carry=lag*(arrow?.46:frost?.24:chop?.82:.66);
-  const recoilDistance=lift+carry*(1-peak)-(mass?.16:.22)*settle*force;
+  // Follow through beyond the point of contact. A light target recoils
+  // past neutral on the return; an arrow releases early, a heavy blow
+  // keeps the upper body folded until the knees have absorbed its weight.
+  // A finish carries the same direction straight into the fall instead.
+  const shove=lift+carry*(1-peak);
+  const driveGain=give*(frost?.22:.48+.17*load+(lethal?.12:0));
+  const release=.56+(arrow?-.09:mass?.07:0)+load*.07;
+  const rebound=give&&!frost&&!lethal?
+    ease((ageBody-release)/.18)*(1-ease((ageBody-release-.18)/(.82-release))):0;
+  const recovery=rebound*force*give*(mass?.12:.25);
+  const recoilDistance=shove*(1+driveGain)-(mass?.16:.22)*settle*force-recovery;
   const x=Math.sin(direction),z=Math.cos(direction);
   const stretch=drive*(1-returning);
   // The neck initially resists the torso, follows it through, then settles.
@@ -137,11 +158,12 @@ export function impactPose(a){
   // that secondary articulation small when the enemy is signalling a move.
   const follow=detail&&form&&!frost?ease(age/(apex+.24))*(1-ease((age-apex-.24)/(.76-apex))):0;
   const secondary=detail&&form&&!frost?force*direct*(1-.53*planted)*(a.anchor?.84:1):0;
-  const neck=recoilDistance+secondary*(.91*follow-.79*peak+.18*exit+.23*jolt)+.24*carry-.16*catchWeight;
+  const neck=recoilDistance+secondary*(.91*follow-.79*peak+.18*exit+.23*jolt+
+    driveGain*(.36*follow-.67*peak))+.24*carry-.16*catchWeight;
   const edge=cut||chop?Math.sign(a.hitDirection||0)*(chop?.17:.34):0;
   // A cut carries the struck shoulder across the attacker's line. The
   // normal is local to the target, so a turning foe keeps the same shove.
-  const across=edge*(secondary*peak+carry*(1.34-.74*peak));
+  const across=edge*((secondary*peak+carry*(1.34-.74*peak))*(1+driveGain)-recovery);
   const side=x*recoilDistance+z*across,depth=z*recoilDistance-x*across;
   // Off-centre contacts fold the near shoulder. A through-shot then
   // takes the far shoulder with it while the torso is still travelling.
@@ -154,16 +176,16 @@ export function impactPose(a){
   const drag=lag*(frost?.28:arrow?.72:1);
   const tilt=(edge*.82+.24*contact)*z*drag;
   const twist=secondary*(edge*(peak-.58*follow)-x*(.19*exit+.07*follow))-
-    shoulder*z*(arrow?.32:.18)+tilt;
+    shoulder*z*(arrow?.32:.18)+tilt*(1+.38*give)+edge*recovery;
   // Knees catch a falling blade. Explosions unweight the body as the
   // first compression releases. Keep the feet on their usual targets.
   const sink=secondary*((arrow?.009:.032)*peak+load*(.016*peak+.082*follow)-(blast?.108*follow:0))+
-    catchWeight*(chop?.16:arrow?.047:frost?.044:.096);
+    catchWeight*((chop?.16:arrow?.047:frost?.044:.096)+give*(broken?.26:.063*load+.03));
   const flatten=arrow?.42:frost?.46:chop?1.15:1;
   const pinch=1-ease((age-.08)/(mass?.46:.32));
   return {weight:lift,side,depth,twist,sink,shoulder,brace,drag,catch:catchWeight,tilt,neckSide:x*neck,neckDepth:z*neck,
     rattle:((mass?.30:.48)*peak-.28*stretch-.72*settle)*force,
-    compression:((.78+.44*weight)*pinch-
+    compression:((.78+.44*weight+.23*give)*pinch-
       (mass?.21:.38)*stretch*(1-pinch)+.19*settle)*force*flatten-(blast?.27*follow*secondary:0)};
 }
 
@@ -174,26 +196,41 @@ export const lanternLift=h=>h.weight*.065-h.sink-.05*(h.compression||0);
 // World-space shift of the chest socket used by attached hit marks.
 // Only the rig moves here. No change to the target or its collision hull.
 export function impactOffset(actor){
-  if(!actor.reaction&&!actor.hit&&!actor.hitTime&&!actor.squash&&!actor.recoil)return {x:0,y:0,z:0};
+  if(!actor.reaction&&!actor.hit&&!actor.hitTime&&!actor.squash&&!actor.recoil&&!actor.bodyPose?.buckle)return {x:0,y:0,z:0};
   const a=actor.reaction?actor:posedEnemy(actor),h=a.reaction;
-  if(h===quiet)return {x:0,y:0,z:0};
+  const buckle=a.opponent?.buckle||0;
+  if(h===quiet&&!buckle)return {x:0,y:0,z:0};
   const role=form(a),amount=bodyCompression(a);
   const scale=a.modelScale||1,span=(1+amount*.39)*scale;
   const c=Math.cos(a.angle||0),s=Math.sin(a.angle||0);
   let x,z,y,height;
   if(role==='shade'){
     x=h.side*.174+h.neckSide*.096+h.twist*.103;
-    z=h.depth*.211+h.neckDepth*.088;height=.60;
-    y=-(.046*h.weight+.76*h.sink)*.88+.038*h.drag-.052*h.catch;
+    z=h.depth*.223+h.neckDepth*.088;height=.60;
+    y=-(.046*h.weight+.76*h.sink)*.88+.038*h.drag-.052*h.catch-h.depth*(.066+.041*h.depth)-.079*buckle;
   }else if(role==='wisp'){
     x=h.side*lanternShift;z=h.depth*lanternShift;height=a.role==='wisp'?.43:.60;
-    y=lanternLift(h);
+    y=lanternLift(h)-.14*buckle;
   }else if(role==='warden'){
-    x=h.side*.23;z=h.depth*.235;height=1.02;
-    y=-.07*h.weight-1.19*h.sink-.038*h.drag;
+    x=h.side*.277+.050*h.twist+.116*h.depth*(h.twist-.21*h.side);
+    z=h.depth*.283+.065*h.catch+.13*buckle;height=1.02;
+    y=-.07*h.weight-1.19*h.sink-.038*h.drag-.070*h.depth-.17*buckle;
+  }else if(role==='congregation'){
+    x=h.side*.28;z=h.depth*.28+.28*buckle;height=1.02;
+    y=-.04*h.weight-.66*h.sink-.073*buckle;
+  }else if(role==='dragon'){
+    x=h.side*.127;z=h.depth*.129;height=1.30;
+    y=-.086*h.weight-.53*h.sink-.31*buckle;
+  }else if(role==='sin'||role==='serpent'){
+    x=h.side*.245;z=h.depth*.245;height=1.28;
+    y=-.12*h.weight-h.sink-.28*buckle;
   }else{
-    x=h.side*.247-.025*h.tilt;z=h.depth*.208+.055*h.catch;height=1.02;
-    y=-.06*h.weight-1.18*h.sink+.026*h.drag-.044*h.catch;
+    // An arched torso describes a downward arc as well as a translation.
+    // Approximate that drop in the same space as the broad chest socket.
+    x=h.side*.292-.025*h.tilt+.055*h.twist+.018*h.shoulder+.124*h.depth*(h.twist-.22*h.side);
+    z=h.depth*.264+.068*h.catch+.13*buckle;height=1.02;
+    y=-.064*h.weight-1.12*h.sink+.026*h.drag-.044*h.catch-.18*buckle-
+      .038*(h.side*h.side+h.depth*h.depth)-.064*h.depth;
   }
   return {x:(c*x+s*z)*span,y:(y*(1-amount)-height*amount)*scale,z:(c*z-s*x)*span};
 }
@@ -235,14 +272,15 @@ export function enemyGesture(a){
   const gather=load*(1-drive)*strength;
   const turn=side*((charging?-.19:invoke?-.34:shot?-.44:-.76)*gather+
     (invoke?.23:shot?.16:.29)*strike+(shot?.07:charging?.12:.42)*trail);
-  const sag=Math.max(p?.stun||0,knockedOut?ease(a.fall):0);
+  const buckle=a.reducedMotion||a.cast||a.windLeft?0:(p?.buckle||0)*hold;
+  const sag=Math.max(buckle,p?.stun||0,knockedOut?ease(a.fall):0);
   const power=Math.max(gather+strike,.85*rush);
   const dip=(charging?.145:invoke?-.026:shot?.047:big?.13:.095)*gather+
     (invoke?.034:big?.094:.047)*strike+.10*sag;
   const lean=(p?.pace||0)*(1-power)*(1-sag)*strength;
   const reach=((shot?.066:invoke?.108:big?.25:.228)*strike-(charging?.164:shot?.076:.121)*gather-
     (shot?.102:.047)*trail+.12*rush+.078*lean)*hold;
-  return {gather,strike,trail,turn,side,kind,combo,big,invoke,shot,rush,power,dip,reach,sag,age,lean,
+  return {gather,strike,trail,turn,side,kind,combo,big,invoke,shot,rush,power,dip,reach,sag,buckle,age,lean,
     preRelease:!remaining&&wind>0,progress:sat((wind-overlap)/(1-overlap))};
 }
 

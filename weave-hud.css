@@ -1,0 +1,15 @@
+/* Keep the hit area, mana label, cast status and meter in their usual places. */
+#game #controls .skill-button[data-weave]:not([data-weave=""]){
+  outline:2px solid var(--weave-light);outline-offset:2px;
+  box-shadow:0 0 0 1px #141125,0 0 12px var(--weave-light),inset 0 0 8px #ffe19366
+}
+#game #controls .skill-button[data-weave]:not([data-weave=""]) .skill-meter{
+  color:var(--weave-light);opacity:1
+}
+#game #hud #combatLink[data-weave="ready"]{
+  color:#ffe6a2;border-color:#f1cb78;background:linear-gradient(100deg,#2e201bf2,#191523f5)
+}
+#game #hud #combatLink[data-weave="ready"]::before,
+#game #hud #combatLink[data-weave="ready"]::after{
+  background:#ffcf71;box-shadow:0 0 6px #ffe08a
+}

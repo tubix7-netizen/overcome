@@ -1,3 +1,4 @@
+import {normalizeWeave,weaveEffects,weavePlan,weaveTriggers} from './weave.js';
 import {forgeStatus} from './church-balance.js';
 import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,setSummaries,upgradePreview} from './equipment.js';
 import {spellKeys,spellRoles,hasSpells,makeSpell,spellAt,spellLabel,spellGuide} from './spellbook.js';
@@ -180,7 +181,24 @@ function gearCell(slot,item,worn,active,onSelect,locked,weapon){
   return el;
 }
 
-function inspect(state,items,item,filter,locked,move){
+// A higher item level can still remove a chosen effect. Compare actual
+// assignments, including automatic replacements, before committing the swap.
+function weaveChanges(run,items,item){
+  const before={},after={};
+  for(const piece of items)if(piece.equipped&&piece.family){
+    before[piece.family]=(before[piece.family]||0)+1;
+    if(piece.slot!==item.slot)after[piece.family]=(after[piece.family]||0)+1;
+  }
+  if(!item.equipped&&item.family)after[item.family]=(after[item.family]||0)+1;
+  const names=familyCounts=>weavePlan({familyCounts,weave:run.weave}).slots
+    .map(id=>weaveEffects[id].name+(familyCounts[id]>=2?' 강화':''));
+  const from=names(before),to=names(after);
+  const slots=hasSpells(run)?spellKeys:['공격','유틸'];
+  return slots.flatMap((label,i)=>artUnlocked(run,i)&&from[i]!==to[i]
+    ?[node('span','weave-change',label+' 연계 · '+from[i]+' → '+to[i])]:[]);
+}
+
+function inspect(state,items,item,filter,locked,move,showWeave){
   const el=node('section','kit-section kit-inspect');
   el.setAttribute('aria-label','장비 감정');
   if(!item){
@@ -234,7 +252,9 @@ function inspect(state,items,item,filter,locked,move){
         node('b',change.up?'gain':'loss',change.deltaText));
       summary.append(row);
     }
-    if(!full&&!power&&!previewRows.length)summary.append(node('span','kit-muted',changes.length?'효과 변경':'능력치 변화 없음'));
+    const weaveRows=showWeave?weaveChanges(state.run,items,item):[];
+    summary.append(...weaveRows);
+    if(!full&&!power&&!previewRows.length&&!weaveRows.length)summary.append(node('span','kit-muted',changes.length?'효과 변경':'능력치 변화 없음'));
     const current=items.find(i=>i.slot===item.slot&&i.equipped);
     const comparison=node('div','kit-compare kit-swap-details');
     comparison.id='kit-swap-details';
@@ -250,6 +270,13 @@ function inspect(state,items,item,filter,locked,move){
     actions.append(compare);
     showGearComparison(comparison,{weapon:state.run.weapon,current,item,changes,removing:item.equipped});
     el.append(summary,comparison);
+  }
+  if(showWeave&&weaveEffects[item.family]){
+    const effect=weaveEffects[item.family];
+    const line=node('div','weave-item');
+    line.style.setProperty('--effect',effect.color);
+    line.append(motif(effect.icon),node('strong','','장비 연계 · '+effect.name),node('span','',effect.description));
+    el.append(line);
   }
   if(item.engraved)el.append(node('p','kit-kept','✦ 장비 각인 · 다음 여정에도 유지'));
   if(item.power)el.append(gearTalent(state.run,item));
@@ -276,7 +303,7 @@ function inspect(state,items,item,filter,locked,move){
   return el;
 }
 
-export function showInventory(root,state,{locked,change,openSkills,openLegends,swapPotion}){
+export function showInventory(root,state,{locked,change,openSkills,openLegends,swapPotion,showWeave=true}){
   let items,selectedId,slotFilter=null,dragged=null;
   let details,bagPage=0,packFilter='all',packSort='rarity';
   const shell=node('div','kit'),bar=node('div','kit-bar'),layout=node('div','kit-layout');
@@ -326,6 +353,7 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
   });
   bar.append(resource,potionSlot);
   if(openLegends)bar.append(button('kit-link kit-legends','고유 장비 도감 ›',openLegends));
+  if(showWeave)bar.append(button('kit-link weave-open','장비 연계 ›',()=>openSkills('weave')));
   bar.append(button('kit-link','기술도감 ›',()=>openSkills()));
   layout.append(worn,bag);
   shell.append(bar,shelf,layout);
@@ -475,7 +503,7 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
       pager.append(pageButton(-1,'이전 배낭 페이지','‹ 이전'),count,pageButton(1,'다음 배낭 페이지','다음 ›'));
       bag.append(pager);
     }
-    const next=inspect(state,items,selected,slotFilter,locked(),move);
+    const next=inspect(state,items,selected,slotFilter,locked(),move,showWeave);
     if(!selected&&!slotFilter){
       const stats=gearStats(state),rollup=node('div','kit-rollup');
       const forge=forgeStatus(run,stats.forgeLevels);
@@ -1139,8 +1167,12 @@ export function showSkillReference(root,state,hero,cooldowns=[],options={}){
   ]:[['장착 기술',()=>techniquePicker(state,hero,cooldowns,selection,options,openBuild,openAugments)],
     ['각성·수련',()=>{const actor=groundHero();return skillDetails(state,actor,combatLoadout(actor),artReference(run),gear,cooldowns,selection.augment)}],
     ['추천 빌드',()=>buildReference(run,gear,selection,openTechnique)],['추가 효과',()=>combatEffects(run,groundHero(),artReference(run),gear)]];
+  if(options.onWeave){
+    views.push(['장비 연계',()=>weaveBoard(run,gear.familyCounts,options)]);
+    tabs.classList.add('has-weave');
+  }
   tabs.classList.add('codex-tabs');
-  const icons=['weapon','lightning','focus','branch'];
+  const icons=['weapon','lightning','focus','branch','echo'];
   const picks=views.map(([label],index)=>{
     const pick=button('build-tab',label,()=>view(index));
     pick.prepend(motif(icons[index]));
@@ -1177,5 +1209,96 @@ export function showSkillReference(root,state,hero,cooldowns=[],options={}){
   }
   tabs.append(...picks);page.append(tabs,content);
   root.replaceChildren(page);
-  view(0);
+  view(options.openWeave&&options.onWeave?views.length-1:0);
+}
+
+// Store explicit choices only. A missing family temporarily falls back to the
+// live plan, so changing another slot never overwrites a suspended choice.
+function weaveBoard(run,familyCounts,{canWeave,onWeave}){
+  const board=node('div','weave-board'),guide=node('div','weave-guide');
+  const labels=hasSpells(run)?spellKeys.map(key=>'주문 '+key):techniqueSlots;
+  const status=node('span','weave-status');
+  status.setAttribute('role','status');
+  const reset=button('weave-reset','전체 자동',()=>apply(null,true));
+  reset.disabled=!canWeave;
+  guide.append(node('span','','연계를 준비하고 5초 안에 기술 하나를 쓰세요. 기승 중에는 발동하지 않습니다.'),status,reset);
+  board.append(guide);
+
+  function column(title){
+    const pane=node('section','weave-pane'),heading=node('h3','',title),list=node('div','weave-list');
+    list.setAttribute('role','group');list.setAttribute('aria-label',title);
+    pane.append(heading,list);board.append(pane);
+    return list;
+  }
+  const sources=column('준비 조건'),skills=column('기술 선택'),effects=column('연계 효과');
+  const current=()=>weavePlan({weave:run.weave,familyCounts});
+  const assignments=()=>normalizeWeave(run.weave)?.slots||['auto','auto','auto'];
+  let active=0;
+  function apply(plan,reveal=false){
+    if(!canWeave)return;
+    if(onWeave(plan))refresh(reveal);
+    else status.textContent='변경할 수 없어요';
+  }
+  const triggers=Object.entries(weaveTriggers).map(([id,data])=>{
+    const select=button('weave-start','',()=>apply({trigger:id,slots:assignments()}));
+    select.dataset.trigger=id;select.disabled=!canWeave;
+    const title=node('strong','',data.name);
+    title.prepend(motif({rhythm:'tempo',charge:'focus',evade:'dash'}[id]));
+    title.append(node('small','','대기 '+data.rest+'초'));
+    select.append(title,node('span','',data.description));
+    sources.append(select);
+    return {select,id};
+  });
+  const slots=labels.map((label,i)=>{
+    const select=button('weave-slot','',()=>{active=i;refresh(true)});
+    select.dataset.slot=String(i);
+    const caption=node('span','weave-skill'),assigned=node('span','weave-assigned');
+    const unlocked=artUnlocked(run,i);
+    caption.append(node('small','',label),node('strong','',unlocked?artName(run,i):'봉인 중'));
+    select.append(skillArt(run.weapon,i,run),caption,assigned);
+    skills.append(select);
+    return {select,assigned};
+  });
+  // Equipped families and the universal effect are always listed first.
+  const count=id=>id==='basic'?0:familyCounts[id]||0;
+  const options=Object.keys(weaveEffects).sort((a,b)=>count(b)-count(a)||Number(b==='basic')-Number(a==='basic'));
+  const choices=options.map(id=>{
+    const {name,description,bonus,color,icon}=weaveEffects[id];
+    const pieces=count(id),unavailable=id!=='basic'&&!pieces;
+    const select=button('weave-effect','',()=>{
+      const slots=assignments();
+      slots[active]=id;
+      apply({trigger:current().trigger,slots});
+    });
+    select.dataset.family=id;
+    select.dataset.locked=String(unavailable);
+    select.disabled=!canWeave||unavailable;
+    select.style.setProperty('--effect',color);
+    const title=node('strong','',name);
+    const family=id==='basic'?'기본':gearFamilies[id].name+' · '+(pieces?pieces+'부위':'미착용');
+    title.prepend(motif(icon));title.append(node('small','',family));
+    select.append(title,node('span','',description));
+    if(bonus)select.append(node('span',pieces>=2?'weave-bonus active':'weave-bonus','2부위 · '+bonus));
+    effects.append(select);
+    return {select,id};
+  });
+  function refresh(reveal){
+    const plan=current(),saved=assignments();
+    for(const {select,id} of triggers)select.setAttribute('aria-pressed',String(plan.trigger===id));
+    slots.forEach(({select,assigned},i)=>{
+      const effect=weaveEffects[plan.slots[i]],automatic=saved[i]==='auto',missing=!automatic&&saved[i]!==plan.slots[i];
+      assigned.textContent=(automatic||missing?'자동 · ':'')+effect.name;
+      if(missing)assigned.append(node('small','',gearFamilies[saved[i]].name+' 미착용'));
+      select.style.setProperty('--effect',effect.color);
+      select.setAttribute('aria-pressed',String(i===active));
+    });
+    for(const {select,id} of choices){
+      const selected=id===plan.slots[active];
+      select.setAttribute('aria-pressed',String(selected));
+      if(reveal&&selected)select.scrollIntoView({block:'nearest'});
+    }
+    status.textContent=canWeave?labels[active]+' · '+weaveEffects[plan.slots[active]].name:'지금은 열람만 가능';
+  }
+  refresh(false);
+  return board;
 }

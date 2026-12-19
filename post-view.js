@@ -1,5 +1,6 @@
 // Keep all narrative and selection logic here so the map, the house and the
 // mailbox show the same letter, even with several errands open.
+import {checkName,nameHint} from './pilgrim-name.js';
 import {catCoats,excursions,fairStages,favor,letters,wishes} from './village-post.js';
 import {postalArt} from './postal-art.js';
 import {destinations} from './village-streets.js';
@@ -62,31 +63,76 @@ export function displayQuill(root,onChoose){
   for(const wish of wishes)list.append(button(wish,()=>onChoose(wish)));
   root.append(list);
 }
-export function displayPet(root,b,{family,submit,action,pat}){
-  const form=el('form','post-pet'),paper=el('section','post-paper'),details=el('div','post-details');
-  const label=el('label','','이름'),input=el('input');
-  input.value=b.name;input.maxLength=16;input.placeholder='보리';input.autocomplete='off';input.setAttribute('aria-label','고양이 이름 · 여덟 글자까지');
+export function displayPet(root,b,{family,bakery,submit,action}){
+  const care=family&&!bakery;
+  const form=el(care?'div':'form','post-pet'),paper=el('section','post-paper'),details=el('div','post-details');
+  const portrait=emblem(b.coat),story=el('p');
+  paper.append(portrait,story);
+  form.append(paper,details);root.append(form);
+  if(care){
+    story.textContent=b.follow?'마을 길을 사뿐사뿐 따라다녀요.':'집 안의 양털 담요를 발로 꾹꾹 누르고 있어요.';
+    details.append(el('strong','',b.name+' · '+catCoats[b.coat]),
+      el('span','','순례를 떠나면 집에서 기다려요.'),
+      el('small','post-cat-guide','이름이나 함께 지낼 고양이를 바꾸려면 새벽 빵집의 미리암을 찾아가세요.'));
+    action(b.follow?'집에서 쉬게 하기':'마을 산책하기',submit);
+    return;
+  }
+  const draft={...b.catNames};
+  let coat=b.coat,composing=false;
+  const label=el('label','','이름'),input=el('input'),hint=el('small','post-cat-guide');
+  hint.id='catNameHint';hint.setAttribute('aria-live','polite');
+  Object.assign(input,{value:b.name,placeholder:'보리',autocomplete:'off',autocapitalize:'off',spellcheck:false});
+  input.setAttribute('aria-label','고양이 이름');
+  input.setAttribute('aria-describedby',hint.id);input.setAttribute('autocorrect','off');
   label.append(input);
   const coats=el('div','post-coats'),buttons=[];
-  let coat=b.coat;
-  const portrait=emblem(coat);
-  paper.append(portrait,el('p','',family?'모험을 떠나면 집에서 기다려요.':'담요 위에서 작은 발이 쏙 나옵니다. 살며시 손을 대자 가르랑 소리가 들려요.'));
-  function recolor(id){
-    coat=id;portrait.innerHTML=postalArt(id);
+  const follow=el('input');follow.type='checkbox';follow.checked=b.follow;
+  details.append(label,hint,coats);
+  if(!family){
+    const choice=el('label','post-follow');
+    choice.append(follow,'마을에서 함께 걷기');
+    details.append(choice);
+  }
+  const commit=()=>{
+    const {name}=checkName(input.value);
+    if(!name||composing||unchanged(name))return;
+    submit({coat,name,follow:follow.checked});
+  };
+  const save=action('',commit);
+  const unchanged=name=>family&&coat===b.coat&&name===b.name;
+  function validate(){
+    const {name,error}=checkName(input.value);
+    const invalid=!composing&&!name;
+    hint.textContent=invalid?error:nameHint;
+    input.setAttribute('aria-invalid',String(invalid));
+    save.disabled=composing||!name||unchanged(name);
+  }
+  function select(id){
+    draft[coat]=input.value;
+    coat=id;input.value=draft[id];
+    portrait.innerHTML=postalArt(id);
     for(const btn of buttons)btn.setAttribute('aria-pressed',String(btn.dataset.coat===id));
+    story.textContent=!family?'양털 담요 위로 작은 발이 쏙 나와요. 다음부터는 새벽 빵집에서만 이름이나 고양이를 바꿀 수 있어요.':
+      coat===b.coat?'“여기서 이름을 새로 지어 주셔도 돼요. 밀 자루 곁에 있는 다른 고양이들도 만나 보세요.”':
+      '“지금 함께 지내는 '+b.name+' 말인가요? 제가 빵집 뜰에서 잘 돌볼게요.”';
+    save.textContent=!family?'가족이 되기':coat===b.coat?'이름 바꾸기':'새 식구 맞이하기';
+    validate();
   }
   for(const [id,name] of Object.entries(catCoats)){
-    const btn=button('',()=>recolor(id));btn.dataset.coat=id;
+    const btn=button('',()=>select(id));btn.dataset.coat=id;
     btn.append(emblem(id),name);coats.append(btn);buttons.push(btn);
   }
-  recolor(coat);
-  const choice=el('label','post-follow'),follow=el('input');
-  follow.type='checkbox';follow.checked=b.follow;
-  choice.append(follow,'마을에서만 함께 걷기');
-  details.append(label,coats,choice);form.append(paper,details);
-  root.append(form);
-  const commit=()=>submit({coat,name:input.value,follow:follow.checked});
-  form.onsubmit=e=>{e.preventDefault();if(!e.isComposing)commit()};
-  action(family?'변경 저장':'가족이 되기',commit);
-  if(family&&pat)action('쓰다듬기',()=>pat({coat,name:input.value,follow:follow.checked}),'secondary');
+  input.oncompositionstart=()=>{composing=true;validate()};
+  input.oncompositionend=()=>{composing=false;validate()};
+  input.oninput=validate;
+  input.onpaste=e=>{
+    if(!/[\r\n]/.test(e.clipboardData?.getData('text/plain')||''))return;
+    e.preventDefault();hint.textContent='줄바꿈 없이 한 줄로 입력해 주세요.';
+  };
+  input.onkeydown=e=>{
+    e.stopPropagation();
+    if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();commit()}
+  };
+  form.onsubmit=e=>{e.preventDefault();commit()};
+  select(coat);
 }

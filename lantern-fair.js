@@ -3,43 +3,64 @@
 import {villageMarkets} from './village-life.js';
 
 const oak='#68412e', brass='#e7ac50', gold='#ffda7a', green='#276057';
-const postX=-4.03,postZ=5.39,postYaw=.39;
+const postX=-4.25,postZ=5.39,postYaw=.07;
 const palette=['#cf5844','#e89748','#fcde99','#40978a'];
 const plaza=w=>w?.kind==='village'&&w.canal&&!w.interior;
 
 export function mailPoint(world){
   if(!plaza(world))return null;
-  // Stand in the lane, a step in front of the box mounted in the flowerbed.
+  // The reader stands in the lane, just in front of the writing table.
   return {x:-3.46,z:6.28,signHeight:2.98};
 }
 
-function mailbox(g){
+// Keep the legs within the limestone plinth. A loose length of papyrus
+// over the front rail makes the table recognizable from down the street.
+function letterTable(g){
+  const papyrus='#ffebba',cord='#ae3725',ink='#543125';
   g.push();g.translate(postX,0,postZ);g.rotateY(postYaw);
-  g.box(0,.66,0,.17,.91,.16,oak);
-  g.box(0,.57,0,.21,.073,.20,brass);
-  for(const side of [-1,1])g.beam(0,.70,0,side*.36,.98,0,.044,oak);
-  g.box(0,.99,0,1.05,.095,.64,oak);
-  g.box(0,1.05,0,1.04,.044,.62,brass);
-  g.box(0,1.354,0,.93,.59,.538,green);
-  for(const side of [-1,1]){
-    g.box(side*.428,1.349,.275,.049,.575,.059,brass);
-    g.tri([[side*.47,1.64,.266],[0,1.906,.266],[0,1.64,.266]],oak);
-    g.push();g.translate(side*.275,1.775,0);g.rotateZ(-side*.478);
-    g.box(0,0,0,.644,.09,.718,'#8a3c2d');
-    g.box(0,.054,0,.639,.045,.74,'#c75d3f');
-    g.box(0,0,.365,.649,.089,.05,brass);g.pop();
+  for(const sign of [-1,1]){
+    const x=sign*.54;
+    for(const z of [-.19,.19])g.box(x,.686,z,.105,.91,.095,oak);
+    g.box(x,.55,0,.118,.079,.52,'#af713e');
+    g.box(x,.955,0,.156,.122,.59,'#a76b3e');
   }
-  g.box(0,1.94,0,.083,.078,.802,brass);
-  g.box(0,1.565,.281,.744,.112,.045,oak);
-  g.box(0,1.616,.301,.783,.027,.069,gold);
-  // Folded envelope with a wax seal, hanging from the brass lip.
-  g.push();g.translate(0,1.562,.307);g.rotateX(-.53);
-  g.box(0,-.194,0,.648,.388,.025,'#ffefc4');
-  for(const sign of [-1,1])g.beam(sign*.31,-.025,.016,0,-.225,.016,.014,'#9b6435');
-  g.ball(0,-.225,.034,.070,.070,.034,'#bb3420');
-  g.pop();
-  g.beam(-.484,1.25,.08,-.484,2.077,.08,.032,brass);
-  g.taper(-.484,2.114,.08,.057,.008,.119,gold,6);
+  g.box(0,.54,0,1.19,.08,.075,oak);
+  g.box(0,.94,.218,1.1,.17,.08,oak);
+  g.box(0,1.035,0,1.49,.11,.75,'#a36842');
+  g.box(0,1.065,.367,1.49,.04,.036,brass);
+  g.box(0,1.10,.009,1.35,.023,.72,green);
+
+  // Cord-bound rolls and a sheet spread out beneath a clay seal.
+  for(const [x,y] of [[-.565,1.18],[-.415,1.18],[-.49,1.305]]){
+    g.beam(x,y,-.285,x,y,.327,.078,papyrus);
+    g.beam(x,y,-.042,x,y,.022,.085,cord);
+    g.beam(x,y,.327,x,y,.335,.043,'#ab7545');
+  }
+  g.box(.03,1.122,.1,.542,.018,.605,papyrus);
+  g.box(.03,.914,.394,.542,.42,.021,papyrus);
+  for(let i=0;i<4;i++){
+    const w=i===3?.26:.39;
+    g.box(-.165+w*.5,1.135,-.046+i*.079,w,.01,.023,ink);
+  }
+  g.beam(-.286,1.17,-.213,.346,1.17,-.213,.062,'#f7d384');
+  g.beam(-.286,.708,.395,.346,.708,.395,.057,'#f7d384');
+  for(const dx of [-.186,.186])g.box(.03+dx,.913,.409,.027,.38,.012,cord);
+  g.ball(.03,.943,.421,.098,.101,.032,cord);
+  g.box(.03,.94,.451,.066,.019,.01,gold);
+
+  // Cut reed pens and an ink well set behind the low pottery lamp.
+  g.taper(.48,1.195,-.185,.108,.133,.174,'#ac5138');
+  g.taper(.48,1.31,-.185,.134,.085,.063,'#e29f5c');
+  g.taper(.48,1.345,-.185,.068,.068,.012,'#372a2a');
+  for(const side of [-1,1]){
+    const x=.48+side*.15,y=1.76+side*.07;
+    g.beam(.48,1.33,-.185,x,y,-.215,.021,gold);
+    g.beam(x,y,-.215,x+side*.018,y+.047,-.22,.016,ink);
+  }
+  g.taper(.49,1.165,.143,.106,.167,.104,'#b95d36');
+  g.taper(.49,1.24,.143,.167,.079,.053,'#e78747');
+  g.taper(.49,1.268,.143,.045,.045,.008,ink);
+  g.beam(.486,1.178,.19,.55,1.254,.33,.056,'#cc7340');
   g.pop();
 }
 
@@ -194,7 +215,7 @@ function starLantern(g){
 export function drawFair(g,world,count){
   if(!plaza(world))return;
   g.markCombatOccluder?.(true);
-  mailbox(g);
+  letterTable(g);
   if(count>=1)for(const lamp of lamps)paperLantern(g,lamp);
   if(count>=2)waterLights(g);
   if(count>=3)marketCrowns(g);
@@ -210,9 +231,10 @@ export function animateFair(g,world,count,time,reduced){
   const t=reduced?0:time;
   if(!g.inView||g.inView(postX,postZ,1.38,1.88)){
     g.push();g.translate(postX,0,postZ);g.rotateY(postYaw);
-    const curl=Math.sin(t*3.36)*.092;
-    g.tri([[-.491,1.79,.082],[-.491,2.055,.082],[-.97,1.96+curl*.43,.11+curl]],'#e3412b');
-    g.tri([[-.491,1.79,.082],[-.97,1.96+curl*.43,.11+curl],[-.773,1.753+curl*.31,.11+curl*.67]],'#c13026');
+    // Tiny flickering wick. Motion reduction keeps the flame perfectly still.
+    const sway=.019*Math.sin(t*5.8),tip=[.55+sway,1.518+.022*Math.sin(t*7.3),.33];
+    g.tri([[.485,1.282,.352],[.615,1.282,.302],tip],'#ffb638');
+    g.tri([[.504,1.298,.376],[.592,1.298,.34],[.55+sway,1.456,.355]],'#fff4a2');
     g.pop();
   }
   if(count>=4)bridgeFlags(g,true,world.canal,t);

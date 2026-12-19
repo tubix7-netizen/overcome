@@ -5,21 +5,49 @@ const pine='#285c58',wood='#75513a',cedar='#ae7650',gold='#dda957',cream='#f1dba
 const leaves=['#435e46','#658450','#819b59'];
 const petals=['#e99482','#f7c469','#f5e8c4','#c38bb0'];
 
+// Radial ridges catch the light on each scored loaf. The eight sections
+// share their edges, so there are no seams at the lower detail setting.
+function loaf(g,x,z,crust){
+  const y=1.186;
+  g.taper(x,1.14,z,.19,.228,.092,'#ad5727',16);
+  const point=(a,r,h)=>[x+Math.sin(a)*r,y+h,z+Math.cos(a)*r];
+  const center=[x,y+.062,z];
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;
+    const left=point(a,.20,0),right=point(a+Math.PI/4,.20,0);
+    const rim=point(a+Math.PI/8,.228,0),crown=point(a+Math.PI/8,.115,.073);
+    g.tri([center,left,crown],crust);
+    g.tri([center,crown,right],'#ffd07a');
+    g.tri([crown,left,rim],'#de8736');
+    g.tri([crown,rim,right],crust);
+  }
+}
 function bread(g,x,z){
-  for(const side of [-1,1]){
-    const u=x+side*.56;
-    g.box(u,1.07,z,.97,.046,.86,side===-1?'#7a493e':'#b4845a');
-    for(let i=0;i<3;i++)for(let j=0;j<2;j++){
-      const a=u+(i-1)*.29,b=z+(j-.5)*.39;
-      if(side<0){
-        g.ball(a,1.15,b,.123,.092,.20,i===1?'#f6c470':'#dc8d44');
-        for(const k of [-1,1])g.beam(a-.061,1.237,b+k*.048-.02,a+.061,1.237,b+k*.048+.02,.012,cream);
-      }else{
-        g.ball(a,1.19,b,.136,.138,.13,(i+j)%2?'#e99832':'#bc5132');
-        g.beam(a,1.32,b,a+.07,1.358,b+.014,.029,leaves[i]);
-      }
+  g.box(x-.50,1.075,z,1.19,.043,1.077,'#784133');
+  for(let row=0;row<2;row++)for(let j=0;j<2;j++)
+    loaf(g,x-.77+.533*j,z-.217+.53*row,(row+j)%2?'#efac51':'#ec953b');
+  // Keep the flour sacks, grain and clay jug inside the stall footprint.
+  for(const [dx,dz,r,tied] of [[.817,-.175,.318,true],[.316,.305,.27,false]]){
+    const u=x+dx,v=z+dz;
+    g.taper(u,1.169,v,r*.74,r,.23,'#b78657');
+    g.taper(u,1.424,v,r,tied?.112:r*.84,.282,'#d8b37c');
+    if(tied){
+      g.taper(u,1.576,v,.125,.112,.065,'#8d412b');
+      g.taper(u,1.665,v,.112,.196,.12,'#f4ce8a');
+    }else{
+      g.taper(u,1.563,v,r*.95,r,.095,'#f4ce8a');
+      g.taper(u,1.625,v,r*.85,.055,.078,'#e2a244',10);
+      g.beam(u+.095,1.633,v,u+.168,1.79,v-.057,.034,wood);
     }
   }
+  const a=x+.756,b=z+.359;
+  g.taper(a,1.18,b,.12,.18,.255,'#ac4626');
+  g.taper(a,1.36,b,.184,.078,.116,'#d67542');
+  g.taper(a,1.48,b,.079,.085,.13,'#aa4128');
+  g.taper(a,1.55,b,.1,.115,.05,cream);
+  g.taper(a,1.576,b,.074,.074,.006,'#442a26');
+  g.beam(a-.086,1.47,b,a-.236,1.437,b,.027,'#9f4024');
+  g.beam(a-.236,1.437,b,a-.152,1.24,b,.027,'#9f4024');
 }
 function press(g,x,z){
   for(const side of [-1,1]){
@@ -163,9 +191,15 @@ function trellis(g,x,z,rect){
 export function buildNeighborhoods(g,p,tools){
   const {rect,lightSpots}=tools;
   buildHome(g,p,tools);
+  // A limestone plinth supports the writing table. Keep only the western
+  // end planted and preserve the original collision boundary.
+  garden(g,-5.331,5.39,.60,.63,0);
+  g.box(-4.267,.119,5.39,1.519,.229,.63,'#b49775');
+  g.box(-4.267,.233,5.39,1.539,.048,.642,'#e2ca9e');
+  rect(-4.57,5.39,2.12,.63);
   // Local garden beds frame the central road instead of a ring of shops.
   for(const [x,z,w,d,tone] of [
-    [-4.57,5.39,2.12,.63,0],[4.64,5.17,2.07,.63,2],[-4.96,1.37,1.27,.58,1],
+    [4.64,5.17,2.07,.63,2],[-4.96,1.37,1.27,.58,1],
     [-5.35,-10.45,2.08,.69,3],[-12.13,10.44,1.29,.7,2],[4.57,-9.18,1.61,.60,1],
     [13.97,.74,1.14,.60,2],[-20.5,4.25,2.18,.68,0],[-18.98,-1.81,1.88,.58,1]
   ]){
@@ -190,9 +224,9 @@ export function buildNeighborhoods(g,p,tools){
     g.beam(x,2.20,-2.17,x+.034,1.98,-2.16,.024,wood);
     g.taper(x+.034,1.81,-2.16,.12,.032,.37,i%2?'#808b5b':'#9a86a4',6);
   }
-  for(const {x,z} of villageMarkets){
+  for(const {x,z,service} of villageMarkets){
     // Suspend one lamp from the valance, clear of the walking lane.
-    const u=x+1.026,v=z+1.064;
+    const u=x+(service==='bakery'?-1.011:1.026),v=z+1.064;
     g.beam(u,2.32,v,u,2.139,v,.018,wood);
     lantern(g,u,v,1.90);
     lightSpots.push({x:u,z:v,y:1.70,radius:3.3});

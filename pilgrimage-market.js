@@ -1,3 +1,4 @@
+import {weaveEffects} from './weave.js';
 import {gearIcon,relicIcon} from './reward-icons.js';
 import {showGearComparison} from './journey-panels.js';
 import {bazaarArt} from './bazaar-art.js';
@@ -165,6 +166,12 @@ export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,r
     const restriction=item?.equippable===false?(item.equipRestriction||'현재 직업으로 착용 불가'):'';
     const comparable=item&&Array.isArray(changes)&&!restriction;
     if(item)showGearPower(copy,item);
+    const linkEffect=weaveEffects[item?.family];
+    if(linkEffect&&!restriction&&activeShelf!=='sell'){
+      const others=inventory.filter(i=>i.equipped&&i.slot!==item.slot&&i.family===item.family).length;
+      const hint=others?linkEffect.bonus:linkEffect.description;
+      copy.append(element('small','trade-trait','장비 연계 · '+linkEffect.name+(others?' 2부위':'')+' — '+hint));
+    }
     if(comparable){
       copy.append(tradePreview(changes));
       const trait=item.uniquePower||item.legendLine||item.imprintLine||item.patternLine;

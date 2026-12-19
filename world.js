@@ -1286,7 +1286,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     g.box(2.05,1.04,-5.85,.79,.09,.59,'#e0c99f');rect(2.1,-5.85,.9,.75);
     objects.push({x:2.15,z:-4.88,type:'journal',label:'여정 기록'});
     buildVillagePrep(g,{objects,folk,rect});
-    objects.push({type:'mailbox',label:'마을 우편함',...mailPoint({kind,canal})});
+    objects.push({type:'mailbox',label:'편지 탁자',...mailPoint({kind,canal})});
     const tx=7.15,tz=.45;
     g.taper(tx,.055,tz,1.58,1.58,.11,p.edge,12);g.taper(tx,.12,tz,1.43,1.43,.07,'#aa8e70',12);
     g.beam(tx,.14,tz,tx,2.01,tz,.11,'#74593f');g.beam(tx-.63,1.49,tz,tx+.63,1.49,tz,.13,'#8d7252');

@@ -3010,8 +3010,8 @@ export function drawAdventurer(g,a,t){
   const transfer=gait?-stride*Math.cos((phase-.5*gait.contact)*tau)*mix(.043,.025,gait.drive)+shift*.022:m*cycles*.025;
   if(gait)gait.shift=transfer;
   // Carry most lateral recoil above the hips so planted boots stay put.
-  const sway=(transfer-pose.sweep*.062)*(1-(finisher?.weight||0))*legTravel+lungeX+
-    (enemy?.022:.075)*flinch.side;
+  const hipShift=enemy?.022*clamp(flinch.side,-.8,.8):.075*flinch.side;
+  const sway=(transfer-pose.sweep*.062)*(1-(finisher?.weight||0))*legTravel+lungeX+hipShift;
   const raising=caster&&(!enemy||a.weapon==='wand'||a.weapon==='scales'||!a.weapon)?.12+Math.sin(t*2.3)*.087:0;
   const torsoSquash=clamp(.041+wind*(enemy?.038:.105)+charge*.077+
     (enemy?flinch.compression*.048:hit*.082)-footfall*.051-pose.follow*.046,0,.19);
@@ -3027,7 +3027,8 @@ export function drawAdventurer(g,a,t){
     gait.headTurn=-shoulderTurn*.62-.21*Math.sin(weaponPivot)+.12*turn*(1-pose.power);
     gait.headRoll=-shoulderRoll*.58;
   }
-  const chestX=flinch.side*(enemy?.159:.064),chestY=.023*breath-flinch.weight*.032-(flinch.sink||0)*.61;
+  const chestX=enemy?.181*flinch.side-hipShift:.064*flinch.side;
+  const chestY=.023*breath-flinch.weight*.032-(flinch.sink||0)*.61;
   const chestZ=(finisher?.torsoAdvance||0)+flinch.depth*(enemy?.124:.077)+.054*stepLoad+(action?.reach||0)+(enemy?.reach||0)*.53;
   node(g,[sway,raising,offset],()=>{
     node(g,[0,hip,0],()=>{
@@ -3284,11 +3285,15 @@ export function drawSpectralHound(g,a,t){
   const landing=action?.trail||0;
   const crouch=.12*wind+.083*landing+.079*(action?.sag||0);
   const altitude=Math.cos(phase*tau*2)*m*.025+leap*.147-crouch;
-  const pitch=-.095*m-.065*(action?.lean||0)-.19*leap+.17*landing+flinch.depth*.13;
+  const hitPitch=flinch.depth*.13;
+  const pitch=-.095*m-.065*(action?.lean||0)-.19*leap+.17*landing+hitPitch;
   const thrust=.215*leap-.082*wind;
   // Transfer the blow into the front legs. The sternum moves first, then
   // the muzzle follows; the pelvis and paws stay near their contact points.
   const loadX=.176*flinch.side,loadZ=.156*flinch.depth;
+  // The ribcage can travel farther than the paw's supporting leg can
+  // reach. Let the shoulder roll over its socket on a hard shove.
+  const frontTravel=.84/Math.max(1,Math.hypot(loadX,loadZ)/.118);
   const dip=.046*flinch.weight+flinch.sink*.76+.023*drag;
   const [coat,back,chest,hollow,eye]=houndCoats[a.church]||houndCoats.ephesus;
   const hide=a.wrath&&a.tint?a.tint:coat;
@@ -3305,9 +3310,11 @@ export function drawSpectralHound(g,a,t){
       const d=footMotion(clock%1,m,s);
       // One foreleg folds and the other catches the weight on a lateral
       // slash. Solve the paw target after shifting its shoulder.
-      const brace=front>0?.84:.15,shift=brace*loadZ;
-      const bendY=brace*(dip+(front>0?.048*s*(flinch.shoulder||0):0));
-      const reach=d.z*.68+(front>0?.23:-.13)*leap-thrust*(1-leap)-shift;
+      const brace=front>0?frontTravel:.15,shift=brace*loadZ;
+      const bendY=(front>0?.84:.15)*(dip+(front>0?.048*s*(flinch.shoulder||0):0));
+      // The paw socket sits .085 above ground. Cancel the corresponding
+      // fore/aft travel when the ribcage pitches around the floor pivot.
+      const reach=d.z*.68+(front>0?.23:-.13)*leap-thrust*(1-leap)-shift-.085*hitPitch;
       const jointZ=(front>0?.269:-.368)+shift;
       const clearance=d.lift*.54+leap*(front>0?.19:.32);
       const down=.458+altitude-pitch*jointZ-clearance-bendY;

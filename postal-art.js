@@ -67,16 +67,23 @@ function shell(){
     dot('86a2c4',40,54,12,2.4)+dot('e4e3ed',39,52,9.5)+dot(white,36,49,4)+gleam(48,46,.85);
 }
 
-function quill(){
+// Keep the old 'quill' letter ID for saves. A hollow reed and a cut
+// writing tip share the same ochre and green glaze as the shelf model.
+function reedPen(){
   return path('204062','M17 42H41V48L51 54V69L43 75H14L6 69V54L17 48Z',3)+
     path('287681','M9 55L18 50H39L48 55L42 58H15ZM14 58H41V71H14Z')+
     path('76cbbe','M9 57L14 59V71L9 68ZM19 51H36L14 56H11Z')+
     path(gold,'M14 40H44V47H14ZM27 56L33 64L27 72L21 64Z',2)+
     line('fff5a6','M17 43H25')+dot(ink,27,64,2.5)+
-    path('d78c4a','M27 51L35 33Q35 23 44 15L45 20Q49 8 74 5L71 22L65 25H70Q68 34 57 36L61 38Q55 45 38 43L30 53Z',2.9)+
-    path('ffe7a4','M36 37L40 25L44 20L45 25Q52 9 72 7L65 21L54 28L63 27L48 37L51 39L37 42Z')+
-    path(white,'M39 32L43 23L45 28Q53 10 70 8L59 17L55 17L55 21Z')+
-    line('a25b37','M30 50Q44 30 65 15')+gleam(15,51,.7);
+    group('translate(28 52) rotate(39)',
+      path('c97834','M-6-55Q0-59 6-55L5-13L0 1L-5-8Z',3.1)+
+      path('ffdb79','M-4-54H2V-13L-4-9Z')+
+      path('fff3c2','M-3-52H-1V-15L-3-13Z')+
+      path('f4bb55','M-6-55C-6-60 6-60 6-55C6-51-6-51-6-55Z',2.4)+
+      line(brown,'M-2-55H2M-6-40Q0-37 6-40M-6-37Q0-34 6-37',1.9)+
+      path('eebc6a','M-5-8L5-13L0 1Z',1.7)+
+      path(ink,'M-3-3L2-6L0-10L0 1Z')+line(ink,'M0 0V-7',1.6))+
+    gleam(15,51,.7)+gleam(37,18,1.07);
 }
 
 function star(){
@@ -89,16 +96,16 @@ function star(){
 }
 
 function mail(){
-  return tilt(-9,
-    path('db9a5c','M6 16H74V64H6Z',3.3)+
-    path('ffe4a4','M8 19L31 39L8 58ZM72 19L49 39L72 58Z')+
-    path('f5d18f','M7 61L40 33L73 61V63H7Z',1.7,'ae603b')+
-    path('fff1c4','M7 17H73L44 44Q40 47 36 44Z',2,'9c5033')+
-    line('d79b56','M15 20L40 41L65 20',1.4)+
-    path('b32e3c','M32 48L25 70L33 66L37 72L41 53L45 72L50 66L56 69L48 46Z',2.2)+
-    dot('b62d40',40,43,13,2.4)+dot('eb5144',39,42,10.5)+dot('bb2736',40,43,8.5)+
+  return tilt(-23,
+    path('db9a5c','M11 22H67C80 22 80 56 67 56H11C-1 56-1 22 11 22Z',3.3)+
+    path('ffe4a4','M11 24H67C62 27 62 42 65 48H11Z')+
+    line(cream,'M18 29H58',3)+line('b67737','M11 47H64',1.8)+
+    path('f4bd6c','M11 22C22 22 22 56 11 56C0 56 0 22 11 22Z',2.3)+
+    path('985338','M9 44Q12 49 13 41C15 28 6 24 6 39Q7 52 13 52Q20 48 17 29L18 46Q16 56 10 55Q4 54 4 37Q4 27 11 27Q20 29 15 46Z')+
+    path('b32e3c','M35 22H45V55L49 69L42 67L38 71L34 57V48Z',2.1)+
+    dot('b62d40',40,43,12,2.4)+dot('eb5144',39,42,10)+dot('bb2736',40,43,8)+
     path('ffc467','M40 35Q41 42 47 43Q41 44 40 51Q39 44 33 43Q39 42 40 35')+
-    line(cream,'M31 40Q32 35 37 34')+gleam(11,22,.84));
+    line(cream,'M31 40Q32 35 37 34')+gleam(22,23,.84));
 }
 
 function cat(fur,stripe,scarf,iris,tint){
@@ -118,7 +125,7 @@ function cat(fur,stripe,scarf,iris,tint){
     path('eb7976','M36 45Q40 43 44 45L40 49Z',1.7)+
     dot(gold,40,67,8.1,2.7)+dot(sun,38,65,5.2)+dot(white,36,63,1.9)+dot(brown,40,68,2.3)+line(brown,'M40 68V74');
 }
-const pictures={loaf,flask,vine,bell,shell,quill,star,mail,
+const pictures={loaf,flask,vine,bell,shell,quill:reedPen,star,mail,
   ginger:()=>cat('ef9745','a95029','177874','bcad52','ffe8ae'),
   snow:()=>cat('f3eddc','9ca9c4','bf473e','64a1bc','aa744f'),
   night:()=>cat('3c4462','20253e','dc5a77','f1bf61','b2bcd6')

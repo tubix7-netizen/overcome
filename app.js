@@ -1,3 +1,4 @@
+import {normalizeWeave,weaveEffects} from './weave.js';
 import {checkName,nameHint} from './pilgrim-name.js';
 import {churchRank,forgeStatus} from './church-balance.js';
 import {enemyBarHeight} from './enemy-labels.js';
@@ -10,7 +11,7 @@ import {activeSite,takeGift,turnSite} from './rare-gifts.js';
 import {showRarePanel} from './rare-panel.js';
 import {labPowers,labEquipmentLook,labSetEffects,labGear} from './lab-gear.js';
 import {showLegends} from './legend-gallery.js';
-import {favor,localFavor,deliver,changeCat,findShell} from './village-post.js';
+import {favor,localFavor,deliver,atBakery,changeCat,findShell} from './village-post.js';
 import {displayPost,displayPet,displayReward,displayQuill} from './post-view.js';
 import {makeCat,stepCat,drawCat,greetCat,villageCatMode} from './lantern-cat.js';
 import {drawFair,animateFair,setFairLights} from './lantern-fair.js';
@@ -93,6 +94,7 @@ import {scripture,scriptureAttribution} from './scripture.js';
 import {createRhythm,attackPrompt} from './rhythm.js';
 import {createClash} from './clash.js';
 import {createImpactResponse,drawFocus,readFeel} from './battle-feel.js';
+import {dangerStage,showFractures} from './vitals-glass.js';
 import {openCombatSettings} from './combat-options.js';
 import {screenMovement,bindPointerControl,pressNearestControl,requestLandscape,scenePoint,stickMotion,followStick,fitStage,guardStageSelection} from './landscape.js';
 import {paintPilgrimArtwork,paintSpeakerArtwork,setPilgrimPortraitImage,speakerPortrait,updateBossPortrait,warmInitialPortraits,warmArrivalPortraits,warmPilgrimPortrait,warmRegionPortraits} from './portrait.js';
@@ -622,7 +624,7 @@ function resumeSlot(){
 }
 function heroStats(){
   const gear=gearStats(s),fruit=r().fruitPower||{},growth=growthHero(s);
-  return {...growth,...gear,fruit,blooms:fruitBlooms(r()),items:[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
+  return {...growth,...gear,weave:r().weave||null,fruit,blooms:fruitBlooms(r()),items:[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
     damageMultiplier:growth.damageMultiplier,incomingDamageMultiplier:1,secondLifeUsed:r().secondLifeUsed===true,
     churchBlessingCount:0,churchPowers:[],aspect:'origin',modifications:[],vows:r().vows||{},tribulation:r().tribulation||0,cycle:s.cycle||0,
     attackBonus:r().attackBonus+gear.attackBonus+pilgrimBuild(s.pilgrim?.gender).attack,maxHp:r().maxHp,swordPath:!!r().swordPath,mountUnlocked:!!r().celestialSaddle,
@@ -801,7 +803,7 @@ function goVillage(firstArrival=false){
   if(!walkIn){firstGuide('walking');if(firstArrival)arrivalGreeting()}
   if(!firstArrival&&r().phase!=='complete'&&s.postbag.claimed.length<7){
     const goal=s.postbag;
-    if(!goal.blanket&&!s.sawBakeryNote){s.sawBakeryNote=true;save();toast('마을 우편함에 새벽 빵집의 편지가 와 있어요.',3.2)}
+    if(!goal.blanket&&!s.sawBakeryNote){s.sawBakeryNote=true;save();toast('편지 탁자에 새벽 빵집에서 온 편지가 놓여 있어요.',3.2)}
     else if(goal.claimed.length===6)toast('길잡이 에스라가 광장에서 기다립니다.',3.2);
     else if(goal.blanket&&!goal.claimed.includes('loaf'))toast('내 집에서 고양이가 기다립니다.',3.2);
     else if(goal.shell&&!goal.claimed.includes('shell'))toast('강변 보급소에 조개를 전하세요.',3.2);
@@ -1574,21 +1576,32 @@ function petHello(){
   purr();
   toast(s.postbag.name+' · 가르랑, 가르랑…',2.1);
 }
-function showPet(exit=returnWorld){
+function showPet(exit=returnWorld,stall=null){
   const b=s.postbag,family=b.claimed.includes('loaf');
-  if(place!=='village'||practice||(!family&&(!b.blanket||!world.interior)))return;
-  const savePet=(selection,greet=false)=>{
-    if(mode!=='panel'||$('panel').dataset.tone!=='post-pet')return;
+  const nearby=()=>world===village&&atBakery(world,hero,stall);
+  if(place!=='village'||practice||guestLab||(!family&&(!b.blanket||!world.interior)))return;
+  if(stall&&(!family||!nearby()||mode!=='panel'||$('panel').dataset.tone!=='village-stall'))return;
+  const active=()=>mode==='panel'&&$('panel').dataset.tone==='post-pet'&&s.postbag===b&&
+    place==='village'&&!practice&&!guestLab;
+  const savePet=selection=>{
+    if(!active())return;
     if(!family){settlePost(favor(b,'loaf'),selection);return}
-    if(!changeCat(s,selection))return;
+    if(stall){
+      if(!nearby()||!changeCat(s,selection,world,hero,stall))return;
+      sound('gift');
+    }else b.follow=!b.follow;
     companion.world=null;
     save();returnWorld();
-    if(greet&&(world.interior||b.follow))petHello();
-    else toast(b.name+' · '+(b.follow?'마을에서 함께 산책합니다.':'내 집에서 기다립니다.'));
+    toast(b.name+' · '+(b.follow?'마을에서 함께 산책합니다.':'내 집에서 기다립니다.'));
   };
-  panel('작은 발자국',family?b.name+' 돌보기':'담요 위의 고양이','',exit,'post-pet');
-  displayPet($('panelBody'),b,{family,action,submit:savePet,pat:world.interior?selection=>savePet(selection,true):null});
-  action(family?'취소':'나중에 만나기',exit,'secondary');
+  const title=stall?'빵집 뜰의 고양이':family?b.name+' 돌보기':'담요 위의 고양이';
+  panel(stall?'새벽 빵집 · 미리암':'작은 발자국',title,'',exit,'post-pet');
+  displayPet($('panelBody'),b,{family,bakery:!!stall,action,submit:savePet});
+  if(family&&!stall){
+    if(world.interior)action('쓰다듬기',()=>{if(active()&&world.interior){returnWorld();petHello()}},'secondary');
+    else if(world===village)action('빵집 길 표시',()=>{if(active())guideTown('bakery')},'secondary');
+  }
+  action(stall?'취소':family?'돌아가기':'나중에 만나기',exit,'secondary');
 }
 function postActions(exit=returnWorld){
   action('이웃 편지 · '+s.postbag.claimed.length+' / 7',()=>showPost(exit),'secondary').prepend(insignia('mail'));
@@ -1616,7 +1629,7 @@ function offerPost(o){
   const b=action(note.verb,()=>{
     if(note.id==='bell'){playSmith(note);return}
     if(note.id==='quill'){
-      panel(note.from,'돌아오는 이에게','기록대의 첫 장에 남길 한 줄을 고르세요. 이웃 편지에 간직됩니다.',returnWorld,'post-wish');
+      panel(note.from,'돌아오는 이에게','두루마리에 남길 한 줄을 고르세요. 이웃 편지에 간직됩니다.',returnWorld,'post-wish');
       displayQuill($('panelBody'),wish=>settlePost(note,wish));return;
     }
     settlePost(note);
@@ -1682,6 +1695,9 @@ function villageStall(o,receipt=''){
     save();sound(bakery?'gift':'buy');villageStall(o,result);
   },'choice',note);
   button.disabled=choice.disabled;
+  if(bakery&&s.postbag.claimed.includes('loaf')&&atBakery(world,hero,o)){
+    action('고양이 선택과 이름 변경',()=>showPet(()=>villageStall(o),o),'secondary post-offer');
+  }
   if(bakery)action('내 집에 빵 바구니 놓기',()=>{
     furnish(s,'display','table');save();sound('gift');
     villageStall(o,'탁자에 빵과 열매를 차렸습니다. 집에서 다시 바꿀 수 있어요.');
@@ -2545,10 +2561,11 @@ function inventory(){
       save();sound('interact');return true;
     },
     openLegends:()=>legendGallery(()=>{openPanel();reopen()}),
-    openSkills:()=>skillReference(()=>{openPanel();reopen()})
+    showWeave:!world?.lab&&!world?.bellStage&&!practice,
+    openSkills:tab=>skillReference(()=>{openPanel();reopen()},tab)
   });
 }
-function skillReference(ret){
+function skillReference(ret,tab){
   const reference=world?.lab?{...s,run:{...r(),...labHero()}}:s;
   panel(names[reference.run.weapon]+' · 수련 기록','기술도감','',ret,'skill-reference');
   const canChange=()=>mode==='panel'&&sim&&!sim.locked&&!pendingPickup&&!r().firstRoomGracePending;
@@ -2559,6 +2576,12 @@ function skillReference(ret){
   }
   showSkillReference($('panelBody'),reference,hero,sim?.hud().skillCooldowns||[],{
     canEquip:!!canChange()&&!world?.lab&&!(practice&&hasSpells(r())),
+    openWeave:tab==='weave',canWeave:!!canChange()&&!practice,
+    onWeave:world?.lab||world?.bellStage||practice?null:plan=>{
+      if(!canChange()||$('panel').dataset.tone!=='skill-reference'||reference.run!==r())return false;
+      r().weave=normalizeWeave(plan);
+      return refreshEquipment();
+    },
     onSpellRole(slot,role){
       if(practice||!canChange()||!hasSpells(r())||!spellRoles[role])return false;
       r().spells[slot].role=role;
@@ -3398,6 +3421,13 @@ function updateHUD(){
     b.setAttribute('aria-disabled',String(!unlocked||cooldown>.30||low));b.dataset.locked=String(!unlocked);
     b.dataset.mounted=String(mounted);b.dataset.insufficientMana=String(unlocked&&low);b.dataset.manaCost=unlocked?String(cost):'';
     b.dataset.cooldown=unlocked&&cooldown>0?String(Math.ceil(cooldown)):'';
+    const linked=unlocked&&!bladeStep&&h.weave?.ready?weaveEffects[h.weave.slots[i]]:null;
+    const readyLink=linked&&cooldown<=.30&&!low;
+    if(b.dataset.weave!==(readyLink?linked.name:'')){
+      b.dataset.weave=readyLink?linked.name:'';
+      if(readyLink)b.style.setProperty('--weave-light',linked.color);
+      else b.style.removeProperty('--weave-light');
+    }
     const utility=i===1&&unlocked&&h.utilityTime>0?hero.utility:null;
     const dial=utility?'active':unlocked&&cooldown>0?'recharge':unlocked&&!low?'ready':'';
     const span=utility?Math.max(.1,utility.until-utility.start):skillCooldownSeconds(hero,i);
@@ -3408,7 +3438,7 @@ function updateHUD(){
     const spell=mage?spellAt(hero,i):null;
     const role=spell?spellKeys[i]+' · '+spell.style:i?'유틸기':'공격 고유기';
     const form=!mounted&&selectedTechniqueForm(equipped,i);
-    const skillLabel=bladeStep?.name||h.skillNames[i]+(form?' · '+form.name:'');
+    const skillLabel=bladeStep?.name||h.skillNames[i]+(form?' · '+form.name:'')+(linked?' · 연계 '+linked.name:'');
     const status=utility?'효과 '+Math.ceil(h.utilityTime)+'초':cooldown>0?'재사용 '+Math.ceil(cooldown)+'초':low?'마나 부족':'사용 가능';
     const lockedHint=i?(hero.weapon==='sword'?'두 번째 교회':'카드'):(opening?'첫 방 정화':'카드');
     const unlockCondition=i&&hero.weapon==='sword'?'두 번째 교회 입장 후 유틸기 선택':lockedHint;
@@ -3447,6 +3477,7 @@ function updateHUD(){
   const roomObjective=place==='church'&&!sim.locked&&!practice?specialRoomObjective(q):'';
   const combo=$('combatLink');
   combo.hidden=openingVolley||!h.linkHint;
+  combo.dataset.weave=h.weave?.ready?'ready':'';
   if(combo.textContent!==h.linkHint)combo.textContent=h.linkHint;
   if(combo.dataset.tint!==h.secretTint){
     combo.dataset.tint=h.secretTint;
@@ -3785,7 +3816,7 @@ function redraw(dt){
       // follows the initial compression, then falls away before the rebound.
       const foe=a!==hero&&!a.ally&&a.hp>0;
       const struck=foe&&a.squash>0?Math.min(1,a.squash)**3*(.65+.35*Math.min(1,a.hitWeight??a.squashWeight??.5)):0;
-      const pulse=struck*(motion?(a.boss?.14:.20):.055);
+      const pulse=struck*(motion?(a.hitDirect?(a.boss?.35:a.hitHeavy||a.hitCritical?.58:.49):.17):.055);
       const frozen=foe&&a.frozenUntil>fightTime?Math.min(1,(a.frozenUntil-fightTime)*2):0;
       const burning=foe&&(a.kitBurn?.until>fightTime||a.scorchedUntil>fightTime)?.16+(motion?.08*Math.sin(clock*17+a.id):0):0;
       const chilled=foe&&a.chill>0?.22:0;
@@ -3838,25 +3869,31 @@ const flashTints={light:[255,236,170],fire:[255,140,60],frost:[160,225,255],ice:
   wind:[205,255,235],steam:[240,248,252],plasma:[255,150,225]};
 function updateDamageFeedback(dt){
   const active=mode==='world'&&!document.hidden&&hero?.hp>0;
-  const critical=active&&hero.hp*10<=hero.maxHp;
+  const ratio=active?hero.hp/hero.maxHp:1;
+  const stage=dangerStage(ratio);
   const layer=$('vitalsFx');
-  let danger=0;
-  if(critical){
+  let danger=stage?.25+(.3-ratio)*1.43:0;
+  if(stage>=2){
     heartbeatAge+=dt;
-    const period=.67+1.7*hero.hp/hero.maxHp;
+    const period=.67+2.5*ratio;
     if(heartbeatAge>=period){heartbeatAge=0;sound('heartbeat')}
-    const first=Math.exp(-heartbeatAge*9);
-    const second=heartbeatAge>=.17?.52*Math.exp(-(heartbeatAge-.17)*13):0;
-    danger=reducedMotion.matches?.66:.58+.28*(first+second);
+    if(!reducedMotion.matches){
+      const first=Math.exp(-heartbeatAge*9);
+      const second=heartbeatAge>=.17?.52*Math.exp(-(heartbeatAge-.17)*13):0;
+      danger+=(stage===3?.24:.13)*(first+second);
+    }
   }else heartbeatAge=Infinity;
   damageFlash=active?Math.max(0,damageFlash-dt*2.9):0;
-  if(!layer.hidden||critical||damageFlash>0){
+  if(!layer.hidden||stage||damageFlash>0){
+    showFractures(layer,stage);
     layer.style.setProperty('--danger-opacity',String(danger));
     layer.style.setProperty('--hit-opacity',String(damageFlash*(reducedMotion.matches?.55:1)));
-    layer.hidden=!critical&&!damageFlash;
+    layer.hidden=!stage&&!damageFlash;
   }
   const label=$('criticalHp');
-  if(label.hidden===critical)label.hidden=!critical;
+  const warning=stage===3?'위급':'위험';
+  if(stage&&label.textContent!==warning)label.textContent=warning;
+  if(label.hidden===!!stage)label.hidden=!stage;
 }
 function updateRenderScale(frameTime){
   if((mode!=='world'&&mode!=='arrival')||document.hidden){slowRender=fastRender=0;return}

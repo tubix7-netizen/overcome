@@ -1,3 +1,5 @@
+import {createCombatWeave} from './weave-fight.js';
+import {weaveEffects} from './weave.js';
 import {churchPressure,enemyGuard} from './church-balance.js';
 import {shotHeight} from './fx-shape.js';
 import {stepEnemyPose} from './enemy-motion.js';
@@ -450,6 +452,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       cue('evade',.7,hero,hero.angle);
     }
     const counter=disciplineRank('counter');
+    weave?.prepare('evade');
     evadeCooldown=time+1.15;evadeRewardUntil=time+2.3;
     if(skillReady[0]>time){
       // A narrowly evaded hit feeds the next attack. Preserve the separate
@@ -488,6 +491,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const gearPowers=createGearPowers({hero,skillReady,now:()=>time,active:()=>locked&&!dead,
     gracePower,recoverMana,protect,nearestFoe,ring,effect,zone,shoot,frost,later,
     refundDash:()=>{dashCharges=Math.min(dashCapacity(),dashCharges+1)}});
+  const weave=!training&&!room.lab&&!room.bellStage&&!room.practiceDrill&&
+    (hero.familyCounts||hero.weave)&&skillReady.some((_,i)=>artUnlocked(hero,i))?
+    createCombatWeave({hero,active:()=>locked&&!dead&&hero.hp>0,now:()=>time,skillReady,enemies,ring,flourish,
+      blast,shoot,protect,recoverMana,nearestFoe,freeLine,drawToImpact,frost,later,gracePower,
+      refundDash:()=>{dashCharges=Math.min(dashCapacity(),dashCharges+1)}}):null;
   const lanternPowers=createLanternPowers({hero,skillReady,now:()=>time,active:()=>locked&&!dead,
     gracePower,recoverMana,nearestFoe,ring,flourish,zone,shoot,frost,later,techniqueStep,protect});
   function legendDamage(e){
@@ -939,8 +947,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       e.lastHitAngle=angle;
       settleBossHealth(e);
     }else e.hp=Math.max(0,e.hp-damage);
+    if(weave&&!passive&&!gearHit&&!maneuver?.kitTick&&!maneuver?.shot?.familiar&&
+       (kind==='weapon'&&maneuver?.level>=2||maneuver?.kitChargeLevel>=2))
+      weave.prepare('charge',null,maneuver.kitChargeLevel||maneuver.level);
     if(kind==='weapon'&&damage>0&&!charged&&!passive&&!maneuver?.shot?.familiar){
       const entry=maneuver?.shot?maneuver.shot.beat:maneuver?.blade?maneuver.blade.beat:beat;
+      if(!gearHit&&entry?.onFoot)weave?.prepare('rhythm',entry);
       earnTempo(entry);
     }
     const directHit=kind==='weapon'||kind==='skill'||kind==='deflect';
@@ -964,7 +976,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const react=playerHit||(!(e.playerHitUntil>time)&&(direct||!(e.directUntil>time)));
     if(playerHit)e.playerHitUntil=time+.12;
     if(react){
-      e.hit=1;e.hitFrame=visualFrame;e.hitPoseUntil=time+.17;e.hitDirect=direct;
+      e.hit=1;e.hitBreak=false;e.hitFrame=visualFrame;e.hitPoseUntil=time+.17;e.hitDirect=direct;
       e.hitElement=tint;e.hitAngle=angle;e.hitWeight=weight;
       if(direct){
         e.directUntil=time+.09;
@@ -1096,7 +1108,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         e.poise=(e.poise||0)+(poise+(maneuver?.poiseBonus||0))*(1+Math.max(0,hero.poisePower||0));
         if(poise)e.poiseUntil=time+3;
         if(e.poise>=100){
-          e.poise=0;e.poiseBreakUntil=e.exposedUntil=time+1.65;
+          e.hitBreak=true;e.poise=0;e.poiseBreakUntil=e.exposedUntil=time+1.65;
           if(e.phaseAnswered!==undefined)e.poiseBroken=true;
           if(!e.cast?.signature){
             clearBossCast(e);
@@ -1182,6 +1194,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(dead||hero.hp<=0)return;
     if(kit.parryActive()&&kit.parry(projectile,angle)){defenseContact(angle,'parry');return}
     if(guard>0){
+      if(time>evadeUntil)weave?.block();
       const stance=activeUtility('greatsword');
       if(time<=evadeUntil){
         if(rewardEvade(true))defenseContact(angle,'evade');
@@ -1478,7 +1491,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(mounted&&bow&&!level&&!riderTarget(hero,18))return;
       lanternPowers.weaponRelease(hero.angle);
       if(level){tempo=0;tempoUntil=0;tempoEpoch++}
-      else if(trainingRank(hero,'flurry'))beat={epoch:tempoEpoch,landed:false};
+      else if(weave||trainingRank(hero,'flurry'))beat={epoch:tempoEpoch,landed:!trainingRank(hero,'flurry'),onFoot:!mounted};
       if(mounted)resolveMountedStrike(level,foe,dashAttack);
       else resolveStrike(level,foe,dashAttack,timing?.bladeDuration,imbue,bellDraw);
       beat=null;
@@ -4929,6 +4942,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       resolveMountedSkill(i,target,amount);
       return true;
     }
+    // The cast has passed its mana/target checks and committed the cooldown.
+    // A cancelled wind-up and extra taps in a large-sword chain spend nothing.
+    weave?.cast(i,target,Math.max(0,manaBeforeCast-hero.mana));
     if(i===1&&hero.aspect==='bastion')protect(.8);
     const veil=i?hostRank('veil-step'):0;
     if(veil){
@@ -6445,7 +6461,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         e.hit=Math.max(0,((e.hitPoseUntil||0)-time)/.17);
       }
       if(e.frozenUntil>time)e.kitStunUntil=Math.max(e.kitStunUntil||0,Math.min(e.frozenUntil,time+.2));
-      if(e.hp>0){stepEnemy(e,dt);stepEnemyPose(e,dt)}
+      if(e.hp>0){stepEnemy(e,dt);stepEnemyPose(e,dt,time)}
       if(dead)return;
     }
     const actors=[hero,...enemies.filter(e=>e.hp>0&&!e.anchor)];
@@ -6567,6 +6583,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const wing=eagleWing();
     if(wing&&chargeStart!==null)wing.eagleDash={x:hero.x,z:hero.z,dx:0,dz:0,started:time};
     lanternPowers.dashStart();
+    weave?.dash();
     if(item('dove'))frost(hero,2.1,1,{trail:'frostDash'});
     const wake=Math.min(3,trainingRank(hero,'wake'));
     if(wake){
@@ -6783,7 +6800,20 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         '고유기로 '+bladeStep.name+' · 공격 꾹 눌러 모아치기':bladeStep.name+' · 고유기 한 번 더';
       else if(!linkHint&&bladeStock)linkHint='검기 '+bladeStock+'/3 · 2단계 이상 모아치기로 발사';
       if(!linkHint&&locked&&lessonHint?.until>time)linkHint=lessonHint.text;
-      return {guardPercent,bossExposed:!!boss&&enemies.some(e=>e.boss&&e.hp>0&&e.exposedUntil>time),bladeStep,bladeStock,linkHint,secretTint:bladeStep?'':secretTint,bossTell:tell?bossTell(tell):'',stage:boss?.stage||1,poise:Math.floor(boss?.poise||0),lamp:!!sanctuary,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,
+      const weaveStatus=weave?.hud()??null;
+      if(weaveStatus&&!bladeStep&&!secretTint){
+        const {ready,seconds,dash,shield,used,steps,empowered}=weaveStatus;
+        if(ready&&!linkHint){
+          const choices=weaveStatus.slots.slice(0,skillReady.length).map((id,i)=>
+            artUnlocked(hero,i)?weaveEffects[id].name:'').filter(Boolean);
+          linkHint=(empowered?'집중 · ':'')+[...new Set(choices)].join(' / ')+' · '+Math.ceil(seconds)+'초';
+        }
+        else if(dash)linkHint='바람길 · 대시 '+Math.ceil(dash)+'초';
+        else if(shield)linkHint='반격 방패 · 방어 중';
+        else if(!linkHint&&used)linkHint=weaveEffects[used].name+' 발동';
+        else if(!linkHint&&steps)linkHint='연타 '+steps+' / 3';
+      }
+      return {weave:weaveStatus,guardPercent,bossExposed:!!boss&&enemies.some(e=>e.boss&&e.hp>0&&e.exposedUntil>time),bladeStep,bladeStock,linkHint,secretTint:bladeStep?'':secretTint,bossTell:tell?bossTell(tell):'',stage:boss?.stage||1,poise:Math.floor(boss?.poise||0),lamp:!!sanctuary,hp:hero.hp,maxHp:hero.maxHp,wave:locked?Math.max(1,wave+1):0,
       antipasJoined:!!antipas,companionName:antipas?.name||'',rescuedGroups:rescue?.rescuedGroups||0,rescueBlocked:rescue?.blocked||false,
       waves:waves.length,skillCooldowns:skillReady.map((ready,i)=>Math.max(0,ready-time,(hero.skillPose===i+1&&attackMotion?.resolve)?.12:0)),dashCharges,charge:chargeLevel(),
       attackMode:repeatAttack()?'rapid':directDraw()?'draw':'chain',tempoStacks:currentTempo(),

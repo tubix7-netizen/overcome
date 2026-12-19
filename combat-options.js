@@ -50,7 +50,7 @@ export function openCombatSettings(options,{panel,action,body,ret,reduced,save,t
   }
   for(const [key,title,lo,hi,copy] of [
     ['sensitivity','조이스틱 감도',65,145,'높일수록 짧은 움직임에 반응합니다.'],
-    ['shake','화면 반동',0,100,'타격과 대시 때 카메라가 움직이는 정도'],
+    ['shake','화면 반동',0,100,'피격·공격·대시 때 화면이 흔들리는 정도'],
     ['stop','타격 정지',0,100,'적중 순간 잠시 멈추는 시간']
   ]){
     const row=make('label','cf-mix'),slider=make('input',''),value=make('output','');

@@ -1,3 +1,4 @@
+import {normalizeWeave} from './weave.js';
 import {churchRank} from './church-balance.js';
 import {cardStorage} from './card-storage.js';
 import {recordRetreat,normalizeLegacy} from './pilgrimage-legacy.js';
@@ -690,6 +691,7 @@ export function normalizeState(raw) {
   state.cycle=clampInt(raw.cycle,0,9999);
   if(!Array.isArray(raw.covenant))state.covenant=[];
   const old=raw.run, run=state.run={...freshRun(state),...old};
+  run.weave=normalizeWeave(old.weave);
   normalizeOil(run,old);
   // Existing journeys already had access to both arts.
   if(!record(old.artUnlocks))delete run.artUnlocks;

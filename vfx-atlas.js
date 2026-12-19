@@ -9,7 +9,7 @@ const layout = {
   glow:[0,0,1], orb:[1,0,1], spark4:[2,0,1], spark8:[3,0,1], streak:[4,0,1], ring:[5,0,1], shock:[6,0,1], smoke:[7,0,1],
   flame:[0,1,1], feather:[1,1,1], flare:[2,1,1], dot:[3,1,1], shard:[4,1,1], crescent:[5,1,1], ray:[6,1,1], wisp:[7,1,1],
   hex:[0,2,1], snow:[1,2,1], debris:[2,2,1], drop:[3,2,1], cross:[4,2,1], scorch:[5,2,1], petal:[6,2,1], burst:[7,2,1],
-  trail:[0,3,1], slash:[1,3,1], bolt:[2,3,1], fan:[3,3,1], comet:[4,3,1], tear:[5,3,1], mote:[6,3,1], lens:[7,3,1],
+  trail:[0,3,1], slash:[1,3,1], bolt:[2,3,1], fan:[3,3,1], comet:[4,3,1], strikeBurst:[5,3,1], mote:[6,3,1], lens:[7,3,1],
   seal:[0,4,2], halo:[2,4,2], sun:[4,4,2], rune:[6,4,2],
   chev:[0,6,1], lane:[1,6,1], zone:[2,6,1], warn:[3,6,1], liquid:[4,6,1], spark6:[5,6,1], bubble:[6,6,1], swirl:[7,6,1],
   waterSheen:[0,7,1], waterRipple:[1,7,1], wardPlate:[2,7,1], plumb:[3,7,1], wardBloom:[4,7,1], eagleWing:[5,7,1], groundStroke:[6,7,1], chargeGlyph:[7,7,1]
@@ -166,11 +166,33 @@ function paintFunctions(out) {
     const mask = clamp01(1-smooth(.2, 1, edge));
     return [mask, .7*clamp01(1-smooth(0, .4, edge))*Math.pow(1-t, 2)*smooth(0, .3, t), mask*.5];
   });
-  paint(out, 'tear', (x, y) => {
-    const t = (y+1)/2, w = .55*Math.pow(clamp01(1-t), .5)*Math.sqrt(clamp01(t*3));
-    const edge = w > 0 ? Math.abs(x)/w : 9;
-    const mask = clamp01(1-smooth(.75, 1, edge));
-    return [mask, .9*Math.exp(-((x+.12)**2 + (y+.35)**2)*70), mask];
+  // A broken spray of cut metal aimed along +X. Blue occludes the
+  // background on the bevel, red takes the weapon tint and green heats
+  // the narrow facets to ivory. Leave the point of contact hollow.
+  const spurs=[
+    // angle, inner radius, outer radius, half width
+    [ .04,.11,.98,.072],[ .30,.27,.71,.028],[ .53,.13,.80,.056],
+    [1.03,.16,.61,.051],[1.45,.38,.66,.023],[1.89,.13,.68,.043],
+    [2.49,.19,.50,.038],[3.13,.16,.80,.056],[-2.83,.35,.60,.024],
+    [-2.18,.15,.61,.040],[-1.55,.27,.52,.032],[-1.03,.16,.73,.049],
+    [-.71,.44,.83,.024],[-.37,.12,.84,.060]
+  ].map(([a,start,end,w])=>[Math.cos(a),Math.sin(a),start,end,w]);
+  paint(out, 'strikeBurst', (x,y) => {
+    let body=0,core=0,edge=0;
+    for(const [c,s,start,end,width] of spurs){
+      const along=c*x+s*y;
+      if(along<start||along>end)continue;
+      const t=(along-start)/(end-start);
+      const d=c*y-s*x-width*.32*(1-t);
+      const span=width*Math.min(t*5.5,(1-t)*1.18);
+      const bevel=span-Math.abs(d);
+      if(bevel<-.021)continue;
+      const fill=smooth(-.007,.008,bevel);
+      edge=Math.max(edge,smooth(-.021,-.003,bevel));
+      body=Math.max(body,fill*(d>0?.81:1));
+      core=Math.max(core,fill*(.22+.78*(1-smooth(.15,.94,t)))*(d>0?.42:1));
+    }
+    return [body,core,edge];
   });
   paint(out, 'drop', (x, y) => {
     const t = (y+1)/2, w = .45*Math.pow(clamp01(1-t), .55)*Math.sqrt(clamp01(t*2.4));

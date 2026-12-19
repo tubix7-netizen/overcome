@@ -158,7 +158,14 @@ function contact(sb,f,form,detail,contrast,reduced,hurt=false){
   const weight=clamp(f.weight??.5);
   const low=(f.height??1)-(f.impactBaseY||0)<.86&&!f.targetBoss;
   const blade=form==='slash'||form==='cleave'||form==='counter';
-  const scale=(.86+.16*weight+(big?.12:0)+.20*clamp((f.targetScale||1)-1)+(f.targetBoss?.10:0))*
+  // Keep blade entry, grazing length and arrow exit in world units. Increase
+  // the stroke thickness instead. Loose fragments can fly farther apart.
+  const boost=!hurt&&!reduced&&!f.tick;
+  const aligned=blade||form==='pierce';
+  const spread=!boost||aligned?1:detail?1.32:1.13;
+  const thickness=boost?(detail?1.53:1.29):1;
+  const chip=!boost?1:!detail?1.19:blade?1.54:aligned?1.70:1.24;
+  const scale=spread*(.86+.16*weight+(big?.12:0)+.20*clamp((f.targetScale||1)-1)+(f.targetBoss?.10:0))*
     (hurt?.81:detail?1:.82)*(allyEdge?.77:1)*(low&&blade?.84:1);
   const [hot,edge,deep]=impactPalette(f,form,hurt);
   const alpha=contrast*(reduced?.73:1)*(1-clamp((age-.39)/.61)**1.28);
@@ -167,8 +174,8 @@ function contact(sb,f,form,detail,contrast,reduced,hurt=false){
   const {at,origin,angle,exit,tangent,crossing,cutSpan}=plane(sb,f,scale,reduced);
   const dir=f.direction||((f.combo||1)%2?1:-1);
   const rim=paint(edge,alpha),ink=paint(deep,alpha),white=paint(hot,alpha);
-  const stroke=(path,widths,color)=>sb.ribbon(path,widths.map(w=>scale*w),color,'groundStroke');
-  const sprite=(p,w,name,color,a=0,h=1)=>sb.billboard(...p,w*scale,name,color,a,h);
+  const stroke=(path,widths,color)=>sb.ribbon(path,widths.map(w=>scale*thickness*w),color,'groundStroke');
+  const sprite=(p,w,name,color,a=0,h=1)=>sb.billboard(...p,w*scale*chip,name,color,a,h);
   return {at,origin,angle,exit,tangent,crossing,cutSpan,stroke,sprite,form,dir,t,alpha,edge,deep,ink,rim,white,big,rich,hurt};
 }
 
@@ -218,7 +225,7 @@ export function drawImpactLight(sb,f,detail,nearby){
   const t=clamp(f.progress/(blade?.78:.66));
   const fall=blade?1-ease(clamp((t-.28)/.72)**1.98):(1-t)**(arrow?1.12:1.45);
   const center=at(0,0);
-  let power=fall*(big?1.18:1)*(detail?1:.78);
+  let power=fall*(big?1.18:1)*(detail?1.16:.78);
   if(power<.01)return;
   // Group only lights that overlap in this actual camera projection.
   // The first (highest priority) strike keeps its full highlight.
@@ -229,7 +236,7 @@ export function drawImpactLight(sb,f,detail,nearby){
     let overlap=0;
     for(const p of nearby){
       const d2=(p.u-u)**2+(p.v-v)**2;
-      overlap+=p.energy*clamp(1-d2/2.25)**2;
+      overlap+=p.energy*clamp(1-d2/4)**2;
     }
     nearby.push({u,v,energy:power});
     power/=(1+1.85*overlap);
@@ -660,7 +667,8 @@ function detonate(c,f){
   }
   const core=(.36+.44*ease(t/.11))*(1-clamp((t-.11)/.28));
   if(core>0){
-    if(rich&&!fire)sprite(center,core*1.35,'smoke',paint(deep,.70*alpha),angle);
+    // The burst supplies the dark rim on outgoing bolts in the same quad budget.
+    if(rich&&!fire&&(!arc||hurt))sprite(center,core*1.35,'smoke',paint(deep,.70*alpha),angle);
     sprite(center,core*1.08,force?'debris':fire?'smoke':'dot',fire?white:rim,angle);
     sprite(center,core*.78,arc?'spark6':fire?'sun':ice?'snow':force?'burst':'spark4',white,angle+p*.31);
   }
@@ -800,7 +808,25 @@ function accents(c,f){
     sprite(p,small?.14:.26,'spark4',paint('#fff9c9',alpha),.11);
   }
 }
+// A sharp, directional burst at the instant of contact. Its centre rides
+// the struck surface. It fades before the thrown fragments hit the floor.
+// One quad only for foreground strikes, never on status ticks or allies.
+function strikeBurst(c,f){
+  const {form,t,at,sprite,alpha,edge,big}=c;
+  if(t>=.58)return;
+  const blade=form==='slash'||form==='cleave'||form==='counter';
+  const arrow=form==='pierce',heavy=big||f.heavyHit;
+  const direction=blade?cutAxis(c,f).turn:
+    f.arrowMode==='rain'?-HALF_PI:f.arrowMode==='bank'?c.exit:c.angle;
+  const gain=(heavy?1.14:1)*(f.critical?1.12:1);
+  const width=(blade?(form==='slash'?1.38:1.56):arrow?(f.arrowMode==='through'?1.45:1.04):1.65)*gain;
+  const open=ease(t/.33),fall=1-clamp((t-.11)/.47)**.83;
+  const p=at(0,0),tilt=.13*((f.impactSeed??.5)-.5);
+  sprite(p,width*(.71+.46*open),'strikeBurst',paint(edge,alpha*fall,1.09),
+    direction+tilt,arrow?.69:blade?.82:.95);
+}
 function renderContact(c,f){
+  if(!c.hurt&&c.rich)strikeBurst(c,f);
   if(!c.hurt&&f.impactVariant&&spellMark(c,f)){
     accents(c,f);
     return;

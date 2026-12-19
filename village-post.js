@@ -1,3 +1,4 @@
+import {cleanPilgrimName} from './pilgrim-name.js';
 import {rareSites} from './rare-sites.js';
 import {CHURCH_IDS as churchKeys} from './campaign.js';
 // Neighbour notes belong to a save, like the lamps in the house. Scout marks
@@ -6,13 +7,14 @@ export const excursions={
   ...Object.fromEntries(Object.entries(rareSites).map(([k,v])=>[k,v.title])),
   rest:'로뎀나무',shop:'교역소',workshop:'공방',treasure:'보물 창고',waterworks:'물길의 방',event:'길 위의 사건',ordeal:'파수의 시험'
 };
-export const catCoats={ginger:'치즈',snow:'눈송이',night:'밤하늘'};
+export const catCoats={ginger:'누런 줄무늬',snow:'흰 털',night:'검은 털'};
+export const catNames={ginger:'보리',snow:'구름',night:'밤이'};
 export const fairStages=['광장의 등롱','물 위의 연등','시장의 꽃과 포도원 꽃문','다리의 깃발','광장 양쪽의 꽃문','예배당과 내 집의 화환','분수의 별등과 반딧불이'];
 export const wishes=['늦게 오는 이에게도 한 자리를 남겨 두자.','다시 길을 잃거든 이 불빛을 따라오자.','우리의 작은 식탁이 날마다 길어지기를.'];
 export const letters=[
   {id:'loaf',title:'작은 발자국',from:'새벽 빵집 미리암',gift:'황금 땋은 빵',
-    note:'밀가루 자루 위에 작은 발자국이 찍혔어요. 발자국을 따라가니 당신 집 현관에서 딱 멈추더군요. 제가 짜 둔 담요를 가져가 볼래요?',
-    thanks:'이젠 반죽을 부풀리는 동안 창밖만 보지 않아도 되겠어요. 새 식구가 생긴 걸 축하해요.'},
+    note:'빵집에서 밀 자루를 지키던 고양이가 문턱에 발자국을 남겼어요. 따라가 보니 댁 앞이더군요. 제가 짠 양털 담요를 한 장 가져가실래요?',
+    thanks:'새 식구를 맞으셨군요! 다른 고양이들과도 지내 보고 싶으면 빵집 뜰에 들러 주세요. 제 곁에 따뜻한 자리가 많답니다.'},
   {id:'vine',title:'한 송이 더',from:'포도원의 요엘',gift:'자줏빛 포도송이',
     note:'제일 먼저 익은 포도를 땄네. 쉼터에 도착한 나그네들이 서로 마지막 송이를 양보하고 있다지? 한 광주리 더 가져다주겠나?',
     thanks:'빈 광주리 바닥에 포도씨가 한 움큼 남았네. 내년엔 쉼터에 그늘을 드리울 덩굴을 심어 봐야겠어.'},
@@ -25,18 +27,21 @@ export const letters=[
   {id:'bell',title:'잊힌 세 음',from:'대장장이 우리',gift:'황동 손종',
     note:'봉인의 수호자가 쓰러질 때 울리는 소리, 들어 봤나? 새로 만든 종 세 개로 그 소리를 되살려 보려네. 돌아오면 나랑 한 곡 맞춰 보세.',
     thanks:'수호자가 지키던 문이 열릴 때 그 소리로군. 앞으로는 이웃을 맞이할 때마다 이 종을 울려야겠어.'},
-  {id:'quill',title:'여백 한 줄',from:'기록지기 루디아',gift:'잉크와 깃펜',
-    note:'교회 한 곳에 다시 불을 밝힌 뒤, 광장의 기록대로 와 주세요. 긴 여정을 마치고 돌아온 사람을 위해 첫 장에 한 줄만 남겨 주시겠어요?',
-    thanks:'오늘 돌아온 순례자가 한참 첫 장을 읽더군요. 말없이 그 아래에 자기 몫의 불빛을 하나 그려 넣었어요.'},
+  {id:'quill',title:'여백 한 줄',from:'기록지기 루디아',gift:'잉크와 갈대 펜',
+    note:'교회 한 곳에 다시 불을 밝힌 뒤, 광장의 기록대로 와 주세요. 긴 여정을 마치고 돌아온 사람을 위해 두루마리에 한 줄만 남겨 주시겠어요?',
+    thanks:'오늘 돌아온 순례자가 두루마리를 한참 읽더군요. 말없이 그 아래에 자기 몫의 불빛을 하나 그려 넣었어요.'},
   {id:'star',title:'가장 늦은 불빛',from:'길잡이 에스라',gift:'일곱 번째 별등',
     note:'여섯 이웃이 저마다 손에 작은 등을 들고 기다리네. 광장 분수에 띄울 마지막 별등은 자네가 켜 주겠나?',
     thanks:'저 다리에서 여기까지 불빛이 끊기질 않는군. 이쪽으로 오는 발걸음이 들리나? 우리, 이제 저들을 맞으러 가세.'}
 ];
 const ids=letters.map(l=>l.id);
 const filtered=(data,allowed)=>Array.isArray(data)?allowed.filter(key=>data.includes(key)):[];
-export function catName(v){
-  const text=typeof v==='string'?v.normalize('NFC').replace(/[\p{Cc}\p{Cf}<>]/gu,'').replace(/\s+/g,' ').trim():'';
-  return [...text].slice(0,8).join('')||'보리';
+const knownCoat=id=>typeof id==='string'&&Object.hasOwn(catCoats,id);
+const validCat=choice=>knownCoat(choice?.coat)&&!!cleanPilgrimName(choice.name);
+function takeHome(b,choice){
+  b.coat=choice.coat;
+  b.name=cleanPilgrimName(choice.name);
+  b.catNames[b.coat]=b.name;
 }
 export function normalizePost(s){
   const p=s.postbag||{},run=s.run,rooms=run?.map?.rooms||[];
@@ -45,10 +50,16 @@ export function normalizePost(s){
   const lit=run?.clearedChurches?.length>0||(Array.isArray(s.homeDecor?.lit)&&s.homeDecor.lit.some(id=>churchKeys.includes(id)));
   const seen=rooms.filter(q=>q.cleared||q.visited).map(q=>q.kind);
   const sites=filtered([...(Array.isArray(p.sites)?p.sites:[]),...seen],Object.keys(excursions));
+  // Pre-50 saves have a single cat. Remember each returned cat by name
+  // when the family comes back to the baker, independently for every slot.
+  const coat=knownCoat(p.coat)?p.coat:'ginger';
+  const names={...catNames};
+  for(const id of Object.keys(names))names[id]=cleanPilgrimName(p.catNames?.[id])||names[id];
+  names[coat]=cleanPilgrimName(p.name)||names[coat];
   s.postbag={claimed,sites,blanket:p.blanket===true||claimed.includes('loaf'),basket:p.basket===true||claimed.includes('vine'),
     shell:p.shell===true||claimed.includes('shell'),guardian:p.guardian===true||!!lit||rooms.some(q=>q.cleared&&q.id===run.map.sealRoomId),
     church:p.church===true||!!lit,inscription:wishes.includes(p.inscription)?p.inscription:'',
-    coat:typeof p.coat==='string'&&Object.hasOwn(catCoats,p.coat)?p.coat:'ginger',name:catName(p.name),follow:p.follow!==false};
+    coat,name:names[coat],catNames:names,follow:p.follow!==false};
   return s.postbag;
 }
 export function recordVisit(s,room){
@@ -63,10 +74,16 @@ export function findShell(s){
   if(run.phase!=='map'||q?.kind!=='normal'||!q.cleared||s.postbag.shell)return false;
   return s.postbag.shell=true;
 }
-export function changeCat(s,{name,coat,follow}){
+// The letter and the home only control whether the cat follows. Recheck
+// the real stall and the same reach used to open it when committing a choice.
+export function atBakery(world,hero,stall){
+  return world?.kind==='village'&&!world.interior&&stall?.service==='bakery'&&
+    !!hero&&!!world.objects?.includes(stall)&&Math.hypot(hero.x-stall.x,hero.z-stall.z)<=1.4;
+}
+export function changeCat(s,choice,world,hero,stall){
   const b=s.postbag;
-  if(!b.claimed.includes('loaf')||typeof coat!=='string'||!Object.hasOwn(catCoats,coat))return false;
-  b.name=catName(name);b.coat=coat;b.follow=follow!==false;
+  if(!b.claimed.includes('loaf')||!validCat(choice)||!atBakery(world,hero,stall))return false;
+  takeHome(b,choice);
   return true;
 }
 export function favor(b,id){
@@ -104,9 +121,9 @@ export function deliver(s,id,dest,answer){
     if(!wishes.includes(answer))return false;
     bag.inscription=answer;
   }
-  if(id==='loaf'&&(typeof answer?.coat!=='string'||!Object.hasOwn(catCoats,answer.coat)))return false;
+  if(id==='loaf'&&!validCat(answer))return false;
   bag.claimed.push(id);
-  if(id==='loaf')changeCat(s,answer);
+  if(id==='loaf'){takeHome(bag,answer);bag.follow=answer.follow!==false}
   s.talents=Math.min(1e8,s.talents+step.prize);
   return true;
 }

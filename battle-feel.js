@@ -20,8 +20,10 @@ export function readFeel(raw){
 export function createImpactResponse(options){
   let last=-Infinity,stopAt=-Infinity,sweep,remaining=0,strong=false;
   let power=0,zoom=0,axis=0,side=0,available=.108,lastRefill=-Infinity;
+  let hurtAt=-Infinity,hurtAxis=0,hurtPower=0;
   function reset(){
     last=stopAt=lastRefill=-Infinity;sweep=undefined;remaining=power=zoom=axis=side=0;
+    hurtAt=-Infinity;
     available=.108;strong=false;
   }
   const pulse=(now,angle,force,close,hold=0,heavy=false,hand=0)=>{
@@ -57,7 +59,13 @@ export function createImpactResponse(options){
       if(c.kind==='shatter')pulse(now,c.angle,.21,.31,.074,true);
       if(c.kind==='loot')pulse(now,c.angle,.124,.17);
       if(c.kind==='block'&&f>.35)pulse(now,c.angle,.064,.072);
-      if(c.kind==='impact'&&c.hurt)pulse(now,c.angle,.11+.076*f,.12,.018);
+      if(c.kind==='impact'&&c.hurt){
+        // Damage gets its own spring. A simultaneous finisher or parry
+        // cannot swallow it. Keep the original, short hit-stop budget.
+        hurtAt=now;hurtAxis=Number.isFinite(c.angle)?c.angle:0;
+        hurtPower=.22+.21*Math.max(0,Math.min(1,f));
+        pulse(now,hurtAxis,.11+.076*f,.12,.018);
+      }
       if(c.kind==='impact'&&!c.hitKind&&!c.hurt&&f>.66)pulse(now,c.angle,.082,.093);
     },
     hit(h,now){
@@ -90,7 +98,21 @@ export function createImpactResponse(options){
       const thrust=power*falloff*Math.cos(age*(strong?39:50));
       const cross=side*power*falloff*.36*Math.sin(age*31);
       const a=Math.sin(axis),b=Math.cos(axis);
-      return {x:a*thrust+b*cross,z:b*thrust-a*cross,zoom:zoom*falloff*(1+age*6)};
+      const offset={x:a*thrust+b*cross,z:b*thrust-a*cross,zoom:zoom*falloff*(1+age*6)};
+      const t=now-hurtAt;
+      if(t>=0&&t<.25){
+        // Two diminishing reversals along the incoming blow, with a
+        // smaller sideways tremor. Blend into ordinary attack movement
+        // instead of summing camera amplitudes when the player trades hits.
+        const mix=(1-t/.25)**2;
+        const kick=k*hurtPower*Math.cos(t*52);
+        const sway=k*hurtPower*.44*Math.sin(t*74);
+        const dx=Math.sin(hurtAxis),dz=Math.cos(hurtAxis);
+        offset.x+=(dx*kick+dz*sway-offset.x)*mix;
+        offset.z+=(dz*kick-dx*sway-offset.z)*mix;
+        offset.zoom+=(.48*k*hurtPower-offset.zoom)*mix;
+      }
+      return offset;
     }
   };
 }
