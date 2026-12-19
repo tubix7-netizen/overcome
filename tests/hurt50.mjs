@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {runInNewContext} from 'node:vm';
+import {fixture} from './vitals-fixture.mjs';
 import {createImpactResponse,defaultFeel} from '../battle-feel.js';
 import {createFight} from '../fight.js';
-import {dangerStage,showFractures} from '../vitals-glass.js';
+import {dangerStage} from '../vitals-glass.js';
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7);
 const idle={x:0,z:0,zoom:0};
@@ -61,60 +60,48 @@ assert.ok(kick(1,100)>kick(.42,100));
 
 // Exercise the live HUD callback, including threshold crossings, healing
 // under a damage flash, entering menus, hidden tabs and reduced motion.
-const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
-const callback=app.match(/^function updateDamageFeedback\(dt\)\{[^]*?^\}/m)[0];
-const props={},label={hidden:true,textContent:'위험'};
-let mounts=0,beats=0;
-const layer={hidden:true,style:{setProperty(k,v){props[k]=Number(v)}},
-  set innerHTML(html){
-    mounts++;
-    assert.ok(html.includes('pointer-events:none')&&html.includes('aria-hidden="true"'));
-    // In the 1600 × 900 viewBox every branch stays entirely within one
-    // of the four edge strips. A diagonal cannot cut across the player.
-    for(const [,path] of html.matchAll(/ d="([^"]+)"/g)){
-      for(const stroke of path.split('M').slice(1)){
-        const points=[...stroke.matchAll(/(\d+) (\d+)/g)].map(([,x,y])=>[+x,+y]);
-        assert.ok(points.length>=2);
-        assert.ok(points.every(([x])=>x<320)||points.every(([x])=>x>1280)||
-          points.every(([,y])=>y<170)||points.every(([,y])=>y>740));
-      }
-    }
-    const children=Array.from(html.matchAll(/<g /g),()=>({style:{}}));
-    this.firstElementChild={style:{},dataset:{},children};
-  }};
-const env={hero,mode:'world',document:{hidden:false},reducedMotion:{matches:false},damageFlash:0,
-  heartbeatAge:Infinity,dangerStage,showFractures,$:id=>({vitalsFx:layer,criticalHp:label})[id],
-  sound(key){assert.equal(key,'heartbeat');beats++}};
-const update=runInNewContext(callback+'\nupdateDamageFeedback',env);
+const hud=fixture(hero);
+const {env,label,layer,update,work}=hud;
 function check(hp,stage){
   hero.hp=hp;
   update(1/60);
-  const active=layer.firstElementChild?.children.filter(c=>c.style.display!=='none').length||0;
-  assert.equal(active,stage);
+  assert.equal(hud.glass?.chips.length??0,[0,3,6,10][stage]);
   assert.equal(label.hidden,!stage);
-  assert.equal(layer.hidden,!stage&&!env.damageFlash);
+  assert.equal(layer.hidden,!stage&&!hud.flash?.animation);
   if(stage)assert.equal(label.textContent,stage===3?'위급':'위험');
-  return props['--danger-opacity'];
+  return +hud.danger.style.opacity;
 }
-check(31,0);
-assert.equal(mounts,0);
+hero.hp=31;update(1/60);
+assert.equal(work.canvases,0);
 const warning=check(30,1);
-assert.ok(check(21,1)>warning&&beats===0);
-check(20,2);assert.equal(beats,1);
+assert.ok(check(21,1)>warning&&hud.beats===0);
+check(20,2);assert.equal(hud.beats,1);
 check(10,3);
 assert.ok(check(1,3)>.8);
 env.reducedMotion.matches=true;
 const steady=check(1,3);
 for(let i=0;i<60;i++)near(steady,check(1,3));
-assert.ok(beats>1);
+assert.ok(hud.beats>1);
 check(11,2);
 check(22,1);
 env.damageFlash=.8;
 assert.equal(check(31,0),0);
-assert.ok(props['--hit-opacity']>0&&props['--hit-opacity']<.45);
+const hitOpacity=hud.flash.animation.frames[0].opacity;
+assert.ok(hitOpacity>0&&hitOpacity<.45);
 env.mode='panel';check(4,0);
 env.mode='world';check(4,3);
 env.document.hidden=true;check(4,0);
 env.document.hidden=false;check(4,3);check(0,0);
-assert.equal(mounts,1);
+assert.equal(work.canvases,5);
+
+// Each branch stays within a single edge strip of the 1600 × 900 pane.
+assert.ok(hud.paths.length>0);
+for(const path of hud.paths){
+  for(const stroke of path.split('M').slice(1)){
+    const points=[...stroke.matchAll(/(\d+) (\d+)/g)].map(([,x,y])=>[+x,+y]);
+    assert.ok(points.length>=2);
+    assert.ok(points.every(([x])=>x<320)||points.every(([x])=>x>1280)||
+      points.every(([,y])=>y<170)||points.every(([,y])=>y>740));
+  }
+}
 console.log('Hero damage, camera reversals at 15–120 Hz, 30/20/10% warning, healing and reduced motion passed.');

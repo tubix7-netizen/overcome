@@ -1,13 +1,9 @@
-/* The corners darken to garnet. Red stays visible midway along each edge,
-   even on a wide phone. Keep the red haze off the middle of the arena. */
-#vitalsFx::before{
-  background:
-    radial-gradient(ellipse farthest-corner at center,transparent 60%,#91041c52 75%,#4a0011dc 100%),
-    linear-gradient(90deg,#e30824db,#ff182b77 3%,#e30c202d 9%,transparent 18% 82%,#e30c202d 91%,#ff182b77 97%,#e30824db),
-    linear-gradient(0deg,#d10420df,#ff1d3670 4%,#e6042824 12%,transparent 20% 80%,#e6042824 88%,#ff1d3670 96%,#d10420df);
-  box-shadow:inset 0 0 3cqmin #580015ae,inset 0 0 1cqmin #4200197a;
+/* The warning owns its paint area and never receives input. */
+#vitalsFx{contain:strict;pointer-events:none}
+#vitalsFx::before,#vitalsFx::after{content:none}
+#vitalsFx canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#game #hud .hero-status:has(#criticalHp:not([hidden])) .hero-medallion{
+  animation:none;
+  box-shadow:0 0 0 2px #ffe3a7,0 0 12px 2px #fa304f;
 }
-#vitalsFx::after{
-  background:radial-gradient(ellipse farthest-corner at center,transparent 46%,#ff273826 61%,#ff374796 80%,#bc021cc7);
-  box-shadow:inset 0 0 5cqmin #ff555e96;
-}
+#game #hud .hero-status:has(#criticalHp:not([hidden])) .hero-medallion::before{filter:none}

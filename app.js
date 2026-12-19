@@ -94,7 +94,7 @@ import {scripture,scriptureAttribution} from './scripture.js';
 import {createRhythm,attackPrompt} from './rhythm.js';
 import {createClash} from './clash.js';
 import {createImpactResponse,drawFocus,readFeel} from './battle-feel.js';
-import {dangerStage,showFractures} from './vitals-glass.js';
+import {createVitals} from './vitals-glass.js';
 import {openCombatSettings} from './combat-options.js';
 import {screenMovement,bindPointerControl,pressNearestControl,requestLandscape,scenePoint,stickMotion,followStick,fitStage,guardStageSelection} from './landscape.js';
 import {paintPilgrimArtwork,paintSpeakerArtwork,setPilgrimPortraitImage,speakerPortrait,updateBossPortrait,warmInitialPortraits,warmArrivalPortraits,warmPilgrimPortrait,warmRegionPortraits} from './portrait.js';
@@ -135,7 +135,8 @@ let timeToast=0,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=
 let transition=0,transitionAction=null,captionEnd=0,captionNext=null;
 const churchEntrance=$('churchEntrance');
 let churchEntranceUntil=0;
-let damageFlash=0,heartbeatAge=Infinity;
+const vitals=createVitals($('vitalsFx'),$('criticalHp'),()=>sound('heartbeat'));
+let damageFlash=0;
 let scoreAt=-Infinity;
 let lootSlow=0;
 // Particle density follows the device: a slow frame thins sparks and smoke.
@@ -285,7 +286,7 @@ function startTitle(){
   trial=null;transition=0;transitionAction=null;$('sceneFade').style.opacity=0;display('title');visible('toast',false);sim=null;world=null;back=null;refreshTitle()}
 function initRender(){
   if(gl)return true;
-  try{const canvas=$('gameCanvas');gl=canvas.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'})?createRenderer(canvas):softwareDisplay(canvas);return true}catch(e){panel('WEBGL','3D 화면을 열 수 없습니다',e.message,startTitle);action('타이틀로',startTitle);return false}
+  try{const canvas=$('gameCanvas');gl=canvas.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'})?createRenderer(canvas):softwareDisplay(canvas);vitals.warm();return true}catch(e){panel('WEBGL','3D 화면을 열 수 없습니다',e.message,startTitle);action('타이틀로',startTitle);return false}
 }
 function setAudio(){
   setVolumes({effects:effectVolume,music:musicVolume});
@@ -779,7 +780,7 @@ function scene(w,where,kind,pos,face=0,training=false){
   });
   if(w.interior)hero.peaceful=true;
   cam={x:hero.x,y:.95,z:hero.z,size:fieldSize(world.kind,game.clientWidth/Math.max(1,game.clientHeight))};lastHud=0;captionEnd=0;captionNext=null;
-  damageFlash=0;heartbeatAge=Infinity;
+  damageFlash=0;vitals.reset();
   startCoins();
   if(passageCharge)sim.restoreAttackCharge(passageCharge.charge);
   display('world');visible('caption',false);updateHUD();setupSigns();
@@ -3924,32 +3925,10 @@ const flashTints={light:[255,236,170],fire:[255,140,60],frost:[160,225,255],ice:
   wind:[205,255,235],steam:[240,248,252],plasma:[255,150,225]};
 function updateDamageFeedback(dt){
   const active=mode==='world'&&!document.hidden&&hero?.hp>0;
-  const ratio=active?hero.hp/hero.maxHp:1;
-  const stage=dangerStage(ratio);
-  const layer=$('vitalsFx');
-  // Deeper red as the glass breaks, with headroom for both heartbeat peaks.
-  let danger=stage ? .4+(.3-ratio)*1.25+(stage-1)*.0225 : 0;
-  if(stage>=2){
-    heartbeatAge+=dt;
-    const period=.67+2.5*ratio;
-    if(heartbeatAge>=period){heartbeatAge=0;sound('heartbeat')}
-    if(!reducedMotion.matches){
-      const first=Math.exp(-heartbeatAge*9);
-      const second=heartbeatAge>=.17?.52*Math.exp(-(heartbeatAge-.17)*13):0;
-      danger+=(stage===3 ? .18 : .13)*(first+second);
-    }
-  }else heartbeatAge=Infinity;
-  damageFlash=active?Math.max(0,damageFlash-dt*2.9):0;
-  if(!layer.hidden||stage||damageFlash>0){
-    showFractures(layer,stage);
-    layer.style.setProperty('--danger-opacity',String(danger));
-    layer.style.setProperty('--hit-opacity',String(damageFlash*(reducedMotion.matches?.55:1)));
-    layer.hidden=!stage&&!damageFlash;
-  }
-  const label=$('criticalHp');
-  const warning=stage===3?'위급':'위험';
-  if(stage&&label.textContent!==warning)label.textContent=warning;
-  if(label.hidden===!!stage)label.hidden=!stage;
+  // Use the renderer's existing slowdown/recovery thresholds. Keep the
+  // damage cue and the static warning when the device is struggling.
+  vitals.update(dt,active?hero.hp/hero.maxHp:0,damageFlash,reducedMotion.matches,renderLevel>=2);
+  damageFlash=0;
 }
 function updateRenderScale(frameTime){
   if((mode!=='world'&&mode!=='arrival')||document.hidden){slowRender=fastRender=0;return}
@@ -4027,7 +4006,7 @@ function loop(ts){
       if(mode==='world'&&sim){readCommands();updateRhythm()}
     }
   }
-  updateDamageFeedback(dt);
+  updateDamageFeedback(frameTime);
   requestAnimationFrame(loop)
 }
 $('titleMusic').onclick=toggleMusic;
@@ -4366,7 +4345,7 @@ for(const type of ['pointerup','pointercancel','lostpointercapture']){
 game.addEventListener('scroll',clearMenuPress,{capture:true,passive:true});
 function clearPressFeedback(){clearMenuPress();worldPresses.clear();worldReleases.clear()}
 window.addEventListener('blur',clearPressFeedback);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)clearPressFeedback()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearPressFeedback();vitals.reset();damageFlash=0}});
 screenShape.addEventListener('change',resetInput);
 $('gameCanvas').addEventListener('webglcontextlost',e=>{e.preventDefault();if(s)save();panel('WEBGL','그래픽 연결이 끊겼습니다','마지막 완료한 방에 기록이 남아 있습니다.');action('다시 열기',()=>location.reload())});
 setVolumes({effects:effectVolume,music:musicVolume});enableSound(enabled);enableMusic(musicEnabled);setHaptics(hapticsEnabled);

@@ -136,51 +136,193 @@ function rimChips(impacts){
   return {pit,shards,rays,shine};
 }
 
-function pane({seam,splinters,hairline,facets,shade,edge,tips,impacts},index){
+// Rasterize each tier once at a fixed resolution, independent of phone DPR.
+// The glint alternates direction every 166 × 84 units along the cracks.
+function paintFractures(ctx,{seam,splinters,hairline,facets,shade,edge,tips,impacts}){
   const {pit,shards,rays,shine}=rimChips(impacts);
-  const glint=index===0?`<defs>
-    <linearGradient id="woundGlint" gradientUnits="userSpaceOnUse" x2="166" y2="84" spreadMethod="reflect">
-      <stop stop-color="#ffd3be"/><stop offset=".34" stop-color="#ff776d"/>
-      <stop offset=".62" stop-color="#fff7ed"/><stop offset="1" stop-color="#addefa"/>
-    </linearGradient>
-    <radialGradient id="woundGlow">
-      <stop stop-color="#ff8559" stop-opacity=".85"/>
-      <stop offset=".42" stop-color="#ff232a" stop-opacity=".47"/>
-      <stop offset="1" stop-color="#fc0023" stop-opacity="0"/>
-    </radialGradient>
-  </defs>`:'';
-  return `<g fill="none" stroke-linejoin="bevel">
-    ${glint}
-    ${impacts.map(([x,y,size])=>`<circle cx="${x}" cy="${y}" r="${Math.round(134*size)}" fill="url(#woundGlow)"/>`).join('')}
-    <path d="${shade}" fill="#24051b" fill-opacity=".32"/>
-    <path d="${facets}" fill="url(#woundGlint)" fill-opacity=".18"/>
-    <path d="${hairline}${rays}" stroke="#29071b" stroke-width="3.3" stroke-opacity=".63"/>
-    <path d="${hairline}${rays}" stroke="#ffdfd6" stroke-width="1.45" stroke-opacity=".78"/>
-    <path d="${splinters}" stroke="#340721" stroke-opacity=".76" stroke-width="4"/>
-    <path d="${splinters}" stroke="url(#woundGlint)" stroke-width="1.95" transform="translate(0 -1)"/>
-    <path d="${seam}" stroke="#250214" stroke-opacity=".9" stroke-width="7"/>
-    <path d="${seam}" stroke="#f64148" stroke-width="2" transform="translate(1 2)"/>
-    <path d="${seam}" stroke="url(#woundGlint)" stroke-width="3.1" transform="translate(-1 -1)"/>
-    <path d="${tips}" fill="url(#woundGlint)"/>
-    <path d="${pit}" fill="#330319" stroke="#520318" stroke-width="4"/>
-    <path d="${shards}" fill="url(#woundGlint)" fill-opacity=".52" stroke="#fff6f3" stroke-width="1.25"/>
-    <path d="${edge}${shine}" fill="#fff8e6"/>
-  </g>`;
+  const glint=ctx.createLinearGradient(0,0,1660,840);
+  const colors=[[0,'#ffd3be'],[.34,'#ff776d'],[.62,'#fff7ed'],[1,'#addefa']];
+  for(let i=0;i<10;i++)for(const [offset,color] of colors){
+    glint.addColorStop((i+(i%2?1-offset:offset))/10,color);
+  }
+  for(const [x,y,size] of impacts){
+    const r=Math.round(134*size);
+    const glow=ctx.createRadialGradient(x,y,0,x,y,r);
+    glow.addColorStop(0,'#ff8559d9');
+    glow.addColorStop(.42,'#ff232a78');
+    glow.addColorStop(1,'#fc002300');
+    ctx.fillStyle=glow;
+    ctx.fillRect(x-r,y-r,2*r,2*r);
+  }
+  const fill=(path,color,opacity=1)=>{
+    ctx.globalAlpha=opacity;
+    ctx.fillStyle=color;
+    ctx.fill(new Path2D(path));
+  };
+  const stroke=(path,color,width,opacity=1,x=0,y=0)=>{
+    ctx.globalAlpha=opacity;
+    ctx.strokeStyle=color;
+    ctx.lineWidth=width;
+    ctx.translate(x,y);
+    ctx.stroke(new Path2D(path));
+    ctx.translate(-x,-y);
+  };
+  ctx.lineJoin='bevel';
+  fill(shade,'#24051b',.32);
+  fill(facets,glint,.18);
+  stroke(hairline+rays,'#29071b',3.3,.63);
+  stroke(hairline+rays,'#ffdfd6',1.45,.78);
+  stroke(splinters,'#340721',4,.76);
+  stroke(splinters,glint,1.95,1,0,-1);
+  stroke(seam,'#250214',7,.9);
+  stroke(seam,'#f64148',2,1,1,2);
+  stroke(seam,glint,3.1,1,-1,-1);
+  fill(tips,glint);
+  fill(pit,'#330319');
+  stroke(pit,'#520318',4);
+  fill(shards,glint,.52);
+  stroke(shards,'#fff6f3',1.25);
+  fill(edge+shine,'#fff8e6');
 }
 
-// The art is static. Only the red vignette pulses, so the cracks stay
-// anchored to the edge of the screen during knockback and camera motion.
-export function showFractures(layer,stage){
-  if(!layer.firstElementChild){
-    if(!stage)return;
-    layer.innerHTML=`<svg viewBox="0 0 1600 900" preserveAspectRatio="none" width="100%" height="100%"
-      style="position:absolute;inset:0;pointer-events:none" aria-hidden="true" focusable="false">
-      ${fractures.map(pane).join('')}
-    </svg>`;
+function canvas(width,height){
+  const el=document.createElement('canvas');
+  el.width=width;
+  el.height=height;
+  return el;
+}
+
+// Smooth gradients need far fewer pixels than the glass. Only their
+// opacity changes while playing, so no full-screen blur or shadow is needed.
+function vignette(hit){
+  const el=canvas(320,180);
+  const ctx=el.getContext('2d');
+  ctx.scale(el.width,el.height);
+  function edge(x,y,stops){
+    const gradient=ctx.createLinearGradient(0,0,x,y);
+    for(const [at,color] of stops){
+      gradient.addColorStop(at,color);
+      gradient.addColorStop(1-at,color);
+    }
+    ctx.fillStyle=gradient;
+    ctx.fillRect(0,0,1,1);
   }
-  const glass=layer.firstElementChild;
-  if(glass.dataset.stage===String(stage))return;
-  glass.dataset.stage=String(stage);
-  glass.style.opacity=String([0,.79,.9,1][stage]);
-  for(let i=0;i<glass.children.length;i++)glass.children[i].style.display=i<stage?'':'none';
+  if(hit){
+    edge(1,0,[[0,'#ff555e7d'],[.04,'#ff555e00']]);
+    edge(0,1,[[0,'#ff555e7d'],[.07,'#ff555e00']]);
+  }else{
+    edge(0,1,[[0,'#590015fc'],[.016,'#d10420db'],[.04,'#ff1d3670'],[.12,'#e6042824'],[.2,'#e6042800']]);
+    edge(1,0,[[0,'#590015fc'],[.009,'#e30824db'],[.03,'#ff182b77'],[.09,'#e30c202d'],[.18,'#e30c2000']]);
+  }
+  const glow=ctx.createRadialGradient(.5,.5,0,.5,.5,Math.SQRT1_2);
+  const stops=hit?[[.46,'#ff273800'],[.61,'#ff273826'],[.8,'#ff374796'],[1,'#bc021cc7']]
+    :[[.6,'#91041c00'],[.75,'#91041c52'],[1,'#4a0011dc']];
+  for(const [at,color] of stops)glow.addColorStop(at,color);
+  ctx.fillStyle=glow;
+  ctx.fillRect(0,0,1,1);
+  el.style.opacity='0';
+  return el;
+}
+
+export function createVitals(layer,label,onBeat){
+  const panes=[];
+  let danger,flash,stage=0,health=1,reduced=false;
+  let pulse,hit,beatAge=Infinity;
+
+  function prepare(){
+    if(danger)return;
+    danger=vignette(false);
+    flash=vignette(true);
+    layer.append(danger,flash);
+  }
+  function pane(tier){
+    if(panes[tier])return panes[tier];
+    const el=canvas(1152,648);
+    const ctx=el.getContext('2d');
+    const previous=panes[tier-1];
+    if(previous)ctx.drawImage(previous,0,0);
+    ctx.scale(el.width/1600,el.height/900);
+    for(let i=previous?tier-1:0;i<tier;i++)paintFractures(ctx,fractures[i]);
+    el.style.opacity=String([0,.79,.9,1][tier]);
+    panes[tier]=el;
+    return el;
+  }
+  // Spread preparation over idle slots. A hit before warm-up finishes can
+  // still render the requested tier immediately without building the others.
+  function warm(){
+    const jobs=[prepare,()=>pane(1),()=>pane(2),()=>pane(3)];
+    function next(){
+      if(!jobs.length)return;
+      const run=()=>{jobs.shift()();next()};
+      if(globalThis.requestIdleCallback)requestIdleCallback(run,{timeout:900});
+      else setTimeout(run,60);
+    }
+    next();
+  }
+  function visible(){
+    const hide=!stage&&!hit;
+    if(layer.hidden!==hide)layer.hidden=hide;
+  }
+  function setWarning(ratio,lessMotion){
+    prepare();
+    const next=dangerStage(ratio);
+    if(next!==stage){
+      if(stage)panes[stage].remove();
+      if(next)layer.insertBefore(pane(next),flash);
+      stage=next;
+      const warning=stage===3?'위급':'위험';
+      if(stage&&label.textContent!==warning)label.textContent=warning;
+      if(label.hidden===!!stage)label.hidden=!stage;
+    }
+    health=ratio;
+    reduced=lessMotion;
+    pulse?.cancel();
+    pulse=null;
+    const base=stage ? .4+(.3-ratio)*1.25+(stage-1)*.0225 : 0;
+    danger.style.opacity=String(base);
+    if(stage>=2&&!reduced&&danger.animate){
+      const period=.67+2.5*ratio;
+      const strength=stage===3 ? .18 : .13;
+      const frames=[[0,1],[.055,.61],[.16,.24],[.17,.74],[.24,.32],[.4,.055],[period,0]];
+      pulse=danger.animate(frames.map(([time,amount])=>({
+        offset:time/period,opacity:base+amount*strength
+      })),{duration:period*1000,iterations:Infinity});
+      if(beatAge<period)pulse.currentTime=beatAge*1000;
+    }
+    visible();
+  }
+  function showHit(peak,lessMotion){
+    prepare();
+    hit?.cancel();
+    if(!flash.animate)return;
+    const animation=flash.animate([{opacity:peak*(lessMotion ? .55 : 1)},{opacity:0}],{duration:peak*1000/2.9});
+    hit=animation;
+    visible();
+    animation.onfinish=()=>{
+      if(hit!==animation)return;
+      hit=null;
+      visible();
+    };
+  }
+  function reset(){
+    if(hit){hit.cancel();hit=null;visible()}
+    if(stage)setWarning(1,false);
+    beatAge=Infinity;
+  }
+  function update(dt,ratio,peak,lessMotion,slow){
+    if(!(ratio>0)){reset();return}
+    if(ratio>.3)ratio=1;
+    const steady=lessMotion||slow;
+    if(health!==ratio||(stage&&reduced!==steady))setWarning(ratio,steady);
+    if(stage>=2){
+      const period=.67+2.5*ratio;
+      beatAge+=dt;
+      if(beatAge>=period){
+        beatAge=Number.isFinite(beatAge)?beatAge%period:0;
+        onBeat();
+      }
+    }else beatAge=Infinity;
+    if(peak)showHit(peak,lessMotion);
+  }
+  return {warm,update,reset};
 }
