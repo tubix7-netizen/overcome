@@ -559,8 +559,10 @@ export function createSkillKit(api){
           if(now()<this.at)return true;
           if(!offset||last)api.effect('eruption',spot.x,spot.z,radius*(peak?1.25:.9),.55,FIRE,{side:'hero'});
           burst('crack',spot.x,spot.z,radius*1.2,.9,FIRE,{angle,lesser:!!offset});
-          area(spot,radius*(peak?1.25:1),power*scale*(peak?1.6:1),{id:'origin',slot:0,tint:FIRE,element:'fire',
+          const landed=area(spot,radius*(peak?1.25:1),power*scale*(peak?1.6:1),{id:'origin',slot:0,tint:FIRE,element:'fire',
             group:peak?finishers:group,push:peak?.75:.5,poise:peak?14:4,impact:'fire'});
+          // Only the first, close fracture can cover the follow-up.
+          if(!offset&&i===0&&landed)api.protect(.5);
           if(last){
             api.cue('impact',.7,spot,angle);
             if(r>=3&&!offset)lavaPool(spot,A*.14,3,0);
@@ -581,7 +583,7 @@ export function createSkillKit(api){
     }});
   }
   function cyclone(A,r){
-    const duration=1.8+(r>=1?.5:0),radius=2.4+(r>=2?.4:0),power=A*.25*(r>=2?1.12:1);
+    const duration=1.8+(r>=1?.5:0),radius=2.4+(r>=2?.4:0),power=A*.30*(r>=2?1.12:1);
     const until=now()+duration,view=visual('cyclone',{radius,color:FIRE});
     let tick=now(),swing=0;
     const pulse={id:'cyclone',slot:0,tint:FIRE,push:.12,impact:'slash',tick:true,strikeLead:true};
@@ -1194,8 +1196,11 @@ export function createSkillKit(api){
   function lantern(A,r){
     const at=api.step(hero,hero.angle,.7,.25,true),duration=6+(r>=1?2:0),until=now()+duration;
     const view=visual('lantern',{x:at.x,z:at.z,radius:3,color:'#ffe9a8'});
+    // Recasting moves the light. Retire the old lamp without a free expiry burst.
+    buff.lantern=view;
     let heal=now()+1,shotAt=now()+.3;
     spawn({step(dt){
+      if(buff.lantern!==view){drop(view);return false}
       view.progress=1-(until-now())/duration;view.covered=dist(hero,at)<=3;
       // Creatures resting by the lamp stay and strike faster.
       for(const a of allies)if(a.role==='familiar'&&dist(a,at)<=3){
@@ -1214,12 +1219,12 @@ export function createSkillKit(api){
         shotAt+=.8;
         const foe=nearest(at,7);
         if(foe){
-          const s=shot(facing(at,foe),15,A*.35*(r>=2?1.3:1),8,'#ffe9a8','bolt',.3,{id:'healing-lantern',slot:1,from:{x:at.x,z:at.z}});
+          const s=shot(facing(at,foe),15,A*.25*(r>=2?1.3:1),8,'#ffe9a8','bolt',.3,{id:'healing-lantern',slot:1,from:{x:at.x,z:at.z}});
           s.familiar=false;
         }
       }
       if(now()<until)return true;
-      drop(view);
+      buff.lantern=null;drop(view);
       if(r>=4){burst('nova',at.x,at.z,3,.5,'#ffe9a8');area(at,3,A,{id:'healing-lantern',slot:1,tint:'#ffe9a8',push:1})}
       return false;
     }});

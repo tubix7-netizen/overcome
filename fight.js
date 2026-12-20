@@ -1395,7 +1395,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(time>=actionReadyAt())return true;
     // Link different tools on the recovery frames only. Never trade away
     // a pending hit, the live edge of a swing or a travelling technique.
-    if(hero.mounted||!attackMotion||attackMotion.resolve||kit.motionActive()||activeBlade)return false;
+    if(hero.mounted||!attackMotion||attackMotion.resolve||kit.motionActive()||kit.spinning()||activeBlade)return false;
     const skill=action.skill!==undefined;
     if(skill&&hero.skillPose===action.skill+1)return false;
     const elapsed=time-attackMotion.contact;
@@ -1501,7 +1501,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     if(timing){
       wind=timing.wind/Math.min(1.42,haste);
-      recovery=timing.recovery||recovery;
+      // The fixed recovery floor used to swallow most of War Cry's haste.
+      recovery=(timing.recovery||recovery)/(heavy?Math.min(1.42,haste):1);
       duration=Math.max(wind+recovery,timing.duration/Math.min(1.42,haste));
     }
     if(level>=2)recovery+=.035;
@@ -1672,7 +1673,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         if(hero.evolved){
           const spot={x:hero.x+Math.sin(angle)*(reach-.4),z:hero.z+Math.cos(angle)*(reach-.4)};
           effect('impact',spot.x,spot.z,1.2,.3,TEAL,{side:'hero'});
-          zone(spot,1.25,amount*.6,.05,TEAL);
+          // This is a secondary weapon hit, not another skill cast.
+          zone(spot,1.25,amount*.6,.05,TEAL,null,false,undefined,{slotPower:'staffWave',impactForm:'spirit'});
         }
       }
       if(rally?.sparkReady){
@@ -2111,6 +2113,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       hero.aegisUntil=Math.max(hero.aegisUntil,time+wardSeconds);
       if(fullSet('watchman'))zone(hero,2.2,14+(hero.attackBonus||0)*.4,.02,GOLD);
     }
+    // Reward committing to the heavy third swing during the opening.
+    // Only the physical blade benefits, not its evolved fire waves.
+    if(blade.weapon==='greatsword'&&blade.finisher&&!level&&!dash&&e.exposedUntil>time)amount*=1.25;
     const infused=imbue&&!e.ward;
     if(infused&&imbue.frost)chillEnemy(e,imbue.chill);
     const health=e.hp-(e.heldDamage||0),angle=facing(blade,e);
@@ -2551,8 +2556,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   }
   // 소환술: the wand's attack slot calls one kind of creature per press.
   const summonRank=()=>clamp(trainingRank(hero,'mastery:wand:0'),0,4);
-  // Each call brings one creature, and it stays at the pilgrim's side, from
-  // room to room and in the village, until its own health runs out.
+  // A summoned creature stays by the pilgrim's side from room to room
+  // and in the village until its own health runs out.
   function makeCreature(id,p,{hp,ready=.15,kitSlot=0}={}){
     const spec=summonFor(id),rank=summonRank(),upgraded=rank>=spec.upgradeAt;
     // Trained creatures take a new form: tougher bodies for the frog, the
@@ -2594,8 +2599,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(quiet||!same.length)return origin;
       const weakest=weakestOf(id);
       if(!single)weakest.kitSlot=kitSlot;
-      weakest.hp=Math.min(weakest.maxHp,weakest.hp+weakest.maxHp*.5);
-      weakest.ready=0;
+      if(weakest.hp<weakest.maxHp){
+        weakest.hp=Math.min(weakest.maxHp,weakest.hp+weakest.maxHp*.5);
+        weakest.ready=0;
+      }
       rouseFamiliar(weakest,3,1.3,.4);
       ring(weakest,.9,spec.color,.4,'hero');
       flourish('summonSeal',weakest,1.1,spec.color,.45,{art:'wand',spiritCount:1,technique:id});
@@ -2606,14 +2613,18 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const p={x:origin.x+Math.sin(angle)*spread,z:origin.z+Math.cos(angle)*spread};
     if(!walkable(p.x,p.z,.2)||!freeLine(origin,p,.20,true))Object.assign(p,{x:origin.x,z:origin.z});
     makeCreature(id,p,{kitSlot});
-    // 갈림가지 gets the first spare place. 떼 부름 can still add one
-    // independently, but neither bonus may displace an existing creature.
+    // Allocate the opening pair first, then 갈림가지 and 떼 부름.
+    // Bonus summons may never displace an existing creature.
     let count=1;
     if(!quiet&&!single){
       const spare=Math.floor((summonCapacity(hero)-capacityUsed())/spec.cost);
-      const split=hero.aspect==='split'&&(spec.kind==='fly'||spec.kind==='frog');
+      const light=spec.kind==='fly'||spec.kind==='frog';
+      const split=hero.aspect==='split'&&light;
       const swarm=hostRank('swarm-art');
-      if(split&&spare>0)count++;
+      // Rebuild a fallen swarm in pairs. Neither support spells nor free
+      // calls can trigger this, and every member still consumes capacity.
+      if(light&&!same.length&&spare>0)count++;
+      if(split&&spare>=count)count++;
       if(swarm&&spare>=count&&Math.random()<[0,.25,.4,.6][swarm]){
         count++;
         effect('text',origin.x,origin.z+.4,.8,.5,spec.color,{text:'떼 부름'});
@@ -2732,6 +2743,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     return struck;
   }
+  let lashGuardReady=0;
   function whipLash(level,angle,amount,buff=1){
     const full=level>=3,reach=full?5.8:4.7,half=full?1.25:.85;
     const tip={x:hero.x+Math.sin(angle)*reach,z:hero.z+Math.cos(angle)*reach};
@@ -2743,12 +2755,21 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     let struck=0;
     for(const e of enemies){
       if(e.hp<=0||dist(e,hero)>reach+(e.hurtRadius??.4)||Math.abs(delta(facing(hero,e),angle))>half+.2||!freeLine(hero,e))continue;
+      const before=e.hp-(e.heldDamage||0);
       damageEnemy(e,amount*(full?1.45:1.12),facing(hero,e),.28,true,'weapon',true,{level,visualBlade,impactStyle:'force',color:WHIP,poise:full?14:8});
+      if(before<=e.hp-(e.heldDamage||0))continue;
       e.whipUntil=Math.max(e.whipUntil||0,time+(full?6:4)*Math.min(1.6,buff));
       e.kitSlow=Math.max(e.kitSlowUntil>time?e.kitSlow||0:0,full?.35:.25);
       e.kitSlowUntil=Math.max(e.kitSlowUntil||0,time+4);
       ring(e,.9,WHIP,.3,'hero');
       struck++;
+    }
+    // A landed lash lets a nearby small summon cover the recovery.
+    // Once per release, with one cooldown for the entire group.
+    if(struck&&time>=lashGuardReady&&allies.some(a=>a.summonId&&a.hp>0&&summonCost(a.summonId)<=3&&dist(a,hero)<=6)){
+      protect(.5);
+      lashGuardReady=time+3;
+      ring(hero,1.15,COMMAND,.5,'hero');
     }
     // 초달 rouses every creature in the pilgrim's host. Charge training
     // (깊은 호흡, 모아치기 각성) feeds this blessing instead of the lash's damage.
@@ -2877,8 +2898,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const second=r>=3?enemies.find(e=>e!==foe&&e.hp>0&&dist(a,e)<=spec.reach&&dist(e,foe)>radius):null;
       for(const t of second?[foe,second]:[foe]){
         const at={x:t.x,z:t.z};
-        ring(at,radius,tint,.55,'hero');
-        later(.55,()=>{
+        const delay=t===commandedFoe() ? .35 : .55;
+        ring(at,radius,tint,delay,'hero');
+        later(delay,()=>{
           effect('kit',at.x,at.z,radius,.5,tint,{kit:fire?'flameRing':'frostWave',side:'hero'});
           for(const e of enemies){
             if(e.hp<=0||dist(e,at)>radius+(e.hurtRadius??.4))continue;
@@ -2997,13 +3019,17 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(foe&&time>=a.judgeAt){
       a.judgeAt=time+7/haste;
       const marks=enemies.filter(e=>e.hp>0&&dist(a,e)<9).sort((l,m)=>dist(a,l)-dist(a,m)).slice(0,r>=3?5:3);
-      const amount=creatureAmount(a)*2.2;
+      // Overlapping marks from a single judgment share one hit per target.
+      const amount=creatureAmount(a)*1.8,struck=new Set();
       for(const e of marks){
         const at={x:e.x,z:e.z};
         ring(at,1.3,ARCH,.6,'hero');
         later(.6,()=>{
           effect('kit',at.x,at.z,1.3,.55,ARCH,{kit:'thunder',side:'hero',small:true,palette:'lantern'});
-          for(const o of enemies)if(o.hp>0&&dist(o,at)<1.3+(o.hurtRadius??.4))creatureHit(a,o,amount,{push:.3,style:'spirit',poise:12});
+          for(const o of enemies)if(o.hp>0&&!struck.has(o)&&dist(o,at)<1.3+(o.hurtRadius??.4)){
+            struck.add(o);
+            creatureHit(a,o,amount,{push:.3,style:'spirit',poise:12});
+          }
         });
       }
       if(michael)later(.95,()=>{
@@ -4942,7 +4968,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   function resolveSkill(i,target,mounted,technique,manaBeforeCast){
     const w=hero.weapon, level=clamp(hero.skillTier||1,1,3);
     const landingShot=!mounted&&w==='bow'&&i===1&&technique?.id==='origin'&&trainingRank(hero,'mastery:bow:1');
-    const dealsSkillDamage=i===0||landingShot||technique?.element||(locked&&majorGraceRank(hero,'gravity'))||
+    const bladeUtility=!mounted&&i===1&&w==='greatsword'&&['origin','iron-stance','living-rock'].includes(technique?.id);
+    const spiritUtility=!mounted&&i===1&&w==='wand'&&(technique?.id==='answering-choir'||technique?.id==='healing-lantern'||
+      technique?.id==='spirit-burst'&&allies.some(a=>a.role==='familiar'&&a.kind!=='sheep'));
+    const dealsSkillDamage=(i===0&&(mounted||w!=='wand'))||bladeUtility||spiritUtility||landingShot||technique?.element||(locked&&majorGraceRank(hero,'gravity'))||
       (mounted?w==='greatsword':item('lampstand'));
     const evasive=dealsSkillDamage&&evadeRewardUntil>time?Math.max(0,hero.evadeSkill||0):0;
     if(evasive)evadeRewardUntil=-1;
@@ -6830,9 +6859,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const bladeStep=chain&&!chain.opening?{name:bladeLinks[chain.id][chain.taps],number:chain.taps+2,
         fraction:(chain.until-time)/(chain.taps?1.55:1.9)}:null;
       const bladeStock=!hero.mounted&&hero.weapon==='greatsword'?kit.bladeStock:0;
-      if(bladeStep)linkHint=bladeStep.number===3&&nextStrike()===3?
+      if(bladeStep)linkHint=!repeatAttack()&&bladeStep.number===3&&nextStrike()===3?
         '고유기로 '+bladeStep.name+' · 공격 꾹 눌러 모아치기':bladeStep.name+' · 고유기 한 번 더';
-      else if(!linkHint&&bladeStock)linkHint='검기 '+bladeStock+'/3 · 2단계 이상 모아치기로 발사';
+      else if(!linkHint&&bladeStock&&nextStrike()===3&&chargeStart===null&&
+        enemies.some(e=>e.hp>0&&e.exposedUntil>time&&dist(hero,e)<=strikeReach(0,false,null)+(e.hurtRadius??.4)))
+        linkHint='빈틈을 노려 평타 3타 · 직접 피해 +25%';
+      else if(!linkHint&&bladeStock&&!repeatAttack())linkHint='검기 '+bladeStock+'/3 · 2단계 이상 모아치기로 발사';
       if(!linkHint&&locked&&lessonHint?.until>time)linkHint=lessonHint.text;
       const weaveStatus=weave?.hud()??null;
       if(weaveStatus&&!bladeStep&&!secretTint){

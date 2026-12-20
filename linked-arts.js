@@ -27,7 +27,7 @@ export const linkedArts=[
     ranks:['초소가 2초 더 유지됩니다.','지원 사격이 깃 하나를 새깁니다.','초소에서 네 번까지 쏩니다.','모아치기에 맞춰 쏜 화살은 일반 적을 0.8초간 기절시킵니다.']},
   {weapon:'wand',slot:1,id:'answering-choir',name:'응답의 합창',style:'소환수 협공',art:'relay',cost:16,cooldown:9,
     icon:'M12 2v14m0-13 7 2v6m-7 4a4 3 0 1 1-8 2 4 3 0 1 1 8-2',
-    description:'소환수가 없으면 한 마리를 부릅니다. 5초 안에 2단계 이상 모아치기를 하면 나와 전투 소환수 셋까지 표적에 빛살을 모읍니다.',
+    description:'소환수가 없으면 하나를 부릅니다. 6m 안에 역량 3 이하 소환수가 있으면 생명을 3% 회복합니다(양이 있으면 5%). 5초 안에 2단계 이상 모아치기로 전투 소환수 셋까지 함께 빛살을 쏩니다.',
     ranks:['합창을 준비할 때 소환수의 생명을 15% 회복합니다.','합창의 빛살이 적을 2초간 늦춥니다.','전투 소환수 다섯까지 합창합니다.','3단계로 모으면 빛살이 모인 곳에서 폭발이 일어납니다.']}
 ];
 
@@ -111,7 +111,7 @@ export function createLinkedArts({api,now,spawn,burst,visual,drop,area,line,near
       const explode=early=>{
         const radius=early&&r>=3?3.7:2.7;
         burst('flameRing',p.x,p.z,radius,.5,fire);
-        area(p,radius,A*(early?1.66:.86),{...opt,heavy:true,poise:10,push:.8});
+        area(p,radius,A*(early?1.66:.60),{...opt,heavy:true,poise:10,push:.8});
         if(early&&r>=4)lavaPool(p,A*.22,3,0);
       };
       arm(0,opt.id,3,visual('target',{...p,color:fire,radius:2.7}),'풀무 · 2단계 모아치기로 폭발',{
@@ -175,6 +175,15 @@ export function createLinkedArts({api,now,spawn,burst,visual,drop,area,line,near
       const id='answering-choir';
       const living=()=>allies.filter(a=>a.role==='familiar'&&a.hp>0);
       if(!living().length)api.summonCreatures(undefined,{single:true,kitSlot:1});
+      // Light voices lend support at the start of the chorus. One heal
+      // per call, regardless of group size. Sheep remain non-combatants.
+      const small=living().filter(a=>['sheep','frog','fly','hail'].includes(a.kind)&&gap(a,hero)<=6);
+      if(small.length&&hero.hp<hero.maxHp){
+        const percent=small.some(a=>a.kind==='sheep') ? .05 : .03;
+        const restored=Math.min(hero.maxHp-hero.hp,Math.ceil(hero.maxHp*percent));
+        hero.hp+=restored;
+        api.effect('text',hero.x,hero.z,1,.6,'#9cffb6',{text:'+'+restored});
+      }
       if(r>=1)for(const a of living())a.hp=Math.min(a.maxHp,a.hp+Math.ceil(a.maxHp*.15));
       arm(1,id,5,visual('zone',{color:green,radius:1.4}),'합창 · 2단계 이상 모아치기',{
         update(f){Object.assign(f,point(hero))},

@@ -16,7 +16,7 @@ export const forge=CHURCH_IDS.map((_,rank)=>forgeStatus({clearedChurches:CHURCH_
 forge.push(forgeStatus({clearedChurches:CHURCH_IDS},0).target);
 const sets=['armor','helm','shield','boots','belt','weapon'];
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-function createLoadout(rank,seed,total,weapon,{families,picks=1,grade}={}){
+function createLoadout(rank,seed,total,weapon,{families,picks=1,grade,prepare}={}){
   const st=newGame();setPilgrim(st,{name:'테스트',gender:'male'});
   const r=st.run;
   r.weapon=weapon||env.WEAPON|| (rank<3?'sword':'greatsword');
@@ -35,6 +35,7 @@ function createLoadout(rank,seed,total,weapon,{families,picks=1,grade}={}){
     if(r.wings)r.graces.push('art-wings');
     for(const [path,count] of Object.entries(r.artTraining))for(let i=0;i<count;i++)r.graces.push('art-'+path);
   }
+  prepare?.(r);
   r.gold=999999;
   const gearSeed=rng(seed+56789);
   const pieces=families?.length||(env.FULL?6:Math.min(6,(rank===0?0:rank===1?3:rank===2||rank===3?5:6)));
@@ -75,7 +76,7 @@ function simulate(rank,seed,total,{weapon,kind=env.KIND||'boss',id=5,roomSeed=se
   }
   if(roomSeed!==seed)Math.random=rng(roomSeed);
   const reactionRoll=rng(roomSeed+200003);let canReact=true;
-  const church=env.AREA||CHURCH_IDS[rank]||'inner';
+  const church=plan?.church||env.AREA||CHURCH_IDS[rank]||'inner';
   const wrath=rank>=3;
   const layoutSeed=Math.imul(roomSeed,7331)>>>0;
   const room=env.ARENA?{kind,id,layoutSeed,spawn:{x:0,z:0},canWalk:(x,z)=>Math.abs(x)<14&&Math.abs(z)<10}:makeWorld({kind,id,layoutSeed,layoutEdition:2,church,wrath});
