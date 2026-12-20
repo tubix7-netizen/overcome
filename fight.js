@@ -10,7 +10,7 @@ import {trainingRank,artPaths,maxSaddleRank,inscriptionPower,hasPair,bladeFront,
   artUnlocked,elementalTraining,firstElementEffects,secondElementEffects,utilityRadius,arrowPierce,arrowBranches,sideShots,swordArtPierce} from './arts.js';
 import {hasSpells} from './spellbook.js';
 import {initializeBody, impulse, integrateBody, resolveContacts, slide} from './physics.js';
-import {bladeReach,cadenceRadius,fullChargeSeconds,skillCooldownSeconds,wardRecovery,wardSeconds} from './gear-builds.js';
+import {scoutRecovery,lifeStealPerSecond,lifeStealReserve,bladeReach,cadenceRadius,fullChargeSeconds,skillCooldownSeconds,wardRecovery,wardSeconds} from './gear-builds.js';
 import {createReactions} from './reactions.js';
 import {bossScore,bossSequence,bossShapes,bossSealPoints,bossTell,movingBossShape} from './boss-moves.js';
 import {encounterBattle,falseIncarnationScene,isFifthChurch,ordealEncounterId} from './encounters.js';
@@ -245,6 +245,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const dashRechargeSeconds=difficulty==='truth'?1.04:difficulty==='hard'?.96:.88;
   let lastDeath={x:hero.x,z:hero.z}, dashCharges=dashCapacity(),dashRecharge=0;
   let summonCount=0,shieldReady=0,healingCredit=0,hoofReady=0,spiritEcho=null;
+  // A single per-fighter reserve keeps one slow swing useful. Neither a
+  // crowd, secondary projectiles nor a boss's huge HP pool multiply the cap.
+  let stealSeconds=lifeStealReserve,stealTime=0;
   const echoThreadQueue=[];
   let lampbladeUntil=-1,dawnReady=0,coatReady=0,girdleReady=0,sandalsReady=0;
   const hasPattern=id=>hero.gearPatterns?.includes(id);
@@ -941,7 +944,14 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(critical&&bloom('gentle')&&!e.boss)e.exposedUntil=Math.max(e.exposedUntil||0,time+1);
     if(critical&&kind==='weapon'&&trainingRank(hero,'brand'))zone(e,1.5,points*.32,.25,FIRE,'fire');
     if(critical&&item('linen'))healingCredit++;
-    if(kind!=='companion')healingCredit+=Math.min(damage,remaining)*Math.max(0,hero.lifeSteal||0);
+    if(kind!=='companion'&&hero.lifeSteal>0&&hero.maxHp>0){
+      const rate=lifeStealPerSecond(hero.maxHp,hero.lifeSteal);
+      stealSeconds=Math.min(lifeStealReserve,stealSeconds+time-stealTime);
+      stealTime=time;
+      const spent=Math.min(stealSeconds,Math.min(damage,remaining)*hero.lifeSteal/rate);
+      healingCredit+=spent*rate;
+      stealSeconds-=spent;
+    }
     if(healingCredit>=1){
       const heal=Math.floor(healingCredit);healingCredit-=heal;
       hero.hp=Math.min(hero.maxHp,hero.hp+heal);
@@ -1116,7 +1126,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(!e.poiseBroken&&(e.exposedUntil<=time||!e.exposedUntil)){
         const skillPoise=!passive&&kind==='skill'&&(e.skillPoiseAt??-1)<=time;
         if(skillPoise)e.skillPoiseAt=time+.15;
-        const poise=charged?22:skillPoise?12:kind==='deflect'?28:kind==='weapon'?3:0;
+        const familiar=maneuver?.shot?.familiar||maneuver?.familiarArt;
+        // The host shares one weapon contribution per half-second per boss.
+        const weaponPoise=kind==='weapon'&&(!familiar||!(e.hostPoiseAt>time));
+        const poise=charged?22:skillPoise?12:kind==='deflect'?28:weaponPoise?3:0;
+        if(familiar&&weaponPoise)e.hostPoiseAt=time+.5;
         e.poise=(e.poise||0)+(poise+(maneuver?.poiseBonus||0))*(1+Math.max(0,hero.poisePower||0));
         if(poise)e.poiseUntil=time+3;
         if(e.poise>=100){
@@ -1130,7 +1144,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }
       if(e.phaseAnswered===undefined)updateBossStage(e);
     }
-    if(e.hp>0&&fullCharge&&fullSet('scout'))e.exposedUntil=Math.max(e.exposedUntil||0,time+1.2);
+    if(e.hp>0&&fullCharge&&fullSet('scout')&&(!e.boss||!(e.scoutReady>time))){
+      e.exposedUntil=Math.max(e.exposedUntil||0,time+1.2);
+      if(e.boss)e.scoutReady=time+scoutRecovery;
+    }
     if(trait(e,'thorns')&&kind==='weapon'&&dist(e,hero)<1.5&&time>=e.reflectReady){
       e.reflectReady=time+1;damageHero(3,false,facing(e,hero),.9,null,'counter')
     }
@@ -5788,7 +5805,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       }
       return;
     }
-    if(e.exposedUntil>time){e.stagger=Math.max(.44,e.stagger);return}
+    // A required phase response may proceed once its HP floor is reached.
+    // Keep the vulnerability bonus and the full duration of a poise break.
+    const responseDue=e.heldDamage>0&&needsResponse(e)&&!(e.poiseBreakUntil>time);
+    if(e.exposedUntil>time&&!responseDue){e.stagger=Math.max(.44,e.stagger);return}
     if(e.windLeft>0){
       if(e.stagger>.8){e.windLeft=e.windup=0;e.recover=.28;return}
       e.windLeft=Math.max(0,e.windLeft-dt);e.windup=1-e.windLeft/e.windDuration;

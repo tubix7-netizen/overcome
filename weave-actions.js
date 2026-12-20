@@ -91,6 +91,9 @@ export function createFollowActions({hero,now,skillReady,enemies,shots,ring,flou
       const foes=enemies.filter(e=>e.hp>0&&gap(from,e)<14&&freeLine(from,e));
       foes.sort((a,b)=>gap(from,a)-gap(from,b));
       for(const e of foes.slice(0,3))arrow(from,e,.63,true);
+      // A lone moving target gets a second aimed shot. Check chill and
+      // line of sight again, after the first projectile has had time to land.
+      if(foes.length===1)schedule(.42,()=>arrow(from,foes[0],.63,true));
     }else if(id==='pin'){
       ring(at,1.45,color,.55,'hero');
       flourish('starfall',at,1.45,color,.74,{strikeAt:.55});
@@ -100,7 +103,12 @@ export function createFollowActions({hero,now,skillReady,enemies,shots,ring,flou
     }else if(id==='hunt'){
       const count=target?.scorchedUntil>now()?3:2;
       for(let i=0;i<count;i++)schedule(.05+.38*i,()=>{
-        if(target?.hp>0&&freeLine(from,target))pulse(point(target),1.5,.46,'fire');
+        if(!target||target.hp<=0||!freeLine(from,target))return;
+        // Check before the hit, or this pulse could ignite its own prerequisite.
+        const follow=i===1&&target.scorchedUntil>now();
+        pulse(point(target),1.5,i===2?1.05:.46,'fire',follow?{
+          onContact:e=>{if(e===target)expose(e,1.1)}
+        }:{});
       });
     }else if(id==='glacier'){
       gather(at);

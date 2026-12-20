@@ -492,6 +492,7 @@ export function createSkillKit(api){
   function releaseEdges(angle,level,amount){
     if(!stock)return;
     const count=stock;
+    if(count===3)api.protect(.65);
     stock=0;drop(stockView);stockView=null;
     const from={x:hero.x,z:hero.z},range=level===3?12:8;
     const focus=api.step(from,angle,4,.15,true);
@@ -499,7 +500,7 @@ export function createSkillKit(api){
       const side=i-(count-1)/2;
       const point=api.step(from,angle+Math.sign(side)*TAU/4,Math.abs(side)*1.2,.18,true);
       const aim=dist(from,focus)>1?facing(point,focus):angle;
-      const s=bladeWave(point,aim,amount*.27,range,.52,'fire','edge-release');
+      const s=bladeWave(point,aim,amount*(count===3?.42:.27),range,.52,'fire','edge-release');
       s.evolved=count===3;s.maneuver.kitChargeLevel=level;
     }
     burst('fan',from.x,from.z,2.4,.28,GOLD,{angle,spread:1});
@@ -534,7 +535,7 @@ export function createSkillKit(api){
     }else{
       api.slashFx(3.6,.28,GOLD,{sweep:3.1,weight:1,charge:3,finisher:true,direction:1});
       for(const off of r>=4?[-.42,0,.42]:[0]){
-        const wave=bladeWave(from,angle+off,A*(off?.4:.88),11,.86,'fire',id,0);
+        const wave=bladeWave(from,angle+off,A*(off?.4:1.4),11,.86,'fire',id,0);
         if(!off)wave.strikeTier=3;
       }
     }
@@ -787,7 +788,8 @@ export function createSkillKit(api){
     burst('snap',e.x,e.z,1.1,.33,WHITE);
     api.recoverMana(2);
     buff.galeUntil=now()+1.3;
-    api.noteTechnique('깃 파열 · 속사 가속',.8);
+    buff.featherGuardUntil=now()+1.3;
+    api.noteTechnique('깃 파열 · 속사 가속 · 피해 감소',1.3);
     if(buff.mark?.target===e&&buff.mark.r>=2&&hero.utility?.target===e)
       buff.mark.until=hero.utility.until=Math.min(now()+11,buff.mark.until+.5);
     if((counts&&trainingRank(hero,'calling:bow')>=2)||arrow?.relay){
@@ -900,7 +902,7 @@ export function createSkillKit(api){
     if(r>=3)area(from,2.4,A*.7,{id:'origin',slot:1,tint:WHITE,push:.9,impact:'force'});
     api.dash.add(1);
     const duration=3+(r>=2?1.5:0)+(evolved?1:0);
-    startMotion({angle,length:dist(from,to),duration:.42,arc:1.7,ease:true,recover:.04,
+    startMotion({angle,length:dist(from,to),duration:.42,arc:1.7,ease:true,recover:.04,grace:.30,
       onEnd(){
         buff.eagleUntil=now()+duration;buff.eagleAmount=A;
         const enemy=r>=1&&nearest(hero,12);
@@ -1149,7 +1151,7 @@ export function createSkillKit(api){
   function cloudPillar(A,r,evolved){
     const radius=3+(r>=1?.6:0)+(evolved?.6:0),duration=7+(r>=2?2:0);
     hero.utility={kind:'wand',technique:'kit:origin',x:hero.x,z:hero.z,radius,start:now(),until:now()+duration,
-      defense:.35,projectileDefense:.35,haste:.5,lifeScale:.5,color:SPIRIT};
+      defense:.22,projectileDefense:.22,haste:.5,lifeScale:.5,color:SPIRIT};
     if(r>=3)api.summonCreatures(undefined,{single:true,kitSlot:1});
     buff.cloudHeal=r>=4?{until:now()+duration,tick:now()+1}:null;
     api.protect(.25);
@@ -1544,8 +1546,9 @@ export function createSkillKit(api){
         if(buff.stance.r>=4)api.recoverMana(5);
         burst('nova',hero.x,hero.z,1.2,.2,FIRE);
       }
+      if(hero.weapon==='bow'&&!hero.mounted&&buff.featherGuardUntil>now())points*=.82;
       if(buff.cyclone?.guard<1)points*=buff.cyclone.guard;
-      if(buff.pillar&&buff.pillar.covers(hero))points*=.7;
+      if(buff.pillar&&buff.pillar.covers(hero))points*=.60;
       if(points>0&&augment.blockWithWings())return {points:0,steady:true,absorbed:true};
       if(buff.shield&&points>0){
         const s=buff.shield,taken=Math.min(s.left,points);

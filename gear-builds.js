@@ -4,6 +4,13 @@ import {selectedTechnique} from './techniques.js';
 
 export const maxGearLevel=5;
 export const wardSeconds=.4, wardRecovery=3, cadenceRadius=2.4;
+export const scoutRecovery=3;
+const lifeStealLimit=.008,lifeStealRate=.15;
+export const lifeStealReserve=3;
+export function lifeStealPerSecond(maxHp,lifeSteal){
+  return maxHp*Math.min(lifeStealLimit,lifeSteal*lifeStealRate);
+}
+export const lifeStealNote='흡혈 1%마다 최대 생명의 '+lifeStealRate+'%/초까지 회복 · 최대 '+lifeStealLimit*100+'%/초, '+lifeStealReserve+'초분 비축';
 export const gearFamilies={
   watchman:{
     name:'성문지기', stat:'bladeReach', label:'검·큰 칼 추가 사거리', unit:'m', base:.32, step:.06, cap:1.4,
@@ -16,7 +23,7 @@ export const gearFamilies={
   scout:{
     name:'척후병', stat:'drawReduction', label:'모아치기 준비 시간 감소', unit:'%', base:.08, step:.012, cap:.32,
     techniqueWeapons:['bow','scales'], technique:'꿰뚫기', effect:'활·저울의 무기 사격이 적 한 명을 더 관통',
-    fullEffect:'3단계 모아치기가 적을 1.2초 노출',
+    fullEffect:'3단계 모아치기가 적을 1.2초 노출 (보스별 재발동 '+scoutRecovery+'초)',
     primary:'aspd', pool:['aspd','spd','crit','finisher','critDmg','gold'],
     legends:['reed','star','flint','balm']
   },

@@ -4,7 +4,7 @@ import {legends,stockRelicChest,claimRelicChest} from './treasures.js';
 import {grantPotion,potionDescription,potions} from './potions.js';
 import {equipmentLore,familyLore,setLore,sourceNote,supplyLore,trophyFromName,trophyLore} from './item-lore.js';
 import {roomRandom} from './pilgrimage-economy.js';
-import {gearFamilies,preferredFamily,familyStats,familyAmount,familyValue,familyFullPieces,fullChargeSeconds,bladeReach,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
+import {lifeStealNote,lifeStealPerSecond,gearFamilies,preferredFamily,familyStats,familyAmount,familyValue,familyFullPieces,fullChargeSeconds,bladeReach,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {baseMana} from './combat-builds.js';
 import {gearAppearance} from './gear-appearance.js';
 import {gearPower,gearLink,grandRarities} from './gear-powers.js';
@@ -378,7 +378,7 @@ function affixLines(i){return i.aff.map(({k,tier,low,high,greater,implicit},inde
   if(k==='faith')return '적 탄환 1발 방어 (재사용 4초)';
   const fmt=v=>affixAmount(k,affixValue(i,index,v));
   const range=tier&&Number.isFinite(low)&&Number.isFinite(high)?' 〔'+tier+'등급 '+fmt(low)+'–'+fmt(high)+'〕':'';
-  return (greater?'✦ 정금 · ':implicit?'기본 · ':'')+attributes[k][0]+' +'+fmt(i.aff[index].v)+range;
+  return (greater?'✦ 정금 · ':implicit?'기본 · ':'')+attributes[k][0]+' +'+fmt(i.aff[index].v)+range+(k==='ls'?' · '+lifeStealNote:'');
 });}
 export function bonusText(bonus){
   if(bonus.text)return bonus.text;
@@ -488,6 +488,10 @@ function gearChanges(state,before,after){
   for(const [key,label] of Object.entries(compareLabels)){
     const fmt=key==='faithShield'?onOff:['attackBonus','maxHpBonus','manaCapacity','setCount'].includes(key)?number:percent;
     row(key,label,total(before,key),total(after,key),fmt);
+  }
+  if(before.lifeSteal||after.lifeSteal){
+    const rate=stats=>lifeStealPerSecond(total(stats,'maxHpBonus'),stats.lifeSteal);
+    row('lifeStealPerSecond','초당 흡혈 한도',rate(before),rate(after),n=>number(n)+' HP');
   }
   if(before.cooldownReduction!==after.cooldownReduction){
     const cd=(stats,index)=>skillCooldownSeconds({...run,aspect:run.aspects?.[run.weapon],

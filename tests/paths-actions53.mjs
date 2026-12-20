@@ -94,7 +94,25 @@ const hail=arena('hail',{foe:{chill:1},extra:pack});
 assert.equal(hail.arrows.length,3);
 assert.equal(hail.arrows[0].maneuver.element,'shock');
 assert(hail.arrows[1].chillOnHit);
+hail.tick(1);assert.equal(hail.arrows.length,3);
+const lone=arena('hail');
+lone.tick(.40);assert.equal(lone.arrows.length,1);
+lone.target.chill=1;lone.tick(.04);
+assert.equal(lone.arrows[1].maneuver.element,'shock');
+for(const flag of [{hidden:true},{hp:0}]){
+  const escaped=arena('hail');
+  Object.assign(escaped.target,flag);escaped.tick(.6);
+  assert.equal(escaped.arrows.length,1);
+}
 const hunt=arena('hunt',{foe:{scorchedUntil:12}});hunt.tick(1);assert.equal(hunt.hits.length,3);
+assert(hunt.hits[2].power>hunt.hits[1].power);
+assert(Math.abs(hunt.target.exposedUntil-11.53)<.001);
+const neighbor={x:1,z:.2,hp:200};
+const splash=arena('hunt',{foe:{scorchedUntil:12},extra:[neighbor]});
+splash.tick(1);assert(!neighbor.exposedUntil);
+const ignite=arena('hunt');ignite.tick(.1);ignite.target.scorchedUntil=12;
+ignite.tick(1);assert(ignite.target.exposedUntil>11.5&&ignite.hits.length===2);
+const coldHunt=arena('hunt');coldHunt.tick(1);assert.equal(coldHunt.hits.length,2);assert(!coldHunt.target.exposedUntil);
 const ice=arena('glacier',{extra:[{x:1,z:1,hp:200,boss:true}]});
 ice.tick(.54);assert(!ice.hits.length);ice.tick(.02);
 assert(ice.target.kitStunUntil>10.56&&!ice.hits[1].e.kitStunUntil);

@@ -16,7 +16,7 @@ export const forge=CHURCH_IDS.map((_,rank)=>forgeStatus({clearedChurches:CHURCH_
 forge.push(forgeStatus({clearedChurches:CHURCH_IDS},0).target);
 const sets=['armor','helm','shield','boots','belt','weapon'];
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-function createLoadout(rank,seed,total,weapon){
+function createLoadout(rank,seed,total,weapon,{families,picks=1,grade}={}){
   const st=newGame();setPilgrim(st,{name:'테스트',gender:'male'});
   const r=st.run;
   r.weapon=weapon||env.WEAPON|| (rank<3?'sword':'greatsword');
@@ -37,10 +37,14 @@ function createLoadout(rank,seed,total,weapon){
   }
   r.gold=999999;
   const gearSeed=rng(seed+56789);
-  const pieces=env.FULL?6:Math.min(6,(rank===0?0:rank===1?3:rank===2||rank===3?5:6));
+  const pieces=families?.length||(env.FULL?6:Math.min(6,(rank===0?0:rank===1?3:rank===2||rank===3?5:6)));
   for(const [i,slot] of sets.slice(0,pieces).entries()){
-    const quality=env.GRADE|| (i<rank-1?'epic':'rare');
-    const gear=rollFieldGear(st,gearSeed,{slot,quality});
+    const quality=grade||env.GRADE|| (i<rank-1?'epic':'rare');
+    let gear;
+    for(let attempt=0;attempt<picks;attempt++){
+      gear=rollFieldGear(st,gearSeed,{slot,quality,family:families?.[i]});
+      if(gear.aff.some(a=>a.k==='ls'))break;
+    }
     assert(claimFieldGear(st,gear));
     assert(equipItem(st,gear.id));
   }
@@ -59,8 +63,9 @@ export function fight(rank,seed,total,options={}){
   try{return simulate(rank,seed,total,options)}
   finally{Math.random=originalRandom}
 }
-function simulate(rank,seed,total,{weapon,kind=env.KIND||'boss',id=5,roomSeed=seed,carry}){
-  const {hero,cost,clearedChurches}=createLoadout(rank,seed,total,weapon);
+function simulate(rank,seed,total,{weapon,kind=env.KIND||'boss',id=5,roomSeed=seed,carry,plan}){
+  const {hero,cost,clearedChurches}=createLoadout(rank,seed,total,weapon,plan);
+  if(plan?.weave)hero.weave=plan.weave;
   // Rebuild the same gear, but carry only resources that persist between rooms.
   if(carry?.hp!=null){
     assert(carry.hp>0&&carry.hp<=hero.maxHp);
@@ -76,12 +81,14 @@ function simulate(rank,seed,total,{weapon,kind=env.KIND||'boss',id=5,roomSeed=se
   const room=env.ARENA?{kind,id,layoutSeed,spawn:{x:0,z:0},canWalk:(x,z)=>Math.abs(x)<14&&Math.abs(z)<10}:makeWorld({kind,id,layoutSeed,layoutEdition:2,church,wrath});
   Object.assign(hero,room.spawn);
   let win=false,damage=0,hurt=0,hits=0,wounds=0,kills=0,dashes=0,skills=0;
-  const sim=createFight({hero,room,church,rank,clearedChurches,wrath,kind,difficulty:'normal',onWin(){win=true},onCue(c){if(c.self&&c.kind==='skill')skills++;if(c.self&&c.kind==='dash')dashes++},onHit(h){if(h.who==='hero'){hurt+=h.damage;wounds++}else{damage+=h.damage;hits++}},onKill(){kills++}});
+  const sim=createFight({hero,room,controls:plan?.controls,church,rank,clearedChurches,wrath,kind,difficulty:'normal',onWin(){win=true},onCue(c){if(c.self&&c.kind==='skill')skills++;if(c.self&&c.kind==='dash')dashes++},onHit(h){if(h.who==='hero'){hurt+=h.damage;wounds++}else{damage+=h.damage;hits++}},onKill(){kills++}});
   const ranged=['bow','scales'].includes(hero.weapon),reach=ranged?6.2:hero.weapon==='greatsword'?2.3:1.95;
+  const pilot=plan?.pilot?.(sim,hero);
   const timestep=1/60;
   for(let i=0;i<60*+(env.LIMIT||210)&&hero.hp>0&&!win;i++){
     if(i%30===0)canReact=reactionRoll()<Number(env.DODGE??.70);
     if(i%6===0){
+      pilot?.observe?.();
       const foes=sim.actors.filter(e=>e!==hero&&e.hp>0&&!e.ally&&!e.summonId).sort((a,b)=>gap(a,hero)-gap(b,hero));
       const t=foes[0];
       if(!t)sim.move(0,0);
@@ -91,7 +98,7 @@ function simulate(rank,seed,total,{weapon,kind=env.KIND||'boss',id=5,roomSeed=se
         const threat=foes.find(e=>e.windLeft>0&&e.windLeft<.18&&gap(e,hero)<(e.boss?5:3.8));
         const shot=sim.fx.find(v=>v.shot&&v.side==='enemy'&&gap(v,hero)<1.85&&
                   (v.x-hero.x)*Math.sin(v.angle)+(v.z-hero.z)*Math.cos(v.angle)<0);
-        const dash=canReact&&!env.NO_DASH&&!hero.dash&&!hero.hit&&(threat||shot);
+        const dash=!env.NO_DASH&&!plan?.noDash&&!hero.dash&&!hero.hit&&(pilot?.dash?.(distance)||canReact&&!pilot?.guard?.()&&(threat||shot));
         if(dash){
           sim.move(dx,dz);
           sim.mobilityDown();
@@ -101,22 +108,25 @@ function simulate(rank,seed,total,{weapon,kind=env.KIND||'boss',id=5,roomSeed=se
           const via=blocked&&room.findPath?.(hero.x,hero.z,t.x,t.z).find(v=>gap(v,hero)>.75);
           if(via)sim.move(via.x-hero.x,via.z-hero.z);
           else sim.move(dx,dz);
-        } else sim.move(0,0);
+        }else if(plan?.kite&&ranged&&distance<3.8&&distance>.1&&
+                room.canWalk(hero.x-dx/distance,hero.z-dz/distance,.41))sim.move(-dx,-dz);
+        else sim.move(0,0);
         if(distance<(ranged?9:3.8)&&!hero.dash){
-          const cast=!env.NO_SKILL&&i%12===0&&(sim.useSkill(0)||sim.useSkill(1)||hero.weapon==='scales'&&sim.useSkill(2));
+          const cast=pilot?.cast?pilot.cast():!env.NO_SKILL&&i%12===0&&(sim.useSkill(0)||sim.useSkill(1)||hero.weapon==='scales'&&sim.useSkill(2));
           if(!cast&&!(sim.queuedControls&1)){sim.attackDown();sim.attackUp()}
         }
         if(env.TRACE&&i%60===0)console.log(i/60,hero.hp,hero.x.toFixed(1),hero.z.toFixed(1),t.role,t.hp,distance.toFixed(2),foes.length,kills,dashes,skills,hits);
       }
     }
     sim.update(timestep);
+    pilot?.frame?.();
   }
   if(carry){
     carry.hp=hero.hp;
     carry.mana=hero.mana;
     if(hero.weapon==='wand')carry.summonHost=sim.summonHost();
   }
-  return {rank,seed,total,cost,win:+win,time:+sim.elapsed.toFixed(2),max:hero.maxHp,hp:hero.hp,life:Math.round(100*(hero.hp/hero.maxHp)),hurt,wounds,kills,hits,damage,dashes,skills};
+  return {...pilot?.summary(),rank,seed,total,cost,win:+win,time:+sim.elapsed.toFixed(2),max:hero.maxHp,hp:hero.hp,life:Math.round(100*(hero.hp/hero.maxHp)),hurt,wounds,kills,hits,damage,dashes,skills};
 }
 if(fileURLToPath(import.meta.url)===process.argv[1]){
   const avg=(rs,k)=>rs.length?(rs.reduce((a,r)=>a+r[k],0)/rs.length).toFixed(1):'-';
