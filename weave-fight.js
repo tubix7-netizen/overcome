@@ -1,24 +1,39 @@
+import {createFollow} from './weave-paths.js';
+import {createFollowActions} from './weave-actions.js';
 import {createWeave,weaveEffects} from './weave.js';
 
 const point=({x,z})=>({x,z});
 const passive={gearEffect:true,slotPower:'weave'};
-export function createCombatWeave({hero,active,now,skillReady,enemies,ring,flourish,blast,shoot,protect,
-    recoverMana,refundDash,nearestFoe,freeLine,drawToImpact,frost,later,gracePower}){
-  const state=createWeave(hero);
+export function createCombatWeave(context){
+  const {hero,active,now,skillReady,enemies,ring,flourish,blast,shoot,protect,rapid,
+    recoverMana,refundDash,nearestFoe,freeLine,drawToImpact,frost,later,gracePower}=context;
+  const state=createWeave(hero,rapid);
+  const follow=createFollow(state.slots,rapid);
+  const actions=createFollowActions({...context,schedule});
+  const score=context.score;
+  if(score)score.links={opened:0,finish:0,fusion:0};
   let shield=null,wake=null;
   // Delayed hits use the original position and power. Do not carry an
   // aftershock, a refund or a held charge through a door.
   function schedule(delay,fn){later(delay,()=>{if(active())fn()})}
   function prepare(event,entry,level){
-    if(active()&&state.prepare(now(),event,entry,level)){
+    if(active()&&!follow.live(now())&&state.prepare(now(),event,entry,level)){
       ring(hero,1.12,'#ffdf9b',.36,'hero');
       flourish('kit',hero,.95,'#ffe08a',.4,{kit:'mastery',rank:2});
     }
   }
   function cast(slot,foe,spentMana){
-    if(!active())return;
+    if(!active()||hero.mounted)return;
+    const fusion=follow.cast(now(),slot);
+    if(fusion){
+      if(score)score.links.fusion++;
+      actions.play(fusion,foe);
+      return;
+    }
     const link=state.spend(now(),slot);
     if(!link)return;
+    follow.open(now(),slot);
+    if(score)score.links.opened++;
     const {id,paired,refund}=link, {color}=weaveEffects[id];
     const power=gracePower(),from=point(hero),angle=hero.angle;
     if(refund)skillReady.forEach((value,i)=>{
@@ -89,7 +104,18 @@ export function createCombatWeave({hero,active,now,skillReady,enemies,ring,flour
       });
     }
   }
+  function contact(foe,level,entry){
+    if(!active()||hero.mounted)return;
+    const reward=follow.contact(now(),level,entry);
+    // Finish the weapon hit and the boss phase checks before resolving
+    // follow-up damage. The position of a dead foe remains its impact site.
+    if(reward){
+      if(score)score.links.finish++;
+      schedule(.001,()=>actions.play(reward,foe,true));
+    }
+  }
   function block(){
+    if(active()&&!hero.mounted)actions.block();
     if(!shield||now()>=shield.until||!active()||hero.mounted)return;
     const {power,color,paired}=shield;shield=null;
     if(paired)refundDash();
@@ -101,6 +127,7 @@ export function createCombatWeave({hero,active,now,skillReady,enemies,ring,flour
     });
   }
   function dash(){
+    if(active()&&!hero.mounted)actions.dash();
     if(!wake||now()>=wake.until||!active()||hero.mounted)return;
     const {power,color,paired}=wake;wake=null;
     const start=point(hero);
@@ -120,7 +147,12 @@ export function createCombatWeave({hero,active,now,skillReady,enemies,ring,flour
     const t=now(),status=state.hud(t);
     if(status&&wake?.until>t)status.dash=wake.until-t;
     if(status&&shield?.until>t)status.shield=shield.until-t;
+    if(status){
+      Object.assign(status,follow.hud(t));
+      if(actions.dashTime)status.followDash=actions.dashTime;
+      if(actions.guardTime)status.followGuard=actions.guardTime;
+    }
     return status;
   }
-  return {prepare,cast,dash,block,hud};
+  return {prepare,cast,dash,block,hud,contact,mount(){follow.clear();actions.clear();wake=shield=null}};
 }

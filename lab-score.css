@@ -119,3 +119,6 @@
 /* The lab keeps its close button outside the 40px decorative header cell. */
 #game #panel[data-tone=lab] .panel-top{display:none}
 #game #panel[data-tone=lab] .lab-tools{min-height:42px}
+#game #panel[data-tone=lab-score] .score-summary .score-links{
+  margin-left:.8em;color:#a5ffea;font:650 .75em/1.3 var(--sans);white-space:nowrap
+}

@@ -53,7 +53,12 @@ function breakdown(score){
 }
 function summary(score,last){
   const view=el('section','score-summary');
-  view.append(el('h3','',calling(score)));
+  const title=el('h3','',calling(score));
+  if(score.links){
+    const {opened,finish,fusion}=score.links;
+    title.append(el('small','score-links','연계 '+opened+' · 마무리 '+finish+' · 합동기 '+fusion));
+  }
+  view.append(title);
   const rate=el('div','score-rate','초당 피해');
   if(dps(score).length>=9)rate.classList.add('score-large');
   rate.append(el('b','',dps(score)));

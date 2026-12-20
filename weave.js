@@ -39,8 +39,9 @@ export function weavePlan(actor){
   }
   return {trigger:recipe?.trigger||'rhythm',slots};
 }
-export function createWeave(actor){
-  const {trigger,slots}=weavePlan(actor);
+export function createWeave(actor,rapid=false){
+  const {trigger:preferred,slots}=weavePlan(actor);
+  const trigger=rapid&&preferred==='charge'?'rhythm':preferred;
   let steps=0,last=-Infinity,until=0,rest=0,empowered=false,notice=null;
   function prepare(time,event,entry,level=0){
     if(event!==trigger||actor.mounted)return false;
@@ -72,5 +73,5 @@ export function createWeave(actor){
     return {trigger,slots,steps:time-last<=2.5?steps:0,ready:time<until,seconds:Math.max(0,until-time),
       wait:Math.max(0,rest-time),empowered:time<until&&empowered,used:notice?.until>time?notice.id:null};
   }
-  return {prepare,spend,hud};
+  return {prepare,spend,hud,slots};
 }

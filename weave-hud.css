@@ -13,3 +13,10 @@
 #game #hud #combatLink[data-weave="ready"]::after{
   background:#ffcf71;box-shadow:0 0 6px #ffe08a
 }
+#game #hud #combatLink[data-weave=follow]{
+  color:#c2fff2;border-color:#76ebce;background:linear-gradient(100deg,#103d43f5,#101e35f5)
+}
+#game #hud #combatLink[data-weave=result]{color:#ffe9af;border-color:#f4c97f;background:#352118ec}
+#game #controls .skill-button[data-fusion]:not([data-fusion=""])::before{
+  color:var(--weave-light);border-color:var(--weave-light);background:#09172bf5
+}

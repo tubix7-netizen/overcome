@@ -1,6 +1,7 @@
 import {createStrikeMarker} from './strike-data.js';
 import {createCombatWeave} from './weave-fight.js';
 import {weaveEffects} from './weave.js';
+import {finishers,fusionFor} from './weave-paths.js';
 import {churchPressure,enemyGuard} from './church-balance.js';
 import {shotHeight} from './fx-shape.js';
 import {stepEnemyPose} from './enemy-motion.js';
@@ -493,9 +494,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const gearPowers=createGearPowers({hero,skillReady,now:()=>time,active:()=>locked&&!dead,
     gracePower,recoverMana,protect,nearestFoe,ring,effect,zone,shoot,frost,later,
     refundDash:()=>{dashCharges=Math.min(dashCapacity(),dashCharges+1)}});
-  const weave=!training&&!room.lab&&!room.bellStage&&!room.practiceDrill&&
+  const weaveAllowed=room.lab?hero.labWeave===true:!training&&!room.practiceDrill;
+  const weave=weaveAllowed&&!room.bellStage&&
     (hero.familyCounts||hero.weave)&&skillReady.some((_,i)=>artUnlocked(hero,i))?
-    createCombatWeave({hero,active:()=>locked&&!dead&&hero.hp>0,now:()=>time,skillReady,enemies,ring,flourish,
+    createCombatWeave({hero,shots,damageEnemy,score:meter?.score,rapid:controls.attackMode==='rapid',active:()=>locked&&!dead&&hero.hp>0,now:()=>time,skillReady,enemies,ring,flourish,
       blast,shoot,protect,recoverMana,nearestFoe,freeLine,drawToImpact,frost,later,gracePower,
       refundDash:()=>{dashCharges=Math.min(dashCapacity(),dashCharges+1)}}):null;
   const lanternPowers=createLanternPowers({hero,skillReady,now:()=>time,active:()=>locked&&!dead,
@@ -951,11 +953,17 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       settleBossHealth(e);
     }else e.hp=Math.max(0,e.hp-damage);
     if(weave&&!passive&&!gearHit&&!maneuver?.kitTick&&!maneuver?.shot?.familiar&&
-       (kind==='weapon'&&maneuver?.level>=2||maneuver?.kitChargeLevel>=2))
-      weave.prepare('charge',null,maneuver.kitChargeLevel||maneuver.level);
+       (kind==='weapon'&&maneuver?.level>=2||maneuver?.kitChargeLevel>=2)){
+      const level=maneuver.kitChargeLevel||maneuver.level;
+      weave.contact(e,level);
+      weave.prepare('charge',null,level);
+    }
     if(kind==='weapon'&&damage>0&&!charged&&!passive&&!maneuver?.shot?.familiar){
       const entry=maneuver?.shot?maneuver.shot.beat:maneuver?.blade?maneuver.blade.beat:beat;
-      if(!gearHit&&entry?.onFoot)weave?.prepare('rhythm',entry);
+      if(weave&&!gearHit&&entry?.onFoot){
+        weave.contact(e,0,entry);
+        weave.prepare('rhythm',entry);
+      }
       earnTempo(entry);
     }
     const directHit=kind==='weapon'||kind==='skill'||kind==='deflect';
@@ -1495,7 +1503,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       if(mounted&&bow&&!level&&!riderTarget(hero,18))return;
       lanternPowers.weaponRelease(hero.angle);
       if(level){tempo=0;tempoUntil=0;tempoEpoch++}
-      else if(weave||trainingRank(hero,'flurry'))beat={epoch:tempoEpoch,landed:!trainingRank(hero,'flurry'),onFoot:!mounted};
+      else if(weave||trainingRank(hero,'flurry'))beat={at:time,epoch:tempoEpoch,landed:!trainingRank(hero,'flurry'),onFoot:!mounted};
       if(mounted)resolveMountedStrike(level,foe,dashAttack);
       else resolveStrike(level,foe,dashAttack,timing?.bladeDuration,imbue,bellDraw);
       beat=null;
@@ -6559,6 +6567,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     finishReadyAt=time+.35;
     const {color}=horseLoadout(hero.weapon);
     hero.mountCharge=0;hero.mountTime=mountDuration(hero);hero.mounted=true;
+    weave?.mount();
     syncHostAwakening();
     recoverMana(maxMana(hero)*.36);
     for(let i=0;i<skillReady.length;i++)skillReady[i]=Math.min(skillReady[i],time+.22);
@@ -6808,7 +6817,18 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const weaveStatus=weave?.hud()??null;
       if(weaveStatus&&!bladeStep&&!secretTint){
         const {ready,seconds,dash,shield,used,steps,empowered}=weaveStatus;
-        if(ready&&!linkHint){
+        const {follow,result,followDash,followGuard}=weaveStatus;
+        if(follow){
+          const {id,slot,rapid,steps,seconds}=follow;
+          const finish=rapid?'평타 '+steps+'/3':'모아치기 2단';
+          const partner=weaveStatus.slots.some((other,i)=>i!==slot&&i<skillReady.length&&
+            artUnlocked(hero,i)&&fusionFor(id,other)&&skillReady[i]<time+seconds&&availableMana()>=loadout.skillCosts[i]);
+          linkHint=finish+(partner?' / 합동기':' · '+finishers[id].name)+' · '+Math.ceil(seconds)+'초';
+        }
+        else if(followDash)linkHint=(result?.name||'합동기')+' · 대시 '+Math.ceil(followDash)+'초';
+        else if(followGuard)linkHint=(result?.name||'합동기')+' · 방어 중';
+        else if(result)linkHint=result.name+' 발동';
+        else if(ready&&!linkHint){
           const choices=weaveStatus.slots.slice(0,skillReady.length).map((id,i)=>
             artUnlocked(hero,i)?weaveEffects[id].name:'').filter(Boolean);
           linkHint=(empowered?'집중 · ':'')+[...new Set(choices)].join(' / ')+' · '+Math.ceil(seconds)+'초';

@@ -1,4 +1,5 @@
 import {normalizeWeave,weaveEffects,weavePlan,weaveTriggers} from './weave.js';
+import {finishers,followSeconds,fusionFor as jointArt} from './weave-paths.js';
 import {forgeStatus} from './church-balance.js';
 import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,setSummaries,upgradePreview} from './equipment.js';
 import {spellKeys,spellRoles,hasSpells,makeSpell,spellAt,spellLabel,spellGuide} from './spellbook.js';
@@ -190,12 +191,25 @@ function weaveChanges(run,items,item){
     if(piece.slot!==item.slot)after[piece.family]=(after[piece.family]||0)+1;
   }
   if(!item.equipped&&item.family)after[item.family]=(after[item.family]||0)+1;
-  const names=familyCounts=>weavePlan({familyCounts,weave:run.weave}).slots
-    .map(id=>weaveEffects[id].name+(familyCounts[id]>=2?' 강화':''));
-  const from=names(before),to=names(after);
+  const plan=familyCounts=>weavePlan({familyCounts,weave:run.weave}).slots;
+  const from=plan(before),to=plan(after);
+  const name=(id,counts)=>weaveEffects[id].name+(counts[id]>=2?' 강화':'');
   const slots=hasSpells(run)?spellKeys:['공격','유틸'];
-  return slots.flatMap((label,i)=>artUnlocked(run,i)&&from[i]!==to[i]
-    ?[node('span','weave-change',label+' 연계 · '+from[i]+' → '+to[i])]:[]);
+  const rows=[];
+  function compare(label,a,b){
+    if(a!==b)rows.push(node('span','weave-change',label+' · '+(a||'없음')+' → '+(b||'없음')));
+  }
+  for(const [i,label] of slots.entries()){
+    if(!artUnlocked(run,i))continue;
+    compare(label+' 연계',name(from[i],before),name(to[i],after));
+    compare(label+' 마무리',finishers[from[i]].name,finishers[to[i]].name);
+    for(let j=i+1;j<slots.length;j++){
+      if(!artUnlocked(run,j))continue;
+      const pair=slots.length>2?label+'＋'+slots[j]+' ':'';
+      compare(pair+'합동기',jointArt(from[i],from[j])?.name,jointArt(to[i],to[j])?.name);
+    }
+  }
+  return rows;
 }
 
 function inspect(state,items,item,filter,locked,move,showWeave){
@@ -275,7 +289,9 @@ function inspect(state,items,item,filter,locked,move,showWeave){
     const effect=weaveEffects[item.family];
     const line=node('div','weave-item');
     line.style.setProperty('--effect',effect.color);
-    line.append(motif(effect.icon),node('strong','','장비 연계 · '+effect.name),node('span','',effect.description));
+    const finisher=finishers[item.family];
+    line.append(motif(effect.icon),node('strong','','장비 연계 · '+effect.name),node('span','',effect.description),
+      node('strong','weave-item-finish','마무리 · '+finisher.name),node('span','',finisher.description));
     el.append(line);
   }
   if(item.engraved)el.append(node('p','kit-kept','✦ 장비 각인 · 다음 여정에도 유지'));
@@ -1214,26 +1230,39 @@ export function showSkillReference(root,state,hero,cooldowns=[],options={}){
 
 // Store explicit choices only. A missing family temporarily falls back to the
 // live plan, so changing another slot never overwrites a suspended choice.
-function weaveBoard(run,familyCounts,{canWeave,onWeave}){
+function weaveBoard(run,familyCounts,{canWeave,onWeave,attackMode}){
   const board=node('div','weave-board'),guide=node('div','weave-guide');
   const labels=hasSpells(run)?spellKeys.map(key=>'주문 '+key):techniqueSlots;
+  const rapid=attackMode==='rapid';
+  const instruction=node('span','weave-instruction');
   const status=node('span','weave-status');
   status.setAttribute('role','status');
+  let preview=false;
+  const toggle=button('weave-toggle','마무리·합동기',()=>{
+    preview=!preview;
+    refresh(!preview);
+  });
   const reset=button('weave-reset','전체 자동',()=>apply(null,true));
   reset.disabled=!canWeave;
-  guide.append(node('span','','연계를 준비하고 5초 안에 기술 하나를 쓰세요. 기승 중에는 발동하지 않습니다.'),status,reset);
+  guide.append(instruction,status,toggle,reset);
   board.append(guide);
 
   function column(title){
     const pane=node('section','weave-pane'),heading=node('h3','',title),list=node('div','weave-list');
     list.setAttribute('role','group');list.setAttribute('aria-label',title);
     pane.append(heading,list);board.append(pane);
-    return list;
+    return {pane,list,heading};
   }
   const sources=column('준비 조건'),skills=column('기술 선택'),effects=column('연계 효과');
+  const finish=column('마무리'),joint=column('합동기');
   const current=()=>weavePlan({weave:run.weave,familyCounts});
   const assignments=()=>normalizeWeave(run.weave)?.slots||['auto','auto','auto'];
   let active=0;
+  function assignment(id){
+    const slots=assignments();
+    slots[active]=id;
+    return {trigger:current().trigger,slots};
+  }
   function apply(plan,reveal=false){
     if(!canWeave)return;
     if(onWeave(plan))refresh(reveal);
@@ -1244,19 +1273,19 @@ function weaveBoard(run,familyCounts,{canWeave,onWeave}){
     select.dataset.trigger=id;select.disabled=!canWeave;
     const title=node('strong','',data.name);
     title.prepend(motif({rhythm:'tempo',charge:'focus',evade:'dash'}[id]));
-    title.append(node('small','','대기 '+data.rest+'초'));
-    select.append(title,node('span','',data.description));
-    sources.append(select);
+    title.append(node('small','','대기 '+(rapid&&id==='charge'?weaveTriggers.rhythm:data).rest+'초'));
+    select.append(title,node('span','',rapid&&id==='charge'?'평타 연속 설정에서는 연타로 대체됩니다.':data.description));
+    sources.list.append(select);
     return {select,id};
   });
   const slots=labels.map((label,i)=>{
-    const select=button('weave-slot','',()=>{active=i;refresh(true)});
+    const select=button('weave-slot','',()=>{active=i;refresh(!preview)});
     select.dataset.slot=String(i);
     const caption=node('span','weave-skill'),assigned=node('span','weave-assigned');
     const unlocked=artUnlocked(run,i);
     caption.append(node('small','',label),node('strong','',unlocked?artName(run,i):'봉인 중'));
     select.append(skillArt(run.weapon,i,run),caption,assigned);
-    skills.append(select);
+    skills.list.append(select);
     return {select,assigned};
   });
   // Equipped families and the universal effect are always listed first.
@@ -1265,11 +1294,7 @@ function weaveBoard(run,familyCounts,{canWeave,onWeave}){
   const choices=options.map(id=>{
     const {name,description,bonus,color,icon}=weaveEffects[id];
     const pieces=count(id),unavailable=id!=='basic'&&!pieces;
-    const select=button('weave-effect','',()=>{
-      const slots=assignments();
-      slots[active]=id;
-      apply({trigger:current().trigger,slots});
-    });
+    const select=button('weave-effect','',()=>apply(assignment(id)));
     select.dataset.family=id;
     select.dataset.locked=String(unavailable);
     select.disabled=!canWeave||unavailable;
@@ -1279,11 +1304,64 @@ function weaveBoard(run,familyCounts,{canWeave,onWeave}){
     title.prepend(motif(icon));title.append(node('small','',family));
     select.append(title,node('span','',description));
     if(bonus)select.append(node('span',pieces>=2?'weave-bonus active':'weave-bonus','2부위 · '+bonus));
-    effects.append(select);
-    return {select,id};
+    const next=node('span','weave-next');
+    select.append(next);
+    effects.list.append(select);
+    return {select,id,next};
   });
+  // Preview the resolved slots, including automatic substitutions. Selecting
+  // a different starting skill here never applies a change to the loadout.
+  function forecast(ids){
+    const first=ids[active],unlocked=artUnlocked(run,active);
+    function result(path,input,icon){
+      const card=node('div','weave-path');
+      card.style.setProperty('--effect',path.color);
+      const name=node('strong','',path.name);
+      name.prepend(motif(icon));
+      card.append(node('span','weave-input',input),name,node('span','',path.description));
+      return card;
+    }
+    function locked(i){
+      return node('span','weave-locked',labels[i]+' 봉인 · '+(openingArtHint(run,i)||'은사 카드에서 기술을 먼저 습득하세요.'));
+    }
+    finish.list.replaceChildren();
+    joint.list.replaceChildren();
+    if(!unlocked)finish.list.append(locked(active));
+    const input=rapid?'평타 연속 · 평타 3회 적중':'모아치기 2단계 이상 적중';
+    finish.list.append(result(finishers[first],input,weaveEffects[first].icon));
+    const available=[];
+    for(const [i,label] of labels.entries()){
+      if(i===active)continue;
+      if(!artUnlocked(run,i)){
+        joint.list.append(locked(i));
+        continue;
+      }
+      const pair=jointArt(first,ids[i]);
+      if(!pair)continue;
+      const next=label+' · '+artName(run,i)+' 사용 · 마나 '+skillCost(run,i);
+      available.push(result(pair,next,weaveEffects[ids[i]].icon));
+    }
+    if(available.length){
+      if(!unlocked)joint.list.append(node('span','weave-locked','시작 기술의 봉인을 해제한 뒤 사용할 수 있습니다.'));
+      joint.list.append(...available);
+      joint.list.append(node('span','weave-note','두 번째 기술에는 장비 연계 대신 합동기가 붙습니다.'));
+    }else{
+      const hint=first==='basic'?'숨 고르기는 마무리만 가능합니다. ':'';
+      joint.list.append(node('span','weave-note',hint+'서로 다른 두 계열을 한 부위씩 착용한 뒤 두 기술에 하나씩 연결하세요.'),
+        node('span','weave-try','전투 실험실의 연계 탭에서 미리 써 볼 수 있습니다.'));
+    }
+    finish.list.scrollTop=joint.list.scrollTop=0;
+  }
   function refresh(reveal){
     const plan=current(),saved=assignments();
+    board.dataset.preview=String(preview);
+    sources.pane.hidden=effects.pane.hidden=preview;
+    finish.pane.hidden=joint.pane.hidden=!preview;
+    reset.hidden=preview;
+    toggle.textContent=preview?'연계 설정':'마무리·합동기';
+    skills.heading.textContent=preview?'시작 기술':'기술 선택';
+    instruction.textContent=preview?'연계 발동 후 '+followSeconds+'초 안에 둘 중 하나만 선택하세요.':
+      rapid&&plan.trigger==='charge'?'평타 연속 설정 · 집중 대신 연타 3회로 준비합니다.':'도보 전투 · 준비 후 5초 안에 기술을 쓰세요.';
     for(const {select,id} of triggers)select.setAttribute('aria-pressed',String(plan.trigger===id));
     slots.forEach(({select,assigned},i)=>{
       const effect=weaveEffects[plan.slots[i]],automatic=saved[i]==='auto',missing=!automatic&&saved[i]!==plan.slots[i];
@@ -1292,11 +1370,19 @@ function weaveBoard(run,familyCounts,{canWeave,onWeave}){
       select.style.setProperty('--effect',effect.color);
       select.setAttribute('aria-pressed',String(i===active));
     });
-    for(const {select,id} of choices){
+    for(const {select,id,next} of choices){
       const selected=id===plan.slots[active];
       select.setAttribute('aria-pressed',String(selected));
+      next.textContent='마무리 · '+finishers[id].name;
+      if(count(id)&&artUnlocked(run,active)){
+        // A manual assignment may move the automatic choice on another slot.
+        const proposed=weavePlan({weave:assignment(id),familyCounts}).slots;
+        const pairs=labels.map((_,i)=>i!==active&&artUnlocked(run,i)&&jointArt(id,proposed[i])?.name).filter(Boolean);
+        if(pairs.length)next.textContent+='　합동기 · '+[...new Set(pairs)].join(' / ');
+      }
       if(reveal&&selected)select.scrollIntoView({block:'nearest'});
     }
+    if(preview)forecast(plan.slots);
     status.textContent=canWeave?labels[active]+' · '+weaveEffects[plan.slots[active]].name:'지금은 열람만 가능';
   }
   refresh(false);

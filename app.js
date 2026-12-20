@@ -1,4 +1,5 @@
 import {normalizeWeave,weaveEffects} from './weave.js';
+import {fusionFor} from './weave-paths.js';
 import {checkName,nameHint} from './pilgrim-name.js';
 import {churchRank,forgeStatus} from './church-balance.js';
 import {enemyBarHeight} from './enemy-labels.js';
@@ -10,6 +11,7 @@ import {rareSites,rareId} from './rare-sites.js';
 import {activeSite,takeGift,turnSite} from './rare-gifts.js';
 import {showRarePanel} from './rare-panel.js';
 import {labPowers,labEquipmentLook,labSetEffects,labGear} from './lab-gear.js';
+import {labWeave,labWeaveStats} from './lab-weave.js';
 import {showLegends} from './legend-gallery.js';
 import {favor,localFavor,deliver,atBakery,changeCat,findShell} from './village-post.js';
 import {catGreeting,displayPost,displayPet,displayReward,displayQuill} from './post-view.js';
@@ -2028,7 +2030,7 @@ function labHero(look,baseStats){
   const firstPool=L.weapon==='wand'?[...new Set([L.first,...L.summons])]:[L.first];
   const learnedTechniques=[...firstPool,L.second].filter(id=>id!=='origin');
   const trials=labPowers(L);
-  return {...(trials.length?{uniquePowers:trials}:{}),...(look?{look:labEquipmentLook(L,look)}:{}),...labSetEffects(L,baseStats),
+  return {...(trials.length?{uniquePowers:trials}:{}),...(look?{look:labEquipmentLook(L,look)}:{}),...labSetEffects(L,baseStats),...labWeaveStats(L,feel.attackMode),
     weapon:L.weapon,spells:L.spells,evolved:L.evolved,artUnlocks:{first:true,second:true,tempo:true},techniques:{first:L.first,second:L.second},
     learnedTechniques,artTraining:training,summonHost:[],labSummons:L.summons,swordAttackOrigin:true,swordUtilityOrigin:true,mounted:false,swordPath:false,mountUnlocked:!!L.mount,lab:true};
 }
@@ -2041,7 +2043,7 @@ function labOpen(){
   const frame=make('div','workbench');
   frame.append(tabs,root);body.append(frame,tools);
   const active=L.tab;
-  for(const [id,label] of [['skill','기술'],['augment','각성'],['gear','장비'],['arena','전장']]){
+  for(const [id,label] of [['skill','기술'],['augment','각성'],['gear','장비'],['link','연계'],['arena','전장']]){
     const tab=make('button','lab-tab',label);tab.type='button';tab.dataset.page=id;
     tab.setAttribute('aria-pressed',String(active===id));
     tab.onclick=()=>{L.tab=id;sound('interact');labOpen()};tabs.append(tab);
@@ -2053,7 +2055,7 @@ function labOpen(){
     b.setAttribute('aria-pressed',String(on));row.append(b);return b};
   const rail=make('div','lab-rail');body.prepend(rail);
   for(const w of labWeapons)chip(rail,labCallingNames[w],L.weapon===w,()=>{
-    if(w!==L.weapon)labSetup=labDefaults(w);
+    if(w!==L.weapon)labSetup={...labDefaults(w),link:L.link};
   }).prepend(gearIcon('weapon',w));
   chip(tools,L.mount?'기승 켜짐':'기승 체험',L.mount,()=>{L.mount=!L.mount},ridingStyle[L.weapon]).title=ridingStyle[L.weapon];
   chip(tools,L.evolved?'진화 켜짐':'진화 체험',L.evolved,()=>{L.evolved=!L.evolved},classDetails(L.weapon).description);
@@ -2166,6 +2168,15 @@ function labOpen(){
   action('실험 시작',labStart);
   action('모두 초기화',()=>{labSetup=labDefaults(L.weapon);labOpen()},'secondary');
   labWorkshop({root,tabs,tools,rail,info,setup:L,hero:labHero(),refresh:labOpen});
+  const linkCount=tabs.querySelector('[data-page=link] .lab-count');
+  function linkStatus(){
+    linkCount.textContent=L.link?.enabled?'켬':'끔';
+    if(active==='link')info.lastElementChild.textContent=L.link?.enabled?'가상 장비 · 저장 안 됨':'장비 연계 꺼짐';
+  }
+  if(active==='link')labWeave(L,{root,make,attackMode:feel.attackMode,changed(){
+    linkStatus();unlockSound();sound('interact');
+  }});
+  linkStatus();
 }
 function backToLab(){
   if(!guestLab&&world?.lab){
@@ -2620,7 +2631,7 @@ function skillReference(ret,tab){
   }
   showSkillReference($('panelBody'),reference,hero,sim?.hud().skillCooldowns||[],{
     canEquip:!!canChange()&&!world?.lab&&!(practice&&hasSpells(r())),
-    openWeave:tab==='weave',canWeave:!!canChange()&&!practice,
+    attackMode:feel.attackMode,openWeave:tab==='weave',canWeave:!!canChange()&&!practice,
     onWeave:world?.lab||world?.bellStage||practice?null:plan=>{
       if(!canChange()||$('panel').dataset.tone!=='skill-reference'||reference.run!==r())return false;
       r().weave=normalizeWeave(plan);
@@ -3467,8 +3478,12 @@ function updateHUD(){
     b.setAttribute('aria-disabled',String(!unlocked||cooldown>.30||low));b.dataset.locked=String(!unlocked);
     b.dataset.mounted=String(mounted);b.dataset.insufficientMana=String(unlocked&&low);b.dataset.manaCost=unlocked?String(cost):'';
     b.dataset.cooldown=unlocked&&cooldown>0?String(Math.ceil(cooldown)):'';
-    const linked=unlocked&&!bladeStep&&h.weave?.ready?weaveEffects[h.weave.slots[i]]:null;
+    const follow=h.weave?.follow;
+    const fusion=unlocked&&!bladeStep&&follow&&follow.slot!==i?fusionFor(follow.id,h.weave.slots[i]):null;
+    const linked=fusion||(unlocked&&!bladeStep&&h.weave?.ready?weaveEffects[h.weave.slots[i]]:null);
     const readyLink=linked&&cooldown<=.30&&!low;
+    const fusionName=fusion&&readyLink?fusion.name:'';
+    if(b.dataset.fusion!==fusionName)b.dataset.fusion=fusionName;
     if(b.dataset.weave!==(readyLink?linked.name:'')){
       b.dataset.weave=readyLink?linked.name:'';
       if(readyLink)b.style.setProperty('--weave-light',linked.color);
@@ -3484,7 +3499,7 @@ function updateHUD(){
     const spell=mage?spellAt(hero,i):null;
     const role=spell?spellKeys[i]+' · '+spell.style:i?'유틸기':'공격 고유기';
     const form=!mounted&&selectedTechniqueForm(equipped,i);
-    const skillLabel=bladeStep?.name||h.skillNames[i]+(form?' · '+form.name:'')+(linked?' · 연계 '+linked.name:'');
+    const skillLabel=bladeStep?.name||h.skillNames[i]+(form?' · '+form.name:'')+(linked?(fusion?' · 합동기 ':' · 연계 ')+linked.name:'');
     const status=utility?'효과 '+Math.ceil(h.utilityTime)+'초':cooldown>0?'재사용 '+Math.ceil(cooldown)+'초':low?'마나 부족':'사용 가능';
     const lockedHint=i?(hero.weapon==='sword'?'두 번째 교회':'카드'):(opening?'첫 방 정화':'카드');
     const unlockCondition=i&&hero.weapon==='sword'?'두 번째 교회 입장 후 유틸기 선택':lockedHint;
@@ -3499,6 +3514,7 @@ function updateHUD(){
     b.style.setProperty('--summon-hold',String(summoner?sim?.summonHoldProgress||0:0));
     b.dataset.skillHint=spell?spellKeys[i]+' '+spell.label+'·'+spell.style:summoner?'탭 전환 · 꾹 '+callAction:unlocked?(i===0&&tryArt?'U / 터치':''):lockedHint;
     if(bladeStep)b.dataset.skillHint=bladeStep.number+'타 · 탭';
+    else if(fusionName)b.dataset.skillHint=(summoner?'꾹 ':spell?spellKeys[i]+' ':'')+fusionName;
     b.setAttribute('aria-label',role+' '+skillLabel+(summoner?' · '+b.dataset.skillHint:'')+(unlocked?' · 마나 '+cost+' · '+status:' 봉인 중 · '+unlockCondition));
     b.title=(summoner?'탭 전환 · 길게 눌러 '+callAction+' · ':'')+skillLabel+' · '+(unlocked?'마나 '+cost+' · '+(form?.description||h.skillDescriptions[i]):'해금 조건 · '+unlockCondition);
     if(i)b.dataset.active=unlocked&&h.utilityTime>0?String(Math.ceil(h.utilityTime)):'';
@@ -3523,7 +3539,8 @@ function updateHUD(){
   const roomObjective=place==='church'&&!sim.locked&&!practice?specialRoomObjective(q):'';
   const combo=$('combatLink');
   combo.hidden=openingVolley||!h.linkHint;
-  combo.dataset.weave=h.weave?.ready?'ready':'';
+  const linkState=h.weave?.follow?'follow':h.weave?.result?'result':h.weave?.ready?'ready':'';
+  if(combo.dataset.weave!==linkState)combo.dataset.weave=linkState;
   if(combo.textContent!==h.linkHint)combo.textContent=h.linkHint;
   if(combo.dataset.tint!==h.secretTint){
     combo.dataset.tint=h.secretTint;
