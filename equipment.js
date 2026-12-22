@@ -12,6 +12,7 @@ import {hasSpells} from './spellbook.js';
 import {gearPattern,gearPatterns,mixBonuses,rollGearTitle,uniqueGear,uniqueGearDesign} from './unique-gear.js';
 import {chooseBase,chooseSet,gearBase,gearSetOf,gearSets} from './gear-catalog.js';
 import {ensureSpoils,sellSpoilStack,spoilEntries} from './spoils.js';
+import {cityBlessing,cityGates,foundationBonus,gearSeats,openGates,seatCount} from './foundation.js';
 // Equipment belongs to the current journey. The permanent temple progression lives in growth.js.
 const slots={weapon:['무기','atk'],helm:['투구','hp'],armor:['갑옷','dr'],belt:['허리띠','crit'],boots:['신발','spd'],shield:['방패','dr']};
 export const gearSlotNames=Object.fromEntries(Object.entries(slots).map(([id,[name]])=>[id,name]));
@@ -36,6 +37,8 @@ const upgradeGrade={common:1,rare:1.5,epic:2.2,set:3,legend:3,transcend:4,origin
 const slotWeights={weapon:.25,helm:1,armor:1,belt:1,boots:1,shield:1};
 const uniqueWeaponTitles={lampblade:'꺼지지 않는 등불',splitEdge:'갈라진 빛'};
 const checkedRuns = new WeakMap();
+// Which record a journey belongs to: foundation stones outlive the journey.
+const recordOf = new WeakMap();
 const integer=n=>Number.isFinite(Number(n))?Math.max(0,Math.floor(Number(n))):0;
 const gearLevel=i=>Math.min(maxGearLevel,integer(i.level));
 const choose=(a,r)=>a[Math.min(a.length-1,Math.floor(r()*a.length))];
@@ -225,7 +228,8 @@ function affixValue(item,index,base=item.aff[index].v){
 }
 function wornItems(run){return run.inventory.filter(i=>run.equipment[i.slot]===i.id);}
 function statSum(run,worn=wornItems(run)){
-  const sum={},setCounts={},powers={};
+  const record=recordOf.get(run),seats=record?seatCount(worn):0;
+  const sum=foundationBonus(record,seats),setCounts={},powers={};
   for(const i of worn){
     const power=gearPower(i);
     if(power)powers[i.slot]=power;
@@ -246,7 +250,7 @@ function statSum(run,worn=wornItems(run)){
   const mixedVitality=mixCount>=vitality.families, mixedMobility=mixCount>=mobility.families;
   const health=Math.round(((sum.hp||0)+(set>=2?25:0)+(mixedVitality?vitality.hp:0))*(set>=6?1.15:1));
   const forge=forgeStats(worn,Math.min(.68,(sum.dr||0)+(set>=4?.1:0)));
-  return {...families,...forge,mixCount,powers,uniquePowers:worn.filter(uniqueGearDesign).map(i=>i.unique),
+  return {...families,...forge,mixCount,powers,seats,gates:record?openGates(record,seats):null,uniquePowers:worn.filter(uniqueGearDesign).map(i=>i.unique),
     gearPatterns:worn.filter(gearPattern).map(i=>i.pattern),
     manaCapacity:Math.round((sum.manaCapacity||0)+(mixedVitality?vitality.mana:0)),
     manaRegen:Math.min(6,families.manaRegen+(sum.manaRegen||0)),
@@ -266,6 +270,7 @@ function reconcileHealth(run){
 }
 export function ensureGear(state){
   const run=state.run;
+  recordOf.set(run,state);
   if(!Array.isArray(run.inventory))run.inventory=[];
   if(!run.equipment||typeof run.equipment!=='object'||Array.isArray(run.equipment))run.equipment={};
   run.gearSerial=integer(run.gearSerial);run.gold=integer(run.gold);run.potions=integer(run.potions);
@@ -357,6 +362,8 @@ export function ensureGear(state){
 }
 export function gearStatsForItems(items){return statSum({},items)}
 export function gearStats(state){return statSum(ensureGear(state));}
+// Stones may carry life. Settle the run after the wall changes.
+export function settleStones(state){reconcileHealth(ensureGear(state));}
 // What the pilgrim visibly wears in the field and in the equipment preview.
 export function equipmentLook(state){
   const look={};
@@ -422,7 +429,7 @@ function present(run,i){
     legends[i.imprint]&&'각인 · '+legends[i.imprint][1]].filter(Boolean).join(' · ');
   return {...i,slotName:gearSlotNames[i.slot],rarity:setId?gearSets[setId].name+' 세트':rarity[i.rar][0],affixLines:lines,greater:i.aff.some(affix=>affix.greater===true),
     setName:setId?gearSets[setId].name:'',setLine:setText,baseName:gearBase(i)?.name||'',
-    source:uniquePower?'고유 장비':sourceNote(reference),uniquePower,
+    source:uniquePower?'고유 장비':sourceNote(reference),uniquePower,seats:gearSeats(i),
     inscriptionSource:i.trophy?sourceNote(legends[i.legend]?.[2]):'',
     familySource:sourceNote(familyLore[i.family],true),
     imprintLine:legends[i.imprint]?'각인 · '+legends[i.imprint][0]+' — '+legends[i.imprint][1]:'',
@@ -430,7 +437,7 @@ function present(run,i){
     equipped:run.equipment[i.slot]===i.id,equippable,engraved:!!i.covenant,
     equipRestriction:equippable?'':weaponLabels[weaponCategory(i,run)]+' 계열 전용',saleValue:saleValue(i)};
 }
-const compareLabels={openingBonus:'빈틈 모아치기·고유기 추가 피해',frostStrike:'냉각 대상 피해 보너스',rushSpeed:'대시 직후 공격속도 보너스',finisher:'모아치기 피해 보너스',nova:'폭발 반경 보너스',attackBonus:'추가 공격력',maxHpBonus:'최대 생명',manaCapacity:'최대 마나',defense:'피해 감소',speedBonus:'이동 속도 보너스',critChance:'치명타 확률',critDamage:'치명타 배율',attackSpeed:'공격 속도 보너스',lifeSteal:'흡혈',goldBonus:'골드 보너스',skillDamage:'기술 피해 보너스',faithShield:'믿음의 방패',setCount:'전신갑주 부위'};
+const compareLabels={openingBonus:'빈틈 모아치기·고유기 추가 피해',frostStrike:'냉각 대상 피해 보너스',rushSpeed:'대시 직후 공격속도 보너스',finisher:'모아치기 피해 보너스',nova:'폭발 반경 보너스',attackBonus:'추가 공격력',maxHpBonus:'최대 생명',manaCapacity:'최대 마나',defense:'피해 감소',speedBonus:'이동 속도 보너스',critChance:'치명타 확률',critDamage:'치명타 배율',attackSpeed:'공격 속도 보너스',lifeSteal:'흡혈',goldBonus:'골드 보너스',skillDamage:'기술 피해 보너스',faithShield:'믿음의 방패',setCount:'전신갑주 부위',seats:'기초석 자리'};
 const onOff=v=>v?'활성':'없음';
 function gearChanges(state,before,after){
   const run=state.run;
@@ -486,7 +493,7 @@ function gearChanges(state,before,after){
   const from=enemyGuard(rank,before.forgeLevels),to=enemyGuard(rank,after.forgeLevels);
   row('enemyGuard','적의 피해 감소',from,to,n=>n+'%',to<from,n=>n+'%p');
   for(const [key,label] of Object.entries(compareLabels)){
-    const fmt=key==='faithShield'?onOff:['attackBonus','maxHpBonus','manaCapacity','setCount'].includes(key)?number:percent;
+    const fmt=key==='faithShield'?onOff:['attackBonus','maxHpBonus','manaCapacity','setCount','seats'].includes(key)?number:percent;
     row(key,label,total(before,key),total(after,key),fmt);
   }
   if(before.lifeSteal||after.lifeSteal){
@@ -525,6 +532,10 @@ function gearChanges(state,before,after){
   for(const {families,label,effect} of mixBonuses){
     effectRow('mix'+families,label,effect,before.mixCount>=families,after.mixCount>=families);
   }
+  for(const [side,gate] of Object.entries(cityGates)){
+    effectRow('gate-'+side,gate.name+' · '+gate.title,gate.effect,!!before.gates?.[side],!!after.gates?.[side]);
+  }
+  effectRow('gate-city',cityBlessing.title,cityBlessing.effect,!!before.gates?.city,!!after.gates?.city);
   row('fullArmor','전신갑주 완성 · 피격 시 20% 확률로 방어',before.fullArmor,after.fullArmor,onOff);
   for(const [id,set] of Object.entries(gearSets)){
     if(id==='armorOfGod')continue;

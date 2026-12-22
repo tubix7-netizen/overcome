@@ -1,4 +1,5 @@
 import {earnWater,normalizeTree,treeRoomHeal} from './tree.js';
+import {normalizeFoundation,roomStone} from './foundation.js';
 import {normalizeWeave} from './weave.js';
 import {churchRank} from './church-balance.js';
 import {cardStorage} from './card-storage.js';
@@ -161,6 +162,7 @@ export function newGame() {
   normalizeChestKeys(state);
   normalizePost(state);
   normalizeTree(state);
+  normalizeFoundation(state);
   return state;
 }
 
@@ -448,6 +450,7 @@ export function clearRoom(state, remainingHp, outcome) {
     state.bossKills=(state.bossKills||0)+1;
     room.water=earnWater(state,run.church);
   }
+  if(!room.cleared)room.stone=roomStone(state,room,roomRandom(room.layoutSeed??run.map.seed,'foundation stone '+room.id));
   room.cleared = true;
   run.map.checkpoint = room.id;
   run.battleWins++;
@@ -796,6 +799,7 @@ export function normalizeState(raw) {
   normalizeLegacy(state);
   normalizeHonors(state);
   normalizeTree(state);
+  normalizeFoundation(state);
   if(!record(old.legacyStart))run.legacyStart={kills:state.totalKills,bosses:state.bossKills,deaths:state.deaths};
   const prophecies=normalizeProphecies(raw.prophecies,normalizeState);
   if(prophecies.length)state.prophecies=prophecies;

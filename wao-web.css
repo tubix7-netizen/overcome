@@ -9983,3 +9983,87 @@ html,body{touch-action:manipulation}
   .tree-bloom .tree-disc{animation:tree-bloom .55s cubic-bezier(.2,1.6,.4,1)}
   @keyframes tree-bloom{from{scale:.78;filter:brightness(2.1)}to{scale:1;filter:none}}
 }
+
+/* 열두 기초석. The square city, its four gates and twelve stones. */
+.painted-icon[data-art-collection="foundation-stones"]{background-image:url("art/foundation-stones.webp")}
+#game #panel[data-tone=foundation] .panel-frame{width:min(1120px,100%);height:min(96cqh,760px)}
+#game #panel[data-tone=foundation] .panel-card{
+  display:flex;flex-direction:column;overflow:hidden;height:100%;box-sizing:border-box;
+  padding:clamp(6px,1.8cqh,14px) clamp(8px,1.3cqw,16px) clamp(7px,1.9cqh,14px)
+}
+#game #panel[data-tone=foundation] .panel-top{position:absolute;right:92px;top:clamp(12px,3.4cqh,26px);min-height:0;margin:0;padding:0!important}
+#game #panel[data-tone=foundation] #panelTitle{
+  flex:none;margin:0 0 clamp(4px,1.3cqh,10px);padding:0 88px 0 4px;min-height:clamp(30px,9cqh,48px);
+  display:flex;align-items:center;border:0;font:700 clamp(19px,5.8cqh,32px)/1.1 var(--serif);color:#fff0cd
+}
+#game #panel[data-tone=foundation] #panelBody{display:flex;flex:1;min-height:0;margin:0;overflow:visible}
+.foundation-stage{background:radial-gradient(ellipse at 50% 46%,#4b4b4b 0,#22323f 34%,#0c1c2b 74%)}
+.foundation-lines{position:absolute;inset:0;width:100%;height:100%}
+.foundation-city{
+  position:absolute;left:27.5%;top:27%;width:45%;height:46.5%;box-sizing:border-box;border:2px solid #d2ab66;border-radius:3px;
+  background:url("art/new-jerusalem.webp") 50% 34% / cover;box-shadow:0 0 0 3px #0a1724,0 0 0 4px #8f7446,0 0 22px #000b;
+  filter:brightness(.52) saturate(.62);transition:filter .6s,box-shadow .6s
+}
+.foundation-city[data-gates="1"]{filter:brightness(.72) saturate(.8)}
+.foundation-city[data-gates="2"]{filter:brightness(.88) saturate(.95)}
+.foundation-city[data-gates="3"]{filter:brightness(1) saturate(1.05);box-shadow:0 0 0 3px #0a1724,0 0 0 4px #c49d58,0 0 26px #ffd98a66}
+.foundation-city[data-gates="4"]{filter:brightness(1.14) saturate(1.15);box-shadow:0 0 0 3px #0a1724,0 0 0 4px #ffe3a0,0 0 42px #ffe19dcc}
+.foundation-gate{
+  position:absolute;z-index:1;display:flex;align-items:center;gap:5px;padding:2px 8px;min-height:24px;white-space:nowrap;
+  border:1px solid #8c7a55;border-radius:3px;color:#c6cdc7;background:#0d1d2be8;font:650 clamp(10.5px,min(2.9cqh,1.35cqw),15px)/1.15 var(--sans)
+}
+.foundation-gate strong{font-family:var(--serif);color:var(--gem)}
+.foundation-gate[data-side=north]{left:50%;top:27%;transform:translate(-50%,-50%)}
+.foundation-gate[data-side=south]{left:50%;top:73.5%;transform:translate(-50%,-50%)}
+.foundation-gate[data-side=west]{left:27.5%;top:49.5%;transform:translate(-50%,-50%);writing-mode:vertical-rl;padding:8px 2px;min-height:0}
+.foundation-gate[data-side=east]{left:72.5%;top:49.5%;transform:translate(-50%,-50%);writing-mode:vertical-rl;padding:8px 2px;min-height:0}
+.foundation-gate::after{content:'';position:absolute;inset:-9px}
+.foundation-gate[data-open]{color:#fff6dc;border-color:var(--gem);background:linear-gradient(135deg,#4a4731,#1b2f38);box-shadow:0 0 12px color-mix(in srgb,var(--gem) 60%,transparent)}
+.foundation-gate[aria-pressed=true]{outline:2px solid #fffbe2;outline-offset:2px}
+.foundation-stone{
+  --disc:clamp(36px,min(12cqh,5.9cqw),82px);position:absolute;z-index:1;transform:translate(-50%,calc(var(--disc) * -.5));display:grid;justify-items:center;padding:0;border:0;
+  background:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent
+}
+.foundation-disc{position:relative;display:grid;place-items:center;width:var(--disc);height:var(--disc);border-radius:50%;background:#091420;box-shadow:0 0 0 2px #59646b,0 0 0 4px #0a1522,0 3px 8px #000a}
+.foundation-disc .reward-icon{width:92%;height:92%;border-radius:50%;filter:saturate(.75) brightness(.72);transition:filter .3s}
+.foundation-label{
+  margin-top:3px;padding:0 5px;border-radius:3px;white-space:nowrap;background:#0a1724c4;font:700 clamp(10.5px,min(3cqh,1.45cqw),16px)/1.25 var(--sans);color:#d9e2dc;text-shadow:0 1px 3px #04101a
+}
+.foundation-stone[data-state=missing] .foundation-disc{box-shadow:0 0 0 1.5px #44515a,0 0 0 4px #0a1522}
+.foundation-stone[data-state=missing] .reward-icon{filter:grayscale(1) brightness(.34)}
+.foundation-stone[data-state=missing] .foundation-label{color:#8f9ea4}
+.foundation-stone[data-rank="2"] .foundation-disc{box-shadow:0 0 0 2px #cfe0e6,0 0 0 4px #0a1522,0 3px 8px #000a}
+.foundation-stone[data-rank="3"] .foundation-disc{box-shadow:0 0 0 2.5px #ffd987,0 0 0 4.5px #3c2e12,0 3px 8px #000a}
+.foundation-stone[data-state=lit] .foundation-disc{box-shadow:0 0 0 2px var(--gem),0 0 0 4px #14202a,0 0 19px var(--gem)}
+.foundation-stone[data-state=lit][data-rank="3"] .foundation-disc{box-shadow:0 0 0 2.5px #ffe6a6,0 0 0 4.5px #4c3b19,0 0 24px var(--gem)}
+.foundation-stone[data-state=lit] .reward-icon{filter:brightness(1.12)}
+.foundation-stone[data-state=lit] .foundation-label{color:#fffbe6}
+.foundation-stone[aria-pressed=true] .foundation-disc{outline:2px solid #fffbe2;outline-offset:5px}
+.foundation-stone:focus-visible{outline:none}.foundation-stone:focus-visible .foundation-disc{outline:2px solid #a8ffe8;outline-offset:5px}
+@media(prefers-reduced-motion:no-preference){.foundation-stone.tree-bloom .foundation-disc{animation:tree-bloom .55s cubic-bezier(.2,1.6,.4,1)}}
+.foundation-purse{background:linear-gradient(90deg,#5b4a26a6,#5b4a2600);border-color:#c9a45d47}
+#panelBody .foundation-purse strong{color:#ffeab8;white-space:nowrap}
+.foundation-purse span{white-space:nowrap}
+@container (max-width:760px){.foundation-purse small{display:none}}
+.foundation-gates{display:grid;gap:5px;margin-bottom:.6em}
+.foundation-row{
+  display:grid;grid-template-columns:auto 1fr;gap:1px 8px;align-items:center;padding:.4em .6em;border:0;border-left:3px solid #56636b;border-radius:0 3px 3px 0;
+  color:#aebdc3;background:#0c1c2b;font:inherit;text-align:left;word-break:keep-all
+}
+.foundation-row>span:last-child{grid-column:1/-1;font-size:.93em;line-height:1.32}
+.foundation-row[data-open]{border-color:var(--gem);color:#eefbe0;background:#23352f}
+#panelBody .foundation-row strong{color:var(--gem);font-family:var(--serif)}
+.foundation-dots{display:flex;gap:4px}
+.foundation-dots i{width:9px;height:9px;transform:rotate(45deg);border-radius:1px;background:#081420;box-shadow:0 0 0 1px #75838a}
+.foundation-dots i.on{background:var(--gem);box-shadow:0 0 0 1px #fff6cf,0 0 6px var(--gem)}
+.foundation-trio{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:.7em}
+.foundation-trio button{display:grid;justify-items:center;gap:2px;padding:5px 2px;border:1px solid #56636b;border-radius:5px;color:#c9d5d6;background:#0c1c2b;font:650 .93em/1.2 var(--sans)}
+.foundation-trio .reward-icon{width:clamp(28px,8cqh,44px);height:clamp(28px,8cqh,44px);border-radius:50%}
+.foundation-trio [data-state=missing] .reward-icon{filter:grayscale(1) brightness(.4)}
+.foundation-trio [data-state=lit]{border-color:var(--gem);color:#fffbe6;box-shadow:inset 0 0 12px color-mix(in srgb,var(--gem) 30%,transparent)}
+.foundation-meter{display:flex;gap:4px;margin:0 0 .7em}
+.foundation-meter i{flex:1;height:7px;border-radius:2px;background:#0a1622;box-shadow:0 0 0 1px #56636b}
+.foundation-meter i.on{background:var(--gem);box-shadow:0 0 0 1px #fff3cc99,0 0 6px var(--gem)}
+.foundation-meter i[data-step]{height:11px;margin-top:-2px}
+.kit-seats{margin-left:.5em;color:#ffdf9d;white-space:nowrap;letter-spacing:.04em}
+#game .kit-bar .kit-foundation{color:#ffe7b0;border-color:#ccac62;background:linear-gradient(180deg,#3b3a35,#1d2935)}

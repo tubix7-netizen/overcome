@@ -20,6 +20,7 @@ import {combatLoadout,horseLoadout,hopeHealth,maxMana,mountDuration,skillCost} f
 import {majorGraceRank,graceLink} from './major-graces.js';
 import {churchPowers} from './church-powers.js';
 import {createTreePowers} from './tree-powers.js';
+import {createGatePowers} from './gate-powers.js';
 import {createGearPowers,createLanternPowers} from './gear-powers.js';
 import {fieldEnemies,fieldWaves,eliteRotation} from './field-enemies.js';
 import {midBosses,midBossFor} from './mid-bosses.js';
@@ -513,6 +514,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     gracePower,recoverMana,protect,nearestFoe,ring,flourish,effect,cue,zone,shoot,summon,later,techniqueStep,onRevive,
     sweep:sweepTechnique,rouse:rouseFamiliar,refundDash:()=>{dashCharges=Math.min(dashCapacity(),dashCharges+1)},
     cut:(e,amount,angle)=>damageEnemy(e,amount,angle,.12,false,'weapon',false,{gearEffect:true,color:'#ffe9b0',impactStyle:'slash'})});
+  const gatePowers=createGatePowers({hero,enemies,now:()=>time,active:()=>locked&&!dead,gracePower,ring,flourish,effect,cue,zone,later,techniqueStep,protect,
+    strike:(e,amount,angle)=>damageEnemy(e,amount,angle,.1,false,'weapon',false,{gearEffect:true,color:'#fff0b0',impactStyle:'arcane'})});
   const lanternPowers=createLanternPowers({hero,skillReady,now:()=>time,active:()=>locked&&!dead,
     gracePower,recoverMana,nearestFoe,ring,flourish,zone,shoot,frost,later,techniqueStep,protect});
   function legendDamage(e){
@@ -870,7 +873,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const mark=activeUtility('bow');
     if(mark?.target===e)points*=1+mark.mark;
     points*=kit.damageScale(e,kind,maneuver);
-    points*=legendDamage(e)*(passive?1:blessings.damageScale(e))*treePowers.damageScale(e,kind,maneuver,charged);
+    points*=legendDamage(e)*(passive?1:blessings.damageScale(e))*treePowers.damageScale(e,kind,maneuver,charged)*gatePowers.damageScale();
     if(maneuver?.familiarArt||maneuver?.shot?.familiar||maneuver?.familiarOrigin){
       // Apply both target bonuses once, on contact. Piercing shots and
       // sweeps must check the foe they hit, not the one they first aimed at.
@@ -1133,6 +1136,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(allowEcho && item('echo'))echoes.push({x:e.x,z:e.z,at:time+.36,damage:Math.max(1,Math.round(baseDamage))*.52});
     if(!passive)kit.onHit(e,kind,maneuver,damage>0,points);
     treePowers.contact(e,kind,maneuver,critical);
+    gatePowers.contact(e,kind,maneuver,critical,charged);
     if(e.hp===0)endEnemy(e,angle,e,false,{kind,maneuver});
     else if(e.boss){
       if(!e.poiseBroken&&(e.exposedUntil<=time||!e.exposedUntil)){
@@ -1287,7 +1291,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(gearPowers.incoming()){defenseContact(angle);return}
     if(lanternPowers.brace()){points*=.65;force=0}
     const rooted=treePowers.incoming(points,projectile);
-    points=rooted.points;
+    points=gatePowers.incoming(rooted.points);
     if(rooted.steady)force=0;
     if(projectile&&triggerPattern('dew',3)){
       points*=.5;recoverMana(10);reactionMark(hero,'흡수',TEAL,'block');
@@ -1320,6 +1324,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     hero.hp=Math.max(0,hero.hp-damage);guard=.82;hitLeft=.24;
     lanternPowers.wounded(guard);
     treePowers.wounded(damage);
+    gatePowers.wounded();
     if(legendary('brazier')&&hero.hp>0&&hero.hp<hero.maxHp*.3&&time>=brazierReady){
       brazierReady=time+45;guard=Math.max(guard,2.5);
       flourish('summonSeal',hero,2.8,FIRE,.7);ring(hero,3,FIRE,.6);

@@ -4,6 +4,7 @@ import {forgeStatus} from './church-balance.js';
 import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,setSummaries,upgradePreview} from './equipment.js';
 import {spellKeys,spellRoles,hasSpells,makeSpell,spellAt,spellLabel,spellGuide} from './spellbook.js';
 import {spoilEntries} from './spoils.js';
+import {litStones} from './foundation.js';
 import {gearFamilies,familyStatus,familyFullPieces,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {gearPower,gearLink} from './gear-powers.js';
 import {artEffect,artName,artNames,artReference,artUnlocked,nextArtUnlock,weaponDeck} from './arts.js';
@@ -230,6 +231,10 @@ function inspect(state,items,item,filter,locked,move,showWeave){
   if(item.power)overview.dataset.tier=gearTier(item.power);
   const identity=node('small','kit-meta kit-identity',item.rarity+' · '+item.slotName+' · '+(item.equipped?'착용 중':'배낭'));
   identity.append(rankPips(item.level||0,maxGearLevel,'강화'));
+  if(item.seats){
+    const seat=node('span','kit-seats','기초석 자리 '+'◆'.repeat(item.seats));
+    seat.setAttribute('aria-label','기초석 자리 '+item.seats);identity.append(seat);
+  }
   overview.append(header,identity);
   const actions=node('div','kit-swap-actions');actions.append(toggle);
   el.append(overview,actions);
@@ -319,7 +324,7 @@ function inspect(state,items,item,filter,locked,move,showWeave){
   return el;
 }
 
-export function showInventory(root,state,{locked,change,openSkills,openLegends,swapPotion,showWeave=true}){
+export function showInventory(root,state,{locked,change,openSkills,openLegends,openFoundation,swapPotion,showWeave=true}){
   let items,selectedId,slotFilter=null,dragged=null;
   let details,bagPage=0,packFilter='all',packSort='rarity';
   const shell=node('div','kit'),bar=node('div','kit-bar'),layout=node('div','kit-layout');
@@ -367,7 +372,9 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
     pick.append(relicIcon('potion-'+id),caption,qty);grid.append(pick);
     return {id,potion,pick,qty};
   });
+  const foundation=button('kit-link kit-foundation','',()=>openFoundation());
   bar.append(resource,potionSlot);
+  if(openFoundation)bar.append(foundation);
   if(openLegends)bar.append(button('kit-link kit-legends','고유 장비 도감 ›',openLegends));
   if(showWeave)bar.append(button('kit-link weave-open','장비 연계 ›',()=>openSkills('weave')));
   bar.append(button('kit-link','기술도감 ›',()=>openSkills()));
@@ -467,6 +474,9 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,s
     resource.textContent='골드 '+run.gold+'　·　정금 '+(run.goldDust||0)+(lootCount?'　·　전리품 '+lootCount+'점 (시세 '+lootWorth+' 골드)':'');
     resource.title=lootCount?'전리품 · '+loot.map(entry=>entry.name+' ×'+entry.count).join(' · ')+' — 교역소에서 팔 수 있습니다.':'';
     syncPotionSlot();
+    const wall=gearStats(state).seats;
+    foundation.textContent='기초석 '+litStones(state,wall).length+'/'+wall+' ›';
+    foundation.title='착용 장비가 여는 기초석 자리 '+wall+'곳';
     sockets.replaceChildren(portrait);
     let target;
     for(const slot of Object.keys(gearSlotNames)){

@@ -53,7 +53,7 @@ import {endingLength,renderEnding} from './ending.js?v=krv1961';
 import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.js';
 import {roomExperience,recordDefeat,applyStartingGrowth,graceOptions,chooseGrace,prepareGraceLot,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,isOpeningGrace,OMENS,fruitBlooms} from './growth.js';
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
-import {ensureGear,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName,marketSpoils,sellSpoils,isGrand,engraveOptions,engraveItem,releaseEngraving,engraveCapacity,engravedGear} from './equipment.js';
+import {ensureGear,settleStones,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName,marketSpoils,sellSpoils,isGrand,engraveOptions,engraveItem,releaseEngraving,engraveCapacity,engravedGear} from './equipment.js';
 import {spoils} from './spoils.js';
 import {ringFairBell,purr,sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artName,artEffect,artUnlocked,callingCards,callingPath} from './arts.js';
@@ -87,6 +87,8 @@ import {showWaterworks,waterworksProgress} from './waterworks.js';
 import {commissionHunt,huntOptions,huntTarget} from './hunt.js';
 import {treeBuild,treeStats,treeWater} from './tree.js';
 import {showTree} from './tree-panel.js';
+import {showFoundation} from './foundation-panel.js';
+import {ownedStones,stoneText} from './foundation.js';
 import {villageStations,villageServiceOptions,prepareInVillage} from './village-care.js';
 import {awaitingPromotion} from './journey.js';
 import {showProphecyBook,showVillageService} from './village-services.js';
@@ -269,7 +271,7 @@ const panelMarks={
   'combat-options':'settings',settings:'settings',guide:'book',slots:'slots',inventory:'slots',journal:'book',chronicle:'book',danger:'slots',pause:'pause',lab:'duel','lab-score':'duel',
   'skill-reference':'book',arts:'sword',loot:'wing',calling:'wing',travel:'route',atlas:'route',
   hunt:'duel',ordeal:'duel','church-letter':'book','letter-archive':'book',prophecy:'book','scripture-selection':'book',
-  tree:'tree',forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
+  tree:'tree',foundation:'gem',forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
 };
 function insignia(id){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -1338,7 +1340,11 @@ function wonRoom(result={}){
   // 생명수 follows every sanctuary. The first drop also opens its field guide.
   const water=q.water?.water?'생명수 +'+q.water.water:q.water?.talents?'달란트 +'+q.water.talents:'';
   if(water)firstGuide('lifeTree');
-  const notice=[water,progress,scriptureAward,keyAwardText(q.keyAward),foundCache,routeNotice].filter(Boolean).join(' ');
+  if(q.stone){
+    firstGuide('foundation');collectBurst(q.dropAnchor,'event');
+    if(q.stone.fresh||q.stone.raised)sound('dropEpic');
+  }
+  const notice=[water,stoneText(q.stone),progress,scriptureAward,keyAwardText(q.keyAward),foundCache,routeNotice].filter(Boolean).join(' ');
   if(q.hiddenCache||specialAmbush){collectBurst(q.dropAnchor,'event');sound('rareEvent')}
   else if(q.eventResult){collectBurst(q.dropAnchor,'event');sound('event')}
   const openedArts=sealedArts.filter(index=>artUnlocked(r(),index));
@@ -2626,6 +2632,7 @@ function inventory(){
       save();sound('interact');return true;
     },
     openLegends:()=>legendGallery(()=>{openPanel();reopen()}),
+    openFoundation:()=>foundationPanel(()=>{openPanel();reopen()}),
     showWeave:!world?.lab&&!world?.bellStage&&!practice,
     openSkills:tab=>skillReference(()=>{openPanel();reopen()},tab)
   });
@@ -2669,6 +2676,13 @@ function skillReference(ret,tab){
   });
 }
 function forge(){trade('workshop')}
+// 열두 기초석: the wall of the city, reached from the bag and the pause menu.
+function foundationPanel(goBack=returnWorld){
+  panel('새 예루살렘 · 계시록 21장','열두 기초석','',goBack,'foundation');
+  showFoundation($('panelBody'),s,{seats:()=>gearStats(s).seats,canEdit:()=>!!sim&&!sim.locked&&!practice&&!pendingPickup&&!world?.lab&&!world?.bellStage,
+    weapon:r().weapon,still:reducedMotion.matches,
+    onChange(){settleStones(s);Object.assign(hero,heroStats());hero.hp=Math.min(hero.hp,hero.maxHp);hero.mana=Math.min(hero.mana,maxMana(hero));save();sound('gift');lastHud=0}});
+}
 // 생명나무: poured anywhere outside a fight, from the village tree or the pause menu.
 function treePanel(goBack=returnWorld){
   panel('계시록 22장 · 생명수가 흐르는 곳','생명나무','',goBack,'tree');
@@ -3088,6 +3102,7 @@ function pauseScreen(){
     return button;
   }
   if(equipped)shortcut('duel',bells?.sanctuary?'장비와 축복':'장비 연계',()=>openGear()).classList.add('pause-combos');
+  if(!practice&&ownedStones(s).length)shortcut('gem','열두 기초석 · '+ownedStones(s).length+' / 12',()=>foundationPanel(pauseScreen));
   if(!practice)shortcut('tree','생명나무'+(treeWater(s).left?' · 생명수 '+treeWater(s).left:''),()=>treePanel(pauseScreen)).classList.toggle('tree-ready',treeWater(s).left>0);
   shortcut('bag','고유 장비 도감',()=>legendGallery(pauseScreen));
   shortcut('sword','기술도감',()=>skillReference(pauseScreen));
