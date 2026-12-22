@@ -160,6 +160,7 @@ function siteTools(g,p,court,wrath,{rect,disk,segment,waterHole},district){
           radius:form==='dye'?radius*scale:radius,turn,scale,...options
         }),
         box:(u,v,w,d)=>rect(px(u,v),pz(u,v),sw(w,d),sw(d,w)),
+        flame:(u,v,y,size=1)=>court.flames.push({x:px(u,v),z:pz(u,v),y:y*scale,size:size*scale}),
         disk:(u,v,r)=>disk(px(u,v),pz(u,v),r*scale),
         line:(u,v,w,d,r)=>segment(px(u,v),pz(u,v),px(w,d),pz(w,d),r*scale)
       });
@@ -215,6 +216,8 @@ function theatre({g,p,wrath,feature}){
     }
     solid.disk(0,0,.94);
     solid.motion(0,0,2.93,'wick');
+    // 일곱 등잔: the seven lamps burn (계 1:20).
+    for(let i=-3;i<=3;i++)solid.flame(i*.403,.03,2.98-Math.abs(i)*.17);
     bronzeStand(g,p,wrath);
   });
 }
@@ -476,7 +479,7 @@ function spiritCourt({g,p,feature,halfX,halfZ}){
 }
 
 export function buildChurch(design,g,p,court,wrath,tools){
-  court.landmarks=[];
+  court.landmarks=[];court.flames=[];
   if(!court.plan?.motif||court.plan.motif==='quiet')return [];
   const local=siteTools(g,p,court,wrath,tools,design.id);
   design.build(local);

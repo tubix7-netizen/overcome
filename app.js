@@ -3907,7 +3907,7 @@ function redraw(dt){
   const coverActors=place==='village'?[hero]:!bossShot&&world.court
     ?[hero,...actors.filter(a=>a!==hero&&a.hp>0&&dist(a,hero)<7).slice(0,3)]:[];
   const shell=world.tideShell&&!bag?.shell?world.tideShell:null;
-  gl.render({...cam,reducedMotion:!motion,x:cam.x+reaction.x,z:cam.z+reaction.z,size:cam.size-reaction.zoom,pixelScale:renderScales[renderLevel],setting:world.interior?2:place==='village'?1:world.wrath?3:2,outdoors:place==='village'&&!world.interior,region:world.region||world.church,air:world.air,corruption:place==='village'?0:world.corruption||0,pavement:world.ladder?6:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
+  gl.render({...cam,reducedMotion:!motion,x:cam.x+reaction.x,z:cam.z+reaction.z,size:cam.size-reaction.zoom,pixelScale:renderScales[renderLevel],setting:world.interior?2:place==='village'?1:world.wrath?3:2,outdoors:place==='village'&&!world.interior,region:world.region||world.church,air:world.air,corruption:place==='village'?0:world.corruption||0,pavement:world.ladder?6:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:renderLevel<2&&world.glows||world.lights,effectLights:combatLights(effects,hero,fightTime)},
     epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);if(!world.interior)drawScenery(g,world);
       if(world===village)drawFair(g,world,count);
     },g=>{

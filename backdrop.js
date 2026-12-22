@@ -19,7 +19,14 @@ void main(){
   vec3 col=mix(deep,mist*(.46+.86*edge),bank*mood.y);
   col+=light*bank*edge*edge*(.16+.5*height)*mood.z;
   col+=light*mood.z*.13*height*height;
-  if(mood.w>0.){
+  if(mood.w<0.){
+    // Lamps of the lower town, seen through the mist.
+    vec2 g=(q-drift*.34)*.62,cell=floor(g);float h=hash(cell);
+    if(h>.80){
+      vec2 at=vec2(hash(cell+7.1),hash(cell+3.7))*.6+.2;float d=length(fract(g)-at);
+      col+=mix(vec3(1.,.60,.26),light,.25)*(smoothstep(.030,0.,d)*1.3+.34*smoothstep(.20,0.,d))*(.82+.18*sin(time*(1.+h*2.)+h*60.))*(1.-bank*.72)*-mood.w;
+    }
+  }else if(mood.w>0.){
     vec2 g=(q-drift*.6)*1.05,cell=floor(g);float h=hash(cell);
     if(h>.80){
       vec2 at=vec2(hash(cell+7.1),hash(cell+3.7))*.7+.15;float d=length(fract(g)-at);

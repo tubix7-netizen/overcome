@@ -1,3 +1,4 @@
+import {mayRise,panelWall} from './court-dress.js';
 import {pilgrimagePlan} from './room-archetypes.js';
 
 const portalHalfWidth=1.60,portalShoulder=2.34;
@@ -98,19 +99,25 @@ const masonry=[
 
 // The portal opening is clipped in world units, even when a bank has several
 // short segments beside the crossing.
-export function encloseCourt(g,court,doors,p,segment){
-  const finish=masonry[court.shape];
+export function encloseCourt(g,court,doors,p,segment,raised=[]){
+  const finish=masonry[court.shape],tall=court.kind==='boss'?1.62:1.36;
   function curb(x,z,u,v){
     const length=Math.hypot(u-x,v-z);
     if(length<.015)return;
     const nx=(z-v)/length,nz=(u-x)/length;
     const rear=(nx+nz*.88)<-.34;
-    const h=rear?finish.rear+(court.kind==='boss'?.12:0):.27;
+    const high=rear&&mayRise(court,x,z,u,v,tall);
+    const h=high?tall:rear?finish.rear+(court.kind==='boss'?.12:0):.27;
     g.push();g.translate((x+u)/2,0,(z+v)/2);g.rotateY(Math.atan2(u-x,v-z));
     // Local +X is inside the court. The heavy courses project outward.
     g.box(-.15,-.53,0,.55,1.06,length+.028,p.edge);
     g.box(-.24,-.74,0,finish.toe,.18,length+.035,p.shade);
     g.box(-.12,-.21,0,.67,.11,length+.038,p.tile);
+    g.box(-.10,-1.38,0,.50,.64,length+.02,p.edge);g.box(-.20,-1.09,0,.60,.09,length+.03,p.tile);
+    if(high){
+      panelWall(g,length,h,p,finish.course);g.pop();
+      raised.push({x,z,u,v});segment(x,z,u,v,.19);return;
+    }
     g.box(-.02,h*.50,0,.31,h,length+.026,p.shade);
     g.box(-.02,h+.031,0,.45,.079,length+.042,p.stone);
     const n=Math.ceil(length/finish.course),course=length/n;
@@ -119,7 +126,7 @@ export function encloseCourt(g,court,doors,p,segment){
       g.box(-.192,h*.47,offset,.066,h*.49,course*.91,p[finish.face]);
       if(rear)g.box(-.027,h+.081,offset,.37,.026,course*.91,p.tile);
     }
-    if(rear&&length>.72)g.box(-.027,h*.74,0,.341,.034,length,p.metal);
+    if(length>.72)g.box(-.027,h*(rear?.74:.66),0,.341,.034,length,p.metal);
     g.pop();
     segment(x,z,u,v,.19);
   }

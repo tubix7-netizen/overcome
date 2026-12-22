@@ -12,16 +12,16 @@ const villageAir={fill:[.74,.78,.69],haze:[.245,.326,.257],clear:[.108,.159,.124
 // The district grade is separate from the tile pattern used in the floor shader.
 const courtAir={
   neutral:{fill:[.425,.455,.525],haze:[.037,.052,.083]},
-  ephesus:{fill:[.445,.49,.565],haze:[.050,.080,.122]},
-  smyrna:{fill:[.365,.535,.572],haze:[.037,.095,.110]},
-  pergamum:{fill:[.515,.463,.477],haze:[.099,.065,.085]},
-  thyatira:{fill:[.52,.407,.495],haze:[.108,.054,.099]},
-  sardis:{fill:[.431,.52,.445],haze:[.075,.102,.073]},
-  philadelphia:{fill:[.52,.486,.412],haze:[.099,.082,.056]},
-  laodicea:{fill:[.396,.54,.535],haze:[.037,.099,.094]},
-  inner:{fill:[.404,.457,.579],haze:[.045,.064,.137]},
-  babylon:{fill:[.54,.417,.442],haze:[.133,.067,.072]},
-  spirit:{fill:[.468,.521,.615],haze:[.076,.104,.162]},
+  ephesus:{fill:[.461,.489,.536],haze:[.056,.079,.112]},
+  smyrna:{fill:[.412,.518,.541],haze:[.046,.092,.103]},
+  pergamum:{fill:[.502,.470,.478],haze:[.094,.068,.084]},
+  thyatira:{fill:[.495,.425,.479],haze:[.101,.059,.094]},
+  sardis:{fill:[.450,.506,.459],haze:[.078,.099,.077]},
+  philadelphia:{fill:[.507,.486,.440],haze:[.096,.082,.062]},
+  laodicea:{fill:[.434,.523,.520],haze:[.046,.095,.091]},
+  inner:{fill:[.425,.458,.534],haze:[.050,.065,.122]},
+  babylon:{fill:[.509,.432,.448],haze:[.123,.072,.075]},
+  spirit:{fill:[.487,.520,.579],haze:[.082,.104,.149]},
   ladder:{fill:[.545,.575,.66],haze:[.070,.088,.145]}
 };
 // Corrupted districts on hard and truth: a blood haze, then a violet one.
@@ -725,9 +725,9 @@ function glassPlate(){
 }
 const glassTints={
   village:[1.,.88,.58,.11],neutral:[1.,.87,.62,.03],ephesus:[1.,.78,.47,.08],
-  smyrna:[.51,.92,1.,-.12],pergamum:[1.,.61,.47,.14],thyatira:[1.,.59,.83,-.09],
-  sardis:[.81,1.,.61,.10],philadelphia:[1.,.81,.43,-.19],laodicea:[.52,1.,.89,.15],
-  inner:[.65,.81,1.,-.03],babylon:[1.,.43,.27,.16],spirit:[.65,.89,1.,.04]
+  smyrna:[1.,.90,.66,-.12],pergamum:[1.,.66,.45,.14],thyatira:[1.,.72,.62,-.09],
+  sardis:[1.,.95,.56,.10],philadelphia:[1.,.81,.43,-.19],laodicea:[.96,1.,.74,.15],
+  inner:[.90,.90,.98,-.03],babylon:[1.,.52,.30,.16],spirit:[1.,.95,.86,.04]
 };
 function createDaylight(gl,program){
   const plate=gl.getUniformLocation(program,'daylight');
@@ -853,7 +853,8 @@ vec3 illustratedLight(vec3 n,float facing,float grazing,float finish,vec4 grain)
     vec3 tint=.19+.81*sqrt(color);
     paint*=.73+.27*skyBand+.082*grain.b;
     paint+=tint*(vec3(.104,.13,.159)*skyBand+vec3(.18,.14,.095)*band);
-    paint+=tint*(.10*lobe+.36*peak+.21*peak*peak+.22*edge);
+    // A flat blade must not light up all at once: brushed grain breaks the glare.
+    paint+=tint*((.075*lobe+.20*peak+.17*peak*peak)*clamp(1.+1.9*grain.b,.35,1.7)+.22*edge);
   }else if(finish==${surfaces.hair}.){
     // A broken ribbon of light on the locks, anchored to the rest mesh.
     float flow=grain.a;
@@ -1119,7 +1120,7 @@ void main(){
     float sun=pool*(1.-shade);
     float beam=(.3+.7*key)*(1.-.44*warmth/(1.+warmth));
     vec3 pane=skylightTint.rgb;
-    if(outdoor<.5)pane=mix(mix(pane,vec3(.52,.76,1.),.75),pane,glass.g);
+    if(outdoor<.5)pane=mix(mix(pane,vec3(.56,.76,1.),.36),pane,glass.g);
     float scatter=0.;
     if(outdoor<.5&&fullLight){
       vec2 ray=eye.xz/max(.36,eye.y)-keyDirection.xz/keyDirection.y;
@@ -1129,7 +1130,7 @@ void main(){
       scatter=.039*glow+.032*farGlow;
     }
     if(material>.5){
-      vec3 deep=mix(vec3(.78,.91,1.075),vec3(.84,.93,.99),outdoor);
+      vec3 deep=mix(vec3(.90,.945,1.0),vec3(.84,.93,.99),outdoor);
       c*=deep+mix(.18,.12,outdoor)*focus-.105*(1.-glass.a);
       c*=1.+pane*(.80-.35*outdoor)*sun*beam;
       c+=pane*(.055-.025*outdoor)*sun*beam+skylightTint.rgb*scatter;

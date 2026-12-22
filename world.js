@@ -8,6 +8,7 @@ import {chapelIvy,cypressCanopy,roofCourse,vaultStone,templeColumnCapital,temple
 // Y is vertical. Doors, actors, routes and interaction points use X/Z.
 import {encounterDetails} from './encounters.js';
 import {churchDesigns,buildChurch,animateChurch} from './church-environment.js';
+import {courtSkies,dressWalls,kindle,wrathSkies} from './court-dress.js';
 import {churchCourt,paveCourt,encloseCourt,solidSegment} from './church-geometry.js';
 import {antipasPalette,carveWitnessTablet,buildWitnessRefuge} from './antipas-geometry.js';
 import {buildVillagePrep} from './village-prep.js';
@@ -1104,6 +1105,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     }
   };
   const lightSpots=[];
+  let torches=[];
   let districtMotion;
   const rare=rareId(kind);
   let specialInterior;
@@ -1429,7 +1431,10 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         wall(wx,wz,alongX?3.35:.38,alongX?.38:3.35,h);
       }
     }
-    if(court&&!ladder)encloseCourt(g,court,doors,p,segment);
+    if(court&&!ladder){
+      const raised=[];encloseCourt(g,court,doors,p,segment,raised);
+      torches=dressWalls(g,raised,p,church,court.kind==='boss'?1.62:1.36,lightSpots);
+    }
     else if(!ladder){
       const furnishing={entry:'archive',elite:'armory',mid:'armory',boss:'throne',rest:'cistern',
         shop:'pottery',workshop:'armory',treasure:'archive',event:'pottery'}[kind]||
@@ -2083,7 +2088,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   }
   const waterBasins=pits.filter(pit=>pit.water);
   const dyeVats=(districtMotion||[]).filter(detail=>detail.form==='dye');
-  return {kind,church,id,cleared,omen,roomPlan,ladder,air:heaven?.air,sky:heaven,region:ladder?'ladder':undefined,corruption:corrupt,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},get brokenPropCount(){return broken.size},canWalk,isPit,isReachable,findPath,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
+  return {kind,church,id,cleared,omen,roomPlan,ladder,air:heaven?.air||(village?undefined:corrupt?wrathSkies[corrupt]:courtSkies[church]||courtSkies.neutral),sky:heaven,torches,glows:kindle(lightSpots,torches),candles:court?.flames||[],region:ladder?'ladder':undefined,corruption:corrupt,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},get brokenPropCount(){return broken.size},canWalk,isPit,isReachable,findPath,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
 }
 
 // Corrupted rooms: veined floors, thorned growths, watching eyes and pulsing pools.

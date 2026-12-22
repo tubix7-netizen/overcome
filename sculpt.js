@@ -7,6 +7,7 @@ import {drawWorkshopHead,drawWorkshopOutfit,hasWorkshopHead,workshopSkin} from '
 import {armorAppearanceFamily as armorKind} from './gear-appearance.js';
 import {legendPalette} from './legend-light.js';
 import {drawEdenBlade,edenTipOffset} from './blade-model.js';
+import {dressFoes,houndTone,guardTone,seerTone,tone} from './foe-dress.js';
 // Closed, smooth-shaded surfaces for the common combat actors. The loft rings
 // follow anatomical landmarks so the geometry can deform between joint poses.
 const tau = Math.PI * 2;
@@ -265,8 +266,8 @@ const seerChurchColors={
   babylon:{coat:'#715157',sleeve:'#ad7e78',mantle:'#724d56',scarf:'#8c6068',cloth:'#a37370'},
   spirit:{coat:'#564e6c',sleeve:'#827698',mantle:'#524967',scarf:'#78678f',cloth:'#817395'}
 };
-const seerChurchStyles=Object.fromEntries(Object.entries(seerChurchColors).map(([church,colors])=>
-  [church,{...leaderStyles.seer,colors:{...leaderStyles.seer.colors,...colors}}]));
+const seerChurchStyles=dressFoes(seerChurchColors,(colors,church)=>
+  ({...leaderStyles.seer,colors:seerTone({...leaderStyles.seer.colors,...colors},church)}));
 const leaderStyle=a=>seerCaptainStyles[a.fieldRole]||(a.role==='seer'&&seerChurchStyles[a.church])||leaderStyles[a.role];
 
 // Each region's armor preserves its family palette and the rarity of its metal.
@@ -1345,8 +1346,11 @@ const splitTip=loft([
 ],6);
 const finger=loft([[-.058,.014,.019],[-.032,.023,.026],[.020,.021,.021],[.048,.009,.010,.007]],8);
 
-const bladeTints={rare:['#b8c8d2','#eef6fa'],epic:['#8fa6f0','#e4eaff'],
-  legend:['#e3bc72','#fff2c8'],set:['#f0ece0','#ffffff'],transcend:['#c0404a','#ffd0c4'],origin:['#f2fbff','#b8f8ff']};
+// The groove down the middle of the blade, sunk in shadow on either face.
+const bladeFuller=loft([[.115,.004,.0225],[.150,.021,.0232],[.30,.022,.0236],[.46,.019,.0232,.006],
+  [.60,.013,.0206,.014],[.70,.003,.0170,.021]].map(([y,w,d,x=0])=>[y,w,d,0,x]),8);
+const bladeTints={rare:['#587083','#c2d6e0'],epic:['#4456b4','#b9c7ff'],
+  legend:['#a87732','#ffe2a0'],set:['#a89a76','#fff6dc'],transcend:['#8c2430','#ffb6a4'],origin:['#86b8c8','#c4f8ff']};
 const weaponMakers={
   sword:brandSeals.flint,greatsword:brandSeals.kiln,bow:familySeals.scout,wand:brandSeals.hail,
   scales:gearRelief([[[-.77,.45],[.77,.45]],[[0,.67],[0,-.73]],
@@ -1462,7 +1466,7 @@ function radiantCrown(g,pal,scales){
 }
 
 function weapon(g,p,a,pose) {
-  const evolved=a.evolved, edge=evolved?'#f4d6a4':'#cfe2dd';
+  const evolved=a.evolved, edge=evolved?'#e9c078':'#a9bdc6';
   const piece=a.look?.weapon, family=gearKind(piece), grade=gradeOf(piece);
   const [metal,bright]=metalOf(piece), badge=accentOf(piece),level=adornment(piece);
   const named=piece?.unique==='lampblade'||piece?.unique==='splitEdge';
@@ -1621,8 +1625,9 @@ function weapon(g,p,a,pose) {
     drawNamedBlade(g,piece.unique,width,length,metal,bright,badge);
   }else{
     const tint=piece?.trophy==='sin'?[metal,bright]:bladeTints[piece?.rar];
-    draw(g,pilgrimBlade,tint?.[0]||(evolved?'#b78960':'#708a9b'),0,0,0,width,length,1.23,'metal');
+    draw(g,pilgrimBlade,tint?.[0]||(evolved?'#8a5c38':'#435668'),0,0,0,width,length,1.23,'metal');
     draw(g,pilgrimBladeBevel,tint?.[1]||edge,0,0,0,width,length,1.23,'metal');
+    draw(g,bladeFuller,tone(tint?.[0]||(evolved?'#8a5c38':'#435668'),.42,1.2),0,0,0,width,length,1.23,'leather');
   }
   if(legend){
     radiantGuard(g,legend,heavy);
@@ -3261,9 +3266,9 @@ const houndPaw=loft([[-.040,.053,.079,.032],[-.027,.067,.092,.036],[-.010,.068,.
   [.023,.054,.061,.010],[.048,.037,.036,-.021]],12);
 const houndEar=loft([[-.008,.044,.035],[.042,.046,.025],[.096,.034,.019,-.018],
   [.147,.019,.012,-.032],[.187,.003,.005,-.047]],12);
-const houndCoats={
-  ephesus:['#585269','#74657b','#a17c8c','#292734','#e9b97b'],
-  smyrna:['#555f73','#7d829a','#a6b0be','#2c3545','#ead9aa'],
+const houndCoats=dressFoes({
+  ephesus:['#6d4f45','#7a5a4c','#b98b72','#2b2529','#f0b56a'],
+  smyrna:['#6e6152','#7f7060','#bdae95','#302c2b','#f0d99a'],
   pergamum:['#4c625a','#70887a','#99a68b','#293b39','#efe0ac'],
   thyatira:['#654b54','#956173','#ba967a','#362b38','#ffc08f'],
   sardis:['#5a5963','#80797a','#ac9f91','#333139','#e7cf9a'],
@@ -3272,7 +3277,7 @@ const houndCoats={
   inner:['#575270','#7c7896','#b5a7c2','#29283f','#e2c1f6'],
   babylon:['#625659','#8d6963','#b0937a','#352c34','#f0cb92'],
   spirit:['#534867','#756285','#a98bb8','#2b243e','#e7b9e6']
-};
+},houndTone);
 
 export function drawSpectralHound(g,a,t){
   const m=clamp(a.move), phase=a.phase||0, dash=clamp(a.dash), wind=clamp(a.windup);
@@ -3390,7 +3395,7 @@ const guardLappet=loft([
   [-.323,.043,.018,.031],[-.304,.081,.026,.025],[-.184,.096,.032,.004],
   [-.098,.102,.030,-.016],[.010,.088,.022,-.027],[.047,.072,.017,-.031]
 ],12,(p,a,i)=>[p[0],p[1]+.038*Math.sin(a)*(1-i/5),p[2]]);
-const guardLooks={
+const guardLooks=dressFoes({
   ephesus:{rock:'#526176',shell:'#6c8290',alloy:'#b39771',lit:'#eac892',dark:'#303a4b',body:[1.04,.99,1,1],crest:'olive'},
   smyrna:{rock:'#69525c',shell:'#947981',alloy:'#b78367',lit:'#f5c09b',dark:'#3d2e3a',body:[1.10,.93,.95,1.04],crest:'cloth'},
   pergamum:{rock:'#475f55',shell:'#6b8470',alloy:'#bcab79',lit:'#e6d49f',dark:'#293d37',body:[.91,1.03,1.09,.88],crest:'spine'},
@@ -3401,7 +3406,7 @@ const guardLooks={
   inner:{rock:'#514a68',shell:'#7b7593',alloy:'#a496ba',lit:'#e8d5f0',dark:'#302a44',body:[.92,1.02,1.05,.93],crest:'mirror'},
   babylon:{rock:'#64505b',shell:'#8b6f73',alloy:'#c3a473',lit:'#f9dba1',dark:'#3b2d3a',body:[1.04,1.03,1.11,1.06],crest:'crown'},
   spirit:{rock:'#59495d',shell:'#826983',alloy:'#ba94a3',lit:'#ead2df',dark:'#352b42',body:[.99,1.02,.98,1.03],crest:'spine'}
-};
+},guardTone);
 const silverWarden={...guardLooks.ephesus,rock:'#596374',shell:'#818f9c',alloy:'#bac0bf',lit:'#ebe0ca'};
 const openGuardCap=loft([[.286,.166,.153,-.012],[.306,.175,.158,-.015],
   [.351,.165,.148,-.022],[.402,.127,.114,-.026],[.436,.059,.058,-.028],[.449,.007,.012,-.028]],14,

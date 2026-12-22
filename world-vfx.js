@@ -126,8 +126,15 @@ export function stepWorldFx(world, time, scene = {}) {
 // Lamp flames: a tall outer tongue, a hot core and a soft halo, all breathing.
 function lamps(sb, world, t, inView) {
   const daylight=world.kind==='village';
+  for(const c of world.candles||[]){
+    if(inView&&!inView(c.x,c.z,.8,c.y))continue;
+    const sway=Math.sin(t*6.1+c.x*9+c.z*5),s=c.size||1;
+    sb.billboard(c.x,c.y+.10*s,c.z,.62*s,'glow',lit('#f6a054',.26+.05*sway));
+    sb.billboard(c.x+.008*sway,c.y+.115*s,c.z,(.185+.016*sway)*s,'flame',lit('#ff9440',.80),.05*sway,1.65);
+    sb.billboard(c.x,c.y+.09*s,c.z,.105*s,'flame',lit('#ffe3a4',.92),.03*sway,1.5);
+  }
   const glow=daylight?.61:1, flame=daylight?.84:1;
-  for (const l of world.lights || []) {
+  for (const l of world.torches?.length?[...(world.lights||[]),...world.torches]:world.lights || []) {
     if (l.extinguished || inView&&!inView(l.x,l.z,1.25,l.y??.95)) continue;
     const y=(l.y ?? .95) - .05;
     const flicker=.5+.32*Math.sin(t*7.2+l.x*2.1)+.18*Math.sin(t*17+l.z*3);
