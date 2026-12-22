@@ -7,6 +7,7 @@ import {drawWorkshopHead,drawWorkshopOutfit,hasWorkshopHead,workshopSkin} from '
 import {armorAppearanceFamily as armorKind} from './gear-appearance.js';
 import {legendPalette} from './legend-light.js';
 import {drawEdenBlade,edenTipOffset} from './blade-model.js';
+import {momentGuard} from './hero-moments.js';
 import {dressFoes,houndTone,guardTone,seerTone,tone} from './foe-dress.js';
 // Closed, smooth-shaded surfaces for the common combat actors. The loft rings
 // follow anatomical landmarks so the geometry can deform between joint poses.
@@ -1769,14 +1770,15 @@ function bladeGrips(g,a,pose,m,cycle){
   const move=m*(1-pose.power)*(1-(pose.guard?.weight||0));
   const lift=(pose.sword?.load??0)*(1-drive)*pose.power;
   const over=pose.sword?.over||0;
+  const high=(pose.guard?.lift||0)*(pose.guard?.weight||0);
   const heavy=a.weapon==='greatsword';
   if(!heavy)return {
-    edge,right:[.194+.188*x+.018*move+.16*over,.405+.32*y+.064*lift-.11*move+.12*over,
-      .348+.113*reach+.054*z-.132*move+.067*cycle*move]
+    edge,right:[.194+.188*x+.018*move+.16*over+.10*high,.405+.32*y+.064*lift-.11*move+.12*over+.64*high,
+      .348+.113*reach+.054*z-.132*move+.067*cycle*move-.62*high]
   };
   // Leave room for flexion even with the cross-guard almost horizontal.
   // Restrict the shared centre first, so neither hand lets go at full reach.
-  const gap=.073, cx=.024+.036*x,cy=.438+.209*y+.019*lift-.067*move;
+  const gap=.073, cx=.024+.036*x,cy=.438+.209*y+.019*lift-.067*move+high;
   const reachLimit=side=>Math.sqrt(Math.max(.05,
     .473**2-(cx+side*(gap*x-.273))**2-(cy+side*gap*y-.565)**2))-side*gap*z;
   const cz=Math.min(.283+.038*reach-.027*move,reachLimit(1),reachLimit(-1));
@@ -1868,6 +1870,17 @@ function arm(g,p,a,s,m,cycle,pose,dash,gait,flinch){
     elbow=mix(elbow,target.elbow,action.weight);
     yaw=mix(yaw,target.yaw,action.weight);
     spread=mix(spread,target.spread,action.weight);
+  }
+  const moment=pose.moment;
+  if(moment&&armed&&!pose.carry){
+    // Bow, staff and scales: one arm carries the weapon up, the other rests.
+    const {raise,inspect}=moment,to=(v,w,k)=>mix(v,w,k);
+    if(equipped){
+      up=to(to(up,-1.18,inspect),-2.52,raise);elbow=to(to(elbow,-.98,inspect),-.26,raise);
+      yaw=to(to(yaw,-s*.42,inspect),0,raise);spread=to(to(spread,s*.10,inspect),s*.20,raise);
+    }else{
+      up=to(up,.12,raise);elbow=to(elbow,-1.34,raise);yaw=to(yaw,s*.2,raise);spread=to(spread,s*.48,raise);
+    }
   }
   const pickup=clamp(a.pickupPose)*(1-pose.power);
   if(s>0&&pickup){
@@ -2945,6 +2958,14 @@ export function drawAdventurer(g,a,t){
   pose.carry=readyBlade(a,m,poseCycle);
   if(pose.carry&&a.showcase)pose.carry.elevation=a.showcase.elevation;
   pose.guard=chainGuard(a,m,poseCycle);
+  const moment=isFootHero&&!a.reducedMotion&&a.moment||null;
+  pose.moment=moment;
+  if(moment?.weary&&pose.carry){
+    // Too tired to hold the point up between two breaths.
+    const drop=moment.weary*(1-m)*(1-dash);
+    pose.carry.elevation-=(a.weapon==='greatsword'?.78:.62)*drop+.05*drop*Math.sin(moment.pant);
+  }
+  if(moment&&pose.carry&&!pose.guard?.weight)pose.guard=momentGuard(moment,a.weapon,a.angle||0)||pose.guard;
   const guardWeight=(pose.guard?.weight||0)*(1-pose.power);
   const finisher=pose.finisher;
   const wind=clamp(a.windup), charge=chargePose(a);
@@ -2955,7 +2976,8 @@ export function drawAdventurer(g,a,t){
   const collapse=enemy&&fall?fallPose(a,fall):null;
   const mounted=!!a.mounted, pickup=clamp(a.pickupPose)*(1-pose.power);
   const rest=a.role==='hero'&&!a.reducedMotion?(1-m)*(1-dash)*(1-pose.power)*(1-wind)*(1-charge)*(1-recoil)*(1-pickup)*(1-.60*guardWeight):0;
-  const breath=rest*Math.sin(t*2.38);
+  const weary=rest*(moment?.weary||0);
+  const breath=rest*(weary?mix(Math.sin(t*2.38),Math.sin(moment.pant),moment.weary):Math.sin(t*2.38))*(1+1.5*weary);
   const brace=isFootHero?between(charge,.10,.74)*between(m,.10,.78)*(1-dash)*(1-pose.power):0;
   const bladeFeet=bladeFootwork(a,pose,m,dash);
   const attackStep=bladeFeet?null:attackFootwork(a,m,dash);
@@ -2988,7 +3010,7 @@ export function drawAdventurer(g,a,t){
   const dodge=gait?.stance;
   const crouch=bend+.145*wind+.115*dash+(dodge?dodge.dip*gait.slip:0)+.1*fall+(mounted?.10:.33)*pickup+.048*stepLoad+.045*guardWeight+
     (action?.dip||0)*(mounted?.25:1)+(gait?.land||0)*.101+Math.abs(gait?.launch||0)*.054+
-    (a.role==='hero'?flinch.weight*.066:0);
+    (a.role==='hero'?flinch.weight*.066:0)+.072*weary-.022*(moment?.raise||0);
   const hipBob=gait?footfall*mix(.031,.049,gait.drive)+.012*breath-legStride*legTravel*.054:footfall*.065+.010*Math.sin(t*2.8)*(1-m);
   const hip=1.011+hipBob-crouch-(enemy?.sag||0)*.09-
     (enemy?kneeLoad(a,flinch):0)-(collapse?.drop||0);
@@ -3010,7 +3032,7 @@ export function drawAdventurer(g,a,t){
     (enemy?.sag||0)*.32*(1-fall)-(enemy?.gather||0)*.28+.22*(flinch.catch||0);
   const impactRoll=-flinch.side*(a.role==='hero'?.33:.39)-.15*(flinch.shoulder||0);
   const root=-.085*coil+travelPitch*(1-.60*pose.power)+impactPitch+wind*.18+(finisher?.torsoPitch??pose.follow*(pose.sword?.119:.19))+pickup*.61+brace*.075+
-    (action?.pitch||0);
+    (action?.pitch||0)+.27*weary-.075*(moment?.raise||0);
   const offset=(.080*pose.follow*(1-(finisher?.weight||0))-.064*charge)*legTravel+lungeZ;
   const transfer=gait?-stride*Math.cos((phase-.5*gait.contact)*tau)*mix(.043,.025,gait.drive)+shift*.022:m*cycles*.025;
   if(gait)gait.shift=transfer;
@@ -3023,7 +3045,7 @@ export function drawAdventurer(g,a,t){
   const carryWeight=(pose.carry?.weight||0)*(1-guardWeight)*(1-pose.power);
   const carryTwist=(pose.carry?.rotation||0)*carryWeight;
   const shoulderTurn=(gait?-step*stride*mix(.13,.22,gait.run)*(1-.72*brace)*(1-.42*carryWeight)+shift*.023+guardYaw+carryTwist:0)+
-    (dodge?dodge.turn*gait.slip:0)+(action?.yaw||0);
+    (dodge?dodge.turn*gait.slip:0)+(action?.yaw||0)+(moment?.look||0)*.20*rest;
   const shoulderRoll=.065*coil+(gait?stride*cycles*mix(.065,.095,gait.run)*(1-.28*carryWeight)-shift*.029
     -.18*gait.bank+.063*gait.land-.093*dash:.10*cycles*m)+(dodge?dodge.roll*gait.slip:0)+(action?.roll||0);
   if(gait){
@@ -3031,6 +3053,10 @@ export function drawAdventurer(g,a,t){
     gait.headPitch=travelPitch*.40+footfall*.027+(action?.pitch||0)*.63+.062*flinch.rattle;
     gait.headTurn=-shoulderTurn*.62-.21*Math.sin(weaponPivot)+.12*turn*(1-pose.power);
     gait.headRoll=-shoulderRoll*.58;
+    if(moment){
+      gait.headPitch+=.23*moment.raise-.14*moment.inspect-.13*weary;
+      gait.headTurn+=moment.look*rest+.30*moment.inspect;
+    }
   }
   const chestX=enemy?.181*flinch.side-hipShift:.064*flinch.side;
   const chestY=.023*breath-flinch.weight*.032-(flinch.sink||0)*.61;

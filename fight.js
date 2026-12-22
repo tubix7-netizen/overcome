@@ -6954,6 +6954,8 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       potionWard:Math.max(0,hero.potionWardUntil-time),utilityTime:Math.max(0,(hero.utility?.until||0)-time),counterPending:enemies.some(e=>e.hp>0&&e.heldDamage>0),exposed:enemies.some(e=>e.hp>0&&e.exposedUntil>time),bossName:boss?bossName:'',bossHp:enemies.reduce((v,e)=>v+(e.boss?Math.max(0,e.hp):0),0),bossMax:boss?bossMax:0}},
     get elite(){return enemies.find(e=>e.title&&e.hp>0)},
     get betweenWaves(){return locked&&wave>=0&&spawnIn!==null},
+    // Where the last blow of the room fell, while the room settles.
+    get closing(){return locked&&finishIn!==null&&lastDeath?{x:lastDeath.x,z:lastDeath.z}:null},
     get locked(){return locked}
   };
 }

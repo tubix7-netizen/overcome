@@ -101,6 +101,8 @@ import {CAMPAIGN,CHURCH_IDS,pilgrimBuild,weaponLabels,promotionWeapons} from './
 import {scripture,scriptureAttribution} from './scripture.js';
 import {createRhythm,attackPrompt} from './rhythm.js';
 import {createClash} from './clash.js';
+import {climbPath,createMoments} from './hero-moments.js';
+import {stairHeight} from './ladder-world.js';
 import {createImpactResponse,drawFocus,readFeel} from './battle-feel.js';
 import {createVitals} from './vitals-glass.js';
 import {openCombatSettings} from './combat-options.js';
@@ -138,7 +140,7 @@ let enabled=read('wao-sound')!=='off',musicEnabled=read('wao-music')!=='off',hap
 const storedVolume=(key,fallback)=>{const v=Number(read(key));return read(key)!==null&&Number.isFinite(v)?Math.max(0,Math.min(1,v)):fallback};
 let effectVolume=storedVolume('wao-sfx-volume',1),musicVolume=storedVolume('wao-music-volume',1);
 const feel=readFeel(read('wao-combat-feel'));
-const impact=createImpactResponse(feel),clash=createClash(),rhythm=createRhythm();
+const impact=createImpactResponse(feel),moments=createMoments(feel),clash=createClash(),rhythm=createRhythm();
 let timeToast=0,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=[];
 let transition=0,transitionAction=null,captionEnd=0,captionNext=null;
 const churchEntrance=$('churchEntrance');
@@ -153,7 +155,7 @@ const renderScales=[1,.88,.75,.64];
 let renderLevel=0,slowRender=0,fastRender=0;
 const goldFlights=new Map();
 let coins=[],collectBursts=[],pendingPickup=null,pickupQueue=[],fieldChanged=false;
-let guestLab=false,landing=null;
+let guestLab=false,landing=null,ascent=null;
 let interactionPress=null,attackOwner=null,mobilityOwner=null,passageCharge=null;
 const keys=new Set(),held=new Map();let joy=[0,0],joyAnchor=null,joyWidth=0;
 const r=()=>s.run, here=()=>r().map?.rooms.find(q=>q.id===r().map.current);
@@ -291,7 +293,7 @@ function panel(kicker,title,text,goBack,tone='default',topic=tone){
 function startTitle(){
   bells=null;lastMeasures={};
   if(guestLab){guestLab=false;s=null;hero=null;practice=false;labSetup=null}
-  landing=null;transition=0;transitionAction=null;$('sceneFade').style.opacity=0;display('title');visible('toast',false);sim=null;world=null;back=null;refreshTitle()}
+  landing=ascent=null;transition=0;transitionAction=null;$('sceneFade').style.opacity=0;display('title');visible('toast',false);sim=null;world=null;back=null;refreshTitle()}
 function initRender(){
   if(gl)return true;
   try{const canvas=$('gameCanvas');gl=canvas.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'})?createRenderer(canvas):softwareDisplay(canvas);vitals.warm();return true}catch(e){panel('WEBGL','3D 화면을 열 수 없습니다',e.message,startTitle);action('타이틀로',startTitle);return false}
@@ -688,7 +690,7 @@ function scene(w,where,kind,pos,face=0,training=false){
   visible('churchAtlas',w===village&&where==='village'&&!training&&r().phase!=='complete');
   game.dataset.place=where;game.dataset.church=w.church||'';
   world=w;place=where;practice=training;bossShot=0;epoch++;resetFx();resetCombatLights();resetAfterimages();doorGrace=.36;pendingPickup=null;pickupQueue=[];collectBursts=[];coins=[];lootSlow=0;fieldChanged=false;hero=makeHero(pos||world.spawn);hero.angle=face;
-  impact.reset();clash.reset();rhythm.reset();companion.world=null;
+  impact.reset();clash.reset();rhythm.reset();moments.reset();ascent=null;companion.world=null;
   if(training){hero.hp=w.bellStage?bells.hp:hero.maxHp;hero.mana=undefined;hero.mountCharge=hero.mountUnlocked?100:0}
   if(w.ladder){
     const climb=s.ladder.climb;
@@ -2361,16 +2363,48 @@ function ladderMenu(goBack=returnWorld){
 }
 function enterRung(){
   const climb=s.ladder.climb;
-  if(transitionAction||!climb)return;
+  if(transitionAction||ascent||!climb)return;
   if(climb.stage!=='fight'){ladderChoice();return}
   const foes=ladderFoes(climb);
   const w=makeWorld({kind:foes.kind,church:foes.church,id:foes.rung,layoutSeed:foes.layoutSeed,neighbors:[],ladder:foes});
   save();
-  fade(()=>{
+  const calm=reducedMotion.matches;
+  const arrive=()=>fade(()=>{
     scene(w,'training',foes.kind,w.spawn,Math.PI,true);
     toast(foes.rung+'층 · '+(isBethel(foes.rung)?'벧엘을 지키는 자':w.sky.name),1.8);
-    firstGuide('ladder');
+    if(calm){firstGuide('ladder');return}
+    // Up the last steps from below, with the whole court already in view.
+    const foot={x:0,z:w.court.halfZ+2.1};
+    ascend([foot,{x:0,z:w.court.halfZ-.5},w.spawn],6.6,()=>firstGuide('ladder'));
+    cam.z=foot.z-1.2;
   });
+  if(calm||world?.ladder?.rung!==foes.rung-1||sim?.locked||!(hero?.hp>0)){arrive();return}
+  // The pilgrim walks to the stair and climbs until the light takes them.
+  returnWorld();
+  const top=-world.court.halfZ;
+  ascend([{x:hero.x,z:hero.z},...hero.z>top+.8?[{x:0,z:top+.5}]:[],{x:0,z:top-3.9}],7.4,arrive,.16);
+}
+// The simulation rests while the pilgrim is on the stairs.
+function ascend(points,speed,done,early=0){
+  const court=world.court;
+  hero.mounted=false;hero.dash=0;
+  ascent={path:climbPath(points,z=>stairHeight(court,z),speed),elapsed:0,phase:hero.phase||0,done,early};
+  stepAscent(0);
+}
+function stepAscent(dt){
+  const {path,done,early,phase}=ascent,left=()=>path.time-ascent.elapsed;
+  ascent.elapsed+=dt;
+  const at=path.at(ascent.elapsed);
+  Object.assign(hero,{x:at.x,z:at.z,y:at.y,angle:at.angle,bladeAngle:at.angle,phase:(phase+at.travel*.32)%1,sprint:true,sprintBlend:1,strideWeight:1,strideLength:3.9});
+  hero.move=hero.gaitMove=1;
+  if(clock-lastFoot>.23){lastFoot=clock;sound('run')}
+  if(early?left()>early:!at.done)return;
+  if(!early){
+    Object.assign(hero,{y:0,move:0,gaitMove:0,sprint:false,phase:0,angle:Math.PI});
+    ascent=null;resetInput();
+  }else if(ascent.leaving)return;
+  else ascent.leaving=true;
+  done();
 }
 function rungWon(){
   const climb=s.ladder.climb;
@@ -2380,7 +2414,7 @@ function rungWon(){
   if(won.rung>=10&&s.promises.includes('last_victory')&&!r().trialReward){grantBossGrace(r());r().trialReward=true}
   save();sound(isBethel(won.rung)?'bossClear':'roomClear');
   // A breath on the landing while the stair lights up.
-  landing={at:clock+(isBethel(won.rung)?1.9:1.05),won};
+  landing={at:clock+(isBethel(won.rung)?2.5:1.45),won};
 }
 function ladderChoice(won){
   const climb=s.ladder.climb,bethel=climb.stage==='bethel';
@@ -3769,6 +3803,7 @@ function pickupNearby(){
   return true;
 }
 function logic(dt,frameTime=dt){
+  if(sim&&ascent){stepAscent(dt);return}
   if(!sim||transitionAction||(passageCharge&&transition>0))return;
   if(bossShot>0){
     const was=bossShot;bossShot=Math.max(0,bossShot-dt);
@@ -3798,7 +3833,9 @@ function logic(dt,frameTime=dt){
     if(released)sim.attackUp();
   }
   const fromX=hero.x,fromZ=hero.z;
-  sim.update(dt);if(!sim||mode!=='world'||transitionAction)return;
+  const room=world;sim.update(dt);
+  if(sim&&world===room)moments.watch(sim,world.kind,clock);
+  if(!sim||mode!=='world'||transitionAction)return;
   if(world.labMeter?.done){openMeter(world.labMeter.score);return}
   if(world.sideMission){
     const spilled=spillMissionWater(here(),world.sideMission,hero,sim.elapsed);
@@ -3834,6 +3871,9 @@ function redraw(dt){
   const width=game.clientWidth,height=game.clientHeight;
   const aspect=width/Math.max(1,height);
   const field=fieldFrame(hero,sim.locked&&!bossShot?actors:[],world.kind,aspect);
+  const finale=moments.shot(clock,reducedMotion.matches);
+  if(finale){field.x+=(finale.x-field.x)*finale.amount;field.z+=(finale.z-field.z)*finale.amount;field.size*=1-finale.close}
+  hero.moment=moments.step(dt,hero,clock,reducedMotion.matches);
   const bag=s?.postbag,count=bag?.claimed.length||0;
   const catMode=place==='village'&&!practice&&!sim.locked&&!bossShot?villageCatMode(world,bag):null;
   if(catMode==='rest'){
@@ -3878,7 +3918,7 @@ function redraw(dt){
   const k=1-Math.exp(-dt*(bossShot>0?2.3:hero.dash>0?19:sim.locked?13:10));
   cam.x+=(target.x-cam.x)*k;cam.z+=(target.z-cam.z)*k;
   const shotSize=bossShot>0?(bossShot>2.6?7.2:6.6):field.size;
-  cam.size+=(shotSize-cam.size)*(1-Math.exp(-dt*(bossShot>0?3:2.6)));
+  cam.size+=(shotSize-cam.size)*(1-Math.exp(-dt*(bossShot>0?3:finale?6:2.6)));
   const motion=reducedMotion.matches?0:1;
   hero.reducedMotion=!motion;
   const reaction=impact.offset(clock,!motion);
@@ -3908,7 +3948,7 @@ function redraw(dt){
     ?[hero,...actors.filter(a=>a!==hero&&a.hp>0&&dist(a,hero)<7).slice(0,3)]:[];
   const shell=world.tideShell&&!bag?.shell?world.tideShell:null;
   gl.render({...cam,reducedMotion:!motion,x:cam.x+reaction.x,z:cam.z+reaction.z,size:cam.size-reaction.zoom,pixelScale:renderScales[renderLevel],setting:world.interior?2:place==='village'?1:world.wrath?3:2,outdoors:place==='village'&&!world.interior,region:world.region||world.church,air:world.air,corruption:place==='village'?0:world.corruption||0,pavement:world.ladder?6:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:renderLevel<2&&world.glows||world.lights,effectLights:combatLights(effects,hero,fightTime)},
-    epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);if(!world.interior)drawScenery(g,world);
+    epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);if(!world.interior&&!world.ladder)drawScenery(g,world);
       if(world===village)drawFair(g,world,count);
     },g=>{
     scene.inView=g.inView;
@@ -4113,7 +4153,7 @@ function loop(ts){
       if(elapsed>=endingLength)endEpilogue()
     }else if(mode==='world'){
       if(captionEnd>0){captionEnd-=dt;if(captionEnd<=0)advanceCaption()}
-      const gameDt=lootSlow>0?dt*.3:dt;lootSlow=Math.max(0,lootSlow-dt);logic(gameDt,frameTime);if(mode==='world'){redraw(dt);lastHud-=dt;if(lastHud<=0){updateHUD();lastHud=.13}}
+      const gameDt=(lootSlow>0?dt*.3:dt)*moments.pace(clock,reducedMotion.matches);lootSlow=Math.max(0,lootSlow-dt);logic(gameDt,frameTime);if(mode==='world'){redraw(dt);lastHud-=dt;if(lastHud<=0){updateHUD();lastHud=.13}}
       if(mode==='world'&&sim){readCommands();updateRhythm()}
     }
   }

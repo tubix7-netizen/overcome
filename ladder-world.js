@@ -36,6 +36,13 @@ export function ladderCourt(form,kind){
 export const stairHalf=1.95;
 const rise=.40,run=.52,flight=19;
 const stepAt=(court,i)=>({y:.12+i*rise,z:-court.halfZ-.42-i*run});
+// The height underfoot at a depth of the court: a tread at a time.
+export function stairHeight(court,z){
+  const up=z<0,past=Math.abs(z)-court.halfZ-.42+run*.5;
+  if(past<=0)return 0;
+  const n=past/run,i=Math.floor(n),lift=Math.min(1,(n-i)/.55),climb=lift*lift*(3-2*lift);
+  return up?(i?.12+(i-1+climb)*rise:.12*climb):-(i?.18+(i-1+climb)*rise:.18*climb);
+}
 export function buildLadder(g,court,p,sky,{rung,kind,pillar,lamp,disk,segment,lightSpots,canWalk,pavementPatch}){
   const {halfZ}=court,boss=kind==='boss';
   // Parapets stay low toward the viewer; the foundation falls away in courses.

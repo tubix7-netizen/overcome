@@ -778,7 +778,7 @@ void main(){
 }`],[gl.FRAGMENT_SHADER,`precision highp float;
 varying vec3 color,world; varying vec4 surface; varying vec2 ndc,grainUV;
 varying float actorFade;
-uniform float material,setting,seconds,pavement,outdoor;
+uniform float material,setting,seconds,pavement,outdoor,airy;
 uniform sampler2D stoneSurface,costumeSurface;
 uniform bool stoneReady;
 uniform vec2 follow;
@@ -908,6 +908,13 @@ void main(){
     float veil=purifying?1.10-phase*1.43+height:phase*1.37-height;
     if(grit>veil)discard;
     edge=1.-smoothstep(.012,.133,veil-grit);
+  }
+  if(airy>.5&&world.y<-1.15){
+    // The hill under a court sinks into the mist of the lower town. The sky
+    // pass then fills whatever was let go here.
+    float sunk=1.-smoothstep(-2.75,-1.15,world.y);
+    float bank=.94*noise(world.xz*.42+vec2(seconds*.035,-seconds*.021))+.06*hash(floor(gl_FragCoord.xy));
+    if(bank<sunk*1.12-.06)discard;
   }
   if(material>6.5){gl_FragColor=vec4(.93,.61,.41,.22);return;}
   if(material>5.5){gl_FragColor=vec4(.48,.80,.86,.26);return;}
@@ -1198,6 +1205,7 @@ void main(){
       c=mix(vec3(.036,.026,.060)+color*.13,c,emerging)+vec3(.145,.084,.253)*edge*(1.-emerging);
     }
   }
+  if(airy>.5)c=mix(c,sceneHaze*1.15,.88*(1.-smoothstep(-2.3,-.95,world.y)));
   // Retain color in the brightest areas instead of clipping whole channels.
   vec3 excess=max(vec3(0.),c-.86);
   c=min(c,.86)+.14*excess/(.14+excess);
@@ -1212,7 +1220,7 @@ void main(){
   gl.enableVertexAttribArray(pos);gl.enableVertexAttribArray(col);gl.enableVertexAttribArray(normal);gl.enableVertexAttribArray(grain);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   const material=gl.getUniformLocation(program,'material'),setting=gl.getUniformLocation(program,'setting'),seconds=gl.getUniformLocation(program,'seconds');
   const pavement=gl.getUniformLocation(program,'pavement');
-  const outdoors=gl.getUniformLocation(program,'outdoor'),sceneFill=gl.getUniformLocation(program,'sceneFill'),sceneHaze=gl.getUniformLocation(program,'sceneHaze');
+  const outdoors=gl.getUniformLocation(program,'outdoor'),airy=gl.getUniformLocation(program,'airy'),sceneFill=gl.getUniformLocation(program,'sceneFill'),sceneHaze=gl.getUniformLocation(program,'sceneHaze');
   const stoneReady=gl.getUniformLocation(program,'stoneReady');
   gl.uniform1i(gl.getUniformLocation(program,'stoneSurface'),2);
   const prepareStoneSurface=createStoneSurface(gl);
@@ -1419,7 +1427,7 @@ void main(){
     }
     sunlightAtlas(cam,sun,changed,staticBuf,bakedCount,liveBuf,b,drawLive,cw,ch);
     gl.uniform1f(setting,cam.setting??0);gl.uniform1f(seconds,now%512);
-    gl.uniform1f(material,1);drawStatic();
+    gl.uniform1f(airy,cam.air?1:0);gl.uniform1f(material,1);drawStatic();gl.uniform1f(airy,0);
     if(cam.air){
       // The open air fills only the pixels no stone has covered.
       backdrop(cam.air,{right,up,forward,center,sx,sy,time:now,attributes:fx.attributes});
