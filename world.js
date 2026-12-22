@@ -11,6 +11,7 @@ import {churchDesigns,buildChurch,animateChurch} from './church-environment.js';
 import {churchCourt,paveCourt,encloseCourt,solidSegment} from './church-geometry.js';
 import {antipasPalette,carveWitnessTablet,buildWitnessRefuge} from './antipas-geometry.js';
 import {buildVillagePrep} from './village-prep.js';
+import {buildLifeTree} from './life-tree.js';
 import {buildNeighborhoods,animateNeighborhoods,villageMarkets} from './village-life.js';
 import {buildEntryCourt} from './entry-courts.js';
 import {bossCourtDesigns,buildBossCourt,paveBossCourt} from './boss-courts.js';
@@ -1292,7 +1293,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     g.beam(tx,.14,tz,tx,2.01,tz,.11,'#74593f');g.beam(tx-.63,1.49,tz,tx+.63,1.49,tz,.13,'#8d7252');
     g.ball(tx,1.96,tz,.25,.30,.25,'#b79360');g.taper(tx,1.22,tz,.33,.4,.80,'#ac8053',8);disk(tx,tz,.30);
     resident('villager',tx-.90,tz+1.24,-.65,'수련지기 하나냐','training','trainer');
-    lowTree(g,-4.15,-.4,3.3,p);disk(-4.15,-.4,.44);
+    buildLifeTree(g,p,{disk,objects,lightSpots});
     for(const x of [-3.0,3.0])lamp(x,4.9);
     // Each stall has its own neighbourhood, stock and conversation.
     for(const {x,z,paint,trim,produce,keeper,label,message,service} of villageMarkets){

@@ -3,7 +3,7 @@
 export const destinations={
   mailbox:'편지 탁자',home:'내 집',guide:'길잡이 에스라',villageRest:'쉼터',villageSupply:'보급소',villageProvision:'장비 각인',forge:'대장간',
   spices:'향료 시장',bakery:'새벽 빵집',vineyard:'포도원',training:'수련장',journal:'여정 기록',
-  prophecyBook:'예언서',journey:'동쪽 다리',finale:'마지막 문'
+  lifeTree:'생명나무',prophecyBook:'예언서',journey:'동쪽 다리',finale:'마지막 문'
 };
 export function townGoal(w,key){
   if(!key||w?.interior||w?.kind!=='village')return null;

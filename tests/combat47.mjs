@@ -67,6 +67,7 @@ export function fight(rank,seed,total,options={}){
 function simulate(rank,seed,total,{weapon,kind=env.KIND||'boss',id=5,roomSeed=seed,carry,plan}){
   const {hero,cost,clearedChurches}=createLoadout(rank,seed,total,weapon,plan);
   if(plan?.weave)hero.weave=plan.weave;
+  plan?.adorn?.(hero);
   // Rebuild the same gear, but carry only resources that persist between rooms.
   if(carry?.hp!=null){
     assert(carry.hp>0&&carry.hp<=hero.maxHp);

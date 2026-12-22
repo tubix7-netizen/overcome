@@ -1,3 +1,4 @@
+import {earnWater,normalizeTree,treeRoomHeal} from './tree.js';
 import {normalizeWeave} from './weave.js';
 import {churchRank} from './church-balance.js';
 import {cardStorage} from './card-storage.js';
@@ -159,6 +160,7 @@ export function newGame() {
   applyStartingGrowth(state);
   normalizeChestKeys(state);
   normalizePost(state);
+  normalizeTree(state);
   return state;
 }
 
@@ -326,6 +328,8 @@ export function startChurch(state, church, random = Math.random) {
   const seed=Math.floor(random()*0x100000000)>>>0;
   run.departed=true;
   run.entryLoadout=JSON.parse(JSON.stringify(run));
+  // The second promise raises a fallen pilgrim once in every church.
+  delete run.treeLifeUsed;
   // A new map may reuse a room id. Its merchant must not reuse sold stock.
   // Loading the current map skips startChurch and keeps its original stock.
   run.gearVendors={};
@@ -439,8 +443,11 @@ export function clearRoom(state, remainingHp, outcome) {
   if (run.phase !== 'combat' || !Number.isFinite(remainingHp) || remainingHp <= 0) return false;
   const room = currentRoom(run);
   if (room.kind==='antipasTrial'&&outcome?.rescuedGroups!==antipasEvacuationGoal) return false;
-  run.hp = Math.min(run.maxHp, Math.ceil(remainingHp));
-  if(room.kind==='boss'&&!room.cleared)state.bossKills=(state.bossKills||0)+1;
+  run.hp = Math.min(run.maxHp, Math.ceil(remainingHp)+treeRoomHeal(state,run.maxHp));
+  if(room.kind==='boss'&&!room.cleared){
+    state.bossKills=(state.bossKills||0)+1;
+    room.water=earnWater(state,run.church);
+  }
   room.cleared = true;
   run.map.checkpoint = room.id;
   run.battleWins++;
@@ -788,6 +795,7 @@ export function normalizeState(raw) {
   normalizePost(state);
   normalizeLegacy(state);
   normalizeHonors(state);
+  normalizeTree(state);
   if(!record(old.legacyStart))run.legacyStart={kills:state.totalKills,bosses:state.bossKills,deaths:state.deaths};
   const prophecies=normalizeProphecies(raw.prophecies,normalizeState);
   if(prophecies.length)state.prophecies=prophecies;

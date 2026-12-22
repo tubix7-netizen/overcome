@@ -85,6 +85,8 @@ import {spawnEnemyLoot,queueBrokenPropLoot,groundLootObjects,claimGroundLoot,res
 import {showBazaar,showPilgrimEvent,showWorkshop,showHunt} from './pilgrimage-market.js';
 import {showWaterworks,waterworksProgress} from './waterworks.js';
 import {commissionHunt,huntOptions,huntTarget} from './hunt.js';
+import {treeBuild,treeStats,treeWater} from './tree.js';
+import {showTree} from './tree-panel.js';
 import {villageStations,villageServiceOptions,prepareInVillage} from './village-care.js';
 import {awaitingPromotion} from './journey.js';
 import {showProphecyBook,showVillageService} from './village-services.js';
@@ -267,7 +269,7 @@ const panelMarks={
   'combat-options':'settings',settings:'settings',guide:'book',slots:'slots',inventory:'slots',journal:'book',chronicle:'book',danger:'slots',pause:'pause',lab:'duel','lab-score':'duel',
   'skill-reference':'book',arts:'sword',loot:'wing',calling:'wing',travel:'route',atlas:'route',
   hunt:'duel',ordeal:'duel','church-letter':'book','letter-archive':'book',prophecy:'book','scripture-selection':'book',
-  forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
+  tree:'tree',forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
 };
 function insignia(id){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -629,12 +631,15 @@ function resumeSlot(){
 }
 function heroStats(){
   const gear=gearStats(s),fruit=r().fruitPower||{},growth=growthHero(s);
+  const tree=treeBuild(s),poured=treeStats(tree);
   return {...growth,...gear,weave:r().weave||null,fruit,blooms:fruitBlooms(r()),items:[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
     damageMultiplier:growth.damageMultiplier,incomingDamageMultiplier:1,secondLifeUsed:r().secondLifeUsed===true,
+    tree,treeLifeUsed:r().treeLifeUsed===true,manaCapacity:gear.manaCapacity+poured.manaCapacity,
+    skillDamage:(gear.skillDamage||0)+poured.skillDamage,critDamage:(gear.critDamage||0)+poured.critDamage,poisePower:(gear.poisePower||0)+poured.poisePower,
     churchBlessingCount:0,churchPowers:[],aspect:'origin',modifications:[],vows:r().vows||{},tribulation:r().tribulation||0,cycle:s.cycle||0,
     attackBonus:r().attackBonus+gear.attackBonus+pilgrimBuild(s.pilgrim?.gender).attack,maxHp:r().maxHp,swordPath:!!r().swordPath,mountUnlocked:!!r().celestialSaddle,
     speedBonus:gear.speedBonus+.06*(fruit.goodness||0),
-    cooldownReduction:gear.cooldownReduction+.05*(fruit.love||0),
+    cooldownReduction:gear.cooldownReduction+.05*(fruit.love||0)+poured.cooldownReduction,
     critChance:Math.min(.8,gear.critChance+.05*(fruit.gentle||0))};
 }
 function makeHero(pos){
@@ -642,7 +647,7 @@ function makeHero(pos){
   return {role:'hero',modelScale:.78,...pos,...stats,angle:Math.PI,phase:0,hp:r().hp,weapon:r().weapon,mana:r().mana,summonHost:r().summonHost,
   mountTime:place==='church'&&!practice?r().mountTime||0:0,
   mountCharge:r().mountCharge??(r().celestialSaddle?100:0),skillTier:1,
-  ...(world?.lab||world?.bellStage?labHero(stats.look,stats):{}),...(world?.bellStage?(bells.sanctuary?sanctuaryStats(bells):bellStats(bells)):{})}}
+  ...(world?.lab||world?.bellStage?labHero(stats.look,stats):{}),...(world?.bellStage?{...(bells.sanctuary?sanctuaryStats(bells):bellStats(bells)),tree:null}:{})}}
 // The summoner's creatures follow the run between rooms and the village.
 function rememberSummons(){
   if(!hero||practice||!sim?.summonHost)return;
@@ -763,12 +768,13 @@ function scene(w,where,kind,pos,face=0,training=false){
       if(q){q.combo=clock-(q.lastKillTime??-10)<2.2?(q.combo||0)+1:1;q.lastKillTime=clock;q.bestCombo=Math.max(q.bestCombo||0,q.combo)}
       if(q)recordDefeat(s,q,enemy.rewardKey);
     },
-    onRevive({secondLife}){
+    onRevive({secondLife,tree}){
       if(practice){
         if(trial)trial[secondLife?'secondLifeUsed':'reviveUsed']=true;
         if(w.bellStage&&secondLife){sound('gift');toast('축복으로 다시 일어섰습니다. 생명과 마나가 가득 찼습니다.')}
         return;
       }
+      if(tree){r().treeLifeUsed=true;save();sound('gift');return}
       if(secondLife){
         r().secondLifeUsed=true;
         if(r().entryLoadout)r().entryLoadout.secondLifeUsed=true;
@@ -1329,7 +1335,10 @@ function wonRoom(result={}){
   const routeNotice=q.eventResult||q.huntResult||(q.hiddenCache&&cache?'벽 틈에서 '+cache.name+'를 발견했습니다.':'')||({potion:potions[roomPotion(q)].name+' +1'})[q.doorReward]||(q.id===seal.roomId?'봉인이 풀렸습니다. 이제 보스의 성소로 갈 수 있습니다.':q.kind==='boss'?sanctuaryHint(q)+'.':'문이 열렸습니다.');
   const foundCache=cache&&!q.hiddenCache&&q.kind!=='boss'?cache.name+' 발견':'';
   const progress=cardXp&&!r().gracePending?'다음 카드 '+r().xp+' / '+r().nextXp:'';
-  const notice=[progress,scriptureAward,keyAwardText(q.keyAward),foundCache,routeNotice].filter(Boolean).join(' ');
+  // 생명수 follows every sanctuary. The first drop also opens its field guide.
+  const water=q.water?.water?'생명수 +'+q.water.water:q.water?.talents?'달란트 +'+q.water.talents:'';
+  if(water)firstGuide('lifeTree');
+  const notice=[water,progress,scriptureAward,keyAwardText(q.keyAward),foundCache,routeNotice].filter(Boolean).join(' ');
   if(q.hiddenCache||specialAmbush){collectBurst(q.dropAnchor,'event');sound('rareEvent')}
   else if(q.eventResult){collectBurst(q.dropAnchor,'event');sound('event')}
   const openedArts=sealedArts.filter(index=>artUnlocked(r(),index));
@@ -1787,6 +1796,7 @@ function nearbyAction(o){
   if(o.type==='forge'){forge();return}
   if(o.type==='journal'){journal();offerPost(o);return}
   if(o.type==='prophecyBook'&&place==='village'){prophecyBook();return}
+  if(o.type==='lifeTree'){treePanel();return}
   if(place==='village'&&Object.hasOwn(villageStations,o.type)){villageService(villageStations[o.type]);offerPost(o);return}
   if(o.type==='shop'||o.type==='workshop'){trade(o.type);return}
   if(o.type==='training'){trainingStart();return}
@@ -2659,6 +2669,15 @@ function skillReference(ret,tab){
   });
 }
 function forge(){trade('workshop')}
+// 생명나무: poured anywhere outside a fight, from the village tree or the pause menu.
+function treePanel(goBack=returnWorld){
+  panel('계시록 22장 · 생명수가 흐르는 곳','생명나무','',goBack,'tree');
+  const canEdit=()=>!!sim&&!sim.locked&&!practice&&!pendingPickup&&!world?.lab&&!world?.bellStage;
+  s.tree.seen=true;
+  showTree($('panelBody'),s,{canEdit,still:reducedMotion.matches,
+    open:treeWater(s).used>=treeWater(s).full?'fruits':'trunk',
+    onChange(){Object.assign(hero,heroStats(),{hp:hero.hp});if(place==='village')setupSigns();hero.mana=Math.min(hero.mana,maxMana(hero));save();sound('gift');lastHud=0}});
+}
 // 장비 각인: pieces engraved with talents return on every new journey, even after a fall.
 function covenantPanel(){
   const open=['hub','complete','defeat'].includes(r().phase)&&!r().map;
@@ -3069,6 +3088,7 @@ function pauseScreen(){
     return button;
   }
   if(equipped)shortcut('duel',bells?.sanctuary?'장비와 축복':'장비 연계',()=>openGear()).classList.add('pause-combos');
+  if(!practice)shortcut('tree','생명나무'+(treeWater(s).left?' · 생명수 '+treeWater(s).left:''),()=>treePanel(pauseScreen)).classList.toggle('tree-ready',treeWater(s).left>0);
   shortcut('bag','고유 장비 도감',()=>legendGallery(pauseScreen));
   shortcut('sword','기술도감',()=>skillReference(pauseScreen));
   if(!practice)postActions(pauseScreen);
@@ -3154,6 +3174,7 @@ function setupSigns(){
       const post=p.type==='mailbox',errand=localFavor(s.postbag,p.service||p.type);
       if(post)n.textContent+=' · '+s.postbag.claimed.length+'/7';
       if(post||errand)n.classList.add('post-sign');
+      if(p.type==='lifeTree'&&treeWater(s).left){n.textContent+=' · 생명수 '+treeWater(s).left;n.classList.add('water-sign')}
     }
     if(gate&&nav?.path.length>1&&nav.path[1]===p.target){
       n.classList.add('route-sign');n.textContent+=' · '+rooms[r().map.routeService]+' 방면';
@@ -3474,7 +3495,7 @@ function updateHUD(){
     b.dataset.bladeStep=bladeStep?String(bladeStep.number):'';
     const picture=b.firstElementChild;
     setSkillArt(picture,hero.weapon,i,hero);
-    const unlocked=mounted||artUnlocked(equipped,i),cost=bladeStep?0:h.skillCosts[i],low=mana<cost;
+    const unlocked=mounted||artUnlocked(equipped,i),cost=bladeStep?0:h.skillCosts[i],low=Math.floor(h.castMana)<cost;
     b.setAttribute('aria-disabled',String(!unlocked||cooldown>.30||low));b.dataset.locked=String(!unlocked);
     b.dataset.mounted=String(mounted);b.dataset.insufficientMana=String(unlocked&&low);b.dataset.manaCost=unlocked?String(cost):'';
     b.dataset.cooldown=unlocked&&cooldown>0?String(Math.ceil(cooldown)):'';
@@ -3632,6 +3653,7 @@ function actionName(object){
   if(['spices','bakery','vineyard'].includes(object.service))return '거래';
   if(object.type==='missionStation')return object.action;
   if(object.type==='prophecyBook')return '책 펼치기';
+  if(object.type==='lifeTree')return treeWater(s).left?'생명수 붓기':'나무 살피기';
   if(isChest(object))return chestId(object)==='supply'?'보급 상자 살펴보기':'봉인 살피기';
   if(Object.hasOwn(villageStations,object.type))return villageStations[object.type].action;
   return {antipasClue:'석판 읽기',resident:'대화',lore:'살피기',forge:'강화',journal:'기록 보기',shop:'거래',workshop:'강화',
@@ -4056,7 +4078,7 @@ function cast(i){
   sim.move(...inputVector());
   if(sim.useSkill(i)){updateHUD();return true}
   const usable=hero.mounted||artUnlocked(world.practiceDrill?hero:r(),i);
-  if(usable&&hero.mana<skillCost(hero,i))sound('noMana');
+  if(usable&&Math.floor(sim.hud().castMana)<skillCost(hero,i))sound('noMana');
   if(usable)cueButton($('skill'+(i+1)),'denied');
   return false;
 }

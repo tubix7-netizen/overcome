@@ -1,0 +1,130 @@
+/* 생명나무. One painted tree in three screens beside the chosen branch. */
+#game #panel[data-tone=tree] .panel-frame{width:min(1120px,100%);height:min(96cqh,760px)}
+#game #panel[data-tone=tree] .panel-card{
+  display:flex;flex-direction:column;overflow:hidden;height:100%;box-sizing:border-box;
+  padding:clamp(6px,1.8cqh,14px) clamp(8px,1.3cqw,16px) clamp(7px,1.9cqh,14px)
+}
+#game #panel[data-tone=tree] .panel-top{position:absolute;right:92px;top:clamp(12px,3.4cqh,26px);min-height:0;margin:0;padding:0!important}
+#game #panel[data-tone=tree] #panelTitle{
+  flex:none;margin:0 0 clamp(4px,1.3cqh,10px);padding:0 88px 0 4px;min-height:clamp(30px,9cqh,48px);
+  display:flex;align-items:center;border:0;font:700 clamp(19px,5.8cqh,32px)/1.1 var(--serif);color:#fff0cd
+}
+#game #panel[data-tone=tree] #panelBody{display:flex;flex:1;min-height:0;margin:0;overflow:visible}
+#game #panel[data-tone=tree] .first-guide{flex:none;margin:0 0 6px}
+.tree-board{
+  flex:1;display:grid;grid-template-columns:minmax(0,1.86fr) minmax(210px,1fr);gap:clamp(6px,1cqw,14px);min-height:0;min-width:0;
+  font:550 clamp(12px,min(1.55cqw,3.2cqh),18px)/1.42 var(--sans);color:#d5e3ea;word-break:keep-all
+}
+.tree-stage{position:relative;min-height:0;overflow:hidden;border:1px solid #b08f56;border-radius:6px;background:#0b1f30;box-shadow:inset 0 0 0 2px #081522,inset 0 0 26px #0009}
+.tree-scroll{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:none;touch-action:pan-y}
+.tree-scroll::-webkit-scrollbar{display:none}
+.tree-paper{position:relative;height:300%}
+.tree-paint{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tree-air{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.tree-floor{position:relative;height:33.3333%;margin-right:38px;scroll-snap-align:start;scroll-snap-stop:always}
+.tree-nav{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:grid;gap:5px}
+.tree-tab{
+  writing-mode:vertical-rl;white-space:nowrap;min-width:30px;min-height:clamp(66px,24cqh,112px);padding:4px 3px;border:1px solid #7f8f86a0;border-radius:4px;
+  color:#cbd8cf;background:#0c2030d9;font:700 clamp(11px,min(3cqh,1.4cqw),16px)/1.15 var(--sans);letter-spacing:.04em
+}
+.tree-tab[aria-current=true]{color:#fff3cb;border-color:#e9c77f;background:linear-gradient(180deg,#37573f,#17332f);box-shadow:0 0 9px #9ed88a55}
+
+/* Nodes ------------------------------------------------------------------- */
+.tree-node{
+  --disc:clamp(36px,min(11.9cqh,5.3cqw),76px);--sap:#bfe89b;
+  position:absolute;transform:translate(-50%,50%);display:grid;justify-items:center;width:clamp(66px,9.6cqw,118px);
+  padding:0;border:0;background:none;color:#e5ecdf;touch-action:pan-y;-webkit-tap-highlight-color:transparent
+}
+.tree-disc{
+  position:relative;display:grid;place-items:center;width:var(--disc);height:var(--disc);border-radius:50%;
+  background:#0a1826;box-shadow:0 0 0 2px #4b5b62,0 0 0 4px #0a1522,0 3px 8px #000a;transition:box-shadow .2s,transform .2s
+}
+.tree-disc .reward-icon{width:88%;height:88%;border-radius:50%;filter:saturate(.3) brightness(.7);transition:filter .3s}
+.tree-crown .tree-disc,.tree-crown .tree-disc .reward-icon{border-radius:26%}
+.tree-crown .tree-disc{transform:rotate(45deg) scale(.86)}
+.tree-crown .tree-disc .reward-icon{transform:rotate(-45deg) scale(1.02);width:96%;height:96%;clip-path:polygon(50% 2%,98% 50%,50% 98%,2% 50%)}
+.tree-node[data-state=ready] .tree-disc{box-shadow:0 0 0 2px var(--sap),0 0 0 4px #0a1522,0 0 13px var(--sap)}
+.tree-node[data-state=ready] .tree-disc .reward-icon{filter:saturate(.75) brightness(.86)}
+.tree-node:is([data-state=grown],[data-state=full]) .tree-disc{box-shadow:0 0 0 2px var(--sap),0 0 0 4px #1b2418,0 0 17px var(--sap),inset 0 0 8px #0008}
+.tree-node:is([data-state=grown],[data-state=full]) .reward-icon{filter:none}
+.tree-node[data-state=full] .tree-disc{box-shadow:0 0 0 2.5px #ffe9a8,0 0 0 4.5px #4c3b19,0 0 20px var(--sap)}
+.tree-node[data-state=closed]{opacity:.48}
+.tree-node[aria-pressed=true] .tree-disc{outline:2px solid #fffbe2;outline-offset:4px}
+.tree-node:focus-visible{outline:none}.tree-node:focus-visible .tree-disc{outline:2px solid #a8ffe8;outline-offset:4px}
+.tree-pips{display:flex;gap:3px;height:6px;margin-top:3px;position:relative;z-index:1}
+.tree-pips i{width:6px;height:6px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#0b1723;box-shadow:0 0 0 1px #8ca09a}
+.tree-pips i.on{background:var(--sap);box-shadow:0 0 0 1px #fff6cf,0 0 5px var(--sap)}
+.tree-label{
+  text-wrap:balance;  margin-top:1px;font:700 clamp(10.5px,min(2.95cqh,1.42cqw),16px)/1.12 var(--sans);letter-spacing:-.02em;color:#eef3e4;
+  text-shadow:0 0 3px #04101a,0 0 3px #04101a,0 1px 4px #04101a,0 0 7px #04101a;text-align:center
+}
+.tree-node[data-state=locked] .tree-label{color:#adbcc0}
+.tree-crown .tree-pips{margin-top:1px}
+[data-floor=trunk] .tree-node{width:clamp(62px,8.4cqw,112px)}
+.tree-crest{
+  position:absolute;top:2px;transform:translateX(-50%);display:flex;align-items:baseline;gap:5px;white-space:nowrap;z-index:1;
+  font:750 clamp(11.5px,min(3.3cqh,1.7cqw),19px)/1.2 var(--serif);color:var(--sap);text-shadow:0 0 4px #04101a,0 1px 4px #04101a
+}
+.tree-crest small{font:650 .8em/1 var(--sans);color:#d9e2d9}
+.tree-callings{position:absolute;left:8px;right:4px;top:6px;display:flex;gap:5px;z-index:2}
+.tree-calling{flex:1;min-width:0;min-height:clamp(30px,4.6cqh,42px);padding:2px 4px;border:1px solid #71867c9c;border-radius:4px;color:#c3d0c6;background:#0b1d2ce0;font:700 clamp(11px,min(3cqh,1.4cqw),16px)/1.1 var(--sans)}
+.tree-calling[aria-pressed=true]{color:#fff3cb;border-color:#e9c77f;background:linear-gradient(180deg,#37573f,#17332f)}
+.tree-calling[data-own]::before{content:'';display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:50%;background:#ffe292;vertical-align:.1em}
+
+/* Fruit ------------------------------------------------------------------- */
+.tree-fruit{--sap:#ffe292;--disc:clamp(34px,min(11.4cqh,5cqw),70px);width:clamp(74px,10.2cqw,140px)}
+.tree-fruit .tree-pips{display:none}.tree-fruit .tree-label{margin-top:4px}
+.tree-fruit[data-state=ready] .tree-disc{box-shadow:0 0 0 2px #c9a261,0 0 0 4px #161c1c,0 0 11px #ffe29277}
+.tree-fruit[data-state=ready] .reward-icon{filter:none}
+.tree-fruit[data-state=locked] .tree-disc{background:radial-gradient(circle at 38% 32%,#567052,#1b3529 72%)}
+.tree-fruit[data-state=locked] .reward-icon{opacity:.34;filter:grayscale(1)}
+.tree-basket{position:absolute;left:50%;transform:translateX(-50%);bottom:7px;white-space:nowrap;display:flex;align-items:center;gap:6px;padding:3px 8px;border:1px solid #c5a165a8;border-radius:5px;background:#0d2029de;z-index:2}
+#panelBody .tree-basket strong{font:700 clamp(11px,min(3cqh,1.4cqw),16px)/1.2 var(--sans);color:#ffe9b8}
+.tree-cup{display:grid;place-items:center;width:26px;height:26px;border:1px dashed #a49468;border-radius:50%;color:#d9c793;font:700 11px/1 var(--sans)}
+.tree-cup[data-filled]{border:1px solid #ffe292;box-shadow:0 0 7px #ffe29288}.tree-cup[data-filled] .reward-icon{width:22px;height:22px;border-radius:50%}
+.tree-cup[data-sealed]{opacity:.62;border-color:#6d7a78;color:#9fc7d4}
+
+/* Chosen branch ----------------------------------------------------------- */
+.tree-info{
+  display:flex;flex-direction:column;min-height:0;min-width:0;border:1px solid #6d6a55;border-radius:6px;
+  background:linear-gradient(165deg,#19333e,#0f2032 62%,#0d1b2b);box-shadow:inset 0 0 0 2px #081522
+}
+.tree-purse{flex:none;display:flex;align-items:center;gap:6px;padding:clamp(4px,1.4cqh,9px) 10px;border-bottom:1px solid #7fb9c447;background:linear-gradient(90deg,#1c5568a6,#1c556800)}
+.tree-drop{width:15px;height:19px;flex:none}
+#panelBody .tree-purse strong{font:800 clamp(17px,5cqh,24px)/1 var(--sans);color:#d8fbff;font-variant-numeric:tabular-nums}
+.tree-purse small{margin-left:auto;color:#a5c0c9;font-variant-numeric:tabular-nums}
+.tree-detail{flex:1;min-height:0;overflow-y:auto;padding:clamp(6px,1.9cqh,13px) 10px 6px;scrollbar-width:thin;scrollbar-color:#78ada6 transparent;overscroll-behavior:contain;touch-action:pan-y}
+#panelBody .tree-detail p{margin:0 0 .5em}
+.tree-head{display:flex;gap:9px;align-items:center;margin-bottom:.6em}
+.tree-head .reward-icon{flex:none;width:clamp(36px,11cqh,54px);height:clamp(36px,11cqh,54px);border-radius:7px;box-shadow:0 0 0 1px var(--sap),0 0 10px color-mix(in srgb,var(--sap) 45%,transparent)}
+#panelBody .tree-head strong{display:block;font:750 clamp(15px,4.4cqh,21px)/1.2 var(--serif);color:#fff0cd}
+.tree-head small{color:var(--sap);font-weight:650}
+.tree-ranks{list-style:none;margin:0 0 .65em;padding:0;display:grid;gap:4px}
+.tree-ranks li{padding:.42em .6em;border-left:3px solid #4a5d68;background:#0c1c2b;color:#a9bac3;border-radius:0 3px 3px 0}
+.tree-ranks li[data-on=true]{border-color:#a9dc8b;color:#eefbe0;background:#1a3a31}
+.tree-ranks li[data-next]{border-color:#6fdcf5;color:#e2f8ff;background:#123146}
+#panelBody .tree-rival{padding:.4em .6em;border:1px dashed #b28e5a8f;border-radius:4px;color:#f0d6a4}
+.tree-rival small{display:block;color:#b9c0bb}
+.tree-verse{margin:0 0 .6em;padding:0 0 0 .7em;border-left:1px solid #c7a263;color:#e6dcc4;font-family:var(--serif)}
+#panelBody .tree-verse p{margin:0;line-height:1.5}.tree-verse cite{font:600 .88em/1.4 var(--sans);color:#cbb27f}
+.tree-sum{display:grid;gap:3px;margin:0 0 .6em}
+.tree-sum div{display:flex;justify-content:space-between;padding:.25em .6em;border-left:3px solid var(--sap);background:#0c1c2b}
+.tree-sum dt{color:#dfe8e6}.tree-sum dd{margin:0;color:var(--sap);font-weight:750;font-variant-numeric:tabular-nums}
+.tree-tip{color:#b8cbd0}
+.tree-actions{flex:none;display:grid;gap:5px;padding:5px 8px 8px}.tree-actions:empty{display:none}
+.tree-pair{display:flex;gap:6px}
+.tree-pour,.tree-draw{flex:1;min-height:42px;padding:3px 8px;border-radius:5px;font:750 clamp(13px,3.7cqh,16px)/1.2 var(--sans)}
+.tree-pour{color:#f4ffff;border:1px solid #8be3f4;background:linear-gradient(180deg,#24829a,#145066);box-shadow:inset 0 1px #d9fbff55,0 0 10px #4fc4dc44}
+.tree-pour:disabled{opacity:.42;filter:saturate(.3)}
+.tree-pour+.tree-draw{flex:.6}
+.tree-draw{color:#ffe3a9;border:1px solid #94805c;background:#1a2a38}.tree-draw:disabled{opacity:.42}
+#panelBody .tree-note{margin:0;color:#f0cf98;font-size:.95em;line-height:1.35}
+#game #panel[data-tone=pause] #panelActions button.tree-ready{color:#dffaff;border-color:#74cfe0;background:linear-gradient(135deg,#1d5364,#132d40)}
+@media(prefers-reduced-motion:no-preference){
+  .tree-node[data-state=ready]:not(.tree-fruit) .tree-disc::after{
+    content:'';position:absolute;inset:-4px;border-radius:inherit;border:2px solid var(--sap);animation:tree-call 2.2s ease-out infinite
+  }
+  @keyframes tree-call{from{opacity:.75;transform:none}70%,to{opacity:0;transform:scale(1.42)}}
+  .tree-bloom .tree-disc{animation:tree-bloom .55s cubic-bezier(.2,1.6,.4,1)}
+  @keyframes tree-bloom{from{scale:.78;filter:brightness(2.1)}to{scale:1;filter:none}}
+}
