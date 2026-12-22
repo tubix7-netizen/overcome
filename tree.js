@@ -269,7 +269,11 @@ export function earnWater(state,church){
   const tree=treeOf(state),revisit=state.run.clearedChurches.includes(church);
   const first=CHURCH_IDS.includes(church)&&!tree.churches.includes(church);
   if(first)tree.churches.push(church);
-  const gained=(revisit?1:2)+Number(first);
+  return giveWater(state,(revisit?1:2)+Number(first));
+}
+// A full tree turns what overflows into talents.
+export function giveWater(state,gained){
+  const tree=treeOf(state);
   const water=Math.min(gained,fullWater-tree.water),talents=(gained-water)*waterTalents;
   tree.water+=water;
   if(talents)state.talents=(state.talents||0)+talents;

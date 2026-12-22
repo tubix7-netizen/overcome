@@ -1,6 +1,7 @@
 // Y-up, lit triangle meshes. Static level geometry lives in its own GPU buffer.
 // Combat light is drawn as textured sprites, bloomed through a small blurred
 // target and composited over the frame; afterimages reuse actor meshes.
+import {createBackdrop} from './backdrop.js';
 import {paintAtlas,ATLAS_SIZE} from './vfx-atlas.js';
 import {createLegendLight} from './legend-light.js';
 import {SpriteBatch} from './sprite-batch.js';
@@ -20,7 +21,8 @@ const courtAir={
   laodicea:{fill:[.396,.54,.535],haze:[.037,.099,.094]},
   inner:{fill:[.404,.457,.579],haze:[.045,.064,.137]},
   babylon:{fill:[.54,.417,.442],haze:[.133,.067,.072]},
-  spirit:{fill:[.468,.521,.615],haze:[.076,.104,.162]}
+  spirit:{fill:[.468,.521,.615],haze:[.076,.104,.162]},
+  ladder:{fill:[.545,.575,.66],haze:[.070,.088,.145]}
 };
 // Corrupted districts on hard and truth: a blood haze, then a violet one.
 const corruptAir=[null,{fill:[.53,.37,.37],haze:[.17,.035,.045],clear:[.07,.018,.022]},
@@ -1228,6 +1230,7 @@ void main(){
   const fx=createFxPipeline(gl);
   const sunlightAtlas=createSunAtlas(gl,program,fx);
   const skylight=createDaylight(gl,program);
+  const backdrop=createBackdrop(gl);
   const effectData=new Float32Array(shockLightLimit*4),effectTints=new Float32Array(shockLightLimit*4);
   function uploadEffects(input,center){
     if(!input?.length){gl.uniform1i(effectCount,0);return}
@@ -1416,6 +1419,11 @@ void main(){
     sunlightAtlas(cam,sun,changed,staticBuf,bakedCount,liveBuf,b,drawLive,cw,ch);
     gl.uniform1f(setting,cam.setting??0);gl.uniform1f(seconds,now%512);
     gl.uniform1f(material,1);drawStatic();
+    if(cam.air){
+      // The open air fills only the pixels no stone has covered.
+      backdrop(cam.air,{right,up,forward,center,sx,sy,time:now,attributes:fx.attributes});
+      gl.useProgram(program);fx.attributes(4);
+    }
     if(warningScene){
       shadowBuild.reset();warningScene(shadowBuild);
       if(shadowBuild.n){

@@ -21,6 +21,7 @@ import {majorGraceRank,graceLink} from './major-graces.js';
 import {churchPowers} from './church-powers.js';
 import {createTreePowers} from './tree-powers.js';
 import {createGatePowers} from './gate-powers.js';
+import {createLadderPowers} from './ladder-powers.js';
 import {createGearPowers,createLanternPowers} from './gear-powers.js';
 import {fieldEnemies,fieldWaves,eliteRotation} from './field-enemies.js';
 import {midBosses,midBossFor} from './mid-bosses.js';
@@ -195,6 +196,18 @@ function wavesFor(kind, church, rank,difficulty,cycle=0) {
 
 }
 
+// A rung is one short, dense fight. Later rungs add foes before waves.
+function climbWaves(waves,climb){
+  const plans=waves.slice(climb.kind==='normal'?-2:0).map(plan=>{
+    const roles=climb.kind==='normal'?plan.filter(role=>role!=='publican'):[...plan];
+    if(climb.kind==='normal')roles.length=Math.min(roles.length,6+Math.floor(climb.rung/4));
+    for(let i=0;i<climb.extra;i++)roles.push(['shade','wisp','shade','seer'][i%4]);
+    return roles;
+  });
+  if(climb.kind==='normal'&&climb.rung%5===4)plans.at(-1).champion=true;
+  return plans;
+}
+
 export function createFight({hero,room,rank=0,church='ephesus',kind='safe',training=false,region,difficulty='normal',
   clearedChurches=[],wrath=false,controls={},onEncounter,onWin,onLose,onHit,onKill,onRevive,onCue}) {
   const area=region||church;
@@ -202,8 +215,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const ordeal=kind==='ordeal'?encounterBattle({id:ordealEncounterId,committed:room.ordeal}):null;
   const rescue=trial?createAntipasRescue(room):null;
   // Repeat journeys: every clear (cycle) brings sturdier, faster and more numerous foes.
-  const cycle=training||room.lab?0:clamp(Math.floor(Number(hero.cycle)||0),0,20);
-  const cycleHealth=1+.15*cycle,cycleDamage=1+.07*cycle,cyclePace=1-.022*Math.min(12,cycle);
+  // 야곱의 사다리: the court itself says how strong its foes are.
+  const climb=training?room.ladder:null;
+  const cycle=climb?climb.cycle:training||room.lab?0:clamp(Math.floor(Number(hero.cycle)||0),0,20);
+  const cycleHealth=(1+.15*cycle)*(climb?.health??1),cycleDamage=(1+.07*cycle)*(climb?.damage??1),cyclePace=1-.022*Math.min(12,cycle);
   const regional=trial?antipasTrialStages.map(stage=>stage.foes):kind==='ordeal'?ordeal?.waves??[]:fieldWaves(room,area,kind,rank,difficulty,wrath,cycle);
   // 실험실: an endless parade of sturdy foes to try skills on.
   const meter=training&&room.lab?room.labMeter:null;
@@ -214,7 +229,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     regional||wavesFor(kind,area,rank,difficulty,cycle);
   const fifthBoss=kind==='boss'&&!training&&!room.cleared&&isFifthChurch(area,clearedChurches);
   const bellStage=training?room.bellStage:null;
-  const waves=bellStage?.waves||(fifthBoss?[...usualWaves,['false_sin']]:usualWaves);
+  const waves=bellStage?.waves||climb&&climbWaves(usualWaves,climb)||(fifthBoss?[...usualWaves,['false_sin']]:usualWaves);
   let incarnationPoint,antipas=null;
   const challenge=difficulty==='truth'?2.00:difficulty==='hard'?1.63:1.28;
   const innerPractice=area==='inner'&&difficulty==='normal';
@@ -222,7 +237,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const finalBattle=kind==='boss'&&['inner','babylon','spirit'].includes(area);
   const precisionFinal=difficulty==='truth'&&finalBattle;
   const blessingPower=difficulty==='hard'&&finalBattle?1+.04*clamp((hero.churchBlessingCount||0)-7,0,5):1;
-  const frenzy=room.omen==='frenzy'?1.22:1;
+  const frenzy=(room.omen==='frenzy'?1.22:1)*(climb?.haste||1);
   // Campaign heroes keep their equipment. Fixed-loadout bell runs get
   // a gentler curve, while the opening parry lesson and lab stay repeatable.
   const progress=clamp(rank/7,0,1);
@@ -234,7 +249,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const gearCurve=fixedKit?0:progress*progress;
   const fieldVitality=.35+1.05*progress+1.10*gearCurve;
   const bossVitality=.15+.57*progress+.78*gearCurve;
-  const campaignRank=training||drill||room.bellStage?0:rank;
+  const campaignRank=climb?rank:training||drill||room.bellStage?0:rank;
   const escalation=churchPressure(campaignRank);
   // Gear stays locked during combat. Use the same rounded % as the forge.
   const guardPercent=enemyGuard(campaignRank,hero.forgeLevels);
@@ -516,6 +531,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     cut:(e,amount,angle)=>damageEnemy(e,amount,angle,.12,false,'weapon',false,{gearEffect:true,color:'#ffe9b0',impactStyle:'slash'})});
   const gatePowers=createGatePowers({hero,enemies,now:()=>time,active:()=>locked&&!dead,gracePower,ring,flourish,effect,cue,zone,later,techniqueStep,protect,
     strike:(e,amount,angle)=>damageEnemy(e,amount,angle,.1,false,'weapon',false,{gearEffect:true,color:'#fff0b0',impactStyle:'arcane'})});
+  const ladderPowers=createLadderPowers({hero,enemies,now:()=>time,active:()=>locked&&!dead,gracePower,recoverMana,ring,flourish,effect,cue,zone,later,shoot,reactionMark,
+    nearestFoe:(at,range)=>enemies.filter(e=>e.hp>0&&dist(e,at)<=range).sort((a,b)=>dist(a,at)-dist(b,at))[0],
+    hurt:(points,from)=>damageHero(points,false,facing(from,hero),1.2,null,'fire')});
   const lanternPowers=createLanternPowers({hero,skillReady,now:()=>time,active:()=>locked&&!dead,
     gracePower,recoverMana,nearestFoe,ring,flourish,zone,shoot,frost,later,techniqueStep,protect});
   function legendDamage(e){
@@ -564,7 +582,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
   }
   const unique=id=>hero.uniquePowers?.includes(id);
-  const dashRechargeTime=()=>dashRechargeSeconds*(unique('swiftSoles') ? .85 : 1)*kit.dashScale()*(hero.weapon==='bow'&&calling>=3?.8:1);
+  const dashRechargeTime=()=>dashRechargeSeconds*(unique('swiftSoles') ? .85 : 1)*kit.dashScale()*ladderPowers.dashScale()*(hero.weapon==='bow'&&calling>=3?.8:1);
   const paired=id=>(hero.familyCounts?.[id]||0)>=2;
   const fullSet=id=>(hero.familyCounts?.[id]||0)>=4;
   let wayfarerReady=0;
@@ -725,6 +743,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     killCount++;
     treePowers.kill(e);
+    ladderPowers.kill(e);
     if(triggerLesson('tailwind','이동 속도 증가',TEAL))tailwindUntil=time+2;
     if(killCount%3===0&&hasPattern('glean')&&hero.hp>0&&hero.hp<hero.maxHp){
       hero.hp=Math.min(hero.maxHp,hero.hp+Math.ceil(hero.maxHp*.05));
@@ -868,12 +887,12 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(passive)allowEcho=false;
     const blade=maneuver?.blade;
     if(e.ward){
-      e.ward=false;ring(e,1.15,TEAL,.33);cue('block',.64,e,angle);return;
+      e.ward=false;ring(e,1.15,TEAL,.33);cue('block',.64,e,angle);ladderPowers.sealBroken(e);return;
     }
     const mark=activeUtility('bow');
     if(mark?.target===e)points*=1+mark.mark;
     points*=kit.damageScale(e,kind,maneuver);
-    points*=legendDamage(e)*(passive?1:blessings.damageScale(e))*treePowers.damageScale(e,kind,maneuver,charged)*gatePowers.damageScale();
+    points*=legendDamage(e)*(passive?1:blessings.damageScale(e))*treePowers.damageScale(e,kind,maneuver,charged)*gatePowers.damageScale()*ladderPowers.damageScale(e,maneuver);
     if(maneuver?.familiarArt||maneuver?.shot?.familiar||maneuver?.familiarOrigin){
       // Apply both target bonuses once, on contact. Piercing shots and
       // sweeps must check the foe they hit, not the one they first aimed at.
@@ -1137,6 +1156,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(!passive)kit.onHit(e,kind,maneuver,damage>0,points);
     treePowers.contact(e,kind,maneuver,critical);
     gatePowers.contact(e,kind,maneuver,critical,charged);
+    ladderPowers.contact(e,kind,maneuver,charged,damage);
     if(e.hp===0)endEnemy(e,angle,e,false,{kind,maneuver});
     else if(e.boss){
       if(!e.poiseBroken&&(e.exposedUntil<=time||!e.exposedUntil)){
@@ -1325,6 +1345,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     lanternPowers.wounded(guard);
     treePowers.wounded(damage);
     gatePowers.wounded();
+    ladderPowers.wounded();
     if(legendary('brazier')&&hero.hp>0&&hero.hp<hero.maxHp*.3&&time>=brazierReady){
       brazierReady=time+45;guard=Math.max(guard,2.5);
       flourish('summonSeal',hero,2.8,FIRE,.7);ring(hero,3,FIRE,.6);
@@ -1510,7 +1531,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(autoChain&&heldStrike===combo)heldStrike=combo%comboLength()+1;
     const timing=melee&&!mounted&&!level&&!dashAttack?(heavy?greatswordCombo:swordCombo)[bell&&combo===3?0:combo-1]:null;
     const finisher=Boolean(timing?.bladeDuration);
-    const haste=1+(level?0:.02*tempoBonus())+Math.max(0,hero.attackSpeed||0)+kit.attackHaste()+treePowers.haste()+(hero.rushUntil>time?hero.rushSpeed||0:0)+(item('locks')&&hero.hp<=hero.maxHp*.5?.30:0);
+    const haste=1+(level?0:.02*tempoBonus())+Math.max(0,hero.attackSpeed||0)+kit.attackHaste()+treePowers.haste()+ladderPowers.haste()+(hero.rushUntil>time?hero.rushSpeed||0:0)+(item('locks')&&hero.hp<=hero.maxHp*.5?.30:0);
     let wind=((dashAttack?.039:heavy?.082:bow?.061:.055)+level*.012)/Math.min(1.42,haste);
     let duration=Math.max(wind+.15,((heavy?.34:bow?.265:.29)+level*.027)/Math.min(1.42,haste));
     let recovery=heavy?.24:.17;
@@ -2271,7 +2292,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const rolling=hero.weapon==='bow'?rollingTrail()?.dash:null;
       if(rolling)rolling.distance=Math.max(rolling.distance,dist(rolling,hero));
       dashLeft-=step;
-      if(dashLeft<=0){hero.dashLand=1;gearPowers.dash();lanternPowers.dashEnd();treePowers.dashEnd()}
+      if(dashLeft<=0){hero.dashLand=1;gearPowers.dash();lanternPowers.dashEnd();treePowers.dashEnd();ladderPowers.dashEnd()}
       const wing=eagleWing(),glide=wing?.eagleDash;
       if(glide&&glide.started===lastDashAt){
         glide.dx=hero.x-glide.x;glide.dz=hero.z-glide.z;
@@ -5255,6 +5276,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
           e.recover=Math.min(e.recover,.54);
         }
       }
+      if(climb?.sealed)e.ward=true;
       // Apply the merged set once, even when a cycle roll also gave Swift.
       if(e.traits?.length){
         e.reflectReady=0;e.burnReady=time+2.1;e.affixReady=time+2.2;
@@ -5704,6 +5726,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   }
   function warnings(){
     const cues=[];
+    ladderPowers.warnings(cues);
     if(sanctuary)cues.push({type:'sanctuary',...sanctuary,progress:clamp(1-(sanctuary.next-time)/3.4,0,1)});
     for(const e of enemies){
       if(e.hp>0&&e.burnMark){
@@ -6494,7 +6517,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     time+=dt;
     if(meter?.advance(time))return;
     const dew=unique('dewHood')&&hero.mana<=maxMana(hero)*.50?1.4:0;
-    recoverMana(dt*((locked?1.85:4.0)*(1+kit.manaRegen())+Math.max(0,hero.manaRegen||0)+dew));
+    recoverMana(dt*((locked?1.85:4.0)*(1+kit.manaRegen())+Math.max(0,hero.manaRegen||0)+dew)*ladderPowers.manaFlow());
     if(hasMount()&&!hero.mounted&&hero.mountCharge<100){
       const next=hero.mountCharge+dt*100/mountCooldown(hero);
       hero.mountCharge=next>=100-1e-8?100:next;
@@ -6514,7 +6537,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     }
     if(antipas&&locked)stepCompanion(dt);
     stepAllies(dt);stepVenoms();stepSummonHold();stepLegends();
-    kit.step(dt);stepCalling(dt);treePowers.step(dt);
+    kit.step(dt);stepCalling(dt);treePowers.step(dt);ladderPowers.step(dt);
     for(let i=delayed.length-1;i>=0;i--){
       const d=delayed[i];if(time<d.at)continue;delayed.splice(i,1);
       if(d.cut)sweepTechnique(d.cut);
@@ -6665,6 +6688,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     dashCharges--;hero.rushUntil=time+2;lastDashAt=time;
     blessings.dash();
     treePowers.dashStart();
+    ladderPowers.dashStart();
     if(locked&&triggerPattern('embers',2)){
       const {x,z}=hero;
       zone(hero,1.9,gracePower()*.64,.4,FIRE,'fire',false,undefined,{gearEffect:true});

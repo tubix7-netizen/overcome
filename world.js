@@ -12,6 +12,7 @@ import {churchCourt,paveCourt,encloseCourt,solidSegment} from './church-geometry
 import {antipasPalette,carveWitnessTablet,buildWitnessRefuge} from './antipas-geometry.js';
 import {buildVillagePrep} from './village-prep.js';
 import {buildLifeTree} from './life-tree.js';
+import {animateLadder,buildBethelPillar,buildLadder,ladderCourt,ladderSky} from './ladder-world.js';
 import {buildNeighborhoods,animateNeighborhoods,villageMarkets} from './village-life.js';
 import {buildEntryCourt} from './entry-courts.js';
 import {bossCourtDesigns,buildBossCourt,paveBossCourt} from './boss-courts.js';
@@ -1047,17 +1048,18 @@ function corruptPalette(p,level){
   out.accent=tone.accent;out.glow=tone.glow;
   return out;
 }
-export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,decorVariant,layoutEdition=0,event,wrath=false,hiddenPassage=null,corruption=0}={}) {
+export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cleared=false,omen=null,brokenProps=[],layoutSeed,shapeIndex,decorVariant,layoutEdition=0,event,wrath=false,hiddenPassage=null,corruption=0,ladder=null}={}) {
   const village=kind==='village',witness=kind==='antipasTrial';
   const corrupt=village?0:Math.max(0,Math.min(2,Math.floor(Number(corruption)||0)));
-  const p=corruptPalette(witness?antipasPalette:PALETTES[village?'village':church]||PALETTES.ephesus,corrupt);
+  const heaven=ladder&&ladderSky(ladder.rung);
+  const p=corruptPalette(heaven?heaven.palette:witness?antipasPalette:PALETTES[village?'village':church]||PALETTES.ephesus,corrupt);
   const g=recorder(), random=seedRandom(church+'-'+id+'-'+kind+(layoutSeed===undefined?'':'-'+layoutSeed));
   const combat=witness||['normal','elite','mid','boss'].includes(kind);
   const rolledShape=village?0:Math.floor(random()*chambers.length);
   const shape=village?0:Number.isInteger(shapeIndex)&&shapeIndex>=0&&shapeIndex<chambers.length?shapeIndex:rolledShape;
-  const design=!village&&Object.hasOwn(churchDesigns,church)?churchDesigns[church]:null;
+  const design=!village&&!ladder&&Object.hasOwn(churchDesigns,church)?churchDesigns[church]:null;
   const bossDesign=kind==='boss'&&design&&bossCourtDesigns[church];
-  const court=design?churchCourt(bossDesign||design,kind,shape,decorVariant??Math.floor(random()*4),id,layoutEdition):null;
+  const court=ladder?ladderCourt(ladder.form,kind):design?churchCourt(bossDesign||design,kind,shape,decorVariant??Math.floor(random()*4),id,layoutEdition):null;
   if(bossDesign)court.name=design.sanctuary+' · 성소';
   const [halfX,halfZ]=court?[court.halfX,court.halfZ]:village?[23.7,18.4]:kind==='boss'?[15.5,12.5]:combat?chambers[shape]:kind==='entry'?[7.4,8.6]:[7.6,6.6];
   const spawn={x:0,z:village?6.6:3.85};
@@ -1294,6 +1296,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     g.ball(tx,1.96,tz,.25,.30,.25,'#b79360');g.taper(tx,1.22,tz,.33,.4,.80,'#ac8053',8);disk(tx,tz,.30);
     resident('villager',tx-.90,tz+1.24,-.65,'수련지기 하나냐','training','trainer');
     buildLifeTree(g,p,{disk,objects,lightSpots});
+    buildBethelPillar(g,p,{disk,objects,lightSpots});
     for(const x of [-3.0,3.0])lamp(x,4.9);
     // Each stall has its own neighbourhood, stock and conversation.
     for(const {x,z,paint,trim,produce,keeper,label,message,service} of villageMarkets){
@@ -1326,7 +1329,8 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     }
     for(const [x,z] of [[-7.3,-14.45],[7.95,-14.65],[-8.2,13.6],[2.3,11.15]])lamp(x,z);
   } else {
-    if(court){
+    if(ladder)buildLadder(g,court,p,heaven,{rung:ladder.rung,kind,pillar,lamp,disk,segment,lightSpots,canWalk,pavementPatch});
+    else if(court){
       if(witness)buildWitnessRefuge(g,court,{disk,rect,canWalk});
       else if(bossDesign)buildBossCourt(church,g,p,court,wrath,{rect,disk,segment,waterHole});
       else if(kind==='entry')buildEntryCourt(g,p,court,church,{canWalk,rect});
@@ -1425,8 +1429,8 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
         wall(wx,wz,alongX?3.35:.38,alongX?.38:3.35,h);
       }
     }
-    if(court)encloseCourt(g,court,doors,p,segment);
-    else{
+    if(court&&!ladder)encloseCourt(g,court,doors,p,segment);
+    else if(!ladder){
       const furnishing={entry:'archive',elite:'armory',mid:'armory',boss:'throne',rest:'cistern',
         shop:'pottery',workshop:'armory',treasure:'archive',event:'pottery'}[kind]||
         ['cistern','archive','armory','cistern','pottery','archive'][shape];
@@ -1469,7 +1473,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       g.pop();
     }
     const hazardProfile=roomPlan?.originalShape??roomPlan?.shape;
-    if(kind==='elite'||kind==='mid'||(kind==='normal'&&['fortress','hammer','steps','cleft'].includes(hazardProfile))){
+    if(!ladder&&(kind==='elite'||kind==='mid')||(kind==='normal'&&['fortress','hammer','steps','cleft'].includes(hazardProfile))){
       const type=['pergamum','thyatira','babylon','laodicea'].includes(church)?'embers':'thorns';
       const pair=[[-2.45,0],[2.45,0]];
       if(pair.every(([x,z])=>canWalk(x,z,1.12)))for(const [x,z] of pair){
@@ -1988,6 +1992,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   function drawDynamic(renderer,t=0,locked=false,simulationTime=0,reducedMotion=false) {
     drawProps(renderer);
     if(rare)animateRareRoom(renderer,kind,t,reducedMotion,!!objects.find(o=>o.type===kind)?.spent);
+    if(ladder)animateLadder(renderer,court,heaven,t,reducedMotion);
     if(districtMotion)animateChurch(renderer,districtMotion,t,wrath,reducedMotion);
     const tablet=objects.find(o=>o.type==='antipasClue');
     if(tablet&&!locked&&(!renderer.inView||renderer.inView(tablet.x,tablet.z,2))){
@@ -2078,7 +2083,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   }
   const waterBasins=pits.filter(pit=>pit.water);
   const dyeVats=(districtMotion||[]).filter(detail=>detail.form==='dye');
-  return {kind,church,id,cleared,omen,roomPlan,corruption:corrupt,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},get brokenPropCount(){return broken.size},canWalk,isPit,isReachable,findPath,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
+  return {kind,church,id,cleared,omen,roomPlan,ladder,air:heaven?.air,sky:heaven,region:ladder?'ladder':undefined,corruption:corrupt,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},get brokenPropCount(){return broken.size},canWalk,isPit,isReachable,findPath,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
 }
 
 // Corrupted rooms: veined floors, thorned growths, watching eyes and pulsing pools.

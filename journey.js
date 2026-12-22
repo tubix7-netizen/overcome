@@ -1,5 +1,6 @@
 import {earnWater,normalizeTree,treeRoomHeal} from './tree.js';
 import {normalizeFoundation,roomStone} from './foundation.js';
+import {normalizeLadder} from './ladder.js';
 import {normalizeWeave} from './weave.js';
 import {churchRank} from './church-balance.js';
 import {cardStorage} from './card-storage.js';
@@ -163,6 +164,7 @@ export function newGame() {
   normalizePost(state);
   normalizeTree(state);
   normalizeFoundation(state);
+  normalizeLadder(state);
   return state;
 }
 
@@ -800,6 +802,7 @@ export function normalizeState(raw) {
   normalizeHonors(state);
   normalizeTree(state);
   normalizeFoundation(state);
+  normalizeLadder(state);
   if(!record(old.legacyStart))run.legacyStart={kills:state.totalKills,bosses:state.bossKills,deaths:state.deaths};
   const prophecies=normalizeProphecies(raw.prophecies,normalizeState);
   if(prophecies.length)state.prophecies=prophecies;

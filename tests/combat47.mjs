@@ -7,6 +7,8 @@ const {newGame,setPilgrim}=await import(src+'journey.js');
 const {createFight}=await import(src+'fight.js');
 const {growthHero,cardHealth}=await import(src+'growth.js');
 const {makeWorld}=await import(src+'world.js');
+const {ladderFoes,ladderStats}=await import(src+'ladder.js');
+const {maxMana}=await import(src+'combat-builds.js');
 const {CHURCH_IDS,pilgrimBuild}=await import(src+'campaign.js');
 const {gearStats,rollFieldGear,claimFieldGear,equipItem,upgradeItem}=await import(src+'equipment.js');
 function rng(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)}
@@ -68,6 +70,8 @@ function simulate(rank,seed,total,{weapon,kind=env.KIND||'boss',id=5,roomSeed=se
   const {hero,cost,clearedChurches}=createLoadout(rank,seed,total,weapon,plan);
   if(plan?.weave)hero.weave=plan.weave;
   plan?.adorn?.(hero);
+  const climb=plan?.climb,foes=climb&&ladderFoes(climb);
+  if(foes){kind=foes.kind;Object.assign(hero,ladderStats(climb,hero));if(carry?.share){carry.hp=Math.max(1,Math.round(hero.maxHp*carry.share));carry.mana=Math.round(maxMana(hero)*carry.manaShare)}}
   // Rebuild the same gear, but carry only resources that persist between rooms.
   if(carry?.hp!=null){
     assert(carry.hp>0&&carry.hp<=hero.maxHp);
@@ -77,13 +81,13 @@ function simulate(rank,seed,total,{weapon,kind=env.KIND||'boss',id=5,roomSeed=se
   }
   if(roomSeed!==seed)Math.random=rng(roomSeed);
   const reactionRoll=rng(roomSeed+200003);let canReact=true;
-  const church=plan?.church||env.AREA||CHURCH_IDS[rank]||'inner';
+  const church=foes?.church||plan?.church||env.AREA||CHURCH_IDS[rank]||'inner';
   const wrath=rank>=3;
   const layoutSeed=Math.imul(roomSeed,7331)>>>0;
-  const room=env.ARENA?{kind,id,layoutSeed,spawn:{x:0,z:0},canWalk:(x,z)=>Math.abs(x)<14&&Math.abs(z)<10}:makeWorld({kind,id,layoutSeed,layoutEdition:2,church,wrath});
+  const room=env.ARENA?{kind,id,layoutSeed,spawn:{x:0,z:0},canWalk:(x,z)=>Math.abs(x)<14&&Math.abs(z)<10}:foes?makeWorld({kind,church,id:foes.rung,layoutSeed:foes.layoutSeed,neighbors:[],ladder:foes}):makeWorld({kind,id,layoutSeed,layoutEdition:2,church,wrath});
   Object.assign(hero,room.spawn);
   let win=false,damage=0,hurt=0,hits=0,wounds=0,kills=0,dashes=0,skills=0;
-  const sim=createFight({hero,room,controls:plan?.controls,church,rank,clearedChurches,wrath,kind,difficulty:'normal',onWin(){win=true},onCue(c){if(c.self&&c.kind==='skill')skills++;if(c.self&&c.kind==='dash')dashes++},onHit(h){if(h.who==='hero'){hurt+=h.damage;wounds++}else{damage+=h.damage;hits++}},onKill(){kills++}});
+  const sim=createFight({hero,room,controls:plan?.controls,church,rank:foes?.rank??rank,training:!!foes,clearedChurches,wrath:!foes&&wrath,kind,difficulty:'normal',onWin(){win=true},onCue(c){if(c.self&&c.kind==='skill')skills++;if(c.self&&c.kind==='dash')dashes++},onHit(h){if(h.who==='hero'){hurt+=h.damage;wounds++}else{damage+=h.damage;hits++}},onKill(){kills++}});
   const ranged=['bow','scales'].includes(hero.weapon),reach=ranged?6.2:hero.weapon==='greatsword'?2.3:1.95;
   const pilot=plan?.pilot?.(sim,hero);
   const timestep=1/60;

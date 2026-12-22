@@ -87,6 +87,8 @@ import {showWaterworks,waterworksProgress} from './waterworks.js';
 import {commissionHunt,huntOptions,huntTarget} from './hunt.js';
 import {treeBuild,treeStats,treeWater} from './tree.js';
 import {showTree} from './tree-panel.js';
+import {beginClimb,clearRung,endClimb,isBethel,ladderFoes,ladderOpen,ladderRecord,ladderStats,takeBurden,takeGrace} from './ladder.js';
+import {showBethel,showLadderDraft,showLadderEnd,showLadderLobby} from './ladder-panel.js';
 import {showFoundation} from './foundation-panel.js';
 import {ownedStones,stoneText} from './foundation.js';
 import {villageStations,villageServiceOptions,prepareInVillage} from './village-care.js';
@@ -151,7 +153,7 @@ const renderScales=[1,.88,.75,.64];
 let renderLevel=0,slowRender=0,fastRender=0;
 const goldFlights=new Map();
 let coins=[],collectBursts=[],pendingPickup=null,pickupQueue=[],fieldChanged=false;
-let trial=null,guestLab=false;
+let guestLab=false,landing=null;
 let interactionPress=null,attackOwner=null,mobilityOwner=null,passageCharge=null;
 const keys=new Set(),held=new Map();let joy=[0,0],joyAnchor=null,joyWidth=0;
 const r=()=>s.run, here=()=>r().map?.rooms.find(q=>q.id===r().map.current);
@@ -271,7 +273,7 @@ const panelMarks={
   'combat-options':'settings',settings:'settings',guide:'book',slots:'slots',inventory:'slots',journal:'book',chronicle:'book',danger:'slots',pause:'pause',lab:'duel','lab-score':'duel',
   'skill-reference':'book',arts:'sword',loot:'wing',calling:'wing',travel:'route',atlas:'route',
   hunt:'duel',ordeal:'duel','church-letter':'book','letter-archive':'book',prophecy:'book','scripture-selection':'book',
-  tree:'tree',foundation:'gem',forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
+  tree:'tree',foundation:'gem',ladder:'ladder',forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
 };
 function insignia(id){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -289,7 +291,7 @@ function panel(kicker,title,text,goBack,tone='default',topic=tone){
 function startTitle(){
   bells=null;lastMeasures={};
   if(guestLab){guestLab=false;s=null;hero=null;practice=false;labSetup=null}
-  trial=null;transition=0;transitionAction=null;$('sceneFade').style.opacity=0;display('title');visible('toast',false);sim=null;world=null;back=null;refreshTitle()}
+  landing=null;transition=0;transitionAction=null;$('sceneFade').style.opacity=0;display('title');visible('toast',false);sim=null;world=null;back=null;refreshTitle()}
 function initRender(){
   if(gl)return true;
   try{const canvas=$('gameCanvas');gl=canvas.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'})?createRenderer(canvas):softwareDisplay(canvas);vitals.warm();return true}catch(e){panel('WEBGL','3D 화면을 열 수 없습니다',e.message,startTitle);action('타이틀로',startTitle);return false}
@@ -649,6 +651,7 @@ function makeHero(pos){
   return {role:'hero',modelScale:.78,...pos,...stats,angle:Math.PI,phase:0,hp:r().hp,weapon:r().weapon,mana:r().mana,summonHost:r().summonHost,
   mountTime:place==='church'&&!practice?r().mountTime||0:0,
   mountCharge:r().mountCharge??(r().celestialSaddle?100:0),skillTier:1,
+  ...(world?.ladder?ladderStats(s.ladder.climb,stats):{}),
   ...(world?.lab||world?.bellStage?labHero(stats.look,stats):{}),...(world?.bellStage?{...(bells.sanctuary?sanctuaryStats(bells):bellStats(bells)),tree:null}:{})}}
 // The summoner's creatures follow the run between rooms and the village.
 function rememberSummons(){
@@ -686,20 +689,24 @@ function scene(w,where,kind,pos,face=0,training=false){
   game.dataset.place=where;game.dataset.church=w.church||'';
   world=w;place=where;practice=training;bossShot=0;epoch++;resetFx();resetCombatLights();resetAfterimages();doorGrace=.36;pendingPickup=null;pickupQueue=[];collectBursts=[];coins=[];lootSlow=0;fieldChanged=false;hero=makeHero(pos||world.spawn);hero.angle=face;
   impact.reset();clash.reset();rhythm.reset();companion.world=null;
-  if(training){hero.hp=w.bellStage?bells.hp:trial?.hp??hero.maxHp;hero.mana=undefined;hero.mountCharge=hero.mountUnlocked?100:0}
-  if(training&&trial){
-    if(trial.reviveUsed)hero.reviveAvailable=false;
-    if(trial.secondLifeUsed)hero.secondLifeUsed=true;
+  if(training){hero.hp=w.bellStage?bells.hp:hero.maxHp;hero.mana=undefined;hero.mountCharge=hero.mountUnlocked?100:0}
+  if(w.ladder){
+    const climb=s.ladder.climb;
+    hero.hp=Math.max(1,Math.round(hero.maxHp*climb.life));hero.mana=Math.round(maxMana(hero)*climb.mana);
+    if(climb.mount!==undefined)hero.mountCharge=climb.mount;
+    hero.mountTime=0;hero.summonHost=climb.host;
+    if(climb.revived)hero.reviveAvailable=false;
+    if(climb.secondLife)hero.secondLifeUsed=true;
   }
   if(w.practiceDrill)hero.artUnlocks={first:true,second:true};
   const campaignRoom=where==='church'&&!training;
-  const rank=campaignRoom?churchRank(r()):w.bellStage?.rank??(w.practiceDrill?0:r().clearedChurches.length);
+  const rank=campaignRoom?churchRank(r()):w.bellStage?.rank??w.ladder?.rank??(w.practiceDrill?0:r().clearedChurches.length);
   // Decode the opening ability before the first choice covers the field.
   if(campaignRoom&&!artUnlocked(r(),0))prepareIconArt('skills-'+hero.weapon);
   sim=createFight({hero,controls:w.lab&&labSetup?.attackMode?{...feel,attackMode:labSetup.attackMode}:feel,room:world,wrath:campaignRoom&&rank>=3,
     clearedChurches:campaignRoom?r().clearedChurches:[],rank,
     kind,church:training?w.church:r().church||'ephesus',region:r().church,
-    difficulty:w.practiceDrill?'normal':s.difficulty||'normal',training,
+    difficulty:w.practiceDrill||w.ladder?'normal':s.difficulty||'normal',training,
     onEncounter(event){
       if(event.rescueProgress){
         toast('대피 '+event.rescuedGroups+' / 3',1.5,relicIcon('wings'));
@@ -772,7 +779,7 @@ function scene(w,where,kind,pos,face=0,training=false){
     },
     onRevive({secondLife,tree}){
       if(practice){
-        if(trial)trial[secondLife?'secondLifeUsed':'reviveUsed']=true;
+        if(w.ladder){s.ladder.climb[secondLife?'secondLife':'revived']=true;save();sound('gift');toast('다시 일어섰습니다.')}
         if(w.bellStage&&secondLife){sound('gift');toast('축복으로 다시 일어섰습니다. 생명과 마나가 가득 찼습니다.')}
         return;
       }
@@ -784,8 +791,8 @@ function scene(w,where,kind,pos,face=0,training=false){
       }else useRevive(s);
       save();sound('gift');toast(secondLife?'둘째 사망의 해를 면함 · 생명과 마나가 가득 찼습니다.':'부활의 소망 · 다시 일어섰습니다.');
     },
-    onWin(result){if(w.bellStage){endBellStage(true);return}if(practice){if(trial)nextTrialRoom();else trainingEnd('수련을 마쳤습니다.');return}wonRoom(result)},
-    onLose(){if(w.bellStage){endBellStage(false);return}if(practice){trainingEnd(trial?'인내의 시련을 마칩니다.':'다시 준비할 시간이 필요합니다.');return}
+    onWin(result){if(w.bellStage){endBellStage(true);return}if(w.ladder){rungWon(result);return}if(practice){trainingEnd('수련을 마쳤습니다.');return}wonRoom(result)},
+    onLose(){if(w.bellStage){endBellStage(false);return}if(w.ladder){ladderEnd(true);return}if(practice){trainingEnd('다시 준비할 시간이 필요합니다.');return}
       die(s);save();sound('fallen');defeat()}
   });
   if(w.interior)hero.peaceful=true;
@@ -798,7 +805,7 @@ function scene(w,where,kind,pos,face=0,training=false){
 function goVillage(firstArrival=false){
   bridgeGuideSeen=false;
   if(firstArrival)warmArrivalPortraits(s.pilgrim?.gender);
-  trial=null;
+  landing=null;
   village??=makeWorld({kind:'village'});
   const allowed=availableAreas(s);
   for(const door of village.doors){
@@ -1803,6 +1810,7 @@ function nearbyAction(o){
   if(o.type==='journal'){journal();offerPost(o);return}
   if(o.type==='prophecyBook'&&place==='village'){prophecyBook();return}
   if(o.type==='lifeTree'){treePanel();return}
+  if(o.type==='ladder'){ladderMenu();return}
   if(place==='village'&&Object.hasOwn(villageStations,o.type)){villageService(villageStations[o.type]);offerPost(o);return}
   if(o.type==='shop'||o.type==='workshop'){trade(o.type);return}
   if(o.type==='training'){trainingStart();return}
@@ -2009,13 +2017,10 @@ function eventChoice(id,origin=hero){
   toast(result.message,4);
 }
 function trainingStart(){
-  const endurance=s.promises.includes('last_victory');
-  panel('수련장','수련 선택',endurance?'인내의 시련은 도중에 나오면 종료됩니다.':'실험실에서 바꾼 직업과 기술은 순례 기록에 남지 않습니다.',returnWorld,'default',endurance?'endurance':'training');
+  panel('수련장','수련 선택','실험실에서 바꾼 직업과 기술은 순례 기록에 남지 않습니다.',returnWorld,'default','training');
   action('기본 수련',basicTraining,'choice','현재 장비로 공격과 대시 연습').prepend(insignia('sword'));
   action('전투 실험실',labOpen,'choice','직업 · 기술 · 각성 · 전장을 자유롭게 선택').prepend(insignia('duel'));
-  if(endurance)action('인내의 시련',()=>{
-    trial={floor:0,remaining:480,hp:hero.maxHp};nextTrialRoom();
-  },'choice','8분 안에 열 곳 돌파 · 여정당 은사 한 장').prepend(insignia('fire'));
+  if(ladderOpen(s))action('야곱의 사다리',()=>ladderMenu(trainingStart),'choice',ladderRecord(s)?'최고 '+ladderRecord(s)+'층 · 내 장비로 끝없이 오르기':'내 장비로 끝없이 오르기').prepend(insignia('ladder'));
 }
 // 실험실: try any calling, skill, rank and awakening without touching the
 // save. The pilgrim cannot fall and never runs out of mana in here.
@@ -2341,17 +2346,66 @@ function endBellStage(won){
   action('직업 선택',bellMenu,'secondary');
 }
 
-function nextTrialRoom(){
-  if(trial.floor===10){
-    const reward=!r().trialReward;
-    if(reward){grantBossGrace(r());r().trialReward=true;save()}
-    trainingEnd('인내의 시련 완주'+(reward?' · 카드 획득':''));return;
+// 야곱의 사다리. The climb lives in the record, so a pilgrim can stop on any
+// rung and take it up again. The journey's own room and life are untouched.
+function ladderMenu(goBack=returnWorld){
+  if(!ladderOpen(s)){
+    announce('벧엘의 돌기둥','첫 교회의 약속을 받으면 이 돌 위로 사다리가 섭니다.',3.6,{reference:'창 28:18'});return;
   }
-  if(trial.floor>0)trial.hp=hero.hp;
-  const floor=++trial.floor,church=Object.keys(CAMPAIGN)[(floor-1)%7];
-  const kind=floor===10?'boss':floor%3===0?'elite':'normal';
-  const w=makeWorld({kind,church,id:floor,layoutEdition:(floor-1)%3,neighbors:[],layoutSeed:Math.floor(Math.random()*0xffffffff)});
-  fade(()=>{scene(w,'training',kind,w.spawn,Math.PI,true);toast('인내의 시련 · '+floor+' / 10',1.4)},true);
+  panel('벧엘 · 창세기 28장','야곱의 사다리','',goBack,'ladder');
+  showLadderLobby($('panelBody'),s,{start(mode,rung){
+    if(transitionAction)return;
+    if(mode==='new')beginClimb(s,{rung,seed:Math.floor(Math.random()*0xffffffff)});
+    sound('event');save();enterRung();
+  }});
+}
+function enterRung(){
+  const climb=s.ladder.climb;
+  if(transitionAction||!climb)return;
+  if(climb.stage!=='fight'){ladderChoice();return}
+  const foes=ladderFoes(climb);
+  const w=makeWorld({kind:foes.kind,church:foes.church,id:foes.rung,layoutSeed:foes.layoutSeed,neighbors:[],ladder:foes});
+  save();
+  fade(()=>{
+    scene(w,'training',foes.kind,w.spawn,Math.PI,true);
+    toast(foes.rung+'층 · '+(isBethel(foes.rung)?'벧엘을 지키는 자':w.sky.name),1.8);
+    firstGuide('ladder');
+  });
+}
+function rungWon(){
+  const climb=s.ladder.climb;
+  climb.mount=hero.mountCharge;
+  if(hero.weapon==='wand')climb.host=sim.summonHost();
+  const won=clearRung(s,r().weapon,{life:hero.hp/hero.maxHp,mana:hero.mana/Math.max(1,maxMana(hero)),seconds:sim.elapsed});
+  if(won.rung>=10&&s.promises.includes('last_victory')&&!r().trialReward){grantBossGrace(r());r().trialReward=true}
+  save();sound(isBethel(won.rung)?'bossClear':'roomClear');
+  // A breath on the landing while the stair lights up.
+  landing={at:clock+(isBethel(won.rung)?1.9:1.05),won};
+}
+function ladderChoice(won){
+  const climb=s.ladder.climb,bethel=climb.stage==='bethel';
+  landing=null;
+  panel(bethel?'벧엘':climb.rung+'층 층계참',bethel?'짐과 그 안의 능력':'은혜 하나를 고르세요','',null,'ladder',null);
+  const pick=id=>{
+    if(transitionAction||!(bethel?takeBurden(climb,id):takeGrace(climb,id)))return;
+    sound('gift');enterRung();
+  };
+  if(bethel)showBethel($('panelBody'),climb,won,{pick,rest:()=>ladderEnd(false)});
+  else showLadderDraft($('panelBody'),climb,won,{pick});
+}
+function ladderEnd(fallen){
+  if(transitionAction)return;
+  const climb=endClimb(s);
+  if(!climb)return;
+  climb.seconds+=fallen?Math.round(sim.elapsed):0;
+  save();sound(fallen?'fallen':'bossClear');
+  panel('야곱의 사다리',fallen?'내일 다시 오를 수 있습니다':'평안히 내려왔습니다','',()=>trainingEnd(),'ladder',null);
+  showLadderEnd($('panelBody'),s,climb,{fallen});
+  const row=document.createElement('div');row.className='ladder-foot';
+  for(const [name,className,run] of [['다시 오르기','ladder-go',()=>ladderMenu(()=>trainingEnd())],['마을로','ladder-second',()=>trainingEnd()]]){
+    const b=document.createElement('button');b.type='button';b.className=className;b.textContent=name;b.onclick=()=>{sound('interact');run()};row.append(b);
+  }
+  $('panelBody').querySelector('.ladder-end').append(row);
 }
 function basicTraining(){
   const w=makeWorld({kind:'normal',id:4,church:'ephesus',neighbors:[]});
@@ -2359,7 +2413,7 @@ function basicTraining(){
   scene(w,'training','normal',w.spawn,Math.PI,true);
   firstGuide('practice');
 }
-function trainingEnd(msg){if(guestLab){startTitle();return}trial=null;sim=null;fade(()=>{goVillage();toast(msg)})}
+function trainingEnd(msg){if(guestLab){startTitle();return}sim=null;fade(()=>{goVillage();if(msg)toast(msg)})}
 function classDetails(weapon){
   return {weapon,label:labCallingNames[weapon],
     skills:weapon==='scales'?['속성 카드 3장','주문 삼중주']:artNames(weapon,false),description:arts[weapon].evolution};
@@ -3065,7 +3119,7 @@ function confirmAbandon(backTo){
   action('쉼터로 돌아가기',()=>{if(abandonChurch(s)){save();goVillage()}},'danger');
 }
 function pauseScreen(){
-  const area=world?.bellStage?bellLabel():world?.lab?'전투 실험실':world?.interior?'내 집':place==='village'?'순례자의 쉼터':practice?'수련장':churchNames[r().church];
+  const area=world?.bellStage?bellLabel():world?.lab?'전투 실험실':world?.interior?'내 집':place==='village'?'순례자의 쉼터':world?.ladder?'야곱의 사다리 · '+world.ladder.rung+'층':practice?'수련장':churchNames[r().church];
   const room=place==='church'&&!practice?rooms[here()?.kind]:'';
   panel(area,'잠시 멈춤','',returnWorld,'pause');
   const plate=document.createElement('figure'),chart=document.createElement('canvas'),caption=document.createElement('figcaption');
@@ -3118,7 +3172,8 @@ function pauseScreen(){
     action('다시 시작',()=>beginBellRun(bells.weapon,undefined,!!bells.sanctuary),'danger');
   });
   if(world?.lab)shortcut('hammer','실험실 설정으로',backToLab);
-  if(practice&&!guestLab)shortcut('house','수련 마치기',goVillage);
+  if(world?.ladder)shortcut('house','멈추고 마을로',()=>{const rung=s.ladder.climb?.rung;goVillage();if(rung)toast(rung+'층부터 이어 오를 수 있습니다.',3)});
+  else if(practice&&!guestLab)shortcut('house','수련 마치기',goVillage);
   shortcut('route','타이틀로',()=>{if(!practice){recordBroken();if(!sim?.locked)rememberCombatResources();save()}startTitle()});
 }
 const stage=document.createElement('div');stage.className='world-signs';$('game').append(stage);
@@ -3428,7 +3483,7 @@ function updateHUD(){
   $('attack').dataset.finisher=String(h.chargeStrike||0);
   if(chargeHint.textContent!==chargeCopy)chargeHint.textContent=chargeCopy;
   $('attack').classList.toggle('charge-ready',!chargeHint.hidden&&canCharge);
-  $('area').textContent=world.bellStage?bellLabel()+' · '+churchNames[world.church]:world?.interior?pilgrimName(s)+'의 집':place==='village'?'순례자의 마을':practice?(trial?'시련 '+trial.floor+'/10 · '+Math.ceil(trial.remaining)+'초':world?.lab?churchNames[world.church]+' · '+labCallingNames[hero.weapon]+(hero.evolved?'  ✦':''):'수련장'):churchNames[r().church]+' · '+(q?.kind==='normal'?world.court?.name||rooms.normal:rooms[q?.kind]);
+  $('area').textContent=world.bellStage?bellLabel()+' · '+churchNames[world.church]:world?.interior?pilgrimName(s)+'의 집':place==='village'?'순례자의 마을':practice?(world.ladder?'야곱의 사다리 · '+world.ladder.rung+'층':world?.lab?churchNames[world.church]+' · '+labCallingNames[hero.weapon]+(hero.evolved?'  ✦':''):'수련장'):churchNames[r().church]+' · '+(q?.kind==='normal'?world.court?.name||rooms.normal:rooms[q?.kind]);
   const mana=Math.floor(h.mana),maxMana=h.maxMana;
   $('manaLine').hidden=!artUnlocked(equipped,0)&&!artUnlocked(equipped,1)&&!h.mountUnlocked;
   $('manaText').textContent=mana+' / '+maxMana;
@@ -3605,6 +3660,7 @@ function updateHUD(){
   else if(sim.locked&&q?.kind==='antipasTrial')objective.textContent=h.wave<3?'두 파도를 막고 안디바를 기다리세요':
     h.rescueBlocked?'오른쪽 출구를 막는 적을 쓰러뜨리세요':h.rescuedGroups<3?'세 무리가 오른쪽 출구에 닿도록 길을 지키세요':'대피 완료 · 남은 공격을 막으세요';
   else if(sim.locked&&q?.kind==='ordeal')objective.textContent='파수의 시험 · '+h.wave+' / '+h.waves+' 파도';
+  else if(world.ladder&&!sim.locked)objective.textContent=landing?world.ladder.rung+'층을 올랐습니다':'';
   else if(world.bellStage)objective.textContent=world.bellStage.meter>=100&&sim.elapsed>=world.bellStage.readyAt?'종 울리기 · 충격파와 회복':h.linkHint?'':labHints[hero.weapon];
   else if(world.labMeter?.started===null)objective.textContent='첫 적중부터 20초 동안 측정';
   else if(sim.locked&&world.lab)objective.textContent=h.linkHint?'':h.attackMode==='rapid'?'평타 연속 · 공격을 누른 채 이동':labHints[hero.weapon];
@@ -3668,6 +3724,7 @@ function actionName(object){
   if(['spices','bakery','vineyard'].includes(object.service))return '거래';
   if(object.type==='missionStation')return object.action;
   if(object.type==='prophecyBook')return '책 펼치기';
+  if(object.type==='ladder')return s.ladder?.climb?'이어 오르기':'사다리 오르기';
   if(object.type==='lifeTree')return treeWater(s).left?'생명수 붓기':'나무 살피기';
   if(isChest(object))return chestId(object)==='supply'?'보급 상자 살펴보기':'봉인 살피기';
   if(Object.hasOwn(villageStations,object.type))return villageStations[object.type].action;
@@ -3723,7 +3780,7 @@ function logic(dt,frameTime=dt){
     }
     return;
   }
-  if(trial){trial.remaining-=dt;if(trial.remaining<=0){trainingEnd('시련의 시간이 끝났습니다.');return}}
+  if(landing&&clock>=landing.at){ladderChoice(landing.won);return}
   if(world?.lab&&hero){hero.hp=Math.max(hero.hp,hero.maxHp*.5);hero.mana=maxMana(hero)}
   dt=impact.consume(dt,frameTime,reducedMotion.matches);
   if(dt<=0)return;
@@ -3850,7 +3907,7 @@ function redraw(dt){
   const coverActors=place==='village'?[hero]:!bossShot&&world.court
     ?[hero,...actors.filter(a=>a!==hero&&a.hp>0&&dist(a,hero)<7).slice(0,3)]:[];
   const shell=world.tideShell&&!bag?.shell?world.tideShell:null;
-  gl.render({...cam,reducedMotion:!motion,x:cam.x+reaction.x,z:cam.z+reaction.z,size:cam.size-reaction.zoom,pixelScale:renderScales[renderLevel],setting:world.interior?2:place==='village'?1:world.wrath?3:2,outdoors:place==='village'&&!world.interior,region:world.church,corruption:place==='village'?0:world.corruption||0,pavement:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
+  gl.render({...cam,reducedMotion:!motion,x:cam.x+reaction.x,z:cam.z+reaction.z,size:cam.size-reaction.zoom,pixelScale:renderScales[renderLevel],setting:world.interior?2:place==='village'?1:world.wrath?3:2,outdoors:place==='village'&&!world.interior,region:world.region||world.church,air:world.air,corruption:place==='village'?0:world.corruption||0,pavement:world.ladder?6:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:world.lights,effectLights:combatLights(effects,hero,fightTime)},
     epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);if(!world.interior)drawScenery(g,world);
       if(world===village)drawFair(g,world,count);
     },g=>{

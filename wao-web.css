@@ -10067,3 +10067,104 @@ html,body{touch-action:manipulation}
 .foundation-meter i[data-step]{height:11px;margin-top:-2px}
 .kit-seats{margin-left:.5em;color:#ffdf9d;white-space:nowrap;letter-spacing:.04em}
 #game .kit-bar .kit-foundation{color:#ffe7b0;border-color:#ccac62;background:linear-gradient(180deg,#3b3a35,#1d2935)}
+
+/* 야곱의 사다리. A night sky, a lit stair and three hands to choose from. */
+#game #panel[data-tone=ladder] .panel-frame{width:min(1120px,100%);height:min(96cqh,760px)}
+#game #panel[data-tone=ladder] .panel-card{display:flex;flex-direction:column;overflow:hidden;height:100%;box-sizing:border-box;padding:clamp(6px,1.8cqh,14px) clamp(8px,1.3cqw,16px) clamp(7px,1.9cqh,14px)}
+#game #panel[data-tone=ladder] .panel-top{position:absolute;right:92px;top:clamp(12px,3.4cqh,26px);min-height:0;margin:0;padding:0!important}
+#game #panel[data-tone=ladder] #panelTitle{flex:none;margin:0 0 clamp(4px,1.3cqh,10px);padding:0 88px 0 4px;min-height:clamp(30px,9cqh,48px);display:flex;align-items:center;border:0;font:700 clamp(19px,5.8cqh,32px)/1.1 var(--serif);color:#fff0cd}
+#game #panel[data-tone=ladder] #panelBody{display:flex;flex:1;min-height:0;margin:0;overflow:visible}
+#game #panel[data-tone=ladder] #panelActions{flex:none}
+#game #panel[data-tone=ladder] #panelActions:empty{display:none}
+#panelBody .ladder-board,#panelBody .ladder-draft,#panelBody .ladder-close{flex:1;min-width:0;min-height:0;font:500 clamp(12px,min(3.4cqh,1.75cqw),17px)/1.42 var(--sans);word-break:keep-all;color:#dbe6ea}
+.ladder-board{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1fr);gap:clamp(8px,1.3cqw,16px)}
+.ladder-art{position:relative;min-height:0;border:1px solid #a98b55;border-radius:5px;overflow:hidden;background:#071021 url("art/jacobs-ladder.webp") 42% 46% / cover;box-shadow:inset 0 0 40px #0009}
+#game #panel[data-tone=ladder]:has(#panelBack[hidden]) .panel-top{right:22px}
+.ladder-art::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 40%,#0a1426d9 78%)}
+.ladder-rail{position:absolute;z-index:1;right:4%;top:6%;bottom:6%;width:min(43%,190px);margin:0;padding:0;list-style:none;display:flex;flex-direction:column;justify-content:space-between}
+.ladder-rail li{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:0 .6em;padding:.32em .6em;border-left:3px solid #53657a;background:linear-gradient(90deg,#0c1a2fd9,#0c1a2f00);color:#9fb0c2}
+.ladder-rail li[data-state=next]{grid-template-columns:1fr}
+.ladder-rail li[data-state=next] span{white-space:nowrap}
+.ladder-rail strong{font:700 1.18em/1.2 var(--serif);color:#c7d4e2;white-space:nowrap}
+.ladder-rail span{font-size:.92em;line-height:1.25}
+.ladder-rail [data-state=done]{border-color:#ffd98b;color:#f3e3bd}.ladder-rail [data-state=done] strong{color:#ffe6ab}
+.ladder-rail [data-state=next]{border-color:#8fe6ff;color:#dff8ff;background:linear-gradient(90deg,#155069d9,#0c1a2f00)}.ladder-rail [data-state=next] strong{color:#aef1ff}
+.ladder-info{display:flex;flex-direction:column;min-height:0;gap:clamp(5px,1.6cqh,12px)}
+.ladder-scores{display:flex;align-items:baseline;gap:.7em;flex-wrap:wrap;padding:.35em .8em;border:1px solid #c9a45d47;border-radius:4px;background:linear-gradient(90deg,#2c3a5fb0,#2c3a5f00)}
+#panelBody .ladder-scores strong{font:700 1.65em/1.15 var(--serif);color:#ffeab8}
+.ladder-scores small{color:#b8c7d4}
+.ladder-words{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.ladder-verse{margin:0 0 .7em;padding:.1em 0 .1em .8em;border-left:2px solid #d8b26a}
+#panelBody .ladder-verse p{margin:0;font-family:var(--serif);color:#fff0cd}
+.ladder-verse cite{font-style:normal;font-size:.9em;color:#d3b577}
+.ladder-rules{margin:0;padding:0;list-style:none;display:grid;gap:.45em}
+.ladder-rules li{padding-left:1em;position:relative}
+.ladder-rules li::before{content:'';position:absolute;left:.1em;top:.52em;width:.42em;height:.42em;transform:rotate(45deg);background:#ffd98b}
+.ladder-foot{display:flex;flex-wrap:wrap;align-items:stretch;gap:7px}
+#panelBody .ladder-note{flex:1 0 100%;margin:0;color:#ffe2a4}
+.ladder-starts{flex:1 0 100%;display:flex;gap:6px}
+.ladder-starts button{flex:1;display:grid;justify-items:center;min-height:40px;padding:3px 4px;border:1px solid #54687c;border-radius:4px;color:#c8d6e0;background:#0e1d31;font:inherit;line-height:1.2}
+.ladder-starts [aria-pressed=true]{border-color:#ffd98b;color:#fff4d4;background:linear-gradient(180deg,#4b4630,#1b2b3e)}
+.ladder-starts small{font-size:.9em;color:#a9bac7}
+.ladder-go{flex:1 1 55%;min-height:clamp(40px,11cqh,54px);border:1px solid #ffe2a0;border-radius:4px;color:#2a1c08;background:linear-gradient(180deg,#ffeab8,#dcae5b);font:750 1.08em/1.2 var(--sans)}
+.ladder-second{flex:1 1 32%;min-height:clamp(36px,10cqh,48px);padding:0 .9em;border:1px solid #6f8494;border-radius:4px;color:#dce8ee;background:#12243a;font:650 1em/1.2 var(--sans)}
+/* Choosing on the landing */
+.ladder-draft{display:flex;flex-direction:column;gap:clamp(5px,1.7cqh,12px)}
+.ladder-won{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:.25em 1em;padding:.36em .8em;border:1px solid #c9a45d47;border-radius:4px;background:linear-gradient(90deg,#5b4a26a6,#5b4a2600)}
+#panelBody .ladder-won strong{font:700 1.2em/1.2 var(--serif);color:#ffeab8}
+.ladder-won em{padding:0 .5em;border-radius:3px;color:#291a05;background:#ffd98b;font:750 .9em/1.5 var(--sans)}
+.ladder-won .water{color:#8fe9ff}
+.ladder-gem{display:inline-flex;align-items:center;gap:.35em;color:#fff3d2}
+.ladder-gem .reward-icon{width:1.9em;height:1.9em;border-radius:50%}
+.ladder-deck{flex:1 1 0;min-height:0;max-height:430px;margin-block:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(7px,1.2cqw,15px)}
+.ladder-card{
+  position:relative;display:flex;flex-direction:column;align-items:center;min-height:0;overflow:hidden;padding:clamp(6px,2.2cqh,16px) clamp(7px,1.2cqw,16px) clamp(16px,5cqh,30px);border:1px solid #b2955c;border-radius:6px;
+  color:#e2ecf0;background:radial-gradient(ellipse at 50% 0,#36507d 0,#182a48 44%,#0b1729 100%);font:inherit;text-align:center;touch-action:manipulation;box-shadow:inset 0 0 0 1px #ffffff12,0 5px 16px #0007
+}
+.ladder-card:active{transform:translateY(1px)}
+.ladder-card:focus-visible,.ladder-go:focus-visible,.ladder-second:focus-visible{outline:2px solid #a8ffe8;outline-offset:2px}
+.ladder-icon{flex:none;display:grid;place-items:center;width:clamp(38px,14cqh,84px);aspect-ratio:1;border-radius:50%;overflow:hidden;background:#091420;box-shadow:0 0 0 2px #dcb768,0 0 0 4px #0a1522,0 0 22px #ffd98b55}
+.ladder-icon>*{width:100%;height:100%}
+/* A grace has little to say, so it says it large and in the middle. */
+.ladder-card:not(.burden){justify-content:center}
+.ladder-card:not(.burden) .ladder-icon{width:clamp(52px,21cqh,128px)}
+#panelBody .ladder-card:not(.burden) strong{font-size:1.32em}
+#panelBody .ladder-card:not(.burden) p{font-size:1.1em;line-height:1.38;color:#f4f8f4}
+.ladder-card.burden .ladder-icon{width:clamp(34px,11.5cqh,80px)}
+#panelBody .ladder-card strong{margin:.45em 0 .25em;font:700 1.18em/1.2 var(--serif);color:#fff0cd}
+#panelBody .ladder-card p{margin:.45em 0 0}
+.ladder-card .was{margin-top:.4em;color:#93a8b8}
+.ladder-card .ref{position:absolute;right:.8em;bottom:.45em;color:#cdb27b}
+.ladder-pips{display:flex;gap:5px}
+.ladder-pips i{width:8px;height:8px;transform:rotate(45deg);background:#0a1626;box-shadow:0 0 0 1px #8b9cab}
+.ladder-pips i.on{background:#ffd98b;box-shadow:0 0 0 1px #fff3cf,0 0 7px #ffd98b}
+.ladder-card.burden{background:radial-gradient(ellipse at 50% 0,#4b3d63 0,#241f3f 46%,#0e1226 100%)}
+.ladder-card.burden{justify-content:center;padding-bottom:clamp(6px,2cqh,14px)}
+.ladder-card.burden .ref{right:.8em;top:.55em;bottom:auto}
+.ladder-half{display:grid;grid-template-columns:auto 1fr;gap:.6em;align-items:center;width:100%;box-sizing:border-box;margin-top:.4em;padding:.4em .6em;border-radius:4px;text-align:left}
+#panelBody .ladder-half p{margin:0;line-height:1.32}
+.ladder-half small{font-weight:750;white-space:nowrap}
+.ladder-half.weight{color:#ffc3b5;background:#4a1f2799}.ladder-half.strength{color:#d8ffe4;background:#17473d99}
+.ladder-next{flex:none;display:flex;align-items:center;gap:.5em 1em;min-height:30px;color:#b9cad6}
+.ladder-next>.ladder-verse{margin:0;flex:1 1 40%}
+.ladder-next>span:first-child{flex:1}
+.ladder-next .ladder-second{flex:none}
+.ladder-held{display:flex;flex-wrap:wrap;gap:5px}
+.ladder-chip{position:relative;display:block;width:clamp(24px,7cqh,34px);aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 1.5px #dcb768}
+.ladder-chip>:first-child{width:100%;height:100%;border-radius:50%}
+#panelBody .ladder-chip b{position:absolute;right:-4px;bottom:-4px;min-width:15px;border-radius:8px;color:#2a1c08;background:#ffd98b;font:800 11px/15px var(--sans);text-align:center}
+.ladder-chip.burden{box-shadow:0 0 0 1.5px #d98a8a}
+.ladder-close{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,.8fr);gap:clamp(10px,1.8cqw,24px)}
+.ladder-end{display:flex;flex-direction:column;justify-content:center;min-height:0;gap:clamp(6px,2cqh,16px)}
+.ladder-art.plain{background-position:30% 20%}.ladder-art.plain::after{background:linear-gradient(90deg,#0c1a2f 0,transparent 34%)}
+.ladder-end .ladder-verse{margin:0}
+.ladder-top{display:flex;align-items:baseline;gap:.8em}
+#panelBody .ladder-top strong{font:700 clamp(34px,13cqh,72px)/1 var(--serif);color:#ffeab8;text-shadow:0 0 26px #ffd98b66}
+.ladder-top span{color:#a6efff}
+#panelBody .ladder-end h3{margin:0;font:650 1em/1.2 var(--sans);color:#a9bccb}
+#panelBody .ladder-gains{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+#panelBody .ladder-gains li{margin:0;padding:.3em .75em;border:1px solid #57697b;border-radius:4px;background:#0e1d31}
+@media(prefers-reduced-motion:no-preference){.ladder-card{animation:ladder-rise .42s cubic-bezier(.2,.9,.3,1) both;animation-delay:calc(var(--i,0)*70ms)}}
+@keyframes ladder-rise{from{opacity:0;transform:translateY(26px)}}
+@media(max-height:380px){#panelBody .ladder-rules{gap:.2em;line-height:1.3}#panelBody .ladder-words .ladder-verse{margin-bottom:.4em}}
+#panelBody .ladder-board small,#panelBody .ladder-draft small,#panelBody .ladder-close small{font-size:.9em}

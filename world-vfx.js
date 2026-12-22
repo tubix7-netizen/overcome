@@ -1,6 +1,7 @@
 import {spawn} from './particles.js';
 import {packColor, hexColor} from './sprite-batch.js';
 import {TAU, clamp} from './fx-shape.js';
+import {ladderGlow,pillarGlow} from './ladder-world.js';
 import {dangerGroundColor, drawDangerRim} from './ground-cues.js';
 // Light for the world between fights: lamp flames, drifting dust, loot beams,
 // door veils, trap warnings, elite auras and the glow
@@ -391,6 +392,8 @@ export function drawWorldSprites(sb, world, t, scene = {}) {
     sb.decal(x,.095,z,.78,'glow',lit('#8c4d70',.09+.13*phase),angle,2.09);
   }
   lamps(sb, world, t, inView);
+  if(world.kind==='village')pillarGlow(sb,t,inView,lit,scene.hero?.reducedMotion);
+  if(world.ladder)ladderGlow(sb,world.court,world.sky,t,scene.locked,inView,lit,scene.hero?.reducedMotion);
   doors(sb, world, t, scene.locked, inView);
   drops(sb, scene.drops, t, inView, scene.hero?.reducedMotion);
   auras(sb, scene.actors, t, inView);
