@@ -1,7 +1,7 @@
 import {normalizeWeave,weaveEffects,weavePlan,weaveTriggers} from './weave.js';
 import {finishers,followSeconds,fusionFor as jointArt} from './weave-paths.js';
 import {forgeStatus} from './church-balance.js';
-import {compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,setSummaries,upgradePreview} from './equipment.js';
+import {sweepPlan,compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,setSummaries,upgradePreview} from './equipment.js';
 import {spellKeys,spellRoles,hasSpells,makeSpell,spellAt,spellLabel,spellGuide} from './spellbook.js';
 import {spoilEntries} from './spoils.js';
 import {litStones} from './foundation.js';
@@ -324,7 +324,7 @@ function inspect(state,items,item,filter,locked,move,showWeave){
   return el;
 }
 
-export function showInventory(root,state,{locked,change,openSkills,openLegends,openFoundation,swapPotion,showWeave=true}){
+export function showInventory(root,state,{locked,change,sweep,openSkills,openLegends,openFoundation,swapPotion,showWeave=true}){
   let items,selectedId,slotFilter=null,dragged=null;
   let details,bagPage=0,packFilter='all',packSort='rarity';
   const shell=node('div','kit'),bar=node('div','kit-bar'),layout=node('div','kit-layout');
@@ -472,6 +472,21 @@ export function showInventory(root,state,{locked,change,openSkills,openLegends,o
     const loot=spoilEntries(run,gearStats(state).goldBonus);
     const lootCount=loot.reduce((n,entry)=>n+entry.count,0),lootWorth=loot.reduce((n,entry)=>n+entry.total,0);
     resource.textContent='골드 '+run.gold+'　·　정금 '+(run.goldDust||0)+(lootCount?'　·　전리품 '+lootCount+'점 (시세 '+lootWorth+' 골드)':'');
+    const plan=sweep&&!locked()?sweepPlan(state):null;
+    if(plan?.ids.length){
+      // Two taps: the first says what will happen, the second does it.
+      const words='빠른 정리 '+plan.ids.length;
+      const tidy=button('kit-sweep',words,()=>{
+        if(!tidy.dataset.sure){
+          tidy.dataset.sure='1';tidy.textContent=plan.ids.length+'개 → 정금 +'+plan.dust+'?';
+          setTimeout(()=>{if(tidy.isConnected){delete tidy.dataset.sure;tidy.textContent=words}},3200);
+          return;
+        }
+        if(sweep()){read();bagPage=0;render(false)}
+      });
+      tidy.title='평범한 장비를 녹여 정금으로 바꿉니다. 착용한 것보다 나은 장비, 영웅 이상, 강화하거나 각인한 장비는 남깁니다.';
+      resource.append(tidy);
+    }
     resource.title=lootCount?'전리품 · '+loot.map(entry=>entry.name+' ×'+entry.count).join(' · ')+' — 교역소에서 팔 수 있습니다.':'';
     syncPotionSlot();
     const wall=gearStats(state).seats;

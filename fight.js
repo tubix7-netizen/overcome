@@ -2,7 +2,7 @@ import {createStrikeMarker} from './strike-data.js';
 import {createCombatWeave} from './weave-fight.js';
 import {weaveEffects} from './weave.js';
 import {finishers,fusionFor} from './weave-paths.js';
-import {churchPressure,enemyGuard} from './church-balance.js';
+import {lordScale,roadAnswer,churchPressure,enemyGuard} from './church-balance.js';
 import {shotHeight} from './fx-shape.js';
 import {stepEnemyPose} from './enemy-motion.js';
 import {enemyBarHeight} from './enemy-labels.js';
@@ -13,6 +13,7 @@ import {initializeBody, impulse, integrateBody, resolveContacts, slide} from './
 import {scoutRecovery,lifeStealPerSecond,lifeStealReserve,bladeReach,cadenceRadius,fullChargeSeconds,skillCooldownSeconds,wardRecovery,wardSeconds} from './gear-builds.js';
 import {createReactions} from './reactions.js';
 import {bossScore,bossSequence,bossShapes,bossSealPoints,bossTell,movingBossShape} from './boss-moves.js';
+import {createWrath,wrathBook,inWrath} from './boss-wrath.js';
 import {encounterBattle,falseIncarnationScene,isFifthChurch,ordealEncounterId} from './encounters.js';
 import {applyBattlePotion} from './battle-potions.js';
 import {potions} from './potions.js';
@@ -534,6 +535,21 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const ladderPowers=createLadderPowers({hero,enemies,now:()=>time,active:()=>locked&&!dead,gracePower,recoverMana,ring,flourish,effect,cue,zone,later,shoot,reactionMark,
     nearestFoe:(at,range)=>enemies.filter(e=>e.hp>0&&dist(e,at)<=range).sort((a,b)=>dist(a,at)-dist(b,at))[0],
     hurt:(points,from)=>damageHero(points,false,facing(from,hero),1.2,null,'fire')});
+  const lordWrath=createWrath({hero,now:()=>time,random:Math.random,effect,cue,
+    velocity:()=>({x:velocityX,z:velocityZ,moving:Math.hypot(velocityX,velocityZ)>.6}),
+    inBounds:p=>walkable(p.x,p.z,.1),
+    strike:(points,angle,force,form)=>damageHero(points,false,angle,force,null,form),
+    shoot:(e,angle,damage,color)=>shoot(e,angle,'enemy',5.1,damage,8.8,color,'bolt',.2),
+    slash:(s,color)=>arcStrike(s,s.radius,.35,color,{angle:s.angle,sweep:s.halfAngle*2,weight:.78,combo:2}),
+    expose:(p,radius)=>mechanics.expose('fire',p,radius,'enemy',1.2),
+    familiars(s,damage,impactForm,source){
+      if(s.type==='dangerZone')hurtFamiliars(s,s.radius,damage,{angle:s.halfAngle<Math.PI?s.angle:null,half:s.halfAngle,inner:s.innerRadius||0,source,impactForm});
+      else for(const a of [...allies])if(a.summonId&&a.hp>0&&inWrath(s,a))hurtFamiliars(a,.1,damage,{source,impactForm});
+    },
+    announce(e,name){
+      ring(e,2.8,VIOLET,.7);cue('warning',.8,e);
+      effect('text',e.x,e.z,1,1.25,VIOLET,{text:'진노 · '+name,reaction:true});
+    }});
   const lanternPowers=createLanternPowers({hero,skillReady,now:()=>time,active:()=>locked&&!dead,
     gracePower,recoverMana,nearestFoe,ring,flourish,zone,shoot,frost,later,techniqueStep,protect});
   function legendDamage(e){
@@ -1167,10 +1183,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         const weaponPoise=kind==='weapon'&&(!familiar||!(e.hostPoiseAt>time));
         const poise=charged?22:skillPoise?12:kind==='deflect'?28:weaponPoise?3:0;
         if(familiar&&weaponPoise)e.hostPoiseAt=time+.5;
-        e.poise=(e.poise||0)+(poise+(maneuver?.poiseBonus||0))*(1+Math.max(0,hero.poisePower||0));
+        e.poise=(e.poise||0)+(poise+(maneuver?.poiseBonus||0))*(1+Math.max(0,hero.poisePower||0))/(1+.32*(e.stiffNeck||0));
         if(poise)e.poiseUntil=time+3;
         if(e.poise>=100){
-          e.hitBreak=true;e.poise=0;e.poiseBreakUntil=e.exposedUntil=time+1.65;
+          e.hitBreak=true;e.poise=0;e.stiffNeck=Math.min(4,(e.stiffNeck||0)+1);e.poiseBreakUntil=e.exposedUntil=time+1.65;
           if(e.phaseAnswered!==undefined)e.poiseBroken=true;
           if(!e.cast?.signature){
             clearBossCast(e);
@@ -1207,6 +1223,20 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       enterBossStage(e,e.stage+1);
       settleBossHealth(e);
     }
+  }
+  // An opening leaves a lord soft for its whole length, but only on its heels
+  // for a moment. It gets up and swings while the wound is still open, and
+  // for a while after that no second opening will stop it.
+  function reeling(e){
+    if(!e.boss)return true;
+    if(e.poiseBreakUntil>time)return true;
+    if(e.steeledUntil>time)return false;
+    if(!(e.reelUntil>time-.05)){
+      e.reelUntil=time+Math.min(e.exposedUntil-time,([1.35,1.0,.75][(e.stage||1)-1]??.75)*(1-.04*Math.min(5,rank)));
+    }
+    if(time<e.reelUntil)return true;
+    e.steeledUntil=time+4.2;e.reelUntil=0;e.recover=Math.min(e.recover,.05);
+    return false;
   }
   function completePattern(e,cast){
     if(e.phaseAnswered===undefined)return;
@@ -5135,17 +5165,29 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const group=formation||role==='balak'||role==='balaam';
       const power=group?1.18:guardian?1.23:1.22+.08*late;
       const life=group?1.08:guardian?1.12:1.10+.06*late;
-      body.maxHp=body.hp=Math.round(body.maxHp*life);
-      body.damage*=power;
+      const lord=role==='false_sin'||training?{damage:1,life:1}:lordScale(rank);
+      body.maxHp=body.hp=Math.round(body.maxHp*life*(guardian?1+(lord.life-1)*.6:lord.life));
+      body.damage*=power*(guardian?1+(lord.damage-1)*.7:lord.damage);
       body.recovery*=group?.94:.9;
-      body.church=area;
+      body.church=area;body.lordRank=group?0:rank;
       body.score=bossScore(role,area,hero.weapon);
       // Moves marked with a later stage join the rotation when that stage begins.
       body.rotation=Object.keys(body.score).filter(key=>key!=='finale'&&!(body.score[key].stage>1));
       // From the third cycle bosses open with their second-stage moves, from the sixth with all of them.
-      const opened=1+Number(cycle>=2)+Number(cycle>=5);
+      const opened=1+Number(cycle>=2||rank>=3&&!formation)+Number(cycle>=5);
       for(const key of Object.keys(body.score))
         if(key!=='finale'&&body.score[key].stage>1&&body.score[key].stage<=opened&&!body.rotation.includes(key))body.rotation.push(key);
+      // 진노 runs beside the score. It waits for the second gate in the first
+      // two churches and is awake from the opening bell after that.
+      body.wrathBook=formation||role==='false_sin'?null:wrathBook(role,area);
+      if(body.wrathBook){
+        const fierce=difficulty==='truth'?2:difficulty==='hard'?1:0;
+        body.wrathFrom=rank+fierce>=(guardian?4:2)?1:2;
+        body.wrathPace=(1-.036*Math.min(8,rank))*(1-.05*fierce);
+        body.wrathRest=(rank?Math.max(.42,1.04-.075*rank-.10*fierce):1.22-.12*fierce)*(guardian?1.2:1);
+        body.wrathMore=Number(rank>=2)+Number(rank>=5)+Number(fierce===2);
+        body.wrathReach=Math.min(1.08,.80+.04*rank+.04*fierce);
+      }
       body.rotationOffset=enemies.filter(other=>other.role===role).length;
       body.formation=formation;
       if(body.formation)body.recover+=body.rotationOffset*.46;
@@ -5174,9 +5216,10 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const intensity=pressure*(group?.8:1);
       const vitality=boss?bossVitality:fieldVitality;
       const offense=boss?.35+1.05*progress:.50+1.50*progress;
-      const growth=boss?escalation.boss:escalation.field;
+      const road=boss||training||climb?null:roadAnswer(campaignRank);
+      const growth=boss?escalation.boss:escalation.field*(road?.life??1);
       body.hp=body.maxHp=Math.round(body.maxHp*(1+intensity*vitality)*growth);
-      body.damage*=(1+intensity*offense)*escalation.damage;
+      body.damage*=(1+intensity*offense)*escalation.damage*(road?.damage??1);
       body.speed*=1+intensity*(boss?.05+.11*progress:.10+.15*progress);
       body.recovery*=1-intensity*(boss?.06+.10*progress:.12+.13*progress);
     }
@@ -5463,6 +5506,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     prepareBossBeat(e,repositioned);
   }
   function clearBossCast(e){
+    if(e.cast?.storm)lordWrath.hush(e);
     for(const anchor of e.cast?.anchors||[])anchor.hp=0;
     e.cast=null;
     e.windLeft=e.windup=e.rushTime=0;
@@ -5492,10 +5536,13 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       });
       for(const anchor of cast.anchors)effect('arrival',anchor.x,anchor.z,.88,.41,VIOLET);
     }
-    const pace=e.stage>=3?.79:e.stage===2?.90:1;
+    // Later lords also strike sooner. The floor still leaves time to see
+    // the mark, choose a side and dash.
+    const swift=e.formation?0:Math.min(8,rank);
+    const pace=(e.stage>=3?.79:e.stage===2?.90:1)*(1-.028*swift),floor=.68-.022*swift;
     e.windDuration=beat.kind==='shatter'
       ?Math.max(1.58,beat.wind*bossRules.pace)
-      :Math.max(beat.minimumWind??0,beat.kind==='refuge'?beat.wind:repositioned?.95:.68,e.wind*beat.wind*pace*bossRules.pace);
+      :Math.max((beat.minimumWind??0)*(beat.kind==='refuge'||beat.counterOnly?1:1-.022*swift),beat.kind==='refuge'?beat.wind:repositioned?.95-.02*swift:floor,e.wind*beat.wind*pace*bossRules.pace);
     if(beat.intercept){
       const lead=leadMark(actor,'rain',e.windDuration);
       if(dist(lead,hero)>1.8&&cast.shapes.every(p=>dist(p,lead)>1.5)){
@@ -5526,7 +5573,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     const cast=e.cast;
     if(++cast.index<cast.move.beats.length){prepareBossBeat(e);return}
     clearBossCast(e);
-    e.recover=e.recovery*(precisionFinal && !cast.clean ? .72 : 1)*(e.stage>=3?.78:e.stage===2?.88:1);
+    // 몰아치기: a lord that drew blood does not stop to breathe.
+    const press=!cast.clean&&e.stage>=2&&!e.formation ? .5 : 1;
+    e.recover=e.recovery*(precisionFinal && !cast.clean ? .72 : 1)*(e.stage>=3?.60:e.stage===2?.76:.94)*press;
     const challenge=cast.move.beats.some(beat=>beat.counterOnly||beat.kind==='refuge');
     const answered=cast.parried||cast.refuges>=2;
     if(cast.engaged&&cast.move.opening&&(challenge?answered:cast.clean)){
@@ -5577,6 +5626,18 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       bossBeatHits.add(hero);
       const angle=beat.kind==='beam'?p.angle:facing(p,hero);
       if(damageHero(damage,false,angle,3.5,beat.kind==='swing'?p:null,impactForm))cast.clean=false;
+    }
+    if(beat.kind==='storm'){
+      ring(origin,beat.radius*1.25,VIOLET,.6);
+      effect('burst',origin.x,origin.z,beat.radius,.4,VIOLET,{hostile:true,side:'enemy'});
+      cue('impact',.95,origin,e.aim,'heavy');
+      for(const p of shapes)strikeShape(p,e.damage*.8,'force');
+      const more=(e.stage>=3?1:0)+(e.wrathMore||0),grow=n=>n+(n<=3?Math.min(1,more):n>=9?more*2:more);
+      const fierce={storm:true,pace:e.wrathPace??1,reach:e.wrathReach??1,power:.86};
+      lordWrath.call(e,beat.storm,{...fierce,delay:.12,count:grow(beat.count)});
+      // The last lords let two kinds of ruin fall together.
+      if(beat.also)lordWrath.call(e,beat.also[0],{...fierce,delay:.55,count:beat.also[1]});
+      cast.storm=true;return;
     }
     for(const p of shapes){
       if(beat.kind==='bolt'){
@@ -5696,6 +5757,9 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       e.windLeft=Math.max(0,e.windLeft-dt);
       e.windup=1-e.windLeft/e.windDuration;
       if(!e.windLeft){e.windup=0;releaseBossBeat(e)}
+    }else if(e.cast.storm){
+      e.angle+=delta(facing(e,hero),e.angle)*(1-Math.exp(-4*dt));
+      if(!lordWrath.busy(e)){e.cast.storm=false;finishBossBeat(e)}
     }else if(e.cast.motion)advanceBossMotion(e,dt);
     else if(e.rushTime>0)advanceBossRush(e,dt);
     else if(!shots.some(p=>p.side==='enemy'&&p.cast===e.cast))finishBossBeat(e);
@@ -5726,7 +5790,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   }
   function warnings(){
     const cues=[];
-    ladderPowers.warnings(cues);
+    ladderPowers.warnings(cues);lordWrath.warnings(cues);
     if(sanctuary)cues.push({type:'sanctuary',...sanctuary,progress:clamp(1-(sanctuary.next-time)/3.4,0,1)});
     for(const e of enemies){
       if(e.hp>0&&e.burnMark){
@@ -5888,7 +5952,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     // A required phase response may proceed once its HP floor is reached.
     // Keep the vulnerability bonus and the full duration of a poise break.
     const responseDue=e.heldDamage>0&&needsResponse(e)&&!(e.poiseBreakUntil>time);
-    if(e.exposedUntil>time&&!responseDue){e.stagger=Math.max(.44,e.stagger);return}
+    if(e.exposedUntil>time&&!responseDue&&reeling(e)){e.stagger=Math.max(.44,e.stagger);return}
     if(e.windLeft>0){
       if(e.stagger>.8){e.windLeft=e.windup=0;e.recover=.28;return}
       e.windLeft=Math.max(0,e.windLeft-dt);e.windup=1-e.windLeft/e.windDuration;
@@ -6538,6 +6602,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(antipas&&locked)stepCompanion(dt);
     stepAllies(dt);stepVenoms();stepSummonHold();stepLegends();
     kit.step(dt);stepCalling(dt);treePowers.step(dt);ladderPowers.step(dt);
+    if(locked&&!dead)lordWrath.step(dt,enemies.filter(e=>e.boss));else lordWrath.clear();
     for(let i=delayed.length-1;i>=0;i--){
       const d=delayed[i];if(time<d.at)continue;delayed.splice(i,1);
       if(d.cut)sweepTechnique(d.cut);
@@ -6827,7 +6892,13 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     activateMount,
     toggleMount:activateMount,
     onPotion(id){
-      if(id==='heal'&&locked)hero.draughtUntil=time+potions.heal.duration;
+      if(id==='heal'&&locked){
+        hero.draughtUntil=time+potions.heal.duration;
+        // From the second gate on, a lord answers an uncorked flask at once.
+        for(const e of enemies)if(e.boss&&e.stage>=2&&e.hp>0&&!e.cast&&!(e.flaskReady>time)&&!(e.exposedUntil>time)){
+          e.flaskReady=time+7;e.recover=Math.min(e.recover,.12);
+        }
+      }
       if(applyBattlePotion(id,{hero,time,enemies,shots,skillReady,ring,freeLine,noteTechnique,protect,
         addDash:()=>{dashCharges=Math.min(dashCapacity(),dashCharges+1)}}))return;
       if(id==='ward'){
@@ -6861,6 +6932,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     get summonHoldProgress(){return summonHold&&!summonHold.fired?clamp((time-summonHold.start)/summonHoldSeconds,0,1):0},
     useSkill:index=>trySkill(index),
     get elapsed(){return time},
+    get wrath(){return lordWrath.live},
     get aimTarget(){return previewAim()},
     get summonCapacity(){return {used:capacityUsed(),max:summonCapacity(hero)}},
     summonAction(id){

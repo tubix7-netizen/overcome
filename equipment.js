@@ -93,7 +93,10 @@ const gearOdds={
   // A 320-gold bundle is a targeted purchase. Keep set pieces possible.
   sealed:[.001,.01,.10,.42],
   vendor:[.0002,.00025,.005,.06],
-  hunt:[0,.0025,.028,.18]
+  hunt:[0,.0025,.028,.18],
+  // A sheaf comes often, so most of them are plain. gleaning.js sets the
+  // floor of every third and sixth one.
+  sheaf:[.0008,.0055,.055,.46]
 };
 const lootMultiplier=tribulation=>1+Math.min(1.2,.15*integer(tribulation));
 export function gearQuality(source,roll,tribulation=0){
@@ -556,11 +559,73 @@ export function compareGear(state,item,{remove=false}={}){
   return gearChanges(state,statSum(run,worn),statSum(run,next));
 }
 export function inventoryItems(state){const run=ensureGear(state);return run.inventory.map(i=>present(run,i));}
+// Work done at the forge belongs to the hand that paid for it. It follows the
+// pilgrim into the next piece of the same slot, and back again. Ranks from
+// before the forge was rebuilt are part of the old piece and stay with it.
+const oldRanks=item=>Math.min(gearLevel(item),integer(item.temperedFrom??gearLevel(item)));
+const newRanks=item=>gearLevel(item)-oldRanks(item);
+function carryForge(from,to){
+  if(!from||from===to||newRanks(from)<=newRanks(to))return 0;
+  const room=maxGearLevel-oldRanks(to),carried=Math.min(room,newRanks(from)),returned=newRanks(to);
+  if(carried<=returned)return 0;
+  const base=oldRanks(to),kept=oldRanks(from);
+  to.temperedFrom=base;to.level=base+carried;
+  from.temperedFrom=kept;from.level=kept+returned;
+  return carried;
+}
+// After a promotion the old calling's weapon can no longer be worn, but its
+// ranks still wait in the pack.
+const forgeSource=(run,item)=>run.inventory.find(i=>i.id===run.equipment[item.slot])||
+  run.inventory.filter(i=>i.slot===item.slot&&i!==item&&!canEquip(run,i)).sort((a,b)=>newRanks(b)-newRanks(a))[0];
 export function equipItem(state,id){
   const run=ensureGear(state),item=run.inventory.find(i=>i.id===id);if(!item)return false;
   if(!canEquip(run,item))return false;
-  if(run.equipment[item.slot]===id)delete run.equipment[item.slot];else run.equipment[item.slot]=id;
+  if(run.equipment[item.slot]===id)delete run.equipment[item.slot];
+  else{carryForge(forgeSource(run,item),item);run.equipment[item.slot]=id}
   reconcileHealth(run);return true;
+}
+// A quick, honest estimate for the "wear it now" button. It weighs what the
+// numbers and awakened powers are worth in an ordinary fight; the bag still
+// shows every exact change.
+function wearEstimate(run,worn){
+  const g=statSum(run,worn),powers=Object.values(g.powers).reduce((n,p)=>n+(p.grand?.09:.04),0)+
+    .07*g.legendPowers.length+.09*g.uniquePowers.length+.03*Object.values(g.familyCounts).filter(n=>n>=2).length+
+    .04*Object.values(g.setCounts).reduce((n,c)=>n+Math.floor(c/2),0);
+  const attack=20+(run.attackBonus||0)+g.attackBonus;
+  const offense=attack*(1+g.critChance*(.6+g.critDamage))*(1+g.attackSpeed)*(1+.45*g.skillDamage+.5*g.cooldownReduction+.35*g.finisher+.2*g.rushSpeed+.2*g.frostStrike)*(1+powers);
+  const life=Math.max(1,(run.maxHp||100)-integer(run.gearHealth)+g.maxHpBonus);
+  return {offense,guard:life/(1-Math.min(.85,g.defense))*(1+3*g.lifeSteal+.3*g.speedBonus)};
+}
+const gradeOrder=['common','rare','epic','set','legend','transcend','origin'];
+const treasured=item=>isGrand(item.rar)||item.rar==='set'||!!uniqueGearDesign(item)||!!item.covenant||!!item.imprint;
+export function gearVerdict(state,item,run=ensureGear(state),worn=wornItems(run)){
+  if(!validGearItem(item)||!canEquip(run,item)||worn.some(i=>i.id===item.id))return null;
+  const current=worn.find(i=>i.slot===item.slot),next={...item};
+  carryForge(current?{...current}:forgeSource(run,item)&&{...forgeSource(run,item)},next);
+  const before=wearEstimate(run,worn),after=wearEstimate(run,[...worn.filter(i=>i.slot!==item.slot),next]);
+  const offense=after.offense/before.offense-1,guard=after.guard/before.guard-1;
+  const cherished=current&&treasured(current)&&gradeOrder.indexOf(item.rar)<gradeOrder.indexOf(current.rar);
+  return {offense,guard,current:current||null,score:(1+offense)*Math.pow(1+guard,.6)-1,
+    better:!cherished&&offense>-.12&&guard>-.15&&(1+offense)*Math.pow(1+guard,.6)>1.01};
+}
+// The best new piece for each slot, tried on in turn so two finds never argue
+// from the same empty hand.
+export function gearUpgrades(state,ids=null){
+  const run=ensureGear(state);let worn=wornItems(run);
+  const start=wearEstimate(run,worn),picks=[];
+  for(const slot of Object.keys(slots)){
+    let best=null;
+    for(const item of run.inventory){
+      if(item.slot!==slot||ids&&!ids.has(item.id))continue;
+      const verdict=gearVerdict(state,item,run,worn);
+      if(verdict?.better&&(!best||verdict.score>best.score))best={...verdict,item};
+    }
+    if(!best)continue;
+    const next={...best.item};carryForge(best.current?{...best.current}:null,next);
+    worn=[...worn.filter(i=>i.slot!==slot),next];picks.push(best);
+  }
+  const end=wearEstimate(run,worn);
+  return {items:picks.map(p=>present(run,p.item)),offense:end.offense/start.offense-1,guard:end.guard/start.guard-1};
 }
 export function earnLoot(state,roomOrKind,options={}){
   const random=typeof options==='function'?options:(options.random||Math.random);
@@ -826,6 +891,20 @@ export function salvageGear(state,id){
     if(!run.extracted.includes(item.legend))run.extracted.push(item.legend);
   }
   return true;
+}
+// Sheaves fill a pack quickly. One sweep melts the plain pieces that are no
+// better than what is worn; anything rare in its own way always stays.
+export function sweepPlan(state){
+  const run=ensureGear(state),worn=wornItems(run);
+  if(!canCraft(run))return {ids:[],dust:0};
+  const items=run.inventory.filter(i=>run.equipment[i.slot]!==i.id&&!engravedKey(state,i)&&(i.rar==='common'||i.rar==='rare'&&canEquip(run,i))&&
+    !treasured(i)&&!i.legend&&newRanks(i)<1&&!i.aff.some(a=>a.greater)&&!gearVerdict(state,i,run,worn)?.better);
+  return {ids:items.map(i=>i.id),dust:items.reduce((n,i)=>n+(i.rar==='rare'?2:1),0)};
+}
+export function sweepGear(state){
+  const {ids}=sweepPlan(state),before=state.run.goldDust||0;let count=0;
+  for(const id of ids)if(salvageGear(state,id))count++;
+  return {count,dust:(state.run.goldDust||0)-before};
 }
 export function reforgeGear(state,id,index,random=Math.random){
   const run=ensureGear(state),item=run.inventory.find(o=>o.id===id);

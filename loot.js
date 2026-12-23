@@ -1,5 +1,5 @@
 import {churchRank} from './church-balance.js';
-import {claimFieldGear,ensureGear,gearQuality,isGrand,rollFieldGear,validGearItem} from './equipment.js';
+import {claimFieldGear,ensureGear,gearQuality,gearSlotNames,isGrand,rollFieldGear,validGearItem} from './equipment.js';
 import {preferredFamily} from './gear-builds.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {draughtIds,grantPotion,potions} from './potions.js';
@@ -119,6 +119,26 @@ function scatterSpoils(room,source,point,random,count,bias){
 }
 export function queueScriptureDrop(){return []}
 
+// A finished sheaf bursts where the foe fell: one piece of gear, a little
+// coin and something to sell.
+export function spawnSheaf(state,room,point,number,floor='',{seek}={}){
+  if(!room||!physicalPoint(point)||!(number>0))return [];
+  const run=ensureGear(state),seed=roomSeed(state,room),source='sheaf:'+number;
+  if(alreadyDropped(room,source))return [];
+  const random=roomRandom(seed,source);
+  const order=['common','rare','epic','set','legend'],rolled=gearQuality('sheaf',random(),run.tribulation);
+  const quality=order.indexOf(rolled)<order.indexOf(floor)?floor:rolled;
+  const wanted=Object.hasOwn(gearSlotNames,seek)&&random()<.6?seek:undefined;
+  const drops=queue(room,source,point,gearReward(state,random,{quality,slot:wanted,uniqueChance:.35,greater:greaterRoll(run,seed,source,quality)}));
+  if(!drops.length)return [];
+  for(let i=0;i<2;i++){
+    const a=random()*6.283,at={x:point.x+Math.sin(a)*.8,z:point.z+Math.cos(a)*.8};
+    drops.push(...queue(room,source+':gold'+i,physicalPoint(at)?at:point,{type:'fieldGold',amount:2+Math.floor(random()*5)}));
+  }
+  drops.push(...scatterSpoils(room,source,point,random,1,floor?1:0));
+  return drops;
+}
+
 function greaterRoll(run,seed,source,quality){
   const base={rare:.006,epic:.025,legend:.07}[quality]||0;
   const rate=Math.min(.15,base*(1+.09*churchRank(run)+.06*(run.tribulation||0)));
@@ -197,7 +217,7 @@ export function spawnEnemyLoot(state,room,enemy,point){
   if(!elite&&saddle)return queue(room,source,point,{type:'fieldSaddle'});
   // Keep the tiny gear roll independent of carrying a saddle and of ordinary
   // spoils. A captain's saddle and spoils are extras, never replacements.
-  if(elite||roomRandom(seed,source+' equipment')()<(wisp?.0003:.001)){
+  if(elite||roomRandom(seed,source+' equipment')()<(wisp?.004:.011)){
     // Only spontaneous field captains roll for gear. A marked door and
     // a guardian room still deliver the equipment shown on the route.
     const bonusCaptain=elite&&!mid&&!marked&&room.kind==='normal';

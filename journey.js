@@ -1,6 +1,7 @@
 import {earnWater,normalizeTree,treeRoomHeal} from './tree.js';
 import {normalizeFoundation,roomStone} from './foundation.js';
 import {normalizeLadder} from './ladder.js';
+import {normalizeGleaning} from './gleaning.js';
 import {normalizeWeave} from './weave.js';
 import {churchRank} from './church-balance.js';
 import {cardStorage} from './card-storage.js';
@@ -733,6 +734,7 @@ export function normalizeState(raw) {
     else delete run.mountTime;
   }else delete run.mountTime;
   run.battleWins=clampInt(run.battleWins,0,1e7);
+  normalizeGleaning(run);
   // Older saves may be waiting at the former two-church choice. Keep the
   // original sword build until the third church, and honour completed choices.
   if (run.phase==='complete' && !run.clearedFinals.includes('spirit')) {

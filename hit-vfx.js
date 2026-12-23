@@ -117,6 +117,7 @@ function impactPalette(f,form,hurt){
     form==='pierce'&&pigments[f.arrowStyle]?f.arrowStyle:form;
   return pigments[hue]||pigments.force;
 }
+export const impactColors=hit=>impactPalette(hit,hitForm(hit),hit.allyHit);
 export const impactTint=hit=>impactPalette(hit,hitForm(hit),hit.allyHit)[1];
 
 // Only the first contact of a channelled skill gets a full silhouette.

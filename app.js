@@ -45,6 +45,8 @@ import {closeMotion,openMotion} from './motion-stage.js';
 import {journalPages} from './journal-pages.js';
 import {drawFx,drawDefenseShells,drawTelegraphs,drawHostileOutlines,combatLights,shadow,drawLoot,paintMap,stepFx,drawFxSprites,drawContacts,screenFlash,resetFx,resetCombatLights,captureBladePose} from './effects.js';
 import {stepAfterimages,drawAfterimages,resetAfterimages} from './afterimage.js';
+import {drawWrath,drawWrathBodies,drawWrathGhosts,stepWrath} from './wrath-vfx.js';
+import {drawScars,stepScars,warmStrike} from './strike-scars.js';
 import {stepWorldFx,drawWorldSprites,drawHazardCues} from './world-vfx.js';
 import {enemyLifecycle,drawEnemyLifecycleSprites} from './enemy-lifecycle.js';
 import {introLength,renderIntro} from './cinema.js?v=living-courts1';
@@ -53,7 +55,7 @@ import {endingLength,renderEnding} from './ending.js?v=krv1961';
 import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.js';
 import {roomExperience,recordDefeat,applyStartingGrowth,graceOptions,chooseGrace,prepareGraceLot,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,isOpeningGrace,OMENS,fruitBlooms} from './growth.js';
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
-import {ensureGear,settleStones,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName,marketSpoils,sellSpoils,isGrand,engraveOptions,engraveItem,releaseEngraving,engraveCapacity,engravedGear} from './equipment.js';
+import {sweepGear,ensureGear,settleStones,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,gearUpgrades,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName,marketSpoils,sellSpoils,isGrand,engraveOptions,engraveItem,releaseEngraving,engraveCapacity,engravedGear} from './equipment.js';
 import {spoils} from './spoils.js';
 import {ringFairBell,purr,sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artName,artEffect,artUnlocked,callingCards,callingPath} from './arts.js';
@@ -81,7 +83,9 @@ import {honorTitle} from './pilgrim-honors.js';
 import {chestKeyNames,keyWallet,davidKeyCount,chestOffer,roomChestOffers,openKeyChest} from './chest-keys.js';
 import {showClassSelection,showGearComparison,showChronicle} from './journey-panels.js';
 import {scriptureMilestoneList} from './scripture-milestones.js';
-import {spawnEnemyLoot,queueBrokenPropLoot,groundLootObjects,claimGroundLoot,restoreGroundPositions,celestialSaddleName,trophyCatalog} from './loot.js';
+import {gleanFoe,sheafGrade} from './gleaning.js';
+import {createGleaningHud} from './gleaning-hud.js';
+import {spawnEnemyLoot,spawnSheaf,queueBrokenPropLoot,groundLootObjects,claimGroundLoot,restoreGroundPositions,celestialSaddleName,trophyCatalog} from './loot.js';
 import {showBazaar,showPilgrimEvent,showWorkshop,showHunt} from './pilgrimage-market.js';
 import {showWaterworks,waterworksProgress} from './waterworks.js';
 import {commissionHunt,huntOptions,huntTarget} from './hunt.js';
@@ -154,6 +158,8 @@ let frameCost=1/60,fxQuality=1;
 const renderScales=[1,.88,.75,.64];
 let renderLevel=0,slowRender=0,fastRender=0;
 const goldFlights=new Map();
+// Pieces picked up since the pilgrim last looked at the satchel.
+const newFinds=new Set();let findsChanged=false;
 let coins=[],collectBursts=[],pendingPickup=null,pickupQueue=[],fieldChanged=false;
 let guestLab=false,landing=null,ascent=null;
 let interactionPress=null,attackOwner=null,mobilityOwner=null,passageCharge=null;
@@ -777,7 +783,10 @@ function scene(w,where,kind,pos,face=0,training=false){
       const q=here();const name=enemy.variantName||enemy.title||({shade:'그림자 사냥개',seer:'거짓 목자',warden:'파수꾼',wisp:'길 잃은 혼불'})[enemy.role]||CAMPAIGN[r().church]?.foe;
       if(name){r().encountered??=[];if(!r().encountered.includes(name))r().encountered.push(name)}
       if(q){q.combo=clock-(q.lastKillTime??-10)<2.2?(q.combo||0)+1:1;q.lastKillTime=clock;q.bestCombo=Math.max(q.bestCombo||0,q.combo)}
-      if(q)recordDefeat(s,q,enemy.rewardKey);
+      if(!q||!recordDefeat(s,q,enemy.rewardKey)||!campaignRoom)return;
+      warmStrike(q.combo,sim.elapsed);
+      const sheaf=/^\d+\/\d+$/.test(enemy.rewardKey)&&gleanFoe(r(),enemy,q.kind,q.combo);
+      if(sheaf)burstSheaf(q,safePoint(world,point),sheaf);
     },
     onRevive({secondLife,tree}){
       if(practice){
@@ -803,6 +812,14 @@ function scene(w,where,kind,pos,face=0,training=false){
   startCoins();
   if(passageCharge)sim.restoreAttackCharge(passageCharge.charge);
   display('world');visible('caption',false);updateHUD();setupSigns();
+}
+// 룻 2:15 · a full sheaf falls open where the last foe stood.
+function burstSheaf(q,point,number){
+  const grade=sheafGrade(number),drops=spawnSheaf(s,q,point,number,grade);
+  if(!drops.length)return;
+  fieldChanged=true;collectBurst(point,'event');sound(grade?'gift':'chest');
+  const found=drops.find(d=>d.gear);
+  if(found)announceGearDrop(found);
 }
 function goVillage(firstArrival=false){
   bridgeGuideSeen=false;
@@ -1218,7 +1235,7 @@ function collectBurst(o,style){
   collectBursts.push({x:o.x,z:o.z,age:0,style,rar:o.gear?.rar});
 }
 const fieldDrop=o=>typeof o?.type==='string'&&o.type.startsWith('field');
-const autoFieldDrop=o=>o.type==='fieldGold'||o.type==='fieldPotion'||o.type==='fieldSpoil'||o.type==='fieldGear'&&o.rar==='common';
+const autoFieldDrop=o=>o.type==='fieldGold'||o.type==='fieldPotion'||o.type==='fieldSpoil'||o.type==='fieldGear'&&!o.id.startsWith('boss:');
 const physicalDrop=o=>fieldDrop(o)||['gear','promise'].includes(o.type);
 const isChest=o=>o?.type==='chest'||o?.type==='treasure';
 const chestId=o=>o.chestId||'regular';
@@ -1229,7 +1246,8 @@ function startPickup(o,rewards){
 }
 function stepCollection(dt){
   const automatic=ctxObj.filter(o=>{
-    if(o.type!=='fieldGold')return autoFieldDrop(o)&&dist(o,hero)<1.22;
+    // In a quiet room everything on the floor comes to hand, like coin does.
+    if(o.type!=='fieldGold'&&(sim.locked||!autoFieldDrop(o)))return autoFieldDrop(o)&&dist(o,hero)<1.22;
     const flight=pullFieldGold(o,hero,dt);
     if(!flight)return false;
     Object.assign(o,flight);
@@ -1292,7 +1310,7 @@ function ensureDrops(){
   if(place!=='church'||practice)return [];
   const q=here(),out=groundLootObjects(s,q);
   for(const drop of out)if(legendArrivals.has(drop.id))drop.arrivedAt=legendArrivals.get(drop.id);
-  for(const drop of out)if(drop.type==='fieldGold')Object.assign(drop,goldFlights.get(drop.id));
+  for(const drop of out)if(goldFlights.has(drop.id))Object.assign(drop,goldFlights.get(drop.id));
   const anchor=q.dropAnchor||world.spawn;
   for(const offer of roomChestOffers(s,q))out.push({...relicChestAt(q,offer.id),label:offer.name});
   if(q.lootGear){
@@ -1388,7 +1406,7 @@ function pickupField(object,automatic=false){
   if(reward.type==='fieldSaddle'){
     registerSaddle();sound('dropLegend');toast(celestialSaddleName+' 획득 · '+sourceNote(saddleLore.reference),3,relicIcon('saddle'));
   }else if(reward.item){
-    dropCue(reward.item);
+    dropCue(reward.item);newFinds.add(reward.item.id);findsChanged=true;
     if(!automatic&&!sim.locked&&reward.item.rar!=='common'){
       updateFieldLoot();comparePickup(reward.item);return;
     }
@@ -1987,6 +2005,28 @@ function wearPickup(item){
   if(!equipItem(s,item.id))return;
   warmPilgrimPortrait(s.pilgrim?.gender,equipmentLook(s));
   Object.assign(hero,heroStats());hero.hp=Math.min(hero.hp,hero.maxHp);save();
+}
+// The best of the new finds, tried on together while no foe is near.
+function offerFinds(){
+  if(!gleaningHud)return;
+  if(practice||sim.locked||r().phase==='defeat'||!newFinds.size){gleaningHud.offer(null);findsChanged=true;return}
+  if(!findsChanged)return;
+  findsChanged=false;
+  const offer=gearUpgrades(s,newFinds);
+  if(!offer.items.length)newFinds.clear();
+  gleaningHud.offer(offer);
+}
+function wearFinds(){
+  if(mode!=='world'||!sim||sim.locked||practice||transitionAction)return false;
+  const offer=gearUpgrades(s,newFinds);
+  if(!offer.items.length)return false;
+  rememberCombatResources();
+  for(const item of offer.items)wearPickup(item);
+  newFinds.clear();findsChanged=true;offerFinds();
+  collectBurst(hero,'event');sound('gift');
+  toast('착용 · '+offer.items.map(i=>i.name).join(' · '),2.2,gearIcon(offer.items[0].slot,r().weapon,offer.items[0]));
+  updateHUD();
+  return true;
 }
 function comparePickup(item,done=returnWorld,goBack=done){
   panel((item.greater?'✦ 정금 · ':'')+item.rarity+' · '+item.slotName,item.power?item.rarity+' 장비 획득':'장비 획득','',goBack,'loot');
@@ -2693,7 +2733,7 @@ function trade(type,receipt='',selected,job='gear'){
   if(village)action('장비 각인 · 언약궤 '+engravedGear(s).length+' / '+engraveCapacity(s),covenantPanel,'secondary');
   else action('수색 의뢰',()=>openHunt(()=>trade(type,'',selected,job)),'secondary');
 }
-function inventory(){
+function inventory(){newFinds.clear();findsChanged=true;
   if(mode!=='world'||!sim||bossShot>0||transitionAction||pendingPickup)return;
   if(world.bellStage){
     panel(bells.sanctuary?'일곱 성소':'세 종의 시련',bells.sanctuary?'장비와 축복':'장비 연계','',returnWorld,'loadout');
@@ -2718,6 +2758,11 @@ function inventory(){
       Object.assign(hero,heroStats());hero.hp=Math.min(hero.hp,hero.maxHp);
       warmPilgrimPortrait(s.pilgrim?.gender,hero.look);
       save();sound('interact');return true;
+    },
+    sweep:practice||world?.lab||world?.bellStage?null:()=>{
+      if(sim.locked)return false;
+      const done=sweepGear(s);if(!done.count)return false;
+      save();sound('gift');return true;
     },
     openLegends:()=>legendGallery(()=>{openPanel();reopen()}),
     openFoundation:()=>foundationPanel(()=>{openPanel();reopen()}),
@@ -3424,7 +3469,7 @@ function openingArtPractice(){
     !run.firstAttackArtUsed&&artUnlocked(run,0)&&run.graces.some(isOpeningGrace);
 }
 // Build the fixed instrument faces once. The game loop only changes their readings.
-let instruments;
+let instruments,gleaningHud;
 function makeHudInstruments(){
   const ornament=(parent,cls)=>{
     const part=document.createElement('span');
@@ -3447,6 +3492,7 @@ function makeHudInstruments(){
   }
   const potionKey=document.createElement('span');
   potionKey.className='command-key';potionKey.setAttribute('aria-hidden','true');potionKey.textContent='Q';
+  gleaningHud=createGleaningHud($('hud'),{icon:item=>gearIcon(item.slot,r().weapon,item),wear:wearFinds,open:()=>{if(!transitionAction)inventory()}});
   return {portrait,life,trail,poise,charge,potionKey,chain,number,timer};
 }
 // Keep thumb feedback in sync with the simulation, without rebuilding the
@@ -3472,6 +3518,7 @@ function updateRhythm(){
 function updateHudInstruments(h){
   const ui=instruments??=makeHudInstruments();
   updateGearHud(hero,sim.elapsed,ui.portrait.parentElement,showGearHints);
+  gleaningHud.glean(r(),place==='church'&&!practice&&!!r().map&&mode==='world');offerFinds();
   const gender=hero.gender||s.pilgrim?.gender,armor=hero.look?.armor;
   if(ui.gender!==gender||ui.armor!==armor||!ui.hero){
     setPilgrimPortraitImage(ui.portrait,gender,hero.look);
@@ -3943,7 +3990,7 @@ function redraw(dt){
   if(mode==='world')updateActionHints(action,loot);
   const scene={hero,drops:ctxObj,bursts:collectBursts,actors,locked:sim.locked,marks,focus:loot||action,effects,quality:fxQuality};
   stepWorldFx(world,fightTime,scene);
-  stepFx(effects,fightTime,hero,actors,fxQuality);stepAfterimages(fightTime,hero,actors);
+  stepFx(effects,fightTime,hero,actors,fxQuality);stepScars(effects,fightTime,fxQuality,hero.reducedMotion);stepWrath(sim.wrath,fightTime,fxQuality,hero.reducedMotion);stepAfterimages(fightTime,hero,actors);
   const coverActors=place==='village'?[hero]:!bossShot&&world.court
     ?[hero,...actors.filter(a=>a!==hero&&a.hp>0&&dist(a,hero)<7).slice(0,3)]:[];
   const shell=world.tideShell&&!bag?.shell?world.tideShell:null;
@@ -4054,25 +4101,28 @@ function redraw(dt){
       if(a!==hero&&(!a.ally||a.summonId)&&(!life||life.visibility>.64))drawHealth(g,a,fightTime);
     }
     drawCoins(g,coins);
-    drawFx(g,effects,clock,shieldShell,hero.reducedMotion)
+    drawFx(g,effects,clock,shieldShell,hero.reducedMotion);
+    drawWrathBodies(g,sim.wrath,fightTime,clock,hero,drawModel,(mesh,amount,paint)=>{mesh.flash=amount;setFlashTint(flashTints.shade);paint();mesh.flash=0;setFlashTint()});
   },null,shieldShell?g=>drawDefenseShells(g,effects):null,
     {sprites:b=>{
       drawWorldSprites(b,world,clock,scene);
       if(!bossShot&&scene.locked&&feel.marker)drawFocus(b,sim.aimTarget,hero,scene.inView);
+      drawScars(b,fightTime,scene.inView);
       drawFxSprites(b,effects,clock,hero,actors,scene.inView,true);
       drawEnemyLifecycleSprites(b,actors,fightTime,scene.inView,fxQuality,hero.reducedMotion);
       if(motion&&!bossShot)clash.draw(b,clock,scene.inView,fxQuality);
       drawEnemyStatus(b,actors,fightTime,clock,scene.inView,hero.reducedMotion);
       drawHazardCues(b,world,fightTime,scene.locked,scene.inView,'fill');
       hostileOutlines=drawTelegraphs(b,effects,clock,scene.inView,true);
+      drawWrath(b,sim.wrath,fightTime,clock,scene.inView,hero.reducedMotion,fxQuality);
     },prioritySprites:b=>{
       drawContacts(b,effects,hero,scene.inView);
       if(hazardCues)drawHazardCues(b,world,fightTime,scene.locked,scene.inView,'outline');
       drawHostileOutlines(b,hostileOutlines);
     },coverActors,legendTime:fightTime,quality:fxQuality,contactLight:scene.locked?1:0,
-    ghosts:b=>drawAfterimages(b,drawModel),bloom:motion?true:.65,flash:motion?screenFlash():null});updateSigns(width,height)
+    ghosts:b=>{drawAfterimages(b,drawModel);drawWrathGhosts(b,sim.wrath,fightTime,hero,drawModel)},bloom:motion?true:.65,flash:motion?screenFlash():null});updateSigns(width,height)
 }
-const flashTints={light:[255,236,170],fire:[255,140,60],frost:[160,225,255],ice:[200,238,255],shock:[225,195,255],spirit:[190,255,210],
+const flashTints={shade:[38,14,66],light:[255,236,170],fire:[255,140,60],frost:[160,225,255],ice:[200,238,255],shock:[225,195,255],spirit:[190,255,210],
   wind:[205,255,235],steam:[240,248,252],plasma:[255,150,225]};
 function updateDamageFeedback(dt){
   const active=mode==='world'&&!document.hidden&&hero?.hp>0;
@@ -4436,7 +4486,7 @@ document.addEventListener('keydown',e=>{
   if(attackKey(e.code)&&press('attack',e.code))$('attack').classList.add('pressed');
   if((e.code==='ShiftLeft'||e.code==='KeyK')&&press('mobility',e.code))$('mobility').classList.add('pressed');
   if(e.code==='KeyE')pickupNearby();if(e.code==='KeyU')skillOnePress();if(e.code==='KeyL')cast(1);if(e.code==='KeyO'&&hasSpells(hero)&&!hero.mounted)cast(2);if(e.code==='KeyQ')potion();
-  if(e.code==='KeyB')mountToggle();if(e.code==='KeyI')inventory();if(e.code==='KeyM')largeMap();
+  if(e.code==='KeyB')mountToggle();if(e.code==='KeyI')inventory();if(e.code==='KeyM')largeMap();if(e.code==='KeyF')wearFinds();
   if(e.code==='Escape')pause()
 });
 document.addEventListener('keyup',e=>{

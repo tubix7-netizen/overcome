@@ -30,6 +30,24 @@ export function churchPressure(rank){
   };
 }
 
+// What one blow of a church lord costs, and how long it stands. The first is
+// set so a mistake takes about a tenth of a well-dressed pilgrim's life, the
+// second so that all three gates of its score are heard.
+const might=[1.4,1.72,1.9,2.02,1.84,1.74,1.68,1.66,1.60,1.56];
+const stature=[1.06,1.42,1.46,1.44,1.32,1.24,1.46,1.75,1.12,1.16];
+export function lordScale(rank){
+  const n=Math.max(0,Math.min(might.length-1,Math.floor(rank)||0));
+  return {damage:might[n],life:stature[n]};
+}
+
+// Sheaves dress a pilgrim sooner than the road used to. The road answers in
+// kind, so better gear is a joy to find and never an easier journey.
+const answer=[[1,1.08],[1.12,1.20],[1.19,1.28],[1.26,1.34],[1.31,1.36],[1.33,1.38],[1.34,1.40],[1.34,1.42],[1.34,1.44],[1.34,1.46]];
+export function roadAnswer(rank){
+  const [life,damage]=answer[Math.max(0,Math.min(answer.length-1,Math.floor(rank)||0))];
+  return {life,damage};
+}
+
 export function forgeStatus(run,levels,area=run.church){
   const rank=churchRank(run,area),target=targets[stage(rank)];
   return {rank,guard:enemyGuard(rank,levels),levels,target,short:Math.max(0,target-levels),

@@ -41,5 +41,5 @@ assert.equal(loaded.talents,93);
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
 assert.ok(read('index.html')===read('play.html'));
 assert.ok(read('play.html').includes('class="edition-stamp"'));
-assert.equal(JSON.parse(read('manifest.webmanifest')).start_url,'./play.html?v=56');
+assert.equal(JSON.parse(read('manifest.webmanifest')).start_url,'./play.html?v=57');
 console.log('Name rules, old saves, prophecy recovery and both entry pages passed.');
