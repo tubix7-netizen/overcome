@@ -1,5 +1,5 @@
 import {CAMPAIGN} from './campaign.js';
-import {claimFieldGear,ensureGear,rollFieldGear} from './equipment.js';
+import {claimFieldGear,ensureGear,lasting,rollFieldGear} from './equipment.js';
 import {grantSpoil,rollSpoil} from './spoils.js';
 import {roomRandom} from './pilgrimage-economy.js';
 import {grantPotion} from './potions.js';
@@ -240,7 +240,8 @@ export function openKeyChest(state,room,id='regular',key){
   if(payment){
     const keys=editableKeys(state),spent=run.map.chestKeySpend??={david:0,shining:0};
     keys[payment.key]-=payment.cost;
-    spent[payment.key]+=payment.cost;
+    // Heroic gear is kept even when the pilgrim turns back, and so its key stays spent.
+    if(!gear.some(lasting))spent[payment.key]+=payment.cost;
   }
   return {offer,payment:payment??null,item:gear[0],gear,gold,relic:null,dust:reward.dust,spoils,potions:{...reward.potions}};
 }

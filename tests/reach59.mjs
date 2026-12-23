@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {makeWorld} from '../world.js';
 import {armReach,bodyOf,reachDistance} from '../reach.js';
-const must=new Set(['villageRest','villageSupply','villageProvision','prophecyBook','journal','mailbox','lifeTree','ladder','shop','workshop','rest','waterworks','orchard','echoHall']);
+const must=new Set(['villageRest','villageSupply','prophecyBook','journal','mailbox','lifeTree','ladder','shop','workshop','rest','waterworks','orchard','echoHall']);
 function around(w,o){
   const q=bodyOf(w,o);assert(q,o.label+' has no body');
   const a=(q.w||2*q.r)/2+.40,b=(q.d||2*q.r)/2+.40;let stood=0;
@@ -22,7 +22,7 @@ function around(w,o){
 }
 const village=makeWorld({kind:'village'});let n=0;
 for(const o of village.objects)if(must.has(o.type)||['spices','bakery','vineyard','forge','training'].includes(o.service)){around(village,o);n++}
-assert(n>=13);
+assert(n>=12);
 for(const o of village.objects)if(o.type==='home'||o.service==='guide')assert.equal(bodyOf(village,o),null);
 for(const kind of ['shop','workshop','rest','waterworks','orchard','echoHall'])for(const church of ['ephesus','pergamum','laodicea'])for(let id=1;id<4;id++){
   const w=makeWorld({kind,church,id,neighbors:[{id:9,dx:1,dz:0,kind:'normal'}]}),o=w.objects.find(o=>o.type===kind);

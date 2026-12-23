@@ -7,7 +7,7 @@ import {normalizeGleaning} from './gleaning.js';
 import {normalizeMastery} from './mastery.js';
 import {normalizeSongs,roomPiece} from './songs.js';
 import {normalizeWeave} from './weave.js';
-import {normalizeFits} from './fits.js';
+import {keepFits,normalizeFits} from './fits.js';
 import {churchRank} from './church-balance.js';
 import {cardStorage} from './card-storage.js';
 import {recordRetreat,normalizeLegacy} from './pilgrimage-legacy.js';
@@ -21,7 +21,7 @@ import {rideSeconds,trainingRank} from './arts.js';
 import { applyStartingGrowth, cardHealth, grantRoomGrowth, migrateSkillRework, normalizeCardEffects, promotionTalents, promoteSwordTraining, rollOmen, skillReworkVersion } from './growth.js';
 import { grantPotion, inheritOil, normalizeOil, roomPotion } from './potions.js';
 import {baseMana} from './combat-builds.js';
-import {ensureGear,gearStats,grantEventGear,refreshEngravings,restoreEngravings} from './equipment.js';
+import {ensureGear,gearStats,grantEventGear,bringHome,closeArk,keepGear} from './equipment.js';
 import {awardAntipasVictory} from './antipas-record.js';
 import {restoreTrophyCollection,sanitizeFieldLoot,trophyCatalog} from './loot.js';
 import {claimScriptureChapter,scriptureChapterIds,starterScriptureId} from './treasures.js';
@@ -102,7 +102,6 @@ export function recordCycleClear(state){
 // A victory keeps all milestones already earned before the last battle.
 const journeyMerit=run=>run.battleWins+2*run.clearedChurches.length;
 function bankJourney(state,base){
-  refreshEngravings(state);
   const run=state.run,count=Object.keys(vows).filter(id=>run.vows?.[id]).length;
   // Rooms were paid the moment they were cleared. Only the rest is due here.
   const due=Math.max(0,Math.ceil(base*(1+.25*count))+(run.talentCache||0)-(run.paidRooms||0));
@@ -165,7 +164,7 @@ export function pilgrimName(state){
 }
 export function newGame() {
   const state = {version: 2, difficulty:'normal', unlockedDifficulty:'normal', talents: 0, upgradeLevel: 0, promises: [], scriptureChapters: [],
-    totalKills:0,bossKills:0,deaths:0,facilities:{},cycle:0, clears:normalizeClears(), covenant:[]};
+    totalKills:0,bossKills:0,deaths:0,facilities:{},cycle:0, clears:normalizeClears()};
   state.run = freshRun(state);
   applyStartingGrowth(state);
   normalizeChestKeys(state);
@@ -362,6 +361,8 @@ export function abandonChurch(state){
   if(!run.map||!run.entryLoadout||!['map','combat','reward'].includes(run.phase))return false;
   recordRetreat(state);
   refundChurchChestKeys(state);
+  // A fall leaves heroic gear in the pilgrim's hands; walking out does too.
+  bringHome(run.entryLoadout,run);
   state.run={...run.entryLoadout,mounted:false,celestialSaddle:ownsSaddle(run.entryLoadout),lastChurchSeed:run.map.seed,church:null,map:null,phase:'hub',visitingVillage:false};
   return true;
 }
@@ -636,9 +637,13 @@ export function newRun(state) {
   if (!['complete', 'defeat'].includes(state.run.phase)) return false;
   state.runRecords=[runRecord(state.run),...(Array.isArray(state.runRecords)?state.runRecords:[])].slice(0,6);
   if(state.run.phase==='complete')renewChestKeyMilestones(state);
+  const past=state.run;
   state.run = freshRun(state);
   applyStartingGrowth(state);
-  restoreEngravings(state);
+  // Heroic gear and above stays with the pilgrim, worn as it was.
+  keepGear(state,past);
+  const fits=keepFits(past.fits,state.run.inventory);
+  if(fits)state.run.fits=fits;
   settleTalents(state);
   return true;
 }
@@ -721,7 +726,6 @@ export function normalizeState(raw) {
   state.unlockedDifficulty=DIFFICULTIES[Math.max(0,DIFFICULTIES.indexOf(state.difficulty),DIFFICULTIES.indexOf(raw.unlockedDifficulty))];
   state.clears=normalizeClears(raw.clears);
   state.cycle=clampInt(raw.cycle,0,9999);
-  if(!Array.isArray(raw.covenant))state.covenant=[];
   const old=raw.run, run=state.run={...freshRun(state),...old};
   run.weave=normalizeWeave(old.weave);
   if(old.fits)run.fits=normalizeFits(old.fits);
@@ -816,6 +820,7 @@ export function normalizeState(raw) {
     normalizeTechniques(run.entryLoadout);
     normalizeTechniqueForms(run.entryLoadout);
   }
+  closeArk(state);
   restoreTrophyCollection(state);
   normalizeChestKeys(state);
   awardScriptureMilestones(state);

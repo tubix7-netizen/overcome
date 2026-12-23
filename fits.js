@@ -4,7 +4,7 @@ import {equipTechnique} from './techniques.js';
 import {normalizeWeave} from './weave.js';
 
 // 세팅: gear, songs, arts and weave kept together, so a build the pilgrim made
-// can be put on again in one touch (엡 6:13). It lives and ends with the run.
+// can be put on again in one touch (엡 6:13). Its heroic pieces go on to the next run.
 export const fitCount=3;
 const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const text=v=>typeof v==='string'&&v.length<80?v:null;
@@ -17,6 +17,16 @@ function normalizeFit(raw){
   const songs=Array.isArray(raw.songs)?raw.songs.slice(0,3).map(s=>songSeats.map((_,i)=>text(Array.isArray(s)?s[i]:null))):[];
   return {weapon:text(raw.weapon)||'sword',gear,songs,techniques:texts(raw.techniques),forms:texts(raw.forms),
     weave:normalizeWeave(raw.weave)};
+}
+// Heroic pieces outlast a journey, so a set built from them does as well.
+export function keepFits(raw,inventory){
+  const held=new Set(inventory.map(i=>i.id));
+  const kept=normalizeFits(raw).map(fit=>{
+    if(!fit)return null;
+    const gear=Object.fromEntries(Object.entries(fit.gear).filter(([,id])=>held.has(id)));
+    return Object.keys(gear).length?{...fit,gear}:null;
+  });
+  return kept.some(Boolean)?kept:null;
 }
 export const normalizeFits=raw=>Array.from({length:fitCount},(_,i)=>normalizeFit(Array.isArray(raw)?raw[i]:null));
 

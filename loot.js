@@ -55,7 +55,6 @@ export function restoreTrophyCollection(state){
     if(trophies[id][0]===item.slot&&isGrand(item.rar)&&validGearItem(item))found.add(id);
   }
   for(const bag of [run.inventory,run.entryLoadout?.inventory])if(Array.isArray(bag))bag.forEach(remember);
-  for(const entry of state.covenant)remember(entry?.item);
   for(const room of run.map?.rooms||[]){
     for(const drop of room.fieldLoot||[])remember(drop.gear);
     if(Array.isArray(room.merchantBuyback))for(const entry of room.merchantBuyback)remember(entry?.item);

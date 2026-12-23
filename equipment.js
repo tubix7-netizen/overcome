@@ -413,10 +413,13 @@ function familyLine(item){
   return f&&f.name+' · '+f.label+' '+familyAmount(f,familyValue(f,gearLevel(item)))+
     ' (합산 한도 '+familyAmount(f,f.cap)+') · 2부위 '+f.technique+' — '+f.effect;
 }
+// What a pilgrim has long carried is worth little across a counter: old heroic
+// gear is for wearing, not a purse of gold for the next road.
+const keptSale=.12;
 function saleValue(i){
   const exceptional=i.aff.filter(a=>a.greater===true).length;
   const premium=uniqueGearDesign(i)||Object.hasOwn(trophyLore,i.trophy) ? .15 : 0;
-  return Math.round(rarity[i.rar][3]*(1+.25*gearLevel(i)+.20*exceptional+premium));
+  return Math.round(rarity[i.rar][3]*(1+.25*gearLevel(i)+.20*exceptional+premium)*(i.kept===true?keptSale:1));
 }
 function present(run,i){
   const lines=affixLines(i),uniquePower=uniqueGearDesign(i)?.effect,power=gearPower(i);
@@ -427,15 +430,15 @@ function present(run,i){
   const setText=setLine(run,i);
   const legendLine=legends[i.legend]?legends[i.legend][0]+' · '+legends[i.legend][1]:'';
   const details=[uniquePower,patternLine,...lines,setText,familyLine(i),legends[i.legend]?.[1],
-    legends[i.imprint]&&'각인 · '+legends[i.imprint][1]].filter(Boolean).join(' · ');
+    legends[i.imprint]&&'옮긴 힘 · '+legends[i.imprint][1]].filter(Boolean).join(' · ');
   return {...i,slotName:gearSlotNames[i.slot],rarity:setId?gearSets[setId].name+' 세트':rarity[i.rar][0],affixLines:lines,greater:i.aff.some(affix=>affix.greater===true),
     setName:setId?gearSets[setId].name:'',setLine:setText,baseName:gearBase(i)?.name||'',
     source:uniquePower?'고유 장비':sourceNote(reference),uniquePower,seats:gearSeats(i),
     inscriptionSource:i.trophy?sourceNote(legends[i.legend]?.[2]):'',
     familySource:sourceNote(familyLore[i.family],true),
-    imprintLine:legends[i.imprint]?'각인 · '+legends[i.imprint][0]+' — '+legends[i.imprint][1]:'',
+    imprintLine:legends[i.imprint]?'옮긴 힘 · '+legends[i.imprint][0]+' — '+legends[i.imprint][1]:'',
     power,link:gearLink(i,run),legendLine,patternLine,familyLine:familyLine(i),details,description:[power?.line,details].filter(Boolean).join(' · '),
-    equipped:run.equipment[i.slot]===i.id,equippable,engraved:!!i.covenant,
+    equipped:run.equipment[i.slot]===i.id,equippable,lasting:lasting(i),
     equipRestriction:equippable?'':weaponLabels[weaponCategory(i,run)]+' 계열 전용',saleValue:saleValue(i)};
 }
 const compareLabels={openingBonus:'빈틈 모아치기·고유기 추가 피해',frostStrike:'냉각 대상 피해 보너스',rushSpeed:'대시 직후 공격속도 보너스',finisher:'모아치기 피해 보너스',nova:'폭발 반경 보너스',attackBonus:'추가 공격력',maxHpBonus:'최대 생명',manaCapacity:'최대 마나',defense:'피해 감소',speedBonus:'이동 속도 보너스',critChance:'치명타 확률',critDamage:'치명타 배율',attackSpeed:'공격 속도 보너스',lifeSteal:'흡혈',goldBonus:'골드 보너스',skillDamage:'기술 피해 보너스',faithShield:'믿음의 방패',setCount:'전신갑주 부위',seats:'기초석 자리'};
@@ -595,7 +598,7 @@ function wearEstimate(run,worn){
   return {offense,guard:life/(1-Math.min(.85,g.defense))*(1+3*g.lifeSteal+.3*g.speedBonus)};
 }
 const gradeOrder=['common','rare','epic','set','legend','transcend','origin'];
-const treasured=item=>isGrand(item.rar)||item.rar==='set'||!!uniqueGearDesign(item)||!!item.covenant||!!item.imprint;
+const treasured=item=>isGrand(item.rar)||item.rar==='set'||!!uniqueGearDesign(item)||!!item.imprint;
 export function gearVerdict(state,item,run=ensureGear(state),worn=wornItems(run)){
   if(!validGearItem(item)||!canEquip(run,item)||worn.some(i=>i.id===item.id))return null;
   const current=worn.find(i=>i.slot===item.slot),next={...item};
@@ -763,7 +766,7 @@ const supplies=[
   {id:'bread',kind:'supply',name:'보리떡',cost:70,limit:1,description:'지금 생명 40 회복'},
   {id:'lot',kind:'supply',name:'봉인된 스킬 카드',cost:140,limit:2,ref:lotLore.ref,description:'바로 카드 세 장을 펼쳐 하나를 고릅니다. 무엇이 나올지는 뜯어 봐야 압니다.'},
   {id:'reroll',kind:'supply',name:'제비',cost:90,limit:2,description:'카드 다시 뽑기 +1회'},
-  {id:'dust',kind:'supply',name:'정금 3개',cost:85,limit:2,description:'공방에서 장비를 재련하고 각인할 때 씁니다.'}
+  {id:'dust',kind:'supply',name:'정금 3개',cost:85,limit:2,description:'공방에서 장비를 재련하고 전설의 힘을 옮길 때 씁니다.'}
 ];
 function currentMerchant(run){
   if(run.phase!=='map')return null;
@@ -840,7 +843,7 @@ export function upgradeItem(state,id){
 }
 const canCraft=run=>run.phase==='hub'||run.phase==='map';
 export function salvageGear(state,id){
-  const run=ensureGear(state),i=run.inventory.findIndex(o=>o.id===id&&run.equipment[o.slot]!==id&&!engravedKey(state,o));
+  const run=ensureGear(state),i=run.inventory.findIndex(o=>o.id===id&&run.equipment[o.slot]!==id);
   if(i<0||!canCraft(run))return false;
   const [item]=run.inventory.splice(i,1);
   const shards={common:1,rare:2,epic:4,set:5,legend:7,transcend:12,origin:18}[item.rar];
@@ -858,7 +861,7 @@ export const fitSlots=(run,id)=>(Array.isArray(run.fits)?run.fits:[]).flatMap((f
 export function sweepPlan(state){
   const run=ensureGear(state),worn=wornItems(run);
   if(!canCraft(run))return {ids:[],dust:0};
-  const items=run.inventory.filter(i=>run.equipment[i.slot]!==i.id&&!engravedKey(state,i)&&!fitSlots(run,i.id).length&&(i.rar==='common'||i.rar==='rare'&&canEquip(run,i))&&
+  const items=run.inventory.filter(i=>run.equipment[i.slot]!==i.id&&!fitSlots(run,i.id).length&&(i.rar==='common'||i.rar==='rare'&&canEquip(run,i))&&
     !treasured(i)&&!i.legend&&newRanks(i)<1&&!i.aff.some(a=>a.greater)&&!gearVerdict(state,i,run,worn)?.better);
   return {ids:items.map(i=>i.id),dust:items.reduce((n,i)=>n+(i.rar==='rare'?2:1),0)};
 }
@@ -878,7 +881,7 @@ export function reforgeGear(state,id,index,random=Math.random){
   run.goldDust-=cost;item.reforges=(item.reforges||0)+1;reconcileHealth(run);
   return true;
 }
-// Bezalel's craft: a legend power drawn out by salvage can be engraved onto a rare or heroic piece.
+// Bezalel's craft: a legend power drawn out by salvage can be moved into a rare or heroic piece.
 export const imprintCost=6;
 export function imprintOptions(state){
   const run=ensureGear(state);
@@ -894,7 +897,7 @@ export function imprintGear(state,id,legend){
 }
 export function sellItem(state,id){
   const run=ensureGear(state),idx=run.inventory.findIndex(i=>i.id===id);if(idx<0)return false;
-  const i=run.inventory[idx];if(run.equipment[i.slot]===id||engravedKey(state,i))return false;
+  const i=run.inventory[idx];if(run.equipment[i.slot]===id)return false;
   const cost=saleValue(i),room=currentMerchant(run);
   if(room)room.merchantBuyback=[{item:i,cost},...(room.merchantBuyback||[])].slice(0,buybackLimit);
   run.gold+=cost;run.inventory.splice(idx,1);return true;
@@ -912,68 +915,60 @@ export function sellSpoils(state,id){
   return result.count?result:null;
 }
 
-// Gear engraving (언약궤): a piece engraved with talents is kept in the ark and
-// returns with the pilgrim on every new journey, even after falling.
-export const engraveCosts={common:2,rare:4,epic:7,set:10,legend:12,transcend:16,origin:20};
-export const engraveBaseSlots=2;
-const covenantStore=state=>{
-  if(!Array.isArray(state.covenant))state.covenant=[];
-  state.covenant=state.covenant.filter(entry=>entry&&typeof entry.key==='string'&&validGearItem(entry.item));
-  return state.covenant;
-};
-function engravedKey(state,item){
-  return item?.covenant&&covenantStore(state).some(entry=>entry.key===item.covenant)?item.covenant:null;
-}
-export function engraveCapacity(state){
-  return engraveBaseSlots;
-}
-const canEngraveNow=state=>['hub','complete','defeat'].includes(state.run.phase)&&!state.run.map;
-export function engraveOptions(state){
-  const run=ensureGear(state),store=covenantStore(state),open=canEngraveNow(state);
-  const full=store.length>=engraveCapacity(state);
-  return run.inventory.map(item=>{
-    const engraved=!!engravedKey(state,item),cost=engraveCosts[item.rar]||2;
-    return {id:item.id,name:item.name+(item.level?' +'+item.level:''),rar:item.rar,slot:item.slot,cost,engraved,
-      canEngrave:open&&!engraved&&!full&&state.talents>=cost,canRelease:open&&engraved};
-  }).sort((a,b)=>Number(b.engraved)-Number(a.engraved)||(engraveCosts[b.rar]||0)-(engraveCosts[a.rar]||0));
-}
-export function engraveItem(state,id){
-  const run=ensureGear(state),item=run.inventory.find(entry=>entry.id===id);
-  const option=item&&engraveOptions(state).find(entry=>entry.id===id);
-  if(!option?.canEngrave)return false;
-  state.talents-=option.cost;
-  state.covenantSerial=(Math.floor(Number(state.covenantSerial))||0)+1;
-  item.covenant='covenant-'+state.covenantSerial;
-  covenantStore(state).push({key:item.covenant,item:JSON.parse(JSON.stringify(item))});
-  return true;
-}
-export function releaseEngraving(state,id){
-  const run=ensureGear(state),item=run.inventory.find(entry=>entry.id===id);
-  const key=engravedKey(state,item);
-  if(!key||!canEngraveNow(state))return false;
-  state.covenant=covenantStore(state).filter(entry=>entry.key!==key);
-  delete item.covenant;
-  return true;
-}
-// The ark keeps the piece as it was last carried: forge ranks earned later go with it.
-export function refreshEngravings(state){
-  const run=state.run;
-  for(const entry of covenantStore(state)){
-    const carried=(run.inventory||[]).find(item=>item?.covenant===entry.key&&validGearItem(item));
-    if(carried)entry.item=JSON.parse(JSON.stringify(carried));
-  }
-}
-export function restoreEngravings(state){
-  const run=ensureGear(state);
-  for(const entry of covenantStore(state)){
-    if(run.inventory.some(item=>item.covenant===entry.key))continue;
-    const item={...JSON.parse(JSON.stringify(entry.item)),id:itemId(run),covenant:entry.key};
+// Heroic gear and everything above it belongs to the pilgrim, not to the
+// journey: neither a fall nor a finished road takes it away.
+export const lastingGrades=['epic','set','legend','transcend','origin'];
+export const lasting=item=>lastingGrades.includes(item?.rar);
+const copyOf=item=>JSON.parse(JSON.stringify(item));
+// `kept` marks a piece that has crossed into another journey (church-balance.js
+// answers it, and a merchant pays little for it).
+const carryOver=item=>({...copyOf(item),kept:true});
+export function keepGear(state,past){
+  const run=ensureGear(state),serial=integer(past?.gearSerial),worn=past?.equipment||{};
+  const pieces=(Array.isArray(past?.inventory)?past.inventory:[]).filter(item=>validGearItem(item)&&lasting(item));
+  run.gearSerial=Math.max(run.gearSerial,serial);
+  for(const old of pieces){
+    if(run.inventory.some(item=>item.id===old.id))continue;
+    const item=carryOver(old);
     tuneWeapon(item,run);
     run.inventory.push(item);
-    if(!run.equipment[item.slot]&&canEquip(run,item))run.equipment[item.slot]=item.id;
+    if(worn[item.slot]===item.id&&!run.equipment[item.slot]&&canEquip(run,item))run.equipment[item.slot]=item.id;
   }
   reconcileHealth(run);
+  run.hp=run.maxHp;
+  return pieces.length;
 }
-export function engravedGear(state){
-  return covenantStore(state).map(entry=>({key:entry.key,name:entry.item.name,rar:entry.item.rar,slot:entry.item.slot,level:entry.item.level||0}));
+// Leaving a church rewinds the journey to its door, except for the heroic gear
+// found inside. A piece comes home as it was found: forge ranks bought with the
+// gold that is handed back stay behind, and gold dust spent on it stays spent.
+export function bringHome(entry,left){
+  const run=ensureGear({run:entry}),held=new Set(run.inventory.map(item=>item.id));
+  run.gearSerial=Math.max(run.gearSerial,integer(left?.gearSerial));
+  const found=(Array.isArray(left?.inventory)?left.inventory:[]).filter(item=>validGearItem(item)&&lasting(item)&&!held.has(item.id));
+  for(const old of found){
+    const item=carryOver(old),turns=integer(item.reforges);
+    item.level=oldRanks(item);delete item.temperedFrom;
+    run.goldDust=Math.max(0,integer(run.goldDust)-2*turns-turns*(turns-1)/2-(item.imprint&&canImprint(item)?imprintCost:0));
+    run.inventory.push(item);
+  }
+  return found.length;
+}
+// The ark once kept two engraved pieces for a price in talents. Now that gear
+// simply lasts, the price is returned and an ark piece missing from the pack
+// comes back to it.
+const arkPrice={common:2,rare:4,epic:7,set:10,legend:12,transcend:16,origin:20};
+export function closeArk(state){
+  const store=Array.isArray(state.covenant)?state.covenant.filter(entry=>typeof entry?.key==='string'&&validGearItem(entry.item)):[];
+  delete state.covenant;delete state.covenantSerial;
+  const run=state.run,bags=[run.inventory,run.entryLoadout?.inventory].filter(Array.isArray);
+  let returned=0;
+  for(const {key,item} of store){
+    returned+=arkPrice[item.rar]||2;
+    if(bags[0]?.some(own=>own?.covenant===key))continue;
+    const own=ensureGear(state),back={...copyOf(item),id:itemId(own)};
+    tuneWeapon(back,own);own.inventory.push(back);
+  }
+  for(const bag of [run.inventory,run.entryLoadout?.inventory])if(Array.isArray(bag))for(const item of bag)delete item?.covenant;
+  if(returned){state.talents=integer(state.talents)+returned;state.arkReturn=integer(state.arkReturn)+returned}
+  return returned;
 }

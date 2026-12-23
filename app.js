@@ -64,7 +64,7 @@ import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.
 import {roomExperience,recordDefeat,applyStartingGrowth,graceOptions,chooseGrace,prepareGraceLot,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,isOpeningGrace,OMENS,fruitBlooms} from './growth.js';
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
 import {roomRandom} from './pilgrimage-economy.js';
-import {wornItems,sweepGear,ensureGear,settleStones,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,gearUpgrades,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName,marketSpoils,sellSpoils,isGrand,engraveOptions,engraveItem,releaseEngraving,engraveCapacity,engravedGear} from './equipment.js';
+import {wornItems,sweepGear,ensureGear,settleStones,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,gearUpgrades,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName,marketSpoils,sellSpoils,isGrand} from './equipment.js';
 import {spoils} from './spoils.js';
 import {ringFairBell,singNote,purr,sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artName,artEffect,artUnlocked,callingCards,callingPath} from './arts.js';
@@ -1538,7 +1538,7 @@ function speakToResident(person){
     forge:{
       location:'대장간',tone:'forge',words:'“쇠가 식기 전에 망치를 들어야지. 손에 익은 장비를 보여 주게.”',
       reply:'가지고 있는 장비를 손볼게요.',
-      option:'장비 공방',open:forge,detail:'장비 강화 · 재련 · 각인',chapter:'matthew25'
+      option:'장비 공방',open:forge,detail:'장비 강화 · 재련',chapter:'matthew25'
     },
     training:{
       location:'수련장',tone:'default',words:'“첫 파수꾼의 탄환을 보고 대시해 보세요. 기본 고유기와 유틸기도 이 수련에서 써 볼 수 있어요.”',
@@ -1622,7 +1622,6 @@ function handleMissionStation(object){
 
 function villageService(station,receipt=''){
   if(place!=='village'||practice||!sim)return;
-  if(station.kind==='engrave')return covenantPanel();
   const {kind,title}=station,run=r(),tone='village-'+kind;
   run.hp=hero.hp;
   const resources={mana:hero.mana,maxMana:maxMana(hero)};
@@ -2800,7 +2799,7 @@ function trade(type,receipt='',selected,job='gear'){
     onImprint(id,legend){
       if(!atForge()||!imprintGear(s,id,legend))return;
       const item=inventoryItems(s).find(entry=>entry.id===id);
-      updateWorkshop(item.name+' 각인 완료 · '+(imprintOptions(s).find(p=>p.id===legend)?.name||''),id);
+      updateWorkshop(item.name+' 힘 옮기기 완료 · '+(imprintOptions(s).find(p=>p.id===legend)?.name||''),id);
     },
     onUpgrade(id){
       if(!atForge()||!upgradeItem(s,id))return;
@@ -2812,7 +2811,7 @@ function trade(type,receipt='',selected,job='gear'){
     onSalvage(id){
       const item=run.inventory.find(entry=>entry.id===id),before=run.goldDust||0;
       if(!atForge()||!salvageGear(s,id))return;
-      updateWorkshop(item.name+' 분해 · 정금 +'+(run.goldDust-before)+(item.legend?' · 전설 각인 추출':''));
+      updateWorkshop(item.name+' 분해 · 정금 +'+(run.goldDust-before)+(item.legend?' · 전설의 힘 추출':''));
     },
     onReforge(id,index){
       if(!atForge()||!reforgeGear(s,id,index))return;
@@ -2820,8 +2819,7 @@ function trade(type,receipt='',selected,job='gear'){
       updateWorkshop('재련 완료 · '+item.affixLines[index],id);
     },
   });
-  if(village)action('장비 각인 · 언약궤 '+engravedGear(s).length+' / '+engraveCapacity(s),covenantPanel,'secondary');
-  else action('수색 의뢰',()=>openHunt(()=>trade(type,'',selected,job)),'secondary');
+  if(!village)action('수색 의뢰',()=>openHunt(()=>trade(type,'',selected,job)),'secondary');
 }
 function inventory(){newFinds.clear();findsChanged=true;
   if(mode!=='world'||!sim||bossShot>0||transitionAction||pendingPickup)return;
@@ -2941,28 +2939,11 @@ function treePanel(goBack=returnWorld){
 function talentShop(goBack=returnWorld){
   panel(talentLore.ref,talentLore.name,'',goBack,'talents');
   showTalentShop($('panelBody'),s,{
-    engrave:()=>covenantPanel(()=>talentShop(goBack)),
     onBuy(){
       if(hero&&sim&&!practice){const hp=hero.hp,before=hero.maxHp;Object.assign(hero,heroStats());hero.hp=Math.min(hero.maxHp,hp+Math.max(0,hero.maxHp-before));hero.mana=Math.min(hero.mana,maxMana(hero));if(place==='village')setupSigns();lastHud=0}
       else settleTalents(s);
       save();sound('gift');
     }});
-}
-// 장비 각인: pieces engraved with talents return on every new journey, even after a fall.
-function covenantPanel(goBack=()=>forge()){
-  const open=['hub','complete','defeat'].includes(r().phase)&&!r().map;
-  panel('성전 · 언약궤','장비 각인','달란트로 장비를 각인하면 쓰러지거나 순례를 마쳐도 다음 여정에 그대로 돌아옵니다. 각인 중 '+engravedGear(s).length+' / '+engraveCapacity(s)+'칸 · 보유 달란트 '+s.talents+
-    (open?'':'\n(교회 순례를 마치거나 포기한 뒤 각인할 수 있습니다.)'),goBack,'altar');
-  for(const option of engraveOptions(s)){
-    const label=(option.engraved?'✦ 각인됨 · ':'')+option.name;
-    const hint=option.engraved?'각인 풀기 (달란트는 돌아오지 않습니다)':'각인하기 · '+option.cost+' 달란트';
-    const b=action(label,()=>{
-      if(option.engraved?releaseEngraving(s,option.id):engraveItem(s,option.id)){save();sound('gift');covenantPanel(goBack)}
-    },'choice',hint);
-    b.dataset.rarity=option.rar;
-    b.disabled=option.engraved?!option.canRelease:!option.canEngrave;
-  }
-  if(!engraveOptions(s).length)$('panelBody').append('가방에 각인할 장비가 없습니다.');
 }
 function restart(){
   newRun(s);applyStartingGrowth(s);ensureGear(s);save();goVillage();
@@ -2995,7 +2976,7 @@ function recordCards(back){
     const gear=document.createElement('ul');
     for(const piece of entry.gear||[]){
       const li=document.createElement('li');li.dataset.rarity=piece.rar;
-      li.textContent=recordGearName(piece)+(piece.level?' +'+piece.level:'')+(piece.imprint&&legends[piece.imprint]?' · 각인 '+legends[piece.imprint][0]:'');
+      li.textContent=recordGearName(piece)+(piece.level?' +'+piece.level:'')+(piece.imprint&&legends[piece.imprint]?' · 옮긴 힘 '+legends[piece.imprint][0]:'');
       gear.append(li);
     }
     if(!gear.children.length){const li=document.createElement('li');li.textContent='장비 없이 걸었습니다';gear.append(li)}
@@ -3325,7 +3306,7 @@ function defeat(){
     const term=document.createElement('dt'),detail=document.createElement('dd');term.textContent=label;detail.textContent=value;ledger.append(term,detail);
   }
   const note=document.createElement('p');note.className='rise-note';
-  note.textContent='새 순례에서는 카드를 다시 고르고 첫 교회부터 시작합니다. 각인 장비와 모은 복, 달란트로 산 것은 남습니다.';
+  note.textContent='새 순례에서는 카드를 다시 고르고 첫 교회부터 시작합니다. 영웅 이상 장비와 모은 복, 달란트로 산 것은 남습니다.';
   $('panelBody').append(verse,ledger,note);
   const hasRecord=prophecyEntries(s).length>0;
   const affordable=talentOffers(s).some(o=>o.canBuy);
@@ -3337,7 +3318,7 @@ function returnWorld(){display('world');visible('caption',false);captionEnd=0;ca
 function pause(){if(mode==='world')pauseScreen()}
 function confirmAbandon(backTo){
   const name=churchNames[r().church];
-  panel('쉼터로 돌아가기',josa(name,'을','를')+' 잠시 떠날까요?','이번 입장에서 얻은 장비·골드·카드와 방 진행은 이곳에 두고 갑니다. 다시 오면 새 길이 열립니다.',backTo,'danger');
+  panel('쉼터로 돌아가기',josa(name,'을','를')+' 잠시 떠날까요?','영웅 이상 장비는 가지고 돌아갑니다. 이번 입장에서 얻은 다른 장비·골드·카드와 방 진행은 이곳에 두고 갑니다. 다시 오면 새 길이 열립니다.',backTo,'danger');
   action('순례 계속하기',returnWorld,'primary');
   action('쉼터로 돌아가기',()=>{if(abandonChurch(s)){save();goVillage()}},'danger');
 }

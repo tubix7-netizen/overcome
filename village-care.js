@@ -2,8 +2,7 @@ import {draughtIds,grantPotion,potionCount,potionDescription,potions} from './po
 
 export const villageStations={
   villageRest:{kind:'rest',title:'쉼터',action:'쉬기'},
-  villageSupply:{kind:'supplies',title:'물약 보급소',action:'보급 받기'},
-  villageProvision:{kind:'engrave',title:'장비 각인',action:'각인'}
+  villageSupply:{kind:'supplies',title:'물약 보급소',action:'보급 받기'}
 };
 
 const supplies=[{id:'heal',price:14,icon:'potion-heal'},{id:'ward',price:20,icon:'potion-ward'},
