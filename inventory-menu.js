@@ -1,12 +1,14 @@
 import {normalizeWeave,weaveEffects,weavePlan,weaveTriggers} from './weave.js';
 import {finishers,followSeconds,fusionFor as jointArt} from './weave-paths.js';
 import {forgeStatus} from './church-balance.js';
-import {sweepPlan,compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,setSummaries,upgradePreview} from './equipment.js';
+import {fitStates} from './fits.js';
+import {fitSlots,sweepPlan,compareGear,equipmentLook,gearSlotNames,gearStats,inventoryItems,setSummaries,upgradePreview} from './equipment.js';
 import {spellKeys,spellRoles,hasSpells,makeSpell,spellAt,spellLabel,spellGuide} from './spellbook.js';
 import {spoilEntries} from './spoils.js';
 import {litStones} from './foundation.js';
 import {gearFamilies,familyStatus,familyFullPieces,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {gearPower,gearLink} from './gear-powers.js';
+import {attuneMatches,attuneText} from './songs.js';
 import {artEffect,artName,artNames,artReference,artUnlocked,nextArtUnlock,weaponDeck} from './arts.js';
 import {buildChoices,buildFormConditions,buildTechniques,buildTraining,equippedBuildTechniques,learnedSteps,recommendedBuild} from './build-guide.js';
 import {chargeDescription,combatLoadout,horseLoadout,maxMana,skillCost} from './combat-builds.js';
@@ -299,6 +301,8 @@ function inspect(state,items,item,filter,locked,move,showWeave){
       node('strong','weave-item-finish','마무리 · '+finisher.name),node('span','',finisher.description));
     el.append(line);
   }
+  const kept=fitSlots(state.run,item.id);
+  if(kept.length)el.append(node('p','kit-kept','세팅 '+kept.join('·')+'에 담긴 장비'));
   if(item.engraved)el.append(node('p','kit-kept','✦ 장비 각인 · 다음 여정에도 유지'));
   if(item.power)el.append(gearTalent(state.run,item));
   if(item.link)el.append(gearSynergy(state.run,item.link,item.equipped,restricted));
@@ -309,6 +313,12 @@ function inspect(state,items,item,filter,locked,move,showWeave){
   if(item.setLine)el.append(node('p','kit-power kit-set-line',item.setLine));
   if(item.source&&!item.uniquePower)el.append(node('small','kit-meta',item.source));
   if(locked&&!restricted)el.append(node('p','kit-muted','전투가 끝나면 장비를 바꿀 수 있습니다.'));
+  const melody=restricted?'':attuneText(item);
+  if(melody){
+    const line=node('p','kit-power kit-melody','울림 · '+melody),used=attuneMatches(state,item);
+    if(used.length)line.append(node('small','kit-melody-used',' 지금 부르는 노래에 쓰입니다'));
+    el.append(line);
+  }
   const affixes=node('ul','kit-lines');
   for(const line of item.affixLines)affixes.append(node('li','',line));
   el.append(affixes);
@@ -324,7 +334,8 @@ function inspect(state,items,item,filter,locked,move,showWeave){
   return el;
 }
 
-export function showInventory(root,state,{locked,change,sweep,openSkills,openLegends,openFoundation,swapPotion,showWeave=true}){
+export function showInventory(root,state,{locked,change,sweep,openSkills,openLegends,openFoundation,openSongs,swapPotion,wearSet,saveSet,showWeave=true}){
+  let saving=false,setNews='';
   let items,selectedId,slotFilter=null,dragged=null;
   let details,bagPage=0,packFilter='all',packSort='rarity';
   const shell=node('div','kit'),bar=node('div','kit-bar'),layout=node('div','kit-layout');
@@ -375,7 +386,8 @@ export function showInventory(root,state,{locked,change,sweep,openSkills,openLeg
   const foundation=button('kit-link kit-foundation','',()=>openFoundation());
   bar.append(resource,potionSlot);
   if(openFoundation)bar.append(foundation);
-  if(openLegends)bar.append(button('kit-link kit-legends','고유 장비 도감 ›',openLegends));
+  if(openSongs)bar.append(button('kit-link kit-songs','새 노래 ›',openSongs));
+  if(openLegends)bar.append(button('kit-link kit-legends','고유 도감 ›',openLegends));
   if(showWeave)bar.append(button('kit-link weave-open','장비 연계 ›',()=>openSkills('weave')));
   bar.append(button('kit-link','기술도감 ›',()=>openSkills()));
   layout.append(worn,bag);
@@ -455,6 +467,33 @@ export function showInventory(root,state,{locked,change,sweep,openSkills,openLeg
     bagPage=kind==='page'?Number(value):0;
     render(false);
     bag.querySelector('[data-pack="'+kind+'"]')?.focus({preventScroll:true});
+  }
+  // 세팅 1·2·3: one touch puts a whole build on. "담기" first asks where.
+  function setRow(){
+    const box=node('div','kit-fits'),states=fitStates(state),shut=locked(),row=node('div','kit-fit-row');
+    box.setAttribute('role','group');box.setAttribute('aria-label','장비·노래·기술 세팅');
+    for(const {index,saved,worn,missing} of states){
+      const name='세팅 '+(index+1),words=saving?(saved?'덮어쓰기':'여기에'):!saved?'빈칸':worn?'착용 중':missing?missing+'점 없음':'갈아입기';
+      const cell=button('kit-fit','',()=>{
+        if(saving){
+          if(!saveSet(index))return;
+          saving=false;setNews=name+'에 장비·노래·기술을 담았습니다.';
+        }else{
+          const done=wearSet(index);if(!done)return;
+          setNews=name+(index===2?'으로':'로')+' 갈아입었습니다.'+(done.missing?' 없어진 장비 '+done.missing+'점은 그대로 두었습니다.':'');
+        }
+        read();render(false);shell.querySelectorAll('.kit-fit')[index]?.focus({preventScroll:true});
+      });
+      cell.append(node('strong','',name),node('small','',words));
+      cell.setAttribute('aria-pressed',String(!saving&&worn));cell.disabled=shut||!saving&&(!saved||worn);
+      row.append(cell);
+    }
+    const keep=button('kit-fit kit-fit-save','',()=>{saving=!saving;setNews=saving?'지금 차림을 담을 세팅을 고르세요.':'';render(false);shell.querySelector('.kit-fit-save')?.focus({preventScroll:true})});
+    keep.append(node('strong','',saving?'그만':'담기'),node('small','',saving?'취소':'저장'));keep.disabled=shut;keep.setAttribute('aria-pressed',String(saving));
+    row.append(keep);box.append(row);
+    const hint=states.some(f=>f.saved)?'':'장비와 노래, 기술을 한 벌로 담아 두고 갈아입습니다.',news=node('p','kit-fit-news',setNews||hint);
+    news.setAttribute('role','status');news.hidden=!news.textContent;box.append(news);
+    return box;
   }
   function render(focus){
     const eligible=items.filter(i=>!i.equipped&&matchesGear(i,packFilter));
@@ -555,7 +594,7 @@ export function showInventory(root,state,{locked,change,sweep,openSkills,openLeg
         const cell=node('span','',name);
         cell.append(node('b','','+'+value));rollup.append(cell);
       }
-      next.firstChild.after(rollup,inventorySkills(run,openSkills));
+      next.firstChild.after(rollup,inventorySkills(run,openSkills),...wearSet?[setRow()]:[]);
       next.querySelector('.kit-empty').textContent=forge.guard
         ?'적이 받는 피해가 '+forge.guard+'% 줄어듭니다. 착용 장비를 강화하세요. 청록색 빈틈이 보일 때와 탄환을 되받을 때는 이 방어를 무시합니다.'
         :stats.forgeLevels

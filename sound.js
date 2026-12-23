@@ -758,6 +758,29 @@ export function ringFairBell(index){
   }
 }
 
+// 새 노래: each song keeps its own small tune in one shared pentatonic scale,
+// so verses that overlap still agree. A refrain is sung as a full chord.
+const scale=[293.665,329.628,391.995,440,493.883,587.33,659.255,783.991,880,987.767];
+const tunes={lance:[0,2,4,5],ring:[0,3,5,3],pillar:[0,0,3,5],blade:[4,2,4,6],star:[7,6,5,3],wave:[0,2,3,5],chain:[4,6,4,7],
+  dove:[5,6,7,5],gale:[2,3,4,3],horn:[0,3,4,5],wing:[3,5,6,5],vine:[0,2,3,2]};
+const voices={fire:['triangle',[1,.5]],frost:['sine',[1,.42,2.01,.20,3.01,.08]],storm:['square',[1,.16]],light:['sine',[1,.5,2,.18]],
+  spirit:['sine',[1,.46,1.5,.14]],wind:['triangle',[1,.40,2,.10]]};
+export function singNote({index=0,form='lance',hue='light',grand=false,stage=0,step=1}={}){
+  if(!effectsEnabled||!running()||!effectBus||!ctx.createOscillator||throttle('song'+index,.07))return;
+  const tune=tunes[form]||tunes.lance,at=tune[(step-1)%tune.length],[wave,parts]=voices[hue]||voices.light,t=ctx.currentTime;
+  const line=grand?[at,at+2,Math.min(9,at+4),Math.min(9,at+5)]:stage>=1?[at,Math.min(9,at+2)]:[at];
+  line.forEach((note,i)=>{
+    const from=t+i*(grand?.055:.085),life=grand?1.15:.42+.08*stage;
+    for(let k=0;k<parts.length;k+=2){
+      const tone=ctx.createOscillator(),env=ctx.createGain(),level=.105*parts[k+1]*(grand?1.15:1)/(1+i*.35);
+      tone.type=wave;tone.frequency.value=scale[note]*parts[k];
+      env.gain.setValueAtTime(0,from);env.gain.linearRampToValueAtTime(level,from+.012);env.gain.exponentialRampToValueAtTime(.00005,from+life);
+      tone.connect(env);env.connect(effectBus);tone.start(from);tone.stop(from+life+.02);
+      tone.onended=()=>{tone.disconnect();env.disconnect()};
+    }
+  });
+}
+
 // Two uneven breaths with a low flutter and a softer overtone that can
 // still be heard through a small phone speaker. No extra sound download.
 export function purr(){

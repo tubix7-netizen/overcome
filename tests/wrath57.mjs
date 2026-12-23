@@ -92,4 +92,15 @@ for(const id of Object.keys(wraths)){
 }
 for(const n of [0,3,9,99,-1,NaN]){const s=lordScale(n);assert(s.damage>=1&&s.damage<3&&s.life>=1&&s.life<2)}
 for(const role of ['nicolas','congregation','balak','jezebel','old_self','harlot','dragon','serpent','sin'])assert(wrathBook(role).length===2);
+{ // A lord may fall or stagger in the very instant its blow lands (thorns,
+  // answers, wards). The blow is over then; nothing is left to finish.
+  const base={role:'hero',phase:0,hp:1e7,maxHp:1e7,maxMana:100,mana:100,weapon:'sword',artUnlocks:{first:true,second:true},attackBonus:0};
+  for(const church of ['ephesus','smyrna','pergamum','thyatira','sardis','philadelphia','laodicea'])for(const fall of [false,true]){
+    const room=makeWorld({kind:'boss',id:1,church,wrath:false,neighbors:[],layoutSeed:3}),hero={...base,...room.spawn,angle:0};let cut=0,sim=null;
+    const end=()=>{for(const e of sim?.actors||[])if(e.boss&&e.cast){cut++;e.cast=null;e.windLeft=e.windup=e.rushTime=0;if(fall&&cut>6)e.hp=0}};
+    sim=createFight({hero,room,kind:'boss',church,region:church,rank:4,onHit(h){if(h.who==='hero')end()}});
+    for(let i=0;i<60*24;i++){hero.hp=1e7;const lord=sim.actors.find(e=>e.boss&&e.hp>0);if(lord&&i%30===0)sim.move(lord.x-hero.x,lord.z-hero.z);sim.update(1/60)}
+    assert(cut>0,church+' was answered mid-blow');
+  }
+}
 console.log('Wrath is readable, escapable and silent with its lord.');

@@ -1,4 +1,5 @@
 import {normalizeWeave,weaveEffects} from './weave.js';
+import {saveFit,wearFit} from './fits.js';
 import {fusionFor} from './weave-paths.js';
 import {checkName,nameHint} from './pilgrim-name.js';
 import {churchRank,forgeStatus} from './church-balance.js';
@@ -47,6 +48,7 @@ import {drawFx,drawDefenseShells,drawTelegraphs,drawHostileOutlines,combatLights
 import {stepAfterimages,drawAfterimages,resetAfterimages} from './afterimage.js';
 import {drawWrath,drawWrathBodies,drawWrathGhosts,stepWrath} from './wrath-vfx.js';
 import {drawScars,stepScars,warmStrike} from './strike-scars.js';
+import {drawGlory,drawSongs,stepSongs} from './song-vfx.js';
 import {stepWorldFx,drawWorldSprites,drawHazardCues} from './world-vfx.js';
 import {enemyLifecycle,drawEnemyLifecycleSprites} from './enemy-lifecycle.js';
 import {introLength,renderIntro} from './cinema.js?v=living-courts1';
@@ -55,9 +57,10 @@ import {endingLength,renderEnding} from './ending.js?v=krv1961';
 import {confrontations,drawGateMark,drawHealth,gateMarkColor} from './direction.js';
 import {roomExperience,recordDefeat,applyStartingGrowth,graceOptions,chooseGrace,prepareGraceLot,rerollGrace,growthHero,useRevive,consumeQuickPotion,grantBossGrace,isOpeningGrace,OMENS,fruitBlooms} from './growth.js';
 import {canUseQuickPotion,equipPotion,grantPotion,potionCount,potionDescription,potions,roomPotion,selectedPotion} from './potions.js';
-import {sweepGear,ensureGear,settleStones,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,gearUpgrades,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName,marketSpoils,sellSpoils,isGrand,engraveOptions,engraveItem,releaseEngraving,engraveCapacity,engravedGear} from './equipment.js';
+import {roomRandom} from './pilgrimage-economy.js';
+import {wornItems,sweepGear,ensureGear,settleStones,gearStats,equipmentLook,compareGear,inventoryItems,equipItem,gearUpgrades,earnLoot,claimLoot,shopOffers,buyOffer,workshopOffers,upgradeItem,sellItem,salvageGear,reforgeGear,imprintOptions,imprintGear,imprintCost,recordGearName,marketSpoils,sellSpoils,isGrand,engraveOptions,engraveItem,releaseEngraving,engraveCapacity,engravedGear} from './equipment.js';
 import {spoils} from './spoils.js';
-import {ringFairBell,purr,sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
+import {ringFairBell,singNote,purr,sound,enableSound,enableMusic,setVolumes,muffleMusic,unlockSound,scoreScene,audioStep,setHaptics,hapticsSupported,combatFeedback,controlFeedback,tapPulse} from './sound.js';
 import {arts,artNames,artName,artEffect,artUnlocked,callingCards,callingPath} from './arts.js';
 import {draftTrack,describeUpgrade,milestone,showAwakenings} from './build-progress.js';
 import {gearPower,gearLink} from './gear-powers.js';
@@ -95,6 +98,9 @@ import {beginClimb,clearRung,endClimb,isBethel,ladderFoes,ladderOpen,ladderRecor
 import {showBethel,showLadderDraft,showLadderEnd,showLadderLobby} from './ladder-panel.js';
 import {showFoundation} from './foundation-panel.js';
 import {ownedStones,stoneText} from './foundation.js';
+import {gainPiece,openVoices,pieceText,ripenSongs,songName,songReady,songGlory,songStages,songStore,songVoice} from './songs.js';
+import {createSongHud,showSongs,songGlyph,songLore} from './song-panel.js';
+import {closeSongStage} from './song-stage.js';
 import {villageStations,villageServiceOptions,prepareInVillage} from './village-care.js';
 import {awaitingPromotion} from './journey.js';
 import {showProphecyBook,showVillageService} from './village-services.js';
@@ -262,7 +268,7 @@ function display(next){
   if(next!=='world')churchEntrance.hidden=true;
   mode=next;
   game.classList.toggle('menu-stage',next==='panel'&&!world);
-  if(next!=='panel'){stopChestView();closeMotion()}
+  if(next!=='panel'){stopChestView();closeMotion();closeSongStage()}
   const toastHost=next==='world'?$('guidance'):game;
   if($('toast').parentNode!==toastHost)toastHost.append($('toast'));
   const cinema=['film','arrival','ending','third-bell'].includes(mode);
@@ -281,7 +287,7 @@ const panelMarks={
   'combat-options':'settings',settings:'settings',guide:'book',slots:'slots',inventory:'slots',journal:'book',chronicle:'book',danger:'slots',pause:'pause',lab:'duel','lab-score':'duel',
   'skill-reference':'book',arts:'sword',loot:'wing',calling:'wing',travel:'route',atlas:'route',
   hunt:'duel',ordeal:'duel','church-letter':'book','letter-archive':'book',prophecy:'book','scripture-selection':'book',
-  tree:'tree',foundation:'gem',ladder:'ladder',forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
+  tree:'tree',songs:'music',foundation:'gem',ladder:'ladder',forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
 };
 function insignia(id){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -290,7 +296,7 @@ function insignia(id){
   use.setAttribute('href','#ico-'+id);svg.append(use);return svg;
 }
 function panel(kicker,title,text,goBack,tone='default',topic=tone){
-  stopChestView();closeMotion();display('panel');$('panel').classList.remove('conversing','creating','resident-dialogue','record-manager','record-confirm');$('panel').dataset.tone=tone;$('panel').dataset.topic=topic||'';delete $('panel').dataset.voice;delete $('panel').dataset.prize;back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
+  stopChestView();closeMotion();closeSongStage();display('panel');$('panel').classList.remove('conversing','creating','resident-dialogue','record-manager','record-confirm');$('panel').dataset.tone=tone;$('panel').dataset.topic=topic||'';delete $('panel').dataset.voice;delete $('panel').dataset.prize;back=goBack;visible('panelBack',!!back);$('panelKicker').textContent=kicker;$('panelTitle').textContent=title;
   if(kicker)$('panelKicker').prepend(insignia(panelMarks[tone]||'star'));
   $('panelBody').textContent=text;$('panelActions').replaceChildren();
   for(const el of [$('panelBody'),$('panelActions'),document.querySelector('.panel-card')])el.scrollTop=0;
@@ -641,12 +647,15 @@ function resumeSlot(){
   goVillage(s.villageArrivalPending===true);
   if(r().trainingRefundPending&&mode==='world')graces();
 }
+// The songs the pilgrim has written, tuned by what is worn right now.
+let songNews=0;
+function heroSongs(){songNews=openVoices(s)||songNews;return songVoice(s,wornItems(r()))}
 function heroStats(){
   const gear=gearStats(s),fruit=r().fruitPower||{},growth=growthHero(s);
   const tree=treeBuild(s),poured=treeStats(tree);
   return {...growth,...gear,weave:r().weave||null,fruit,blooms:fruitBlooms(r()),items:[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
     damageMultiplier:growth.damageMultiplier,incomingDamageMultiplier:1,secondLifeUsed:r().secondLifeUsed===true,
-    tree,treeLifeUsed:r().treeLifeUsed===true,manaCapacity:gear.manaCapacity+poured.manaCapacity,
+    tree,songs:heroSongs(),glory:songGlory(s),treeLifeUsed:r().treeLifeUsed===true,manaCapacity:gear.manaCapacity+poured.manaCapacity,
     skillDamage:(gear.skillDamage||0)+poured.skillDamage,critDamage:(gear.critDamage||0)+poured.critDamage,poisePower:(gear.poisePower||0)+poured.poisePower,
     churchBlessingCount:0,churchPowers:[],aspect:'origin',modifications:[],vows:r().vows||{},tribulation:r().tribulation||0,cycle:s.cycle||0,
     attackBonus:r().attackBonus+gear.attackBonus+pilgrimBuild(s.pilgrim?.gender).attack,maxHp:r().maxHp,swordPath:!!r().swordPath,mountUnlocked:!!r().celestialSaddle,
@@ -660,7 +669,8 @@ function makeHero(pos){
   mountTime:place==='church'&&!practice?r().mountTime||0:0,
   mountCharge:r().mountCharge??(r().celestialSaddle?100:0),skillTier:1,
   ...(world?.ladder?ladderStats(s.ladder.climb,stats):{}),
-  ...(world?.lab||world?.bellStage?labHero(stats.look,stats):{}),...(world?.bellStage?{...(bells.sanctuary?sanctuaryStats(bells):bellStats(bells)),tree:null}:{})}}
+  ...(world?.lab||world?.bellStage?labHero(stats.look,stats):{}),...(world?.bellStage?{...(bells.sanctuary?sanctuaryStats(bells):bellStats(bells)),tree:null}:{}),
+  ...(world?.lab||world?.practiceDrill||world?.bellStage?{songs:[],glory:null}:{})}}
 // The summoner's creatures follow the run between rooms and the village.
 function rememberSummons(){
   if(!hero||practice||!sim?.summonHost)return;
@@ -746,6 +756,7 @@ function scene(w,where,kind,pos,face=0,training=false){
       sound('horn');announce(event.speaker,event.line,3.2,event.expression);
     },
     onCue(cue){
+      if(cue.kind==='song'){singNote(cue.song);return}
       const x=cue.x-hero.x,z=cue.z-hero.z;
       if(cue.kind==='trumpet')sound('horn');
       const pan=cue.self?0:(.865*x-.502*z)/5.4;
@@ -820,6 +831,31 @@ function burstSheaf(q,point,number){
   fieldChanged=true;collectBurst(point,'event');sound(grade?'gift':'chest');
   const found=drops.find(d=>d.gear);
   if(found)announceGearDrop(found);
+  // Every second sheaf also hides a word of a song.
+  if(number%2===0){const piece=gainPiece(s,roomRandom(r().map.seed,'sheaf song '+number));if(!found)announcePiece(piece,point);else pieceQueue.push([piece,point,clock+1.6])}
+}
+const pieceQueue=[];
+function announcePiece(award,point){
+  if(!award)return;
+  if(point)collectBurst(point,'event');
+  sound(award.fresh||award.raised?'dropEpic':'gift');firstGuide('songs');
+  toast('노래 조각 · '+pieceText(award).replace('노래 조각 · ',''),2.6,award.id?songGlyph(award.id):undefined);
+  if(award.fresh||award.raised)$('toast').classList.add('epic-toast');
+}
+// Songs ripen while they are sung; growing is worth stopping to notice.
+function ripen(){
+  if(songNews&&mode==='world'&&!sim.locked){toast((songNews===2?'둘째':'셋째')+' 노래 자리가 열렸습니다 · 일시 정지에서 새 노래를 지어 보세요.',4.5);sound('gift');songNews=0}
+  if(pieceQueue.length&&clock>=pieceQueue[0][2]){const [piece,point]=pieceQueue.shift();announcePiece(piece,point)}
+  const earned=sim.songs?.takeEarned();
+  if(!earned?.some(Boolean)||practice&&!world.ladder)return;
+  const reached=ripenSongs(s,earned);
+  if(!reached.length)return;
+  hero.songs=heroSongs();hero.glory=songGlory(s);sound('gift');
+  for(const {index,stage} of reached){
+    sim.songs.celebrate(index);
+    toast('노래가 자랐습니다 · '+songName(songStore(s).list[index])+' · '+songStages[stage].name,3.4,songGlyph(songStore(s).list[index].form));
+    $('toast').classList.add('epic-toast');
+  }
 }
 function goVillage(firstArrival=false){
   bridgeGuideSeen=false;
@@ -1371,7 +1407,11 @@ function wonRoom(result={}){
     firstGuide('foundation');collectBurst(q.dropAnchor,'event');
     if(q.stone.fresh||q.stone.raised)sound('dropEpic');
   }
-  const notice=[water,stoneText(q.stone),progress,scriptureAward,keyAwardText(q.keyAward),foundCache,routeNotice].filter(Boolean).join(' ');
+  if(q.piece){
+    firstGuide('songs');
+    if(q.piece.fresh||q.piece.raised)sound('dropEpic');
+  }
+  const notice=[water,stoneText(q.stone),pieceText(q.piece),progress,scriptureAward,keyAwardText(q.keyAward),foundCache,routeNotice].filter(Boolean).join(' ');
   if(q.hiddenCache||specialAmbush){collectBurst(q.dropAnchor,'event');sound('rareEvent')}
   else if(q.eventResult){collectBurst(q.dropAnchor,'event');sound('event')}
   const openedArts=sealedArts.filter(index=>artUnlocked(r(),index));
@@ -2764,8 +2804,19 @@ function inventory(){newFinds.clear();findsChanged=true;
       const done=sweepGear(s);if(!done.count)return false;
       save();sound('gift');return true;
     },
+    ...practice||world?.lab||world?.bellStage?{}:{
+      saveSet(index){if(sim.locked||!saveFit(s,index))return false;save();sound('interact');return true},
+      wearSet(index){
+        if(sim.locked)return null;
+        const done=wearFit(s,index);if(!done)return null;
+        Object.assign(hero,heroStats());hero.hp=Math.min(hero.hp,hero.maxHp);lastHud=0;
+        warmPilgrimPortrait(s.pilgrim?.gender,hero.look);
+        save();sound('gift');return done;
+      }
+    },
     openLegends:()=>legendGallery(()=>{openPanel();reopen()}),
     openFoundation:()=>foundationPanel(()=>{openPanel();reopen()}),
+    openSongs:practice?null:()=>songPanel(()=>{openPanel();reopen()}),
     showWeave:!world?.lab&&!world?.bellStage&&!practice,
     openSkills:tab=>skillReference(()=>{openPanel();reopen()},tab)
   });
@@ -2815,6 +2866,13 @@ function foundationPanel(goBack=returnWorld){
   showFoundation($('panelBody'),s,{seats:()=>gearStats(s).seats,canEdit:()=>!!sim&&!sim.locked&&!practice&&!pendingPickup&&!world?.lab&&!world?.bellStage,
     weapon:r().weapon,still:reducedMotion.matches,
     onChange(){settleStones(s);Object.assign(hero,heroStats());hero.hp=Math.min(hero.hp,hero.maxHp);hero.mana=Math.min(hero.mana,maxMana(hero));save();sound('gift');lastHud=0}});
+}
+// 새 노래: skills the pilgrim writes, from the pause menu, the bag or the orbs.
+function songPanel(goBack=returnWorld){
+  panel(songLore.ref+' · 새 노래','내가 짓는 스킬','',goBack,'songs');
+  showSongs($('panelBody'),s,{items:()=>wornItems(r()),still:reducedMotion.matches,setup:()=>({...hero,...heroStats()}),
+    canEdit:()=>!!sim&&!sim.locked&&!practice&&!pendingPickup&&!world?.lab&&!world?.bellStage,
+    onChange(){hero.songs=heroSongs();hero.glory=songGlory(s);save();sound('interact');lastHud=0}});
 }
 // 생명나무: poured anywhere outside a fight, from the village tree or the pause menu.
 function treePanel(goBack=returnWorld){
@@ -3236,6 +3294,7 @@ function pauseScreen(){
   }
   if(equipped)shortcut('duel',bells?.sanctuary?'장비와 축복':'장비 연계',()=>openGear()).classList.add('pause-combos');
   if(!practice&&ownedStones(s).length)shortcut('gem','열두 기초석 · '+ownedStones(s).length+' / 12',()=>foundationPanel(pauseScreen));
+  if(!practice)shortcut('music','새 노래'+(songStore(s).fresh.length?' · 새 조각 '+songStore(s).fresh.length:''),()=>songPanel(pauseScreen)).classList.toggle('tree-ready',songStore(s).list.some((song,i)=>i<songStore(s).opened&&!songReady(song)));
   if(!practice)shortcut('tree','생명나무'+(treeWater(s).left?' · 생명수 '+treeWater(s).left:''),()=>treePanel(pauseScreen)).classList.toggle('tree-ready',treeWater(s).left>0);
   shortcut('bag','고유 장비 도감',()=>legendGallery(pauseScreen));
   shortcut('sword','기술도감',()=>skillReference(pauseScreen));
@@ -3469,7 +3528,7 @@ function openingArtPractice(){
     !run.firstAttackArtUsed&&artUnlocked(run,0)&&run.graces.some(isOpeningGrace);
 }
 // Build the fixed instrument faces once. The game loop only changes their readings.
-let instruments,gleaningHud;
+let instruments,gleaningHud,songHud;
 function makeHudInstruments(){
   const ornament=(parent,cls)=>{
     const part=document.createElement('span');
@@ -3492,6 +3551,7 @@ function makeHudInstruments(){
   }
   const potionKey=document.createElement('span');
   potionKey.className='command-key';potionKey.setAttribute('aria-hidden','true');potionKey.textContent='Q';
+  songHud=createSongHud(plate,()=>{if(!transitionAction&&!sim.locked&&!practice)songPanel()});
   gleaningHud=createGleaningHud($('hud'),{icon:item=>gearIcon(item.slot,r().weapon,item),wear:wearFinds,open:()=>{if(!transitionAction)inventory()}});
   return {portrait,life,trail,poise,charge,potionKey,chain,number,timer};
 }
@@ -3505,6 +3565,7 @@ function updateRhythm(){
     ui.charge.style.setProperty('--charged',c+'deg');
     ui.charge.classList.toggle('full',hero.charge>=1);
   }
+  ripen();songHud(sim.songs?.hud(),sim.locked||practice);
   const now=sim.elapsed,n=sim.locked?rhythm.count(now):0;
   if(n!==ui.hits){
     ui.hits=n;ui.chain.hidden=n<2;
@@ -3990,7 +4051,7 @@ function redraw(dt){
   if(mode==='world')updateActionHints(action,loot);
   const scene={hero,drops:ctxObj,bursts:collectBursts,actors,locked:sim.locked,marks,focus:loot||action,effects,quality:fxQuality};
   stepWorldFx(world,fightTime,scene);
-  stepFx(effects,fightTime,hero,actors,fxQuality);stepScars(effects,fightTime,fxQuality,hero.reducedMotion);stepWrath(sim.wrath,fightTime,fxQuality,hero.reducedMotion);stepAfterimages(fightTime,hero,actors);
+  stepFx(effects,fightTime,hero,actors,fxQuality);stepScars(effects,fightTime,fxQuality,hero.reducedMotion);stepWrath(sim.wrath,fightTime,fxQuality,hero.reducedMotion);stepSongs(sim.songs,fightTime,fxQuality,hero.reducedMotion);stepAfterimages(fightTime,hero,actors);
   const coverActors=place==='village'?[hero]:!bossShot&&world.court
     ?[hero,...actors.filter(a=>a!==hero&&a.hp>0&&dist(a,hero)<7).slice(0,3)]:[];
   const shell=world.tideShell&&!bag?.shell?world.tideShell:null;
@@ -4108,6 +4169,8 @@ function redraw(dt){
       drawWorldSprites(b,world,clock,scene);
       if(!bossShot&&scene.locked&&feel.marker)drawFocus(b,sim.aimTarget,hero,scene.inView);
       drawScars(b,fightTime,scene.inView);
+      if(!bossShot)drawGlory(b,hero,hero.glory,fightTime,clock,fxQuality,hero.reducedMotion);
+      drawSongs(b,sim.songs,fightTime,clock,scene.inView,fxQuality,hero.reducedMotion);
       drawFxSprites(b,effects,clock,hero,actors,scene.inView,true);
       drawEnemyLifecycleSprites(b,actors,fightTime,scene.inView,fxQuality,hero.reducedMotion);
       if(motion&&!bossShot)clash.draw(b,clock,scene.inView,fxQuality);

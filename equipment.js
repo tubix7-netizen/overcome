@@ -229,7 +229,7 @@ function affixValue(item,index,base=item.aff[index].v){
   const primary=item.aff.findIndex(a=>a.k!=='faith');
   return base*(1+.2*old)+(index===primary?(level-old)*forgeSteps[k]:0);
 }
-function wornItems(run){return run.inventory.filter(i=>run.equipment[i.slot]===i.id);}
+export function wornItems(run){return run.inventory.filter(i=>run.equipment[i.slot]===i.id);}
 function statSum(run,worn=wornItems(run)){
   const record=recordOf.get(run),seats=record?seatCount(worn):0;
   const sum=foundationBonus(record,seats),setCounts={},powers={};
@@ -894,10 +894,12 @@ export function salvageGear(state,id){
 }
 // Sheaves fill a pack quickly. One sweep melts the plain pieces that are no
 // better than what is worn; anything rare in its own way always stays.
+// A piece that waits in a saved set (fits.js) is spoken for.
+export const fitSlots=(run,id)=>(Array.isArray(run.fits)?run.fits:[]).flatMap((f,i)=>f&&f.gear&&Object.values(f.gear).includes(id)?[i+1]:[]);
 export function sweepPlan(state){
   const run=ensureGear(state),worn=wornItems(run);
   if(!canCraft(run))return {ids:[],dust:0};
-  const items=run.inventory.filter(i=>run.equipment[i.slot]!==i.id&&!engravedKey(state,i)&&(i.rar==='common'||i.rar==='rare'&&canEquip(run,i))&&
+  const items=run.inventory.filter(i=>run.equipment[i.slot]!==i.id&&!engravedKey(state,i)&&!fitSlots(run,i.id).length&&(i.rar==='common'||i.rar==='rare'&&canEquip(run,i))&&
     !treasured(i)&&!i.legend&&newRanks(i)<1&&!i.aff.some(a=>a.greater)&&!gearVerdict(state,i,run,worn)?.better);
   return {ids:items.map(i=>i.id),dust:items.reduce((n,i)=>n+(i.rar==='rare'?2:1),0)};
 }

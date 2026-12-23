@@ -4,6 +4,7 @@ import {artUnlocked,trainingRank} from './arts.js';
 import {createSpellcasting} from './spellcasting.js';
 import {createSecretEngine} from './secrets.js';
 import {createAugmentEngine} from './augment-kit.js';
+import {createSongEngine} from './song-fight.js';
 import {createLinkedArts} from './linked-arts.js';
 import {skillBalance,wingSpread} from './skill-balance.js';
 
@@ -1305,6 +1306,8 @@ export function createSkillKit(api){
   const augment=createAugmentEngine({api,hero,enemies,allies,now,burst,visual,drop,spawn,buff,
     burn,lavaPool,launchWisp,addSpeed,startMotion});
 
+  const songs=createSongEngine({api,hero,enemies,now,burn,slow,addSpeed});
+
   const castSpell=createSpellcasting({api,now,spawn,burst,visual,drop,area,line,hit,nearest,burn,slow,groundTarget,
     primeWeight:echo=>{buff.weightEcho=echo}});
   const linked=createLinkedArts({api,now,spawn,burst,visual,drop,area,line,nearest,slow,shot,quickCut,
@@ -1334,7 +1337,7 @@ export function createSkillKit(api){
   };
 
   return {
-    fx,
+    fx,songs,
     primeFeather,
     onDash(angle){secret.onDash(angle);if(!hero.mounted)linked.dash()},
     bladeLink,
@@ -1390,6 +1393,7 @@ export function createSkillKit(api){
       stepWard(dt);
       augment.step();
       secret.step(dt);
+      songs.step(dt);
       if(buff.parry&&t>buff.parry.until){drop(buff.parry.view);buff.parry=null}
       if(buff.parry)Object.assign(buff.parry.view,{x:hero.x,z:hero.z,angle:hero.angle});
       if(buff.shield){
@@ -1479,7 +1483,7 @@ export function createSkillKit(api){
       if(e.kitBurn&&buff.eden&&buff.eden.kitRank>=2)scale*=1.1;
       if(e.kitExposeUntil>now())scale*=1.25;
       if(buff.rain?.amp&&now()<buff.rain.until&&dist(e,buff.rain.at)<=buff.rain.radius)scale*=1+buff.rain.amp;
-      return scale*augment.damageScale(e,kind,maneuver);
+      return scale*augment.damageScale(e,kind,maneuver)*songs.damageScale(e,maneuver);
     },
     onHit(e,kind,maneuver,landed,points){
       if(!landed)return;
@@ -1544,7 +1548,7 @@ export function createSkillKit(api){
       let steady=false;
       const guarded=wardIncoming(points,projectile);
       if(guarded.absorbed)return guarded;
-      points=augment.incoming(guarded.points);
+      points=songs.incoming(augment.incoming(guarded.points));
       if(points<=0)return {absorbed:true,points:0};
       if(buff.stance&&now()<buff.stance.until){
         buff.stance.absorbed+=points*.8;points*=.2;steady=true;
@@ -1625,7 +1629,7 @@ export function createSkillKit(api){
       }
     },
     reset(){
-      linked.reset();buff.weightEcho=null;entities.length=0;fx.length=0;buff.motion=null;buff.stance=null;buff.parry=null;buff.shield=null;hero.y=0;
+      linked.reset();songs.reset();buff.weightEcho=null;entities.length=0;fx.length=0;buff.motion=null;buff.stance=null;buff.parry=null;buff.shield=null;hero.y=0;
     }
   };
 }

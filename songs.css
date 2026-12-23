@@ -1,0 +1,113 @@
+/* 새 노래: the pilgrim's own skills. List, sentence and pieces, rehearsal. */
+#game #panel[data-tone=songs] .panel-frame{width:min(1120px,100%);height:min(96cqh,760px)}
+#game #panel[data-tone=songs] .panel-card{
+  display:flex;flex-direction:column;overflow:hidden;height:100%;box-sizing:border-box;
+  padding:clamp(6px,1.8cqh,14px) clamp(8px,1.3cqw,16px) clamp(7px,1.9cqh,14px)}
+#game #panel[data-tone=songs] .panel-top{position:absolute;right:92px;top:clamp(12px,3.4cqh,26px);min-height:0;margin:0;padding:0!important}
+#game #panel[data-tone=songs] #panelTitle{
+  flex:none;margin:0 0 clamp(4px,1.3cqh,10px);padding:0 88px 0 4px;min-height:clamp(30px,9cqh,48px);
+  display:flex;align-items:center;border:0;font:700 clamp(19px,5.8cqh,32px)/1.1 var(--serif);color:#fff0cd}
+#game #panel[data-tone=songs] #panelBody{display:flex;flex:1;min-height:0;margin:0;overflow:visible}
+#game #panel[data-tone=songs] .first-guide{flex:none;margin:0 0 6px}
+.song-board{
+  flex:1;display:grid;grid-template-columns:minmax(136px,.62fr) minmax(0,1.75fr) minmax(176px,1fr);gap:clamp(6px,1cqw,14px);min-height:0;min-width:0;
+  font:550 clamp(11.5px,min(1.5cqw,3.1cqh),17px)/1.38 var(--sans);color:#d5e3ea;word-break:keep-all}
+.song-board button{font:inherit;color:inherit;margin:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.song-glyph{width:1.7em;height:1.7em;fill:none;stroke:var(--hue,#e8c983);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+.song-list{display:grid;grid-template-rows:repeat(3,minmax(0,1fr));gap:6px;min-height:0}
+.song-card{
+  --hue:#cbb98b;position:relative;display:flex;align-items:center;gap:.6em;min-width:0;padding:5px 7px;text-align:left;border:1px solid #58708a;border-radius:7px;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--hue) 17%,#0e1c2e),#0a1524)}
+.song-card[aria-pressed=true]{border-color:var(--hue);box-shadow:inset 0 0 0 1px var(--hue),0 0 12px color-mix(in srgb,var(--hue) 45%,transparent)}
+.song-card:disabled{opacity:.62;cursor:default}
+.song-disc{
+  display:grid;place-items:center;flex:none;width:clamp(36px,11.5cqh,58px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--hue) 36%,#101d30),#070f1c 74%);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--hue) 70%,#1a2434),0 0 0 4px #081120}
+.song-card[data-stage="2"] .song-disc{box-shadow:0 0 0 2px var(--hue),0 0 0 4px #081120,0 0 12px var(--hue)}
+.song-card[data-stage="3"] .song-disc{box-shadow:0 0 0 2px #fff0c0,0 0 0 4px var(--hue),0 0 18px var(--hue)}
+.song-disc .song-glyph{width:62%;height:62%}
+.song-card-copy{display:grid;gap:2px;min-width:0;flex:1}
+.song-card-copy strong{font-weight:750;line-height:1.16;color:#fff3d3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.song-card-copy small{font-size:.9em;line-height:1.2;color:#b9cbd8}
+.song-bar{display:block;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--hue) calc(var(--full,0)*100%),#24334a 0)}
+
+.song-desk{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:5px;min-height:0;min-width:0}
+.song-line{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.song-seat{
+  position:relative;display:grid;justify-items:center;align-content:center;gap:1px;min-height:clamp(58px,19.5cqh,98px);padding:4px 2px;border:1px solid color-mix(in srgb,var(--hue) 55%,#2a3a50);border-radius:7px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--hue) 22%,#101f33),#0a1524)}
+.song-seat:not(:last-child)::after{content:'';position:absolute;right:-6px;top:50%;width:6px;height:2px;background:#8a7748;z-index:1}
+.song-seat small{font-size:.86em;line-height:1.1;color:#b7c8d5}
+.song-seat strong{font-weight:750;line-height:1.15;color:#fff3d3;text-align:center}
+.song-seat[data-empty]{border-style:dashed;background:#0c1929}
+.song-seat[data-empty] strong{color:#a9bac8;font-weight:600;font-size:.92em}
+.song-seat[data-empty] .song-glyph{opacity:.42}
+.song-seat:disabled{opacity:.55;cursor:default}
+.song-seat[aria-selected=true]{border-color:#fff0c0;box-shadow:inset 0 0 0 1px #fff0c0,0 0 11px color-mix(in srgb,var(--hue) 55%,transparent)}
+.song-tray-head{display:flex;gap:.6em;align-items:baseline;margin:0;color:#b7c8d5;line-height:1.2}.song-tray-head strong{color:#ffe7b4}
+.song-tray{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(60px,8.6cqw,96px),1fr));grid-auto-rows:minmax(clamp(54px,17.5cqh,84px),auto);gap:5px;overflow-y:auto;overscroll-behavior:contain;align-content:start;padding:2px;scrollbar-width:thin;scrollbar-color:#8a7748 transparent}
+.song-piece{
+  position:relative;display:grid;justify-items:center;align-content:center;gap:2px;padding:4px 2px;border:1px solid #4e657d;border-radius:7px;background:#0f1e31}
+.song-piece strong{font-weight:700;line-height:1.1;color:#f3ead2}
+.song-piece small{font-size:.84em;line-height:1.1;color:#90a3b3}
+.song-piece[data-state=missing]{opacity:.5;border-style:dashed}
+.song-piece[aria-pressed=true]{border-color:var(--hue);background:color-mix(in srgb,var(--hue) 26%,#0f1e31);box-shadow:0 0 10px color-mix(in srgb,var(--hue) 45%,transparent)}
+.song-piece[data-looking]{opacity:1;border-color:#d9e4ec}
+.song-tag{position:absolute;right:2px;top:2px;padding:1px 4px;border-radius:4px;font:700 .78em/1.15 var(--sans);color:#d9e4ec;background:#2b3f57}
+.song-tag.fresh{color:#2b1b06;background:#ffd77c}
+.song-pips{display:flex;gap:3px}.song-pips i{width:6px;height:6px;border-radius:50%;background:#1a283b;box-shadow:0 0 0 1px #6f8598}
+.song-pips i.on{background:#ffe19a;box-shadow:0 0 0 1px #fff3cf}.song-pips i.gear{background:#d6a6ff;box-shadow:0 0 0 1px #f3e2ff}
+.song-note{margin:0;min-height:2.76em;color:#d5e3ea;line-height:1.38}.song-note strong{color:#ffe7b4}.song-note small{color:#a9bccb;font-size:.94em}.song-note .song-gear{color:#dcb8ff}
+
+.song-side{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:6px;min-height:0;min-width:0}
+.song-side:has(.song-view[hidden]){grid-template-rows:auto}
+.song-view{position:relative;min-height:0;overflow:hidden;border:1px solid #b08f56;border-radius:7px;background:#0b1523;box-shadow:inset 0 0 0 2px #081522}
+.song-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.song-words{display:grid;gap:4px;min-width:0}
+.song-words p{margin:0}
+.song-title{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:30px}
+.song-title strong{font:700 1.18em/1.15 var(--serif);color:#fff0cd}
+.song-rename{flex:none;min-height:30px;padding:2px 9px;border:1px solid #8a7748;border-radius:6px;background:#1b2a3d;color:#ffe7b4!important}
+.song-name{width:100%;box-sizing:border-box;min-height:32px;padding:3px 8px;border:1px solid #ffe19a;border-radius:6px;background:#0a1524;color:#fff3d3;font:600 16px/1.2 var(--sans)}
+.song-sentence{color:#fff3d3}
+.song-facts{display:grid;grid-template-columns:repeat(3,auto);gap:4px;margin:0}
+.song-facts div{padding:3px 5px;border-radius:5px;background:#12233a}
+.song-facts dt{font-size:.84em;line-height:1.15;color:#a9bccb}.song-facts dd{margin:0;font-weight:750;line-height:1.2;color:#ffe7b4}
+.song-growth{font-size:.94em;color:#a9bccb;line-height:1.3}
+.song-board button:focus-visible,.song-board input:focus-visible{outline:2px solid #a8ffe8;outline-offset:2px}
+
+/* Battle screen */
+#game #hud .song-hud{display:flex;gap:9px;margin:0;padding:6px 6px 10px;border:0;background:none;pointer-events:auto;touch-action:manipulation}
+#game #hud .song-hud:disabled{pointer-events:none;opacity:1}
+#game #hud .song-hud[hidden],.song-orb[hidden]{display:none!important}
+.song-orb{
+  --hue:#ffe08a;--fill:0deg;position:relative;display:grid;place-items:center;width:clamp(29px,8.4cqh,42px);aspect-ratio:1;border-radius:50%;
+  background:radial-gradient(circle,#0a1626 58%,transparent 60%),conic-gradient(var(--hue) var(--fill),#26364c 0);box-shadow:0 0 0 1px #050b16,0 1px 5px #02071499}
+.song-orb .song-glyph{width:60%;height:60%;stroke-width:2;transition:opacity .15s}
+.song-orb[data-rest]{background:radial-gradient(circle,#0a1626 58%,transparent 60%),conic-gradient(#8296a8 var(--fill),#1b2737 0)}
+.song-orb[data-rest] .song-glyph{opacity:.42}
+.song-orb[data-next]{box-shadow:0 0 0 1px #050b16,0 0 0 3px color-mix(in srgb,var(--hue) 70%,transparent),0 0 10px var(--hue)}
+.song-orb[data-sung]{animation:song-sung .38s ease-out}.song-orb[data-sung] .song-glyph{opacity:1;stroke:#fff}
+.song-orb[data-grand]{animation:song-grand .58s ease-out}
+.song-dots{position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);display:flex;gap:2px}
+.song-dots i{width:4px;height:4px;border-radius:50%;background:var(--hue);box-shadow:0 0 0 1px #050b16}
+@keyframes song-sung{30%{transform:scale(1.24);filter:brightness(1.7)}}
+@keyframes song-grand{25%{transform:scale(1.62) rotate(14deg);filter:brightness(2)}}
+@media (prefers-reduced-motion:reduce){.song-orb[data-sung],.song-orb[data-grand]{animation:none}}
+
+/* Gear remembers melodies */
+.kit-melody{color:#dcb8ff}.kit-melody-used{display:inline;color:#9ff5cf}
+/* The bag's one line of links: the catalogue of relics also lives in the pause menu. */
+@container (max-width:1000px){#game .kit-bar:has(.kit-songs) .kit-legends,#game :has(>.kit-songs)>.kit-legends{display:none}}
+/* Saved sets: three builds and one button that fills them. */
+#panel .kit .kit-fits{margin-top:.6em}
+#panel .kit .kit-fit-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#panel .kit .kit-fit{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:44px;min-width:0;padding:3px 2px;border:1px solid rgba(232,201,131,.42);border-radius:7px;background:rgba(24,32,50,.85);color:#f4ead2;font:inherit;line-height:1.2}
+#panel .kit .kit-fit strong{font-weight:700;white-space:nowrap}
+#panel .kit .kit-fit small{color:#b9c3d2;font-size:.86em;white-space:nowrap}
+#panel .kit .kit-fit[aria-pressed=true]{opacity:1;border-color:#8fe6da;background:rgba(24,70,74,.9)}
+#panel .kit .kit-fit[aria-pressed=true] small{color:#a8f2e6}
+#panel .kit .kit-fit:disabled:not([aria-pressed=true]){opacity:.62}
+#panel .kit .kit-fit-save{border-style:dashed;background:rgba(58,42,22,.8);color:#ffe2a6}
+#panel .kit .kit-fit-news{margin:.4em .1em 0;color:#b9c3d2;font-size:.92em;line-height:1.4}

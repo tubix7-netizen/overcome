@@ -2,7 +2,9 @@ import {earnWater,normalizeTree,treeRoomHeal} from './tree.js';
 import {normalizeFoundation,roomStone} from './foundation.js';
 import {normalizeLadder} from './ladder.js';
 import {normalizeGleaning} from './gleaning.js';
+import {normalizeSongs,roomPiece} from './songs.js';
 import {normalizeWeave} from './weave.js';
+import {normalizeFits} from './fits.js';
 import {churchRank} from './church-balance.js';
 import {cardStorage} from './card-storage.js';
 import {recordRetreat,normalizeLegacy} from './pilgrimage-legacy.js';
@@ -165,6 +167,7 @@ export function newGame() {
   normalizePost(state);
   normalizeTree(state);
   normalizeFoundation(state);
+  normalizeSongs(state);
   normalizeLadder(state);
   return state;
 }
@@ -453,7 +456,10 @@ export function clearRoom(state, remainingHp, outcome) {
     state.bossKills=(state.bossKills||0)+1;
     room.water=earnWater(state,run.church);
   }
-  if(!room.cleared)room.stone=roomStone(state,room,roomRandom(room.layoutSeed??run.map.seed,'foundation stone '+room.id));
+  if(!room.cleared){
+    room.stone=roomStone(state,room,roomRandom(room.layoutSeed??run.map.seed,'foundation stone '+room.id));
+    room.piece=roomPiece(state,room,roomRandom(room.layoutSeed??run.map.seed,'song piece '+room.id));
+  }
   room.cleared = true;
   run.map.checkpoint = room.id;
   run.battleWins++;
@@ -705,6 +711,7 @@ export function normalizeState(raw) {
   if(!Array.isArray(raw.covenant))state.covenant=[];
   const old=raw.run, run=state.run={...freshRun(state),...old};
   run.weave=normalizeWeave(old.weave);
+  if(old.fits)run.fits=normalizeFits(old.fits);
   normalizeOil(run,old);
   // Existing journeys already had access to both arts.
   if(!record(old.artUnlocks))delete run.artUnlocks;
@@ -804,6 +811,7 @@ export function normalizeState(raw) {
   normalizeHonors(state);
   normalizeTree(state);
   normalizeFoundation(state);
+  normalizeSongs(state);
   normalizeLadder(state);
   if(!record(old.legacyStart))run.legacyStart={kills:state.totalKills,bosses:state.bossKills,deaths:state.deaths};
   const prophecies=normalizeProphecies(raw.prophecies,normalizeState);
