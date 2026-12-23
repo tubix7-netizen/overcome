@@ -347,7 +347,7 @@ function wingCard(){
 }
 export function graceOptions(state){
   const run=state.run;
-  if(run.firstRoomGracePending===true)return openingTechniques().map(technique=>({
+  if(run.firstRoomGracePending===true)return openingTechniques(run).map(technique=>({
     id:'opening-'+technique.id,openingTechnique:true,art:techniqueCard(run,0,technique)
   }));
   if(!run.gracePending)return [];

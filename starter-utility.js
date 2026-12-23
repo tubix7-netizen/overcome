@@ -1,14 +1,13 @@
 import {CHURCH_IDS} from './campaign.js';
-import {equipTechnique,techniqueChoices,unlockTechnique} from './techniques.js';
+import {drawTechniques,equipTechnique,unlockTechnique} from './techniques.js';
 
-// The second church offers every sword utility; each plays very differently.
-const choices=Object.freeze(techniqueChoices('sword',1));
+// The second church offers three sword utilities, drawn by lot.
 
 export function starterUtilityChoices(run){
   if(run.weapon!=='sword'||run.artUnlocks?.second!==false||!run.map||
     !['map','reward'].includes(run.phase)||run.clearedChurches?.length!==1||
     !CHURCH_IDS.includes(run.church)||run.clearedChurches.includes(run.church))return [];
-  return choices;
+  return drawTechniques(run,1);
 }
 
 function learnUtility(run,id){

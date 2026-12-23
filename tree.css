@@ -128,3 +128,9 @@
   .tree-bloom .tree-disc{animation:tree-bloom .55s cubic-bezier(.2,1.6,.4,1)}
   @keyframes tree-bloom{from{scale:.78;filter:brightness(2.1)}to{scale:1;filter:none}}
 }
+
+/* 제비로 나온 가지 셋 */
+.tree-lot{display:grid;gap:4px;margin:0 0 .6em}.tree-lot>strong{color:#ffe9a8}
+#panelBody .tree-offer{display:grid;grid-template-columns:clamp(30px,9cqh,42px) minmax(0,1fr);column-gap:.5em;align-items:center;margin:0;padding:3px 6px 3px 3px;text-align:left;border:1px solid var(--sap);border-radius:5px;color:#f3ecd8;background:color-mix(in srgb,var(--sap) 16%,#0c1c2b);font:650 1em/1.2 var(--sans);cursor:pointer;touch-action:manipulation}
+.tree-offer .reward-icon{grid-row:1/3;width:100%;height:auto;aspect-ratio:1;margin:0}.tree-offer small{color:#cfd9da;font-weight:500;font-size:.88em;line-height:1.2}
+.tree-node.tree-offered .tree-disc{box-shadow:0 0 0 2.5px #fff3c4,0 0 0 5px #0a1522,0 0 20px 4px var(--sap)}

@@ -1,5 +1,6 @@
 import {spellAt,hasSpells} from './spellbook.js';
 import {linkedArts} from './linked-arts.js';
+import {lotRandom} from './mastery.js';
 // The new options share the existing attack or utility slot. Each one
 // plays differently and grows through four plain, visible mastery steps.
 // `origin` is the weapon's base skill; its name and summary live in arts.js.
@@ -162,10 +163,13 @@ export function techniquePair(){
   return [];
 }
 
-const swordOpening=['origin','flash-thrust','host-blades'];
-export function openingTechniques(){
-  return catalogue.sword.first.filter(entry=>swordOpening.includes(entry.id));
+// The first arts are drawn by lot as well: three of every sword skill, the
+// same three until the room is left.
+export function drawTechniques(run,slot,count=3){
+  const pool=[...catalogue.sword[slotKey(slot)]],random=lotRandom([run?.map?.seed??run?.graceSeed??'road',run?.church||'',slotKey(slot)].join('/'));
+  return Array.from({length:count},()=>pool.splice(Math.floor(random()*pool.length),1)[0]);
 }
+export const openingTechniques=run=>drawTechniques(run,0);
 
 const slots=['first','second'];
 const swordOrigins={first:'swordAttackOrigin',second:'swordUtilityOrigin'};
@@ -265,7 +269,7 @@ export function equipTechnique(run,slot,id){
 }
 
 export function learnOpeningTechnique(run,id){
-  if(run.weapon!=='sword'||run.artUnlocks?.first!==false||!openingTechniques().some(entry=>entry.id===id))return false;
+  if(run.weapon!=='sword'||run.artUnlocks?.first!==false||!openingTechniques(run).some(entry=>entry.id===id))return false;
   run.artUnlocks={...run.artUnlocks,first:true};
   if(id==='origin')delete run.swordAttackOrigin;
   else{

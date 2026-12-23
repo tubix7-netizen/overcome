@@ -24,7 +24,7 @@ import {homeAction,homeRecord,furnish,homeEditor,homeMemories,makeHome} from './
 import {townGoal,promenade,townSelector,destinations} from './village-streets.js';
 import {labWorkshop} from './secret-menu.js';
 import {titleScene} from './title-scene.js';
-import {hasSpells,spellKeys,spellRoles,elementIds,makeSpell,draftElements,chooseSpell,spellAt,spellLabel,spellGuide} from './spellbook.js';
+import {hasSpells,spellKeys,spellRoles,elementIds,makeSpell,draftSpells,chooseSpell,spellAt,spellLabel,spellGuide} from './spellbook.js';
 import {promotionTalents,retireMageTechniques} from './growth.js';
 import {firstGuides,discoverGuide} from './first-guide.js';
 import {prepareIconArt} from './icon-art.js';
@@ -94,7 +94,7 @@ import {chestKeyNames,keyWallet,davidKeyCount,chestOffer,roomChestOffers,openKey
 import {showClassSelection,showGearComparison,showChronicle} from './journey-panels.js';
 import {scriptureMilestoneList} from './scripture-milestones.js';
 import {gleanFoe,sheafGrade} from './gleaning.js';
-import {dealLot,lotDue,createSweepCount,freePoints,gearMasteryText,masteryBuild,sweepBonus,sweepWords,masteryLore,masteryProgress,openForks,gearRanks,temper} from './mastery.js';
+import {createSweepCount,dealLot,gearMasteryText,lotDue,lotGolden,masteryBuild,masteryLore,sweepBonus,sweepWords,temper} from './mastery.js';
 import {createMasteryHud,masteryKicker,showLot,showMastery} from './mastery-panel.js';
 import {createGleaningHud} from './gleaning-hud.js';
 import {spawnEnemyLoot,spawnSheaf,queueBrokenPropLoot,groundLootObjects,claimGroundLoot,restoreGroundPositions,celestialSaddleName,trophyCatalog} from './loot.js';
@@ -819,8 +819,7 @@ function scene(w,where,kind,pos,face=0,training=false){
         const many=sweepCount.add(clock),bonus=sweepBonus(many);
         if(bonus){sim?.herald(sweepWords[Math.min(many,5)],point);if(many===3)sound('pickup')}
         if(temper(r(),enemy,q.kind,bonus)){
-        const points=freePoints(r());
-        sim?.temper();sound('ultimateReady');toast('단련 '+masteryProgress(r()).level+' · 스킬 점수 +1'+(points>1?' (모은 점수 '+points+')':''),1.8);
+          sim?.temper();sound('ultimateReady');toast('단련이 가득 찼습니다 · 정금 카드를 한 번 더 뽑습니다',2.4);
         }
       }
     },
@@ -1461,7 +1460,8 @@ function wonRoom(result={}){
   const cache=roomChestOffers(s,q)[0];
   const routeNotice=q.eventResult||q.huntResult||(q.hiddenCache&&cache?'벽 틈에서 '+cache.name+'를 발견했습니다.':'')||({potion:potions[roomPotion(q)].name+' +1'})[q.doorReward]||(q.id===seal.roomId?'봉인이 풀렸습니다. 이제 보스의 성소로 갈 수 있습니다.':q.kind==='boss'?sanctuaryHint(q)+'.':'문이 열렸습니다.');
   const foundCache=cache&&!q.hiddenCache&&q.kind!=='boss'?cache.name+' 발견':'';
-  if(cardXp&&!r().gracePending&&r().firstRoomGracePending!==true&&dealLot(r())){lotAt=clock+1;save()}
+  if(cardXp&&!r().gracePending&&r().firstRoomGracePending!==true&&dealLot(r()))save();
+  if(lotDue(r()))lotAt=clock+(q.kind==='boss'?2.4:1);
   const progress=cardXp&&!r().gracePending?'다음 기술 카드 '+r().xp+' / '+r().nextXp:'';
   // 생명수 follows every sanctuary. The first drop also opens its field guide.
   const water=q.water?.water?'생명수 +'+q.water.water:q.water?.talents?'달란트 +'+q.water.talents:'';
@@ -2596,28 +2596,21 @@ function basicTraining(){
 function trainingEnd(msg){if(guestLab){startTitle();return}sim=null;fade(()=>{goVillage();if(msg)toast(msg)})}
 function classDetails(weapon){
   return {weapon,label:labCallingNames[weapon],
-    skills:weapon==='scales'?['속성 카드 3장','주문 삼중주']:artNames(weapon,false),description:arts[weapon].evolution};
+    skills:weapon==='scales'?['주문 카드 3장','주문 삼중주']:artNames(weapon,false),description:arts[weapon].evolution};
 }
-function spellDraft(selected=null){
+function spellDraft(){
   const run=r();
   retireMageTechniques(run);
-  const offers=draftElements(run);
+  const offers=draftSpells(run);
   if(!offers.length)return false;
   save();
   const slot=run.spells.length;
   const learned=run.spells.map((_,i)=>spellKeys[i]+' · '+spellAt(run,i).name);
-  const chosen=selected?makeSpell(selected,0):null;
-  const motifs={fire:'fire',water:'river',storm:'lightning',wind:'dash',earth:'branch',poison:'chalice',light:'light',frost:'frost',spirit:'echo',moon:'light'};
-  const next=chosen?chosen.label+'의 역할 선택':'속성 카드 선택';
-  panel('저울의 주문서 · '+(slot+1)+' / 3',spellKeys[slot]+'  '+next,
-    learned.join('   ✦   ')||'속성을 고른 뒤 공격·방어·제어 중 하나를 골라 주세요. 주문 선택은 무료입니다.',chosen?()=>spellDraft():null,'arts',null);
-  for(let i=0;i<3;i++){
-    const pick=makeSpell(selected||offers[i],selected?i:0);
-    const title=chosen?pick.name:pick.label;
+  panel('저울의 주문서 · '+(slot+1)+' / 3',spellKeys[slot]+'  주문 카드 선택',
+    learned.join('   ✦   ')||'제비로 나온 세 주문 가운데 하나를 고르세요. 역할은 카드에 적혀 있습니다.',null,'arts',null);
+  for(const pick of offers){
     const card=action('',()=>{
-      if(run!==r()||run.spells.length!==slot)return;
-      if(!chosen){spellDraft(pick.element);return}
-      if(!chooseSpell(run,pick.element,pick.role))return;
+      if(run!==r()||run.spells.length!==slot||!chooseSpell(run,pick.element,pick.role))return;
       sound('gift');save();
       if(!spellDraft())resumeSlot();
     },'art-card spell-card');
@@ -2625,25 +2618,22 @@ function spellDraft(selected=null){
     card.dataset.color=pick.element;
     const header=document.createElement('span'),emblem=document.createElement('span'),labels=document.createElement('span');
     header.className='art-card-header';emblem.className='art-card-emblem';labels.className='art-card-labels';
-    const motif=chosen?['weapon','shield','control'][pick.role]:motifs[pick.element];
-    const {image}=abilityIcon({behaviorIcon:motif},'scales');
+    const {image}=abilityIcon({behaviorIcon:['weapon','shield','control'][pick.role]},'scales');
     const glyph=skillArt('scales',slot,run,pick);
     glyph.classList.add('art-effect-mark');
     emblem.append(image,glyph);
     const label=document.createElement('span'),summary=document.createElement('small'),note=document.createElement('small');
-    label.className='art-card-name';label.textContent=title;
-    summary.className='art-card-summary';
-    summary.textContent=chosen?pick.description:pick.effect;
-    note.className='art-growth';
-    note.textContent=chosen?'마나 '+pick.cost+' · 재사용 '+pick.cooldown+'초':'공격 주문 · '+pick.name;
+    label.className='art-card-name';label.textContent=pick.name;
+    summary.className='art-card-summary';summary.textContent=pick.description;
+    note.className='art-growth';note.textContent='마나 '+pick.cost+' · 재사용 '+pick.cooldown+'초';
     const meta=document.createElement('span');
-    meta.className='art-rank';meta.textContent=chosen?pick.style:pick.trait;
+    meta.className='art-rank';meta.textContent=pick.label+' · '+pick.style;
     labels.append(meta);
     header.append(emblem,labels);
     card.append(header,label,summary,note);
   }
   const tip=document.createElement('small');tip.className='spell-guide';
-  tip.textContent=chosen?'전투 밖에서 기술도감을 열면 주문의 역할을 바꿀 수 있습니다.':spellGuide;
+  tip.textContent=spellGuide;
   $('panelActions').append(tip);
   return true;
 }
@@ -2737,7 +2727,7 @@ function openMarket(receipt='',stockView='stock',selection,pageIndex=0){
   const q=here(),run=r();
   if(place!=='church'||run.phase!=='map'||q?.kind!=='shop')return;
   run.hp=hero.hp;
-  const unstocked=!q.merchantSupplies||!Object.hasOwn(run.gearVendors||{},run.church+'/'+q.id);
+  const unstocked=!q.merchantSupplies;
   const goods=shopOffers(s);
   const build=recommendedBuild(run,gearStats(s).familyCounts);
   if(unstocked)save();
@@ -2756,13 +2746,7 @@ function openMarket(receipt='',stockView='stock',selection,pageIndex=0){
       const offer=goods.find(item=>item.id===id);
       if(offer&&buyOffer(s,id)){
         const buyback=kind==='buyback';
-        if(offer.kind==='sealed'){
-          // The seal breaks at the counter: name the piece and let rarer finds ring out.
-          const opened=inventoryItems(s).find(item=>item.id===q.lastSealed);
-          const cue={legend:'dropLegend',set:'dropSet',epic:'dropEpic',rare:'dropRare'}[opened?.rar]||'buy';
-          receiptAfter(cue,'봉인을 뜯었습니다 · '+(opened?opened.rarity+' '+opened.name:offer.name)+' · −'+offer.cost+' 골드','stock',undefined,page);
-          return;
-        }
+        if(id==='lot'){save();lots(()=>openMarket('봉인된 스킬 카드를 뜯었습니다 · −'+offer.cost+' 골드','stock','lot',page));return}
         receiptAfter('buy',offer.name+(buyback?' 되사기':' 구매')+' · −'+offer.cost+' 골드',buyback?'buyback':'stock',offer.kind==='supply'?id:undefined,page);
       }
     },
@@ -2904,11 +2888,6 @@ function skillReference(ret,tab){
       r().weave=normalizeWeave(plan);
       return refreshEquipment();
     },
-    onSpellRole(slot,role){
-      if(practice||!canChange()||!hasSpells(r())||!spellRoles[role])return false;
-      r().spells[slot].role=role;
-      return refreshEquipment();
-    },
     summons:()=>sim?.summonHost()||[],
     onRecall(id){
       if(!canChange()||practice||!sim.recallSummon(id))return false;
@@ -2940,21 +2919,14 @@ function songPanel(goBack=returnWorld){
     canEdit:()=>!!sim&&!sim.locked&&!practice&&!pendingPickup&&!world?.lab&&!world?.bellStage,
     onChange(){hero.songs=heroSongs();hero.glory=songGlory(s);save();sound('interact');lastHud=0}});
 }
-// 단련: spent between fights, from the button at the foot of the screen.
+// 내 스킬: what the cards have made so far. It is only read, never spent.
 function openMastery(){
   if(mode!=='world'||!sim||sim.locked||practice||transitionAction)return false;
   masteryPanel();return true;
 }
 function masteryPanel(goBack=returnWorld){
   panel(masteryKicker,masteryLore.name,'',goBack,'mastery');
-  let raised=false;
-  back=()=>{goBack();if(raised&&mode==='world'&&!sim.locked)sim.temper()};
-  showMastery($('panelBody'),r(),{items:wornItems(r()),locked:!sim||sim.locked||practice||!!pendingPickup,
-    onChange(kind){
-      raised||=kind!=='reset';
-      rememberCombatResources();Object.assign(hero,heroStats());hero.hp=Math.min(hero.hp,hero.maxHp);hero.mana=Math.min(r().mana??hero.mana,maxMana(hero));
-      save();sound(kind==='fork'?'dropEpic':kind==='raise'?'pickup':'interact');lastHud=0;
-    }});
+  showMastery($('panelBody'),r(),{items:wornItems(r())});
 }
 // 생명나무: poured anywhere outside a fight, from the village tree or the pause menu.
 function treePanel(goBack=returnWorld){
@@ -3260,7 +3232,7 @@ function abilityCard(choice,tier,build,select){
 function showStarterUtility(continueArrival=returnWorld){
   const run=r(),options=starterUtilityChoices(run);
   if(!options.length)return false;
-  panel('두 번째 교회 · '+churchNames[run.church],'첫 유틸기 선택','하나를 골라 장착하세요. 다른 기술은 순례 중에 얻을 수 있습니다.',null,'arts',null);
+  panel('두 번째 교회 · '+churchNames[run.church],'첫 유틸기 선택','제비로 나온 셋 가운데 하나를 고르세요. 다른 기술은 순례 중에 얻을 수 있습니다.',null,'arts',null);
   for(const technique of options){
     const name=artName(run,1,technique),description=artEffect(run,1,technique);
     abilityCard({openingTechnique:true,art:{name,description,technique,techniqueSlot:1,target:'second',targetLabel:'유틸기',unlock:true}},'장착',null,()=>{
@@ -3271,20 +3243,24 @@ function showStarterUtility(continueArrival=returnWorld){
   }
   return true;
 }
-// Rooms that bring no level bring a lot: three cards of 단련, one to keep.
+// Rooms that bring no level bring a lot: three skill cards, one to keep. A card
+// bought at the stall opens the same way and leads back to it.
 let lotAt=0;
-function lots(){
-  const run=r();
-  panel('싸움을 이기고 얻은 카드','카드 하나를 고르세요','',null,'mastery','lot');
-  sound('gift');
+function lots(goBack=returnWorld){
+  const run=r(),golden=lotGolden(run);
+  if(!lotDue(run)){goBack();return}
+  panel('스킬 카드',golden?'정금 카드 · 하나를 고르세요':'카드 하나를 고르세요','',null,'mastery','lot');
+  sound(golden?'dropLegend':'gift');
   showLot($('panelBody'),run,{items:wornItems(run),
     onTake(card,name){
       Object.assign(hero,heroStats());hero.hp=Math.min(hero.hp,hero.maxHp);
-      save();sound(card.grade>1?'dropLegend':card.grade?'dropEpic':'pickup');returnWorld();
-      if(!sim.locked)sim.temper();
-      toast(name+' · 카드로 얻음',2);
+      save();sound(card.grade>2?'dropLegend':card.grade?'dropEpic':'pickup');
+      if(lotDue(run)){lots(goBack);return}
+      goBack();
+      if(mode==='world'&&!sim.locked)sim.temper();
+      toast(name+(card.level>1?' '+card.level+'단계':'')+' · 카드로 얻음',2);
     },
-    onRedraw(){save();lots()}});
+    onRedraw(){save();lots(goBack)}});
 }
 function graces(){
   const run=r();
@@ -3296,7 +3272,7 @@ function graces(){
     run.bossGracePending&&run.promotionReceipt!==undefined?'전직 정산 · 달란트 +'+run.promotionReceipt+'　/　세 번째 교회 보스 보상':
     run.bossGracePending?'수호자 격파 · 남은 선택 '+run.gracePending:'카드 레벨 '+run.level;
   panel(kicker,opening?'첫 공격 고유기':refund?'카드 재선택':'카드 선택',
-    opening?'하나를 골라 장착하세요. 다른 기술은 순례 중에 얻을 수 있습니다.':'',null,'arts',opening?'opening-grace':refund?'training-refund':'arts');
+    opening?'제비로 나온 셋 가운데 하나를 고르세요. 다른 기술은 순례 중에 얻을 수 있습니다.':'',null,'arts',opening?'opening-grace':refund?'training-refund':'arts');
   if(!opening)$('panelBody').append(draftTrack(run));
   for(const u of choices){
     const card=u.art||u;
@@ -3406,10 +3382,7 @@ function pauseScreen(){
   if(!practice&&ownedStones(s).length)shortcut('gem','열두 기초석 · '+ownedStones(s).length+' / 12',()=>foundationPanel(pauseScreen));
   if(!practice)shortcut('music','새 노래'+(songStore(s).fresh.length?' · 새 조각 '+songStore(s).fresh.length:''),()=>songPanel(pauseScreen)).classList.toggle('tree-ready',songStore(s).list.some((song,i)=>i<songStore(s).opened&&!songReady(song)));
   if(!practice&&place==='village')shortcut('scale','달란트 상점 · '+s.talents,()=>talentShop(pauseScreen)).classList.toggle('tree-ready',talentOffers(s).some(o=>o.canBuy));
-  if(!practice){
-    const points=freePoints(r());
-    shortcut('sword','단련'+(points?' · 점수 '+points:''),()=>masteryPanel(pauseScreen)).classList.toggle('tree-ready',points>0||openForks(r(),gearRanks(wornItems(r()))).length>0);
-  }
+  if(!practice)shortcut('sword','내 스킬',()=>masteryPanel(pauseScreen));
   if(!practice)shortcut('tree','생명나무'+(treeWater(s).left?' · 생명수 '+treeWater(s).left:''),()=>treePanel(pauseScreen)).classList.toggle('tree-ready',treeWater(s).left>0);
   shortcut('bag','고유 장비 도감',()=>legendGallery(pauseScreen));
   shortcut('sword','기술도감',()=>skillReference(pauseScreen));
@@ -3656,7 +3629,7 @@ function makeHudInstruments(){
   potionKey.className='command-key';potionKey.setAttribute('aria-hidden','true');potionKey.textContent='Q';
   songHud=createSongHud(plate,()=>{if(!transitionAction&&!sim.locked&&!practice)songPanel()});
   gleaningHud=createGleaningHud($('hud'),{icon:item=>gearIcon(item.slot,r().weapon,item),wear:wearFinds,skills:gearMasteryText,open:()=>{if(!transitionAction)inventory()}});
-  masteryHud=createMasteryHud($('hud'),openMastery);
+  masteryHud=createMasteryHud($('hud'));
   return {portrait,life,trail,poise,charge,potionKey,chain,number,timer};
 }
 // Keep thumb feedback in sync with the simulation, without rebuilding the
@@ -3684,7 +3657,7 @@ function updateHudInstruments(h){
   const ui=instruments??=makeHudInstruments();
   updateGearHud(hero,sim.elapsed,ui.portrait.parentElement,showGearHints);
   gleaningHud.glean(r(),place==='church'&&!practice&&!!r().map&&mode==='world');offerFinds();
-  masteryHud.update(r(),()=>wornItems(r()),!practice&&r().phase!=='defeat'&&(!!r().map||r().mastery.level>0),!!sim?.locked);
+  masteryHud.update(r(),!practice&&r().phase!=='defeat'&&!!r().map);
   const gender=hero.gender||s.pilgrim?.gender,armor=hero.look?.armor;
   if(ui.gender!==gender||ui.armor!==armor||!ui.hero){
     setPilgrimPortraitImage(ui.portrait,gender,hero.look);

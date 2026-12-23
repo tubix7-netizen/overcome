@@ -951,7 +951,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       points=remaining;
       effect('text',e.x,e.z+.35,1,.6,'#e8f2ff',{text:'끊어 냄',reaction:true});
     }
-    const flung=mastery.fells(e,kind,maneuver)&&remaining-points<=e.maxHp*.12;
+    const flung=mastery.fells(e,kind,maneuver)&&remaining-points<=e.maxHp*mastery.fellsAt();
     if(flung)points=Math.max(points,remaining*1.02);
     if(kind==='weapon'&&maneuver?.level>=0){
       if(unique('splitEdge')&&e.exposedUntil>time)points*=1.18;

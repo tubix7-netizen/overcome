@@ -1221,12 +1221,12 @@ function spellReference(run,actor,cooldowns,options,redraw,openAugments,training
         change.disabled=!options.canEquip||spell.role===i;
         group.append(change);
       });
-      card.append(group);
+      if(options.onSpellRole)card.append(group);
       showLinkedAugments(card,run,slot,openAugments);
     }
     cards.append(card);
   }
-  if(!training)pane.append(node('small','kit-meta',options.canEquip?'각 주문의 역할을 골라 바꿀 수 있습니다.':'전투와 수련을 마친 뒤 역할을 바꿀 수 있습니다.'));
+  if(!training)pane.append(node('small','kit-meta',!options.onSpellRole?'주문의 역할은 싸움을 이기고 뽑는 스킬 카드로 바뀝니다.':options.canEquip?'각 주문의 역할을 골라 바꿀 수 있습니다.':'전투와 수련을 마친 뒤 역할을 바꿀 수 있습니다.'));
   return pane;
 }
 

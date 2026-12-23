@@ -1,7 +1,7 @@
 import {paintedIcon,paintedRelic} from './item-art.js';
 import {CAMPAIGN} from './campaign.js';
-import {boughs,carryFruit,drawWater,fruitCapacity,fruitSlots,fruits,heldFruits,limbs,nodeRank,nodeStatus,
-  pourWater,resetTree,treeNode,treeWater,trunkNodes} from './tree.js';
+import {boughs,carryFruit,fruitCapacity,fruitSlots,fruits,heldFruits,limbs,nodeRank,nodeStatus,
+  pourLot,resetTree,treeOffers,treeNode,treeWater,trunkNodes} from './tree.js';
 import {paintTree,startMotes} from './tree-view.js';
 
 const motifs={id:'skill-motifs',columns:5,rows:5,keys:[
@@ -82,7 +82,7 @@ export function showTree(root,state,{canEdit,onChange,still=false,open}={}){
       rank:id=>trunkNodes.includes(treeNode(id))||own?nodeRank(state,id):0,held:heldFruits(state),owned:state.promises});
   }
   function refresh(repaint=true){
-    const held=heldFruits(state),slots=fruitCapacity(state);
+    const held=heldFruits(state),slots=fruitCapacity(state),offers=treeOffers(state);
     for(const [key,b] of buttons){
       if(key.startsWith('fruit:')){
         const id=key.slice(6),owned=state.promises.includes(id);
@@ -92,7 +92,8 @@ export function showTree(root,state,{canEdit,onChange,still=false,open}={}){
         continue;
       }
       const status=nodeStatus(state,key),{node:n,rank,max}=status;
-      b.dataset.state=rank>=max?'full':rank?'grown':status.canPour?'ready':'locked';
+      b.dataset.state=rank>=max?'full':rank?'grown':offers.includes(key)?'ready':'locked';
+      b.classList.toggle('tree-offered',offers.includes(key));
       if(status.rival)b.dataset.state='closed';
       b.classList.toggle('tree-crown',!!n.crown);
       b.setAttribute('aria-pressed',String(picked?.kind==='node'&&picked.id===key));
@@ -143,12 +144,23 @@ export function showTree(root,state,{canEdit,onChange,still=false,open}={}){
     verse.append(make('p','','“길 가운데로 흐르더라 강 좌우에 생명나무가 있어 열 두가지 실과를 맺히되 달마다 그 실과를 맺히고”'),make('cite','','계 22:2'));
     body.append(verse);
     for(const line of lines)body.append(make('p','',line));
+    const offers=canEdit()?treeOffers(state):[];
+    if(offers.length){
+      const lot=make('div','tree-lot');lot.append(make('strong','','제비로 나온 가지'));
+      for(const id of offers){
+        const n=treeNode(id),b=make('button','tree-offer');b.type='button';b.dataset.offer=id;
+        b.style.setProperty('--sap',(Object.values(limbs).find(l=>l.nodes.includes(n))||boughs[state.run.weapon]).color);
+        b.append(treeIcon(n.icon),make('span','',n.name),make('small','',n.lines[nodeRank(state,id)]));
+        b.onclick=()=>{go(trunkNodes.includes(n)?'trunk':'bough',true);if(!trunkNodes.includes(n)&&view!==state.run.weapon){view=state.run.weapon;build()}select('node',id);refresh()};lot.append(b);
+      }
+      body.append(lot);
+    }
     const list=make('dl','tree-sum');
     const poured=nodes=>nodes.reduce((sum,n)=>sum+nodeRank(state,n.id)*n.cost,0);
     for(const [name,nodes,color] of [...Object.values(limbs).map(l=>[l.name,l.nodes,l.color]),[boughs[state.run.weapon].name,boughs[state.run.weapon].nodes,boughs[state.run.weapon].color]]){
       const row=make('div');row.style.setProperty('--sap',color);row.append(make('dt','',name),make('dd','',String(poured(nodes))));list.append(row);
     }
-    body.append(list,make('p','tree-tip',water.left?'빛나는 마디를 눌러 생명수를 부어 보세요.':water.total>=water.full?'나무가 다 자랐습니다. 앞으로 얻는 생명수는 달란트가 됩니다.':'마디를 누르면 효과를 볼 수 있습니다. 언제든 거두어 다시 부을 수 있습니다.'));
+    body.append(list,make('p','tree-tip',water.left?treeOffers(state).length?'부을 때마다 제비로 새 가지 셋이 나옵니다.':'생명수가 하나 더 있어야 다음 가지에 부을 수 있습니다.':water.total>=water.full?'나무가 다 자랐습니다. 앞으로 얻는 생명수는 달란트가 됩니다.':'마디를 누르면 효과를 볼 수 있습니다.'));
   }
   function heading(body,icon,name,sub,color){
     const head=make('header','tree-head');head.style.setProperty('--sap',color);
@@ -173,10 +185,10 @@ export function showTree(root,state,{canEdit,onChange,still=false,open}={}){
     if(status.reason)foot.append(make('p','tree-note',status.reason));
     if(!editable||status.other)return;
     const row=make('div','tree-pair');
-    if(rank<max)row.append(command('생명수 '+cost+' 붓기',()=>{if(pourWater(state,n.id))changed(n.id,home.color)},'tree-pour',!status.canPour));
-    if(rank)row.append(command('거두기',()=>{if(drawWater(state,n.id))changed(n.id)},'tree-draw',!status.canDraw));
+    const offered=treeOffers(state).includes(n.id);
+    if(rank<max)row.append(command('생명수 '+cost+' 붓기',()=>{if(pourLot(state,n.id)){picked=null;changed(n.id,home.color)}},'tree-pour',!offered));
+    if(rank<max&&!offered&&!status.reason)foot.append(make('p','tree-note','이번 제비에 나온 가지가 아닙니다. 빛나는 가지 가운데 하나에 부을 수 있습니다.'));
     foot.append(row);
-    if(rank&&!status.canDraw)foot.append(make('p','tree-note','위에 자란 가지를 먼저 거두어야 합니다.'));
   }
   function fruitDetail(body,foot,editable){
     const f=fruits.find(entry=>entry.id===picked.id),owned=state.promises.includes(f.id),held=heldFruits(state),slots=fruitCapacity(state);

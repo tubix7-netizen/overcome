@@ -55,15 +55,12 @@ for(const slot of Object.keys(gearSlotNames)){
 
 // Preserve item identity and recompute link progress even on buyback.
 const offerItem=gear('weapon','legend');
-run.gearVendors['ephesus/1']=[offerItem];
 run.artTraining={'aug:frost-charge':3};
-const stock=shopOffers(state).find(o=>o.kind==='gear');
+const stock=claimFieldGear(state,offerItem);
+assert(shopOffers(state).every(o=>o.kind==='supply'),'the merchant sells no gear');
+assert.equal(stock.link.progress,1);
+assert(bazaar('sell',stock.id).all('trade-bond')[0].text.includes('1/2'));
 const start=run.gold;
-assert.equal(stock.item.link.progress,1);
-assert(bazaar('stock').all('trade-bond')[0].text.includes('1/2'));
-assert(buyOffer(state,stock.id));
-assert(!buyOffer(state,stock.id));
-assert.equal(run.gold,start-stock.cost);
 assert(sellItem(state,stock.id));
 run.artTraining['aug:blast-charge']=1;
 const returned=shopOffers(state).find(o=>o.kind==='buyback');
@@ -71,7 +68,8 @@ assert(returned.item.link.active);
 assert(returned.comparison.some(c=>c.key==='gear-link-weapon'&&c.up));
 assert(bazaar('buyback').all('trade-bond')[0].text.includes('착용 시 자동 발동'));
 assert(buyOffer(state,returned.id));
-assert.equal(run.gold,start-stock.cost);
+assert.equal(run.gold,start);
+assert(!buyOffer(state,stock.id));
 assert(equipItem(state,stock.id));
 assert(!sellItem(state,stock.id));
 assert(compareGear(state,offerItem,{remove:true}).some(c=>c.key==='gear-link-weapon'&&!c.up));
@@ -93,8 +91,6 @@ const epic=inventoryItems(state).find(i=>i.slot==='weapon');
 assert(imprintGear(state,epic.id,offerItem.legend));
 assert(held(epic.id).link.active&&!held(epic.id).power.grand);
 assert(forge(epic.id).text.includes(held(epic.id).imprintLine));
-assert(buyOffer(state,'sealed:helm'));
-assert(held(room.lastSealed));
 assert(!buyOffer(state,'sealed:helm'));
 assert(!JSON.stringify(state).includes('"link":'));
 
@@ -103,4 +99,4 @@ run.spells=['fire','frost','earth'].map((element,role)=>({element,role}));
 const item=gear('boots','common');
 item.aff=[{k:'cdr',v:.1}];
 assert.equal(compareGear(state,item).filter(c=>c.key.startsWith('cooldown')).length,3);
-console.log('Gear previews passed: six slots, shop, buyback, workshop, protected gear, sealed bundle and spell cooldowns.');
+console.log('Gear previews passed: six slots, shop, buyback, workshop, protected gear and spell cooldowns.');

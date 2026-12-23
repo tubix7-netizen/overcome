@@ -1,6 +1,5 @@
 import {ensureGear,equipItem,gearSlotNames,wornItems} from './equipment.js';
 import {songSeats,setPiece,songStore} from './songs.js';
-import {hasSpells,spellRoles} from './spellbook.js';
 import {equipTechnique} from './techniques.js';
 import {normalizeWeave} from './weave.js';
 
@@ -17,7 +16,7 @@ function normalizeFit(raw){
   for(const slot of Object.keys(gearSlotNames))if(text(raw.gear[slot]))gear[slot]=raw.gear[slot];
   const songs=Array.isArray(raw.songs)?raw.songs.slice(0,3).map(s=>songSeats.map((_,i)=>text(Array.isArray(s)?s[i]:null))):[];
   return {weapon:text(raw.weapon)||'sword',gear,songs,techniques:texts(raw.techniques),forms:texts(raw.forms),
-    roles:Array.isArray(raw.roles)?raw.roles.slice(0,3).map(text):[],weave:normalizeWeave(raw.weave)};
+    weave:normalizeWeave(raw.weave)};
 }
 export const normalizeFits=raw=>Array.from({length:fitCount},(_,i)=>normalizeFit(Array.isArray(raw)?raw[i]:null));
 
@@ -26,7 +25,7 @@ export function currentFit(state){
   return {weapon:run.weapon||'sword',gear:Object.fromEntries(wornItems(run).map(i=>[i.slot,i.id])),
     songs:songStore(state).list.map(s=>[s.when,s.hue,s.form,...s.add]),
     techniques:{...run.techniques},forms:{...run.techniqueFormLoadout},
-    roles:hasSpells(run)?(run.spells||[]).slice(0,3).map(s=>s?.role||null):[],weave:normalizeWeave(run.weave)};
+    weave:normalizeWeave(run.weave)};
 }
 const same=(a,b)=>{
   const keys=o=>Object.keys(o||{}).filter(k=>o[k]!=null).sort();
@@ -74,7 +73,6 @@ export function wearFit(state,index){
       else if(!equipTechnique(run,key,'origin')&&run.techniques)delete run.techniques[key];
     }
     if(Object.keys(fit.forms).length)run.techniqueFormLoadout={...fit.forms};else delete run.techniqueFormLoadout;
-    if(hasSpells(run))fit.roles.forEach((role,i)=>{if(run.spells?.[i]&&spellRoles[role])run.spells[i].role=role});
   }
   run.weave=fit.weave;
   return {changed,missing};

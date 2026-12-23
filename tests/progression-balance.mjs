@@ -109,35 +109,17 @@ function reachShop(s,seed){
   let s=newGame();
   s.run.gold=50000;
   const shop=reachShop(s,2);
-  const stock=shopOffers(s).filter(item=>item.kind==='gear');
-  assert.equal(stock.length,3);
-  for(const item of stock)assert(buyOffer(s,item.id));
-  for(const slot of ['weapon','armor','helm']){
-    const id='sealed:'+slot,offer=shopOffers(s).find(o=>o.id===id);
-    assert.match(offer.description,/42%.*10%/);
-    const gold=s.run.gold;
-    assert(buyOffer(s,id));
-    assert(!buyOffer(s,id));
-    assert.equal(s.run.gold,gold-320);
-    const item=s.run.inventory.at(-1);
-    assert.equal(item.slot,slot);
-    assert(sellItem(s,item.id));
-    assert(buyOffer(s,'buyback:'+item.id));
-    assert(!buyOffer(s,id));
-    assert.equal(s.run.gold,gold-320);
-  }
+  assert(shopOffers(s).every(o=>o.kind==='supply'),'gear is never sold');
+  for(const id of ['lot','dust','reroll'])for(let i=0;i<3;i++)assert.equal(buyOffer(s,id),i<2,id);
+  assert.equal(s.run.mastery.due,2);
   s=reload(s);
-  assert(!shopOffers(s).some(o=>o.kind==='gear'||o.kind==='sealed'&&o.remaining));
+  assert(shopOffers(s).filter(o=>['lot','dust','reroll'].includes(o.id)).every(o=>!o.remaining));
   toBoss(s);
   assert(clearRoom(s,s.run.hp));
   assert(claimPromise(s,rewardOptions(s)[0]?.id??null));
   assert.equal(reachShop(s,3),shop);
   const fresh=shopOffers(s);
-  assert.equal(fresh.filter(o=>o.kind==='gear').length,3);
-  assert(fresh.filter(o=>o.kind==='gear').every(o=>!s.run.inventory.some(i=>i.id===o.id)));
-  assert.equal(fresh.filter(o=>o.kind==='sealed'&&o.remaining).length,3);
-  s.run.tribulation=10;
-  assert.match(shopOffers(s).find(o=>o.kind==='sealed').description,/92.4%.*22%/);
+  assert(fresh.filter(o=>['lot','dust','reroll'].includes(o.id)).every(o=>o.remaining===2));
 }
 
 // Check every 0.01% interval, including the tribulation cap. Ordinary

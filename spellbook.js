@@ -63,6 +63,13 @@ export function draftElements(run,random=Math.random){
   }
   return run.spellOffers;
 }
+// Each offered word comes with its role already written; the three never share one.
+const turns=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+export function draftSpells(run,random){
+  const offers=draftElements(run,random),key=offers.join('/')+run.spells?.length;
+  let sum=0;for(let i=0;i<key.length;i++)sum=(sum*31+key.charCodeAt(i))>>>0;
+  return offers.map((element,i)=>makeSpell(element,turns[sum%6][i]));
+}
 export function chooseSpell(run,element,role){
   if(!Number.isInteger(role)||!spellRoles[role]||!draftElements(run).includes(element))return false;
   run.spells.push({element,role});

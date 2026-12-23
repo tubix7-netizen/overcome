@@ -1,4 +1,4 @@
-import {masteryWorth} from './mastery.js';
+import {dealLot,lotLore,masteryWorth} from './mastery.js';
 import {churchRank,enemyGuard,forgeStats} from './church-balance.js';
 import {horseNames,pilgrimBuild,weaponLabels} from './campaign.js';
 import {legends,stockRelicChest,claimRelicChest} from './treasures.js';
@@ -32,7 +32,6 @@ export {grandRarities};
 export const isGrand=rar=>grandRarities.includes(rar);
 const setPieces=gearSets.armorOfGod.pieces;
 // Merchants ask many times what they pay: gear is earned from spoils, not handed out.
-const shopPrices={common:140,rare:380,epic:950,set:2000,legend:2400,transcend:4800,origin:8000};
 const upgradeGrade={common:1,rare:1.5,epic:2.2,set:3,legend:3,transcend:4,origin:5};
 // Weapons are the rarest slot to find.
 const slotWeights={weapon:.25,helm:1,armor:1,belt:1,boots:1,shield:1};
@@ -49,7 +48,6 @@ function dropDepth(run){
 }
 const greaterBonus=1.5;
 const buybackLimit=8;
-const sealedSlots=['weapon','armor','helm'],sealedCost=320;
 const runWeapon=run=>Object.hasOwn(weaponLabels,run.weapon)?run.weapon:'sword';
 function tuneWeapon(item,run,design=uniqueGearDesign(item)){
   if(item.slot!=='weapon'||!design?.shape)return false;
@@ -420,7 +418,6 @@ function saleValue(i){
   const premium=uniqueGearDesign(i)||Object.hasOwn(trophyLore,i.trophy) ? .15 : 0;
   return Math.round(rarity[i.rar][3]*(1+.25*gearLevel(i)+.20*exceptional+premium));
 }
-function shopPrice(run,i){return Math.round(shopPrices[i.rar]*(1+.15*dropDepth(run))/5)*5;}
 function present(run,i){
   const lines=affixLines(i),uniquePower=uniqueGearDesign(i)?.effect,power=gearPower(i);
   const pattern=gearPattern(i),patternLine=pattern?'문양 · '+pattern.name+' — '+pattern.effect:'';
@@ -764,71 +761,36 @@ const supplies=[
   {id:'potion',kind:'supply',name:potions.heal.name,cost:95,limit:2},
   {id:'ward',kind:'supply',name:potions.ward.name,cost:110,limit:1,description:potions.ward.description},
   {id:'bread',kind:'supply',name:'보리떡',cost:70,limit:1,description:'지금 생명 40 회복'},
-  {id:'reroll',kind:'supply',name:'제비',cost:90,limit:1,description:'카드 다시 뽑기 +1회'}
+  {id:'lot',kind:'supply',name:'봉인된 스킬 카드',cost:140,limit:2,ref:lotLore.ref,description:'바로 카드 세 장을 펼쳐 하나를 고릅니다. 무엇이 나올지는 뜯어 봐야 압니다.'},
+  {id:'reroll',kind:'supply',name:'제비',cost:90,limit:2,description:'카드 다시 뽑기 +1회'},
+  {id:'dust',kind:'supply',name:'정금 3개',cost:85,limit:2,description:'공방에서 장비를 재련하고 각인할 때 씁니다.'}
 ];
 function currentMerchant(run){
   if(run.phase!=='map')return null;
   return run.map?.rooms.find(room=>room.id===run.map.current&&room.kind==='shop')||null;
 }
-function merchant(run,room){
-  const key=run.church+'/'+room.id;
-  const random=roomRandom(room.layoutSeed??run.map.seed,key);
-  if(!run.gearVendors[key]){
-    const preferred=preferredFamily(run.weapon);
-    const matchingSlots=wornItems(run).filter(i=>i.family===preferred).map(i=>i.slot);
-    const gaps=Object.keys(slots).filter(slot=>!matchingSlots.includes(slot));
-    const first=makeItem(run,random,'common',preferred,gaps.length?gaps:Object.keys(slots));
-    const alternatives=Object.entries(gearFamilies).filter(([id,f])=>id!==preferred&&(!f.weapons||f.weapons.includes(run.weapon)));
-    const [other]=choose(alternatives,random);
-    const second=makeItem(run,random,'common',other,Object.keys(slots).filter(slot=>slot!==first.slot));
-    const special=roomRandom(room.layoutSeed??run.map.seed,'merchant featured');
-    const featuredSlots=Object.keys(slots).filter(slot=>slot!==first.slot&&slot!==second.slot);
-    const quality=gearQuality('vendor',special(),run.tribulation);
-    const featured=makeItem(run,special,quality,preferred,featuredSlots,quality!=='common'&&special()<.06);
-    run.gearVendors[key]=[first,second,featured];
-  }else if(run.gearVendors[key].some(item=>!canEquip(run,item))){
-    const seed=room.layoutSeed??run.map.seed;
-    run.gearVendors[key]=run.gearVendors[key].map(item=>canEquip(run,item)?item:
-      makeItem(run,roomRandom(seed,key+' '+item.id+' '+run.weapon),item.rar,preferredFamily(run.weapon),
-        [item.slot],item.aff.some(affix=>affix.greater===true)));
-  }
-  if(!room.merchantSupplies||typeof room.merchantSupplies!=='object'||Array.isArray(room.merchantSupplies))room.merchantSupplies={};
-  return run.gearVendors[key];
-}
 export function shopOffers(state){
   const run=ensureGear(state),room=currentMerchant(run);
   if(!room)return [];
-  const goods=merchant(run,room).map(i=>{
-    const item=present(run,i),comparison=compareGear(state,i);
-    return {id:i.id,kind:'gear',name:i.name,cost:shopPrice(run,i),item,source:item.source,
-      description:item.description,changes:comparison.map(change=>change.text),comparison,remaining:1};
-  });
+  // Gear is only ever found and tempered. The merchant sells what a journey
+  // uses up, a sealed card, and pilgrims' own pieces back.
+  if(!room.merchantSupplies||typeof room.merchantSupplies!=='object'||Array.isArray(room.merchantSupplies))room.merchantSupplies={};
   const buyback=(room.merchantBuyback||[]).map(({item,cost})=>{
     const info=present(run,item),comparison=compareGear(state,item);
     return {id:'buyback:'+item.id,kind:'buyback',name:item.name,cost,item:info,source:info.source,
       description:info.description,changes:comparison.map(change=>change.text),comparison,remaining:1};
   });
-  // Sealed bundles: the pilgrim picks the slot, the seal hides the quality until it is opened.
-  const odds=gearOdds.sealed.map(rate=>Number((100*rate*lootMultiplier(run.tribulation)).toFixed(1))+'%');
-  const sealed=sealedSlots.map(slot=>({id:'sealed:'+slot,kind:'sealed',slot,name:'봉인된 '+gearSlotNames[slot],cost:sealedCost,
-    description:'희귀 이상 '+odds[3]+' · 영웅 이상 '+odds[2]+' (세트 포함)\n영웅·전설 등급은 고유 장비입니다.',
-    remaining:Math.max(0,1-integer(room.merchantSupplies['sealed:'+slot]))}));
-  return [...goods,...sealed,...supplies.map(o=>({...o,description:o.id==='potion'?potionDescription(run,'heal'):o.description,
-    source:sourceNote(supplyLore[o.id]),remaining:Math.max(0,o.limit-integer(room.merchantSupplies[o.id]))})),...buyback];
+  return [...supplies.map(o=>({...o,description:o.id==='potion'?potionDescription(run,'heal'):o.description,
+    source:sourceNote(o.ref||supplyLore[o.id]),remaining:Math.max(0,o.limit-integer(room.merchantSupplies[o.id]))})),...buyback];
 }
 export function buyOffer(state,id){
   const run=ensureGear(state),room=currentMerchant(run);
   if(!room)return false;
   const offer=shopOffers(state).find(entry=>entry.id===id);
   if(!offer?.remaining || run.gold<offer.cost || (id==='bread'&&run.hp>=run.maxHp))return false;
-  if(offer.kind==='sealed'){
-    const random=roomRandom((room.layoutSeed??run.map.seed)+integer(run.gearSerial),'sealed '+offer.slot);
-    const quality=gearQuality('sealed',random(),run.tribulation);
-    const made=rollFieldGear(state,random,{quality,slot:offer.slot,greater:quality!=='common'&&random()<.08,uniqueChance:1});
-    run.inventory.push(made);
-    room.merchantSupplies[offer.id]=1;
-    room.lastSealed=made.id;
-  }else if(offer.kind==='supply'){
+  if(offer.kind==='supply'){
+    if(id==='lot'&&!dealLot(run))return false;
+    if(id==='dust')run.goldDust=integer(run.goldDust)+3;
     if(id==='potion')grantPotion(run,'heal');
     if(id==='ward')grantPotion(run,'ward');
     if(id==='bread')run.hp=Math.min(run.maxHp,run.hp+40);
@@ -838,10 +800,6 @@ export function buyOffer(state,id){
     const stock=room.merchantBuyback,pos=stock.findIndex(entry=>entry.item.id===offer.item.id);
     if(pos<0||run.inventory.some(item=>item.id===offer.item.id))return false;
     run.inventory.push(stock.splice(pos,1)[0].item);
-  }else{
-    const stock=merchant(run,room),pos=stock.findIndex(i=>i.id===id);
-    if(pos<0||run.inventory.some(item=>item.id===id))return false;
-    run.inventory.push(stock.splice(pos,1)[0]);
   }
   run.gold-=offer.cost;
   return true;

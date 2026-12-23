@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {newGame,startChurch,resolveEvent,normalizeState} from '../journey.js';
-import {buyOffer,ensureGear,shopOffers,upgradeItem,workshopOffers} from '../equipment.js';
+import {buyOffer,claimFieldGear,ensureGear,rollFieldGear,shopOffers,upgradeItem,workshopOffers} from '../equipment.js';
 import {openKeyChest,chestOffer} from '../chest-keys.js';
 import {groundLootObjects,claimGroundLoot,queueScriptureDrop,sanitizeFieldLoot,spawnEnemyLoot} from '../loot.js';
 import {claimScriptureChapter,preferredScriptures,scriptureBonuses} from '../treasures.js';
@@ -89,8 +89,11 @@ enter('shop',{merchantRelics:['pearl']});
 const offers=shopOffers(state);
 assert.ok(offers.every(o=>o.kind!=='relic'));
 assert.equal(buyOffer(state,'relic:pearl'),false);
-const gear=offers.find(o=>o.kind==='gear');
-assert.ok(buyOffer(state,gear.id));
+// Gear is found and tempered, never bought.
+assert.ok(offers.every(o=>o.kind==='supply'));
+const dust=run.goldDust||0;assert.ok(buyOffer(state,'dust'));assert.equal(run.goldDust,dust+3);
+for(let i=0;i<2;i++)assert.ok(buyOffer(state,'lot'));assert.equal(buyOffer(state,'lot'),false);assert.equal(run.mastery.due,2);run.mastery.due=0;
+const gear=claimFieldGear(state,rollFieldGear(state,()=>.5,{quality:'rare'}));
 const upgrade=workshopOffers(state).find(o=>o.id===gear.id);
 assert.ok(upgradeItem(state,upgrade.id));
 assert.equal(run.inventory.find(i=>i.id===gear.id).level,upgrade.nextLevel);

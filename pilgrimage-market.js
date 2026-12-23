@@ -15,8 +15,8 @@ function button(cls,text,fn){
   return node;
 }
 const itemName=item=>item.name+(item.level?' +'+item.level:'');
-const rarityNames={gear:'장비',supply:'보급품',buyback:'되사기',sealed:'봉인 꾸러미'};
-const supplyIcons={potion:'potion-heal',ward:'potion-ward',bread:'bread',reroll:'reroll'};
+const rarityNames={gear:'장비',supply:'보급품',buyback:'되사기'};
+const supplyIcons={potion:'potion-heal',ward:'potion-ward',bread:'bread',reroll:'reroll',lot:'chest',dust:'dust'};
 const tradeStats=['attackBonus','maxHpBonus','defense','bladeReach'];
 
 // Both counters preview the very same two awakenings as combat. A piece
@@ -72,10 +72,6 @@ function tradePreview(changes){
 
 function offerIcon(offer,weapon){
   if(offer.item)return gearIcon(offer.item.slot,weapon,offer.item);
-  if(offer.kind==='sealed'){
-    const icon=gearIcon(offer.slot,weapon,{slot:offer.slot,rar:'common'});
-    icon.classList?.add('sealed-icon');return icon;
-  }
   return relicIcon(supplyIcons[offer.id]);
 }
 
@@ -234,7 +230,7 @@ export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,r
     const icon=()=>{const art=relicIcon('gold');art.classList?.add('spoil-icon');return art;};
     return goodsRow(icon(),entry.name,entry.rarity,entry.unit+' 골드',entry.rar,row=>{
       displayItem(row,icon(),entry.name,entry.rarity+' · '+entry.count+'점',
-        '개당 '+entry.unit+' 골드 · '+entry.count+'점 보유. 전투에는 쓰이지 않으며 상인에게 팔아 장비와 강화에 쓸 골드로 바꿉니다.',
+        '개당 '+entry.unit+' 골드 · '+entry.count+'점 보유. 전투에는 쓰이지 않으며 상인에게 팔아 강화와 카드에 쓸 골드로 바꿉니다.',
         entry.total+' 골드에 모두 판매',{fn:()=>onSellSpoil?.(entry.spoil,activeShelf,pages[activeShelf])},null,null,entry.ref?'성경 본문 · '+entry.ref:'');
     },{count:entry.count,id:entry.id});
   }
@@ -249,7 +245,7 @@ export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,r
     },{item,greater:item.greater,equipped:item.equipped});
   }
   function offerRow(offer){
-    const rarity=offer.item?.rar||(offer.kind==='sealed'?'sealed':'supply');
+    const rarity=offer.item?.rar||'supply';
     const tag=rarityNames[offer.kind]+(offer.kind==='supply'?' · 재고 '+offer.remaining:'');
     const sold=!offer.remaining,full=offer.id==='bread'&&!canEat;
     const price=sold?'매진':offer.cost+' 골드';

@@ -4,6 +4,8 @@
 // Points are never lost. A new calling reads its own bough with the same water.
 import {CHURCH_IDS,PROMISES} from './campaign.js';
 
+import {lotRandom} from './mastery.js';
+
 const node=(id,name,ref,verse,icon,at,lines,more={})=>({id,name,ref,verse,icon,at,lines,max:lines.length,cost:1,needs:[],...more});
 const crown=(id,name,ref,verse,icon,at,line,needs,rival)=>node(id,name,ref,verse,icon,at,[line],{cost:2,needs,rival,crown:true});
 
@@ -191,7 +193,8 @@ export function normalizeTree(state){
   const trunk=regrow(trunkNodes,raw?.trunk,water);
   const left=water-spent(trunkNodes,trunk),own={};
   for(const [weapon,{nodes}] of Object.entries(boughs))own[weapon]=regrow(nodes,raw?.boughs?.[weapon],left);
-  const tree=state.tree={water,churches,trunk,boughs:own,fruits:[],seen:raw?.seen===true};
+  const tree=state.tree={water,churches,trunk,boughs:own,fruits:[],seen:raw?.seen===true,
+    lot:typeof raw?.lot==='string'&&raw.lot?raw.lot.slice(0,16):Math.random().toString(36).slice(2,10)};
   tree.fruits=[...new Set((Array.isArray(raw?.fruits)?raw.fruits:[]).filter(id=>fruits.some(f=>f.id===id)&&state.promises?.includes(id)))]
     .slice(0,fruitSlots.length);
   return tree;
@@ -241,6 +244,16 @@ export function pourWater(state,id){
   ranks[id]=(ranks[id]||0)+1;
   return true;
 }
+// 제비: the pilgrim does not choose the branch from the whole tree. Water opens
+// three by lot, always the same three until one of them is watered.
+export function treeOffers(state){
+  const tree=treeOf(state),weapon=state.run.weapon;
+  const pool=[...trunkNodes,...(boughs[weapon]?.nodes||[])].map(n=>n.id).filter(id=>nodeStatus(state,id).canPour);
+  if(pool.length<4)return pool;
+  const random=lotRandom([tree.lot,weapon,treeWater(state).used].join('/'));
+  return Array.from({length:3},()=>pool.splice(Math.floor(random()*pool.length),1)[0]);
+}
+export const pourLot=(state,id)=>treeOffers(state).includes(id)&&pourWater(state,id);
 export function drawWater(state,id){
   if(!catalog.has(id)||!nodeStatus(state,id).canDraw)return false;
   const ranks=branch(state,catalog.get(id));
