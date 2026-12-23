@@ -25,7 +25,7 @@
   position:absolute;top:0;right:max(100px,9cqw);height:var(--lg-head);width:min(56%,530px);
   display:flex;align-items:center;gap:var(--lg-gap);
 }
-#game #panelBody .lg-filters :is(input,select){
+#game #panelBody .lg-filters :is(input,.game-pick){
   min-width:0;height:clamp(38px,10.8cqh,46px);border:1px solid #a78a586e;border-radius:7px;outline-offset:1px;
   background:#071321d9;color:#f9e9c9;font:600 clamp(13px,3cqh,16px)/1.25 var(--sans);padding-inline:8px;
 }
@@ -35,8 +35,8 @@
     linear-gradient(45deg,transparent 39%,#b2d5d3 41% 59%,transparent 61%) 17px 62%/5px 5px no-repeat,#081526;
 }
 #game #panelBody .lg-filters input::placeholder{color:#a7bac7;font-size:clamp(12px,3cqh,15px)}
-#game #panelBody .lg-filters select{cursor:pointer;padding-inline:6px;touch-action:manipulation}
-#game #panelBody .lg-shelf :is(button,input,select):focus-visible{outline:2px solid #a8ffe8;outline-offset:-2px}
+#game #panelBody .lg-filters .game-pick{cursor:pointer;padding-inline:6px;touch-action:manipulation}
+#game #panelBody .lg-shelf :is(button,input):focus-visible{outline:2px solid #a8ffe8;outline-offset:-2px}
 #game #panelBody .lg-rack{display:flex;flex-direction:column;gap:var(--lg-gap);min-width:0;min-height:0}
 #game #panelBody .lg-controls{display:flex;align-items:center;justify-content:space-between;gap:5px}
 #game #panelBody .lg-tabs{display:flex;gap:4px}
@@ -141,7 +141,7 @@
 @container (max-width:740px){
   #game #panelBody .lg-grid{grid-template-columns:1fr}
   #game #panelBody .lg-filters{width:auto;left:clamp(122px,22cqw,167px);right:96px}
-  #game #panelBody .lg-filters select{padding-inline:3px}
+  #game #panelBody .lg-filters .game-pick{padding-inline:3px}
   #game #panelBody .lg-label{font-size:14px}
   #game #panelBody .lg-bag{display:inline;margin-left:8px;font-size:11px}
 }

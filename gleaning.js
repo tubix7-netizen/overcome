@@ -16,9 +16,12 @@ export const gleaned=run=>({ears:run.glean?.ears||0,size:sheafSize,sheaves:run.m
 // Returns the number of the sheaf this foe completed, or 0.
 // Every fifth foe in one unbroken chain leaves a full handful.
 export const chainEars=chain=>chain>0&&chain%5===0?2:0;
-export function gleanFoe(run,enemy,kind,chain=0){
+export function gleanFoe(run,enemy,kind,chain=0,quick=0){
   const store=run.glean||normalizeGleaning(run);
-  store.ears+=earsFrom(enemy,kind)+chainEars(chain);
+  const ears=earsFrom(enemy,kind)+chainEars(chain);
+  // Practised hands gather a little more; keep the fraction for the next foe.
+  const more=ears*Math.min(.6,Math.max(0,quick))+(store.rest||0),whole=Math.floor(more+1e-9);
+  store.rest=quick?more-whole:0;store.ears+=ears+whole;
   if(store.ears<sheafSize)return 0;
   store.ears-=sheafSize;store.total++;
   if(!run.map)return store.total;

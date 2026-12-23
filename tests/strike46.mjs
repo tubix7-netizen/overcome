@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {createFight} from '../fight.js';
 import {createImpactResponse} from '../battle-feel.js';
-import {createClash} from '../clash.js';
 
 const equal=(x,y)=>assert(Math.abs(x-y)<1e-6,`${x} != ${y}`);
 const frame=1/60;
@@ -117,10 +116,5 @@ for(const [weapon,steps] of [['bow',2],['sword',3],['greatsword',4],['scales',3]
   assert.equal(feel.pause,0);
   for(const option of ['tick','passive'])feel.hit({...hit,[option]:true},1.5);
   assert.equal(feel.pause,0);
-  const clash=createClash(),points=[];
-  clash.hit({...hit,critical:true},.4,'sword');
-  clash.draw({n:0,limit:1024,right:[1,0,0],up:[0,1,0],billboard:(x,y,z)=>points.push([x,y,z])},.4,()=>true);
-  const mean=i=>points.reduce((n,p)=>n+p[i],0)/points.length;
-  equal(mean(0),hit.edgeX);equal(mean(1),hit.height);equal(mean(2),hit.edgeZ);
 }
 console.log('Moving targets, directional momentum, cast and boss immunity, lethal contact, hold and cue alignment passed.');

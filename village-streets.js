@@ -1,7 +1,7 @@
 // Map marks, pedestrian routes and the golden trail use the very same
 // service points as the 3D scene. No second list of vendor coordinates.
 export const destinations={
-  mailbox:'편지 탁자',home:'내 집',guide:'길잡이 에스라',villageRest:'쉼터',villageSupply:'보급소',villageProvision:'장비 각인',forge:'대장간',
+  mailbox:'편지 탁자',home:'내 집',guide:'길잡이 에스라',villageRest:'쉼터',villageSupply:'보급소',villageProvision:'장비 각인',talentShop:'달란트 상점',forge:'대장간',
   spices:'향료 시장',bakery:'새벽 빵집',vineyard:'포도원',training:'수련장',journal:'여정 기록',
   lifeTree:'생명나무',ladder:'야곱의 사다리',prophecyBook:'예언서',journey:'동쪽 다리',finale:'마지막 문'
 };

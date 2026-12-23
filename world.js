@@ -1,5 +1,4 @@
-import {CAMPAIGN} from './campaign.js';
-import {terraceGates} from './passages.js';
+import {CAMPAIGN,CHURCH_IDS} from './campaign.js';
 import {buildRareRoom,animateRareRoom} from './rare-interiors.js';
 import {rareSites,rareId} from './rare-sites.js';
 import {mailPoint} from './lantern-fair.js';
@@ -1234,36 +1233,21 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
     for(const [mesh,x,z,size,color] of [[waterAmphora,13.26,-6.41,.84,'#8e8269'],[clayJar,13.70,-6.20,.64,'#b17a56'],[dyersVat,12.76,-6.09,.68,'#65837a']]){
       villagePot(g,mesh,x,.038,z,size,color,.49);disk(x,z,size*.29);
     }
-    // The bridge is a landmark. Its opening leads to the continuous
-    // colonnade, and only walking through a church arch starts a run.
+    // The bridge itself is the way out: crossing it unfolds the chart of the
+    // seven churches. Beyond it stand only the seven lampstands of Revelation 1.
     const bridge=gate(east+.48,bridgeZ,1,0,'journey','일곱 교회의 길');
     bridge.waypoint=true;
-    const arcades=terraceGates(canal);
-    const walkZ=3.72*7;
-    g.box(east+2.64,.029,bridgeZ,4.73,.034,walkZ,p.edge);
-    g.box(east+2.65,.051,bridgeZ,4.5,.019,walkZ-.1,'#ac9978');
-    for(const {x,z,target,number} of arcades){
-      const stone=PALETTES[target];
-      const door=gate(x,z,1,0,target,CAMPAIGN[target].name,stone);
-      Object.assign(door,{churchGate:true,number,signHeight:3.95});
-      // Inlaid sandstone and a coloured processional runner. The player
-      // always has an unobstructed north/south lane, even when sprinting.
-      for(let i=0;i<3;i++)for(let j=0;j<4;j++)
-        g.box(east+1.18+1.45*i,.061,z+(j-1.5)*.91,1.43,.016,.89,(i+j)%2?'#8f8977':'#9b917a');
-      g.box(x-1.47,.076,z,2.91,.018,1.77,stone.accent);
-      for(const side of [-1,1]){
-        g.box(x-1.47,.089,z+.79*side,2.91,.012,.048,'#d7b373');
-        g.box(x-1.47,.089,z+.69*side,2.91,.012,.018,stone.glow);
-      }
-      for(const [size,y,tint] of [[.86,.10,'#cfab66'],[.74,.115,stone.shade],[.45,.13,stone.glow]]){
-        g.push();g.translate(x-2.37,y,z);g.rotateY(PI/4);g.box(0,0,0,size,.012,size,tint);g.pop();
-      }
-      // End the causeway behind each opening. A player cannot stray behind
-      // all seven doors while their journey is paused in the village.
-      rect(x+.64,z,.22,3.72);
-      g.box(x+.64,.05,z,.26,.20,3.70,stone.shade);
-      lightSpots.push({x:x-.42,z,y:1.24,radius:2.1,color:stone.glow});
-    }
+    g.box(east+2.64,.029,bridgeZ,4.73,.034,9.4,p.edge);
+    g.box(east+2.65,.051,bridgeZ,4.5,.019,9.2,'#ac9978');
+    for(let i=0;i<3;i++)for(let j=0;j<10;j++)
+      g.box(east+1.18+1.45*i,.061,bridgeZ+(j-4.5)*.91,1.43,.016,.89,(i+j)%2?'#8f8977':'#9b917a');
+    CHURCH_IDS.forEach((id,i)=>{
+      const a=(i-3)*.40,x=east+1.05+3.25*Math.cos(a),z=bridgeZ+3.6*Math.sin(a),stone=PALETTES[id];
+      g.taper(x,.09,z,.34,.27,.18,stone.shade,8);g.taper(x,.62,z,.075,.055,.98,'#c79a4e',8);
+      g.ball(x,.66,z,.11,.09,.11,'#e3bd73');g.taper(x,1.17,z,.10,.23,.15,'#e3bd73',8);
+      g.taper(x,1.36,z,.075,.012,.26,stone.glow,6);disk(x,z,.30);
+      if(i%3===0)lightSpots.push({x,z,y:1.3,radius:2.4,color:stone.glow});
+    });
     const finalSeal=PALETTES.spirit;
     doors.push({x:0,z:southGate,dx:0,dz:1,target:'finale',label:'마지막 문',tint:finalSeal.glow,floorSeal:true});
     seal(g,0,southGate,finalSeal,1.54);
@@ -1982,7 +1966,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   function draw(renderer,t=0,locked=false) {
     g.play(renderer);
     for(const door of doors){
-      if(door.floorSeal||door.churchGate&&renderer.inView&&!renderer.inView(door.x,door.z,3,1.5))continue;
+      if(door.floorSeal)continue;
       const alongX=door.dx===0;
       const blocked=locked||door.sealed,paint=blocked?'#ae4a49':(door.tint||p.glow);
       for(const side of [-1,1]) renderer.ball(door.x+(alongX?side:0)*1.17,2.03,door.z+(alongX?0:side)*1.17,.10,.12,.10,paint);
@@ -2088,7 +2072,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   }
   const waterBasins=pits.filter(pit=>pit.water);
   const dyeVats=(districtMotion||[]).filter(detail=>detail.form==='dye');
-  return {kind,church,id,cleared,omen,roomPlan,ladder,air:heaven?.air||(village?undefined:corrupt?wrathSkies[corrupt]:courtSkies[church]||courtSkies.neutral),sky:heaven,torches,glows:kindle(lightSpots,torches),candles:court?.flames||[],region:ladder?'ladder':undefined,corruption:corrupt,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},get brokenPropCount(){return broken.size},canWalk,isPit,isReachable,findPath,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
+  return {kind,church,id,cleared,omen,roomPlan,ladder,air:heaven?.air||(village?undefined:corrupt?wrathSkies[corrupt]:courtSkies[church]||courtSkies.neutral),sky:heaven,torches,glows:kindle(lightSpots,torches),candles:court?.flames||[],region:ladder?'ladder':undefined,corruption:corrupt,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},get brokenPropCount(){return broken.size},canWalk,isPit,isReachable,findPath,obstacles,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
 }
 
 // Corrupted rooms: veined floors, thorned growths, watching eyes and pulsing pools.

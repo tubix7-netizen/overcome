@@ -143,6 +143,28 @@ function prayerAltar(g){
   for(const x of [-.399,.399])g.box(x,.050,.955,.022,.012,.489,'#b59162');
 }
 
+// 달란트 상점: scales, sealed purses and an open chest under a purple cloth.
+function talentBench(g){
+  slab(g,.055,2.42,.115,1.30);
+  g.markCombatOccluder?.(true);
+  awning(g,2.52,['#6b4a86','#d9b15f','#6b4a86'],2.36);
+  g.markCombatOccluder?.(false);
+  for(const x of [-.86,.86])g.box(x,.46,-.015,.21,.83,.78,walnut);
+  g.box(0,.483,-.22,2.02,.64,.099,walnut);
+  g.box(0,.893,0,2.24,.171,.98,cedar);
+  g.box(0,.965,0,2.21,.031,.95,'#8d6a43');
+  g.tri([-.52,.984,.34,.52,.62,.51,.52,.984,.34],'#5d3f78');g.tri([-.52,.984,.34,-.52,.62,.51,.52,.62,.51],'#5d3f78');
+  // The balance.
+  g.taper(-.62,1.02,-.05,.16,.12,.07,gold,10);g.beam(-.62,1.04,-.05,-.62,1.66,-.05,.028,gold);
+  g.beam(-1.0,1.58,-.05,-.24,1.66,-.05,.02,gold);
+  for(const [x,y] of [[-1.0,1.24],[-.24,1.32]]){g.beam(x,y+.34,-.05,x,y+.05,-.05,.008,'#c9a35a');g.taper(x,y,-.05,.13,.08,.05,'#e2bd6c',10)}
+  // The chest, open, with coin heaped in it.
+  g.box(.42,1.09,-.10,.56,.23,.36,'#7a4d2c');g.box(.42,1.31,-.31,.56,.30,.05,'#8d5b34');
+  for(const x of [.19,.65])g.box(x,1.10,-.10,.045,.25,.375,gold);
+  for(let i=0;i<9;i++)g.taper(.25+(i%3)*.17,1.215+.02*(i%2),-.20+Math.floor(i/3)*.10,.07,.07,.03,i%2?'#f0cb72':'#dcae52',8);
+  for(const [x,z] of [[.95,.12],[.02,.18]]){g.ball(x,1.07,z,.105,.11,.10,'#a07c50');g.taper(x,1.19,z,.055,.035,.07,'#8a6942',8)}
+}
+
 function prophecyLectern(g){
   slab(g,.083,1.19,.16,.98);
   slab(g,.203,.94,.088,.76);
@@ -193,6 +215,7 @@ export function buildVillagePrep(g,{objects,folk,rect}){
     {type:'villageRest',label:'쉼터',x:-9.85,z:11.7,signHeight:1.76,px:-9.85,pz:10.5,w:2.35,d:1.24,draw:restBench},
     {type:'villageSupply',label:'물약 보급소',x:12.20,z:-.30,signHeight:2.28,px:12.20,pz:-1.57,w:2.45,d:1.31,draw:supplyBench},
     {type:'villageProvision',label:'장비 각인',x:-5.32,z:-7.63,signHeight:1.76,px:-5.32,pz:-8.81,w:1.99,d:1.20,draw:prayerAltar},
+    {type:'talentShop',label:'달란트 상점',x:7.60,z:-.45,signHeight:2.28,px:7.60,pz:-1.72,w:2.30,d:1.22,draw:talentBench},
     {type:'prophecyBook',label:'예언서',x:-2.8,z:-4.55,signHeight:1.69,px:-2.8,pz:-5.66,w:1.36,d:1.05,draw:prophecyLectern}
   ];
   for(const {type,label,x,z,signHeight,px,pz,w,d,draw} of stations){

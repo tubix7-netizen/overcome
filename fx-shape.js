@@ -69,3 +69,14 @@ export function strikePhase(f, fallback) {
   const frame = clamp(f.progress);
   return sat(f.strikeAt == null ? fallback : f.strikeAt/(f.duration || 1), 0, .9) - frame;
 }
+// Height of the weapon's edge along a swing: where it starts and how far it
+// falls (or rises) by the end. The arm, the ribbon of light and the cut on the
+// body all share this one line, so a blow never lands across its own swing.
+export function swingRise(f){
+  if(f.finisher)return [2.23,-1.68];
+  const k=f.weapon==='greatsword'?.84:1;
+  if(f.charge>=3&&f.weapon!=='greatsword')return [1.22,-.50];
+  if(f.charge)return [1.62*k,-1.08*k];
+  if(f.dash||f.swing?.dash)return [1.12,-.38];
+  return f.combo===2?[.62,.90*k]:[1.50*k,-.92*k];
+}

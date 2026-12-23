@@ -38,7 +38,7 @@ const noop=()=>{};
 const ctx={world,village:world,hero,s,companion:cat,sim:{locked:false},mode:'world',place:'village',
   guestLab:false,practice:false,bossShot:0,pendingPickup:null,transitionAction:null,transition:0,
   stage:{hidden:false},ctxObj:[],here:noop,doorGrace:0,visibleObject:()=>true,isChest:()=>false,
-  dist:(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),canVisitCat,playWithCat,greetCat,toast:noop,sound:noop,
+  reachDistance:(w,a,b)=>Math.hypot(a.x-b.x,a.z-b.z),armReach:1.4,dist:(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),canVisitCat,playWithCat,greetCat,toast:noop,sound:noop,
   unlockSound:noop,purr:noop,save(){ctx.saved++},saved:0};
 runInNewContext(methods,ctx);
 function element(tag){

@@ -1,3 +1,4 @@
+import {armReach,reachDistance} from './reach.js';
 import {cleanPilgrimName} from './pilgrim-name.js';
 import {rareSites} from './rare-sites.js';
 import {CHURCH_IDS as churchKeys} from './campaign.js';
@@ -78,7 +79,7 @@ export function findShell(s){
 // the real stall and the same reach used to open it when committing a choice.
 export function atBakery(world,hero,stall){
   return world?.kind==='village'&&!world.interior&&stall?.service==='bakery'&&
-    !!hero&&!!world.objects?.includes(stall)&&Math.hypot(hero.x-stall.x,hero.z-stall.z)<=1.4;
+    !!hero&&!!world.objects?.includes(stall)&&reachDistance(world,hero,stall)<=armReach;
 }
 export function changeCat(s,choice,world,hero,stall){
   const b=s.postbag;

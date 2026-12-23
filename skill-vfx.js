@@ -1,10 +1,10 @@
 import {spawn, stepParticles, drawParticles, clearParticles} from './particles.js';
 import {packColor, hexColor} from './sprite-batch.js';
-import {TAU, clamp, sat, splitmix, palettes, lightPalette, point, strokeShape, strikePhase, lightBladeSwing, enemySlashPoint, shotHeight} from './fx-shape.js';
+import {TAU, clamp, sat, splitmix, palettes, lightPalette, point, strokeShape, strikePhase, lightBladeSwing, enemySlashPoint, shotHeight, swingRise} from './fx-shape.js';
 import {awakenedPalette,drawMantle,drawAwakenedEdge,drawAwakenedHead,drawCrescentTip,drawBlinkCut,drawStarPull} from './awakened-vfx.js';
 import {emitUtility,drawUtility,drawUtilityCast,drawUtilityContact} from './utility-vfx.js';
 import {playerGroundColor, dangerGroundColor, drawPlayerRim, drawDangerRim} from './ground-cues.js';
-import {drawImpactLight,drawMonsterImpact,drawHeroImpact,contactRank,preferContact,impactPoint,impactTint} from './hit-vfx.js';
+import {drawImpactLight,drawMonsterImpact,drawHeroImpact,contactRank,preferContact} from './hit-vfx.js';
 import {stepSkillFx,drawSkillFx} from './skill-fx.js';
 // The light layer of combat: energy trails, magic circles, sparks, smoke and
 // flashes. Fight effects are read, never written; per-effect memory lives here.
@@ -977,9 +977,9 @@ export function stepFx(fx, time, hero, actors = [], quality = 1) {
     if (f.kit) {
       // The contact itself is drawn by hit-vfx. Keep the extra particles light
       // where many hits and awakenings overlap, especially on the three echoes.
-      const hit=typeof f.kit==='string'&&f.kit.startsWith('hit');
-      if(hit&&quiet)continue;
-      const scale=hit?(bursts++<3?(f.kit==='hitPierce'?.14:f.kit==='hitLook'?.33:.39):.10):f.secret==='fourth-bell'?.24:1;
+      const look=f.kit==='hitLook';
+      if(typeof f.kit==='string'&&f.kit.startsWith('hit')&&(quiet||!look))continue;
+      const scale=look?(bursts++<3?.22:.10):f.secret==='fourth-bell'?.24:1;
       stepSkillFx(f,dt,time,budget*scale*(quiet?.32:1));
       continue;
     }
@@ -1083,26 +1083,6 @@ function edenCut(sb,f,q,reducedMotion){
     }
   }
   bladeReleaseGlint(sb,q,pal);
-}
-
-// A narrow reflection connects the physical blade to its cutting edge at
-// contact. Keep it on this swing for a beat, even during a hit stop.
-function bladeReflection(sb,f){
-  if(f.sweepId==null||f.sweepId!==currentCut?.sweepId||!Number.isFinite(f.edgeAngle))return;
-  const pose=memory.get(currentCut)?.poses?.at(-1);
-  if(!pose||pose.time!==last)return;
-  const {guard,axis,length}=pose;
-  const fade=1-clamp(f.progress*(f.duration||.32)/.055);
-  if(!fade)return;
-  const {x,y,z}=impactPoint(f),point=[x,y,z];
-  const t=clamp(axis.reduce((n,v,i)=>n+v*(point[i]-guard[i]),0)/(length*length));
-  const base=guard.map((v,i)=>v+t*axis[i]);
-  const gap=Math.hypot(x-base[0],y-base[1],z-base[2]);
-  // Ignore an already touching blade or a pose from a different direction.
-  if(gap<.12||gap>(f.weapon==='greatsword'?1.56:1.22))return;
-  const mid=base.map((v,i)=>v*.34+point[i]*.66),color=impactTint(f);
-  sb.ribbon([base,mid,point],[.018,.14*fade,.047],
-    [lit(color,.47*fade),lit(color,1.23*fade),lit('#fffde5',1.81*fade)],'trail');
 }
 
 // A short translucent strip follows the actual 3D edge. Equal-time tip
@@ -1209,7 +1189,8 @@ function swordRibbon(sb,f,pal,reducedMotion){
   const steps=Math.max(5,Math.ceil(q.sweep*(head-tail)/(budget<.75?.245:.174)));
   const heading=f.angle||0,entry=heading-q.direction*q.sweep*.5;
   const modelScale=f.modelScale||1;
-  const h=(f.mounted?1.91:.81)*modelScale;
+  // Fall or rise with the real edge, so light, steel and wound share a line.
+  const [start,fall]=f.mounted?[.81,0]:swingRise(f),lift=f.mounted?1.10*modelScale:0;
   const width=(heavy?.81:.59)+force*.52+(f.dash?.14:0)+(finisher?.22:0);
   const rim=[],cuts=[],vein=[],detail=budget>=.75&&!reducedMotion;
   const outer=[],inner=[],hot=[],body=[],hem=[],pleat=[],gloss=[];
@@ -1224,7 +1205,7 @@ function swordRibbon(sb,f,pal,reducedMotion){
     // Distance along the full arc keeps the top anchored as the cut travels.
     const rise=finisher
       ?(2.23-1.68*path**1.06)*modelScale
-      :h+.24*taper+.09*Math.sin(a-heading)+.19*twist*taper;
+      :lift+(start+fall*path)*modelScale+.19*twist*taper;
     const slope=.047+(finisher?.25:layered?.21+.11*twist:.062)*taper;
     outer.push(point(f.x,rise,f.z,f.radius,a));
     inner.push(point(f.x,rise-slope,f.z,f.radius-w,a));
@@ -1251,7 +1232,7 @@ function swordRibbon(sb,f,pal,reducedMotion){
   }
   // A dark underside keeps even a full, fast turn readable against pale
   // floors. On the mobile path replace the second fold with this inlay.
-  if(budget>=.75||layered)sb.band(outer,inner,shade(pal[0],.65*fade),'groundStroke');
+  if(budget>=.75||layered)sb.band(outer,inner,shade(pal[0],.30*fade),'groundStroke');
   if(detail){
     sb.band(rim,cuts,vein,'slash');
     sb.ribbon(outer,(heavy?.078:.054)+force*.035,hot,'trail');
@@ -2085,33 +2066,20 @@ function kickUp(sb,f){
   const fly=1-(1-t)**2,fade=clamp((1-t)*2.8);
   const gap=.35+.86*fly;
   const startX=f.x+s*.16,startZ=f.z+c*.16;
-  const stain=shade('#180f23',.82*fade);
-  sb.decal(startX,.133,startZ,weight*(.45+.97*fly),'scorch',stain,a,weight*(1+fly));
+  // Pale dust only: it lifts, thins and is gone. Nothing dark stays behind.
   for(const sign of [-1,1]){
     const side=sign*(.14+.43*fly);
     const x=startX+(s*gap+c*side)*weight,z=startZ+(c*gap-s*side)*weight;
-    const tint=blast?'#cb834c':'#ba9a77';
-    sb.billboard(x,.14+.18*t,z,(.47+.82*fly)*weight,'smoke',shade(tint,.55*fade),a+sign*fly,.51);
-    const edge=[startX+s*.14,.15,startZ+c*.14];
-    const mid=[startX+s*.57+c*side*.8,.15,startZ+c*.57-s*side*.8];
-    const end=[x+s*.23,.15,z+c*.23];
-    sb.ribbon([edge,mid,end],[.04,.14*weight,.006],stain,'groundStroke','flat');
-    if(t<.55)sb.ribbon([edge,mid,end],[.01,.046,.003],lit(blast?'#ff9a38':'#ffd49a',1-t/.55),'groundStroke','flat');
+    sb.billboard(x,.16+.30*t,z,(.40+.78*fly)*weight,'smoke',shade(blast?'#d79a63':'#cdb797',.36*fade),a+sign*fly,.55);
   }
-  for(let i=0;i<5;i++){
-    const dir=a+(i-2)*.69+.38*Math.sin(seed*6+i*7);
-    const u=clamp(t/(.57+.075*i));
+  const chips=f.impactVariant==='earth'?5:3;
+  for(let i=0;i<chips;i++){
+    const dir=a+(i-(chips-1)/2)*.8+.38*Math.sin(seed*6+i*7),u=clamp(t/(.62+.075*i));
     const range=weight*(.23+(.84+.42*Math.cos(i*13+seed*10))*fly+.26*u);
-    const x=f.x+Math.sin(dir)*range,z=f.z+Math.cos(dir)*range;
-    const y=.155+weight*(1.86+.82*Math.sin(seed*7+i))*u*(1-u);
-    const d=(.21+.068*Math.sin(i*4+seed))*weight*(1-.29*u);
-    const spin=dir+u*(3.2+i*.53);
-    sb.decal(x,.136,z,d*1.55,'dot',shade('#120f1b',fade*.88),dir,d*.81);
-    sb.billboard(x,y,z,d,'debris',shade('#301f2a',fade),spin,1.44);
-    sb.billboard(x,y+d*.19,z,d*.78,'debris',shade(blast?'#ff9b42':'#e0bd8c',.94*fade),spin,1.28);
+    const y=.155+weight*(1.86+.82*Math.sin(seed*7+i))*u*(1-u),d=(.17+.05*Math.sin(i*4+seed))*weight*(1-.6*u);
+    sb.billboard(f.x+Math.sin(dir)*range,y,f.z+Math.cos(dir)*range,d,'debris',shade(blast?'#ffb066':'#dcc6a0',.9*fade),dir+u*(3.2+i*.53),1.28);
   }
 }
-
 export function drawFxSprites(sb, fx, t = 0, hero, actors, inView, deferContacts=false, lamp=null) {
   const reduced=!!hero?.reducedMotion;
   drawFoes(sb, actors, t, inView,reduced);
@@ -2135,7 +2103,6 @@ export function drawFxSprites(sb, fx, t = 0, hero, actors, inView, deferContacts
       const ranked=[...contacts.values()].sort((a,b)=>contactRank(b)-contactRank(a));
       const rich=budget>=.75,nearby=[];
       for(let i=0;i<Math.min(ranked.length,rich?6:3);i++){
-        if(i<(rich?2:1))bladeReflection(sb,ranked[i]);
         drawImpactLight(sb,ranked[i],i<(rich?4:2)||ranked[i].targetBoss,nearby);
       }
     }

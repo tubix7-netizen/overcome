@@ -187,7 +187,7 @@ export function courtBadge(id,roomId=0,layoutEdition=0){
   return badge;
 }
 
-export function travelMap(campaign,stops,guide,cleared,destination){
+export function travelMap(campaign,stops,go,cleared,{direct=false,finale=null}={}){
   const sheet=element('div','travel-sheet'),map=element('div','travel-map');
   map.setAttribute('role','group');map.setAttribute('aria-label','교회 선택');
   const coast=document.createElement('canvas');coast.width=1500;coast.height=930;
@@ -206,6 +206,10 @@ export function travelMap(campaign,stops,guide,cleared,destination){
     item.prepend(symbol);item.append(element('b','',value));ledger.append(item);
   }
 
+  if(finale){
+    const last=element('button','atlas-finale','마지막 문 · '+finale.name);
+    last.type='button';last.onclick=()=>go(finale.id);ledger.append(last);
+  }
   sheet.append(ledger);
 
   const detail=element('section','atlas-destination');
@@ -252,9 +256,9 @@ export function travelMap(campaign,stops,guide,cleared,destination){
     }));
     giftsList.scrollTop=0;
     button.disabled=!canEnter(state);
-    button.textContent=state==='sealed'?'순례 진행 중':'지도에 길 표시';
-    button.setAttribute('aria-label',area.name+' 문까지 길 표시');
-    button.onclick=()=>guide(id);
+    button.textContent=state==='sealed'?'다른 교회 순례 중':state==='active'?'순례 이어가기':state==='revisit'?'다시 들어가기':'이 교회로 떠나기';
+    button.setAttribute('aria-label',area.name+' · '+button.textContent);
+    button.onclick=()=>go(id);
   }
   for(const [id,x,y] of cities){
     const {state,gifts}=stops[id];
@@ -266,10 +270,10 @@ export function travelMap(campaign,stops,guide,cleared,destination){
     const progress=state==='revisit'?(remaining?' · 남은 복 '+remaining+'개':' · 복 수집 완료'):'';
     pin.setAttribute('aria-label',campaign[id].name+' · '+labels[state]+progress+' · '+churchCourt(churchDesigns[id],'entry').name);
     pin.append(city,element('span','church-name',campaign[id].name));
-    pin.onclick=()=>select(id);pins.set(id,pin);map.append(pin);
+    pin.onclick=()=>{select(id);if(direct&&canEnter(state))go(id)};pins.set(id,pin);map.append(pin);
   }
   const preferred=cities.find(([id])=>stops[id].state==='active')??
-    cities.find(([id])=>id===destination&&canEnter(stops[id].state))??cities.find(([id])=>stops[id].state==='open')??
+    cities.find(([id])=>stops[id].state==='open')??
     cities.find(([id])=>canEnter(stops[id].state)&&stops[id].chance>0)??cities.find(([id])=>canEnter(stops[id].state));
   select(preferred?.[0]??cities[0][0]);
   return sheet;

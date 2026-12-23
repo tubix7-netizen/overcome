@@ -1,3 +1,5 @@
+import {hasDeparted} from './pilgrimage-legacy.js';
+import {normalizeTalentShop,payRoom,settleTalents,talentProvisions} from './talents.js';
 import {earnWater,normalizeTree,treeRoomHeal} from './tree.js';
 import {normalizeFoundation,roomStone} from './foundation.js';
 import {normalizeLadder} from './ladder.js';
@@ -101,8 +103,10 @@ const journeyMerit=run=>run.battleWins+2*run.clearedChurches.length;
 function bankJourney(state,base){
   refreshEngravings(state);
   const run=state.run,count=Object.keys(vows).filter(id=>run.vows?.[id]).length;
-  run.earnedTalents=Math.max(1,Math.ceil(base*(1+.25*count))+(run.talentCache||0));
-  state.talents+=run.earnedTalents;
+  // Rooms were paid the moment they were cleared. Only the rest is due here.
+  const due=Math.max(0,Math.ceil(base*(1+.25*count))+(run.talentCache||0)-(run.paidRooms||0));
+  run.earnedTalents=Math.max(1,due+(run.roomTalents||0));
+  state.talents+=Math.max(run.roomTalents?0:1,due);
   state.extracted=[...new Set([...(state.extracted||[]),...(run.extracted||[])])];
   rememberFinds(state);
   state.totalKills=(state.totalKills||0)+(run.kills||0);
@@ -334,6 +338,10 @@ export function startChurch(state, church, random = Math.random) {
   const run = state.run;
   if (!availableAreas(state).includes(church)) return false;
   const seed=Math.floor(random()*0x100000000)>>>0;
+  if(!hasDeparted(run)){
+    const gift=talentProvisions(state);
+    if(gift)run.departureGift=[run.departureGift,gift].filter(Boolean).join(' · ');
+  }
   run.departed=true;
   run.entryLoadout=JSON.parse(JSON.stringify(run));
   // The second promise raises a fallen pilgrim once in every church.
@@ -456,7 +464,8 @@ export function clearRoom(state, remainingHp, outcome) {
     state.bossKills=(state.bossKills||0)+1;
     room.water=earnWater(state,run.church);
   }
-  if(!room.cleared){
+  const fresh=!room.cleared;
+  if(fresh){
     room.stone=roomStone(state,room,roomRandom(room.layoutSeed??run.map.seed,'foundation stone '+room.id));
     room.piece=roomPiece(state,room,roomRandom(room.layoutSeed??run.map.seed,'song piece '+room.id));
   }
@@ -464,6 +473,7 @@ export function clearRoom(state, remainingHp, outcome) {
   run.map.checkpoint = room.id;
   run.battleWins++;
   recordVictory(state,room);
+  if(fresh)room.talents=payRoom(state,room);
   delete run.villagePrayer;
   if (room.event?.status==='active') {
     const battle=encounterBattle(room.event);
@@ -564,7 +574,7 @@ export function chooseClass(state, weapon) {
   // Re-evaluate equipped pieces for the new class before removing the
   // extra capacity granted by cards. Do not heal the hero or refill mana.
   const gear=gearStats(state),build=pilgrimBuild(state.pilgrim?.gender);
-  run.maxHp=100+build.health+gear.maxHpBonus;
+  run.maxHp=100+build.health+gear.maxHpBonus;run.talentHealth=0;settleTalents(state);
   run.hp=Math.min(run.hp,run.maxHp);
   if(Number.isFinite(run.mana))run.mana=Math.min(run.mana,baseMana()+build.mana+gear.manaCapacity);
   run.artUnlocks={first:true,second:true};
@@ -628,6 +638,7 @@ export function newRun(state) {
   state.run = freshRun(state);
   applyStartingGrowth(state);
   restoreEngravings(state);
+  settleTalents(state);
   return true;
 }
 
@@ -674,7 +685,7 @@ function normalizeCardLoadout(state,run){
   run.attackBonus=0;
   normalizeCardEffects(run);
   run.pilgrimBuild=state.pilgrim?.gender;
-  run.maxHp=100+pilgrimBuild(run.pilgrimBuild).health+cardHealth(run)+clampInt(run.gearHealth,0,1e6);
+  run.maxHp=100+pilgrimBuild(run.pilgrimBuild).health+cardHealth(run)+clampInt(run.gearHealth,0,1e6)+(run.talentHealth=clampInt(run.talentHealth,0,1e4));
   run.hp=clampInt(run.hp,run.phase==='defeat'?0:1,run.maxHp);
   applyStartingGrowth({...state,run});
 }
@@ -687,6 +698,7 @@ export function normalizeState(raw) {
   state.version=2;
   state.pilgrim=savedPilgrim(raw.pilgrim);
   state.talents=clampInt(state.talents,0,1e8);
+  normalizeTalentShop(state);
   state.upgradeLevel=0;
   state.upgrades={};
   state.facilities={};

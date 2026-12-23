@@ -1,3 +1,4 @@
+import {gamePick} from './touch-input.js';
 import {normalizeWeave,weaveEffects,weavePlan,weaveTriggers} from './weave.js';
 import {finishers,followSeconds,fusionFor as jointArt} from './weave-paths.js';
 import {forgeStatus} from './church-balance.js';
@@ -60,16 +61,8 @@ function button(className,text,click){
   return el;
 }
 function packSelect(kind,label,options,value,change){
-  const el=node('select','kit-select');
+  const el=gamePick('kit-select',label,options,value,change);
   el.dataset.pack=kind;
-  el.setAttribute('aria-label',label);
-  for(const [key,text] of Object.entries(options)){
-    const option=node('option','',text);
-    option.value=key;
-    el.append(option);
-  }
-  el.value=String(value);
-  el.onchange=()=>change(el.value);
   return el;
 }
 function section(title){

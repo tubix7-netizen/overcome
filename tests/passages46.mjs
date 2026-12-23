@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {CHURCH_IDS,FINAL_IDS} from '../campaign.js';
 import * as journey from '../journey.js';
-import {walkedDoor,suggestedGate,terraceGates} from '../passages.js';
+import {walkedDoor,suggestedGate} from '../passages.js';
 import {makeWorld} from '../world.js';
 import {makeRaster} from '../flow-raster.js';
 
@@ -30,37 +30,19 @@ function checkCrossing(d){
 }
 
 const village=makeWorld({kind:'village'});
-const gates=terraceGates(village.canal),arches=village.doors.filter(d=>d.churchGate);
-assert.equal(arches.length,7);
-assert.deepEqual(gates.map(g=>g.target),CHURCH_IDS);
-assert.equal(gates[0].z,village.canal.bridgeZ);
+assert.deepEqual(village.doors.map(d=>d.target),['journey','finale'],'churches are entered from the chart');
 const bridge=village.doors.find(d=>d.target==='journey');
 assert.equal(cross(bridge,point(bridge,-1),point(bridge,.8)),null);
 const finale=village.doors.find(d=>d.target==='finale');
 checkCrossing(finale);
 assert.equal(cross(finale,point(finale,-1),point(finale,-.7)),finale);
-for(const {target,x,z,number} of gates){
-  const door=arches.find(d=>d.target===target);
-  assert.deepEqual([door.x,door.z,door.number],[x,z,number]);
-  checkCrossing(door);
-  const route=village.findPath(village.spawn.x,village.spawn.z,x,z);
-  assert.deepEqual(route.at(-1),{x,z});
-  let previous=village.spawn;
-  const entries=[];
-  for(const next of route){
-    const dx=next.x-previous.x,dz=next.z-previous.z,length=Math.hypot(dx,dz);
-    if(!length)continue;
-    for(let n=0;n<=length;n+=.09){
-      assert.ok(village.canWalk(previous.x+n*dx/length,previous.z+n*dz/length,.35),target+' path clearance');
-    }
-    const crossed=walkedDoor(village.doors,previous.x,previous.z,next,[dx/length,dz/length]);
-    if(crossed)entries.push(crossed.target);
-    previous=next;
-  }
-  assert.deepEqual(entries,[target],target+' must be reachable without crossing another gate');
-
+{
+  const {canal}=village,far={x:canal.east+1.2,z:canal.bridgeZ};
+  assert.deepEqual(village.findPath(village.spawn.x,village.spawn.z,far.x,far.z).at(-1),far,'the bridge stays open');
+}
+for(const target of CHURCH_IDS){
   const state=journey.newGame(),run=state.run;
-  assert.ok(journey.startChurch(state,entries[0],()=>.42));
+  assert.ok(journey.startChurch(state,target,()=>.42));
   assert.equal(suggestedGate(run),target);
   assert.equal(journey.startChurch(state,CHURCH_IDS[0]),false);
   const map=run.map,entry=map.rooms.find(r=>r.id===map.current);
@@ -94,7 +76,7 @@ assert.equal(suggestedGate({phase:'complete'}),null);
 assert.ok(!('clearedTravel' in journey));
 const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
 assert.doesNotMatch(app,/\b(?:clearedTravel|mapDestination|forkButtons)\b|map\.onclick\s*=/);
-console.log('Seven walkable village routes, bridge, final seal, four gate directions, dashes and adjacent-only travel passed.');
+console.log('Bridge, final seal, four gate directions, dashes and adjacent-only travel passed.');
 
 // A stone arch in front of the pilgrim should show a single cool silhouette,
 // without allowing a rear NPC or repeated overdraw to shine through as well.

@@ -1,3 +1,4 @@
+import {quietField} from './touch-input.js';
 import {attuneText,attunedRanks,compileSong,maxPieceRank,nameSong,ownedPieces,pieceCount,pieceRank,pieceSteps,pieceWords,piecesOf,setPiece,songKinds,songLore,songName,songPiece,songSeats,songSentence,songStage,songStages,songStore,sungRank,verseStrength} from './songs.js';
 import {closeSongStage,openSongStage} from './song-stage.js';
 const make=(tag,className,text)=>{const n=document.createElement(tag);if(className)n.className=className;if(text!==undefined)n.textContent=text;return n};
@@ -110,7 +111,7 @@ export function showSongs(root,state,{items,canEdit,onChange,setup,still=false})
       const input=make('input','song-name');input.type='text';input.maxLength=12;input.value=song.title;input.placeholder='노래 이름';input.setAttribute('aria-label','노래 이름');
       const done=()=>{if(!naming)return;naming=false;nameSong(state,index,input.value);onChange?.();refresh()};
       input.onblur=done;input.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();done()}if(e.key==='Escape'){naming=false;refresh()}};
-      title.append(input);queueMicrotask(()=>input.focus());
+      title.append(input);quietField(input);queueMicrotask(()=>input.focus());
     }else{
       title.append(make('strong','',songName(song)));
       if(voice&&editable){const b=make('button','song-rename','이름 짓기');b.type='button';b.onclick=()=>{naming=true;refresh()};title.append(b)}

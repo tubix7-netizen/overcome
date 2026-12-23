@@ -1,3 +1,4 @@
+import {sizeOf,watchSize} from './view-size.js';
 // Y-up, lit triangle meshes. Static level geometry lives in its own GPU buffer.
 // Combat light is drawn as textured sprites, bloomed through a small blurred
 // target and composited over the frame; afterimages reuse actor meshes.
@@ -311,22 +312,28 @@ export class Builder{
       this.meshBytes=new Uint32Array(this.meshScratch.buffer);
     }
     const vertices=this.indexing?this.a:this.meshScratch,bytes=this.indexing?this.bytes:this.meshBytes;
-    const offset=this.indexing?this.n:0;
-    for(let j=0;j<count;j++){
-      const i=j*3,start=offset+j*stride;
+    // The hottest loop of a frame: every figure passes through it, so read the
+    // matrix once and write whole vertices without helper calls.
+    const m0=m[0],m1=m[1],m2=m[2],m3=m[3],m4=m[4],m5=m[5],m6=m[6],m7=m[7],m8=m[8],m9=m[9],m10=m[10],m11=m[11];
+    const ax=sign*cx[0],ay=sign*cx[1],az=sign*cx[2],bx=sign*cy[0],by=sign*cy[1],bz=sign*cy[2],dx=sign*cz[0],dy=sign*cz[1],dz=sign*cz[2];
+    const high=finish<<24,plain=(col|fade)>>>0,values=positions.length;
+    for(let i=0,j=0,start=this.indexing?this.n:0;i<values;i+=3,j++,start+=stride){
       const x=positions[i],y=positions[i+1],z=positions[i+2],nx=normals[i],ny=normals[i+1],nz=normals[i+2];
-      vertices[start]=m[0]*x+m[3]*y+m[6]*z+m[9];
-      vertices[start+1]=m[1]*x+m[4]*y+m[7]*z+m[10];
-      vertices[start+2]=m[2]*x+m[5]*y+m[8]*z+m[11];
-      bytes[start+3]=(vertexPaint?(flash>0?flashedColor(color[j],flash):color[j]):col)|fade;
-      bytes[start+4]=packedNormal(sign*(cx[0]*nx+cy[0]*ny+cz[0]*nz),sign*(cx[1]*nx+cy[1]*ny+cz[1]*nz),
-        sign*(cx[2]*nx+cy[2]*ny+cz[2]*nz),finish);
-      bytes[start+5]=coordinates?coordinates[j]:0;
+      vertices[start]=m0*x+m3*y+m6*z+m9;
+      vertices[start+1]=m1*x+m4*y+m7*z+m10;
+      vertices[start+2]=m2*x+m5*y+m8*z+m11;
+      const px=ax*nx+bx*ny+dx*nz,py=ay*nx+by*ny+dy*nz,pz=az*nx+bz*ny+dz*nz;
+      const scale=127/(Math.sqrt(px*px+py*py+pz*pz)||1);
+      bytes[start+3]=vertexPaint?(flash>0?flashedColor(color[j],flash):color[j])|fade:plain;
+      bytes[start+4]=(Math.round(px*scale)&255)|(Math.round(py*scale)&255)<<8|(Math.round(pz*scale)&255)<<16|high;
+      bytes[start+5]=coordinates===null?0:coordinates[j];
     }
     if(this.indexing){
       const first=this.n/stride;
       this.reserveIndices(this.indexCount+indices.length);
-      for(let i=0;i<indices.length;i++)this.indices[this.indexCount++]=first+indices[i];
+      const out=this.indices,length=indices.length;
+      for(let i=0,k=this.indexCount;i<length;i++,k++)out[k]=first+indices[i];
+      this.indexCount+=length;
       this.n+=need;
       return;
     }
@@ -757,6 +764,7 @@ function createDaylight(gl,program){
 }
 
 export function createRenderer(canvas){
+  const viewSize=watchSize(canvas);
   const gl=canvas.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'});if(!gl)throw Error('3D 그래픽을 시작하지 못했습니다. WebGL을 지원하는 브라우저에서 열어 주세요.');
   const program=gl.createProgram();
   for(const [type,source] of [[gl.VERTEX_SHADER,`attribute vec3 aPos;
@@ -1351,7 +1359,7 @@ void main(){
   }
   function render(cam,key,staticScene,actors,lightScene,warningScene,extra={}){
     gl.useProgram(program);fx.attributes(4);
-    const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
+    const {width:seenWidth,height:seenHeight}=sizeOf(viewSize),w=Math.max(1,seenWidth),h=Math.max(1,seenHeight);
     const dpr=Math.min(1.35,window.devicePixelRatio||1,1360/w)*(cam.pixelScale??1);
     viewWidth=w;viewHeight=h;
     const cw=Math.round(w*dpr),ch=Math.round(h*dpr);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch}

@@ -1,3 +1,4 @@
+import {gamePick} from './touch-input.js';
 import {slotCapacity} from './augments.js';
 import {covenantGear} from './covenant-gear.js';
 import {gearIcon} from './reward-icons.js';
@@ -22,16 +23,7 @@ function button(cls,label,act){
   const el=node('button',cls,label);el.type='button';el.onclick=act;
   return el;
 }
-function filter(cls,label,options){
-  const field=node('select',cls);
-  field.setAttribute('aria-label',label);
-  for(const [key,name] of Object.entries(options)){
-    const option=node('option','',name);
-    option.value=key;field.append(option);
-  }
-  field.value='all';
-  return field;
-}
+const filter=(cls,label,options)=>gamePick(cls,label,options,'all');
 
 // A catalogue is read-only, including when opened without an active run.
 // A worn copy wins over duplicates. Otherwise show the highest upgrade.

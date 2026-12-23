@@ -1,0 +1,46 @@
+/* 59차: things made to be touched inside the game's own turned screen. */
+#panelBody .atlas-finale{pointer-events:auto;
+  margin-left:.8em;padding:.35em .9em;border:1px solid #f0d29b;border-radius:3px;min-height:32px;
+  background:linear-gradient(160deg,#5a3f73,#2a2140);color:#ffe9b8;font:650 clamp(11px,2.8cqh,15px)/1.2 var(--sans)
+}
+#game #panel[data-tone=travel] #panelBack[hidden]~* .atlas-ledger{right:var(--atlas-gap)}
+.touch-veil{position:absolute;inset:0;z-index:400;display:grid;place-items:center;background:#030912a6;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.touch-list{
+  box-sizing:border-box;display:flex;flex-direction:column;width:min(72cqw,620px);max-height:86cqh;padding:14px 16px 16px;
+  color:#f3e7c9;background:linear-gradient(165deg,#182b3d,#0a1521);border:1px solid #c79f61;border-radius:6px;box-shadow:0 0 0 3px #08111b,0 14px 34px #000a
+}
+.touch-list h3{margin:0 0 10px;font:700 clamp(15px,4.4cqh,20px)/1.2 var(--serif);color:#ffe0a2}
+.touch-options{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(110px,21cqw,170px),1fr));gap:8px;overflow:auto;overscroll-behavior:contain;min-height:0;padding:2px}
+.touch-option{min-height:44px;padding:.45em .7em;border:1px solid #58718a;border-radius:5px;background:#142536;color:#eee4cd;font:600 clamp(13px,3.7cqh,17px)/1.25 var(--sans)}
+.touch-option[aria-pressed=true]{background:linear-gradient(160deg,#b58543,#f1cb86);border-color:#ffe6ad;color:#26170a}
+.touch-option:active{background:#255268;color:#fff}
+.touch-option:focus-visible{outline:2px solid #a1ffec;outline-offset:1px}
+.touch-veil:has(>.touch-board){place-items:end stretch;background:#0309127a}
+.touch-board{
+  box-sizing:border-box;width:100%;padding:8px max(12px,env(safe-area-inset-left)) 12px;color:#f3e7c9;
+  background:linear-gradient(180deg,#152636,#08121c);border-top:1px solid #c79f61;box-shadow:0 -10px 28px #000a
+}
+.touch-strip{display:flex;align-items:center;gap:14px;max-width:920px;margin:0 auto 8px;min-height:36px;padding:0 14px;border:1px solid #6d86986e;border-radius:5px;background:#050d15}
+.touch-title{color:#c4b187;font:600 13px/1 var(--sans);white-space:nowrap}
+.touch-line{flex:1;min-width:0;overflow:hidden;white-space:pre;font:650 19px/1.2 var(--sans);color:#fff4d4}
+.touch-line::before{content:attr(data-empty);color:#7f8c97;font-weight:500}
+.touch-line::after{content:"";display:inline-block;width:2px;height:1.05em;margin-left:2px;vertical-align:-.15em;background:#8df0dd;animation:touch-caret 1s steps(2,jump-none) infinite}
+@keyframes touch-caret{to{opacity:0}}
+.touch-hint{color:#9fb4bd;font:500 12px/1.2 var(--sans)}
+.touch-hint[data-wrong=yes]{color:#ffb09a}
+.touch-keys{display:grid;gap:6px;max-width:920px;margin:auto}
+.touch-row{display:flex;justify-content:center;gap:6px}
+.touch-key{
+  flex:0 1 8.7%;min-width:0;height:clamp(38px,11.2cqh,56px);padding:0;border:1px solid #55708a;border-bottom-width:2px;border-radius:6px;
+  background:linear-gradient(180deg,#2a4258,#1a2d3f);color:#fff5dc;font:650 clamp(17px,5.4cqh,24px)/1 var(--sans);touch-action:none
+}
+.touch-key:is(.wide,.space,.done){font-size:clamp(13px,3.6cqh,16px)}
+.touch-key.wide{flex-basis:13%;background:#102131}
+.touch-key.space{flex-basis:44%}
+.touch-key.done{flex-basis:17%;background:linear-gradient(160deg,#b58543,#f1cb86);border-color:#ffe6ad;color:#26170a}
+.touch-key:is(.down,:active),.touch-key[aria-pressed=true]{background:#2d7a80;border-color:#a1ffec;color:#fff}
+#game input[type=range]{touch-action:none}
+.game-pick{text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer}
+@media(prefers-reduced-motion:reduce){.touch-line::after{animation:none}}
+#game .world-signs>*{left:0;top:0;will-change:translate}
+#game .world-signs{contain:layout style}

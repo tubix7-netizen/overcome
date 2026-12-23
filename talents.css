@@ -1,0 +1,35 @@
+/* 달란트 상점 */
+#game #panel[data-tone=talents] .panel-frame{width:min(1120px,100%);height:min(96cqh,720px)}
+#game #panel[data-tone=talents] .panel-card{display:flex;flex-direction:column;overflow:hidden;height:100%;box-sizing:border-box}
+#game #panel[data-tone=talents] #panelBody{display:flex;flex:1;min-height:0;margin:0;overflow:hidden}
+#game #panel[data-tone=talents] .panel-card{padding:clamp(8px,2.4cqh,18px) clamp(10px,1.6cqw,20px)}
+#game #panel[data-tone=talents] .panel-top{display:none}
+#game #panel[data-tone=talents] #panelTitle{flex:none;min-height:clamp(30px,9cqh,46px);margin:0 0 clamp(5px,1.5cqh,10px);display:flex;align-items:center;border:0}
+#game #panel[data-tone=talents] #panelActions:empty{display:none}
+.talent-shop{display:grid;grid-template-columns:minmax(0,.40fr) minmax(0,1fr);gap:clamp(8px,1.4cqw,18px);flex:1;min-width:0;min-height:0;font:500 clamp(12px,min(3.4cqh,1.7cqw),16px)/1.42 var(--sans);color:#e2e4e2;word-break:keep-all}
+.talent-purse{display:flex;flex-direction:column;gap:clamp(6px,1.8cqh,12px);min-height:0;overflow:auto;padding:clamp(8px,2.2cqh,16px);border:1px solid #a98b55;border-radius:5px;background:radial-gradient(circle at 80% 0,#6b4a8666,transparent 62%),linear-gradient(170deg,#1b2436,#0b1320)}
+.talent-sum{display:flex;align-items:baseline;justify-content:space-between;gap:.6em;border-bottom:1px solid #c9a45d55;padding-bottom:.3em}
+.talent-sum small{color:#c8b88f;font-size:1em}
+#panelBody .talent-sum strong{font:700 clamp(24px,8cqh,40px)/1 var(--serif);color:#ffdf94;text-shadow:0 2px 8px #0009}
+.talent-verse{margin:0;padding-left:.8em;border-left:2px solid #d8b26a}
+#panelBody .talent-verse p{margin:0;font-family:var(--serif);color:#fff0cd}
+.talent-verse cite{font-style:normal;font-size:.88em;color:#d3b577}
+#panelBody .talent-note{margin:0;color:#c5d0d6}
+#panelBody .talent-note[data-receipt]{color:#a5f3dc;font-weight:650}
+.talent-engrave{margin-top:auto;min-height:clamp(36px,10cqh,46px);border:1px solid #6f8494;border-radius:4px;color:#dce8ee;background:#12243a;font:650 1em/1.2 var(--sans)}
+.talent-goods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(max-content,1fr);gap:clamp(5px,1cqw,10px);min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px}
+.talent-good{position:relative;display:grid;grid-template-columns:clamp(34px,11cqh,52px) minmax(0,1fr);grid-template-rows:1fr auto;gap:.2em .6em;align-items:center;padding:.5em .6em;text-align:left;border:1px solid #57697c;border-radius:5px;color:#e6e2d4;background:linear-gradient(165deg,#1c2c3f,#0d1825);font:inherit}
+.talent-good>:is(svg,canvas,img,.reward-icon){width:100%;height:auto;aspect-ratio:1;margin:0}
+.talent-copy{display:grid;gap:.12em;min-width:0}
+#panelBody .talent-copy strong{font:700 1.08em/1.2 var(--serif);color:#ffe9bd}
+.talent-now{font-size:.94em;line-height:1.3;color:#c3d3d8}
+.talent-pips{grid-column:1/3;grid-row:2;display:flex;gap:4px;align-self:end;padding-bottom:.35em}
+.talent-pips i{width:8px;height:8px;transform:rotate(45deg);border:1px solid #b9985a;background:#0a121c}
+.talent-pips i.on{background:#ffd77f;box-shadow:0 0 6px #ffc95c99}
+.talent-price{grid-column:2;grid-row:2;justify-self:end;padding:.12em .7em;border:1px solid #8d7a55;border-radius:1em;color:#cdbd97;background:#0c1520;font-weight:700}
+.talent-good[data-state=open]{border-color:#d9b469}
+.talent-good[data-state=open] .talent-price{color:#2a1c08;border-color:#ffe2a0;background:linear-gradient(180deg,#ffeab8,#dcae5b)}
+.talent-good[data-state=full]{border-color:#7fcdb6;background:linear-gradient(165deg,#1d4244,#0e2026)}
+.talent-good[data-state=short]{color:#a9b0b2}
+.talent-good[data-held]{border-color:#a1ffec;box-shadow:0 0 0 2px #59d5bd80}
+.talent-good:focus-visible{outline:2px solid #a1ffec;outline-offset:1px}

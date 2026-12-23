@@ -13,14 +13,6 @@ export function createClash(){
   }
   return {
     reset(){active=null},
-    hit(h,now,weapon){
-      if(h.who!=='enemy'||h.passive||h.tick||!['weapon','skill','deflect'].includes(h.kind))return;
-      const heavy=h.finisher||h.heavy||h.chargeLevel===3;
-      if(!heavy&&!h.critical)return;
-      const sign=h.direction||Math.sign(Math.sin(h.angle||0))||1;
-      const bow=weapon==='bow';
-      start(h,now,heavy?2:1,heavy?.29:.19,colors[weapon]||gold,sign*(bow?.12:.51),bow);
-    },
     cue(c,now){
       if(c.kind==='defeat'&&c.boss)start(c,now,5,.87,gold);
       if(c.kind==='shatter')start(c,now,4,.39,[.45,.85,1],.83);
@@ -37,23 +29,6 @@ export function createClash(){
       const size=radius[rank],y=victory?1.1+expand*.86:height??.93;
       const R=b.right,U=b.up;
       const tint=k=>packColor(color[0]*k,color[1]*k,color[2]*k);
-      if(rank<=2){
-        // The weapon mark owns the centre. Keep a few chips on its flanks
-        // and keep arrow impacts close to their individual targets.
-        const pairs=(compact?2:3)-(quality<.75?1:0);
-        const span=(compact?.53:size)*(.78+.36*expand);
-        const chip=(compact?.115:.16)*(1-t*t);
-        const edge=tint((rank===2?.83:.65)*(1-t)**1.5);
-        for(let i=0;i<pairs;i++){
-          const a=tilt+(i===1?-.52:i===2?.39:0);
-          const d=span*(i?.85:1),dx=Math.cos(a)*d,dy=Math.sin(a)*d;
-          for(const side of [-1,1]){
-            b.billboard(x+side*(R[0]*dx+U[0]*dy),y+side*U[1]*dy,z+side*(R[2]*dx+U[2]*dy),
-              chip,'shard',edge,a-Math.PI*.5,i?1.17:1.86);
-          }
-        }
-        return;
-      }
       const light=tint(fade);
       if(wings){
         const span=size*(.32+.66*expand);

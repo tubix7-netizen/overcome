@@ -17,23 +17,14 @@ const slash=glow([base]);
 const light=slash.calls[0];
 assert.equal(light[0],owner.x);
 assert.equal(light[4],'glow');
-assert.equal(slash.calls[1][4],'lens');
-assert.ok(slash.calls[1][6]<0);
-assert.ok(glow([{...base,direction:-1}]).calls[1][6]>0);
 const count=slash.sb.n;
 drawContacts(slash.sb,[base],hero);
 assert.ok(slash.sb.n>count,'crisp cut still drawn over the glow pass');
 const arrow={...base,weapon:'bow',impactStyle:'pierce',arrowMode:'through'};
 const pierce=glow([arrow]).calls;
-assert.equal(pierce[1][4],'streak');
 assert.ok(pierce[0][3]<light[3]);
-assert.equal(pierce[2][4],'spark4');
-assert.notEqual(pierce[2][0],pierce[0][0]);
-const bank=glow([{...arrow,arrowMode:'bank',exitAngle:-1.6}]).calls;
-assert.notEqual(bank[2][6],bank[1][6]);
 for(const form of ['fire','frost','shock','spirit']){
   const magic=glow([{...base,impactStyle:form}]).calls;
-  assert.equal(magic[1][4],'shock');
   assert.ok(magic[0][3]>light[3]);
   assert.notEqual(magic[0][5],light[5]);
 }

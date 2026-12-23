@@ -155,9 +155,8 @@ function lamps(sb, world, t, inView) {
   }
 }
 function doors(sb, world, t, locked, inView) {
-  if (world.kind === 'village' && !world.canal) return;
+  if (world.kind === 'village') return;
   for (const d of world.doors || []) {
-    if(world.kind==='village'&&!d.churchGate)continue;
     if(inView&&!inView(d.x,d.z,2.1,1))continue;
     const alongX = d.dx === 0, ax = alongX ? 1 : 0, az = alongX ? 0 : 1;
     const blocked = locked || d.sealed;

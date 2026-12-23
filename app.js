@@ -47,7 +47,13 @@ import {journalPages} from './journal-pages.js';
 import {drawFx,drawDefenseShells,drawTelegraphs,drawHostileOutlines,combatLights,shadow,drawLoot,paintMap,stepFx,drawFxSprites,drawContacts,screenFlash,resetFx,resetCombatLights,captureBladePose} from './effects.js';
 import {stepAfterimages,drawAfterimages,resetAfterimages} from './afterimage.js';
 import {drawWrath,drawWrathBodies,drawWrathGhosts,stepWrath} from './wrath-vfx.js';
-import {drawScars,stepScars,warmStrike} from './strike-scars.js';
+import {settleTalents,talentLore,talentOffers,talentRankOf,talentStats} from './talents.js';
+import {showTalentShop} from './talent-panel.js';
+import {sizeOf,watchSize} from './view-size.js';
+import {makePace} from './frame-pace.js';
+import {closeTouchSheet,installTouchInput} from './touch-input.js';
+import {armReach,reachDistance} from './reach.js';
+import {stepSparks,warmStrike} from './strike-sparks.js';
 import {drawGlory,drawSongs,stepSongs} from './song-vfx.js';
 import {stepWorldFx,drawWorldSprites,drawHazardCues} from './world-vfx.js';
 import {enemyLifecycle,drawEnemyLifecycleSprites} from './enemy-lifecycle.js';
@@ -126,6 +132,8 @@ const $=id=>document.getElementById(id);
 const screenShape=matchMedia('(orientation: portrait)');
 const game=$('game');
 guardStageSelection(game);
+const gameSize=watchSize(game);
+installTouchInput(game,()=>screenShape.matches);
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const captionReference=$('captionReference');
 captionReference.title=scriptureAttribution;
@@ -161,8 +169,8 @@ let scoreAt=-Infinity;
 let lootSlow=0;
 // Particle density follows the device: a slow frame thins sparks and smoke.
 let frameCost=1/60,fxQuality=1;
-const renderScales=[1,.88,.75,.64];
-let renderLevel=0,slowRender=0,fastRender=0;
+const renderScales=[1,.88,.75,.64],pace=makePace(renderScales.length);
+let renderLevel=0;
 const goldFlights=new Map();
 // Pieces picked up since the pilgrim last looked at the satchel.
 const newFinds=new Set();let findsChanged=false;
@@ -171,7 +179,7 @@ let guestLab=false,landing=null,ascent=null;
 let interactionPress=null,attackOwner=null,mobilityOwner=null,passageCharge=null;
 const keys=new Set(),held=new Map();let joy=[0,0],joyAnchor=null,joyWidth=0;
 const r=()=>s.run, here=()=>r().map?.rooms.find(q=>q.id===r().map.current);
-let villageTrail,townRoute=null,festivalAt=-99,bridgeGuideSeen=false;
+let villageTrail,townRoute=null,festivalAt=-99;
 const companion=makeCat();
 const catTag=catGreeting(visitCat);
 $('joystick').after(catTag.root);
@@ -264,6 +272,7 @@ function resetInput(){
   sim?.move(0,0);sim?.mobilityUp();sim?.cancelInput?.();readCommands(0);impact.interrupt()
 }
 function display(next){
+  closeTouchSheet();
   if(next!==mode){resetInput();panelTip.hidden=true;delete panelTip.dataset.topic;fieldTip.hidden=true}
   if(next!=='world')churchEntrance.hidden=true;
   mode=next;
@@ -287,7 +296,7 @@ const panelMarks={
   'combat-options':'settings',settings:'settings',guide:'book',slots:'slots',inventory:'slots',journal:'book',chronicle:'book',danger:'slots',pause:'pause',lab:'duel','lab-score':'duel',
   'skill-reference':'book',arts:'sword',loot:'wing',calling:'wing',travel:'route',atlas:'route',
   hunt:'duel',ordeal:'duel','church-letter':'book','letter-archive':'book',prophecy:'book','scripture-selection':'book',
-  tree:'tree',songs:'music',foundation:'gem',ladder:'ladder',forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',camp:'fire',waterworks:'water'
+  tree:'tree',songs:'music',foundation:'gem',ladder:'ladder',forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',talents:'scale',camp:'fire',waterworks:'water'
 };
 function insignia(id){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -652,10 +661,14 @@ let songNews=0;
 function heroSongs(){songNews=openVoices(s)||songNews;return songVoice(s,wornItems(r()))}
 function heroStats(){
   const gear=gearStats(s),fruit=r().fruitPower||{},growth=growthHero(s);
+  settleTalents(s);
+  // Trials and the laboratory lend their own strength.
+  const bought=world?.lab||world?.practiceDrill||world?.bellStage?null:talentStats(s);
   const tree=treeBuild(s),poured=treeStats(tree);
   return {...growth,...gear,weave:r().weave||null,fruit,blooms:fruitBlooms(r()),items:[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
-    damageMultiplier:growth.damageMultiplier,incomingDamageMultiplier:1,secondLifeUsed:r().secondLifeUsed===true,
-    tree,songs:heroSongs(),glory:songGlory(s),treeLifeUsed:r().treeLifeUsed===true,manaCapacity:gear.manaCapacity+poured.manaCapacity,
+    damageMultiplier:growth.damageMultiplier*(bought?.damage??1),incomingDamageMultiplier:1,
+    maxDashes:bought?.dashes??1,reviveAvailable:!!bought?.revive,talentAnswer:bought?.answer,secondLifeUsed:r().secondLifeUsed===true,
+    tree,songs:heroSongs(),glory:songGlory(s),treeLifeUsed:r().treeLifeUsed===true,manaCapacity:gear.manaCapacity+poured.manaCapacity+(bought?.mana||0),
     skillDamage:(gear.skillDamage||0)+poured.skillDamage,critDamage:(gear.critDamage||0)+poured.critDamage,poisePower:(gear.poisePower||0)+poured.poisePower,
     churchBlessingCount:0,churchPowers:[],aspect:'origin',modifications:[],vows:r().vows||{},tribulation:r().tribulation||0,cycle:s.cycle||0,
     attackBonus:r().attackBonus+gear.attackBonus+pilgrimBuild(s.pilgrim?.gender).attack,maxHp:r().maxHp,swordPath:!!r().swordPath,mountUnlocked:!!r().celestialSaddle,
@@ -781,7 +794,7 @@ function scene(w,where,kind,pos,face=0,training=false){
       if(hit.who!=='enemy')return;
       rhythm.hit(hit,sim.elapsed);
       if(!practice){const q=here();if(q)q.maxHit=Math.max(q.maxHit||0,hit.damage)}
-      if(!reducedMotion.matches){impact.hit(hit,clock);clash.hit(hit,clock,hero.weapon)}
+      if(!reducedMotion.matches){impact.hit(hit,clock)}
     },
     onKill(enemy,point){
       if(enemy.falseIncarnation){sound('vision');announce('부서진 형상','껍질만 남았다. 진짜 심장은 이곳에 없다.',3.5,{hero:'resolved',other:'anger'})}
@@ -796,7 +809,7 @@ function scene(w,where,kind,pos,face=0,training=false){
       if(q){q.combo=clock-(q.lastKillTime??-10)<2.2?(q.combo||0)+1:1;q.lastKillTime=clock;q.bestCombo=Math.max(q.bestCombo||0,q.combo)}
       if(!q||!recordDefeat(s,q,enemy.rewardKey)||!campaignRoom)return;
       warmStrike(q.combo,sim.elapsed);
-      const sheaf=/^\d+\/\d+$/.test(enemy.rewardKey)&&gleanFoe(r(),enemy,q.kind,q.combo);
+      const sheaf=/^\d+\/\d+$/.test(enemy.rewardKey)&&gleanFoe(r(),enemy,q.kind,q.combo,.12*talentRankOf(s,'sheaf'));
       if(sheaf)burstSheaf(q,safePoint(world,point),sheaf);
     },
     onRevive({secondLife,tree}){
@@ -806,6 +819,7 @@ function scene(w,where,kind,pos,face=0,training=false){
         return;
       }
       if(tree){r().treeLifeUsed=true;save();sound('gift');return}
+      if(!secondLife){r().talentRiseUsed=true;if(r().entryLoadout)r().entryLoadout.talentRiseUsed=true;save();sound('gift');toast('다시 일어섬 · 이번 순례에 한 번',2.6);return}
       if(secondLife){
         r().secondLifeUsed=true;
         if(r().entryLoadout)r().entryLoadout.secondLifeUsed=true;
@@ -858,14 +872,11 @@ function ripen(){
   }
 }
 function goVillage(firstArrival=false){
-  bridgeGuideSeen=false;
   if(firstArrival)warmArrivalPortraits(s.pilgrim?.gender);
   landing=null;
   village??=makeWorld({kind:'village'});
-  const allowed=availableAreas(s);
   for(const door of village.doors){
-    if(door.churchGate)door.sealed=r().map?r().church!==door.target:!allowed.includes(door.target);
-    else if(door.target==='finale')door.sealed=!finalTarget();
+    if(door.target==='finale')door.sealed=!finalTarget();
   }
   setFairLights(village,s.postbag.claimed.length);
   const walkIn=firstArrival&&!reducedMotion.matches;
@@ -1151,7 +1162,9 @@ function witnessGate(destination){
 }
 const destinationName=id=>churchNames[id]||destinations[id];
 function villageMapTarget(){
-  return world===village&&place==='village'?(townRoute||suggestedGate(r())):null;
+  if(world!==village||place!=='village')return null;
+  const next=suggestedGate(r());
+  return townRoute||(CHURCH_IDS.includes(next)?'journey':next);
 }
 function villageBridgePath(){
   const goal=townGoal(world,villageMapTarget());
@@ -1202,24 +1215,23 @@ function drawVillageBridgePath(renderer){
       renderer.beam(p.x-x*.13*s+side*z*.23*s,.155,p.z-z*.13*s-side*x*.23*s,tipX,.155,tipZ,.055*s,'#f7d28a');
   }
 }
-// Detect an eastbound crossing, not proximity. A dash can cross the whole
-// bridge in one step. Walking back, a second crossing or closing the chart
-// must not interrupt the rest of this visit to the village.
+// Crossing the bridge to the east always unfolds the chart, and the chart is
+// the way in: a dash can cross the whole bridge in one step, so test the line.
 function bridgeAtlas(fromX,fromZ){
-  if(world!==village||bridgeGuideSeen||townRoute&&townRoute!=='journey'||
-    !controlsAvailable()||transition>0||r().map||r().phase!=='hub')return false;
+  if(world!==village||!controlsAvailable()||transition>0||!['hub','map'].includes(r().phase))return false;
   const {west,east,bridgeZ,bridgeHalf}=village.canal;
   const mid=(west+east)/2;
   if(fromX>=mid||hero.x<mid)return false;
   const crossingZ=fromZ+(hero.z-fromZ)*(mid-fromX)/(hero.x-fromX);
   if(Math.abs(crossingZ-bridgeZ)>bridgeHalf)return false;
-  churchGuide();
+  // The chart closes only by leaving, so there must be somewhere to go.
+  if(!r().map&&!availableAreas(s).length)return false;
+  churchGuide(null);
   return true;
 }
 function churchGuide(backTo=returnWorld){
   if(world!==village||place!=='village'||practice)return;
   if(r().phase==='complete'){toast('기록대에서 다음 여정을 시작할 수 있습니다.');return}
-  bridgeGuideSeen=true;
   const allowed=availableAreas(s);
   const run=r();
   const levels=gearStats(s).forgeLevels;
@@ -1231,7 +1243,11 @@ function churchGuide(backTo=returnWorld){
   }));
   const final=run.clearedChurches.length===7?' · 마지막 문 권장 +'+forgeStatus(run,levels,null).target:'';
   panel('착용 강화 합계 +'+levels+final,'일곱 교회 지도','',backTo,'travel');
-  const chart=travelMap(CAMPAIGN,stops,id=>{sound('interact');guideTown(id)},run.clearedChurches.length,townRoute);
+  // Past the bridge a church is entered with one touch. Opened from the square,
+  // the same chart first tells about a church and keeps its way back.
+  const last=finalTarget();
+  const chart=travelMap(CAMPAIGN,stops,id=>{if(travelTo(id))sound('interact')},run.clearedChurches.length,
+    {direct:!backTo,finale:last&&{name:churchNames[last],id:last}});
   $('panelBody').append(chart);
   chart.querySelector?.('.travel-pin[aria-pressed=true]')?.focus({preventScroll:true});
 }
@@ -1240,12 +1256,15 @@ function showEphesusEntrance(){
   churchEntranceUntil=performance.now()+2800;
 }
 function enterTravel(door){
-  // Only the physical threshold selected by walkedDoor can open a route.
+  // The last gate is still a threshold in the south wall. Churches are on the chart.
   if(world!==village||!village.doors.includes(door)||door.sealed||door.waypoint)return;
-  const target=door.churchGate?door.target:door.target==='finale'?finalTarget():null;
-  if(!target)return;
-  const resuming=r().map&&r().church===target;
-  if((r().map&&!resuming)||(!resuming&&!availableAreas(s).includes(target)))return;
+  if(door.target==='finale')travelTo(finalTarget());
+}
+function travelTo(target){
+  if(!target||world!==village||place!=='village'||practice||transitionAction)return false;
+  const resuming=!!r().map&&r().church===target;
+  if((r().map&&!resuming)||(!resuming&&!availableAreas(s).includes(target)))return false;
+  if(mode!=='world')returnWorld();
   fade(()=>{
     rememberCombatResources();
     const first=!hasDeparted(r());
@@ -1255,6 +1274,7 @@ function enterTravel(door){
     if(first&&r().departureGift)toast(r().departureGift);
     if(resuming&&target==='ephesus'&&mode==='world')showEphesusEntrance();
   });
+  return true;
 }
 function startCoins(){
   if(place==='church'&&!practice&&here()?.goldDrop>0)
@@ -1402,6 +1422,7 @@ function wonRoom(result={}){
   const progress=cardXp&&!r().gracePending?'다음 카드 '+r().xp+' / '+r().nextXp:'';
   // 생명수 follows every sanctuary. The first drop also opens its field guide.
   const water=q.water?.water?'생명수 +'+q.water.water:q.water?.talents?'달란트 +'+q.water.talents:'';
+  const coins=q.talents?.won?'달란트 +'+q.talents.won+(q.talents.bonus?' (다섯 번째 방)':''):'';
   if(water)firstGuide('lifeTree');
   if(q.stone){
     firstGuide('foundation');collectBurst(q.dropAnchor,'event');
@@ -1411,7 +1432,7 @@ function wonRoom(result={}){
     firstGuide('songs');
     if(q.piece.fresh||q.piece.raised)sound('dropEpic');
   }
-  const notice=[water,stoneText(q.stone),pieceText(q.piece),progress,scriptureAward,keyAwardText(q.keyAward),foundCache,routeNotice].filter(Boolean).join(' ');
+  const notice=[coins,water,stoneText(q.stone),pieceText(q.piece),progress,scriptureAward,keyAwardText(q.keyAward),foundCache,routeNotice].filter(Boolean).join(' ');
   if(q.hiddenCache||specialAmbush){collectBurst(q.dropAnchor,'event');sound('rareEvent')}
   else if(q.eventResult){collectBurst(q.dropAnchor,'event');sound('event')}
   const openedArts=sealedArts.filter(index=>artUnlocked(r(),index));
@@ -1468,7 +1489,7 @@ function speakToResident(person){
   const next=finalTarget();
   const greeting=run.phase==='complete'?'“돌아왔구나. 자네가 일곱 교회에서 들은 이야기를 이 기록에 남겨 두었네.”':
     next?'“마지막 문이 열렸네. 광장에서 남쪽 길을 따라가게.”':
-    run.clearedChurches.length?'“다시 편지를 들고 가는군. 동쪽 다리를 건너 원하는 교회의 문으로 들어가게.”':
+    run.clearedChurches.length?'“다시 편지를 들고 가는군. 동쪽 다리를 건너 원하는 교회로 떠나게.”':
     '“편지를 들고 온 이가 자네로군. 광장에서 동쪽 다리를 건너게. 일곱 교회로 가는 길이 거기서 갈라진다네.”';
   const scenes={
     forge:{
@@ -1654,7 +1675,7 @@ function settlePost(note,answer){
     if(!world.interior)return;
   }else{
     const source=townGoal(world,note.dest);
-    if(!source||dist(hero,source)>1.6)return;
+    if(!source||reachDistance(world,hero,source)>1.6)return;
   }
   if(!deliver(s,note.id,note.dest,answer))return;
   refreshPost();
@@ -1867,6 +1888,7 @@ function nearbyAction(o){
     return
   }
   if(o.type==='forge'){forge();return}
+  if(o.type==='talentShop'){talentShop();return}
   if(o.type==='journal'){journal();offerPost(o);return}
   if(o.type==='prophecyBook'&&place==='village'){prophecyBook();return}
   if(o.type==='lifeTree'){treePanel();return}
@@ -2883,16 +2905,27 @@ function treePanel(goBack=returnWorld){
     open:treeWater(s).used>=treeWater(s).full?'fruits':'trunk',
     onChange(){Object.assign(hero,heroStats(),{hp:hero.hp});if(place==='village')setupSigns();hero.mana=Math.min(hero.mana,maxMana(hero));save();sound('gift');lastHud=0}});
 }
+// 달란트 상점: opened at the stall, from the pause menu in town, and where a pilgrim falls.
+function talentShop(goBack=returnWorld){
+  panel(talentLore.ref,talentLore.name,'',goBack,'talents');
+  showTalentShop($('panelBody'),s,{
+    engrave:()=>covenantPanel(()=>talentShop(goBack)),
+    onBuy(){
+      if(hero&&sim&&!practice){const hp=hero.hp,before=hero.maxHp;Object.assign(hero,heroStats());hero.hp=Math.min(hero.maxHp,hp+Math.max(0,hero.maxHp-before));hero.mana=Math.min(hero.mana,maxMana(hero));if(place==='village')setupSigns();lastHud=0}
+      else settleTalents(s);
+      save();sound('gift');
+    }});
+}
 // 장비 각인: pieces engraved with talents return on every new journey, even after a fall.
-function covenantPanel(){
+function covenantPanel(goBack=()=>forge()){
   const open=['hub','complete','defeat'].includes(r().phase)&&!r().map;
   panel('성전 · 언약궤','장비 각인','달란트로 장비를 각인하면 쓰러지거나 순례를 마쳐도 다음 여정에 그대로 돌아옵니다. 각인 중 '+engravedGear(s).length+' / '+engraveCapacity(s)+'칸 · 보유 달란트 '+s.talents+
-    (open?'':'\n(교회 순례를 마치거나 포기한 뒤 각인할 수 있습니다.)'),()=>forge(),'altar');
+    (open?'':'\n(교회 순례를 마치거나 포기한 뒤 각인할 수 있습니다.)'),goBack,'altar');
   for(const option of engraveOptions(s)){
     const label=(option.engraved?'✦ 각인됨 · ':'')+option.name;
     const hint=option.engraved?'각인 풀기 (달란트는 돌아오지 않습니다)':'각인하기 · '+option.cost+' 달란트';
     const b=action(label,()=>{
-      if(option.engraved?releaseEngraving(s,option.id):engraveItem(s,option.id)){save();sound('gift');covenantPanel()}
+      if(option.engraved?releaseEngraving(s,option.id):engraveItem(s,option.id)){save();sound('gift');covenantPanel(goBack)}
     },'choice',hint);
     b.dataset.rarity=option.rar;
     b.disabled=option.engraved?!option.canRelease:!option.canEngrave;
@@ -3241,11 +3274,13 @@ function defeat(){
     const term=document.createElement('dt'),detail=document.createElement('dd');term.textContent=label;detail.textContent=value;ledger.append(term,detail);
   }
   const note=document.createElement('p');note.className='rise-note';
-  note.textContent='새 순례에서는 카드를 다시 고르고 첫 교회부터 시작합니다. 각인 장비와 모은 복은 남습니다.';
+  note.textContent='새 순례에서는 카드를 다시 고르고 첫 교회부터 시작합니다. 각인 장비와 모은 복, 달란트로 산 것은 남습니다.';
   $('panelBody').append(verse,ledger,note);
   const hasRecord=prophecyEntries(s).length>0;
+  const affordable=talentOffers(s).some(o=>o.canBuy);
+  action('달란트 상점 · '+s.talents,()=>talentShop(defeat),'secondary').classList.toggle('tree-ready',affordable);
   if(hasRecord)action('예언서에서 돌아가기',()=>prophecyBook(defeat));
-  action('다시 일어나 걷기',restart,hasRecord?'secondary':'primary');
+  action('다시 일어나 걷기',restart,'primary');
 }
 function returnWorld(){display('world');visible('caption',false);captionEnd=0;captionNext=null;lastHud=0;prev=performance.now()}
 function pause(){if(mode==='world')pauseScreen()}
@@ -3295,6 +3330,7 @@ function pauseScreen(){
   if(equipped)shortcut('duel',bells?.sanctuary?'장비와 축복':'장비 연계',()=>openGear()).classList.add('pause-combos');
   if(!practice&&ownedStones(s).length)shortcut('gem','열두 기초석 · '+ownedStones(s).length+' / 12',()=>foundationPanel(pauseScreen));
   if(!practice)shortcut('music','새 노래'+(songStore(s).fresh.length?' · 새 조각 '+songStore(s).fresh.length:''),()=>songPanel(pauseScreen)).classList.toggle('tree-ready',songStore(s).list.some((song,i)=>i<songStore(s).opened&&!songReady(song)));
+  if(!practice&&place==='village')shortcut('scale','달란트 상점 · '+s.talents,()=>talentShop(pauseScreen)).classList.toggle('tree-ready',talentOffers(s).some(o=>o.canBuy));
   if(!practice)shortcut('tree','생명나무'+(treeWater(s).left?' · 생명수 '+treeWater(s).left:''),()=>treePanel(pauseScreen)).classList.toggle('tree-ready',treeWater(s).left>0);
   shortcut('bag','고유 장비 도감',()=>legendGallery(pauseScreen));
   shortcut('sword','기술도감',()=>skillReference(pauseScreen));
@@ -3370,14 +3406,8 @@ function setupSigns(){
   for(const p of [...world.doors,...world.objects.filter(visibleObject),...ctxObj.filter(o=>o.type!=='fieldGold')]){
     const chest=isChest(p),n=document.createElement(chest?'button':'span');n.className='landmark-label';
     if(place==='village')n.dataset.service=p.service||p.target||p.type||'';
-    if(p.churchGate){
-      n.classList.add('church-door');
-      n.style.setProperty('--gate-hue',p.tint);
-      n.dataset.rank=p.number;
-      if(p.sealed)n.dataset.sealed='true';
-    }
     const gate=p.target!==undefined,cleared=place==='village'&&r().clearedChurches.includes(p.target);
-    n.textContent=p.churchGate?p.label+(p.sealed?' · 잠김':r().map?' · 계속':cleared?' · 정화':''):p.target==='village'?'쉼터로 · 다음 길을 기약하며':p.target==='finale'?(churchNames[finalTarget()]||'봉인된 마지막 문'):p.sealed?'봉인된 성소':seal.locked&&gate&&p.target===seal.roomId?'봉인의 수호자':(p.sourceLabel||p.label)+(cleared?' · 정화':'');
+    n.textContent=p.target==='village'?'쉼터로 · 다음 길을 기약하며':p.target==='finale'?(churchNames[finalTarget()]||'봉인된 마지막 문'):p.sealed?'봉인된 성소':seal.locked&&gate&&p.target===seal.roomId?'봉인의 수호자':(p.sourceLabel||p.label)+(cleared?' · 정화':'');
     if(world===village){
       const post=p.type==='mailbox',errand=localFavor(s.postbag,p.service||p.type);
       if(post)n.textContent+=' · '+s.postbag.claimed.length+'/7';
@@ -3412,9 +3442,9 @@ function setupSigns(){
 }
 const eliteTag=document.createElement('span');eliteTag.className='landmark-label elite-label';
 function positionSign(node,x,y){
-  const left=Math.round(x*2)/2+'px',top=Math.round(y*2)/2+'px';
-  if(node.style.left!==left)node.style.left=left;
-  if(node.style.top!==top)node.style.top=top;
+  // Moved by the compositor alone; left and top would lay the page out again.
+  const at=Math.round(x*2)/2+'px '+Math.round(y*2)/2+'px';
+  if(node.signAt!==at){node.signAt=at;node.style.translate=at}
 }
 function updateSigns(width,height){
   if(!gl)return;
@@ -3435,19 +3465,10 @@ function updateSigns(width,height){
   }else if(!eliteTag.hidden)eliteTag.hidden=true;
   const lootLabels=[];
   // In the isometric view the next arch can project over the player.
-  // Use the same camera projection as the signs, including on small screens.
-  const onTerrace=world===village&&hero.x>=world.canal.west-1;
-  const feet=onTerrace&&gl.project(hero.x,0,hero.z);
-  const head=onTerrace&&gl.project(hero.x,2.1,hero.z);
-  const guidedGate=onTerrace&&villageMapTarget();
   for(const label of labels){
     const {node,p,gate,preview}=label;
     const d=dist(p,hero);
-    if(p.churchGate){
-      const guided=guidedGate===p.target;
-      if(node.hasAttribute('data-guided')!==guided)node.toggleAttribute('data-guided',guided);
-    }
-    const signRange=p.waypoint?hero.x>world.canal.west?0:10:p.churchGate?hero.x<world.canal.west-1?0:10.5:p.type==='antipasClue'?3.5:p.type==='missionStation'&&!p.index?2.5:range;
+    const signRange=p.waypoint?hero.x>world.canal.west?0:10:p.type==='antipasClue'?3.5:p.type==='missionStation'&&!p.index?2.5:range;
     const repeatsGuide=place==='village'&&p.service==='guide'&&!fieldTip.hidden&&fieldTip.dataset.topic==='walking';
     if((gate&&locked)||d>signRange||repeatsGuide){if(!node.hidden)node.hidden=true;continue}
     const chest=isChest(p),isLoot=physicalDrop(p);
@@ -3456,15 +3477,6 @@ function updateSigns(width,height){
     const pt=gl.project(p.x,signHeight,p.z);
     const offscreen=isLoot?pt.x<0||pt.x>width||pt.y<0||pt.y>height:
       pt.x<36||pt.x>width-36||pt.y<44||pt.y>height-45;
-    if(p.churchGate&&!offscreen&&onTerrace){
-      const em=Math.min(17,Math.max(12,height*.023));
-      const halfSign=(p.label.length+(p.sealed||r().map||r().clearedChurches.includes(p.target)?6.5:3.2))*em*.5;
-      const coversPlayer=Math.abs(pt.x-feet.x)<halfSign+(feet.y-head.y)*.32&&
-        pt.y>head.y-6&&pt.y<feet.y+em*2.45;
-      const coversMap=pt.x+halfSign>width*.69&&pt.y<Math.min(164,height*.245);
-      const dim=coversPlayer||coversMap;
-      if(node.hasAttribute('data-obscured')!==dim)node.toggleAttribute('data-obscured',dim);
-    }
     if(node.hidden!==offscreen)node.hidden=offscreen;
     if(chest){const disabled=d>1.7||doorGrace>0||!controlsAvailable();if(node.disabled!==disabled)node.disabled=disabled}
     if(preview){const hide=offscreen||d>3.5||!preview.textContent;if(preview.hidden!==hide)preview.hidden=hide}
@@ -3790,9 +3802,6 @@ function updateHUD(){
   else if(h.charge)objective.textContent=chargeName(hero.weapon,h.charge,hero.mounted)+'　'+h.charge+'단계';
   else if(mounted&&sim.locked)objective.textContent=h.mountFinisher+' · 말 버튼 한 번 더 · '+Math.ceil(h.mountTime)+'초';
   else if(world.interior)objective.textContent='침대에서 쉬기 · 직물대로 집 꾸미기 · 남쪽 출구';
-  else if(world===village&&hero.x>world.canal.west&&r().phase!=='complete'&&(!townRoute||CHURCH_IDS.includes(townRoute)))objective.textContent=
-    villageMapTarget()==='finale'?'남쪽 마지막 문 · '+churchNames[finalTarget()]:
-      (townRoute||r().map)?destinationName(villageMapTarget())+' 문으로 걸어가세요':'원하는 교회의 문으로 걸어가세요';
   else if(townRoute)objective.textContent='금빛 길 · '+destinationName(townRoute);
   else if(place==='village')objective.textContent=r().phase==='complete'?'기록대에서 다음 여정 준비':finalTarget()?'남쪽 마지막 문 · '+churchNames[finalTarget()]:r().map?'동쪽 다리 · '+churchNames[r().church]+' 순례 계속':'동쪽 다리 너머 · 교회 정화 '+r().clearedChurches.length+' / 7';
   else if(q?.hiddenMission?.active&&world.sideMission)objective.textContent=sideMissionHint(q,world.sideMission);
@@ -3828,7 +3837,7 @@ function inputVector(){
 function nearestWithin(candidates,reach){
   let nearest=null,best=Infinity;
   for(const candidate of candidates){
-    const distance=dist(hero,candidate);
+    const distance=reachDistance(world,hero,candidate);
     if(distance<=reach(candidate)&&distance<best){nearest=candidate;best=distance}
   }
   return nearest;
@@ -3840,8 +3849,7 @@ function contextualAction(){
   if(!controlsAvailable()||doorGrace>0)return null;
   const room=here(),objects=world.objects.filter(o=>visibleObject(o)||
     (o.type==='event-trigger'&&room?.event?.status==='ready')).concat(ctxObj.filter(isChest));
-  const nearby=nearestWithin(objects,o=>isChest(o)?1.7:o.type.startsWith('event')?1.60:1.40);
-  return nearby;
+  return nearestWithin(objects,o=>isChest(o)?1.7:o.type.startsWith('event')?1.60:armReach);
 }
 function walkThroughDoor(v,fromX,fromZ){
   if(world.interior||doorGrace>0||transition>0||!controlsAvailable()||r().phase==='reward')return;
@@ -3959,7 +3967,7 @@ function logic(dt,frameTime=dt){
   if(mode!=='world'||transitionAction)return;
   if(townRoute){
     const goal=townGoal(world,townRoute);
-    if(!goal||!goal.churchGate&&dist(hero,goal)<1.28){
+    if(!goal||reachDistance(world,hero,goal)<1.28){
       if(goal)toast(destinationName(townRoute)+'에 도착했습니다.',1.65);
       townRoute=null;villageTrail=null;
     }
@@ -3976,7 +3984,7 @@ function redraw(dt){
   const openingChest=isChest(pendingPickup?.object)?pendingPickup.object:null;
   const chestOpening=(o,opened)=>openingChest&&chestId(o)===chestId(openingChest)?Math.min(1,pendingPickup.age/chestOpenTime):Number(opened);
   const actors=sim.actors;
-  const width=game.clientWidth,height=game.clientHeight;
+  const {width,height}=sizeOf(gameSize);
   const aspect=width/Math.max(1,height);
   const field=fieldFrame(hero,sim.locked&&!bossShot?actors:[],world.kind,aspect);
   const finale=moments.shot(clock,reducedMotion.matches);
@@ -4032,7 +4040,7 @@ function redraw(dt){
   const reaction=impact.offset(clock,!motion);
   // At normal travel zoom a figure's tiny hardware and face planes share a
   // handful of pixels. The full meshes return for closer cameras and portraits.
-  const fieldDetail=gl.software||!bossShot&&height*2.2/cam.size*renderScales[renderLevel]<85?'field':undefined;
+  const fieldDetail=gl.software||!bossShot&&height*2.2/cam.size*renderScales[renderLevel]<130?'field':undefined;
   const effects=sim.fx,fightTime=sim.elapsed;
   const shieldShell=effects.some(f=>f.type==='aegis'),hazardCues=world.hazards?.length>0;
   let hostileOutlines;
@@ -4051,7 +4059,7 @@ function redraw(dt){
   if(mode==='world')updateActionHints(action,loot);
   const scene={hero,drops:ctxObj,bursts:collectBursts,actors,locked:sim.locked,marks,focus:loot||action,effects,quality:fxQuality};
   stepWorldFx(world,fightTime,scene);
-  stepFx(effects,fightTime,hero,actors,fxQuality);stepScars(effects,fightTime,fxQuality,hero.reducedMotion);stepWrath(sim.wrath,fightTime,fxQuality,hero.reducedMotion);stepSongs(sim.songs,fightTime,fxQuality,hero.reducedMotion);stepAfterimages(fightTime,hero,actors);
+  stepFx(effects,fightTime,hero,actors,fxQuality);stepSparks(effects,fightTime,fxQuality,hero.reducedMotion);stepWrath(sim.wrath,fightTime,fxQuality,hero.reducedMotion);stepSongs(sim.songs,fightTime,fxQuality,hero.reducedMotion);stepAfterimages(fightTime,hero,actors);
   const coverActors=place==='village'?[hero]:!bossShot&&world.court
     ?[hero,...actors.filter(a=>a!==hero&&a.hp>0&&dist(a,hero)<7).slice(0,3)]:[];
   const shell=world.tideShell&&!bag?.shell?world.tideShell:null;
@@ -4168,7 +4176,6 @@ function redraw(dt){
     {sprites:b=>{
       drawWorldSprites(b,world,clock,scene);
       if(!bossShot&&scene.locked&&feel.marker)drawFocus(b,sim.aimTarget,hero,scene.inView);
-      drawScars(b,fightTime,scene.inView);
       if(!bossShot)drawGlory(b,hero,hero.glory,fightTime,clock,fxQuality,hero.reducedMotion);
       drawSongs(b,sim.songs,fightTime,clock,scene.inView,fxQuality,hero.reducedMotion);
       drawFxSprites(b,effects,clock,hero,actors,scene.inView,true);
@@ -4195,19 +4202,8 @@ function updateDamageFeedback(dt){
   damageFlash=0;
 }
 function updateRenderScale(frameTime){
-  if((mode!=='world'&&mode!=='arrival')||document.hidden){slowRender=fastRender=0;return}
-  const sample=Math.min(.09,frameTime);
-  if(frameTime>.035){
-    slowRender+=sample;fastRender=0;
-    if(slowRender>=.55&&renderLevel<renderScales.length-1){
-      renderLevel=Math.min(renderScales.length-1,renderLevel+(frameTime>.081?2:1));
-      slowRender=0;
-    }
-  }else{
-    slowRender=0;
-    fastRender=frameTime>0&&frameTime<.020?fastRender+sample:0;
-    if(fastRender>=3.2&&renderLevel>0){renderLevel--;fastRender=0}
-  }
+  if((mode!=='world'&&mode!=='arrival')||document.hidden){pace.rest();return}
+  renderLevel=pace.step(frameTime);
 }
 function updateScore(){
   // Field menus keep the score playing but behind glass; a nearly spent pilgrim hears it dim too.
