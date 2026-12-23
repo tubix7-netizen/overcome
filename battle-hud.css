@@ -117,7 +117,7 @@
 #hud .life-trail{position:absolute;inset:0 auto 0 0;background:#ffce91;z-index:0}
 @media(prefers-reduced-motion:no-preference){
   #hud .life-trail.falling{transition:width .5s ease .23s}
-  #hud .hero-status:has(#criticalHp:not([hidden])) .hero-medallion {animation:wounded-pulse 1.35s ease-in-out infinite alternate}
+  #hud .hero-status:is(.critical,#_.z) .hero-medallion {animation:wounded-pulse 1.35s ease-in-out infinite alternate}
   @keyframes wounded-pulse{to{box-shadow:0 0 0 2px #ffe3a7,0 0 16px 4px #fa304f}}
 }
 #hud .health-meter::after,#hud .mana-meter::after{
@@ -135,7 +135,7 @@
   transform:translateX(-50%);z-index:3;
   font-size:clamp(10px,2cqh,14px);font-weight:800;line-height:1.3;border-color:#ffbc81;
 }
-#hud .hero-status:has(#criticalHp:not([hidden])) .hero-medallion::after{background:#ff4655}
+#hud .hero-status:is(.critical,#_.z) .hero-medallion::after{background:#ff4655}
 #hud #guidance {gap:5px;max-width:37cqw}
 #hud #bossPlate {
   position:relative;width:min(36cqw,432px);max-width:100%;
@@ -318,7 +318,7 @@
   background:conic-gradient(#ffd265,#fff6d3 var(--charged,0deg),transparent var(--charged,0deg));
   mask:radial-gradient(farthest-side,transparent calc(100% - 4px),black calc(100% - 3px));
 }
-#controls #attack:has(.charge-rim.full){
+#controls #attack.rim-full.rim-full{
   box-shadow:0 0 15px 4px #ffb347,inset 0 0 14px 4px #ffda93;
 }
 #controls #attack[data-interaction]{

@@ -107,7 +107,7 @@
   border-color:#f8c66b;background:linear-gradient(#7c411e,#472333);
   box-shadow:0 0 0 1px #1a101c,0 0 7px #ff904473;
 }
-#game #controls #attack:has(.charge-rim.full):not([data-interaction]) #attackChargeHint {
+#game #controls #attack.rim-full.rim-full:not([data-interaction]) #attackChargeHint {
   background:var(--field-gold);color:#33160d;text-shadow:none;
 }
 #game #controls #mobility:not(.refilling,.pressed,:active) {

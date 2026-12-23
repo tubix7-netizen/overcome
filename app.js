@@ -77,6 +77,7 @@ import {bellLobby,bellDraft,bellReport,bellControl,trialTabs,sanctuaryLobby,sanc
 import {beginSanctuaries,clearSanctuary,chooseBlessing,sanctuaryKey,sanctuaryRecords,recordSanctuaries,sanctuaryStats,sanctuaryTime,sanctuaryTotal} from './sanctuary-run.js';
 import {showFieldGuide,showLoadout,trialRack} from './journey-ui.js';
 import {updateGearHud} from './gear-hud.js';
+import {quiet,replayClass} from './quiet-dom.js';
 import {augmentPath} from './augments.js';
 import {equipTechnique,selectedTechnique,techniqueChoices} from './techniques.js';
 import {summonFor,summonForm} from './summons.js';
@@ -2039,7 +2040,7 @@ function announceGearDrop(drop){
     return;
   }
   sound('dropLegend');
-  if(!reducedMotion.matches){lootSlow=Math.max(lootSlow,.45);impact.cue({kind:'loot',angle:hero.angle},clock)}
+  if(!reducedMotion.matches){if(world?.kind==='boss')lootSlow=Math.max(lootSlow,.45);impact.cue({kind:'loot',angle:hero.angle},clock)}
   collectBurst(drop,'event');
   const banner=document.createElement('span');banner.className='legend-toast-mark';banner.textContent='✦';
   toast(({transcend:'초월 장비 출현 · ',origin:'태초 장비 출현 · '}[drop.gear?.rar]||'전설 장비 출현 · ')+(drop.gear?.name||'전설')+effect,3.4,banner);
@@ -2049,7 +2050,7 @@ function announceGearDrop(drop){
 function dropCue(item){
   const rar=item?.rar;
   sound(item?.greater?'dropLegend':({common:'pickup',rare:'dropRare',epic:'dropEpic',legend:'dropLegend',set:'dropSet',transcend:'dropLegend',origin:'dropLegend'})[rar]||'gift');
-  if((isGrand(rar)||item?.greater)&&!reducedMotion.matches)lootSlow=.12;
+  if(world?.kind==='boss'&&(isGrand(rar)||item?.greater)&&!reducedMotion.matches)lootSlow=.12;
 }
 function lootBody(title,description,icon,source){
   const item=document.createElement('div'),art=document.createElement('div'),copy=document.createElement('div');
@@ -3351,6 +3352,17 @@ function pauseScreen(){
   shortcut('route','타이틀로',()=>{if(!practice){recordBroken();if(!sim?.locked)rememberCombatResources();save()}startTitle()});
 }
 const stage=document.createElement('div');stage.className='world-signs';$('game').append(stage);
+// Style rules that ask what a whole panel holds (:has) restyled all of the screen on
+// every press. Those few states are written as plain classes when they change.
+const mirrorState=(node,filter,apply)=>{apply();new MutationObserver(apply).observe(node,{attributeFilter:filter})};
+{
+  const caption=$('caption'),low=$('criticalHp'),status=document.querySelector('.hero-status'),mount=$('mount');
+  mirrorState(caption,['hidden','data-presentation'],()=>$('controls').classList.toggle('hushed',!caption.hidden&&caption.dataset.presentation==='encounter'));
+  mirrorState(low,['hidden'],()=>status.classList.toggle('critical',!low.hidden));
+  mirrorState(mount,['hidden'],()=>mount.closest('.right-controls').classList.toggle('with-mount',!mount.hidden));
+}
+for(const id of ['area','status','hpText','manaText','manaLine','attackChargeHint','attackLabel','bossPlate','bossTitle','bossPhase','mobilityLabel','mount',
+  'mountLabel','skill1','skill2','skill3','objective','actionHint','potion','pickup','criticalHp'])quiet($(id));
 const veil=document.createElement('div');veil.id='sceneFade';$('game').append(veil);
 function hideSigns(){stage.hidden=true;catTag.hide()}
 function visibleObject(o){
@@ -3463,7 +3475,7 @@ function updateSigns(width,height){
     if(eliteTag.hidden!==offscreen)eliteTag.hidden=offscreen;
     if(!offscreen)positionSign(eliteTag,p.x,p.y);
   }else if(!eliteTag.hidden)eliteTag.hidden=true;
-  const lootLabels=[];
+  const lootLabels=[];let chestNear=false;
   // In the isometric view the next arch can project over the player.
   for(const label of labels){
     const {node,p,gate,preview}=label;
@@ -3478,12 +3490,13 @@ function updateSigns(width,height){
     const offscreen=isLoot?pt.x<0||pt.x>width||pt.y<0||pt.y>height:
       pt.x<36||pt.x>width-36||pt.y<44||pt.y>height-45;
     if(node.hidden!==offscreen)node.hidden=offscreen;
-    if(chest){const disabled=d>1.7||doorGrace>0||!controlsAvailable();if(node.disabled!==disabled)node.disabled=disabled}
+    if(chest){const disabled=d>1.7||doorGrace>0||!controlsAvailable();if(node.disabled!==disabled)node.disabled=disabled;if(!disabled&&!offscreen)chestNear=true}
     if(preview){const hide=offscreen||d>3.5||!preview.textContent;if(preview.hidden!==hide)preview.hidden=hide}
     if(node.hidden)continue;
     if(isLoot)lootLabels.push({label,node,x:pt.x,y:pt.y});
     else positionSign(node,pt.x,pt.y);
   }
+  if(chestNear!==stage.classList.contains('chest-near'))stage.classList.toggle('chest-near',chestNear);
   for(const mark of lootLabels){
     const {label,node}=mark;
     if(label.measureWidth!==width||label.measureHeight!==height){
@@ -3575,7 +3588,7 @@ function updateRhythm(){
   if(ui.degrees!==c){
     ui.degrees=c;
     ui.charge.style.setProperty('--charged',c+'deg');
-    ui.charge.classList.toggle('full',hero.charge>=1);
+    ui.charge.classList.toggle('full',hero.charge>=1);$('attack').classList.toggle('rim-full',hero.charge>=1);
   }
   ripen();songHud(sim.songs?.hud(),sim.locked||practice);
   const now=sim.elapsed,n=sim.locked?rhythm.count(now):0;
@@ -4291,7 +4304,7 @@ function mountToggle(){
   return true;
 }
 function cueButton(button,state){
-  button.classList.remove(state);void button.offsetWidth;button.classList.add(state);
+  replayClass(button,state);
 }
 function cast(i){
   if(world?.interior)return false;

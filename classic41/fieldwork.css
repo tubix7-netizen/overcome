@@ -1,0 +1,342 @@
+/* Battle instruments and field journals. The same open brass ring appears
+   on the portrait, primary action, grace emblems and newly found relics. */
+#game {
+  --field-dial:url("art/seven-arc.svg") center/contain no-repeat;
+  --field-silk:url("art/brocade.svg") center/44px;
+  --field-gold:linear-gradient(165deg,#fff2c1,#ddaf65 55%,#c4904f);
+  --field-jade:linear-gradient(118deg,#235952,#103842 55%,#102338);
+  --field-desk:linear-gradient(136deg,#182c41,#101b32 58%,#081728);
+  --field-shadow:inset 0 1px #ffefcb22,inset 0 0 0 2px #070f1d7d,0 2px 5px #03061291;
+}
+
+#game #hud .hero-medallion::before,
+#game #controls #attack:not([data-interaction])::before {
+  inset:-11%;clip-path:none;
+  -webkit-mask:none;mask:none;
+  background:var(--field-dial);
+  pointer-events:none;
+}
+#game #hud .hero-medallion[data-gear-link]::before {
+  filter:brightness(1.25) drop-shadow(0 0 3px #8effd9);
+}
+#game #hud .hero-status::before {
+  background:linear-gradient(90deg,#dec186b0,transparent 80%) top/100% 1px no-repeat,
+    linear-gradient(90deg,var(--glint),transparent 74%) bottom/100% 1px no-repeat,
+    linear-gradient(104deg,#081423 12%,var(--wash) 55%,transparent 96%);
+}
+#game #hud #status {font-weight:720}
+#game #hud #area {color:#fff5db}
+#game #hud :is(.mana-meter,.health-meter)::after {
+  background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),#230f2080 calc(25% - 1px) 25%),
+    linear-gradient(transparent 60%,#08081436);
+}
+@container (min-width:820px) {
+  #game #hud :is(.health-meter,.mana-meter)::before {
+    content:"";position:absolute;z-index:3;
+    left:calc(11px + .1 * var(--seal));top:50%;translate:0 -50%;
+    width:clamp(7px,1.42cqh,10px);aspect-ratio:1;
+    background:#fff6ec;
+    clip-path:polygon(50% 98%,0 44%,0 19%,22% 0,40% 4%,50% 19%,60% 4%,78% 0,100% 19%,100% 44%);
+  }
+  #game #hud .mana-meter::before {
+    background:#c9fff7;
+    clip-path:polygon(50% 0,91% 53%,91% 76%,74% 94%,50% 100%,26% 94%,9% 76%,9% 53%);
+  }
+}
+#game #hud .gear-flash {
+  background:linear-gradient(90deg,var(--shine),transparent 80%) left top/100% 1px no-repeat,
+    linear-gradient(110deg,#1a2339,#0c1326ed 78%,transparent);
+}
+#game #hud .gear-flash[data-grand] {--shine:#ffe1a3;color:#ffefc9}
+#game #hud .gear-flash[data-grand] svg {color:var(--shine)}
+#game #hud .chart-bezel::after {
+  background:radial-gradient(ellipse,transparent 54%,#02102175),
+    linear-gradient(#9af9e10b 1px,transparent 1px) center/100% 20%,
+    linear-gradient(90deg,#9af9e10b 1px,transparent 1px) center/14.285% 100%;
+  box-shadow:inset 0 0 0 2px #0c1522,inset 0 0 0 3px #cda46b96;
+}
+#game #hud .screen-action {border-radius:50% 50% 20% 20%}
+#game #hud .screen-action:not(:active,.pressed,:focus-visible) {
+  background:radial-gradient(ellipse at 50% 6%,var(--glass),#101b32 67%,#070e19) padding-box,
+    var(--rim) border-box;
+  box-shadow:var(--field-shadow);
+}
+#game #hud #bossPlate {
+  background:var(--foil-line) top/100% 1px no-repeat,
+    linear-gradient(90deg,var(--threat),transparent 15% 85%,var(--threat)) bottom/100% 1px no-repeat,
+    var(--field-silk),radial-gradient(ellipse at 50% 0,var(--dusk),#120e1cf7);
+}
+#game #hud #bossPlate:not(.exposed) {border-color:var(--threat)}
+#game #hud #bossPhase {background:#100d1fdb}
+#game #hud #objective.boss-tell {
+  background:repeating-linear-gradient(120deg,#fff3c80b 0 5px,transparent 5px 10px),
+    linear-gradient(90deg,#511024,#992a39 50%,#511024);
+}
+@container (min-width:681px) {
+  #game #hud #objective:not(:empty,.boss-tell) {position:relative}
+  #game #hud #objective:not(:empty,.boss-tell)::before,
+  #game #hud #objective:not(:empty,.boss-tell)::after {
+    content:"";position:absolute;top:50%;translate:0 -50%;width:8px;aspect-ratio:1;
+    clip-path:var(--nav-star);background:var(--beacon);
+  }
+  #game #hud #objective::before {left:4px}
+  #game #hud #objective::after {right:4px}
+}
+#game #hud #combatLink {
+  color:#e5fff7;background:var(--field-silk),var(--field-jade);
+  box-shadow:var(--field-shadow),0 0 12px #74fbc737;
+}
+
+/* Preserve the charge ring, shortcut labels and enlarged touch targets. */
+#game #controls #joystick .stick-ring {
+  background:repeating-conic-gradient(from -3deg,#ffdfa6 0 6deg,transparent 6deg 90deg),
+    repeating-conic-gradient(from -1deg,#bdf5de8c 0 2deg,transparent 2deg 15deg);
+}
+#game #controls #stick::after {
+  content:"";position:absolute;inset:17%;clip-path:var(--nav-star);
+  background:conic-gradient(#fffac5,#eac480 13%,#fffdd6 24%,#72b8a5 30%,#c5fee9 49%,#63c5b4 65%,#f0ffec 75%,#b89564 83%,#fffac5);
+}
+#game #controls #attack {
+  --next:white;--past:#faae59;--future:#495477;
+}
+#game #controls #attack:not([data-interaction])::before {opacity:.86}
+#game #controls #attack.charge-ready:not([data-interaction])::before {
+  opacity:1;filter:brightness(1.28) drop-shadow(0 0 3px #fa9e3d);
+}
+#game #controls #attack.charge-ready:not([data-interaction]) #attackChargeHint {
+  border-color:#f8c66b;background:linear-gradient(#7c411e,#472333);
+  box-shadow:0 0 0 1px #1a101c,0 0 7px #ff904473;
+}
+#game #controls #attack:has(.charge-rim.full):not([data-interaction]) #attackChargeHint {
+  background:var(--field-gold);color:#33160d;text-shadow:none;
+}
+#game #controls #mobility:not(.refilling,.pressed,:active) {
+  --rim:conic-gradient(#feffdf,#4cbda8,#e3ffef,#548883,#feffdf);
+  box-shadow:var(--field-shadow),0 0 0 2px #0b1c21,0 0 7px #77f5d898;
+}
+#game #controls #pickup {
+  border-color:#b3f3cd;color:#f3ffe9;
+  background:var(--field-silk),var(--field-jade);box-shadow:var(--field-shadow);
+}
+#game #controls #pickup::before {transform:none;clip-path:var(--nav-star);background:#ffefae}
+#game #controls #actionHint:not(:empty) {
+  background:linear-gradient(105deg,#081523ed,var(--wash));
+  border-color:#d7b37175;border-inline-end-color:var(--beacon);
+}
+#game #controls #potion[data-count]::after {
+  font-variant-numeric:tabular-nums;color:#fff3cf;background:#141725;
+  border-color:#e2b971;box-shadow:0 0 0 1px #080f1a;
+}
+#game #controls #potion[data-count="0"]::after {
+  color:#ffb8a1;border-color:#ca8372;background:#301a24;
+}
+#game #controls .skill-button[data-dial=ready]:not([data-first-use=true],[data-blade-step="2"],[data-blade-step="3"],[data-summon-kind]:not([data-summon-kind=""])) {
+  box-shadow:inset 0 0 0 2px #081428,0 0 0 1px #060d16,0 2px 7px #031022;
+}
+#game #controls .skill-button[data-dial=recharge] .skill-meter {
+  color:#77ebdd;filter:drop-shadow(0 0 1px #229bca);
+}
+/* Show the live mana price only where cooldown, summon and tutorial
+   feedback are not using this part of the skill face. */
+#game #controls .skill-button[data-dial=ready][data-summon-kind=""][data-mana-cost]:not([data-mana-cost=""],[data-mana-cost="0"],[data-first-use=true],[data-mounted=true])::after {
+  content:attr(data-mana-cost);position:absolute;right:-2px;bottom:-2px;z-index:1;
+  padding:1px .34em 1px 1.06em;border:1px solid #6cbdba;border-radius:6px 2px;
+  font:750 clamp(10px,1.86cqh,12px)/1.1 var(--sans);font-variant-numeric:tabular-nums;
+  color:#edfffa;background:radial-gradient(circle .24em at .58em 62%,#79ffe0 88%,transparent),
+    conic-gradient(from 153deg at .58em 15%,#79ffe0 54deg,transparent 54deg) left top/100% 60% no-repeat #092430;
+  box-shadow:0 1px 2px #000b;pointer-events:none;
+}
+
+/* Armoury. Rarity colours belong to the piece. A mint outline always
+   means the player has selected it, including during a comparison. */
+#game #panel .kit {
+  --held:#9eedd5;--goal:#f3cd86;--muted:#bbc8db;--rule:#94b3c244;
+}
+#game #panel .kit .kit-heading {
+  color:#ffe9be;border-color:#d6ac6554;
+  background:linear-gradient(90deg,#ddb57610,transparent 90%);
+}
+#game #panel .kit .kit-portrait {
+  background:var(--field-dial),
+    radial-gradient(ellipse at 50% 76%,var(--glaze),transparent 72%),
+    radial-gradient(ellipse at 50% 25%,#457878,#112238 76%);
+  border-color:#dfbb7f;box-shadow:var(--field-shadow);
+}
+#game #panel .kit .kit-potion[aria-pressed=true] {
+  outline-color:var(--held);background:var(--field-jade);color:#e3fff8;
+}
+#game #panel .kit :is(.kit-cell,.kit-empty-cell) {border-radius:6px 2px}
+#game #panel .kit :is(.kit-empty-cell,.kit-cell[data-rarity=empty]) {
+  border-color:#37465b;background:var(--field-silk),#0a1324;
+  box-shadow:inset 0 2px 6px #02091a;
+}
+#game #panel .kit .kit-cell[data-tier] {
+  background:var(--field-silk),
+    radial-gradient(ellipse at 50% 14%,color-mix(in srgb,var(--tier) 29%,transparent),transparent 69%),
+    linear-gradient(var(--enamel),#101827 85%);animation:none;
+}
+#game #panel .kit .kit-cell[data-tier=legend]:has(>.gear-art[data-gear-unique])::before {
+  width:18px;height:9px;transform:translateX(-50%);border:0;
+  background:linear-gradient(#fff9c0,var(--tier));z-index:1;
+  clip-path:polygon(0 15%,32% 54%,50% 0,68% 54%,100% 15%,82% 94%,18% 94%);
+}
+#game #panel .kit .kit-cell:is([aria-pressed=true],.kit-drop) {
+  outline:2px solid var(--held);outline-offset:-2px;
+  box-shadow:inset 0 0 0 3px #091727,inset 0 -5px 20px #4dd3b33d,0 0 8px #75ffe444;
+}
+#game #panel .kit .kit-cell[data-linked] :is(.kit-cell-label,.kit-caption small) {color:#a3ffdf}
+#game #panel .kit .kit-cell .kit-caption {text-shadow:0 1px 2px #050b15}
+#game #panel .kit :is(.kit-swap-overview,.kit-talent)[data-tier] {
+  background:var(--field-silk),linear-gradient(112deg,var(--enamel),#0c192d);
+  border-color:var(--tier);box-shadow:inset 0 1px #f3c5883b;
+}
+#game #panel .kit .kit-swap-overview[data-tier] h3 {color:var(--tier);text-shadow:var(--aid-shadow)}
+#game #panel .kit .kit-unique-power {
+  background:linear-gradient(120deg,#493125,#211d2c);color:#fff0ca;border-color:#e1af66;
+}
+#game #panel .kit .kit-milestones [aria-current=step] {
+  background:var(--held);color:#092f33;border-color:#f3fff6;text-shadow:none;
+}
+#game #panel .kit .kit-swap-toggle[aria-expanded=true],
+#game #panel .kit .kit-synergy[data-active=true],
+#game #panel .comparison-power[data-link=active] {
+  background:var(--field-silk),var(--field-jade);border-color:#8df1d4;
+}
+#game #panel .kit .kit-equip:enabled,
+#game #panel .calling-confirm:enabled {
+  color:#331f15;background:var(--field-gold);
+  border-color:#fff0b9;box-shadow:inset 0 0 0 2px #885a2d9e,0 2px 4px #030916a6;
+}
+
+/* The skill journal and the draft use the same mint/gold convention
+   for earned steps and the next step. Route colours stay independent. */
+#game #panel .kit :is(.build-tab,.technique-option,.technique-slot,.build-choice,.augment-slot)[aria-pressed=true] {
+  background:var(--field-silk),var(--field-jade);border-color:#8ddcc7;color:#f0fffb;
+  box-shadow:inset 3px 0 var(--held),inset 0 1px #dfffd41a;
+}
+#game #panel .kit .build-tab[aria-pressed=true] {
+  box-shadow:inset 0 -3px var(--held),inset 0 1px #dfffd41a;
+}
+#game #panel .kit .growth-pips [data-step=held] {
+  background:conic-gradient(#fffadf,#68cebb,#287f85,#afffe5,#fffadf);
+}
+#game #panel .kit .growth-pips [data-step=next] {
+  background:#372620;box-shadow:0 0 0 1px #261d19,0 0 5px #edb55569;
+}
+#game #panel .kit .growth-track [data-step=held] {
+  background:linear-gradient(100deg,#204946,#102836);
+}
+#game #panel .kit .growth-track [data-step=next] {
+  background:linear-gradient(100deg,#443329,#201e30);color:#fff1d7;border-color:var(--goal);
+}
+#game #panel[data-tone=arts] #panelActions .art-card-emblem::before,
+#game #panel[data-prize] .gear-acquired .comparison-item:last-child .comparison-icon::before {
+  inset:-13%;background:var(--field-dial);-webkit-mask:none;mask:none;pointer-events:none;
+}
+#game #panel[data-tone=arts] #panelActions .art-card[data-path] .art-card-target {
+  text-shadow:0 1px 3px #060a1c,0 0 7px var(--aura);
+}
+#game #panel[data-tone=arts] #panelActions .art-card .art-growth {
+  background:linear-gradient(90deg,transparent,#63472473,transparent);color:#ffdc9b;
+}
+#game #panel[data-tone=arts] #panelActions .art-card :is(.art-synergy.ready:not(.final-move),.new-link) {
+  background:linear-gradient(90deg,transparent,#20625770,transparent);color:#abfce3;
+}
+#game #panel[data-tone=arts] #panelActions .art-card[data-completes] .art-card-emblem {
+  box-shadow:0 0 0 2px #f7c16d,0 0 19px #ffc24d9c;
+}
+#game #panel:is([data-tone=calling],[data-tone=secret]) :is(.calling-detail,.secret-detail) {
+  background:var(--foil-line) top/100% 1px no-repeat,var(--field-silk),var(--field-desk);
+}
+#game #panel:is([data-tone=calling],[data-tone=secret]) :is(.calling-card,.secret-card)[aria-pressed=true] {
+  outline:2px solid var(--horse-tint,var(--accent,#9bf7d8));outline-offset:-2px;
+  box-shadow:inset 0 0 0 4px #101628,0 2px 12px #98f3df52;
+}
+#game #panel[data-prize] .gear-acquired .comparison-item:last-child {
+  background:var(--field-silk),linear-gradient(120deg,var(--glaze),#101b32 86%);
+  border-color:var(--prize);box-shadow:var(--field-shadow);
+}
+#game #panel .comparison-stats thead th {color:#ffe2a9;background:#1f3545}
+#game #panel .comparison-stats tbody tr:nth-child(even) {background:#b4d9e70a}
+#game #panel .comparison-stats .gain {background:#143837;color:#a6ffdb;font-weight:750}
+#game #panel .comparison-stats .loss {background:#331e32;color:#ffb7b3;font-weight:750}
+#game #panel .comparison-traits summary {
+  color:#f8d295;text-decoration:underline;text-underline-offset:.24em;
+  text-decoration-color:#d6af736b;
+}
+@container (min-height:420px) {
+  #game #panel .comparison-traits summary {min-height:32px;line-height:2}
+}
+#game .world-signs .ground-loot-label:is([data-rarity=legend],[data-rarity=epic],[data-rarity=origin],[data-rarity=transcend]) {
+  box-shadow:0 1px 4px #020615,inset 0 -1px currentColor;
+  text-shadow:0 1px 3px #080919;
+}
+#game .world-signs .ground-loot-label .field-tier {filter:drop-shadow(0 0 3px currentColor)}
+
+/* Stalls and shrines use a common price, selection and commitment style. */
+#game #panel:is([data-tone=market],[data-tone=trade],[data-tone=village-supplies],[data-tone=forge],
+  [data-tone=workshop],[data-tone=altar],[data-tone=sealed-chest],[data-tone=hunt],[data-tone=camp]) {
+  --trade-rim:#d6ac6578;--trade-gold:#ffde9d;--trade-mint:#9eedd5;
+  --trade-metal:var(--field-gold);--trade-edge:var(--field-shadow);
+  --trade-desk:radial-gradient(ellipse at 10% 0,var(--glaze),transparent 80%),#0c172a;
+  --trade-tile:var(--field-desk);
+  --trade-on:var(--field-silk),var(--field-jade);
+  --trade-lit:inset 3px 0 #90f0d3,inset 0 1px #b1f2d831,0 2px 6px #060d1c;
+}
+#game #panelBody :is(.bazaar-totals,.workshop-resources) {
+  background:var(--foil-line) top/100% 1px no-repeat,
+    linear-gradient(105deg,#643b295c,transparent 44%),var(--field-silk),var(--field-desk);
+  box-shadow:var(--field-shadow);
+}
+#game #panelBody .bazaar-purse {color:#ffdf9f;background:#1d1924;border-color:#ca965eaa}
+#game #panelBody .bazaar-row-art {
+  background:radial-gradient(circle,color-mix(in srgb,var(--wares-tone) 30%,#141828),#0a1526);
+  border-radius:50% 50% 18% 18%;
+}
+#game #panelBody .bazaar-row[aria-pressed=true] {
+  box-shadow:inset 3px 0 var(--wares-tone),inset 0 0 0 2px #071b24,0 2px 6px #060d1c;
+}
+#game #panelBody :is(.bazaar-commit,.hunt-pay,.altar-confirm):enabled {
+  background:var(--field-gold);border-color:#fff0ae;
+}
+#game #panelBody :is(.bazaar-row,.workshop-rack-item,.altar-stone,.hunt-choice,.chest-reward-entry) {
+  font-variant-numeric:tabular-nums;
+}
+
+/* Chart coordinates are calculated from the live canvas bounds. All
+   frame effects are outside those bounds and disclose no hidden route. */
+#game #panel[data-tone=atlas] .atlas-chart {
+  border-color:#dbb779;box-shadow:0 0 0 2px #071021,0 0 0 3px #aa814a81,0 3px 8px #040b17;
+}
+#game #panel[data-tone=atlas] #panelBody :is(.atlas-routes,.street-selector) button:enabled {
+  background:var(--field-desk);color:#f5e9d0;border-color:#8a896e;
+  box-shadow:var(--field-shadow);
+}
+#game #panel[data-tone=atlas] #panelBody :is(.atlas-routes,.street-selector) button[aria-pressed=true]:enabled {
+  background:var(--field-silk),var(--field-jade);border-color:#aaf3d8;
+  color:#e1fff5;font-weight:750;box-shadow:inset 0 -2px #9eedd5,0 2px 4px #03101a;
+}
+#game #panel[data-tone=atlas] #panelBody :is(.atlas-route-note,.map-legend) {
+  background:linear-gradient(90deg,transparent,#15303b97,transparent);
+  text-shadow:var(--aid-shadow);text-wrap:balance;
+}
+
+/* Press and focus cues change in place, avoiding layout shifts. */
+#game #panelBody :is(.kit-cell,.kit-equip,.build-tab,.technique-option,.bazaar-row,
+  .workshop-rack-item,.calling-card,.secret-card,.atlas-routes button,.street-selector button):focus-visible {
+  outline:2px solid white;outline-offset:-3px;
+}
+#game #panelBody :is(.kit-cell,.kit-equip,.technique-option,.bazaar-row,.workshop-rack-item,
+  .altar-stone,.hunt-choice,.chest-reward-entry,.atlas-routes button,.street-selector button):enabled:active {
+  filter:brightness(1.25);
+}
+@media (prefers-reduced-motion:no-preference) {
+  #game #controls #attack.charge-ready:not([data-interaction])::before,
+  #game #panel[data-prize] .gear-acquired .comparison-item:last-child .comparison-icon::before {
+    animation:field-awaken .28s ease-out;
+  }
+  @keyframes field-awaken {
+    from {opacity:.24;transform:scale(.87) rotate(-21deg)}
+    to {opacity:1;transform:scale(1) rotate(0)}
+  }
+}

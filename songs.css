@@ -99,7 +99,7 @@
 /* Gear remembers melodies */
 .kit-melody{color:#dcb8ff}.kit-melody-used{display:inline;color:#9ff5cf}
 /* The bag's one line of links: the catalogue of relics also lives in the pause menu. */
-@container (max-width:1000px){#game .kit-bar:has(.kit-songs) .kit-legends,#game :has(>.kit-songs)>.kit-legends{display:none}}
+@container (max-width:1000px){#game .kit-bar.has-songs .kit-legends{display:none}}
 /* Saved sets: three builds and one button that fills them. */
 #panel .kit .kit-fits{margin-top:.6em}
 #panel .kit .kit-fit-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}

@@ -21,6 +21,11 @@ const run=(m,h,from,seconds,step=1/60)=>{let t=from;for(;t<from+seconds;t+=step)
   // The whole beat costs the player less than a second.
   feel.stop=90;let lost=0;for(let t=5;t<7;t+=.01)lost+=.01*(1-m.pace(t));assert(lost<1);
 }
+for(const kind of ['normal','elite']){ // Any other room never slows or pulls the camera.
+  const m=createMoments({stop:90,shake:75}),sim={closing:null,locked:true};
+  m.watch(sim,kind,5);sim.closing={x:1,z:1};m.watch(sim,kind,5);
+  for(let t=5;t<7;t+=.05){assert.equal(m.pace(t),1);assert.equal(m.shot(t),null)}
+}
 { // Victory: waits for the swing to end, and yields to the first step.
   const m=createMoments({}),sim={closing:null,locked:true},h=hero({attack:.5});
   m.watch(sim,'normal',0);sim.locked=false;m.watch(sim,'normal',0);

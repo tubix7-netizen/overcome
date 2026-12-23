@@ -1,3 +1,4 @@
+import {sizeOf,watchSize} from './view-size.js';
 import {impactTint,impactPoint,preferContact} from './hit-vfx.js';
 import {drawNumeral,damageOpacity,digitStep as advance} from './damage-type.js';
 import {dangerGroundColor,playerGroundColor} from './ground-cues.js';
@@ -754,10 +755,16 @@ function graphMap(c,map,left,top,w,h,route,routeColor){
     }
   }
 }
-const mapBackdrops=new WeakMap();
+const mapBackdrops=new WeakMap(),mapSizes=new WeakMap();
 export function paintMap(canvas,run,world,hero,cameraDirection,{compact=false,destination,villagePath,actors}={}){
   if(!canvas||!world)return;
-  const width=canvas.clientWidth||canvas.width||144,height=canvas.clientHeight||canvas.height||96;
+  // The small map is painted with the readings; asking its size there would lay the page out.
+  let box=canvas;
+  if(compact&&typeof ResizeObserver==='function'){
+    let size=mapSizes.get(canvas);if(!size)mapSizes.set(canvas,size=watchSize(canvas));
+    size=sizeOf(size);box={clientWidth:size.width,clientHeight:size.height};
+  }
+  const width=box.clientWidth||canvas.width||144,height=box.clientHeight||canvas.height||96;
   if(width<2||height<2)return;const dpr=Math.min(2,globalThis.devicePixelRatio||1);
   const w=Math.round(width*dpr),h=Math.round(height*dpr);
   const resized=canvas.width!==w||canvas.height!==h;

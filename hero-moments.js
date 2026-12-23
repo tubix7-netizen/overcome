@@ -6,7 +6,7 @@ const ease=u=>{u=sat(u);return u*u*(3-2*u)};
 const mix=(a,b,u)=>a+(b-a)*u;
 const hold=(t,from,to,soft=.45)=>ease((t-from)/soft)*ease((to-t)/soft);
 
-export const finaleLength={normal:.60,elite:.78,boss:1.30};
+export const finaleLength={boss:1.30};
 const cheerLength={normal:1.15,elite:1.7,boss:2.4};
 const idleStart=4.2,idleCycle=15;
 
@@ -24,8 +24,9 @@ export function createMoments(options={}){
     get finale(){return last},
     // `sim.closing` is the place of the last blow while the room settles.
     watch(sim,kind,now){
-      const end=sim.closing,rank=finaleLength[kind]?kind:'normal';
-      if(end&&!closing)last={x:end.x,z:end.z,rank,at:now};
+      const end=sim.closing,rank=cheerLength[kind]?kind:'normal';
+      // Only a fallen church lord slows the room; any other fight runs straight on.
+      if(end&&!closing&&rank==='boss')last={x:end.x,z:end.z,rank,at:now};
       closing=!!end;
       if(locked&&!sim.locked){cheerAt=now+(rank==='boss'?.22:.06);cheerFor=cheerLength[rank];cheerEnd=0}
       locked=sim.locked;
@@ -35,15 +36,15 @@ export function createMoments(options={}){
       if(!last||reduced||options.stop===0)return 1;
       const u=(now-last.at)/finaleLength[last.rank];
       if(u<0||u>=1)return 1;
-      return mix(last.rank==='boss'?.22:.36,1,ease((u-.60)/.40));
+      return mix(.22,1,ease((u-.60)/.40));
     },
     // The camera leans toward the fallen foe and comes home by itself.
     shot(now,reduced=false){
       if(!last||reduced||options.shake===0)return null;
       const u=(now-last.at)/(finaleLength[last.rank]*1.15);
       if(u<0||u>=1)return null;
-      const amount=ease(u/.20)*ease((1-u)/.34),boss=last.rank==='boss';
-      return {x:last.x,z:last.z,amount:amount*(boss?.52:.36),close:amount*(boss?.27:.14)};
+      const amount=ease(u/.20)*ease((1-u)/.34);
+      return {x:last.x,z:last.z,amount:amount*.52,close:amount*.27};
     },
     step(dt,hero,now,reduced=false){
       if(reduced){reset();return pose}

@@ -1,3 +1,4 @@
+import {quiet,replayClass} from './quiet-dom.js';
 import {gleaned,nextRichSheaf} from './gleaning.js';
 
 // Two small instruments: how full the arms are, and one button that puts the
@@ -12,7 +13,7 @@ export function createGleaningHud(hud,{icon,wear,open}){
   const meter=make('div','sheaf-meter',hud.querySelector('.navigation')||hud);
   meter.setAttribute('role','meter');meter.setAttribute('aria-label','곡식 단');meter.setAttribute('aria-valuemin','0');
   meter.innerHTML=sheafMark;meter.hidden=true;
-  const bar=make('span','sheaf-bar',meter),fill=make('i','',bar),count=make('b','',meter);
+  const bar=make('span','sheaf-bar',meter),fill=make('i','',bar),count=quiet(make('b','',meter));
   const chip=make('div','wear-chip',hud);chip.hidden=true;
   const main=make('button','wear-now',chip);main.type='button';main.dataset.sfx='none';
   const icons=make('span','wear-icons',main),copy=make('span','wear-copy',main);
@@ -35,7 +36,7 @@ export function createGleaningHud(hud,{icon,wear,open}){
       meter.dataset.grade=grade;
       meter.setAttribute('aria-valuemax',String(g.size));meter.setAttribute('aria-valuenow',String(g.ears));
       meter.title='곡식 단 '+g.ears+' / '+g.size+(grade?' · 다음 단은 '+(grade==='epic'?'영웅':'희귀')+' 이상':'');
-      if(grew){meter.classList.remove('grew');void meter.offsetWidth;meter.classList.add('grew')}
+      if(grew)replayClass(meter,'grew');
     },
     offer(upgrades){
       const items=upgrades?.items||[],key=items.map(i=>i.id).join();

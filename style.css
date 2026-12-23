@@ -350,7 +350,7 @@ button:disabled{cursor:default;opacity:.48}button:focus-visible{outline:2px soli
   width:max-content;max-width:min(42cqw,280px);white-space:normal;overflow-wrap:anywhere;
   text-align:center;background:#172022e8;border-radius:3px;
 }
-.world-signs:has(.chest-label:enabled:not([hidden])){z-index:3}
+.world-signs.chest-near.chest-near.chest-near{z-index:3}
 .chest-label{
   border:1px solid #c6a977;background:linear-gradient(110deg,#181c26f0,#514032f5,#181c26f0);
   color:#ffe4af;pointer-events:auto;touch-action:manipulation;
@@ -583,7 +583,7 @@ html,body{touch-action:manipulation}
   border-radius:3px;padding:3px 7px;background:#14212ad9;color:#fff0cc;font-size:clamp(10px,1.8cqh,13px);
   text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
-.right-controls:has(#mount:not([hidden])) #actionHint{margin-right:clamp(50px,12cqh,70px);max-width:calc(100% - 74px)}
+.right-controls:is(.with-mount,#_.z) #actionHint{margin-right:clamp(50px,12cqh,70px);max-width:calc(100% - 74px)}
 #actionHint[data-pickup]{white-space:normal;overflow:visible;overflow-wrap:anywhere}
 
 .landmark-label .door-preview:not([hidden]){display:block;text-align:center;color:#bde4d6;font-size:.94em}

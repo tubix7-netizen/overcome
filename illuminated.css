@@ -56,7 +56,7 @@
   background:radial-gradient(ellipse at 50% 38%,var(--beacon),var(--glass) 53%,#091222 77%);
   box-shadow:0 0 0 1px #21180f,0 0 0 2px #fee4bc,0 0 0 3px #362518a0
 }
-#game #hud .hero-status:not(:has(#criticalHp:not([hidden]))) .hero-medallion:not([data-gear-link])::after{
+#game #hud .hero-status:not(:is(.critical,#_.z)) .hero-medallion:not([data-gear-link])::after{
   background:conic-gradient(#ffffd7,var(--beacon) 24%,var(--glass) 51%,var(--beacon) 78%,#ffffe2);
   box-shadow:inset 0 0 0 1px #111a24,0 0 6px var(--glint)
 }
@@ -271,7 +271,7 @@
 #game #attack.charge-ready:not([data-interaction]) #attackChargeHint{
   color:#fff4cf;border-color:#ffda79b8;background:linear-gradient(#573824,#261b24)
 }
-#game #attack:has(.charge-rim.full) #attackChargeHint{
+#game #attack.rim-full.rim-full #attackChargeHint{
   color:#21151b;background:#ffe4a1;text-shadow:none;box-shadow:0 0 8px #ffaa5966
 }
 

@@ -1,0 +1,9 @@
+/* The warning owns its paint area and never receives input. */
+#vitalsFx{contain:strict;pointer-events:none}
+#vitalsFx::before,#vitalsFx::after{content:none}
+#vitalsFx canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#game #hud .hero-status:has(#criticalHp:not([hidden])) .hero-medallion{
+  animation:none;
+  box-shadow:0 0 0 2px #ffe3a7,0 0 12px 2px #fa304f;
+}
+#game #hud .hero-status:has(#criticalHp:not([hidden])) .hero-medallion::before{filter:none}

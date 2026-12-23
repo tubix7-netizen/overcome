@@ -151,7 +151,7 @@
   overflow-wrap:anywhere;background:linear-gradient(120deg,#283b45f2,#172739f7 79%);
 }
 #caption[data-presentation="field"] #captionAdvance{justify-self:end;min-height:37px;margin:0;padding-inline:10px}
-#game:has(#caption[data-presentation="encounter"]:not([hidden])) #controls{opacity:.7}
+#game #controls.hushed{opacity:.7}
 
 #game.cinematic #caption[data-presentation="prologue"] .talk-portrait{display:none}
 

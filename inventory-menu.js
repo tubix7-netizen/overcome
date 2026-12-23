@@ -379,7 +379,7 @@ export function showInventory(root,state,{locked,change,sweep,openSkills,openLeg
   const foundation=button('kit-link kit-foundation','',()=>openFoundation());
   bar.append(resource,potionSlot);
   if(openFoundation)bar.append(foundation);
-  if(openSongs)bar.append(button('kit-link kit-songs','새 노래 ›',openSongs));
+  if(openSongs)bar.classList.add('has-songs'),bar.append(button('kit-link kit-songs','새 노래 ›',openSongs));
   if(openLegends)bar.append(button('kit-link kit-legends','고유 도감 ›',openLegends));
   if(showWeave)bar.append(button('kit-link weave-open','장비 연계 ›',()=>openSkills('weave')));
   bar.append(button('kit-link','기술도감 ›',()=>openSkills()));
