@@ -1,7 +1,7 @@
 import {treeIcon} from './tree-panel.js';
 import {buyTalent,everyRooms,talentLore,talentOffers} from './talents.js';
 const make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n};
-export function showTalentShop(root,state,{onBuy,engrave}={}){
+export function showTalentShop(root,state,{onBuy}={}){
   let held='';
   function draw(receipt=''){
     const offers=talentOffers(state),at=root.querySelector('.talent-goods')?.scrollTop||0;
@@ -11,7 +11,6 @@ export function showTalentShop(root,state,{onBuy,engrave}={}){
     const words=make('p','talent-note',receipt||'전투방을 이길 때마다 달란트를 받고, '+everyRooms+'번째 방마다 더 받습니다. 여기서 산 것은 쓰러져도 남습니다. 힘이 자라면 적도 함께 거세집니다.');
     words.setAttribute('role','status');if(receipt)words.dataset.receipt='yes';
     side.append(sum,verse,words);
-    if(engrave){const b=make('button','talent-engrave','장비 각인하러 가기');b.type='button';b.onclick=engrave;side.append(b)}
     const goods=make('div','talent-goods');
     for(const o of offers){
       const b=make('button','talent-good');b.type='button';b.dataset.id=o.id;b.dataset.state=o.price===null?'full':o.canBuy?'open':'short';

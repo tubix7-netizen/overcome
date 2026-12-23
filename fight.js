@@ -342,7 +342,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   // Foes answer the songs the pilgrim brought into this room.
   const heard=training?null:{pack:songAnswer(hero.songs),lord:songAnswer(hero.songs,true)};
   // And the strength the pilgrim bought for good.
-  const bought=training?null:hero.talentAnswer,tempered=hero.mastery?.answer;
+  const bought=training?null:hero.talentAnswer,tempered=hero.mastery?.answer,carried=training?null:hero.keptAnswer;
   const kit=createSkillKit({
     hero,enemies,allies,
     time:()=>time,
@@ -5277,6 +5277,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
       const answer=boss?heard.lord:heard.pack;
       body.hp=body.maxHp=Math.round(body.maxHp*answer.life*(bought?.life??1));body.damage*=answer.damage*(bought?.damage??1);
     }
+    if(carried&&role!=='opening_archer'&&role!=='publican'){body.hp=body.maxHp=Math.round(body.maxHp*(boss?carried.lordLife:carried.life));body.damage*=boss?carried.lordDamage:carried.damage}
     if(tempered){body.hp=body.maxHp=Math.round(body.maxHp*tempered.life);body.damage*=tempered.damage}
     body.hurtRadius=boss ? .49*body.modelScale : role==='wisp'||profile?.visual==='wisp'?.25:.40;
     return initializeBody(body,boss?2.58:role==='warden'||profile?.visual==='warden'?1.44:.89,kind==='mid'&&boss ? .49 : body.hurtRadius);

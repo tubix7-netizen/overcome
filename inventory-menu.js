@@ -171,10 +171,6 @@ function gearCell(slot,item,worn,active,onSelect,locked,weapon){
     el.append(caption);
   }
   if(item?.level>0)el.append(node('small','kit-level','+'+item.level));
-  if(item?.engraved){
-    el.append(node('small','kit-engraved','✦'));
-    el.title+=' · 장비 각인 (다음 여정에도 유지)';
-  }
   el.setAttribute('aria-label',el.title);
   return el;
 }
@@ -297,11 +293,11 @@ function inspect(state,items,item,filter,locked,move,showWeave){
   }
   const kept=fitSlots(state.run,item.id);
   if(kept.length)el.append(node('p','kit-kept','세팅 '+kept.join('·')+'에 담긴 장비'));
-  if(item.engraved)el.append(node('p','kit-kept','✦ 장비 각인 · 다음 여정에도 유지'));
+  el.append(node('p','kit-kept',item.lasting?'쓰러져도 남는 장비':'쓰러지면 사라지는 장비'));
   if(item.power)el.append(gearTalent(state.run,item));
   if(item.link)el.append(gearSynergy(state.run,item.link,item.equipped,restricted));
   if(item.legendLine)el.append(node('p','kit-power kit-legend-line',item.legendLine));
-  if(item.inscriptionSource)el.append(node('small','kit-meta','각인 '+item.inscriptionSource));
+  if(item.inscriptionSource)el.append(node('small','kit-meta','능력 본문 · '+item.inscriptionSource));
   if(item.patternLine)el.append(node('p','kit-power kit-unique-power',item.patternLine));
   if(item.imprintLine)el.append(node('p','kit-power kit-unique-power',item.imprintLine));
   if(item.setLine)el.append(node('p','kit-power kit-set-line',item.setLine));
@@ -519,7 +515,7 @@ export function showInventory(root,state,{locked,change,sweep,openSkills,openLeg
         }
         if(sweep()){read();bagPage=0;render(false)}
       });
-      tidy.title='평범한 장비를 녹여 정금으로 바꿉니다. 착용한 것보다 나은 장비, 영웅 이상, 강화하거나 각인한 장비는 남깁니다.';
+      tidy.title='평범한 장비를 녹여 정금으로 바꿉니다. 착용한 것보다 나은 장비, 영웅 이상, 강화하거나 전설의 힘을 옮긴 장비는 남깁니다.';
       resource.append(tidy);
     }
     resource.title=lootCount?'전리품 · '+loot.map(entry=>entry.name+' ×'+entry.count).join(' · ')+' — 교역소에서 팔 수 있습니다.':'';
@@ -1107,17 +1103,6 @@ function skillDetails(state,hero,loadout,reference,gear,cooldowns,initial){
       const gimmick=node('details','kit-compare');
       gimmick.append(node('summary','kit-heading',utilityRankText(run,mechanic)),describeUtilityMechanic(mechanic));
       card.append(gimmick);
-    }
-    if(skill.inscriptions.length){
-      const engravings=node('details','kit-compare');
-      engravings.append(node('summary','kit-heading','각인'));
-      if(skill.inscriptionPower>1)engravings.append(node('small','kit-meta',index===0?
-        '각인 위력 +'+Math.round(100*(skill.inscriptionPower-1))+'%':'각인으로 지속 시간 증가'));
-      for(const rune of skill.inscriptions){
-        engravings.append(node('h4','',rune.name+' · '+rune.rank+'단계'),node('p','',rune.description));
-        if(rune.awakening)engravings.append(node('p','kit-power','각성 · '+rune.awakening));
-      }
-      card.append(engravings);
     }
     cards.append(card);
   }

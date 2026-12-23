@@ -2,7 +2,7 @@
 // A service keeps its point for signs and routes; for touch it also has the
 // solid body it belongs to, found from the same obstacles that stop the feet.
 export const armReach=1.40;
-const sided=new Set(['villageRest','villageSupply','villageProvision','talentShop','prophecyBook','journal','mailbox','lifeTree','ladder',
+const sided=new Set(['villageRest','villageSupply','talentShop','prophecyBook','journal','mailbox','lifeTree','ladder',
   'shop','workshop','rest','waterworks','event','lore','resident','orchard','echoHall']);
 const bodies=new WeakMap();
 const gap=(p,q)=>q.r!==undefined?Math.max(0,Math.hypot(p.x-q.x,p.z-q.z)-q.r):

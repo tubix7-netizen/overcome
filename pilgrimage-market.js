@@ -91,7 +91,7 @@ export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,r
   shop.append(totals);
 
   const sorted=[...inventory].sort((a,b)=>Number(a.equipped)-Number(b.equipped));
-  const common=sorted.filter(item=>!item.equipped&&!item.engraved&&item.rar==='common');
+  const common=sorted.filter(item=>!item.equipped&&item.rar==='common');
   const views={
     stock:{label:'구매',title:'상인의 진열대',items:offers.filter(item=>item.kind!=='buyback'),empty:'진열대에 남은 물건이 없습니다.'},
     sell:{label:'판매',title:'내 가방',items:[...spoils,...sorted],empty:'팔 물건이 없습니다.'},
@@ -173,8 +173,8 @@ export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,r
       const trait=item.uniquePower||item.legendLine||item.imprintLine||item.patternLine;
       if(trait)copy.append(element('small','trade-trait',trait));
     }else copy.append(element('p','bazaar-description',item?.details||description));
-    if(activeShelf==='sell'&&(item?.engraved||item?.equipped)){
-      copy.prepend(element('small','trade-locked',item.engraved?'언약궤 각인 해제 후 판매 가능':'장비 해제 후 판매 가능'));
+    if(activeShelf==='sell'&&item?.equipped){
+      copy.prepend(element('small','trade-locked','장비 해제 후 판매 가능'));
     }
     if(restriction)copy.append(element('small','bazaar-tag',restriction));
     let fit;
@@ -237,10 +237,10 @@ export function showBazaar(root,{weapon,gold,inventory,spoils=[],offers,canEat,r
   function sellRow(item){
     if(item.kind==='spoil')return spoilRow(item);
     const title=(item.greater?'✦ ':'')+itemName(item);
-    const price=item.engraved?'각인 중':item.equipped?'착용 중':item.saleValue+' 골드';
+    const price=item.equipped?'착용 중':item.saleValue+' 골드';
     return goodsRow(gearIcon(item.slot,weapon,item),title,item.slotName+' · '+item.rarity,price,item.rar,row=>{
       displayItem(row,gearIcon(item.slot,weapon,item),title,item.rarity+' · '+item.slotName,
-        item.description,item.saleValue+' 골드에 판매',item.equipped||item.engraved?null:
+        item.description,item.saleValue+' 골드에 판매',item.equipped?null:
           {fn:()=>onSell(item.id,activeShelf,pages[activeShelf])},item,null,item.source);
     },{item,greater:item.greater,equipped:item.equipped});
   }
@@ -363,7 +363,7 @@ export function showWorkshop(root,{weapon,gold,dust,forge,items,offers,selected,
     gearIdentity(title,item);
     const copy=element('div','');
     copy.append(element('h3','',(item.greater?'✦ ':'')+itemName(item)),
-      element('small','trade-grade',[item.rarity,item.slotName,item.equipped?'착용 중':'가방',item.engraved?'언약궤 각인':''].filter(Boolean).join(' · ')));
+      element('small','trade-grade',[item.rarity,item.slotName,item.equipped?'착용 중':'가방'].filter(Boolean).join(' · ')));
     if(item.source)copy.append(element('small','',item.source));
     title.append(copy);
     const choices=element('div','workshop-actions');
@@ -378,14 +378,14 @@ export function showWorkshop(root,{weapon,gold,dust,forge,items,offers,selected,
       if(gold<upgrade.cost)raise.append(element('small','',(upgrade.cost-gold)+' 골드 부족'));
       raise.disabled=gold<upgrade.cost;choices.append(raise);
     }
-    if(!item.equipped&&!item.engraved){
+    if(!item.equipped){
       const amount={common:1,rare:2,epic:4,set:5,legend:7,transcend:12,origin:18}[item.rar];
       let confirmed=false;
       const salvage=button('workshop-salvage',`분해 · 정금 ${amount}개`,()=>{
         if(confirmed)onSalvage(item.id);
         else{confirmed=true;salvage.textContent='장비를 분해하려면 한 번 더 누르세요.';}
       });
-      if(item.legend)salvage.title='장비를 소모하고 전설 각인을 추출합니다.';
+      if(item.legend)salvage.title='장비를 소모하고 전설의 힘을 추출합니다.';
       choices.append(salvage);
     }
     const affixes=element('div','workshop-affixes');
@@ -411,12 +411,12 @@ export function showWorkshop(root,{weapon,gold,dust,forge,items,offers,selected,
       }
       affixes.append(entry);
     }
-    // Imprinting: engrave a salvaged legend power onto a common, rare or heroic piece.
+    // Move a salvaged legend power into a common, rare or heroic piece.
     const engrave=element('div','workshop-imprints');
     if(item.imprintLine)engrave.append(element('p','workshop-imprint-current',item.imprintLine));
     if(['common','rare','epic'].includes(item.rar)){
       if(imprints.length){
-        engrave.append(element('small','workshop-imprint-hint','추출한 전설 각인 · 정금 '+imprintCost));
+        engrave.append(element('small','workshop-imprint-hint','옮길 수 있는 전설의 힘 · 정금 '+imprintCost));
         const list=element('div','workshop-imprint-list');
         for(const power of imprints){
           const pick=button('workshop-imprint','',()=>onImprint?.(item.id,power.id));
@@ -426,7 +426,7 @@ export function showWorkshop(root,{weapon,gold,dust,forge,items,offers,selected,
           list.append(pick);
         }
         engrave.append(list);
-      }else engrave.append(element('small','workshop-imprint-hint','전설 장비를 분해하면 그 능력을 추출해 이곳에서 다른 장비에 새길 수 있습니다.'));
+      }else engrave.append(element('small','workshop-imprint-hint','전설 장비를 분해하면 그 능력을 추출해 이곳에서 다른 장비로 옮길 수 있습니다.'));
     }
     const options=element('div','workshop-extra');
     options.append(affixes,engrave);

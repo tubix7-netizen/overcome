@@ -86,7 +86,7 @@ for(const choice of choices){
 }
 delete globalThis.document;
 assert.match(labels.join(' '),/공통 카드.*초기화.*장비 유지/);
-assert.match(labels.join(' '),/즉시 달란트 \+7.*장비 각인/);
+assert.match(labels.join(' '),/즉시 달란트 \+7.*달란트 상점/);
 assert.doesNotMatch(labels.join(' '),/교체 카드|공통 카드 유지/);
 assert.match(firstGuides.calling[1],/공통 카드.*한 장당 달란트 1개/);
 console.log('Four promotions with immediate talent payouts. Five classes passed daily equipment drafts, sanctuary cards and records, and lab meters.');

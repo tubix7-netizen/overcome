@@ -1938,9 +1938,7 @@ html,body{touch-action:manipulation}
 .gear-art[data-gear-rarity="transcend"]{--gear-halo:color-mix(in srgb,#ff4040 55%,transparent);filter:drop-shadow(0 0 6px #ff5050cc)}
 .gear-art[data-gear-rarity="origin"]{--gear-halo:color-mix(in srgb,#9ff3ff 60%,transparent);filter:drop-shadow(0 0 7px #a6f6ffdd)}
 .record-card li[data-rarity="transcend"]{color:#ff6d6d}.record-card li[data-rarity="origin"]{color:#b8f8ff}
-.kit-engraved{color:#ffd88a;font-size:.85em}
 @media (prefers-reduced-motion:reduce){.kit-cell:is([data-rarity="transcend"],[data-rarity="origin"]){animation:none}}
-.kit-cell .kit-engraved{position:absolute;top:2px;left:5px;text-shadow:0 0 4px #ffb54a}
 
 /* The same sigils identify a spell from the draft to the battle controls. */
 .skill-art[data-spell]{
@@ -5055,7 +5053,6 @@ html,body{touch-action:manipulation}
 
 /* Character sheet and selected loot */
 #panel .kit .kit-pack{background:linear-gradient(140deg,#152439,#10172b);border-color:var(--rule)}
-#panel .kit .kit-cell .kit-engraved{left:auto;right:3px;background:#101522be;line-height:1.1}
 #panel .kit .kit-inspect{overflow-wrap:anywhere}
 #panel .kit .kit-identity{color:#d4c7ad}
 .kit .kit-study{
@@ -5213,7 +5210,6 @@ html,body{touch-action:manipulation}
   color:var(--tier,var(--metal));font-size:max(9px,.88em);line-height:1.18;letter-spacing:-.035em
 }
 #panel .kit .kit-pack .kit-restriction-mark{bottom:auto;top:4px;right:4px}
-#panel .kit .kit-pack .kit-cell[data-restricted] .kit-engraved{top:23px}
 #panelBody .kit .kit-talent[data-tier]{
   border-color:var(--tier);color:#ebecf5;background:linear-gradient(115deg,var(--enamel),#0d1b2e);
   margin-bottom:0
@@ -10454,7 +10450,6 @@ html,body{touch-action:manipulation}
 .talent-verse cite{font-style:normal;font-size:.88em;color:#d3b577}
 #panelBody .talent-note{margin:0;color:#c5d0d6}
 #panelBody .talent-note[data-receipt]{color:#a5f3dc;font-weight:650}
-.talent-engrave{margin-top:auto;min-height:clamp(36px,10cqh,46px);border:1px solid #6f8494;border-radius:4px;color:#dce8ee;background:#12243a;font:650 1em/1.2 var(--sans)}
 .talent-goods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(max-content,1fr);gap:clamp(5px,1cqw,10px);min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px}
 .talent-good{position:relative;display:grid;grid-template-columns:clamp(34px,11cqh,52px) minmax(0,1fr);grid-template-rows:1fr auto;gap:.2em .6em;align-items:center;padding:.5em .6em;text-align:left;border:1px solid #57697c;border-radius:5px;color:#e6e2d4;background:linear-gradient(165deg,#1c2c3f,#0d1825);font:inherit}
 .talent-good>:is(svg,canvas,img,.reward-icon){width:100%;height:auto;aspect-ratio:1;margin:0}

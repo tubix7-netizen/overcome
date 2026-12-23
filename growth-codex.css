@@ -128,7 +128,6 @@
 
 /* Character sheet and selected loot */
 #panel .kit .kit-pack{background:linear-gradient(140deg,#152439,#10172b);border-color:var(--rule)}
-#panel .kit .kit-cell .kit-engraved{left:auto;right:3px;background:#101522be;line-height:1.1}
 #panel .kit .kit-inspect{overflow-wrap:anywhere}
 #panel .kit .kit-identity{color:#d4c7ad}
 .kit .kit-study{
@@ -286,7 +285,6 @@
   color:var(--tier,var(--metal));font-size:max(9px,.88em);line-height:1.18;letter-spacing:-.035em
 }
 #panel .kit .kit-pack .kit-restriction-mark{bottom:auto;top:4px;right:4px}
-#panel .kit .kit-pack .kit-cell[data-restricted] .kit-engraved{top:23px}
 #panelBody .kit .kit-talent[data-tier]{
   border-color:var(--tier);color:#ebecf5;background:linear-gradient(115deg,var(--enamel),#0d1b2e);
   margin-bottom:0

@@ -2,7 +2,7 @@ import {normalizeWeave,weaveEffects} from './weave.js';
 import {saveFit,wearFit} from './fits.js';
 import {fusionFor} from './weave-paths.js';
 import {checkName,nameHint} from './pilgrim-name.js';
-import {churchRank,forgeStatus} from './church-balance.js';
+import {churchRank,forgeStatus,keptAnswer} from './church-balance.js';
 import {enemyBarHeight} from './enemy-labels.js';
 import {suggestedGate,walkedDoor} from './passages.js';
 import {cardStorage,importPreviousSlots} from './card-storage.js';
@@ -670,7 +670,7 @@ function heroStats(){
   const tree=treeBuild(s),poured=treeStats(tree);
   return {...growth,...gear,weave:r().weave||null,fruit,blooms:fruitBlooms(r()),items:[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
     damageMultiplier:growth.damageMultiplier*(bought?.damage??1),incomingDamageMultiplier:1,
-    maxDashes:bought?.dashes??1,reviveAvailable:!!bought?.revive,talentAnswer:bought?.answer,secondLifeUsed:r().secondLifeUsed===true,
+    maxDashes:bought?.dashes??1,reviveAvailable:!!bought?.revive,talentAnswer:bought?.answer,keptAnswer:bought?keptAnswer(wornItems(r()),churchRank(r())):null,secondLifeUsed:r().secondLifeUsed===true,
     mastery:masteryBuild(r(),wornItems(r())),tree,songs:heroSongs(),glory:songGlory(s),treeLifeUsed:r().treeLifeUsed===true,manaCapacity:gear.manaCapacity+poured.manaCapacity+(bought?.mana||0),
     skillDamage:(gear.skillDamage||0)+poured.skillDamage,critDamage:(gear.critDamage||0)+poured.critDamage,poisePower:(gear.poisePower||0)+poured.poisePower,
     churchBlessingCount:0,churchPowers:[],aspect:'origin',modifications:[],vows:r().vows||{},tribulation:r().tribulation||0,cycle:s.cycle||0,
@@ -909,6 +909,7 @@ function goVillage(firstArrival=false){
     else if(goal.shell&&!goal.claimed.includes('shell'))toast('강변 보급소에 조개를 전하세요.',3.2);
   }
   if(r().phase==='complete')toast('순례를 마쳤습니다. 기록대에서 다음 여정을 준비하세요.',4)
+  arkNotice();
 }
 function finishVillageArrival(skipped=false){
   Object.assign(hero,village.spawn,{move:0});
@@ -2945,6 +2946,12 @@ function talentShop(goBack=returnWorld){
       save();sound('gift');
     }});
 }
+// Talents once paid for engraved gear come back, and are told of once.
+function arkNotice(){
+  if(!s?.arkReturn||place!=='village')return;
+  const n=s.arkReturn;delete s.arkReturn;save();
+  toast('장비 각인이 사라져 달란트 '+n+'개를 돌려받았습니다. 이제 영웅 이상 장비는 쓰러져도 남습니다.',6);
+}
 function restart(){
   newRun(s);applyStartingGrowth(s);ensureGear(s);save();goVillage();
 }
@@ -3306,7 +3313,7 @@ function defeat(){
     const term=document.createElement('dt'),detail=document.createElement('dd');term.textContent=label;detail.textContent=value;ledger.append(term,detail);
   }
   const note=document.createElement('p');note.className='rise-note';
-  note.textContent='새 순례에서는 카드를 다시 고르고 첫 교회부터 시작합니다. 영웅 이상 장비와 모은 복, 달란트로 산 것은 남습니다.';
+  note.textContent='새 순례에서는 카드를 다시 고르고 첫 교회부터 시작합니다. 영웅 이상 장비와 모은 복, 달란트로 산 것은 남습니다. 지닌 장비가 강한 만큼 적도 거세집니다.';
   $('panelBody').append(verse,ledger,note);
   const hasRecord=prophecyEntries(s).length>0;
   const affordable=talentOffers(s).some(o=>o.canBuy);

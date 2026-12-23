@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {newGame} from '../journey.js';
 import {roomRandom} from '../pilgrimage-economy.js';
-import {gearSlotNames,rollFieldGear,claimFieldGear,inventoryItems,equipItem,engraveItem,compareGear,
+import {gearSlotNames,rollFieldGear,claimFieldGear,inventoryItems,equipItem,compareGear,
   buyOffer,shopOffers,sellItem,workshopOffers,upgradeItem,reforgeGear,salvageGear,imprintGear} from '../equipment.js';
 import {showBazaar,showWorkshop} from '../pilgrimage-market.js';
 
@@ -29,7 +29,7 @@ run.gold=100000;run.goldDust=100;state.talents=50;
 const gear=(slot,quality)=>rollFieldGear(state,random,{slot,quality});
 const held=id=>inventoryItems(state).find(item=>item.id===id);
 const locked=claimFieldGear(state,gear('helm','common'));
-assert(engraveItem(state,locked.id));
+assert(equipItem(state,locked.id));
 const room={id:1,kind:'shop',layoutSeed:57};
 Object.assign(run,{phase:'map',church:'ephesus',map:{rooms:[room],current:1,seed:88}});
 function bazaar(stockView,selection){

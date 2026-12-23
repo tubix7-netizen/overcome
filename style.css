@@ -1938,9 +1938,7 @@ html,body{touch-action:manipulation}
 .gear-art[data-gear-rarity="transcend"]{--gear-halo:color-mix(in srgb,#ff4040 55%,transparent);filter:drop-shadow(0 0 6px #ff5050cc)}
 .gear-art[data-gear-rarity="origin"]{--gear-halo:color-mix(in srgb,#9ff3ff 60%,transparent);filter:drop-shadow(0 0 7px #a6f6ffdd)}
 .record-card li[data-rarity="transcend"]{color:#ff6d6d}.record-card li[data-rarity="origin"]{color:#b8f8ff}
-.kit-engraved{color:#ffd88a;font-size:.85em}
 @media (prefers-reduced-motion:reduce){.kit-cell:is([data-rarity="transcend"],[data-rarity="origin"]){animation:none}}
-.kit-cell .kit-engraved{position:absolute;top:2px;left:5px;text-shadow:0 0 4px #ffb54a}
 
 /* The same sigils identify a spell from the draft to the battle controls. */
 .skill-art[data-spell]{

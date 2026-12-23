@@ -171,7 +171,7 @@ export function showRise(root,state,report,text,reference){
     const flame=element('span','rise-flame',lamp.name+' '+lampRank(run)+'단계 · 도전 성공 '+(run.lampTrials||0)+'회');
     flame.style.color=lamp.color;
     comparisons.append(flame);
-  }else if(!recent.length)comparisons.append(element('span','rise-flame','교회의 복과 각인 장비는 다음 순례에도 남습니다.'));
+  }else if(!recent.length)comparisons.append(element('span','rise-flame','교회의 복과 영웅 이상 장비는 다음 순례에도 남습니다.'));
   const legacy=element('section','rise-legacy');
   const [totals,goal]=report.split('\n');
   legacy.append(element('div','rise-totals',totals),element('div','rise-goal',goal),

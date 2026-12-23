@@ -37,7 +37,7 @@ export function showClassSelection(root,options,onConfirm,{talents=0}={}){
   confirm.disabled=true;
   affirm.append(confirm);
   affirm.append(element('small','calling-refund','공통 카드까지 초기화 · 장비 유지 · 직업이 다른 무기는 장착 해제'));
-  affirm.append(element('small','calling-refund','전직 즉시 달란트 +'+talents+' · 마을에서 장비 각인에 사용'));
+  affirm.append(element('small','calling-refund','전직 즉시 달란트 +'+talents+' · 달란트 상점에서 사용'));
   const picks=[];
 
   function select(option){
@@ -80,7 +80,7 @@ function gearPlate(weapon,item,caption,acquired){
   if(item)icon.append(gearIcon(item.slot,weapon,item));
   const copy=element('span','comparison-item-copy');
   copy.append(element('small','comparison-tag',caption),element('strong','',item?item.name+(item.level>0?' +'+item.level:''):'빈 슬롯'));
-  if(item)copy.append(element('small','comparison-quality',[item.rarity,item.slotName,item.saleValue&&!item.engraved?'판매가 '+item.saleValue+' 골드':''].filter(Boolean).join(' · ')));
+  if(item)copy.append(element('small','comparison-quality',[item.rarity,item.slotName,item.saleValue?'판매가 '+item.saleValue+' 골드':''].filter(Boolean).join(' · ')));
   if(item?.source)copy.append(element('small','comparison-quality',item.source));
   plate.append(icon,copy);
   if(item?.power){

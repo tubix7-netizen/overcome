@@ -68,3 +68,25 @@ export function forgeStats(worn,baseDefense){
   return {forgeLevels,forgeAttack:3*offense+2*guard,openingBonus:.02*forgeLevels,
     defense:protection?Math.min(.85,(baseDefense+protection)/(1+protection)):baseDefense};
 }
+
+// Heroic gear crosses into the next journey, and the early churches were
+// measured against bare hands. They answer what is worn, slot by slot, for as
+// long as it outweighs what the road itself would have given by then.
+const weight={epic:1,set:1.5,legend:1.7,transcend:2.2,origin:2.7};
+const usual=[0,.45,.9,1.15,1.55,1.8,2.1,2.4];
+export function keptAnswer(worn,rank){
+  const expect=usual[stage(rank)];
+  // A blade is answered with sturdier foes, a coat of mail with heavier blows.
+  let edge=0,mail=0;
+  for(const item of worn){
+    if(item?.kept!==true||!weight[item.rar])continue;
+    const level=Math.min(maxGearLevel,Math.max(0,Math.floor(item.level)||0));
+    const over=Math.max(0,weight[item.rar]+.24*level-expect),guard=['helm','armor','shield'].includes(item.slot);
+    edge+=over*(item.slot==='weapon'?2:guard?.667:1);
+    mail+=over*(guard?1.5:.5);
+  }
+  if(!edge)return null;
+  const damage=1+.20*mail+.030*mail*mail;
+  // A pack falls before it lands many blows, so each of its blows weighs more.
+  return {life:1+.10*edge+.023*edge*edge,lordLife:1+.10*edge+.025*edge*edge,damage:damage*(1+.07*mail),lordDamage:damage};
+}

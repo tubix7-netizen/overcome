@@ -554,9 +554,6 @@ function marker(c,kind,x,y,r,col,back='#1f333a'){
     for(const y of [.55,.12,-.31,-.7])line(c,[[-.36,y],[.36,y]],col,.17);
   }else if(kind==='talentShop'){
     dot(c,0,0,.86,col,dark);dot(c,0,0,.52,dark);line(c,[[0,-.36],[0,.36]],col,.2);
-  }else if(kind==='villageProvision'){
-    line(c,[[-.82,.65],[.82,.65]],col,.25);
-    line(c,[[0,-.91],[0,.65]],col,.26);line(c,[[-.48,-.38],[.48,-.38]],col,.25);
   }else if(kind==='training'){
     line(c,[[-.54,.60],[.63,-.69]],col,.29);line(c,[[-.54,-.56],[.59,.64]],col,.29);
     line(c,[[-.74,.17],[-.14,.74]],col,.17);line(c,[[.14,.74],[.69,.20]],col,.17);
@@ -664,7 +661,7 @@ function floorMap(c,world,run,left,top,w,h,project,compact,destination,route,rou
   if(w>=230){
     const names={mailbox:'편지 탁자',guide:'길잡이',forge:'대장간',training:'수련장',journal:'기록',shop:'교역소',workshop:'공방',rest:'쉼터',
       home:'내 집',bakery:'새벽 빵집',vineyard:'포도원',spices:'향료 시장',homeRest:'침대',homeDecor:'직물대',homeExit:'마을로',homeLights:'등잔',
-      villageRest:'쉼터',villageSupply:'물약 보급',villageProvision:'장비 각인',talentShop:'달란트 상점',prophecyBook:'예언서',lifeTree:'생명나무',ladder:'사다리',
+      villageRest:'쉼터',villageSupply:'물약 보급',talentShop:'달란트 상점',prophecyBook:'예언서',lifeTree:'생명나무',ladder:'사다리',
       observatory:'천체 관측기',orchard:'석류나무',echoHall:'황금 수금',vault:'유리 성물함',waterworks:'물길 제어대',ordeal:'시험의 종'};
     const tags=[];
     for(const o of world.objects||[]){
