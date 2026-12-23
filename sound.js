@@ -418,6 +418,8 @@ const strokes={
   critical:[[0,17,3570,1890,.98,.3,1],[0,22,1220,308,.58],[0,147,1186,1175,.31],[14,171,1759,1763,.17],[31,135,2320,2340,.08]],
   weight:[[0,43,498,121,.65],[0,192,139,54,.72],[29,155,276,117,.43],[2,111,1040,134,.83,2,1]],
   shatter:[[0,47,803,270,.66],[0,132,233,80,.52],[0,65,2670,430,.96,1,1],[4,169,2070,1940,.24],[37,133,1675,1370,.15],[62,102,1120,1019,.19],[82,158,1581,635,.59,4,1]],
+  // The blow that fells: a dry crack, then a drop the chest can feel.
+  slay:[[0,12,4100,1500,.95,.2,1],[0,58,300,62,.92],[3,120,118,47,.7],[2,64,1500,240,.62,1,1],[46,96,820,240,.24,5,1]],
   defeat:[[0,96,287,104,.44,3],[0,148,1960,170,.86,5,1],[23,161,723,980,.14,7],[39,160,1175,1469,.086,5]],
   victory:[[0,129,284,64,.62],[0,320,138,58,.36],[1,239,1490,265,.9,5,1],[32,370,586,587,.2,14],[75,360,879,880,.15,15],[138,330,1173,1175,.1,14]],
   block:[[0,13,3920,1670,.7,.3,1],[0,35,820,263,.56],[2,73,420,381,.36],[1,115,1446,1411,.18]],
@@ -560,7 +562,7 @@ function vibrate(kind,strength){
 const beastRoles=new Set(['dragon','serpent']);
 const spiritRoles=new Set(['wisp','shade','sin','abyss_lantern','fallen_angel']);
 export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan=0,weapon,attack,role,boss=false,
-  critical=false,tick=false,hurt=false,bell=false,passIndex=0,hitKind,hitForm,passive=false,guarded=false}={}){
+  critical=false,tick=false,hurt=false,bell=false,passIndex=0,hitKind,hitForm,passive=false,guarded=false,killed=false,chain=0}={}){
   const force=level(Math.max(strength,weight));
   const impact=kind==='impact',finisher=attack==='finisher';
   // Ground effects, weapon releases and body collisions have no hitKind.
@@ -630,6 +632,9 @@ export function combatFeedback({kind,strength=.41,weight=strength,self=false,pan
       play('heavy',.29+force*.18,finisher?.88:.97,4,.002,.26);
       if(!throttle('combat:duck',.22))duck(finisher?Math.max(.61,force):force*.76);
     }
+    // Each foe in one unbroken chain falls a half-step higher than the last.
+    if(killed&&primary&&!boss&&!throttle('combat:slay',.07))
+      stamp('slay',.40+force*.16,(heavy?.84:1)*Math.pow(2,Math.min(10,Math.max(0,chain))/24),5,.003);
     if(accent&&!throttle('combat:critical',.135)){
       stamp('critical',.41,1,5,.006);
       play('clash',.13,1.34,3,.012,.35);

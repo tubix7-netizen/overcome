@@ -97,7 +97,8 @@ for(const [weapon,steps] of [['bow',2],['sword',3],['greatsword',4],['scales',3]
   equal(e.x,hit.x);equal(e.z,hit.z);
   tick();equal(e.z,hit.z);equal(e.fall,0);
   tick(3);assert(e.z>hit.z&&e.fall>0);
-  tick(38);assert.equal(kills.length,1);assert(!sim.actors.includes(e));
+  // A thrown body flies, lands and only then turns to light.
+  tick(78);assert.equal(kills.length,1);assert(!sim.actors.includes(e));
 }
 {
   const hit={who:'enemy',kind:'weapon',sweepId:73,impactForm:'slash',x:0,z:0,height:.62,edgeX:.28,edgeZ:.69,weight:.55,angle:0};

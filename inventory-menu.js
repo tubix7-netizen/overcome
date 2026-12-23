@@ -10,6 +10,7 @@ import {litStones} from './foundation.js';
 import {gearFamilies,familyStatus,familyFullPieces,skillCooldownSeconds,maxGearLevel} from './gear-builds.js';
 import {gearPower,gearLink} from './gear-powers.js';
 import {attuneMatches,attuneText} from './songs.js';
+import {gearMasteryText} from './mastery.js';
 import {artEffect,artName,artNames,artReference,artUnlocked,nextArtUnlock,weaponDeck} from './arts.js';
 import {buildChoices,buildFormConditions,buildTechniques,buildTraining,equippedBuildTechniques,learnedSteps,recommendedBuild} from './build-guide.js';
 import {chargeDescription,combatLoadout,horseLoadout,maxMana,skillCost} from './combat-builds.js';
@@ -306,6 +307,8 @@ function inspect(state,items,item,filter,locked,move,showWeave){
   if(item.setLine)el.append(node('p','kit-power kit-set-line',item.setLine));
   if(item.source&&!item.uniquePower)el.append(node('small','kit-meta',item.source));
   if(locked&&!restricted)el.append(node('p','kit-muted','전투가 끝나면 장비를 바꿀 수 있습니다.'));
+  const temper=restricted?'':gearMasteryText(item);
+  if(temper)el.append(node('p','kit-power kit-temper','단련 · '+temper));
   const melody=restricted?'':attuneText(item);
   if(melody){
     const line=node('p','kit-power kit-melody','울림 · '+melody),used=attuneMatches(state,item);

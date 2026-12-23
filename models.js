@@ -973,7 +973,11 @@ function drawActor(g,a,t){
       const amount=bodyCompression(a);
       g.scale(1+amount*.39,1-amount,1+amount*.39);
     }
-    if(a.opponent&&a.fall){
+    if(a.tumble&&!a.reducedMotion){
+      // Turn about the waist, along the line of the blow that threw it.
+      const line=(a.tumbleAngle||0)-yaw;
+      g.translate(0,.74,0);g.rotateY(line);g.rotateX(a.tumble);g.rotateY(-line);g.translate(0,-.74,0);
+    }else if(a.opponent&&a.fall){
       const collapse=smooth(clamp(a.fall))*(a.reducedMotion?.38:1);
       const bearing=(a.recoilAngle??a.hitAngle??yaw)-yaw;
       g.translate(0,-collapse*(a.pitFall?.35:.18),0);

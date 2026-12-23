@@ -1,3 +1,4 @@
+import {masteryWorth} from './mastery.js';
 import {churchRank,enemyGuard,forgeStats} from './church-balance.js';
 import {horseNames,pilgrimBuild,weaponLabels} from './campaign.js';
 import {legends,stockRelicChest,claimRelicChest} from './treasures.js';
@@ -592,7 +593,7 @@ function wearEstimate(run,worn){
     .07*g.legendPowers.length+.09*g.uniquePowers.length+.03*Object.values(g.familyCounts).filter(n=>n>=2).length+
     .04*Object.values(g.setCounts).reduce((n,c)=>n+Math.floor(c/2),0);
   const attack=20+(run.attackBonus||0)+g.attackBonus;
-  const offense=attack*(1+g.critChance*(.6+g.critDamage))*(1+g.attackSpeed)*(1+.45*g.skillDamage+.5*g.cooldownReduction+.35*g.finisher+.2*g.rushSpeed+.2*g.frostStrike)*(1+powers);
+  const offense=attack*(1+g.critChance*(.6+g.critDamage))*(1+g.attackSpeed)*(1+.45*g.skillDamage+.5*g.cooldownReduction+.35*g.finisher+.2*g.rushSpeed+.2*g.frostStrike)*(1+powers)*(1+masteryWorth(run,worn));
   const life=Math.max(1,(run.maxHp||100)-integer(run.gearHealth)+g.maxHpBonus);
   return {offense,guard:life/(1-Math.min(.85,g.defense))*(1+3*g.lifeSteal+.3*g.speedBonus)};
 }

@@ -94,6 +94,8 @@ import {chestKeyNames,keyWallet,davidKeyCount,chestOffer,roomChestOffers,openKey
 import {showClassSelection,showGearComparison,showChronicle} from './journey-panels.js';
 import {scriptureMilestoneList} from './scripture-milestones.js';
 import {gleanFoe,sheafGrade} from './gleaning.js';
+import {dealLot,lotDue,createSweepCount,freePoints,gearMasteryText,masteryBuild,sweepBonus,sweepWords,masteryLore,masteryProgress,openForks,gearRanks,temper} from './mastery.js';
+import {createMasteryHud,masteryKicker,showLot,showMastery} from './mastery-panel.js';
 import {createGleaningHud} from './gleaning-hud.js';
 import {spawnEnemyLoot,spawnSheaf,queueBrokenPropLoot,groundLootObjects,claimGroundLoot,restoreGroundPositions,celestialSaddleName,trophyCatalog} from './loot.js';
 import {showBazaar,showPilgrimEvent,showWorkshop,showHunt} from './pilgrimage-market.js';
@@ -172,7 +174,7 @@ let lootSlow=0;
 let frameCost=1/60,fxQuality=1;
 const renderScales=[1,.88,.75,.64],pace=makePace(renderScales.length);
 let renderLevel=0;
-const goldFlights=new Map();
+const goldFlights=new Map(),dropPops=new Map(),sweepCount=createSweepCount();
 // Pieces picked up since the pilgrim last looked at the satchel.
 const newFinds=new Set();let findsChanged=false;
 let coins=[],collectBursts=[],pendingPickup=null,pickupQueue=[],fieldChanged=false;
@@ -297,7 +299,7 @@ const panelMarks={
   'combat-options':'settings',settings:'settings',guide:'book',slots:'slots',inventory:'slots',journal:'book',chronicle:'book',danger:'slots',pause:'pause',lab:'duel','lab-score':'duel',
   'skill-reference':'book',arts:'sword',loot:'wing',calling:'wing',travel:'route',atlas:'route',
   hunt:'duel',ordeal:'duel','church-letter':'book','letter-archive':'book',prophecy:'book','scripture-selection':'book',
-  tree:'tree',songs:'music',foundation:'gem',ladder:'ladder',forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',talents:'scale',camp:'fire',waterworks:'water'
+  tree:'tree',songs:'music',mastery:'sword',foundation:'gem',ladder:'ladder',forge:'hammer',workshop:'hammer',altar:'wing','rare-chamber':'wing','legend-gallery':'book',market:'scale',trade:'scale',talents:'scale',camp:'fire',waterworks:'water'
 };
 function insignia(id){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -669,7 +671,7 @@ function heroStats(){
   return {...growth,...gear,weave:r().weave||null,fruit,blooms:fruitBlooms(r()),items:[],weapon:r().weapon,gender:s.pilgrim?.gender||'male',look:equipmentLook(s),
     damageMultiplier:growth.damageMultiplier*(bought?.damage??1),incomingDamageMultiplier:1,
     maxDashes:bought?.dashes??1,reviveAvailable:!!bought?.revive,talentAnswer:bought?.answer,secondLifeUsed:r().secondLifeUsed===true,
-    tree,songs:heroSongs(),glory:songGlory(s),treeLifeUsed:r().treeLifeUsed===true,manaCapacity:gear.manaCapacity+poured.manaCapacity+(bought?.mana||0),
+    mastery:masteryBuild(r(),wornItems(r())),tree,songs:heroSongs(),glory:songGlory(s),treeLifeUsed:r().treeLifeUsed===true,manaCapacity:gear.manaCapacity+poured.manaCapacity+(bought?.mana||0),
     skillDamage:(gear.skillDamage||0)+poured.skillDamage,critDamage:(gear.critDamage||0)+poured.critDamage,poisePower:(gear.poisePower||0)+poured.poisePower,
     churchBlessingCount:0,churchPowers:[],aspect:'origin',modifications:[],vows:r().vows||{},tribulation:r().tribulation||0,cycle:s.cycle||0,
     attackBonus:r().attackBonus+gear.attackBonus+pilgrimBuild(s.pilgrim?.gender).attack,maxHp:r().maxHp,swordPath:!!r().swordPath,mountUnlocked:!!r().celestialSaddle,
@@ -684,7 +686,7 @@ function makeHero(pos){
   mountCharge:r().mountCharge??(r().celestialSaddle?100:0),skillTier:1,
   ...(world?.ladder?ladderStats(s.ladder.climb,stats):{}),
   ...(world?.lab||world?.bellStage?labHero(stats.look,stats):{}),...(world?.bellStage?{...(bells.sanctuary?sanctuaryStats(bells):bellStats(bells)),tree:null}:{}),
-  ...(world?.lab||world?.practiceDrill||world?.bellStage?{songs:[],glory:null}:{})}}
+  ...(world?.lab||world?.practiceDrill||world?.bellStage?{songs:[],glory:null,mastery:null}:{})}}
 // The summoner's creatures follow the run between rooms and the village.
 function rememberSummons(){
   if(!hero||practice||!sim?.summonHost)return;
@@ -714,7 +716,7 @@ function safePoint(w,base,angle=0,distance=0){
   }return w.spawn
 }
 function scene(w,where,kind,pos,face=0,training=false){
-  festivalAt=-99;goldFlights.clear();
+  festivalAt=-99;goldFlights.clear();dropPops.clear();sweepCount.reset();
   if(sim&&hero&&!practice&&hero.hp>0&&s?.run)rememberSummons();
   townRoute=null;villageTrail=null;game.dataset.interior=w.interior||'';
   visible('churchAtlas',w===village&&where==='village'&&!training&&r().phase!=='complete');
@@ -774,7 +776,7 @@ function scene(w,where,kind,pos,face=0,training=false){
       const x=cue.x-hero.x,z=cue.z-hero.z;
       if(cue.kind==='trumpet')sound('horn');
       const pan=cue.self?0:(.865*x-.502*z)/5.4;
-      combatFeedback({...cue,pan,weapon:cue.weapon||(cue.self||cue.kind==='impact'?hero.weapon:undefined)});
+      combatFeedback({...cue,pan,chain:cue.killed?here()?.combo||0:0,weapon:cue.weapon||(cue.self||cue.kind==='impact'?hero.weapon:undefined)});
       if(cue.kind==='parry'&&world.openingDrill&&sim?.hud().wave===1)world.openingParryUntil=clock+1.2;
       if(!reducedMotion.matches){impact.cue(cue,clock);clash.cue(cue,clock)}
       if(cue.self&&['charge','skill','dash'].includes(cue.kind))lastHud=0;
@@ -802,6 +804,7 @@ function scene(w,where,kind,pos,face=0,training=false){
       const dropped=campaignRoom?spawnEnemyLoot(s,here(),enemy,safePoint(world,point)):[];
       if(dropped.length){
         fieldChanged=true;registerSaddle();
+        for(const drop of dropped)dropPops.set(drop.id,clock);
         for(const drop of dropped)if(drop.gear)announceGearDrop(drop);
       }
       if(practice||!enemy.rewardKey||here()?.killClaims?.includes(enemy.rewardKey))return;
@@ -812,6 +815,14 @@ function scene(w,where,kind,pos,face=0,training=false){
       warmStrike(q.combo,sim.elapsed);
       const sheaf=/^\d+\/\d+$/.test(enemy.rewardKey)&&gleanFoe(r(),enemy,q.kind,q.combo,.12*talentRankOf(s,'sheaf'));
       if(sheaf)burstSheaf(q,safePoint(world,point),sheaf);
+      if(/^\d+\/\d+$/.test(enemy.rewardKey)){
+        const many=sweepCount.add(clock),bonus=sweepBonus(many);
+        if(bonus){sim?.herald(sweepWords[Math.min(many,5)],point);if(many===3)sound('pickup')}
+        if(temper(r(),enemy,q.kind,bonus)){
+        const points=freePoints(r());
+        sim?.temper();sound('ultimateReady');toast('단련 '+masteryProgress(r()).level+' · 스킬 점수 +1'+(points>1?' (모은 점수 '+points+')':''),1.8);
+        }
+      }
     },
     onRevive({secondLife,tree}){
       if(practice){
@@ -843,6 +854,7 @@ function scene(w,where,kind,pos,face=0,training=false){
 function burstSheaf(q,point,number){
   const grade=sheafGrade(number),drops=spawnSheaf(s,q,point,number,grade);
   if(!drops.length)return;
+  for(const drop of drops)dropPops.set(drop.id,clock);
   fieldChanged=true;collectBurst(point,'event');sound(grade?'gift':'chest');
   const found=drops.find(d=>d.gear);
   if(found)announceGearDrop(found);
@@ -1332,6 +1344,7 @@ function stepCollection(dt){
   const automatic=ctxObj.filter(o=>{
     // In a quiet room everything on the floor comes to hand, like coin does.
     if(o.type!=='fieldGold'&&(sim.locked||!autoFieldDrop(o)))return autoFieldDrop(o)&&dist(o,hero)<1.22;
+    if(clock-(o.poppedAt??-9)<.7)return false;
     const flight=pullFieldGold(o,hero,dt);
     if(!flight)return false;
     Object.assign(o,flight);
@@ -1394,6 +1407,7 @@ function ensureDrops(){
   if(place!=='church'||practice)return [];
   const q=here(),out=groundLootObjects(s,q);
   for(const drop of out)if(legendArrivals.has(drop.id))drop.arrivedAt=legendArrivals.get(drop.id);
+  for(const drop of out)if(dropPops.has(drop.id))drop.poppedAt=dropPops.get(drop.id);
   for(const drop of out)if(goldFlights.has(drop.id))Object.assign(drop,goldFlights.get(drop.id));
   const anchor=q.dropAnchor||world.spawn;
   for(const offer of roomChestOffers(s,q))out.push({...relicChestAt(q,offer.id),label:offer.name});
@@ -1447,7 +1461,8 @@ function wonRoom(result={}){
   const cache=roomChestOffers(s,q)[0];
   const routeNotice=q.eventResult||q.huntResult||(q.hiddenCache&&cache?'벽 틈에서 '+cache.name+'를 발견했습니다.':'')||({potion:potions[roomPotion(q)].name+' +1'})[q.doorReward]||(q.id===seal.roomId?'봉인이 풀렸습니다. 이제 보스의 성소로 갈 수 있습니다.':q.kind==='boss'?sanctuaryHint(q)+'.':'문이 열렸습니다.');
   const foundCache=cache&&!q.hiddenCache&&q.kind!=='boss'?cache.name+' 발견':'';
-  const progress=cardXp&&!r().gracePending?'다음 카드 '+r().xp+' / '+r().nextXp:'';
+  if(cardXp&&!r().gracePending&&r().firstRoomGracePending!==true&&dealLot(r())){lotAt=clock+1;save()}
+  const progress=cardXp&&!r().gracePending?'다음 기술 카드 '+r().xp+' / '+r().nextXp:'';
   // 생명수 follows every sanctuary. The first drop also opens its field guide.
   const water=q.water?.water?'생명수 +'+q.water.water:q.water?.talents?'달란트 +'+q.water.talents:'';
   const coins=q.talents?.won?'달란트 +'+q.talents.won+(q.talents.bonus?' (다섯 번째 방)':''):'';
@@ -2062,7 +2077,7 @@ function announceGearDrop(drop){
     const grade={epic:'영웅',rare:'희귀',set:'세트'}[piece.rar]||'일반';
     collectBurst(drop,piece.rar==='rare'?'pickup':'event');
     dropCue(piece);
-    toast(grade+' 장비 발견 · '+piece.name+effect,2.4,gearIcon(piece.slot,r().weapon,piece));
+    toast(grade+' 장비 발견 · '+piece.name+effect+skillTag(piece),2.4,gearIcon(piece.slot,r().weapon,piece));
     if(power)$('toast').classList.add('epic-toast');
     return;
   }
@@ -2070,10 +2085,11 @@ function announceGearDrop(drop){
   if(!reducedMotion.matches){if(world?.kind==='boss')lootSlow=Math.max(lootSlow,.45);impact.cue({kind:'loot',angle:hero.angle},clock)}
   collectBurst(drop,'event');
   const banner=document.createElement('span');banner.className='legend-toast-mark';banner.textContent='✦';
-  toast(({transcend:'초월 장비 출현 · ',origin:'태초 장비 출현 · '}[drop.gear?.rar]||'전설 장비 출현 · ')+(drop.gear?.name||'전설')+effect,3.4,banner);
+  toast(({transcend:'초월 장비 출현 · ',origin:'태초 장비 출현 · '}[drop.gear?.rar]||'전설 장비 출현 · ')+(drop.gear?.name||'전설')+effect+skillTag(piece),3.4,banner);
   $('toast').classList.add('legend-toast');
 
 }
+const skillTag=item=>{const words=gearMasteryText(item);return words?' · '+words:''};
 function dropCue(item){
   const rar=item?.rar;
   sound(item?.greater?'dropLegend':({common:'pickup',rare:'dropRare',epic:'dropEpic',legend:'dropLegend',set:'dropSet',transcend:'dropLegend',origin:'dropLegend'})[rar]||'gift');
@@ -2924,6 +2940,22 @@ function songPanel(goBack=returnWorld){
     canEdit:()=>!!sim&&!sim.locked&&!practice&&!pendingPickup&&!world?.lab&&!world?.bellStage,
     onChange(){hero.songs=heroSongs();hero.glory=songGlory(s);save();sound('interact');lastHud=0}});
 }
+// 단련: spent between fights, from the button at the foot of the screen.
+function openMastery(){
+  if(mode!=='world'||!sim||sim.locked||practice||transitionAction)return false;
+  masteryPanel();return true;
+}
+function masteryPanel(goBack=returnWorld){
+  panel(masteryKicker,masteryLore.name,'',goBack,'mastery');
+  let raised=false;
+  back=()=>{goBack();if(raised&&mode==='world'&&!sim.locked)sim.temper()};
+  showMastery($('panelBody'),r(),{items:wornItems(r()),locked:!sim||sim.locked||practice||!!pendingPickup,
+    onChange(kind){
+      raised||=kind!=='reset';
+      rememberCombatResources();Object.assign(hero,heroStats());hero.hp=Math.min(hero.hp,hero.maxHp);hero.mana=Math.min(r().mana??hero.mana,maxMana(hero));
+      save();sound(kind==='fork'?'dropEpic':kind==='raise'?'pickup':'interact');lastHud=0;
+    }});
+}
 // 생명나무: poured anywhere outside a fight, from the village tree or the pause menu.
 function treePanel(goBack=returnWorld){
   panel('계시록 22장 · 생명수가 흐르는 곳','생명나무','',goBack,'tree');
@@ -3239,6 +3271,21 @@ function showStarterUtility(continueArrival=returnWorld){
   }
   return true;
 }
+// Rooms that bring no level bring a lot: three cards of 단련, one to keep.
+let lotAt=0;
+function lots(){
+  const run=r();
+  panel('싸움을 이기고 얻은 카드','카드 하나를 고르세요','',null,'mastery','lot');
+  sound('gift');
+  showLot($('panelBody'),run,{items:wornItems(run),
+    onTake(card,name){
+      Object.assign(hero,heroStats());hero.hp=Math.min(hero.hp,hero.maxHp);
+      save();sound(card.grade>1?'dropLegend':card.grade?'dropEpic':'pickup');returnWorld();
+      if(!sim.locked)sim.temper();
+      toast(name+' · 카드로 얻음',2);
+    },
+    onRedraw(){save();lots()}});
+}
 function graces(){
   const run=r();
   if(prepareGraceLot(run))save();
@@ -3359,6 +3406,10 @@ function pauseScreen(){
   if(!practice&&ownedStones(s).length)shortcut('gem','열두 기초석 · '+ownedStones(s).length+' / 12',()=>foundationPanel(pauseScreen));
   if(!practice)shortcut('music','새 노래'+(songStore(s).fresh.length?' · 새 조각 '+songStore(s).fresh.length:''),()=>songPanel(pauseScreen)).classList.toggle('tree-ready',songStore(s).list.some((song,i)=>i<songStore(s).opened&&!songReady(song)));
   if(!practice&&place==='village')shortcut('scale','달란트 상점 · '+s.talents,()=>talentShop(pauseScreen)).classList.toggle('tree-ready',talentOffers(s).some(o=>o.canBuy));
+  if(!practice){
+    const points=freePoints(r());
+    shortcut('sword','단련'+(points?' · 점수 '+points:''),()=>masteryPanel(pauseScreen)).classList.toggle('tree-ready',points>0||openForks(r(),gearRanks(wornItems(r()))).length>0);
+  }
   if(!practice)shortcut('tree','생명나무'+(treeWater(s).left?' · 생명수 '+treeWater(s).left:''),()=>treePanel(pauseScreen)).classList.toggle('tree-ready',treeWater(s).left>0);
   shortcut('bag','고유 장비 도감',()=>legendGallery(pauseScreen));
   shortcut('sword','기술도감',()=>skillReference(pauseScreen));
@@ -3580,7 +3631,7 @@ function openingArtPractice(){
     !run.firstAttackArtUsed&&artUnlocked(run,0)&&run.graces.some(isOpeningGrace);
 }
 // Build the fixed instrument faces once. The game loop only changes their readings.
-let instruments,gleaningHud,songHud;
+let instruments,gleaningHud,songHud,masteryHud;
 function makeHudInstruments(){
   const ornament=(parent,cls)=>{
     const part=document.createElement('span');
@@ -3604,7 +3655,8 @@ function makeHudInstruments(){
   const potionKey=document.createElement('span');
   potionKey.className='command-key';potionKey.setAttribute('aria-hidden','true');potionKey.textContent='Q';
   songHud=createSongHud(plate,()=>{if(!transitionAction&&!sim.locked&&!practice)songPanel()});
-  gleaningHud=createGleaningHud($('hud'),{icon:item=>gearIcon(item.slot,r().weapon,item),wear:wearFinds,open:()=>{if(!transitionAction)inventory()}});
+  gleaningHud=createGleaningHud($('hud'),{icon:item=>gearIcon(item.slot,r().weapon,item),wear:wearFinds,skills:gearMasteryText,open:()=>{if(!transitionAction)inventory()}});
+  masteryHud=createMasteryHud($('hud'),openMastery);
   return {portrait,life,trail,poise,charge,potionKey,chain,number,timer};
 }
 // Keep thumb feedback in sync with the simulation, without rebuilding the
@@ -3632,6 +3684,7 @@ function updateHudInstruments(h){
   const ui=instruments??=makeHudInstruments();
   updateGearHud(hero,sim.elapsed,ui.portrait.parentElement,showGearHints);
   gleaningHud.glean(r(),place==='church'&&!practice&&!!r().map&&mode==='world');offerFinds();
+  masteryHud.update(r(),()=>wornItems(r()),!practice&&r().phase!=='defeat'&&(!!r().map||r().mastery.level>0),!!sim?.locked);
   const gender=hero.gender||s.pilgrim?.gender,armor=hero.look?.armor;
   if(ui.gender!==gender||ui.armor!==armor||!ui.hero){
     setPilgrimPortraitImage(ui.portrait,gender,hero.look);
@@ -3980,6 +4033,7 @@ function logic(dt,frameTime=dt){
     const opening=r().firstRoomGracePending===true&&!sim.locked;
     const draft=r().gracePending>0&&!awaitingPromotion(r())&&(!sim.locked||sim.betweenWaves)&&!coins.length;
     if(opening||draft){r().hp=hero.hp;graces();return}
+    if(!sim.locked&&!coins.length&&clock>=lotAt&&place==='church'&&lotDue(r())){r().hp=hero.hp;lots();return}
   }
   const v=pendingPickup?[0,0]:inputVector();
   sim.move(...v);
@@ -4162,7 +4216,7 @@ function redraw(dt){
       }
       if(isChest(o))drawChest(g,o,0);
       else if(o.type==='gear')drawGear(g,o,clock*motion);
-      else if(fieldDrop(o))drawFieldLoot(g,o,clock*motion);
+      else if(fieldDrop(o))drawFieldLoot(g,o,clock*motion,motion&&Number.isFinite(o.poppedAt)?clock-o.poppedAt:9);
       else drawLoot(g,o.x,o.z,o.id,clock);
     }
     for(const a of actors){
@@ -4591,7 +4645,7 @@ document.addEventListener('keydown',e=>{
   if(attackKey(e.code)&&press('attack',e.code))$('attack').classList.add('pressed');
   if((e.code==='ShiftLeft'||e.code==='KeyK')&&press('mobility',e.code))$('mobility').classList.add('pressed');
   if(e.code==='KeyE')pickupNearby();if(e.code==='KeyU')skillOnePress();if(e.code==='KeyL')cast(1);if(e.code==='KeyO'&&hasSpells(hero)&&!hero.mounted)cast(2);if(e.code==='KeyQ')potion();
-  if(e.code==='KeyB')mountToggle();if(e.code==='KeyI')inventory();if(e.code==='KeyM')largeMap();if(e.code==='KeyF')wearFinds();
+  if(e.code==='KeyB')mountToggle();if(e.code==='KeyI')inventory();if(e.code==='KeyM')largeMap();if(e.code==='KeyF')wearFinds();if(e.code==='KeyC')openMastery();
   if(e.code==='Escape')pause()
 });
 document.addEventListener('keyup',e=>{

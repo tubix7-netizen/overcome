@@ -1,0 +1,139 @@
+// 단련 in combat. A pilgrim without a single rank passes every hook unchanged.
+const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const heading=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
+const GOLD='#ffd98a',EMBER='#ff9a5c',VIOLET='#c9a4ff',MINT='#8fe3c8',SKY='#8fd6ff',WHITE='#fff6df';
+const gear={gearEffect:true};
+export function createMasteryPowers({hero,enemies,skillReady,now,active,gracePower,recoverMana,refundDash,nearestFoe,
+    ring,flourish,effect,cue,zone,shoot,cut,later,techniqueStep,impulse}){
+  const rank=id=>hero.mastery?.ranks[id]||0,has=id=>!!hero.mastery?.perks[id];
+  const ready={};
+  const due=(id,seconds)=>{if(now()<(ready[id]??0))return false;ready[id]=now()+seconds;return true};
+  const familiar=m=>!!(m?.familiarArt||m?.shot?.familiar||m?.familiarOrigin);
+  const secondary=m=>!!(m?.gearEffect||m?.shot?.gearEffect||m?.slotPower||m?.shot?.hostVolley||m?.thrown);
+  const charged=(m,flag)=>flag||m?.level>0||m?.kitChargeLevel>0;
+  // A power keeps growing with the tool that carries it.
+  const might=(id,base)=>gracePower()*base*(1+.05*rank(id));
+  let beats=0,rushCount=0,rushUntil=-1,casts=0,wellOpen=false,guardUntil=-1,hasteUntil=-1,honeUntil=-1,slipUntil=-1,critAt=-1,felled=0,from=null;
+  const volley=(count,color,base,id)=>{
+    for(let i=0;i<count;i++)later(.10+i*.07,()=>{
+      const foe=active()&&nearestFoe(null,13);
+      if(!foe)return;
+      const shot=shoot(hero,heading(hero,foe)+(i%2?-1:1)*.06*(i+1>>1),'hero',22,might(id,base),14,color,'bolt',.3,0);
+      Object.assign(shot,{skill:true,...gear,maneuver:gear});
+    });
+  };
+  return {
+    damageScale(e,kind,maneuver,flag){
+      if(!hero.mastery)return 1;
+      let scale=now()<honeUntil?1.14:1;
+      if(kind==='weapon'||kind==='companion'||familiar(maneuver))scale*=charged(maneuver,flag)&&!familiar(maneuver)?1+.03*rank('charge'):1+.025*rank('strike');
+      else if(maneuver?.kitChargeLevel>0)scale*=1+.03*rank('charge');
+      return scale;
+    },
+    skillScale:slot=>slot===0?1+.03*rank('art'):1,
+    cooldown:slot=>slot===1?1-.02*rank('step'):1,
+    dashScale:()=>1-.02*rank('dash'),
+    chargeScale:()=>has('breath')?.82:1,
+    haste:()=>(now()<rushUntil?.02*rushCount:0)+(now()<hasteUntil?.16:0),
+    incoming:points=>now()<guardUntil?points*.8:points,
+    fells:(e,kind,maneuver)=>has('fell')&&kind==='weapon'&&!e.boss&&!e.anchor&&!e.title&&!e.eliteMoves&&!secondary(maneuver)&&!familiar(maneuver),
+    throwScale:()=>has('fell')?2:1,
+    forceCrit(kind,maneuver){
+      if(kind!=='weapon'||familiar(maneuver)||secondary(maneuver))return false;
+      if(now()-critAt<.05)return true;
+      if(now()>=slipUntil)return false;
+      slipUntil=-1;critAt=now();return true;
+    },
+    contact(e,kind,maneuver,critical){
+      if(!hero.mastery||familiar(maneuver)||secondary(maneuver)||maneuver?.kitTick)return;
+      if(kind==='weapon'){
+        if(has('rush')&&due('rush',.07)){rushCount=Math.min(10,(now()<rushUntil?rushCount:0)+1);rushUntil=now()+2}
+        if(critical&&has('gleam')&&due('gleam',.4)){
+          const at={x:e.x,z:e.z},angle=heading(hero,e);
+          later(.09,()=>{if(!active())return;
+            effect('kit',at.x,at.z,1.5,.34,WHITE,{kit:'hitSlash',side:'hero',angle:angle+1.2,height:1,heavy:true,contactAt:now()});
+            if(e.hp>0)cut(e,might('strike',.30),angle)});
+        }
+      }
+      if(kind==='skill'&&wellOpen){wellOpen=false;recoverMana(9);ring(hero,1.1,SKY,.3,'hero')}
+    },
+    kill(e,kind,maneuver){
+      if(!hero.mastery)return;
+      if(has('answer')&&charged(maneuver,false)&&!secondary(maneuver)&&due('answer',.5)){
+        for(let i=0;i<skillReady.length;i++)skillReady[i]=Math.max(now(),skillReady[i]-1.2);
+        ring(hero,1.5,EMBER,.36,'hero');
+      }
+      if(has('light')&&++felled%3===0){refundDash();ring(hero,.9,SKY,.3,'hero')}
+    },
+    strike(level,angle){
+      if(!hero.mastery||!active()||hero.mounted)return;
+      if(!level&&has('wave')&&++beats%3===0){
+        const wide=.5+.02*rank('strike');
+        const shot=shoot(hero,angle,'hero',21,might('strike',.40),9,GOLD,'crescent',wide,4);
+        Object.assign(shot,{skill:true,...gear,maneuver:gear});cue('slash',.5,hero,angle);
+      }
+      if(level>=2&&has('rift')&&due('rift',.6)){
+        const victims=new Set();
+        for(const [i,reach] of [1.7,3.5,5.4].entries()){
+          const at=techniqueStep(hero,angle,reach,.15,true),radius=1.15+.2*i,wait=.10+.11*i;
+          flourish('eruption',at,radius,EMBER,wait+.42,{strikeAt:wait,angle});
+          zone(at,radius,might('charge',.52),wait,EMBER,null,true,victims,{...gear,poiseBonus:7});
+        }
+      }
+      if(level===3&&has('storm')&&due('storm',2)){
+        const hits=new Map();
+        for(let i=0;i<8;i++){
+          const shot=shoot(hero,angle+i*Math.PI/4,'hero',17,might('charge',.42),8,EMBER,'crescent',.42,3);
+          Object.assign(shot,{skill:true,...gear,maneuver:gear,volleyHits:hits});
+        }
+        ring(hero,2.4,EMBER,.4,'hero');
+      }
+    },
+    skill(slot,mounted){
+      if(!hero.mastery||!active()||mounted)return;
+      const t=now();
+      if(slot===0){
+        if(has('well'))wellOpen=true;
+        if(has('ember')){
+          const foe=nearestFoe(null,9);
+          if(foe){const at={x:foe.x,z:foe.z};
+            zone(at,1.9,might('art',.5),.5,VIOLET,null,false,undefined,gear);
+            later(.5,()=>effect('kit',at.x,at.z,1.9,.5,VIOLET,{kit:'fusion',side:'hero',second:'#ffe6b0'}));}
+        }
+        if(has('third')&&++casts%3===0){
+          effect('kit',hero.x,hero.z,5,.8,VIOLET,{kit:'slam',side:'hero'});flourish('summonSeal',hero,5,GOLD,.7);
+          zone(hero,5,might('art',1.15),.16,VIOLET,null,true,undefined,{...gear,poiseBonus:16});cue('impact',.95,hero);
+        }
+        if(has('seek'))volley(4,VIOLET,.20,'art');
+      }
+      if(slot===1){
+        if(has('guard')){guardUntil=t+3;ring(hero,1.4,MINT,.5,'hero')}
+        if(has('haste')){hasteUntil=t+3;ring(hero,1.2,GOLD,.4,'hero')}
+        if(has('hone')){honeUntil=t+3;effect('kit',hero.x,hero.z,1.5,.5,GOLD,{kit:'nova',side:'hero',small:true})}
+        if(has('burst')){
+          effect('kit',hero.x,hero.z,3.4,.6,MINT,{kit:'nova',side:'hero'});
+          zone(hero,3.4,might('step',.72),.05,MINT,null,true,undefined,{...gear,poiseBonus:9});
+          for(const e of enemies)if(e.hp>0&&!e.boss&&!e.anchor&&gap(e,hero)<3.6)impulse(e,heading(hero,e),7);
+        }
+      }
+    },
+    dashStart(){if(hero.mastery)from={x:hero.x,z:hero.z}},
+    dashEnd(){
+      const start=from;from=null;
+      if(!hero.mastery||!active()||hero.mounted||!start)return;
+      if(has('slip')&&due('slip',3))slipUntil=now()+2;
+      if(has('wake')&&due('wake',1.5)){
+        const victims=new Set();
+        for(let i=0;i<3;i++){
+          const k=i/2,at={x:start.x+(hero.x-start.x)*k,z:start.z+(hero.z-start.z)*k},wait=.08+.07*i;
+          later(wait,()=>effect('kit',at.x,at.z,1.25,.5,EMBER,{kit:'flameRing',side:'hero',palette:'fire',small:true}));
+          zone(at,1.25,might('dash',.42),wait,EMBER,'fire',true,victims,gear);
+        }
+      }
+      if(has('land')&&due('land',1.5)){
+        effect('kit',hero.x,hero.z,2.5,.5,SKY,{kit:'slam',side:'hero'});
+        zone(hero,2.5,might('dash',.50),.04,SKY,null,true,undefined,{...gear,poiseBonus:8});cue('impact',.7,hero);
+      }
+    }
+  };
+}

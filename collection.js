@@ -161,7 +161,12 @@ function drawSpoil(g,drop,t){
   if(grade!=='common')g.ball(0,.21,0,.05,.05,.05,tint);
   g.pop();
 }
-export function drawFieldLoot(g,drop,t){
+export function drawFieldLoot(g,drop,t,age=9){
+  // Fresh spoils spring out of the fallen foe and bounce once.
+  if(age<.62&&!drop.pulling){
+    const k=age<.42?age/.42:(age-.42)/.20,y=(age<.42?1.75:.34)*4*k*(1-k);
+    g.push();g.translate(0,Math.max(0,y),0);drawFieldLoot(g,drop,t+age*6);g.pop();return;
+  }
   if(drop.type==='fieldGear'){drawGear(g,drop,t);return}
   if(drop.type==='fieldSpoil'){drawSpoil(g,drop,t);return}
   const potion=drop.type==='fieldPotion',saddle=drop.type==='fieldSaddle',money=drop.type==='fieldGold',scripture=drop.type==='fieldScripture';

@@ -16,7 +16,8 @@ const smoke=(hex,opacity)=>{
 export function enemyLifecycle(actor,time){
   if(!Number.isFinite(actor.bornAt)||!Number.isFinite(time)||actor.ally||actor.anchor||actor.pitFall||actor.escaped)return null;
   if(actor.purifyUntil>time&&Number.isFinite(actor.deadAt)&&actor.hp<=0){
-    const progress=clamp((time-actor.deadAt)/purifyTime(actor));
+    // A thrown foe stays whole until it is nearly down.
+    const progress=clamp((time-actor.deadAt-(actor.purifyHold||0))/purifyTime(actor));
     return {kind:'purify',progress,visibility:1-progress};
   }
   const age=time-actor.bornAt,duration=summonTime(actor);
@@ -53,7 +54,7 @@ function gatherDarkness(sb,actor,progress,detail,reduced){
 
 function releaseLight(sb,actor,age,detail,reduced){
   const {x,z,id=0}=actor,{height,spread}=bodySize(actor);
-  const p=clamp(age/(actor.purifyUntil-actor.deadAt));
+  const p=clamp((age-(actor.purifyHold||0))/(actor.purifyUntil-actor.deadAt-(actor.purifyHold||0)));
   const burst=(1-clamp(age/.23))**1.88;
   const glint=actor.boss?'#ffdc96':'#fff1bc',gold=actor.boss?'#dca450':'#daca89';
   sb.billboard(x,height*.44,z,spread*(2.72+p*1.20),'glow',light(gold,.65*burst),0,1.62);

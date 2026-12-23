@@ -4,6 +4,7 @@ import {earnWater,normalizeTree,treeRoomHeal} from './tree.js';
 import {normalizeFoundation,roomStone} from './foundation.js';
 import {normalizeLadder} from './ladder.js';
 import {normalizeGleaning} from './gleaning.js';
+import {normalizeMastery} from './mastery.js';
 import {normalizeSongs,roomPiece} from './songs.js';
 import {normalizeWeave} from './weave.js';
 import {normalizeFits} from './fits.js';

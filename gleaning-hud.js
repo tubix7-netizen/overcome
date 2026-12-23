@@ -9,7 +9,7 @@ const percent=n=>(n>=0?'▲':'▼')+Math.max(1,Math.round(Math.abs(n)*100))+'%';
 // Below half a percent the change cannot be felt, so it is not mentioned.
 export const upgradeWords=u=>[['공격',u.offense],['생존',u.guard]].filter(([,n])=>Math.abs(n)>=.005).map(([k,n])=>k+' '+percent(n)).join(' · ')||'새 능력';
 
-export function createGleaningHud(hud,{icon,wear,open}){
+export function createGleaningHud(hud,{icon,wear,open,skills}){
   const meter=make('div','sheaf-meter',hud.querySelector('.navigation')||hud);
   meter.setAttribute('role','meter');meter.setAttribute('aria-label','곡식 단');meter.setAttribute('aria-valuemin','0');
   meter.innerHTML=sheafMark;meter.hidden=true;
@@ -46,7 +46,8 @@ export function createGleaningHud(hud,{icon,wear,open}){
       icons.replaceChildren(...items.slice(0,3).map(icon));
       chip.dataset.rar=items.map(i=>i.rar).sort((a,b)=>rank(b)-rank(a))[0];
       title.textContent=items.length>1?'새 장비 '+items.length+'개 착용':items[0].name+' 착용';
-      gain.textContent=upgradeWords(upgrades);
+      const tag=items.map(i=>skills?.(i)).filter(Boolean)[0];
+      gain.textContent=upgradeWords(upgrades)+(tag?' · '+tag:'');
       main.setAttribute('aria-label',title.textContent+' · '+gain.textContent);
       main.title='F · '+items.map(i=>i.name).join(', ');
     }
