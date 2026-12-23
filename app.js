@@ -161,7 +161,7 @@ let effectVolume=storedVolume('wao-sfx-volume',1),musicVolume=storedVolume('wao-
 const feel=readFeel(read('wao-combat-feel'));
 const impact=createImpactResponse(feel),moments=createMoments(feel),clash=createClash(),rhythm=createRhythm();
 let timeToast=0,cam={x:0,z:0,y:1,size:12},lastHud=0,lastFoot=0,ctxObj=[],labels=[];
-let transition=0,transitionAction=null,captionEnd=0,captionNext=null;
+let transition=0,veilHeld=false,transitionAction=null,captionEnd=0,captionNext=null;
 const churchEntrance=$('churchEntrance');
 let churchEntranceUntil=0;
 const vitals=createVitals($('vitalsFx'),$('criticalHp'),()=>sound('heartbeat'));
@@ -315,10 +315,10 @@ function panel(kicker,title,text,goBack,tone='default',topic=tone){
 function startTitle(){
   bells=null;lastMeasures={};
   if(guestLab){guestLab=false;s=null;hero=null;practice=false;labSetup=null}
-  landing=ascent=null;transition=0;transitionAction=null;$('sceneFade').style.opacity=0;display('title');visible('toast',false);sim=null;world=null;back=null;refreshTitle()}
+  landing=ascent=null;transition=0;transitionAction=null;darkSteps.length=0;$('sceneFade').style.opacity=0;display('title');visible('toast',false);sim=null;world=null;back=null;refreshTitle()}
 function initRender(){
   if(gl)return true;
-  try{const canvas=$('gameCanvas');gl=canvas.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'})?createRenderer(canvas):softwareDisplay(canvas);vitals.warm();return true}catch(e){panel('WEBGL','3D 화면을 열 수 없습니다',e.message,startTitle);action('타이틀로',startTitle);return false}
+  try{const canvas=$('gameCanvas');gl=canvas.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'})?createRenderer(canvas):softwareDisplay(canvas);gl.warm?.();vitals.warm();return true}catch(e){panel('WEBGL','3D 화면을 열 수 없습니다',e.message,startTitle);action('타이틀로',startTitle);return false}
 }
 function setAudio(){
   setVolumes({effects:effectVolume,music:musicVolume});
@@ -925,12 +925,9 @@ function stepVillageArrival(dt){
   if(hero.move>.32&&clock-lastFoot>.36){lastFoot=clock;sound('step')}
   if(t===1)finishVillageArrival();
 }
-function loadRoom(previous=null,fromGate=false,position=null,face=0){
-  warmRegionPortraits(r().church);
-  const m=r().map,q=here(),church=r().church;
-  if(m.routeService&&(m.routeService===q.kind||!pathToService(m,m.routeService)))delete m.routeService;
-  const seal=bossSealStatus(s);
-  fieldTip.hidden=true;
+// Everything that decides how a room is built.
+function roomSetting(q){
+  const m=r().map,church=r().church,seal=bossSealStatus(s);
   const ns=q.neighbors.map(id=>{
     const n=m.rooms.find(v=>v.id===id);
     const kind=doorKind(m,n);
@@ -939,13 +936,43 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
     return {id,label,...exit,kind,sealed:kind==='boss'&&seal.locked};
   });
   if(q.kind==='entry')ns.push({id:'village',dx:0,dz:1,kind:'village'});
-  const wrath=churchRank(r())>=3;
-  const activeEvent=q.event?.status==='active';
-  const ambush=activeEvent?encounterBattle(q.event):null;
+  const wrath=churchRank(r())>=3,activeEvent=q.event?.status==='active',ambush=activeEvent?encounterBattle(q.event):null;
+  return {activeEvent,ambush,options:{kind:q.kind,id:q.id,church,wrath,corruption:{hard:1,truth:2}[s.difficulty]||0,neighbors:ns,cleared:q.cleared,omen:ambush?.omen||q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,layoutEdition:q.layoutEdition,shapeIndex:q.shapeIndex,decorVariant:q.decorVariant,event:q.event,hiddenPassage:m.antipas?.host===q.id&&!m.antipas.discovered?m.antipas:null}};
+}
+// Building a room takes longer than a frame. While the last one fades, the next is
+// raised a piece at a time: first its plan, then its masonry, then the upload.
+let ahead=null;
+// What opens on top of a new room waits its turn behind the same dark veil.
+const darkSteps=[];
+function whileDark(fn){if(veilHeld)darkSteps.push(fn);else fn()}
+function prepareRoom(q){
+  const {options}=roomSetting(q);
+  ahead={map:r().map,id:JSON.stringify(options),options,world:null,done:false};
+}
+function raiseRoom(){
+  if(!ahead||ahead.done)return;
+  if(!ahead.world){
+    const w=ahead.world=makeWorld(ahead.options);
+    gl.prepare?.(stoneKey(w,0),[0,1,2].map(i=>g=>w.drawStone(g,i,3)).concat(g=>drawScenery(g,w)));
+  }else ahead.done=gl.advance?.()!==false;
+}
+const stoneIds=new WeakMap();let stoneCount=0;
+function stoneKey(w,fair){
+  if(!stoneIds.has(w))stoneIds.set(w,++stoneCount);
+  // A home is refurnished in place; the epoch tells its versions apart.
+  return 'stone-'+stoneIds.get(w)+(w===village?':'+fair:w.interior?':'+epoch:'');
+}
+function loadRoom(previous=null,fromGate=false,position=null,face=0){
+  warmRegionPortraits(r().church);
+  const m=r().map,q=here(),church=r().church;
+  if(m.routeService&&(m.routeService===q.kind||!pathToService(m,m.routeService)))delete m.routeService;
+  fieldTip.hidden=true;
+  const {options,activeEvent,ambush}=roomSetting(q);
+  // The fade may already have built this very room.
+  const w=ahead?.world&&ahead.id===JSON.stringify(options)&&ahead.map===m?ahead.world:makeWorld(options);ahead=null;
   const activeOrdeal=q.kind==='ordeal'&&activeEvent;
   const target=huntTarget(m,q);
   legendArrivals.clear();
-  const w=makeWorld({kind:q.kind,id:q.id,church,wrath,corruption:{hard:1,truth:2}[s.difficulty]||0,neighbors:ns,cleared:q.cleared,omen:ambush?.omen||q.omen,brokenProps:q.brokenProps||[],layoutSeed:q.layoutSeed,layoutEdition:q.layoutEdition,shapeIndex:q.shapeIndex,decorVariant:q.decorVariant,event:q.event,hiddenPassage:m.antipas?.host===q.id&&!m.antipas.discovered?m.antipas:null});
   if(rareId(q.kind)){
     const station=w.objects.find(o=>o.type===q.kind);
     if(station)station.spent=!q.offeringAvailable;
@@ -973,12 +1000,12 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
       if(!(s.readLetters||[]).includes(church)){
         s.readLetters=[...(s.readLetters||[]),church];save();
       }
-      redraw(0);
+      if(!veilHeld)redraw(0);
       const continueArrival=()=>{
         returnWorld();
         if(church==='ephesus')showEphesusEntrance();
       };
-      showChurchLetter(church,()=>{if(!showStarterUtility(continueArrival))continueArrival()});
+      whileDark(()=>showChurchLetter(church,()=>{if(!showStarterUtility(continueArrival))continueArrival()}));
     }else{
       const {entry,letter,letterReference}=CAMPAIGN[church];
       announce(entry,letter,8,{reference:letterReference});
@@ -990,7 +1017,7 @@ function loadRoom(previous=null,fromGate=false,position=null,face=0){
   }
   if(q.kind==='boss'&&!q.cleared){
     sound('horn');
-    if(!(s.bossIntroductions||[]).includes(church))bossIntroduction(church);
+    if(!(s.bossIntroductions||[]).includes(church)){bossShot=4.8;whileDark(()=>bossIntroduction(church))}
     else{
       const {speaker,line,opening}=confrontations[church];
       bossShot=4.8;announce(speaker,line,2.2,{hero:'alert',other:opening});
@@ -1143,7 +1170,7 @@ function enterRoom(id){
   const next=r().map.rooms.find(room=>room.id===id);
   const discovery=next&&!explored(r().map,next)&&(rareId(next.kind)||['shop','workshop','rest','event','treasure','waterworks','ordeal'].includes(next.kind));
   if(!visitRoom(s,id))return;
-  save();fade(()=>{
+  save();prepareRoom(next);fade(()=>{
     loadRoom(old);
     sound('open');
     if(discovery){
@@ -4077,7 +4104,7 @@ function redraw(dt){
     ?[hero,...actors.filter(a=>a!==hero&&a.hp>0&&dist(a,hero)<7).slice(0,3)]:[];
   const shell=world.tideShell&&!bag?.shell?world.tideShell:null;
   gl.render({...cam,reducedMotion:!motion,x:cam.x+reaction.x,z:cam.z+reaction.z,size:cam.size-reaction.zoom,pixelScale:renderScales[renderLevel],setting:world.interior?2:place==='village'?1:world.wrath?3:2,outdoors:place==='village'&&!world.interior,region:world.region||world.church,air:world.air,corruption:place==='village'?0:world.corruption||0,pavement:world.ladder?6:world.court?CHURCH_IDS.indexOf(world.church)+1:0,lights:renderLevel<2&&world.glows||world.lights,effectLights:combatLights(effects,hero,fightTime)},
-    epoch+':'+sim.locked,g=>{world.draw(g,0,sim.locked);if(!world.interior&&!world.ladder)drawScenery(g,world);
+    stoneKey(world,count),g=>{world.interior||!world.drawStone?world.draw(g,0,sim.locked):world.drawStone(g);if(!world.interior&&!world.ladder)drawScenery(g,world);
       if(world===village)drawFair(g,world,count);
     },g=>{
     scene.inView=g.inView;
@@ -4202,7 +4229,8 @@ function redraw(dt){
       drawContacts(b,effects,hero,scene.inView);
       if(hazardCues)drawHazardCues(b,world,fightTime,scene.locked,scene.inView,'outline');
       drawHostileOutlines(b,hostileOutlines);
-    },coverActors,legendTime:fightTime,quality:fxQuality,contactLight:scene.locked?1:0,
+    },coverActors,keep:world===village,scene:epoch+':'+sim.locked,
+      tail:world.interior||!world.drawStone?null:{key:sim.locked+':'+world.doors.map(d=>(d.sealed?'x':'')+(d.tint||'')),draw:g=>world.drawGates(g,sim.locked)},legendTime:fightTime,quality:fxQuality,contactLight:scene.locked?1:0,
     ghosts:b=>{drawAfterimages(b,drawModel);drawWrathGhosts(b,sim.wrath,fightTime,hero,drawModel)},bloom:motion?true:.65,flash:motion?screenFlash():null});updateSigns(width,height)
 }
 const flashTints={shade:[38,14,66],light:[255,236,170],fire:[255,140,60],frost:[160,225,255],ice:[200,238,255],shock:[225,195,255],spirit:[190,255,210],
@@ -4252,8 +4280,13 @@ function loop(ts){
     clock+=dt;
     if(timeToast>0){timeToast-=dt;if(timeToast<=0)visible('toast',false)}
     if(transition>0){
-      const before=transition;transition=Math.max(0,transition-dt);
-      if(before>.16&&transition<=.16&&transitionAction){const cb=transitionAction;transitionAction=null;cb()}
+      const before=transition;
+      // The frame after a new place appears is a long one: stay dark for it, then open evenly.
+      if(darkSteps.length)darkSteps.shift()();
+      else if(veilHeld)veilHeld=false;else transition=Math.max(0,transition-dt);
+      if(before>.16&&transition<=.16&&transitionAction){
+        const cb=transitionAction;transitionAction=null;transition=.16;veilHeld=true;cb();
+      }else if(transitionAction)raiseRoom();
       veil.style.opacity=String(1-Math.abs(transition-.16)/.16)
     }
     if(mode==='film'){

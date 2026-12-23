@@ -662,7 +662,7 @@ void main(){
     if(!p.active)return;
     gl.uniform4f(p.area,0,0,0,0);p.active=false;
   }
-  return function prepare(cam,sun,changed,staticBuf,staticCount,liveBuf,actors,drawLive,cw,ch){
+  return function prepare(cam,sun,changed,staticBuf,staticCount,liveBuf,actors,drawLive,cw,ch,castTail){
     const outdoors=cam.outdoors,scene=cam.setting>.5;
     const quality=cam.pixelScale??1;
     const walls=scene&&staticCount&&allocate(fixed);
@@ -674,7 +674,7 @@ void main(){
     if(!figures)pause(moving);
     let rendered=false;
     if(walls&&(changed||!fixed.active||fixed.sun!==sun)){
-      capture(fixed,sun,0,0,outdoors?60:44,staticBuf,()=>gl.drawArrays(gl.TRIANGLES,0,staticCount));
+      capture(fixed,sun,0,0,outdoors?60:44,staticBuf,()=>{gl.drawArrays(gl.TRIANGLES,0,staticCount);castTail?.()});
       fixed.sun=sun;rendered=true;
       gl.useProgram(main);
     }
@@ -1268,19 +1268,48 @@ void main(){
   const totals=new Builder();
   b.damageLabels=totals;
   const legend=createLegendLight();
-  const staticBuf=gl.createBuffer(),liveBuf=gl.createBuffer(),lightBuf=gl.createBuffer(),shadowBuf=gl.createBuffer();
+  const tailBuf=gl.createBuffer(),liveBuf=gl.createBuffer(),lightBuf=gl.createBuffer(),shadowBuf=gl.createBuffer();
   // Large encounters can exceed 65,535 vertices. Keep the existing stream
   // on older WebGL contexts that cannot address the full indexed batch.
   const liveIndices=gl.getExtension('OES_element_index_uint')?gl.createBuffer():null;
   const ghostMeshes=new Map(),freeGhostBuffers=[],visibleGhosts=[];
   let ghostFrame=0;
   const multi=gl.getExtension('WEBGL_multi_draw');
-  let bakedId=null,bakedCount=0,blocks=null;
+  // Finished masonry, by room. A room can be built a piece at a time while the
+  // last one fades, and the village stays ready for every return.
+  const slots=new Map(),stoneBuild=new Builder();
+  let slot=null,job=null,tailId=null,tailCount=0;
   let viewWidth=1,viewHeight=1;
   const mat=new Float32Array(16);
   function buffer(buf,build,usage){
     gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,build.bytes.subarray(0,build.n),usage);
     return build.drawCount;
+  }
+  function store(key,build,keep=false){
+    const buf=gl.createBuffer(),made={key,buf,keep,blocks:staticBlocks(build),count:buffer(buf,build,gl.STATIC_DRAW)};
+    slots.set(key,made);return made;
+  }
+  // Queue a room; every advance() does one piece and tells when nothing is left.
+  function prepare(key,pieces){job=slots.has(key)?null:{key,pieces:[...pieces]};stoneBuild.reset()}
+  function advance(){
+    if(!job)return true;
+    const piece=job.pieces.shift();
+    if(piece){piece(stoneBuild);return false}
+    store(job.key,stoneBuild);job=null;return true;
+  }
+  function activate(key,paint,keep){
+    if(slot?.key===key)return false;
+    if(job?.key===key)while(!advance());
+    job=null;
+    let next=slots.get(key);
+    if(!next){b.reset();paint(b);next=store(key,b,keep)}
+    for(const [id,old] of slots)if(old!==next&&(!old.keep||keep)){gl.deleteBuffer(old.buf);slots.delete(id)}
+    slot=next;return true;
+  }
+  function castTail(){
+    if(!tailCount)return;
+    gl.bindBuffer(gl.ARRAY_BUFFER,tailBuf);gl.vertexAttribPointer(0,3,gl.FLOAT,false,stride*4,0);
+    gl.drawArrays(gl.TRIANGLES,0,tailCount);
   }
   function bind(buf){
     const bytes=stride*4;
@@ -1294,13 +1323,15 @@ void main(){
     if(!n)return;
     bind(buf);gl.drawArrays(gl.TRIANGLES,0,n);
   }
-  function drawStatic(){
-    if(!blocks)return draw(staticBuf,bakedCount);
+  function drawStatic(){drawStone();draw(tailBuf,tailCount)}
+  function drawStone(){
+    const {blocks,buf,count}=slot;
+    if(!blocks)return draw(buf,count);
     // On older browsers submit small gaps with their neighbors to limit
     // draw-call overhead. Multi-draw can send all ranges in one call.
     const runs=visibleBlocks(blocks,mat,multi?0:4*blockVertices);
     if(!runs)return;
-    bind(staticBuf);
+    bind(buf);
     const {first,sizes}=blocks;
     if(multi&&runs>1)multi.multiDrawArraysWEBGL(gl.TRIANGLES,first,0,sizes,0,runs);
     else for(let i=0;i<runs;i++)gl.drawArrays(gl.TRIANGLES,first[i],sizes[i]);
@@ -1413,10 +1444,11 @@ void main(){
       return Math.abs(dx*right[0]+dz*right[2])<=1/sx+radius &&
         Math.abs(dx*up[0]+dy*up[1]+dz*up[2])<=1/sy+radius;
     };
-    const changed=bakedId!==key;
-    if(changed){
-      b.reset();staticScene(b);blocks=staticBlocks(b);
-      bakedCount=buffer(staticBuf,b,gl.STATIC_DRAW);bakedId=key;
+    let changed=activate(key,staticScene,!!extra.keep);
+    const tail=extra.tail,wanted=tail?key+'/'+tail.key:null;
+    if(tailId!==wanted){
+      b.reset();tail?.draw(b);
+      tailCount=b.n?buffer(tailBuf,b,gl.STATIC_DRAW):0;tailId=wanted;changed=true;
     }
     totals.reset();
     totals.viewport={x:dot(right,center),y:dot(up,center),halfWidth:1/sx,halfHeight:1/sy,pixel:2/(sy*h)};
@@ -1433,7 +1465,7 @@ void main(){
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,b.indices.subarray(0,count),gl.DYNAMIC_DRAW);
       }
     }
-    sunlightAtlas(cam,sun,changed,staticBuf,bakedCount,liveBuf,b,drawLive,cw,ch);
+    sunlightAtlas(cam,sun,changed,slot.buf,slot.count,liveBuf,b,drawLive,cw,ch,castTail);
     gl.uniform1f(setting,cam.setting??0);gl.uniform1f(seconds,now%512);
     gl.uniform1f(airy,cam.air?1:0);gl.uniform1f(material,1);drawStatic();gl.uniform1f(airy,0);
     if(cam.air){
@@ -1482,7 +1514,7 @@ void main(){
       }
     }
     const sprites=legend.active?batch=>{
-      legend.draw(batch,extra.legendTime??now,key,extra.quality);
+      legend.draw(batch,extra.legendTime??now,extra.scene??key,extra.quality);
       extra.sprites?.(batch);
     }:extra.sprites;
     const overlap=extra.contactLight||0;
@@ -1511,5 +1543,5 @@ void main(){
       gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);
     }
   }
-  return {render,frameSize(){return [canvas.width,canvas.height]},project(x,y,z){return {x:(1+mat[0]*x+mat[4]*y+mat[8]*z+mat[12])*viewWidth/2,y:(1-mat[1]*x-mat[5]*y-mat[9]*z-mat[13])*viewHeight/2}}}
+  return {render,prepare,advance,warm(){backdrop.warm()},frameSize(){return [canvas.width,canvas.height]},project(x,y,z){return {x:(1+mat[0]*x+mat[4]*y+mat[8]*z+mat[12])*viewWidth/2,y:(1-mat[1]*x-mat[5]*y-mat[9]*z-mat[13])*viewHeight/2}}}
 }

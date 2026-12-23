@@ -72,8 +72,10 @@ function seedRandom(seed) {
 // Static commands are generated once. The renderer may also batch their meshes.
 function recorder() {
   const commands=[];
-  const result={play(g){
-    for(const [method,args] of commands){
+  const result={play(g,part=0,parts=1){
+    const end=Math.round(commands.length*(part+1)/parts);
+    for(let i=Math.round(commands.length*part/parts);i<end;i++){
+      const [method,args]=commands[i];
       if(method==='markCombatOccluder')g.markCombatOccluder?.(...args);
       else g[method](...args);
     }
@@ -1963,8 +1965,11 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
       r.tri([x-sz,y,z-.034,x+sz*.84,y+.052,z+.018,x,y+.032,z+.068],q.color);
     }
   }
-  function draw(renderer,t=0,locked=false) {
-    g.play(renderer);
+  // The masonry never changes after a room is built. Only the bars on its doors do,
+  // so they are painted apart and an opened room is not built a second time.
+  const drawStone=(renderer,part,parts)=>g.play(renderer,part,parts);
+  function draw(renderer,t=0,locked=false) {drawStone(renderer);drawGates(renderer,locked)}
+  function drawGates(renderer,locked=false) {
     for(const door of doors){
       if(door.floorSeal)continue;
       const alongX=door.dx===0;
@@ -2072,7 +2077,7 @@ export function makeWorld({kind='village',church='ephesus',id=0,neighbors=[],cle
   }
   const waterBasins=pits.filter(pit=>pit.water);
   const dyeVats=(districtMotion||[]).filter(detail=>detail.form==='dye');
-  return {kind,church,id,cleared,omen,roomPlan,ladder,air:heaven?.air||(village?undefined:corrupt?wrathSkies[corrupt]:courtSkies[church]||courtSkies.neutral),sky:heaven,torches,glows:kindle(lightSpots,torches),candles:court?.flames||[],region:ladder?'ladder':undefined,corruption:corrupt,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},get brokenPropCount(){return broken.size},canWalk,isPit,isReachable,findPath,obstacles,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawDynamic};
+  return {kind,church,id,cleared,omen,roomPlan,ladder,air:heaven?.air||(village?undefined:corrupt?wrathSkies[corrupt]:courtSkies[church]||courtSkies.neutral),sky:heaven,torches,glows:kindle(lightSpots,torches),candles:court?.flames||[],region:ladder?'ladder':undefined,corruption:corrupt,wrath:Boolean(wrath),wrathMarks,court,layoutSeed,bounds:{halfX,halfZ},canal,props,breakProps,updateProps,get brokenProps(){return [...broken]},get brokenPropCount(){return broken.size},canWalk,isPit,isReachable,findPath,obstacles,spawn,approach,enemySpawns,doors,objects,hazards,surfaces,waterBasins,dyeVats,folk,lights:lightSpots,draw,drawStone,drawGates,drawDynamic};
 }
 
 // Corrupted rooms: veined floors, thorned growths, watching eyes and pulsing pools.

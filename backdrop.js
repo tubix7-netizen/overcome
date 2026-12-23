@@ -75,7 +75,7 @@ export function createBackdrop(gl){
     gl.bindTexture(gl.TEXTURE_2D,previous);
   }
   // Follow each pixel down its line of sight onto a level plane.
-  return function draw(air,{right,up,forward,center,sx,sy,time,attributes}){
+  function draw(air,{right,up,forward,center,sx,sy,time,attributes}){
     if(failed||!air)return false;
     if(!program)prepare();
     if(failed)return false;
@@ -93,5 +93,8 @@ export function createBackdrop(gl){
     gl.depthMask(false);gl.drawArrays(gl.TRIANGLES,0,3);gl.depthMask(true);
     gl.bindTexture(gl.TEXTURE_2D,previous);
     return true;
-  };
+  }
+  // Building the shader and its cloud plate takes a moment; do it while the game loads.
+  draw.warm=()=>{if(!program&&!failed)prepare()};
+  return draw;
 }
