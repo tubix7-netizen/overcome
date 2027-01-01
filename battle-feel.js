@@ -19,12 +19,12 @@ export function readFeel(raw){
 // simulation time drives the blade. A crowded hit never adds ten pauses.
 export function createImpactResponse(options){
   let last=-Infinity,stopAt=-Infinity,sweep,remaining=0,strong=false;
-  let power=0,zoom=0,axis=0,side=0,available=.108,lastRefill=-Infinity;
+  let power=0,zoom=0,axis=0,side=0,available=.14,lastRefill=-Infinity;
   let hurtAt=-Infinity,hurtAxis=0,hurtPower=0;
   function reset(){
     last=stopAt=lastRefill=-Infinity;sweep=undefined;remaining=power=zoom=axis=side=0;
     hurtAt=-Infinity;
-    available=.108;strong=false;
+    available=.14;strong=false;
   }
   const pulse=(now,angle,force,close,hold=0,heavy=false,hand=0)=>{
     if(now-last>.072||force>power+.003||(heavy&&!strong)){
@@ -35,7 +35,7 @@ export function createImpactResponse(options){
     if(now!==stopAt&&now-stopAt<(heavy?.095:.148))return;
     // Limit long streams of projectiles and repeated skill impacts. A short
     // gap restores the full accent on the next committed blow.
-    available=Math.min(.108,available+Math.max(0,now-lastRefill)*.19);lastRefill=now;
+    available=Math.min(.14,available+Math.max(0,now-lastRefill)*.24);lastRefill=now;
     const chosen=Math.min(available+remaining,hold*options.stop/100);
     if(chosen<=remaining)return;
     available=Math.max(0,available+remaining-chosen);remaining=chosen;stopAt=now;
@@ -80,15 +80,15 @@ export function createImpactResponse(options){
       // Hold a cutting edge in the compressed pose. Arrows keep travelling
       // after the shorter entry beat, even when they pierce a full pack.
       const form=h.impactForm,arrow=form==='pierce';
-      const contact=arrow?.013:form==='cleave'?.045:form==='slash'?.034:
-        form==='fire'||form==='force'||form==='spirit'?.029:form==='shock'?.024:.020;
-      const hold=kill&&h.boss?.092:kill&&big?.083:big?.069:h.critical?.051:kill?.048:
-        h.kind==='deflect'?.044:h.charged?Math.max(.040,contact):contact;
-      const amount=(.029+f*.044)*(arrow?.69:1)+(big?.076:0)+(h.critical?.028:0)+(kill?.037:0);
+      const contact=arrow?.016:form==='cleave'?.060:form==='slash'?.045:
+        form==='fire'||form==='force'||form==='spirit'?.038:form==='shock'?.031:.027;
+      const hold=kill&&h.boss?.120:kill&&big?.108:big?.090:h.critical?.066:kill?.062:
+        h.kind==='deflect'?.056:h.charged?Math.max(.052,contact):contact;
+      const amount=(.036+f*.055)*(arrow?.69:1)+(big?.095:0)+(h.critical?.036:0)+(kill?.048:0);
       // The initial camera step follows the same short diagonal as the
       // planted target. Successive shots have no extra sideways kick.
       const direction=(h.sweepAngle??h.angle??0)+(h.sweepPull||0);
-      pulse(now,direction,Math.min(.213,amount),Math.min(.45,amount*1.52+(big?.115:0)),hold,strong,h.direction||0);
+      pulse(now,direction,Math.min(.27,amount),Math.min(.55,amount*1.52+(big?.14:0)),hold,strong,h.direction||0);
     },
     offset(now,reduced=false){
       const age=now-last;
@@ -108,9 +108,10 @@ export function createImpactResponse(options){
         const kick=k*hurtPower*Math.cos(t*52);
         const sway=k*hurtPower*.44*Math.sin(t*74);
         const dx=Math.sin(hurtAxis),dz=Math.cos(hurtAxis);
-        offset.x+=(dx*kick+dz*sway-offset.x)*mix;
-        offset.z+=(dz*kick-dx*sway-offset.z)*mix;
-        offset.zoom+=(.48*k*hurtPower-offset.zoom)*mix;
+        // Weighted form: at full mix the attack term vanishes exactly.
+        offset.x=offset.x*(1-mix)+(dx*kick+dz*sway)*mix;
+        offset.z=offset.z*(1-mix)+(dz*kick-dx*sway)*mix;
+        offset.zoom=offset.zoom*(1-mix)+.48*k*hurtPower*mix;
       }
       return offset;
     }

@@ -228,6 +228,23 @@ function begin(f) {
       }
       break;
     }
+    // A full charge or a closing blow splits the floor ahead of the blade
+    // and leaves embers hanging over the seams.
+    case 'rupture': {
+      const a = f.angle || 0, fx = Math.sin(a), fz = Math.cos(a);
+      spawn({x:x+fx*r*.45, y:.13, z:z+fz*r*.45, size:r*1.2, end:r*1.4, sprite:'scorch', mode:'d', color:'#120707', cover:.5, life:1.5, fadeIn:.03, fade:.8, rot:a, aspect:1.5});
+      ringWave(x, z, .4, r*1.7, pal[2], .32, 1);
+      for (let i = 0; i < 9*budget; i++) {
+        const side = rand(-1, 1), along = rand(.2, 1.1)*r, out = rand(1.2, 3.6), push = rand(.5, 2.5);
+        spawn({x:x+fx*along+fz*side*.3, y:.2, z:z+fz*along-fx*side*.3, vx:fz*side*out+fx*push, vy:rand(3.5, 7.5), vz:-fx*side*out+fz*push,
+          life:rand(.5, .85), size:rand(.16, .32), end:.1, sprite:'debris', color:'#6a4238', cover:.95, gravity:-18, drag:.6, floor:.15, spin:rand(-9, 9), fade:.4});
+      }
+      for (let i = 0; i < 3; i++) {
+        const along = r*(.25+.4*i);
+        embers(x+fx*along, .2, z+fz*along, 6*budget, {color:pal[4], to:pal[2], speed:[.3, 1.6], up:[1.6, 4.6], life:[.8, 1.6]});
+      }
+      break;
+    }
     case 'slam': {
       const echo = f.echo;
       flare(x, .5, z, echo ? 1.2 : 2.2, pal, {sprite:'spark8', life:.2, k:1.3});
@@ -1030,6 +1047,20 @@ function drawBurst(sb, f, t) {
     case 'slam': {
       const fade = (1-p)**1.4;
       sb.decal(x, .14, z, r*2.2*ease(Math.min(1, p*2)), 'shock', lit(pal[3], .9*fade), p);
+      break;
+    }
+    case 'rupture': {
+      // Three seams race forward from the point of contact, then cool.
+      const fade = (1-p)**1.3, a = f.angle || 0, run = ease(Math.min(1, p*6));
+      f.seams ||= [-.46, 0, .46].map((turn, i) => {
+        const b = a+turn, length = r*(i === 1 ? 1.55 : 1.05);
+        return jagged(x, .15, z, x+Math.sin(b)*length, .15, z+Math.cos(b)*length, .2, 8);
+      });
+      for (const seam of f.seams) {
+        const pts = seam.slice(0, Math.max(2, Math.ceil(run*seam.length)));
+        sb.ribbon(pts, .30, lit(pal[2], .9*fade), 'trail', 'flat');
+        sb.ribbon(pts, .10, lit(pal[4], 1.3*fade), 'trail', 'flat');
+      }
       break;
     }
     case 'crack': {

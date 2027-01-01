@@ -169,7 +169,7 @@ let churchEntranceUntil=0;
 const vitals=createVitals($('vitalsFx'),$('criticalHp'),()=>sound('heartbeat'));
 let damageFlash=0;
 let scoreAt=-Infinity;
-let lootSlow=0;
+let lootSlow=0,killSlow=0;
 // Particle density follows the device: a slow frame thins sparks and smoke.
 let frameCost=1/60,fxQuality=1;
 const renderScales=[1,.88,.75,.64],pace=makePace(renderScales.length);
@@ -721,7 +721,7 @@ function scene(w,where,kind,pos,face=0,training=false){
   townRoute=null;villageTrail=null;game.dataset.interior=w.interior||'';
   visible('churchAtlas',w===village&&where==='village'&&!training&&r().phase!=='complete');
   game.dataset.place=where;game.dataset.church=w.church||'';
-  world=w;place=where;practice=training;bossShot=0;epoch++;resetFx();resetCombatLights();resetAfterimages();doorGrace=.36;pendingPickup=null;pickupQueue=[];collectBursts=[];coins=[];lootSlow=0;fieldChanged=false;hero=makeHero(pos||world.spawn);hero.angle=face;
+  world=w;place=where;practice=training;bossShot=0;epoch++;resetFx();resetCombatLights();resetAfterimages();doorGrace=.36;pendingPickup=null;pickupQueue=[];collectBursts=[];coins=[];lootSlow=killSlow=0;fieldChanged=false;hero=makeHero(pos||world.spawn);hero.angle=face;
   impact.reset();clash.reset();rhythm.reset();moments.reset();ascent=null;companion.world=null;
   if(training){hero.hp=w.bellStage?bells.hp:hero.maxHp;hero.mana=undefined;hero.mountCharge=hero.mountUnlocked?100:0}
   if(w.ladder){
@@ -818,6 +818,8 @@ function scene(w,where,kind,pos,face=0,training=false){
       if(/^\d+\/\d+$/.test(enemy.rewardKey)){
         const many=sweepCount.add(clock),bonus=sweepBonus(many);
         if(bonus){sim?.herald(sweepWords[Math.min(many,5)],point);if(many===3)sound('pickup')}
+        // Three at once earns a breath of slow time; so does a fallen elite.
+        if((many===3||enemy.title&&!enemy.boss)&&!reducedMotion.matches&&feel.stop>0)killSlow=.26;
         if(temper(r(),enemy,q.kind,bonus)){
           sim?.temper();sound('ultimateReady');toast('단련이 가득 찼습니다 · 정금 카드를 한 번 더 뽑습니다',2.4);
         }
@@ -4323,7 +4325,8 @@ function loop(ts){
       if(elapsed>=endingLength)endEpilogue()
     }else if(mode==='world'){
       if(captionEnd>0){captionEnd-=dt;if(captionEnd<=0)advanceCaption()}
-      const gameDt=(lootSlow>0?dt*.3:dt)*moments.pace(clock,reducedMotion.matches);lootSlow=Math.max(0,lootSlow-dt);logic(gameDt,frameTime);if(mode==='world'){redraw(dt);lastHud-=dt;if(lastHud<=0){updateHUD();lastHud=.13}}
+      const killPace=killSlow>0?.32+.68*(1-Math.min(1,killSlow/.12))**2:1;
+      const gameDt=(lootSlow>0?dt*.3:dt)*killPace*moments.pace(clock,reducedMotion.matches);lootSlow=Math.max(0,lootSlow-dt);killSlow=Math.max(0,killSlow-dt);logic(gameDt,frameTime);if(mode==='world'){redraw(dt);lastHud-=dt;if(lastHud<=0){updateHUD();lastHud=.13}}
       if(mode==='world'&&sim){readCommands();updateRhythm()}
     }
   }
