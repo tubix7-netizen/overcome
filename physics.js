@@ -58,7 +58,10 @@ export function integrateBody(body, dt, room, handlers) {
   const moved = slide(body, dx, dz, body.radius, room.canWalk);
   const blockedX = Math.abs(dx - moved.x) > .001;
   const blockedZ = Math.abs(dz - moved.z) > .001;
-  const damping = Math.exp(-dt * (room.frictionAt?.(body.x, body.z) ?? 7.6));
+  // A struck foe leaves with the same speed but gives it up half again as
+  // fast, so it stops about a third nearer. The pilgrim's own slide is untouched.
+  const grip = body.role === 'hero' ? 1 : 1.5;
+  const damping = Math.exp(-dt * grip * (room.frictionAt?.(body.x, body.z) ?? 7.6));
   if (speed >= 2.7) handlers.breakProp(body, angle, speed);
   if (blockedX || blockedZ) {
     const pressure = Math.hypot(blockedX ? body.vx : 0, blockedZ ? body.vz : 0);
