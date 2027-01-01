@@ -94,7 +94,7 @@ import {chestKeyNames,keyWallet,davidKeyCount,chestOffer,roomChestOffers,openKey
 import {showClassSelection,showGearComparison,showChronicle} from './journey-panels.js';
 import {scriptureMilestoneList} from './scripture-milestones.js';
 import {gleanFoe,sheafGrade} from './gleaning.js';
-import {createSweepCount,dealLot,gearMasteryText,lotDue,lotGolden,masteryBuild,masteryLore,sweepBonus,sweepWords,temper} from './mastery.js';
+import {createSweepCount,winLot,gearMasteryText,lotDue,lotGolden,masteryBuild,masteryLore,sweepBonus,sweepWords,temper} from './mastery.js';
 import {createMasteryHud,masteryKicker,showLot,showMastery} from './mastery-panel.js';
 import {createGleaningHud} from './gleaning-hud.js';
 import {spawnEnemyLoot,spawnSheaf,queueBrokenPropLoot,groundLootObjects,claimGroundLoot,restoreGroundPositions,celestialSaddleName,trophyCatalog} from './loot.js';
@@ -1463,7 +1463,7 @@ function wonRoom(result={}){
   const cache=roomChestOffers(s,q)[0];
   const routeNotice=q.eventResult||q.huntResult||(q.hiddenCache&&cache?'벽 틈에서 '+cache.name+'를 발견했습니다.':'')||({potion:potions[roomPotion(q)].name+' +1'})[q.doorReward]||(q.id===seal.roomId?'봉인이 풀렸습니다. 이제 보스의 성소로 갈 수 있습니다.':q.kind==='boss'?sanctuaryHint(q)+'.':'문이 열렸습니다.');
   const foundCache=cache&&!q.hiddenCache&&q.kind!=='boss'?cache.name+' 발견':'';
-  if(cardXp&&!r().gracePending&&r().firstRoomGracePending!==true&&dealLot(r()))save();
+  if(cardXp&&!r().gracePending&&r().firstRoomGracePending!==true){winLot(r(),q.kind);save()}
   if(lotDue(r()))lotAt=clock+(q.kind==='boss'?2.4:1);
   const progress=cardXp&&!r().gracePending?'다음 기술 카드 '+r().xp+' / '+r().nextXp:'';
   // 생명수 follows every sanctuary. The first drop also opens its field guide.

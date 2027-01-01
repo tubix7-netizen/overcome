@@ -1,8 +1,8 @@
 import {replayClass} from './quiet-dom.js';
 import {treeIcon} from './tree-panel.js';
-import {bondLore,bondOf,burdenCost,cardName,cardRank,cardRankCap,chooseLot,gearCap,gearRanks,hasBond,lotGolden,lotGrades,lotLore,lotOptions,
+import {bondLore,burdenCost,cardName,cardRank,cardRankCap,chooseLot,gearCap,gearRanks,hasBond,lotGolden,lotGrades,lotLore,lotOptions,
   masteryBond,masteryBonds,masteryLine,masteryLore,masteryPerk,masteryProgress,masterySkill,masterySkills,maxPerkLevel,shortLine,perkLevel,perkWords,rankOf,
-  redrawLot,twinOf,verseChange} from './mastery.js';
+  redrawLot,bondsOf,twinsOf,verseChange} from './mastery.js';
 const make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n};
 const depth=(level,cls)=>{const row=make('span',cls);for(let i=0;i<maxPerkLevel;i++)row.append(make('i',i<level?'on':''));return row};
 
@@ -33,13 +33,16 @@ export function showMastery(root,run,{items=[]}={}){
     for(const p of s.perks){
       const level=perkLevel(run,p.id),b=make('button','mastery-perk');b.type='button';b.dataset.on=String(level>0);b.dataset.perk=p.id;
       b.append(treeIcon(p.icon),make('strong','',p.name),depth(level,'mastery-depth'));
-      const said=p.name+(level?' '+level+'단계':' · 아직 뽑지 못함')+' · '+perkWords(p.id,level||1)+' (짝: '+masteryPerk(twinOf(p.id)).name+')';
+      const said=p.name+(level?' '+level+'단계':' · 아직 뽑지 못함')+' · '+perkWords(p.id,level||1)+' (짝: '+twinsOf(p.id).map(t=>masteryPerk(t).name).join(', ')+')';
       b.setAttribute('aria-label',said);b.onclick=()=>tell(b,said);grid.append(b);
     }
     card.append(grid);list.append(card);
   }
   const bonds=make('div','mastery-bonds');bonds.append(make('small','',bondLore.name));
-  for(const b of masteryBonds){
+  // Twenty bonds do not fit one row: show the ones already within reach.
+  const near=masteryBonds.filter(b=>hasBond(run,b.id)||b.pair.some(p=>perkLevel(run,p)));
+  bonds.firstChild.textContent=bondLore.name+' '+masteryBonds.filter(b=>hasBond(run,b.id)).length+' / '+masteryBonds.length+(near.length?'':' · 짝이 되는 능력 둘을 모으면 맺을 수 있습니다');
+  for(const b of near){
     const held=b.pair.filter(p=>perkLevel(run,p)).length,on=hasBond(run,b.id),chip=make('button','mastery-bond');chip.type='button';
     chip.style.setProperty('--tool',b.color);chip.dataset.state=on?'on':held===2?'ready':held?'half':'far';chip.dataset.bond=b.id;
     chip.append(treeIcon(b.icon),make('span','',b.name));
@@ -63,10 +66,10 @@ export function showLot(root,run,{items=[],onTake,onRedraw}={}){
       face.append(treeIcon(perk.icon));
       sub.textContent=tool.name+(card.level>1?' · '+(card.level-1)+' → '+card.level+'단계':' · 새 능력');
       text.textContent=perkWords(perk.id,card.level);
-      const twin=masteryPerk(twinOf(perk.id)),tie=bondOf(perk.id);
       if(card.level===1){
-        const hint=make('span','lot-bond',perkLevel(run,twin.id)?'‘'+tie.name+'’ 맺음이 열립니다':'짝 · '+twin.name);
-        if(perkLevel(run,twin.id))hint.dataset.ready='yes';text.append(hint);
+        const open=bondsOf(perk.id).filter(b=>b.pair.every(p=>p===perk.id||perkLevel(run,p)));
+        const hint=make('span','lot-bond',open.length?open.map(b=>'‘'+b.name+'’').join(' · ')+' 맺음이 열립니다':'짝 · '+twinsOf(perk.id).map(t=>masteryPerk(t).name).join(', '));
+        if(open.length)hint.dataset.ready='yes';text.append(hint);
       }
     }else if(bond){
       face.append(...bond.pair.map(p=>treeIcon(masteryPerk(p).icon)));

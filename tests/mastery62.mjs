@@ -88,9 +88,12 @@ const fresh=(more={})=>{const run={graceSeed:'lot',...more};M.normalizeMastery(r
   assert.equal(seen.size,5);
   assert.equal(M.rankOf(fresh({mastery:{ranks:{strike:10}}}),'strike',{strike:9}),M.gearCap);
 }
-{ // Twenty powers, each in exactly one pair.
+{ // Twenty powers, each in exactly two pairs, and no pair twice.
   const ids=M.masterySkills.flatMap(s=>s.perks.map(p=>p.id));assert.equal(new Set(ids).size,20);
-  assert.deepEqual(M.masteryBonds.flatMap(b=>b.pair).sort(),[...ids].sort());
+  assert.deepEqual(M.masteryBonds.flatMap(b=>b.pair).sort(),[...ids,...ids].sort());
+  assert.equal(new Set(M.masteryBonds.map(b=>[...b.pair].sort().join('+'))).size,20);
+  assert.equal(new Set(M.masteryBonds.map(b=>b.id)).size,20);
+  for(const id of ids)assert.equal(M.twinsOf(id).length,2);
 }
 {const c=M.createSweepCount();assert.deepEqual([1,1.1,1.2,1.3,2].map(t=>c.add(t)),[1,2,3,4,1]);assert.deepEqual([1,2,3,4].map(M.sweepBonus),[0,0,2,1])}
 // The road answers every card.

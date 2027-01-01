@@ -54,12 +54,26 @@ export const masteryBonds=[
   bond('unbroken','꺾이지 않는 방패','guard','hone','#8fe3c8','relic:mace','굳센 방패가 켜진 동안 맞으면 둘레의 적에게 되돌려 줍니다. 0.6초마다.'),
   bond('relentless','멈추지 않는 발','light','fell','#8fd6ff','skill:saddle','평타로 적을 쓰러뜨리면 마나 4를 되찾고, 가벼운 발이 두 명으로 셉니다.'),
   bond('echoing','온 땅의 외침','third','answer','#e2b6ff','relic:trumpet','세 번째 외침이 더 멀리 울리고 유틸기를 3초 앞당깁니다.'),
-  bond('shadowcut','그림자 속의 숨','slip','breath','#b9c8ff','awaken:major-gravity','대시한 뒤 2초 동안 힘을 모으는 속도가 40% 더 빨라집니다.')
+  bond('shadowcut','그림자 속의 숨','slip','breath','#b9c8ff','awaken:major-gravity','대시한 뒤 2초 동안 힘을 모으는 속도가 40% 더 빨라집니다.'),
+  // 64차: every power has a second partner from another tool.
+  bond('threefold','세 갈래 바람','wave','storm','#ffd98a','skill:split','바람 칼날이 세 갈래로 퍼져 날아갑니다.'),
+  bond('ambush','덮치는 그림자','rush','slip','#b9c8ff','skill:tempo','스치는 그림자의 치명타가 몰아치기를 단번에 열 겹으로 채웁니다.'),
+  bond('cinderfall','재가 되는 자리','fell','ember','#ff9a5c','skill:fire','평타로 쓰러뜨린 적의 자리가 터져 둘레를 칩니다. 0.5초마다.'),
+  bond('whetted','벼린 빛','gleam','hone','#fff1b8','skill:light','벼리는 숨이 켜진 동안에는 번뜩임이 쉬지 않고 납니다.'),
+  bond('quake','사방이 갈라지다','rift','third','#e2b6ff','awaken:major-rift','세 번째 외침이 울리면 네 방향으로 땅이 솟습니다.'),
+  bond('wellspring','샘 곁의 숨','breath','well','#8fd6ff','skill:river','솟는 샘이 마나를 되찾으면 3초 동안 힘이 두 배 빨리 모입니다.'),
+  bond('fleet','함성을 탄 발','answer','light','#8fd6ff','relic:wings','되울리는 함성이 울릴 때마다 대시 1회를 되찾습니다.'),
+  bond('comet','꼬리 긴 별','seek','wake','#d9c2ff','relic:star','불길 자취를 남길 때 빛줄기 두 발이 적을 찾아 날아갑니다.'),
+  bond('bulwark','내려앉는 방패','guard','land','#8fe3c8','relic:shield','내리찍기가 굳센 방패를 2초 동안 켭니다.'),
+  bond('gathering','모여드는 은혜','haste','burst','#a7f0dc','awaken:link-orbit','터지는 은혜가 적을 밀어내지 않고 끌어모으며, 불붙은 걸음이 5초 동안 이어집니다.')
 ];
 const catalog=new Map(masterySkills.map(s=>[s.id,s])),perks=new Map(masterySkills.flatMap(s=>s.perks).map(p=>[p.id,p])),bonds=new Map(masteryBonds.map(b=>[b.id,b]));
 export const masterySkill=id=>catalog.get(id),masteryPerk=id=>perks.get(id),masteryBond=id=>bonds.get(id);
 export const bondOf=id=>masteryBonds.find(b=>b.pair.includes(id));
 export const twinOf=id=>bondOf(id).pair.find(p=>p!==id);
+// Every power can be bound two ways.
+export const bondsOf=id=>masteryBonds.filter(b=>b.pair.includes(id));
+export const twinsOf=id=>bondsOf(id).map(b=>b.pair.find(p=>p!==id));
 export const perkValue=(id,level)=>perks.get(id).by[Math.max(1,Math.min(maxPerkLevel,level))-1];
 export const perkWords=(id,level=1)=>perks.get(id).words.replace('{}',perkValue(id,level));
 export const shortLine=(id,rank)=>masteryLine(id,rank).replace(catalog.get(id).name+' ','');
@@ -81,7 +95,7 @@ export function normalizeMastery(run){
   // A journey begun before the cards existed opens with a few of them.
   const due=run.mastery?whole(saved.due,9):run.kills>0?Math.min(5,1+Math.floor(run.kills/50)):0;
   return run.mastery={ranks,perks:held,bonds:bound,burden:whole(saved.burden,burdenCap),
-    xp:whole(saved.xp,goldGoal(filled)-1),filled,golden:whole(saved.golden,9),due,drawn:whole(saved.drawn,9999),roll:whole(saved.roll,9999)};
+    xp:whole(saved.xp,goldGoal(filled)-1),filled,wins:whole(saved.wins,9999),golden:whole(saved.golden,9),due,drawn:whole(saved.drawn,9999),roll:whole(saved.roll,9999)};
 }
 const store=run=>run.mastery||normalizeMastery(run);
 export const masteryProgress=run=>{const m=store(run);return {xp:m.xp,goal:goldGoal(m.filled),golden:m.golden,filled:m.filled,drawn:m.drawn}};
@@ -144,6 +158,13 @@ export const hasBond=(run,id)=>store(run).bonds.includes(id);
 export const readyBonds=run=>masteryBonds.filter(b=>!hasBond(run,b.id)&&b.pair.every(p=>perkLevel(run,p)));
 export const lotDue=run=>store(run).due>0&&lotOptions(run).length>0;
 export const lotGolden=run=>store(run).golden>0;
+// A won fight. Every second ordinary room deals three cards, beginning with
+// the first; an elite, a mid-boss or a church lord always does.
+export function winLot(run,kind){
+  const m=store(run);
+  if(kind==='elite'||kind==='mid'||kind==='boss')return dealLot(run);
+  return m.wins++%2===0&&dealLot(run);
+}
 export function dealLot(run,count=1){
   const m=store(run);m.due=Math.min(9,m.due+count);
   if(!lotOptions(run).length)m.due=0;
@@ -163,9 +184,9 @@ export function lotOptions(run){
   const raise=(mine,luck)=>{
     let list=tools();if(!list.length)return null;
     if(mine){const known=list.filter(s=>m.ranks[s.id]||s.perks.some(p=>m.perks[p.id]));if(known.length)list=known}
-    const tool=pick(list),others=list.filter(s=>s!==tool),n=Math.min(room(tool.id),luck>1?3:luck+1);
-    if(luck===1&&m.burden<burdenCap&&room(tool.id)>2&&random()<.20&&!cards.some(c=>c.kind==='narrow'))return {kind:'narrow',grade:1,gives:[[tool.id,Math.min(4,room(tool.id))]]};
-    if(luck===1&&others.length&&random()<.40)return {kind:'pair',grade:1,gives:[[tool.id,1],[pick(others).id,1]]};
+    const tool=pick(list),others=list.filter(s=>s!==tool),n=Math.min(room(tool.id),2*(luck>1?3:luck+1));
+    if(luck===1&&m.burden<burdenCap&&room(tool.id)>4&&random()<.20&&!cards.some(c=>c.kind==='narrow'))return {kind:'narrow',grade:1,gives:[[tool.id,Math.min(6,room(tool.id))]]};
+    if(luck===1&&others.length&&random()<.40){const other=pick(others);return {kind:'pair',grade:1,gives:[[tool.id,Math.min(2,room(tool.id))],[other.id,Math.min(2,room(other.id))]]}}
     return {kind:'rank',grade:Math.min(2,luck),gives:[[tool.id,n]]};
   };
   const strengthen=luck=>{
@@ -173,7 +194,7 @@ export function lotOptions(run){
     const list=free.filter(p=>m.perks[p.id]||p.grade<=luck&&(luck<3||p.grade===3));
     if(!list.length)return null;
     // A power already held, or the missing half of a pair, comes a little sooner.
-    const p=weighed(list,q=>m.perks[q.id]?1.5:m.perks[twinOf(q.id)]?2.2:1);
+    const p=weighed(list,q=>m.perks[q.id]?1.5:twinsOf(q.id).some(t=>m.perks[t])?2.2:1);
     return {kind:'perk',grade:Math.max(2,luck,m.perks[p.id]?2:p.grade),perk:p.id,level:(m.perks[p.id]||0)+1};
   };
   const bind=()=>{
@@ -187,7 +208,7 @@ export function lotOptions(run){
   };
   for(let i=0;i<3;i++){
     const roll=random();
-    let luck=roll>.95?3:roll>.78?2:roll>.44?1:0;
+    let luck=roll>.90?3:roll>.62?2:roll>.30?1:0;
     if(golden)luck=Math.max(i===1?2:1,roll>.84?3:roll>.45?2:1);
     else if(i===2&&cards.every(c=>!c.grade))luck=Math.max(1,luck);
     let card=null;

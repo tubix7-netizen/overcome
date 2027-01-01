@@ -16,6 +16,7 @@ export function createMasteryPowers({hero,enemies,skillReady,now,active,gracePow
   // A power keeps growing with the tool that carries it.
   const might=(id,base)=>gracePower()*base*(1+.05*rank(id));
   const deep=(perk,id,base)=>might(id,base)*value(perk)/100;
+  let springUntil=-1;
   let beats=0,rushCount=0,rushUntil=-1,casts=0,wellOpen=false,guardUntil=-1,hasteUntil=-1,honeUntil=-1,slipUntil=-1,cutUntil=-1,critAt=-1,felled=0,from=null;
   const volley=(count,color,base,id)=>{
     for(let i=0;i<count;i++)later(.10+i*.07,()=>{
@@ -48,7 +49,7 @@ export function createMasteryPowers({hero,enemies,skillReady,now,active,gracePow
     skillScale:slot=>slot===0?1+.03*rank('art'):1,
     cooldown:slot=>slot===1?1-.02*rank('step'):1,
     dashScale:()=>1-.02*rank('dash'),
-    chargeScale:()=>(has('breath')?100/(100+value('breath')):1)*(bound('shadowcut')&&now()<cutUntil?1/1.4:1),
+    chargeScale:()=>(has('breath')?100/(100+value('breath')):1)*(bound('shadowcut')&&now()<cutUntil?1/1.4:1)*(now()<springUntil?.5:1),
     haste:()=>(now()<rushUntil?value('rush')/100*rushCount:0)+(now()<hasteUntil?value('haste')/100:0),
     incoming(points){
       if(!hero.mastery)return points;
@@ -67,13 +68,15 @@ export function createMasteryPowers({hero,enemies,skillReady,now,active,gracePow
       if(kind!=='weapon'||familiar(maneuver)||secondary(maneuver))return false;
       if(now()-critAt<.05)return true;
       if(now()>=slipUntil)return false;
-      slipUntil=-1;critAt=now();return true;
+      slipUntil=-1;critAt=now();
+      if(bound('ambush')){rushCount=10;rushUntil=now()+2;ring(hero,1.2,GOLD,.3,'hero')}
+      return true;
     },
     contact(e,kind,maneuver,critical){
       if(!hero.mastery||familiar(maneuver)||secondary(maneuver)||maneuver?.kitTick)return;
       if(kind==='weapon'){
         if(has('rush')&&due('rush',.07)){rushCount=Math.min(10,(now()<rushUntil?rushCount:0)+1);rushUntil=now()+2}
-        if(critical&&has('gleam')&&due('gleam',.4)){
+        if(critical&&has('gleam')&&due('gleam',bound('whetted')&&now()<honeUntil?.1:.4)){
           const at={x:e.x,z:e.z},angle=heading(hero,e);
           later(.09,()=>{if(!active())return;
             effect('kit',at.x,at.z,1.5,.34,WHITE,{kit:'hitSlash',side:'hero',angle:angle+1.2,height:1,heavy:true,contactAt:now()});
@@ -81,24 +84,34 @@ export function createMasteryPowers({hero,enemies,skillReady,now,active,gracePow
         }
         if(critical&&bound('starfall')&&due('starfall',1))volley(2,VIOLET,.18,'art');
       }
-      if(kind==='skill'&&wellOpen){wellOpen=false;recoverMana(value('well'));ring(hero,1.1,SKY,.3,'hero')}
+      if(kind==='skill'&&wellOpen){wellOpen=false;recoverMana(value('well'));ring(hero,1.1,SKY,.3,'hero');if(bound('wellspring'))springUntil=now()+3}
     },
     kill(e,kind,maneuver){
       if(!hero.mastery)return;
       if(has('answer')&&charged(maneuver,false)&&!secondary(maneuver)&&due('answer',.5)){
         for(let i=0;i<skillReady.length;i++)skillReady[i]=Math.max(now(),skillReady[i]-value('answer'));
         ring(hero,1.5,EMBER,.36,'hero');
+        if(bound('fleet'))refundDash();
       }
       const plainKill=bound('relentless')&&kind==='weapon'&&!charged(maneuver,false)&&!secondary(maneuver)&&!familiar(maneuver);
       if(plainKill)recoverMana(4);
+      if(bound('cinderfall')&&kind==='weapon'&&!secondary(maneuver)&&!familiar(maneuver)&&due('cinderfall',.5)){
+        const at={x:e.x,z:e.z};
+        zone(at,2.1,deep('ember','art',.32),.12,EMBER,null,true,undefined,gear);
+        later(.12,()=>effect('kit',at.x,at.z,2.1,.5,EMBER,{kit:'fusion',side:'hero',second:'#ffe6b0'}));
+      }
       if(has('light')&&(felled+=plainKill?2:1)>=value('light')){felled=0;refundDash();ring(hero,.9,SKY,.3,'hero')}
     },
     strike(level,angle){
       if(!hero.mastery||!active()||hero.mounted)return;
       if(!level&&has('wave')&&++beats%3===0){
         const wide=.5+.02*rank('strike');
-        const shot=shoot(hero,angle,'hero',21,deep('wave','strike',.40),9,GOLD,'crescent',wide,4);
-        Object.assign(shot,{skill:true,...gear,maneuver:gear});cue('slash',.5,hero,angle);
+        const hits=new Map();
+        for(const turn of bound('threefold')?[0,-.38,.38]:[0]){
+          const shot=shoot(hero,angle+turn,'hero',21,deep('wave','strike',.40),9,GOLD,'crescent',wide,4);
+          Object.assign(shot,{skill:true,...gear,maneuver:gear,...(turn||bound('threefold')?{volleyHits:hits}:{})});
+        }
+        cue('slash',.5,hero,angle);
         if(bound('firewind')){const victims=new Set();
           for(let i=0;i<3;i++)flame(techniqueStep(hero,angle,1.8+1.8*i,.15,true),1.15,might('dash',.26),.08+.08*i,victims)}
       }
@@ -135,17 +148,26 @@ export function createMasteryPowers({hero,enemies,skillReady,now,active,gracePow
           const wide=bound('echoing')?6.6:5;if(wide>5)skillReady[1]=Math.max(t,(skillReady[1]||0)-3);
           effect('kit',hero.x,hero.z,wide,.8,VIOLET,{kit:'slam',side:'hero'});flourish('summonSeal',hero,wide,GOLD,.7);
           zone(hero,wide,deep('third','art',1.15),.16,VIOLET,null,true,undefined,{...gear,poiseBonus:16});cue('impact',.95,hero);
+          if(bound('quake')){
+            const victims=new Set(),face=hero.angle||0;
+            for(let i=0;i<4;i++)for(const [j,reach] of [2.2,4.2].entries()){
+              const at=techniqueStep(hero,face+i*Math.PI/2,reach,.15,true),wait=.22+.12*j;
+              flourish('eruption',at,1.3,EMBER,wait+.42,{strikeAt:wait,angle:face+i*Math.PI/2});
+              zone(at,1.3,deep('rift','charge',.40),wait,EMBER,null,true,victims,{...gear,poiseBonus:7});
+            }
+          }
         }
         if(has('seek'))volley(value('seek'),VIOLET,.20,'art');
       }
       if(slot===1){
         if(has('guard')){guardUntil=t+3;ring(hero,1.4,MINT,.5,'hero')}
-        if(has('haste')){hasteUntil=t+3;ring(hero,1.2,GOLD,.4,'hero')}
+        if(has('haste')){hasteUntil=t+(bound('gathering')?5:3);ring(hero,1.2,GOLD,.4,'hero')}
         if(has('hone')){honeUntil=t+3;effect('kit',hero.x,hero.z,1.5,.5,GOLD,{kit:'nova',side:'hero',small:true})}
         if(has('burst')){
           effect('kit',hero.x,hero.z,3.4,.6,MINT,{kit:'nova',side:'hero'});
           zone(hero,3.4,deep('burst','step',.72),.05,MINT,null,true,undefined,{...gear,poiseBonus:9});
-          for(const e of enemies)if(e.hp>0&&!e.boss&&!e.anchor&&gap(e,hero)<3.6)impulse(e,heading(hero,e),7);
+          if(bound('gathering')){for(const e of enemies)if(e.hp>0&&!e.boss&&!e.anchor&&gap(e,hero)<5.2&&gap(e,hero)>1.1)impulse(e,heading(e,hero),6)}
+          else for(const e of enemies)if(e.hp>0&&!e.boss&&!e.anchor&&gap(e,hero)<3.6)impulse(e,heading(hero,e),7);
         }
         if(bound('stormheart')&&due('stormheart',4))storm(hero.angle||0);
       }
@@ -158,6 +180,7 @@ export function createMasteryPowers({hero,enemies,skillReady,now,active,gracePow
       if(bound('shadowcut'))cutUntil=now()+2;
       if(has('wake')&&due('wake',1.5)){
         const victims=new Set();
+        if(bound('comet'))volley(2,VIOLET,.20,'art');
         for(let i=0;i<3;i++){
           const k=i/2;
           flame({x:start.x+(hero.x-start.x)*k,z:start.z+(hero.z-start.z)*k},1.25,deep('wake','dash',.42),.08+.07*i,victims);
@@ -166,6 +189,7 @@ export function createMasteryPowers({hero,enemies,skillReady,now,active,gracePow
       if(has('land')&&due('land',1.5)){
         effect('kit',hero.x,hero.z,2.5,.5,SKY,{kit:'slam',side:'hero'});
         zone(hero,2.5,deep('land','dash',.50),.04,SKY,null,true,undefined,{...gear,poiseBonus:8});cue('impact',.7,hero);
+        if(bound('bulwark')){guardUntil=Math.max(guardUntil,now()+2);ring(hero,1.4,MINT,.5,'hero')}
       }
     }
   };

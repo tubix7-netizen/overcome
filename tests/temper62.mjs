@@ -15,7 +15,7 @@ function hand(name,rank,seed,weapon){
   for(let i=0;i<hands[name][rank];i++){
     if(i%3===2)run.mastery.golden=1;
     M.dealLot(run);const cards=M.lotOptions(run);if(!cards.length)break;
-    const worth=c=>c.bond?9:c.perk?5+c.grade+(M.perkLevel(run,M.twinOf(c.perk))?2:0):c.gives.reduce((n,[id,k])=>n+k*(1+.12*M.cardRank(run,id)),0);
+    const worth=c=>c.bond?9:c.perk?5+c.grade+(M.twinsOf(c.perk).some(t=>M.perkLevel(run,t))?2:0):c.gives.reduce((n,[id,k])=>n+k*(1+.12*M.cardRank(run,id)),0);
     M.chooseLot(run,(name==='any'?cards[at++%cards.length]:cards.reduce((a,b)=>worth(b)>worth(a)?b:a)).id);
   }
   const m=M.masteryBuild(run),w=worn[rank];
