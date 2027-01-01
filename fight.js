@@ -264,7 +264,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   let loveReady=0,joyReady=0,lastDashAt=-9;
   const dashCapacity=()=>Math.max(1,hero.maxDashes||1)+(hero.wings?1:0);
   const dashRechargeSeconds=difficulty==='truth'?1.04:difficulty==='hard'?.96:.88;
-  let ruptureSweep;
+  let ruptureSweep,ruptureAt=-9;
   let lastDeath={x:hero.x,z:hero.z}, dashCharges=dashCapacity(),dashRecharge=0;
   let summonCount=0,shieldReady=0,healingCredit=0,hoofReady=0,spiritEcho=null;
   // A single per-fighter reserve keeps one slow swing useful. Neither a
@@ -1141,12 +1141,16 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
         const burst={kit:burstKind,side:'hero',angle,height,heavy:critical||heavyHit,contactAt:time};
         effect('kit',edge.edgeX,edge.edgeZ,.55+weight*.6,.32,color,burst);
         if(look)effect('kit',edge.edgeX,edge.edgeZ,.55+weight*.6,.5,color,{...burst,kit:'hitLook',look});
-        // One split floor per swing, however many foes the blade passes through.
-        const mighty=playerHit&&!projectile&&!tick&&(blade?.finisher||(maneuver?.level||0)>=3);
-        if(mighty&&ruptureSweep!==(blade?.sweepId??time)){
-          ruptureSweep=blade?.sweepId??time;
-          effect('kit',edge.edgeX,edge.edgeZ,1.5+weight*.9,1.1,color,{kit:'rupture',side:'hero',angle});
-        }
+      }
+      // One split floor per swing, however many foes the blade passes through.
+      // An attack skill splits it too: on each forceful landing, and now and
+      // then under a skill that only grinds.
+      const art=kind==='skill'&&maneuver?.kitSlot===0&&!maneuver.aug&&maneuver.kit!=='mastery-echo'&&!sung&&
+        (tick?time-ruptureAt>1.2:(maneuver.kitHeavy||push>=.5)&&time-ruptureAt>.35);
+      const mighty=!projectile&&(art||playerHit&&!tick&&(blade?.finisher||(maneuver?.level||0)>=3));
+      if(mighty&&ruptureSweep!==(blade?.sweepId??time)){
+        ruptureSweep=blade?.sweepId??time;ruptureAt=time;
+        effect('kit',edge.edgeX,edge.edgeZ,1.5+weight*.9,1.1,color,{kit:'rupture',side:'hero',angle});
       }
       contact=effect('impact',e.x,e.z,sung?.34+weight*.30:.52+weight*.72,impactDuration(impactForm,weight),color,{
         angle,weight,critical,side:'hero',height,impactStyle,impactForm,impactOwner:e,periodicHit,heavyHit,

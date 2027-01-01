@@ -62,6 +62,32 @@ for(const weapon of ['sword','greatsword']){
   for(const f of ruptures)assert.ok(Number.isFinite(f.angle)&&f.radius>1.4&&f.side==='hero');
 }
 
+// Attack skills split the floor on their forceful landing, sparingly under
+// a skill that only grinds, and never for a utility skill.
+function skill(weapon,id,slot,distance=1.8,frames=120){
+  const hero={x:0,z:0,critChance:0,weapon,artUnlocks:{first:true,second:true},
+    techniques:{[slot?'second':'first']:id},learnedTechniques:[id]};
+  const room={canWalk:()=>true,bellStage:{waves:[['shade']],meter:100,rings:0,readyAt:0}};
+  const sim=createFight({hero,room,training:true,kind:'normal',controls:{attackMode:'draw'}});
+  for(let i=0;i<30;i++)sim.update(frame);
+  const enemy=sim.actors.find(e=>e!==hero&&!e.ally);
+  Object.assign(enemy,{x:0,z:distance,hp:1e6,maxHp:1e6,anchor:true,kitStunUntil:999,vx:0,vz:0});
+  assert.ok(sim.useSkill(slot),weapon+' '+id);
+  const seen=new Set();
+  for(let i=0;i<frames;i++){sim.update(frame);for(const f of sim.fx)if(f.kit==='rupture')seen.add(f)}
+  return seen.size;
+}
+for(const [weapon,id,distance] of [['greatsword','skyfall-leap',3.8],['greatsword','cyclone'],['scales','thunderfall'],['sword','flash-thrust']]){
+  const n=skill(weapon,id,0,distance,170);
+  assert.ok(n>=1&&n<=170/60/.35+1,weapon+' '+id+' split the floor '+n+' times');
+}
+{
+  const n=skill('sword','host-blades',0,1.8,170);
+  assert.ok(n>=1&&n<=3,'a grinding skill splits the floor now and then: '+n);
+}
+assert.equal(skill('bow','snare',1,1.3),0,'utility skills leave the floor whole');
+assert.equal(skill('wand','healing-lantern',1),0);
+
 // The seams run out from the contact and are gone by the end.
 const batch=new SpriteBatch(),ribbons=[];
 const emit=batch.ribbon.bind(batch);
