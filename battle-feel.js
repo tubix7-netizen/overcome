@@ -84,11 +84,12 @@ export function createImpactResponse(options){
         form==='fire'||form==='force'||form==='spirit'?.049:form==='shock'?.040:.035;
       const hold=kill&&h.boss?.160:kill&&big?.140:big?.117:h.critical?.086:kill?.080:
         h.kind==='deflect'?.072:h.charged?Math.max(.068,contact):contact;
-      const amount=(.036+f*.055)*(arrow?.69:1)+(big?.095:0)+(h.critical?.036:0)+(kill?.048:0);
+      const amount=(.049+f*.074)*(arrow?.69:1)+(big?.128:0)+(h.critical?.049:0)+(kill?.065:0);
       // The initial camera step follows the same short diagonal as the
       // planted target. Successive shots have no extra sideways kick.
       const direction=(h.sweepAngle??h.angle??0)+(h.sweepPull||0);
-      pulse(now,direction,Math.min(.27,amount),Math.min(.55,amount*1.52+(big?.14:0)),hold,strong,h.direction||0);
+      // The kick grew in 64차; the lean toward the blow keeps its earlier size.
+      pulse(now,direction,Math.min(.365,amount),Math.min(.55,amount*1.13+(big?.14:0)),hold,strong,h.direction||0);
     },
     offset(now,reduced=false){
       const age=now-last;
@@ -104,6 +105,10 @@ export function createImpactResponse(options){
         // Two diminishing reversals along the incoming blow, with a
         // smaller sideways tremor. Blend into ordinary attack movement
         // instead of summing camera amplitudes when the player trades hits.
+        // A traded blow keeps the hurt legible: the attack kick is held to
+        // its earlier ceiling for as long as the wound is speaking.
+        const calm=Math.min(1,.27/Math.max(power,1e-6));
+        offset.x*=calm;offset.z*=calm;
         const mix=(1-t/.25)**2;
         const kick=k*hurtPower*Math.cos(t*52);
         const sway=k*hurtPower*.44*Math.sin(t*74);
