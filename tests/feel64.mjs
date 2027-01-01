@@ -14,7 +14,7 @@ const stop=h=>{
 const light=stop({impactForm:'slash'}),critical=stop({impactForm:'slash',critical:true});
 const heavy=stop({impactForm:'cleave',heavy:true}),last=stop({impactForm:'cleave',heavy:true,killed:true,boss:true});
 assert.ok(light>=.04&&light<critical&&critical<heavy&&heavy<last,'each rank of blow holds longer');
-assert.ok(last<=.14,'a stop never outlasts its budget');
+assert.ok(last<=.18,'a stop never outlasts its budget');
 assert.equal(createImpactResponse({stop:0,shake:100}).pause,0);
 {
   const feel=createImpactResponse({stop:0,shake:100});

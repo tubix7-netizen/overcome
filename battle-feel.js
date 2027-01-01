@@ -19,12 +19,12 @@ export function readFeel(raw){
 // simulation time drives the blade. A crowded hit never adds ten pauses.
 export function createImpactResponse(options){
   let last=-Infinity,stopAt=-Infinity,sweep,remaining=0,strong=false;
-  let power=0,zoom=0,axis=0,side=0,available=.14,lastRefill=-Infinity;
+  let power=0,zoom=0,axis=0,side=0,available=.18,lastRefill=-Infinity;
   let hurtAt=-Infinity,hurtAxis=0,hurtPower=0;
   function reset(){
     last=stopAt=lastRefill=-Infinity;sweep=undefined;remaining=power=zoom=axis=side=0;
     hurtAt=-Infinity;
-    available=.14;strong=false;
+    available=.18;strong=false;
   }
   const pulse=(now,angle,force,close,hold=0,heavy=false,hand=0)=>{
     if(now-last>.072||force>power+.003||(heavy&&!strong)){
@@ -35,7 +35,7 @@ export function createImpactResponse(options){
     if(now!==stopAt&&now-stopAt<(heavy?.095:.148))return;
     // Limit long streams of projectiles and repeated skill impacts. A short
     // gap restores the full accent on the next committed blow.
-    available=Math.min(.14,available+Math.max(0,now-lastRefill)*.24);lastRefill=now;
+    available=Math.min(.18,available+Math.max(0,now-lastRefill)*.24);lastRefill=now;
     const chosen=Math.min(available+remaining,hold*options.stop/100);
     if(chosen<=remaining)return;
     available=Math.max(0,available+remaining-chosen);remaining=chosen;stopAt=now;
@@ -80,10 +80,10 @@ export function createImpactResponse(options){
       // Hold a cutting edge in the compressed pose. Arrows keep travelling
       // after the shorter entry beat, even when they pierce a full pack.
       const form=h.impactForm,arrow=form==='pierce';
-      const contact=arrow?.016:form==='cleave'?.060:form==='slash'?.045:
-        form==='fire'||form==='force'||form==='spirit'?.038:form==='shock'?.031:.027;
-      const hold=kill&&h.boss?.120:kill&&big?.108:big?.090:h.critical?.066:kill?.062:
-        h.kind==='deflect'?.056:h.charged?Math.max(.052,contact):contact;
+      const contact=arrow?.020:form==='cleave'?.078:form==='slash'?.058:
+        form==='fire'||form==='force'||form==='spirit'?.049:form==='shock'?.040:.035;
+      const hold=kill&&h.boss?.160:kill&&big?.140:big?.117:h.critical?.086:kill?.080:
+        h.kind==='deflect'?.072:h.charged?Math.max(.068,contact):contact;
       const amount=(.036+f*.055)*(arrow?.69:1)+(big?.095:0)+(h.critical?.036:0)+(kill?.048:0);
       // The initial camera step follows the same short diagonal as the
       // planted target. Successive shots have no extra sideways kick.
