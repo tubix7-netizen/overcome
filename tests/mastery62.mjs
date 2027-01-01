@@ -115,7 +115,7 @@ function stage(extra={},foes=[[0,2]]){
   let top=0,frames=0;const [a,b]=f.foes,before=b.hp,x=a.z;
   while(!f.kills.length&&frames++<30)f.tick();assert.equal(f.kills.length,1);
   for(let i=0;i<80;i++){f.tick();top=Math.max(top,a.y||0)}
-  assert(top>.25,'it flies: '+top);assert(a.z>x+.8);assert(b.hp<before,'and bowls over the next');assert(!f.sim.actors.includes(a));
+  assert(top>.25,'it flies: '+top);assert(a.z>x+.8,'travel '+(a.z-x));assert(b.hp<before,'and bowls over the next');assert(!f.sim.actors.includes(a));
   assert.equal(f.kills.length,1);
 }
 {const light=throwOf({weight:.4}),big=throwOf({heavy:true,weight:1});assert(big.speed>light.speed&&big.lift>light.lift);assert(throwOf({heavy:true},3).speed<big.speed);

@@ -228,6 +228,33 @@ function begin(f) {
       }
       break;
     }
+    // A foe leaving the ground: a flat shock under its feet and streaks the
+    // way it goes. Where it comes down, or meets a wall or a neighbour, the
+    // floor answers with dust and chips.
+    case 'launch': {
+      const a = f.angle || 0, w = f.weight ?? .5;
+      ringWave(x, z, .3, r*2.1, pal[3], .30, 1.2);
+      ringWave(x, z, .2, r*1.3, '#ffffff', .2, .9, 'ring');
+      flare(x, .8, z, r*1.1, pal, {sprite:'spark8', life:.16, k:1.2});
+      sparks(x, .9, z, 10+12*w, {angle:a, spread:1.1, speed:[6*(.6+.5*w), 13*(.6+.5*w)], up:[1.5, 5], color:'#ffffff', to:pal[2], size:[.07, .12], life:[.18, .36]});
+      break;
+    }
+    case 'thud': {
+      const w = f.weight ?? .5;
+      ringWave(x, z, .3, r*2, pal[3], .34, 1);
+      for (let i = 0; i < (5+5*w)*Math.max(.6, budget); i++) {
+        const d = Math.random()*TAU, out = rand(1, 3)*(.7+.6*w);
+        spawn({x:x+Math.sin(d)*.2, y:rand(.1, .3), z:z+Math.cos(d)*.2, vx:Math.sin(d)*out, vy:rand(.6, 1.8), vz:Math.cos(d)*out,
+          life:rand(.5, .85), size:rand(.4, .6)*r, end:rand(1, 1.5)*r, sprite:'smoke', color:'#d8c9a8', to:'#8f8672', k:.3, cover:.14,
+          drag:2.4, gravity:.5, spin:rand(-1.2, 1.2), fadeIn:.04, fade:1.1});
+      }
+      for (let i = 0; i < (4+6*w)*budget; i++) {
+        const d = Math.random()*TAU, out = rand(1.5, 4.5);
+        spawn({x, y:.2, z, vx:Math.sin(d)*out, vy:rand(3, 6.5), vz:Math.cos(d)*out,
+          life:rand(.4, .7), size:rand(.12, .24), end:.08, sprite:'debris', color:'#6a5a48', cover:.95, gravity:-18, drag:.6, floor:.15, spin:rand(-9, 9), fade:.4});
+      }
+      break;
+    }
     // A full charge or a closing blow splits the floor ahead of the blade
     // and leaves embers hanging over the seams.
     case 'rupture': {

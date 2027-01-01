@@ -1,11 +1,12 @@
 // 날아가는 적: a foe that falls to a blow leaves the ground along it. The body
 // strikes whoever stands in its way, breaks what it lands on, and only then
 // turns to light. A heavier blow throws farther; a heavier foe flies less.
+// 64차: the body goes up more than away, so the blow reads where it landed.
 export const flight=Object.freeze({gravity:21,chain:2,reach:.16});
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 export function throwOf({heavy=false,charge=0,critical=false,weight=.4}={},mass=1){
   const force=clamp((heavy?.95:charge?.62+.16*charge:.36)+(critical?.16:0)+.18*weight,.3,1.25)/Math.sqrt(clamp(mass||1,.6,3.5));
-  return {speed:5.4+8.6*force,lift:2.3+3.3*force,spin:force>.8?1:force>.5?.62:.38,force};
+  return {speed:3.5+5.0*force,lift:2.5+3.4*force,spin:force>.8?1:force>.5?.62:.38,force};
 }
 // Foes still standing only hop: their steps, casts and hit boxes stay on the floor.
 export const hopHeight=(e,time)=>{
@@ -16,7 +17,7 @@ export function createFling({hero,enemies,now,walkable,slide,strike,slam,breakNe
   return {
     throws(e,angle,hit,depth=0){
       const {speed,lift,spin,force}=throwOf(hit,e.mass),t=now();
-      const go=Math.max(speed,Math.min(12,Math.hypot(e.vx,e.vz)));
+      const go=Math.max(speed,Math.min(7.5,Math.hypot(e.vx,e.vz)));
       e.vx=Math.sin(angle)*go;e.vz=Math.cos(angle)*go;
       const air=2*lift/flight.gravity;
       e.flight={at:t,lift,spin,force,air,depth,angle,met:new Set([e]),amount:hit.amount||0,down:false};
@@ -34,10 +35,10 @@ export function createFling({hero,enemies,now,walkable,slide,strike,slam,breakNe
       if(age<f.air+.10){
         const dx=e.vx*dt,dz=e.vz*dt,moved=slide(e,dx,dz,Math.min(.34,e.radius),walkable);
         const speed=Math.hypot(e.vx,e.vz);
-        if(speed>4&&Math.hypot(dx-moved.x,dz-moved.z)>.012){
-          slam({x:e.x+Math.sin(f.angle)*e.radius,z:e.z+Math.cos(f.angle)*e.radius},f.angle,clamp(speed/12,.4,1));
+        if(speed>2.6&&Math.hypot(dx-moved.x,dz-moved.z)>.012){
+          slam({x:e.x+Math.sin(f.angle)*e.radius,z:e.z+Math.cos(f.angle)*e.radius},f.angle,clamp(speed/7.5,.4,1));
           e.vx*=-.22;e.vz*=-.22;
-        }else if(speed>3.4){
+        }else if(speed>2.2){
           breakNear(e.x,e.z,e.radius+.2,f.angle,1.3);
           for(const foe of enemies){
             if(foe.hp<=0||foe.anchor||f.met.has(foe))continue;
@@ -48,7 +49,7 @@ export function createFling({hero,enemies,now,walkable,slide,strike,slam,breakNe
           }
         }
       }
-      const drag=Math.exp(-dt*(age<f.air?1.5:13));e.vx*=drag;e.vz*=drag;
+      const drag=Math.exp(-dt*(age<f.air?2.2:13));e.vx*=drag;e.vz*=drag;
       if(!f.down&&age>=f.air){f.down=true;return true}
       return false;
     }

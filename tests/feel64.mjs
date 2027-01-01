@@ -88,6 +88,25 @@ for(const [weapon,id,distance] of [['greatsword','skyfall-leap',3.8],['greatswor
 assert.equal(skill('bow','snare',1,1.3),0,'utility skills leave the floor whole');
 assert.equal(skill('wand','healing-lantern',1),0);
 
+// A felled foe goes up rather than away, and both ends of the flight show.
+{
+  const {throwOf}=await import('../fling.js');
+  const light=throwOf({weight:.4}),big=throwOf({heavy:true,weight:1});
+  assert.ok(big.speed<9.5&&light.speed<6.2,'throws stay near the blow');
+  assert.ok(big.lift>light.lift&&big.speed>light.speed);
+  const hero={x:0,z:0,weapon:'sword',critChance:0,hp:1e4,maxHp:1e4},kits=new Set();
+  const sim=createFight({hero,kind:'normal',rank:4,room:{spawn:{x:0,z:0},canWalk:()=>true},onHit(){},onKill(){}});
+  for(let i=0;i<90;i++)sim.update(frame);
+  const foes=sim.actors.filter(a=>a!==hero&&!a.ally);
+  foes.forEach((e,i)=>Object.assign(e,{x:i?40+i:0,z:i?40:2,vx:0,vz:0,kitStunUntil:1e4,hp:i?1e6:1,maxHp:1e6}));
+  hero.x=hero.z=0;hero.angle=0;const from=foes[0].z;
+  sim.attackDown();sim.attackUp();
+  for(let i=0;i<110;i++){sim.update(frame);for(const f of sim.fx)if(f.kit)kits.add(f.kit)}
+  assert.ok(kits.has('launch')&&kits.has('thud'),'launch and landing are drawn: '+[...kits]);
+  assert.ok(foes[0].z-from>.6&&foes[0].z-from<3.2,'it lands '+(foes[0].z-from)+' away');
+  for(const kit of ['launch','thud'])stepSkillFx({type:'kit',kit,x:0,z:0,radius:1.4,angle:0,weight:.8,color:'#ffd98a',progress:0,duration:.45},frame,0,1);
+}
+
 // The seams run out from the contact and are gone by the end.
 const batch=new SpriteBatch(),ribbons=[];
 const emit=batch.ribbon.bind(batch);

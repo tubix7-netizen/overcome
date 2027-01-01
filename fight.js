@@ -818,15 +818,17 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
   const fling=createFling({hero,enemies,now:()=>time,walkable,slide,breakNear,
     strike(foe,thrown,angle){
       const at={x:foe.x,z:foe.z},weight=clamp(.4+.45*thrown.force,.4,1);
-      effect('impact',at.x,at.z,.6+weight*.5,.28,GOLD,{angle,weight,height:.9});
+      effect('impact',at.x,at.z,.8+weight*.7,.30,GOLD,{angle,weight,height:.9});
+      effect('kit',at.x,at.z,1+weight*.7,.4,GOLD,{kit:'thud',side:'hero',angle,weight});
       cue('impact',weight*.6,at,angle);
       foe.stagger=Math.max(foe.stagger,foe.boss?.2:.8);
       if(!foe.boss)impulse(foe,angle,5.4*thrown.force);
       damageEnemy(foe,Math.max(2,thrown.amount*.34),angle,0,false,'body',false,{thrown:thrown.depth+1});
     },
     slam(at,angle,weight){
-      effect('impact',at.x,at.z,.7+weight*.6,.34,GOLD,{angle,weight,wall:true});
-      effect('kit',at.x,at.z,.9+weight*.6,.36,GOLD,{kit:'nova',side:'hero',small:true});
+      effect('impact',at.x,at.z,.9+weight*.8,.36,GOLD,{angle,weight,wall:true});
+      effect('kit',at.x,at.z,1.2+weight*.9,.4,GOLD,{kit:'nova',side:'hero',small:true});
+      effect('kit',at.x,at.z,1.1+weight*.8,.45,GOLD,{kit:'thud',side:'hero',angle,weight});
       cue('block',weight,at,angle);
     }});
   function bodySlam(a,b,angle,speed){
@@ -1221,9 +1223,11 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
     if(e.hp===0){
       endEnemy(e,angle,e,false,{kind,maneuver});
       const depth=maneuver?.thrown||0;
-      if(!e.boss&&!e.anchor&&!tick&&!support&&(playerHit||depth&&depth<flight.chain))
+      if(!e.boss&&!e.anchor&&!tick&&!support&&(playerHit||depth&&depth<flight.chain)){
         fling.throws(e,angle+(sweepPull||0),{heavy:!!blade?.finisher||!!maneuver?.kitHeavy,charge:maneuver?.level||maneuver?.kitChargeLevel||0,critical,weight,
           amount:(depth?points*.7:gracePower())*(depth?1:mastery.throwScale())},depth);
+        effect('kit',e.x,e.z,.9+.8*e.flight.force,.45,GOLD,{kit:'launch',side:'hero',angle:e.flight.angle,weight:e.flight.force});
+      }
       if(!depth)mastery.kill(e,kind,maneuver);
     }
     else if(e.boss){
@@ -6758,7 +6762,7 @@ export function createFight({hero,room,rank=0,church='ephesus',kind='safe',train
             effect('fall',e.x,e.z,1.04,.58,TEAL,{angle:e.recoilAngle,weight:.72});cue('fall',.60,e,e.recoilAngle);
             continue;
           }
-          effect('kit',e.x,e.z,.5+.35*e.flight.force,.3,'#d9c7a0',{kit:'nova',side:'hero',small:true});
+          effect('kit',e.x,e.z,1+.7*e.flight.force,.5,'#d9c7a0',{kit:'thud',side:'hero',angle:e.flight.angle,weight:e.flight.force});
         }
         e.fall=Math.min(1,Math.max(0,age-landing)/Math.max(.27,e.flight.air));
         if(time>=e.purifyUntil)fallen.splice(i,1);
